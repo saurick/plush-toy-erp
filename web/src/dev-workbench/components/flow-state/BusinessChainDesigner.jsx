@@ -26,6 +26,7 @@ import BusinessChainDesignDrafts from './BusinessChainDesignDrafts.jsx'
 import { CHAIN_CANVAS_OPERATIONS, CHAIN_CANVAS_RELATIONS } from '../../config/devBusinessChainExport.mjs'
 import useBusinessChainDesignFullscreen from './useBusinessChainDesignFullscreen.mjs'
 import BusinessChainDesignCanvas from './BusinessChainDesignCanvas.jsx'
+import { createBusinessChainViewport } from './BusinessChainDesignViewport.jsx'
 import { CHAIN_DISPLAY_OPTIONS, CHAIN_LAYOUT_OPTIONS } from '../../config/devBusinessChainDesignView.mjs'
 import BusinessChainDesignPicker from './BusinessChainDesignPicker.jsx'
 import BusinessChainNodeLibrary from './BusinessChainNodeLibrary.jsx'
@@ -59,7 +60,7 @@ export default function BusinessChainDesigner({
   const libraryList = useRef(null)
   const libraryToggle = useRef(null)
   const [history, setHistory] = useState([])
-  const [camera, setCamera] = useState({ x: 0, y: 0, scale: 1, mode: 'fit-all' })
+  const [camera] = useState(createBusinessChainViewport)
   const [legendOpen, setLegendOpen] = useState(false)
   const legendTrigger = useRef(null)
   const legendPanel = useRef(null)
@@ -226,7 +227,7 @@ export default function BusinessChainDesigner({
                 const chain = library.chains.find(({ value }) => value === map.chainKey)?.label || '业务全流程地图'
                 return {
                   surface: workspaceRef.current.querySelector('.erp-chain-design__surface'),
-                  scale: camera.scale,
+                  scale: camera.getSnapshot().scale,
                   title: chain,
                   context: [
                     `${map.scope === 'whole' ? '整体' : '局部'} · ${chain}`,
@@ -275,8 +276,7 @@ export default function BusinessChainDesigner({
           setSelection={setSelection}
           notice={notice}
           setNotice={setNotice}
-          view={camera}
-          setView={setCamera}
+          camera={camera}
           onNavigate={navigateReading}
           onNavigateChain={navigateChain}
           onOpenVerification={onOpenVerification}

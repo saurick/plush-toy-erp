@@ -8,9 +8,14 @@ import React, {
   useState,
 } from 'react'
 import { Button, Dropdown, Space, Splitter } from 'antd'
-import DiagramViewControls from '@/common/components/diagram/DiagramViewControls.jsx'
 import DiagramNodeIcon from '@/common/components/diagram/DiagramNodeIcon.jsx'
 import { diagramDomainStyle } from '@/common/components/diagram/diagramSemantics.mjs'
+import {
+  BUSINESS_CHAIN_ZOOM,
+  INITIAL_BUSINESS_CHAIN_VIEW,
+  BusinessChainDesignViewport,
+  BusinessChainDesignViewportControls,
+} from './BusinessChainDesignViewport.jsx'
 import BusinessChainDesignViewPanel, { BusinessChainLayerFilter } from './BusinessChainDesignViewPanel.jsx'
 import BusinessChainDesignPopover from './BusinessChainDesignPopover.jsx'
 import BusinessChainDesignPicker from './BusinessChainDesignPicker.jsx'
@@ -150,8 +155,7 @@ export default function BusinessChainDesignCanvas({
   setSelection,
   notice,
   setNotice,
-  view,
-  setView,
+  camera,
   onNavigate,
   onNavigateChain,
   onOpenVerification,
@@ -199,16 +203,17 @@ export default function BusinessChainDesignCanvas({
     measure()
     return () => observer.disconnect()
   }, [])
-  const zoomTo = useCallback((next, anchor, mode = 'manual') => {
+  useLayoutEffect(() => () => camera.discardPending(), [camera])
+  const zoomTo = useCallback((next, { anchor, mode = 'manual', defer = false } = {}) => {
     const area = viewport.current
     const focus = anchor || {
       x: area.clientWidth / 2,
       y: area.clientHeight / 2,
     }
-    setView((previous) => {
+    camera.update((previous) => {
       const scale = Math.max(
-        0.05,
-        Math.min(2, typeof next === 'function' ? next(previous.scale) : next)
+        BUSINESS_CHAIN_ZOOM.min,
+        Math.min(BUSINESS_CHAIN_ZOOM.max, typeof next === 'function' ? next(previous.scale) : next)
       )
       const ratio = scale / previous.scale
       return {
@@ -218,8 +223,8 @@ export default function BusinessChainDesignCanvas({
         x: focus.x - (focus.x - previous.x) * ratio,
         y: focus.y - (focus.y - previous.y) * ratio,
       }
-    })
-  }, [setView])
+    }, { defer })
+  }, [camera])
   useEffect(() => {
     const area = viewport.current
     const wheel = (event) => {
@@ -234,23 +239,23 @@ export default function BusinessChainDesignCanvas({
       if (event.ctrlKey || event.metaKey) {
         const rect = area.getBoundingClientRect()
         zoomTo((scale) => scale * Math.exp(-event.deltaY * unit * 0.002), {
-          x: event.clientX - rect.left,
-          y: event.clientY - rect.top,
+          anchor: { x: event.clientX - rect.left, y: event.clientY - rect.top },
+          defer: true,
         })
       } else {
-        setView((previous) => ({
+        camera.update((previous) => ({
           ...previous,
           mode: 'manual',
           x:
             previous.x -
             (event.deltaX + (event.shiftKey ? event.deltaY : 0)) * unit,
           y: previous.y - (event.shiftKey ? 0 : event.deltaY) * unit,
-        }))
+        }), { defer: true })
       }
     }
     area.addEventListener('wheel', wheel, { passive: false })
     return () => area.removeEventListener('wheel', wheel)
-  }, [zoomTo, setView])
+  }, [zoomTo, camera])
   const arrow = useId().replaceAll(':', '')
   const { scopeSummary } = projected
   const expandedInScope = Boolean(scopeSummary && map.expandedChains.includes(scopeSummary.chainKey))
@@ -329,9 +334,10 @@ height: 28,
   )
   const point = (event) => {
     const rect = surface.current.getBoundingClientRect()
+    const { scale } = camera.getSnapshot()
     return {
-      x: (event.clientX - rect.left) / view.scale,
-      y: (event.clientY - rect.top) / view.scale,
+      x: (event.clientX - rect.left) / scale,
+      y: (event.clientY - rect.top) / scale,
     }
   }
   const close = () => {
@@ -357,6 +363,7 @@ height: 28,
     item?.querySelector('button')?.focus({ preventScroll: true })
   }
   const cancel = () => {
+    if (gesture.current?.kind === 'pan') camera.flush()
     gesture.current = null
     setPanning(false)
     setPointer(null)
@@ -368,7 +375,7 @@ height: 28,
     const area = viewport.current
     if (!area.clientWidth || !area.clientHeight) {
       // 窄屏详情可暂时占满画布，恢复可见后按当前选择重新测量。
-      setView({ mode, x: 0, y: 0, scale: 1, chainKey: preferredChain })
+      camera.update({ ...INITIAL_BUSINESS_CHAIN_VIEW, mode, chainKey: preferredChain })
       return
     }
     // Overview cards use their own map positions; width reading follows the expanded steps.
@@ -376,7 +383,7 @@ height: 28,
       viewMode === 'overview' && mode === 'fit-width'
         ? [
             preferredChain,
-            view.chainKey,
+            camera.getView().chainKey,
             ...map.expandedChains.toReversed(),
           ].find(
             (key) =>
@@ -416,7 +423,7 @@ height: 28,
       area.clientWidth / (right - left),
       mode === 'fit-width' ? 1 : area.clientHeight / (bottom - top)
     )
-    setView({
+    camera.update({
       scale,
       mode,
       chainKey,
@@ -428,7 +435,7 @@ height: 28,
     })
   }
   const chooseFit = (mode) => {
-    const chainKey = selection?.chainKey || library.byId.get(selection?.nodeId)?.chainKey || view.chainKey
+    const chainKey = selection?.chainKey || library.byId.get(selection?.nodeId)?.chainKey || camera.getView().chainKey
     cancel()
     setFitRequest({ mode, chainKey })
     setNotice(mode === 'fit-width' ? '已适配宽度，滚轮可上下查看。' : '已显示全图。')
@@ -436,10 +443,8 @@ height: 28,
   const fitRef = useRef(fit)
   const previousRequest = useRef(null)
   const previousOverview = useRef(null)
-  const activeFit = useRef('fit-all')
   useLayoutEffect(() => {
     fitRef.current = fit
-    activeFit.current = view.mode
   })
   useLayoutEffect(() => {
     const requested = fitRequest !== previousRequest.current ? fitRequest : null
@@ -448,21 +453,19 @@ height: 28,
     const sameOverview = overview === previousOverview.current
     previousOverview.current = overview
     if (requested?.mode === 'manual') {
-      activeFit.current = 'manual'
-      setView((previous) => ({ ...previous, mode: 'manual', chainKey: requested.chainKey }))
+      camera.update((previous) => ({ ...previous, mode: 'manual', chainKey: requested.chainKey }))
       return
     }
     // Reading an expanded map in place keeps the handoff in view. On entry, frame its cards.
     if (!requested && expandedOverview && sameOverview) return
-    activeFit.current = requested?.mode || (expandedOverview ? 'fit-overview' : 'fit-all')
-    if (nodes.length) fitRef.current(activeFit.current, requested?.chainKey)
-    else setView({ x: 0, y: 0, scale: 1, mode: 'fit-all' })
-  }, [draft, selection, fullscreen, libraryVisible, highlightPath, fitRequest, nodes.length, globalOverview, expandedOverview, layout, direction, setView])
+    const mode = requested?.mode || (expandedOverview ? 'fit-overview' : 'fit-all')
+    if (nodes.length) fitRef.current(mode, requested?.chainKey)
+    else camera.update(INITIAL_BUSINESS_CHAIN_VIEW)
+  }, [draft, selection, fullscreen, libraryVisible, highlightPath, fitRequest, nodes.length, globalOverview, expandedOverview, layout, direction, camera])
   useLayoutEffect(() => {
-    if (activeFit.current.startsWith('fit-')) {
-      fitRef.current(activeFit.current)
-    }
-  }, [viewportSize])
+    const { mode } = camera.getView()
+    if (mode.startsWith('fit-')) fitRef.current(mode)
+  }, [viewportSize, camera])
   const pan = (event) => {
     if (event.button !== 0 && event.button !== 1) return
     if (
@@ -475,7 +478,7 @@ height: 28,
     gesture.current = {
       kind: 'pan',
       start: { x: event.clientX, y: event.clientY },
-      original: view,
+      original: camera.getView(),
     }
     setPanning(true)
     panTarget.current.focus({ preventScroll: true })
@@ -520,18 +523,18 @@ height: 28,
     if (active.kind === 'pan') {
       if (!active.moved && event.clientX === active.start.x && event.clientY === active.start.y) return
       active.moved = true
-      setView({
+      camera.update({
         ...active.original,
         mode: 'manual',
         x: active.original.x + event.clientX - active.start.x,
         y: active.original.y + event.clientY - active.start.y,
-      })
+      }, { defer: true })
       return
     }
     const position = point(event)
     const dx = position.x - active.start.x
     const dy = position.y - active.start.y
-    if (Math.hypot(dx, dy) * view.scale < 4 && !active.moved) return
+    if (Math.hypot(dx, dy) * camera.getSnapshot().scale < 4 && !active.moved) return
     active.moved = true
     setPointer(position)
   }
@@ -543,6 +546,7 @@ height: 28,
       viewport.current.releasePointerCapture(event.pointerId)
     }
     if (active.kind === 'pan') {
+      camera.flush()
       setPanning(false)
       return
     }
@@ -637,7 +641,7 @@ height: 28,
     const opening = !map.expandedChains.includes(key)
     change((previous) => toggleBusinessChainMapRegion(previous, library, key))
     if (globalOverview) {
-      setFitRequest({ mode: 'manual', chainKey: opening ? key : view.chainKey })
+      setFitRequest({ mode: 'manual', chainKey: opening ? key : camera.getView().chainKey })
       setNotice(opening ? '已展开步骤，可用「适配宽度」查看。' : '已收起这条链路的步骤。')
       return
     }
@@ -938,18 +942,15 @@ height: 28,
               ) : null}
             </Space>
           ) : null}
-          <DiagramViewControls
+          <BusinessChainDesignViewportControls
+            camera={camera}
             label="画布"
-            zoom={view.scale}
-            zoomMode={view.mode}
-            minZoom={0.05}
-            maxZoom={2}
             onFit={chooseFit}
             nextLayoutDirection={nextDirection}
             onSwitchLayout={() => setReadingOptions({ direction: nextDirection })}
             onZoomOut={() => zoomTo((scale) => scale / 1.2)}
             onZoomIn={() => zoomTo((scale) => scale * 1.2)}
-            onReset={() => zoomTo(1, null, 'reset')}
+            onReset={() => zoomTo(1, { mode: 'reset' })}
             disabled={panning || inspectorOnly}
             fitDisabled={!nodes.length || inspectorOnly}
             fullscreen={fullscreen}
@@ -1028,8 +1029,13 @@ height: 28,
           },
         }}
           >
-            <div
+            <BusinessChainDesignViewport
               ref={viewport}
+              camera={camera}
+              panTarget={panTarget}
+              surface={surface}
+              width={width}
+              height={height}
               className="erp-chain-design__viewport"
               role="region"
               aria-label="流程探索画布"
@@ -1037,10 +1043,6 @@ height: 28,
               data-direction={direction}
               data-map-scope={map.scope}
               data-panning={panning || undefined}
-              style={{
-            backgroundSize: `${20 * view.scale}px ${20 * view.scale}px`,
-            backgroundPosition: `${view.x}px ${view.y}px`,
-          }}
               onPointerDown={pan}
               onPointerMove={move}
               onPointerUp={up}
@@ -1071,37 +1073,7 @@ height: 28,
             }, direction))
           }}
             >
-              <button
-                ref={panTarget}
-                type="button"
-                className="erp-chain-design__pan-target"
-                aria-label="平移画布，使用方向键移动视图"
-                onKeyDown={(event) => {
-              const delta = {
-                ArrowLeft: [40, 0],
-                ArrowRight: [-40, 0],
-                ArrowUp: [0, 40],
-                ArrowDown: [0, -40],
-              }[event.key]
-              if (!delta) return
-              event.preventDefault()
-              setView((previous) => ({
-                ...previous,
-                mode: 'manual',
-                x: previous.x + delta[0],
-                y: previous.y + delta[1],
-              }))
-            }}
-              />
-              <div
-                ref={surface}
-                className="erp-chain-design__surface"
-                style={{
-              width,
-              height,
-              transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
-            }}
-              >
+              <>
                 {!nodes.length && !projected.nodes.length ? (
                   <div className="erp-chain-design__empty">
                     <strong>从一个业务节点开始</strong>
@@ -1335,8 +1307,8 @@ height: 28,
                 </div>
               )
             })}
-              </div>
-            </div>
+              </>
+            </BusinessChainDesignViewport>
           </Dropdown>
         </Splitter.Panel>
         <Splitter.Panel className="erp-chain-design__details-panel" size={`${!selection ? 0 : inspectorOnly ? 100 : detailShare}%`} min={selection ? inspectorOnly ? '100%' : 280 : 0} max={inspectorOnly ? '100%' : '60%'} resizable={Boolean(selection && !inspectorOnly)}>

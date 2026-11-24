@@ -410,6 +410,7 @@ async function assertChainDesignNavigation(page, editor, assert) {
     Math.abs(zoomed.x + zoomed.width / 2 - afterPan.x - afterPan.width / 2) < 1,
     '缩放围绕鼠标指向位置'
   )
+  await assertWheelPanBatch(canvas, assert)
   assert.deepEqual(
     await positions(),
     original,
@@ -587,4 +588,46 @@ async function assertChainDesignNavigation(page, editor, assert) {
     scene,
     '进入和退出全屏保留缩放与平移位置'
   )
+}
+
+async function assertWheelPanBatch(canvas, assert) {
+  const sample = await canvas.evaluate(async (area) => {
+    const surface = area.querySelector('.erp-chain-design__surface')
+    const readView = () => new DOMMatrixReadOnly(surface.style.transform)
+    const afterFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const scroll = (sign) => {
+      for (const input of [
+        { deltaX: 8 * sign, deltaY: 12 * sign },
+        { deltaY: 2 * sign, deltaMode: WheelEvent.DOM_DELTA_LINE },
+        { deltaY: 4 * sign, shiftKey: true },
+      ]) {
+        area.dispatchEvent(new WheelEvent('wheel', { ...input, cancelable: true }))
+      }
+    }
+    const before = readView()
+    const previousTransform = surface.style.transform
+    let writes = 0
+    const observer = new MutationObserver((records) => { writes += records.length })
+    observer.observe(surface, { attributes: true, attributeFilter: ['style'] })
+    scroll(1)
+    const queued = surface.style.transform === previousTransform
+    await afterFrame()
+    observer.disconnect()
+    const moved = readView()
+    const gridMoved = Math.abs(parseFloat(area.style.backgroundPositionX) - moved.e) < 0.05 &&
+      Math.abs(parseFloat(area.style.backgroundPositionY) - moved.f) < 0.05
+    scroll(-1)
+    await afterFrame()
+    return {
+      queued,
+      writes,
+      gridMoved,
+      delta: [Math.round(moved.e - before.e), Math.round(moved.f - before.f)],
+      sameScale: moved.a === before.a,
+      restored: surface.style.transform === previousTransform,
+    }
+  })
+  assert.deepEqual(sample, {
+    queued: true, writes: 1, gridMoved: true, delta: [-12, -44], sameScale: true, restored: true,
+  }, '同帧滚轮位移累加，画布和网格同步更新，反向平移恢复位置')
 }
