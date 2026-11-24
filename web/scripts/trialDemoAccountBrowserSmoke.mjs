@@ -333,7 +333,7 @@ function buildMobileDeniedAccountSummary({ verified } = {}) {
     expectedReason: 'mobile-role-unassigned',
     expectedMessage: '当前账号未分配业务岗位',
     expectedDescription:
-      '手机待办只向明确分配的业务岗位开放。您可以进入电脑端后台，或联系管理员分配业务岗位。',
+      '手机待办只向明确分配的业务岗位开放。您可以进入电脑版，或联系管理员分配业务岗位。',
   }
 }
 
@@ -1791,31 +1791,32 @@ async function verifyMobileDeniedAccount(browser) {
       timeout: 15_000,
     })
     await page
-      .getByText(
-        '手机待办只向明确分配的业务岗位开放。您可以进入电脑端后台，或联系管理员分配业务岗位。',
-        { exact: true }
-      )
+      .getByText(buildMobileDeniedAccountSummary().expectedDescription, {
+        exact: true,
+      })
       .waitFor({ state: 'visible', timeout: 15_000 })
     const legalNotice = await handleLegalNoticeGate(page, {
       username: 'demo_admin',
       legalNoticeState,
     })
-    const desktopEntryButton = page
-      .getByText('电脑端', { exact: true })
-      .locator('xpath=ancestor::button[1]')
+    const desktopEntryButton = page.getByRole('button', {
+      name: '电脑版',
+      exact: true,
+    })
     assert.equal(
       await desktopEntryButton.count(),
       1,
-      '无业务岗位账号必须且只能有一个电脑端入口'
+      '无业务岗位账号必须且只能看到一个「电脑版」入口'
     )
     await desktopEntryButton.waitFor({ state: 'visible', timeout: 15_000 })
-    const mobileEntryButton = page
-      .getByText('手机待办', { exact: true })
-      .locator('xpath=ancestor::button[1]')
+    const mobileEntryButton = page.getByRole('button', {
+      name: '手机版',
+      exact: true,
+    })
     assert.equal(
       await mobileEntryButton.count(),
       0,
-      '无业务岗位账号不应获得手机待办入口'
+      '无业务岗位账号不应看到「手机版」入口'
     )
     assert.equal(
       new URL(page.url()).pathname,

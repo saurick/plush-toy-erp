@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import {
+  ENTRY_TARGET,
+  ENTRY_TARGET_LABELS,
+} from '../../erp/config/entryConfig.mjs'
 
 const loginPageSource = readFileSync(
   new URL('./index.jsx', import.meta.url),
@@ -12,9 +16,11 @@ const appSource = readFileSync(
 )
 
 test('admin login visible copy uses ordinary work entry language', () => {
+  assert.deepEqual(ENTRY_TARGET_LABELS, {
+    [ENTRY_TARGET.DESKTOP]: '电脑版',
+    [ENTRY_TARGET.MOBILE_TASKS]: '手机版',
+  })
   for (const expectedText of [
-    '电脑版',
-    '手机版',
     '请选择工作方式',
     '当前账号不能使用所选工作方式，请联系系统管理员',
     '暂时无法登录，请联系系统管理员',

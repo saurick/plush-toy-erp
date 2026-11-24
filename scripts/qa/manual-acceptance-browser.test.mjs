@@ -3194,10 +3194,10 @@ test("disabled password login follows the precise inactive-account contract", as
 
 test("exception account probes use the current ordinary entry copy", async () => {
   const source = await fs.readFile(scriptPath, "utf8");
-  assert.match(source, /\["\/entry", "电脑端"\]/u);
-  assert.match(source, /\["\/entry", "手机待办"\]/u);
+  assert.match(source, /\["\/entry", "电脑版"\]/u);
+  assert.match(source, /\["\/entry", "手机版"\]/u);
   assert.match(source, /text:\s*"当前账号暂无可用入口"/u);
-  assert.match(source, /absentTexts:\s*\["电脑端", "手机待办"\]/u);
+  assert.match(source, /absentTexts:\s*\["电脑版", "手机版"\]/u);
   assert.doesNotMatch(source, /\["\/entry", "后台管理"\]/u);
   assert.doesNotMatch(source, /text:\s*"当前账号暂无可用入口权限"/u);
 });

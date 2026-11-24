@@ -5521,8 +5521,8 @@ async function verifyExceptionAccounts(
     });
     const verifiedEntries = [];
     for (const [route, text] of [
-      ["/entry", "电脑端"],
-      ["/entry", "手机待办"],
+      ["/entry", "电脑版"],
+      ["/entry", "手机版"],
       ["/m/sales/tasks", "业务"],
       ["/m/purchase/tasks", "采购"],
     ]) {
@@ -5570,7 +5570,7 @@ async function verifyExceptionAccounts(
       storageState: login.storageState,
       route: "/entry",
       text: "当前账号暂无可用入口",
-      absentTexts: ["电脑端", "手机待办"],
+      absentTexts: ["电脑版", "手机版"],
     });
     noEntry = {
       key: "no-business-entry-account",

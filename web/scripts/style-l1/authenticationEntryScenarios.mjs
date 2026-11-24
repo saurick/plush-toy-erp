@@ -1072,9 +1072,10 @@ export function createAuthenticationEntryScenarios({
                 .trim()
           ),
         }))
-        const desktopEntry = page
-          .locator('.erp-entry-card__button')
-          .filter({ hasText: '电脑端' })
+        const desktopEntry = page.getByRole('button', {
+          name: '电脑版',
+          exact: true,
+        })
         assert.equal(
           await desktopEntry.count(),
           1,
@@ -1252,10 +1253,7 @@ export function createAuthenticationEntryScenarios({
         await page
           .locator('.erp-entry-card')
           .waitFor({ state: 'visible', timeout: 10_000 })
-        await page
-          .locator('.erp-entry-card__button')
-          .filter({ hasText: '手机待办' })
-          .click()
+        await page.getByRole('button', { name: '手机版', exact: true }).click()
         await waitForPath(page, '/m/boss/tasks')
         await expectText(page, '待办')
         assert.equal(
@@ -1335,9 +1333,9 @@ export function createAuthenticationEntryScenarios({
           { timeout: 10_000 }
         )
         await expectText(page, '当前账号未分配业务岗位')
-        await expectButton(page, '电脑端')
+        await expectButton(page, '电脑版')
         await expectButton(page, '退出登录')
-        await expectNoButton(page, '手机待办')
+        await expectNoButton(page, '手机版')
         await assertTextAbsent(page, '老板手机待办')
       },
     },
@@ -1350,9 +1348,17 @@ export function createAuthenticationEntryScenarios({
       viewport: { width: 390, height: 844 },
       verify: async (page) => {
         await expectText(page, '手机待办暂时无法连接')
-        await expectButton(page, '电脑端')
-        await expectButton(page, '手机待办')
+        await expectButton(page, '电脑版')
+        await expectButton(page, '手机版')
         await expectButton(page, '退出登录')
+        assert.deepEqual(
+          await page
+            .locator('.erp-entry-card')
+            .getByRole('heading')
+            .allTextContents(),
+          [await page.title()],
+          '入口选择页应以登录页的公司名作为唯一标题'
+        )
 
         const metrics = await page.evaluate(() => {
           const card = document.querySelector('.erp-entry-card')
@@ -1396,7 +1402,7 @@ export function createAuthenticationEntryScenarios({
 
         assert.deepEqual(
           metrics.allButtonTexts,
-          ['电脑端', '手机待办', '退出登录'],
+          ['电脑版', '手机版', '退出登录'],
           `恢复页只应提供工作方式和退出登录: ${JSON.stringify(metrics)}`
         )
         assert.equal(

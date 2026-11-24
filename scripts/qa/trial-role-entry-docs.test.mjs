@@ -241,7 +241,7 @@ test("trial role docs cover all current role demo accounts and mobile task paths
   );
   assertIncludes(
     trialBrowserSmoke,
-    "手机待办只向明确分配的业务岗位开放。您可以进入电脑端后台，或联系管理员分配业务岗位。",
+    "手机待办只向明确分配的业务岗位开放。您可以进入电脑版，或联系管理员分配业务岗位。",
     "trial browser smoke post-login admin denial guidance",
   );
   assertIncludes(

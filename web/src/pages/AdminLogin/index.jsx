@@ -25,6 +25,7 @@ import { JsonRpc } from '@/common/utils/jsonRpc'
 import ERPThemeToggle from '@/common/components/theme/ERPThemeToggle'
 import {
   ENTRY_TARGET,
+  ENTRY_TARGET_LABELS,
   getEntryConfig,
   getLastEntryTarget,
   isDesktopEntryEnabled,
@@ -175,14 +176,14 @@ export default function AdminLoginPage({ defaultRedirect = '/erp/dashboard' }) {
   const entryOptions = [
     canSelectDesktopEntry
       ? {
-          label: '电脑版',
+          label: ENTRY_TARGET_LABELS[ENTRY_TARGET.DESKTOP],
           icon: <DesktopOutlined aria-hidden="true" />,
           value: ENTRY_TARGET.DESKTOP,
         }
       : null,
     canSelectMobileEntry
       ? {
-          label: '手机版',
+          label: ENTRY_TARGET_LABELS[ENTRY_TARGET.MOBILE_TASKS],
           icon: <MobileOutlined aria-hidden="true" />,
           value: ENTRY_TARGET.MOBILE_TASKS,
         }

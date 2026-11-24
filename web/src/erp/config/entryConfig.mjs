@@ -8,6 +8,11 @@ export const ENTRY_TARGET = Object.freeze({
   MOBILE_TASKS: 'mobileTasks',
 })
 
+export const ENTRY_TARGET_LABELS = Object.freeze({
+  [ENTRY_TARGET.DESKTOP]: '电脑版',
+  [ENTRY_TARGET.MOBILE_TASKS]: '手机版',
+})
+
 const LAST_ENTRY_TARGET_KEY = 'erp:last_entry_target'
 const LAST_USED = 'lastUsed'
 

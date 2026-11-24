@@ -885,8 +885,8 @@ test('trial demo account browser smoke source keeps no-write template before run
   assert.match(source, /coversLegacyMenuCleanup/u)
   assert.match(source, /demo_admin/u)
   assert.match(source, /mobile-role-unassigned/u)
-  assert.match(source, /无业务岗位账号必须且只能有一个电脑端入口/u)
-  assert.match(source, /无业务岗位账号不应获得手机待办入口/u)
+  assert.match(source, /无业务岗位账号必须且只能看到一个「电脑版」入口/u)
+  assert.match(source, /无业务岗位账号不应看到「手机版」入口/u)
   assert.match(source, /login-form-unavailable/u)
   assert.match(source, /describeLoginPageState/u)
   assert.match(

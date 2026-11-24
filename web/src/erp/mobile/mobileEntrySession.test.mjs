@@ -72,7 +72,10 @@ test('mobile entry session: 岗位入口按账号权限直达且可退出', () =
     source,
     /preferredTarget === ENTRY_TARGET\.MOBILE_TASKS && mobileVisible[\s\S]*?resolveMobileTasksPath\(defaultMobileRoleKey\)/u
   )
-  assert.match(source, /onClick=\{enterMobileTasks\}[\s\S]*?>\s*手机待办\s*</u)
+  assert.match(
+    source,
+    /onClick=\{enterMobileTasks\}[\s\S]*?>\s*\{ENTRY_TARGET_LABELS\[ENTRY_TARGET\.MOBILE_TASKS\]\}/u
+  )
   assert.doesNotMatch(source, /请选择这次要处理的岗位待办/u)
   assert.doesNotMatch(source, /allowedMobileRoleKeys\.map\(\(roleKey\) =>/u)
   assert.match(source, /authRpc\.call\('logout'\)/u)
