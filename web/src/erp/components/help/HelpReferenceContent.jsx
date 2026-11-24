@@ -52,7 +52,7 @@ export default function HelpReferenceContent({ document, roleKey }) {
         <h4>业务边界</h4>
         <p>{page.boundary}</p>
       </section>
-      <Directory className="erp-help-reference-index" aria-label="同章其他词条" title={<strong>同章其他词条</strong>}>
+      <Directory className="erp-help-reference-index" aria-label="同章其他词条" title={<strong>同章词条目录</strong>}>
         <div className="erp-directory-list--inline">
           {page.items
             .filter((entry) => entry.key !== item.key)

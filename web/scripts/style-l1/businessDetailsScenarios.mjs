@@ -2,6 +2,8 @@ import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { assertBusinessSectionInteractions, assertBusinessSectionTitleBands } from './businessFormSectionAssertions.mjs'
 
+const detailScrollSelector = '.erp-business-details-reading__scroll, .ant-modal-body:not(:has(> .erp-business-details-reading))'
+
 export async function openBusinessRecordDetails(
   page,
   recordNo,
@@ -175,7 +177,7 @@ export function createBusinessDetailsScenarios(deps) {
       )
     }
     const before = await footer.boundingBox()
-    await modal.locator('.ant-modal-body').evaluate((node) => {
+    await modal.locator(detailScrollSelector).evaluate((node) => {
       node.scrollTop = node.scrollHeight
     })
     const after = await footer.boundingBox()
@@ -187,7 +189,7 @@ export function createBusinessDetailsScenarios(deps) {
       after.y >= 0 && after.y + after.height <= page.viewportSize().height,
       '底部分页必须完整留在可视区域'
     )
-    await modal.locator('.ant-modal-body').evaluate((node) => {
+    await modal.locator(detailScrollSelector).evaluate((node) => {
       node.scrollTop = 0
     })
   }
@@ -199,16 +201,14 @@ export function createBusinessDetailsScenarios(deps) {
     await page
       .getByRole('option', { name: `${size} 条/页`, exact: true })
       .click()
-    await page.waitForFunction(() => {
-      const body = document.querySelector(
-        '.erp-business-details-modal .ant-modal-body'
-      )
+    await page.waitForFunction((selector) => {
+      const body = document.querySelector('.erp-business-details-modal')?.querySelector(selector)
       const firstCard = body?.querySelector('.erp-business-row-item-card')
       if (!firstCard) return false
       const card = firstCard.getBoundingClientRect()
       const viewport = body.getBoundingClientRect()
       return card.top >= viewport.top - 1 && card.top < viewport.bottom
-    })
+    }, detailScrollSelector)
   }
 
   async function assertWideDetailsModal(page, modal) {
@@ -321,7 +321,7 @@ export function createBusinessDetailsScenarios(deps) {
         await frame.locator('#list-search').fill('SO-20260925-001')
         await frame.getByRole('button', { name: 'SO-20260925-001', exact: true }).click()
         const modal = frame.locator('.business-detail-modal')
-        await modal.locator('[data-action="detail-tab"][data-value="lines"]').click()
+        await modal.getByRole('navigation', { name: '详情目录' }).getByRole('button', { name: '销售订单明细', exact: true }).click()
         const groups = modal.locator('[data-detail-line-group]')
         assert((await groups.count()) > 1, '正式交互稿的长明细提供分组示例')
         assert.equal(await modal.locator('[data-detail-line-group][open]').count(), 1)
@@ -334,6 +334,37 @@ export function createBusinessDetailsScenarios(deps) {
         await groups.first().locator('summary').press('Enter')
         assert.equal(await modal.locator('[data-detail-line-group][open]').count(), 1)
         await page.screenshot({ path: path.join(outputDir, 'business-details-design-html-4k.png') })
+        await modal.getByRole('button', { name: '返回原视图', exact: true }).click()
+        await frame.getByRole('button', { name: '采购管理', exact: true }).click()
+        await frame.locator('button[data-action="open-detail"]:visible').first().click()
+        const purchase = frame.getByRole('dialog', { name: '采购订单详情' })
+        const purchaseDirectory = purchase.getByRole('navigation', { name: '详情目录' })
+        await purchaseDirectory.getByText('目录', { exact: true }).waitFor()
+        assert.deepEqual(await purchaseDirectory.getByRole('button').allTextContents(), ['单据信息', '采购订单明细'])
+        await purchase.getByRole('button', { name: '返回原视图', exact: true }).click()
+        await frame.getByRole('button', { name: '委外管理', exact: true }).click()
+        await frame.locator('button[data-action="open-detail"]:visible').first().click()
+        const contract = frame.getByRole('dialog', { name: '加工合同详情' })
+        const directory = contract.getByRole('navigation', { name: '详情目录' })
+        await directory.waitFor()
+        assert.deepEqual(await directory.getByRole('button').allTextContents(), [
+          '单据信息', '回货进度', '加工合同明细', '加工合同附件',
+        ])
+        await directory.getByRole('button', { name: '加工合同附件' }).click()
+        const section = contract.locator('#record-detail-attachments')
+        assert.equal(await section.evaluate((node) => node === node.ownerDocument.activeElement), true)
+        assert.deepEqual(await directory.locator('[aria-current="location"]').allTextContents(), ['加工合同附件'])
+        const scroll = contract.locator('[data-record-detail-scroll]')
+        const readingPosition = await scroll.evaluate((node) => node.scrollTop)
+        await section.getByRole('button', { name: '查看附件', exact: true }).click()
+        await frame.getByRole('dialog', { name: '业务附件', exact: true }).getByRole('button', { name: '关闭', exact: true }).click()
+        assert.equal(await scroll.evaluate((node) => node.scrollTop), readingPosition)
+        assert.deepEqual(await directory.locator('[aria-current="location"]').allTextContents(), ['加工合同附件'])
+
+        await page.goto(new URL('/__dev/ui-design?page=controls&control=directory&example=flat', page.url()).href)
+        const checks = page.locator('.erp-control-library-checks')
+        await checks.getByText('委外订单', { exact: true }).waitFor()
+        await checks.getByText(/打开详情，核对目录跳转和滚动高亮/u).waitFor()
       },
     },
     ...[
@@ -601,10 +632,8 @@ export function createBusinessDetailsScenarios(deps) {
           }
           await modal.locator('.ant-pagination-next button').click()
           await modal.getByText('明细 11', { exact: true }).waitFor()
-          await page.waitForFunction(() => {
-            const body = document.querySelector(
-              '.erp-business-details-modal .ant-modal-body'
-            )
+          await page.waitForFunction((selector) => {
+            const body = document.querySelector('.erp-business-details-modal')?.querySelector(selector)
             const card = body?.querySelector('.erp-business-row-item-card')
             if (!body || !card) return false
             const bodyBox = body.getBoundingClientRect()
@@ -613,7 +642,7 @@ export function createBusinessDetailsScenarios(deps) {
               cardBox.top >= bodyBox.top - 1 &&
               cardBox.top < bodyBox.bottom - 20
             )
-          })
+          }, detailScrollSelector)
           if (retryFailure) {
             await page.setViewportSize({ width: 390, height: 1000 })
             await modal
@@ -934,6 +963,9 @@ export function createBusinessDetailsScenarios(deps) {
             .locator('.erp-business-data-table-card')
             .getByText(number, { exact: true })
             .dblclick()
+          const directory = modal.getByRole('navigation', { name: '详情目录', exact: true })
+          await directory.locator('.erp-directory-header').getByText('目录', { exact: true }).waitFor()
+          assert.deepEqual(await directory.getByRole('button').allTextContents(), ['单据信息', '采购订单明细'])
           if (count === 0) {
             await modal.getByText('当前采购订单暂无明细', { exact: true }).waitFor()
             await modal.getByRole('heading', { name: /^采购订单明细/u }).waitFor()
@@ -953,6 +985,12 @@ export function createBusinessDetailsScenarios(deps) {
             assert.equal(await modal.locator('.ant-pagination-next button').isDisabled(), true)
           }
           if (count === 1) {
+            await page.setViewportSize({ width: 1920, height: 1100 })
+            await waitForDetailsMotion(modal)
+            assert.equal(await modal.locator(detailScrollSelector).evaluate((node) => node.scrollHeight <= node.clientHeight + 1), true)
+            const item = directory.getByRole('button', { name: '采购订单明细', exact: true })
+            await item.click()
+            assert.equal(await item.getAttribute('aria-current'), 'location')
             await changeDetailsPageSize(page, modal, 20)
             assert.equal(
               await modal.locator('.erp-business-row-item-card').count(),
@@ -1022,7 +1060,7 @@ export function createBusinessDetailsScenarios(deps) {
         heading: 'BOM',
         record: 'BOM-STYLE-L1',
         action: '查看',
-        title: '查看 BOM 版本',
+        title: '查看 BOM 版本 · 已启用 · 只读',
         copyLabel: 'BOM 版本',
       },
       {
@@ -1056,6 +1094,8 @@ export function createBusinessDetailsScenarios(deps) {
           exact: true,
         })
         await details.waitFor()
+        await details.getByRole('navigation', { name: '表单分区', exact: true })
+          .locator('.erp-directory-header').getByText('目录', { exact: true }).waitFor()
         if (config.copyLabel) {
           await page
             .context()

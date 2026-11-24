@@ -553,7 +553,12 @@ const TOPICS = [
     description: '体验同一组件的分级目录和一级目录，点选条目定位正文。',
     variants: [
       { value: 'nested', label: '分级目录', keywords: '分组 展开 收起 子项 章节' },
-      { value: 'flat', label: '一级目录', keywords: '平级 无子项' },
+      {
+        value: 'flat',
+        label: '一级目录',
+        keywords: '平级 无子项 详情目录 加工合同 回货进度',
+        consumer: { ...getBusinessPagePresentation('processing-contracts'), task: '选择加工合同并打开详情，核对目录跳转和滚动高亮。用一条明细的采购订单核对短详情的目录。' },
+      },
     ],
     usageRules: [
       ['目录条目', 'required', '点击内容条目直接打开对应内容，当前项保持高亮，键盘焦点独立可见。'],

@@ -298,7 +298,7 @@ export default function BusinessChainNodeLibrary({
       headerClassName="erp-chain-design__library-heading"
       title={(
         <>
-          <h2>节点库</h2>
+          <h2>节点目录</h2>
           <span role="status" aria-label="节点筛选结果" title={`全库 ${library.chains.length} 条链路`}>
             <strong>{entries.length} 项匹配</strong> / 全库 {library.entries.length} 项
           </span>

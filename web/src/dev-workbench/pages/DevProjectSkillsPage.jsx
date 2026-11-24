@@ -211,7 +211,7 @@ export default function DevProjectSkillsPage() {
                 }
               />
               {filtered.length ? (
-                <Directory className="erp-directory-list erp-dev-skills__list" aria-label="Skill 条目">
+                <Directory className="erp-directory-list erp-dev-skills__list" aria-label="Skill 条目" title={null}>
                   {filtered.map((skill) => (
                     <DirectoryItem
                       key={skill.name}

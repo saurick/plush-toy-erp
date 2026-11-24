@@ -118,4 +118,8 @@ test('section display preserves all registered fields, reveals errors and leaves
   await frame()
   assert.deepEqual(visible(), ['基本资料', '明细内容'], 'short forms ignore the long-form display preference')
   assert.equal(ui.container.querySelector('nav'), null)
+  await ui.act(() => update({ readOnly: true, formDisplay: 'all', count: 1 }))
+  await frame()
+  assert.equal(ui.container.querySelector('nav .erp-directory-header')?.textContent, '目录')
+  assert.deepEqual([...ui.container.querySelectorAll('nav .erp-directory-item > span:first-child')].map((item) => item.textContent), ['基本资料'])
 })

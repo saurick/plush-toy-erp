@@ -62,13 +62,42 @@ inspection_no: 'QI-L1-02',
 result: null,
 }
 
+async function verifyContractDirectory(page, dialog, stacked) {
+  const directory = dialog.getByRole('navigation', { name: '详情目录' })
+  const summary = directory.getByRole('button', { name: '单据信息' })
+  const progress = directory.getByRole('button', { name: '回货进度' })
+  const attachments = directory.getByRole('button', { name: '加工合同附件' })
+  const scroller = dialog.locator('.erp-business-details-reading__scroll')
+  await expect(directory.getByRole('button')).toHaveText([
+    '单据信息', '回货进度', '加工合同明细', '加工合同附件',
+  ])
+  await expect(directory.locator('button[aria-expanded]')).toHaveCount(0)
+  const placement = await scroller.evaluate((body) => {
+    const menu = body.previousElementSibling.getBoundingClientRect()
+    const viewport = body.getBoundingClientRect()
+    return { above: menu.bottom <= viewport.top + 1, beside: menu.right <= viewport.left + 1 }
+  })
+  expect(stacked ? placement.above : placement.beside).toBe(true)
+  await expect(summary).toHaveAttribute('aria-current', 'location')
+  await progress.click()
+  await expect(progress).toHaveAttribute('aria-current', 'location')
+  await expect(dialog.getByRole('heading', { name: '回货进度', exact: true })).toBeFocused()
+  await attachments.click()
+  await expect(attachments).toHaveAttribute('aria-current', 'location')
+  await expect(dialog.getByRole('region', { name: '加工合同附件', exact: true })).toBeInViewport()
+  await scroller.hover()
+  await page.mouse.wheel(0, -2000)
+  await expect(summary).toHaveAttribute('aria-current', 'location')
+  await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeInViewport()
+}
+
 export function createOutsourcingReturnProgressScenarios({ assert, assertNoHorizontalOverflow, customerRuntimeEffectiveSession }) {
-  return [{}, { restricted: true }, { stage: true }].map(({ restricted, stage }) => {
+  return [{}, { restricted: true }, { stage: true }, { orderOnly: true }].map(({ restricted, stage, orderOnly }) => {
     let factReads
     let qualityReads
     const actions = [
       'outsourcing.order.read',
-      'outsourcing.fact.read',
+      ...(orderOnly ? [] : ['outsourcing.fact.read']),
       ...(restricted ? [] : ['quality.inspection.read']),
       ...(stage ? ['production.wip.read'] : []),
     ]
@@ -77,8 +106,9 @@ export function createOutsourcingReturnProgressScenarios({ assert, assertNoHoriz
     return {
       name: stage
         ? 'outsourcing-stage-view-production-order-desktop'
-        : restricted ? 'outsourcing-return-progress-limited-warehouse' : 'outsourcing-return-progress-desktop',
-      viewport: restricted ? { width: 780, height: 600 } : { width: 1440, height: 720 },
+        : orderOnly ? 'outsourcing-details-order-only'
+          : restricted ? 'outsourcing-return-progress-limited-warehouse' : 'outsourcing-return-progress-desktop',
+      viewport: restricted ? { width: 780, height: 600 } : { width: 1920, height: 720 },
       path: '/erp/purchase/processing-contracts',
       auth: 'admin',
       productionOrderReleased: stage,
@@ -143,11 +173,19 @@ export function createOutsourcingReturnProgressScenarios({ assert, assertNoHoriz
           await row.getByRole('radio').check()
           await page.getByRole('button', { name: /查看详情/u }).click()
           const details = page.getByRole('dialog', { name: /加工合同详情/u })
-          await expect(details.getByRole('heading', { name: '回货进度', exact: true })).toBeVisible()
+          await expect(details.getByRole('heading', { name: '单据信息', exact: true })).toBeVisible()
           return details
         }
         const dialog = await open(firstOrder.outsourcing_order_no)
         const progress = dialog.locator('[data-form-section="回货进度"]')
+        if (orderOnly) {
+          await expect(progress).toHaveCount(0)
+          await expect(dialog.getByRole('navigation', { name: '详情目录' }).getByRole('button', { name: '回货进度' })).toHaveCount(0)
+          await expect(dialog.getByRole('heading', { name: /加工合同明细/u })).toBeVisible()
+          assert.equal(factReads.length, 0)
+          return
+        }
+        await expect(dialog.getByRole('heading', { name: '回货进度', exact: true })).toBeVisible()
         if (stage) {
           await progress.getByRole('button', { name: '查看生产订单', exact: true }).click()
           await page.waitForURL((url) =>
@@ -172,6 +210,13 @@ export function createOutsourcingReturnProgressScenarios({ assert, assertNoHoriz
           return
         }
         await expect(progress.getByRole('region', { name: '回货批次' })).toBeVisible()
+        await verifyContractDirectory(page, dialog, restricted)
+        if (!restricted) {
+          await page.setViewportSize({ width: 1440, height: 720 })
+          await verifyContractDirectory(page, dialog, true)
+          const fields = dialog.locator('.erp-business-row-item-card__grid').first()
+          expect(await fields.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length)).toBe(6)
+        }
         const sections = await dialog.locator('.erp-business-form-section').evaluateAll((nodes) =>
           nodes.map((node) => node.dataset.formSection))
         const index = sections.indexOf('回货进度')
@@ -215,6 +260,7 @@ export function createOutsourcingReturnProgressScenarios({ assert, assertNoHoriz
         await dialog.getByRole('button', { name: '关闭', exact: true }).click()
         const emptyDialog = await open(secondOrder.outsourcing_order_no)
         await expect(emptyDialog.getByText('暂无已确认回货批次', { exact: true })).toBeVisible()
+        await expect(emptyDialog.getByRole('navigation', { name: '详情目录' }).getByRole('button', { name: '单据信息' })).toHaveAttribute('aria-current', 'location')
         await expect(emptyDialog.getByRole('button', { name: firstFact.lot_no, exact: true })).toHaveCount(0)
         assert.equal(factReads.at(-1).source_id, secondOrder.id)
       },

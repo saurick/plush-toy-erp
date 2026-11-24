@@ -21,19 +21,37 @@ test('表格标题装饰后任务摘要仍显示正式字段名称与原记录�
 
 test('detail records distinguish empty, loading, failed and paginated results', async (t) => {
   const { render, flush, act } = await createReactTestHarness(t)
-  const { default: BusinessDetailsModal } = await import('./BusinessDetailsModal.jsx')
+  const [{ default: BusinessDetailsModal }, { BusinessDetailsSection }] = await Promise.all([
+    import('./BusinessDetailsModal.jsx'),
+    import('./BusinessDetailsReading.jsx'),
+  ])
+  const frame = () => act(() => new Promise((resolve) => window.requestAnimationFrame(resolve)))
   const props = { open: true, onClose() {}, columns: [], title: '明细验证', record: { id: 1 } }
   const config = { emptyDescription: '尚无核销明细', title: '核销明细', getItemKey: (item) => item.id, getItemLabel: (item) => `第 ${item.id} 行`, getItemFields: (item) => [{ label: '金额', value: item.amount }] }
   for (const size of [0, 1, 10, 11]) {
     const items = Array.from({ length: size }, (_, index) => ({ id: index + 1, amount: '12.5' }))
     await render(createElement(BusinessDetailsModal, { ...props, lineItems: { ...config, items } }))
     await flush()
+    await frame()
     const modal = document.querySelector('.erp-business-details-modal')
+    const directory = modal.querySelector('[aria-label="详情目录"]')
+    assert.equal(directory?.querySelector('.erp-directory-header')?.textContent, '目录')
+    assert.deepEqual([...directory.querySelectorAll('.erp-directory-item')].map((item) => item.textContent), ['单据信息', '核销明细'])
     assert.equal(modal.querySelectorAll('.ant-pagination').length, size === 0 ? 0 : 1)
     assert.equal(modal.textContent.includes('尚无核销明细'), size === 0)
     assert.equal(modal.textContent.includes('共 0 条'), false)
     assert.equal(modal.querySelectorAll('.erp-business-row-item-card').length, Math.min(size, 10))
   }
+  await render(createElement(
+    BusinessDetailsModal,
+    { ...props, lineItems: { ...config, items: [] } },
+    createElement(BusinessDetailsSection, { title: '收付款凭据' }, '示例附件')
+  ))
+  await frame()
+  assert.deepEqual(
+    [...document.querySelectorAll('[aria-label="详情目录"] .erp-directory-item')].map((item) => item.textContent),
+    ['单据信息', '核销明细', '收付款凭据']
+  )
   let rejectRead
   const load = () => new Promise((_, reject) => { rejectRead = reject })
   await render(createElement(BusinessDetailsModal, { ...props, record: { id: 2 }, lineItems: { ...config, load } }))

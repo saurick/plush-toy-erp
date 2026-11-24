@@ -11,10 +11,11 @@ import Directory, { DirectoryItem } from '@/common/components/navigation/Directo
 import '../styles/dev-workbench-pattern.css'
 
 // The catalogue stays mounted while its reader changes, so peers remain directly reachable.
-export function WorkbenchReading({ items = [], catalog, value, onChange, label, detailLabel, detailVisible = true, children, className = '' }) {
+export function WorkbenchReading({ items = [], catalog, value, onChange, label = '目录', detailLabel, detailVisible = true, children, className = '' }) {
+  const title = label.endsWith('目录') ? label : `${label}目录`
   return (
     <div className={`erp-workbench-reading${catalog ? ' erp-workbench-reading--custom-catalog' : ''}${detailVisible ? '' : ' erp-workbench-reading--catalog-only'} ${className}`}>
-      <Directory className="erp-workbench-reading__catalog" aria-label={label} title={catalog ? undefined : <strong>{label}</strong>}>
+      <Directory className="erp-workbench-reading__catalog" aria-label={label} title={catalog ? null : <strong>{title}</strong>}>
         {catalog || (
           <div className="erp-directory-list">
             {items.map((item) => (

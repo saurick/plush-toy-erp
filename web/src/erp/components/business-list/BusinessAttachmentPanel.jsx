@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -266,6 +267,7 @@ const BusinessAttachmentPanel = forwardRef(
     },
     ref
   ) => {
+    const sectionId = useId()
     const inputRef = useRef(null)
     const photoInputRef = useRef(null)
     const cameraInputRef = useRef(null)
@@ -1275,7 +1277,7 @@ const BusinessAttachmentPanel = forwardRef(
     )
 
     return (
-      <section className={containerClassName} aria-label={title}>
+      <section id={sectionId} className={containerClassName} aria-label={title} data-detail-section={title} tabIndex={-1}>
         {compact ? (
           <div className="business-attachment-panel__compact-header">
             <span className="business-attachment-panel__compact-copy">

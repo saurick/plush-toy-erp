@@ -104,7 +104,7 @@ export default function PrintCenterPage() {
           </div>
         </div>
         <div className="erp-print-center-workbench">
-          <Directory className="erp-print-center-nav-panel" aria-label="打印模板目录" title={<strong>模板</strong>}>
+          <Directory className="erp-print-center-nav-panel" aria-label="打印模板目录" title={<strong>打印模板目录</strong>}>
             <div className="erp-directory-list erp-print-center-template-list">
               {printTemplateCatalog.map((template) => {
                 const isActive = template.key === activeTemplate.key

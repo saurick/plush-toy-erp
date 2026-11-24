@@ -2,7 +2,9 @@ import React, { forwardRef } from 'react'
 import { Button } from 'antd'
 import './directory.css'
 
-export function DirectoryHeader({ children, actions, allExpanded, onToggleAll, className = '' }) {
+const defaultTitle = <strong>目录</strong>
+
+export function DirectoryHeader({ children = defaultTitle, actions, allExpanded, onToggleAll, className = '' }) {
   return (
     <div className={`erp-directory-header ${className}`.trim()}>
       {children}
@@ -21,7 +23,7 @@ export function DirectoryHeader({ children, actions, allExpanded, onToggleAll, c
 }
 
 const Directory = forwardRef(({
-  as: Root = 'nav', title, actions, allExpanded, onToggleAll, headerClassName, className = '', children, ...props
+  as: Root = 'nav', title = defaultTitle, actions, allExpanded, onToggleAll, headerClassName, className = '', children, ...props
 }, ref) => {
   return (
     <Root {...props} ref={ref} className={`erp-directory ${className}`.trim()}>

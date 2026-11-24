@@ -182,6 +182,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         assert.equal(await folder.getAttribute('aria-expanded'), 'true')
         const directory = page.locator('.erp-dev-docs-tree')
         const directoryRegion = page.getByRole('region', { name: '文档目录', exact: true })
+        await directoryRegion.locator('.erp-directory-header').getByText('文档目录', { exact: true }).waitFor()
         const viewport = page.viewportSize()
         assert.equal(await directoryRegion.getByRole('button', { name: '收起全部', exact: true }).count(), 1, '文件树默认展开')
         await assertDevDocsTreeHierarchy(directory, assert)

@@ -967,7 +967,7 @@ export default function HelpCenterPage() {
                 <Directory
                   className="erp-help-reference-index"
                   aria-label="相关参考词条"
-                  title={<strong>查清字段与规则</strong>}
+                  title={<strong>相关参考目录</strong>}
                 >
                   <div className="erp-directory-list--inline">
                     <DirectoryItem onClick={() => handleReferenceChange(selectedScenario.pageKey)}>

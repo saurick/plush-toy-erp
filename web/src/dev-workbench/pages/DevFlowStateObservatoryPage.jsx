@@ -416,7 +416,7 @@ function DefinitionSearch({ catalog, onOpen, onOpenTaskLookup }) {
           className="erp-dev-flow-search-results"
           id="dev-flow-definition-search-results"
           aria-label="定义搜索结果"
-          title={<strong>定义搜索结果</strong>}
+          title={<strong>定义目录</strong>}
           actions={<Tag>{resultCount} 个定义</Tag>}
         >
           {resultCount > 0 ? (

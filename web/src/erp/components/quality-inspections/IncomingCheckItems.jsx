@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 import { Form, Input, Space, Typography } from 'antd'
 import BusinessLineItemActionButton from '../business-list/BusinessLineItemActionButton.jsx'
 
@@ -151,10 +151,12 @@ export function IncomingCheckItemsForm() {
 }
 
 export function IncomingCheckItemsDetails({ items }) {
+  const id = useId()
+  const title = '逐项验收记录'
   if (!items?.length) return null
   return (
-    <Space direction="vertical" style={{ width: '100%' }}>
-      <Typography.Text strong>逐项验收记录</Typography.Text>
+    <Space id={id} data-detail-section={title} tabIndex={-1} direction="vertical" style={{ width: '100%' }}>
+      <Typography.Text strong>{title}</Typography.Text>
       {items.map((item, index) => (
         <div key={`${index}-${item.name}`}>
           <Typography.Text strong>

@@ -15,6 +15,7 @@ import BusinessRowItemCards from './BusinessRowItemCards.jsx'
 import BusinessRecordDetails from './BusinessRecordDetails.jsx'
 import BusinessFormSection from './BusinessFormSection.jsx'
 import BusinessDetailItemGroups from './BusinessDetailItemGroups.jsx'
+import BusinessDetailsReading, { BusinessDetailsSection } from './BusinessDetailsReading.jsx'
 
 const EMPTY_LINE_ITEMS = Object.freeze([])
 
@@ -107,7 +108,7 @@ function BusinessLineItems({ config, record, state, contentRef }) {
     ? `${title}（共 ${loadState.items.length} 条）`
     : title
   return (
-    <div ref={contentRef}>
+    <BusinessDetailsSection title={title} contentRef={contentRef}>
       <BusinessFormSection
         title={sectionTitle}
         showHeading={!grouped}
@@ -166,7 +167,7 @@ function BusinessLineItems({ config, record, state, contentRef }) {
           )
         ) : null}
       </BusinessFormSection>
-    </div>
+    </BusinessDetailsSection>
   )
 }
 
@@ -188,6 +189,30 @@ export default function BusinessDetailsModal({
 }) {
   const lineItemsState = useBusinessLineItems(lineItems, open, record)
   const lineItemsRef = useRef(null)
+  const SummarySection = lineItems ? BusinessFormSection : BusinessDetailsSection
+  const body = (
+    <>
+      {record || lineItems ? (
+        <SummarySection title="单据信息" layout="content">
+          <BusinessRecordDetails columns={columns} record={record} />
+        </SummarySection>
+      ) : null}
+      {renderAfterSummary?.(
+        lineItemsState.loadState.record === record
+          ? lineItemsState.loadState
+          : { status: 'loading', items: EMPTY_LINE_ITEMS }
+      )}
+      {lineItems ? (
+        <BusinessLineItems
+          config={lineItems}
+          record={record}
+          state={lineItemsState}
+          contentRef={lineItemsRef}
+        />
+      ) : null}
+      {children}
+    </>
+  )
 
   return (
     <BusinessFormModal
@@ -216,25 +241,7 @@ export default function BusinessDetailsModal({
       width={width}
       onCancel={onClose}
     >
-      {lineItems ? (
-        <BusinessFormSection title="单据信息" layout="content">
-          <BusinessRecordDetails columns={columns} record={record} />
-        </BusinessFormSection>
-      ) : <BusinessRecordDetails columns={columns} record={record} />}
-      {renderAfterSummary?.(
-        lineItemsState.loadState.record === record
-          ? lineItemsState.loadState
-          : { status: 'loading', items: EMPTY_LINE_ITEMS }
-      )}
-      {lineItems ? (
-        <BusinessLineItems
-          config={lineItems}
-          record={record}
-          state={lineItemsState}
-          contentRef={lineItemsRef}
-        />
-      ) : null}
-      {children}
+      <BusinessDetailsReading key={record?.id} open={open}>{body}</BusinessDetailsReading>
     </BusinessFormModal>
   )
 }

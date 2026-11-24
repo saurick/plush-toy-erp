@@ -2,7 +2,7 @@ import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayo
 import Select from '@/common/components/select/AppSelect'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
-import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
+import Directory, { DirectoryHeader, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import { activeFormSectionIndex } from '../../utils/businessFormSections.mjs'
 import { BusinessFormSectionContext } from './BusinessFormSectionContext.js'
 
@@ -34,7 +34,7 @@ function revealFocusedFormControl({ currentTarget: body, target }) {
   })
 }
 
-const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, busy, children, navigation = true, formDisplay = 'all' }, ref) => {
+const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, busy, children, navigation = true, formDisplay = 'all', readOnly = false }, ref) => {
   const bodyRef = useRef(null)
   const navigationAnchor = useRef(null)
   const rememberedScroll = useRef(0)
@@ -43,7 +43,7 @@ const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, 
   const [sections, setSections] = useState([])
   const [active, setActive] = useState('')
   const [scrollArea, setScrollArea] = useState({ shared: false, top: 0, height: 0, readingTop: 0 })
-  const showNavigation = navigation && open && !loading && sections.length >= 3
+  const showNavigation = navigation && open && !loading && sections.length >= (readOnly ? 1 : 3)
   const sectionMode = showNavigation && formDisplay === 'section'
   const activeRef = useRef(active)
   activeRef.current = active
@@ -256,9 +256,11 @@ const BusinessFormBody = forwardRef(({ open, active: presented = true, loading, 
         <Directory
           className="erp-business-form-page__navigation"
           aria-label="表单分区"
+          title={null}
           inert={busy ? '' : undefined}
         >
           <div className="erp-business-form-page__navigation-content">
+            {sectionMode ? null : <DirectoryHeader />}
             <SlidingTabList
               className="erp-navigation-tabs erp-business-form-page__section-tabs"
               aria-label="表单页签"

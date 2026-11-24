@@ -133,6 +133,8 @@ import {
   withLifecycleScopeSearchParam,
 } from '../utils/lifecycleScope.mjs'
 
+const CONTRACT_ATTACHMENTS_TITLE = '加工合同附件'
+
 export default function OutsourcingOrdersPage() {
   const modal = useModal()
   const outletContext = useBusinessPageContext()
@@ -1129,7 +1131,7 @@ export default function OutsourcingOrdersPage() {
           <BusinessAttachmentPanel
             ownerType="outsourcing_order"
             ownerId={detailOrder.id}
-            title="加工合同附件"
+            title={CONTRACT_ATTACHMENTS_TITLE}
             description="查看本合同归档附件；“合同附图”会在打开打印窗口时带入末尾。"
             canUpload={false}
             canWithdraw={false}
@@ -1252,7 +1254,7 @@ export default function OutsourcingOrdersPage() {
               ref={orderAttachmentRef}
               ownerType="outsourcing_order"
               ownerId={editingRow?.id}
-              title="加工合同附件"
+              title={CONTRACT_ATTACHMENTS_TITLE}
               description="普通附件用于归档纸样、图纸、签回合同或报价依据；标记为合同附图的图片会在打开加工合同打印时冻结带入末尾。"
               enablePrintAppendixUpload
               canUpload={canUpdate || canCreate}

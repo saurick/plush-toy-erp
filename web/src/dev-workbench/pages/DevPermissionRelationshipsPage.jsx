@@ -435,7 +435,7 @@ export default function DevPermissionRelationshipsPage() {
         <Directory
           className="erp-dev-permission-capabilities__groups"
           aria-label="业务能力"
-          title={<strong>业务能力</strong>}
+          title={<strong>业务能力目录</strong>}
         >
           <div className="erp-directory-list">
             {groups.map((group) => (

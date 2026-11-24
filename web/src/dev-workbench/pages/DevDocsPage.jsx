@@ -1192,7 +1192,7 @@ export default function DevDocsPage() {
               onToggleAll={allDirectoryKeys.length > 0 ? toggleAllDirectories : undefined}
               title={
                 <Space size={6}>
-                  <Text strong>目录</Text>
+                  <Text strong>文档目录</Text>
                   <Text
                     type="secondary"
                     title={`本层级 ${lifecycleDocs.length} 篇，共 ${docs.length} 篇`}

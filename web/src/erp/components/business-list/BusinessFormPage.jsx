@@ -564,7 +564,7 @@ export default function BusinessFormPage({
           ) : null}
         </header>
       )}
-      <BusinessFormBody ref={formBodyRef} open={open} active={visible} loading={loading} busy={busy || initializing} formDisplay={appearance.formDisplay}>
+      <BusinessFormBody ref={formBodyRef} open={open} active={visible} loading={loading} busy={busy || initializing} formDisplay={appearance.formDisplay} readOnly={readOnly}>
         <Spin spinning={loading}>
           <BusinessFormPendingAttachmentsContext.Provider
             value={reportPendingAttachments}

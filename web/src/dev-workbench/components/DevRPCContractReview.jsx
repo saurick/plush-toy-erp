@@ -294,7 +294,7 @@ export default function DevRPCContractReview() {
                 as="aside"
                 className="erp-dev-rpc-review__methods erp-directory-list"
                 aria-label="变更接口"
-                title={<strong>变更接口</strong>}
+                title={<strong>变更接口目录</strong>}
                 actions={<Typography.Text type="secondary">{report.changes.length} 个方法</Typography.Text>}
               >
                 {report.changes.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((row) => (

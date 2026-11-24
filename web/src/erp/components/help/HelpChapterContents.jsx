@@ -8,7 +8,8 @@ export default function HelpChapterContents({ id, items }) {
   return (
     <Directory
       className="erp-help-handbook-anchors"
-      aria-label="本章内容"
+      aria-label="本章目录"
+      title={null}
     >
       <DirectoryItem
         className="erp-help-handbook-anchors__toggle"
@@ -16,7 +17,7 @@ export default function HelpChapterContents({ id, items }) {
         aria-controls={id}
         onClick={() => setExpanded((open) => !open)}
       >
-        <span>本章内容</span>
+        <span>本章目录</span>
       </DirectoryItem>
       <ol id={id} className="erp-directory-list" hidden={!expanded}>
         {items.map((item) => (
