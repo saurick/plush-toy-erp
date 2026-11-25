@@ -81,7 +81,7 @@ test('mobile progress uses an anchored dropdown without desktop date inputs', ()
   assert.match(mobileProgressSource, /<MobileFilterPopover/u)
   assert.match(mobileFilterSource, /<AnchoredControlPopover/u)
   assert.equal(
-    (mobileProgressSource.match(/<MobileSearchInput/gu) || []).length,
+    (mobileProgressSource.match(/<MobileListSearch/gu) || []).length,
     1,
     '移动进度只能保留一个自由文本搜索入口'
   )

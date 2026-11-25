@@ -1,3 +1,4 @@
+import { cancelMobileListSearch, openMobileListSearch } from './mobileListSearchActions.mjs'
 import { assertNoHorizontalOverflow } from './pageAssertions.mjs'
 
 export function createTaskIdentitySearchScenarios({ assert }) {
@@ -89,7 +90,7 @@ export function createTaskIdentitySearchScenarios({ assert }) {
         .locator(
           mobile ? '[data-mobile-task-id="97201"]' : '.erp-task-table-row'
         )
-        .filter({ hasText: 'SO-MATCH-IDENTITY' })
+        .filter({ hasText: 'SO-MATCH-IDENTITY', visible: true })
       await row
         .getByText('雪花小鹿共 3 款产品', { exact: true })
         .waitFor()
@@ -137,6 +138,8 @@ export function createTaskIdentitySearchScenarios({ assert }) {
           })
         : page.getByPlaceholder('搜单号、产品、物料')
       const submit = async (keyword) => {
+        if (mobile && !keyword) return cancelMobileListSearch(page)
+        if (mobile) await openMobileListSearch(page)
         await search.fill(keyword)
         await search.press('Enter')
       }
@@ -179,7 +182,7 @@ export function createTaskIdentitySearchScenarios({ assert }) {
         .waitFor()
       await submit(task.task_no.toLowerCase())
       await row.waitFor()
-      assert.equal(await row.getByText(task.task_no, { exact: true }).count(), 0, '列表不常驻显示任务编号')
+      assert.equal(await row.getByText(task.task_no, { exact: true }).filter({ visible: true }).count(), mobile ? 1 : 0, '手机搜索结果标记命中的任务编号')
       await row.getByRole('button', { name: '查看核对产品资料详情', exact: true }).click()
       const info = page.locator('.workflow-task-info-card__details')
       await info.waitFor()
@@ -192,7 +195,7 @@ export function createTaskIdentitySearchScenarios({ assert }) {
       await field.getByRole('button', { name: '复制任务编号', exact: true }).click()
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), task.task_no)
       await assertNoHorizontalOverflow(page)
-      if (mobile) await page.locator('.mobile-task-flow-back').click()
+      if (mobile) await page.getByRole('button', { name: '返回搜索结果', exact: true }).click()
       else await page.locator('.ant-drawer-close').click()
       await row.waitFor()
       assert.equal(await search.inputValue(), task.task_no.toLowerCase(), '返回保留编号搜索条件')

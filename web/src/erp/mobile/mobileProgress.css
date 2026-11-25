@@ -1,5 +1,5 @@
-.mobile-progress-panel {
-  position: relative;
+.mobile-progress-panel,
+.mobile-progress-search-results {
   --mobile-progress-bg: var(--erp-page-bg);
   --mobile-progress-card: var(--erp-surface-bg);
   --mobile-progress-text: var(--erp-text);
@@ -9,6 +9,10 @@
   --mobile-progress-soft: var(--erp-primary-soft);
   --mobile-progress-danger: var(--erp-visual-danger-text);
   --mobile-progress-warning: var(--erp-warning-text);
+}
+
+.mobile-progress-panel {
+  position: relative;
   display: flex;
   min-height: 0;
   flex: 1;
@@ -35,11 +39,14 @@
   position: sticky;
   top: 0;
   z-index: 4;
+  display: grid;
+  gap: 4px;
   padding: 2px 12px 0;
   background: var(--mobile-progress-bg);
 }
-.mobile-progress-controls .erp-sliding-tab-list {
-  max-width: 100%;
+.mobile-progress-control-row > .erp-sliding-tab-list {
+  flex: 1 1 0;
+  min-width: 0;
 }
 .mobile-progress-controls .erp-sliding-tab-list > [role='tab'] {
   min-height: 44px;
@@ -47,17 +54,16 @@
   justify-content: center;
   align-items: center;
 }
-.mobile-progress-controls > .erp-sliding-segmented {
-  margin-block-start: 6px;
-}
-.mobile-progress-search {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+.mobile-progress-control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
   gap: 6px;
-  margin-top: 4px;
 }
 .mobile-progress-risks {
   display: flex;
+  flex: 1 1 0;
   min-width: 0;
   gap: 6px;
   flex-wrap: nowrap;

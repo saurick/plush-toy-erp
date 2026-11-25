@@ -1,3 +1,4 @@
+import { mobileListSearchToggle } from './mobileListSearchActions.mjs'
 import { openERPAppearance } from './themeAssertions.mjs'
 import { ERP_ACCENTS } from '../../src/common/theme/erpAppearance.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
@@ -171,7 +172,8 @@ export function mobileAppearanceScenario({
       await page.screenshot({
         path: path.join(outputDir, 'mobile-purple-task-filter.png'),
       })
-      const searchBounds = await page.getByRole('searchbox').boundingBox()
+      const searchToggle = mobileListSearchToggle(page)
+      const searchBounds = await searchToggle.boundingBox()
       await page.mouse.click(
         searchBounds.x + searchBounds.width / 2,
         searchBounds.y + searchBounds.height / 2
@@ -184,7 +186,7 @@ export function mobileAppearanceScenario({
           .evaluate((node) => document.activeElement === node),
         '点搜索区域先关闭筛选，不穿透聚焦输入框'
       )
-      await page.getByRole('searchbox').click()
+      await searchToggle.click()
       assert.ok(
         await page
           .getByRole('searchbox')

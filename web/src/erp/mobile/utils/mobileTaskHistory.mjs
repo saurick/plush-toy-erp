@@ -167,19 +167,21 @@ export function readMobileTaskQueryPages(
     String(history?.[MOBILE_TASK_HISTORY_SCOPE_KEY] || '').trim() ===
     mobileTaskQueryScope(accessScope, activeOptions)
   const stored = trusted ? history?.[MOBILE_TASK_HISTORY_QUERY_PAGES_KEY] : null
+  const browseOptions = (options, history = false) =>
+    normalizeMobileTaskQueryOptions({ ...options, keyword: '' }, history)
   const pages = {
-    [MOBILE_TASK_QUERY_PAGE_KEYS.TASKS]: normalizeMobileTaskQueryOptions(
+    [MOBILE_TASK_QUERY_PAGE_KEYS.TASKS]: browseOptions(
       stored?.[MOBILE_TASK_QUERY_PAGE_KEYS.TASKS]
     ),
-    [MOBILE_TASK_QUERY_PAGE_KEYS.RISKS]: normalizeMobileTaskQueryOptions(
+    [MOBILE_TASK_QUERY_PAGE_KEYS.RISKS]: browseOptions(
       stored?.[MOBILE_TASK_QUERY_PAGE_KEYS.RISKS]
     ),
-    [MOBILE_TASK_QUERY_PAGE_KEYS.HISTORY]: normalizeMobileTaskQueryOptions(
+    [MOBILE_TASK_QUERY_PAGE_KEYS.HISTORY]: browseOptions(
       stored?.[MOBILE_TASK_QUERY_PAGE_KEYS.HISTORY],
       true
     ),
   }
-  pages[activePageKey] = normalizeMobileTaskQueryOptions(
+  pages[activePageKey] = browseOptions(
     activeOptions,
     activePageKey === MOBILE_TASK_QUERY_PAGE_KEYS.HISTORY
   )

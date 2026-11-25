@@ -1,3 +1,4 @@
+import { submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { mobileTaskListOptionsScenario } from './mobileTaskListOptionsScenario.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -102,9 +103,11 @@ tasks: [task, { ...task, id: task.id + 10000, task_name: '办理加工回货检�
       assert.equal(await page.getByRole('button', { name: '按模块、环节和办理人查找' }).count(), 0)
       assert.equal(await page.locator('.mobile-task-discovery').count(), 0)
       assert.equal(await tabs.getByText('异常跟踪', { exact: true }).count(), 0)
-      assert.equal(await tabs.getByRole('tab').count(), 3)
-      await page.getByRole('searchbox').fill('排序')
-      await page.getByRole('searchbox').press('Enter')
+      assert.deepEqual(
+        (await tabs.getByRole('tab').allTextContents()).map((label) => label.replace(/\s+\d+$/u, '').trim()),
+        ['待办', '已办', '按单据', '流程跟踪']
+      )
+      await submitMobileListSearch(page, page.getByRole('searchbox'), '排序')
       await open()
       for (const label of ['业务模块', '业务流程', '业务环节', '办理人']) assert.equal(await dialog.getByText(label, { exact: true }).count(), 0)
       await assertMobileFilterDensity({ assert, dialog })
@@ -119,7 +122,7 @@ tasks: [task, { ...task, id: task.id + 10000, task_name: '办理加工回货检�
       ])
       await close()
       assert.equal(reads.findLast(({ method }) => method === 'list_role_tasks').params.source_type || '', '')
-      assert.equal(await page.getByRole('searchbox').inputValue(), '排序', '清除来源条件保留已有搜索词')
+      assert.match(await page.getByRole('button', { name: '清除搜索', exact: true }).innerText(), /关键词：排序/u, '清除来源条件保留已有搜索词')
       await chooseTab('已办')
       const historyTrigger = page.getByTestId('mobile-history-filter-trigger')
       await historyTrigger.click()
@@ -142,9 +145,9 @@ tasks: [task, { ...task, id: task.id + 10000, task_name: '办理加工回货检�
       const restoredHistory = reads.findLast(({ method, params }) => method === 'list_role_tasks' && params.view_key === 'history').params
       for (const key of ['module_key', 'chain_key', 'stage_key', 'assignee', 'due', 'date_from', 'date_to']) assert.equal(restoredHistory[key], undefined)
       await chooseTab('待办')
-      assert.equal(await page.getByRole('searchbox').inputValue(), '排序')
-      await verifyMobileNavigationMotion(page, assert, '.mobile-workspace-task-views .erp-navigation-tabs', 2)
-      await verifyMobileNavigationMotion(page, assert, '.mobile-workspace-tracking-views .erp-navigation-tabs', 1)
+      assert.match(await page.getByRole('button', { name: '清除搜索', exact: true }).innerText(), /关键词：排序/u)
+      await verifyMobileNavigationMotion(page, assert, '.mobile-workspace-task-views .erp-navigation-tabs', 3)
+      await verifyMobileNavigationMotion(page, assert, '.mobile-workspace-tracking-views .erp-navigation-tabs', 2)
       const exceptions = page.getByRole('region', { name: '异常跟踪', exact: true })
       await exceptions.getByText('EX-ENTRY-001', { exact: true }).waitFor()
       const counts = () => exceptions.locator('.workflow-exceptions__states .erp-filter-chip__count').allTextContents()
@@ -170,8 +173,7 @@ tasks: [task, { ...task, id: task.id + 10000, task_name: '办理加工回货检�
       assert.equal(reads.findLast(({ method }) => method === 'list_exceptions').params.owner_role_key, undefined)
       const search = exceptions.getByLabel('搜索异常单号、订单、批次或原因')
       const liveSearch = page.waitForResponse((response) => response.url().endsWith('/rpc/workflow') && response.request().postDataJSON()?.params?.keyword === '裁片')
-      await search.fill('裁片')
-      await search.press('Enter')
+      await submitMobileListSearch(page, search, '裁片')
       await liveSearch
       await exceptions.getByText('未处理完', { exact: true }).click()
       await exceptions.getByRole('button', { name: /^关联待办/ }).click()
@@ -208,8 +210,7 @@ tasks: [task, { ...task, id: task.id + 10000, task_name: '办理加工回货检�
       assert.equal(await exceptions.getByText('EX-ENTRY-001', { exact: true }).count(), 1)
       await exceptions.getByRole('button', { name: '重试', exact: true }).click()
       await exceptions.getByText('已保留上次结果。', { exact: true }).waitFor({ state: 'detached' })
-      await search.fill('多条')
-      await search.press('Enter')
+      await submitMobileListSearch(page, search, '多条')
       await exceptions.getByText('已显示 20 / 共 45 条', { exact: true }).waitFor()
       assert.deepEqual(await counts(), ['45', '45', '0', '45', '0'])
       failNext = true
@@ -251,8 +252,7 @@ tasks: [task, { ...task, id: task.id + 10000, task_name: '办理加工回货检�
       await scroll.evaluate((node) => { node.scrollTop = node.scrollHeight })
       await exceptions.getByText('已显示全部 45 条', { exact: true }).waitFor()
       await scroll.evaluate((node) => { node.scrollTop = 0 })
-      await search.fill('无匹配')
-      await search.press('Enter')
+      await submitMobileListSearch(page, search, '无匹配')
       await exceptions.getByText('当前条件下没有可跟踪的异常', { exact: true }).waitFor()
       assert.deepEqual(await counts(), ['0', '0', '0', '0', '0'])
       await pullToRefresh(page, scroll)
@@ -284,16 +284,14 @@ overflow: getComputedStyle(el.querySelector('.mobile-filter-fields')).overflowY,
       await page.screenshot({ path: path.join(outputDir, 'mobile-task-entry-filter.png') })
       await close()
       await chooseTab('异常跟踪')
-      await search.fill('长文本')
-      await search.press('Enter')
+      await submitMobileListSearch(page, search, '长文本')
       await exceptions.getByRole('button', { name: /^全部异常\s*123456789$/ }).waitFor()
       assert.deepEqual(await counts(), ['123456789', '123456789', '0', '123456789', '0'])
       await page.setViewportSize({ width: 320, height: 844 })
       const longContent = await exceptions.evaluate((root) => ({ width: root.clientWidth, content: root.scrollWidth, pageWidth: document.documentElement.clientWidth, pageContent: document.documentElement.scrollWidth }))
       assert(longContent.content <= longContent.width + 1 && longContent.pageContent <= longContent.pageWidth + 1, JSON.stringify(longContent))
       await page.screenshot({ path: path.join(outputDir, 'mobile-exceptions-long-320.png') })
-      await search.fill('裁片')
-      await search.press('Enter')
+      await submitMobileListSearch(page, search, '裁片')
       await exceptions.getByText('EX-ENTRY-001', { exact: true }).waitFor()
       await page.setViewportSize({ width: 390, height: 844 })
       await page.screenshot({ path: path.join(outputDir, 'mobile-exceptions-light-390.png') })
@@ -301,14 +299,13 @@ overflow: getComputedStyle(el.querySelector('.mobile-filter-fields')).overflowY,
       await clickMobileThemeOption(page, '暗色')
       await page.getByTestId('mobile-role-nav-tasks').click()
       await chooseTab('异常跟踪')
-      await search.fill('裁片')
-      await search.press('Enter')
+      await submitMobileListSearch(page, search, '裁片')
       await exceptions.getByText('EX-ENTRY-001', { exact: true }).waitFor()
       for (const width of [320, 390, 430]) {
         await page.setViewportSize({ width, height: 844 })
         await waitForFiniteAnimations(page)
         const geometry = await exceptions.evaluate((node) => {
-          const search = node.querySelector('.workflow-exceptions__query').getBoundingClientRect()
+          const search = node.querySelector('.erp-mobile-list-search').getBoundingClientRect()
           const views = node.querySelector('.workflow-exceptions__summary').getBoundingClientRect()
           const first = node.querySelector('.workflow-exceptions__item').getBoundingClientRect()
           return { firstTop: first.top, searchTop: search.top, viewsHeight: views.height, width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }

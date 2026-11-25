@@ -17,6 +17,7 @@ import { filterNavigationSectionsByAdminProfile } from '../../utils/adminProfile
 import { productionTaskHandling } from '../../utils/productionTaskHandling.mjs'
 import { workflowTaskSourceForEntryPath } from '../../utils/dashboardTaskDisplay.mjs'
 import { workflowTaskBusinessReceipt, workflowTaskEntryNavigation } from '../../utils/workflowTaskNavigation.mjs'
+import { notifyWorkflowTasksChanged } from '../../utils/workflowTaskChanges.mjs'
 import { mobileBusinessPath } from '../../utils/businessTaskRoute.mjs'
 import { canOpenMobileTaskBusiness, mobileTaskRelatedCommands, resolveMobileTaskBusinessEntry, selectMobileRelatedBusinessTask, taskScopedSearchParams } from '../../mobile/utils/mobileTaskBusiness.mjs'
 import { loadMobileTaskRelatedSource } from '../../mobile/utils/mobileTaskRelatedSource.mjs'
@@ -186,8 +187,9 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
   }, [readCurrentTask, taskScope])
   const onResult = useCallback((text, record, metadata) => {
     if (!active.current || scopeRef.current !== scope) return undefined
+    if (device === 'mobile') notifyWorkflowTasksChanged()
     return confirmResultTask({ taskScope, task: taskRef.current, ...workflowTaskBusinessReceipt(text, record, metadata) })
-  }, [scope, taskScope, confirmResultTask])
+  }, [scope, taskScope, confirmResultTask, device])
   const navigate = useCallback(async (target) => {
     if (typeof target === 'number' || /^\/m\/[a-z_]+\/tasks(?:[?#]|$)/u.test(String(target))) { onBack(); return }
     if (!(await confirmLeave())) return

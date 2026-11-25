@@ -14,6 +14,8 @@ export default function MobileTaskListOptions({
   counts,
   loading,
   showSort = true,
+  showDue = true,
+  showCalendarSelection = true,
   sortKey,
   statusKey,
   options = {},
@@ -28,6 +30,7 @@ export default function MobileTaskListOptions({
   const [open, setOpen] = useState(false)
   return (
     <MobileFilterPopover
+      compact
       contextLabel={contextLabel}
       title={showSort ? '筛选与排序' : '任务筛选'}
       open={open}
@@ -38,7 +41,7 @@ export default function MobileTaskListOptions({
       triggerRef={triggerRef}
       testId="mobile-task-list-filter-trigger"
     >
-      {calendarState && (
+      {showCalendarSelection && calendarState && (
         <MobileFilterChoices
           label="任务截止"
           aria-label="任务截止筛选"
@@ -57,7 +60,7 @@ export default function MobileTaskListOptions({
         options={MOBILE_TASK_STATUS_OPTIONS}
         onChange={(value) => onChange({ sortKey, statusKey: value })}
       />}
-      <MobileTaskExtraFilters options={options} sourceTypes={sourceTypes} showDue={!calendarState} onChange={onChange} />
+      <MobileTaskExtraFilters options={options} sourceTypes={sourceTypes} showDue={showDue && !calendarState} onChange={onChange} />
       {showSort && (
       <MobileFilterChoices
         label="任务排序"

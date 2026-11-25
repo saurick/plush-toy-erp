@@ -1,3 +1,4 @@
+import { cancelMobileListSearch, openMobileListSearch } from './mobileListSearchActions.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { clickERPThemeOption } from './themeAssertions.mjs'
 import { MOBILE_ROLE_TASK_PAGE_LIMIT } from '../../src/erp/utils/mobileTaskQueries.mjs'
@@ -106,6 +107,7 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
       await rows.first().waitFor({ state: 'visible' })
       const requests = []
       let nextResponse = 'normal'
+      let emptyView = null
       let releaseResponse
       await page.route('**/rpc/workflow', async (route) => {
         const body = route.request().postDataJSON()
@@ -134,6 +136,9 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
               result: { code: RpcErrorCode.INTERNAL, message: '模拟刷新失败' },
             }),
           })
+        }
+        if (emptyView === body.params.view_key) {
+          return route.fallback({ postData: JSON.stringify({ ...body, params: { ...body.params, keyword: '不存在的任务' } }) })
         }
         return route.fallback()
       })
@@ -184,7 +189,7 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
           const rect = (node) => node?.getBoundingClientRect().toJSON() ?? null
           const controls = {
             header: '.mobile-role-task-query',
-            search: '.mobile-role-task-search',
+            search: '.mobile-workspace-task-views .erp-mobile-list-search-trigger',
             tabs: '.mobile-role-task-filters',
             filter: '[data-testid="mobile-task-list-filter-trigger"]',
             navigation: '[data-testid="mobile-role-bottom-nav"]',
@@ -324,15 +329,15 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
           return {
             header: rect('[data-testid="mobile-task-list-header"]'),
             filter: rect('[data-testid="mobile-task-list-filter-trigger"]'),
-            search: rect('.mobile-role-task-search'),
+            search: rect('.mobile-workspace-task-views .erp-mobile-list-search-trigger'),
             width: document.documentElement.clientWidth,
             scrollWidth: document.documentElement.scrollWidth,
           }
         })
         assert(geometry.header.height <= 72, '顶部保持一行紧凑布局')
         assert(
-          geometry.filter.height >= 42 && geometry.filter.width >= 72,
-          '筛选菜单与刷新入口保持可触控范围'
+          [geometry.filter, geometry.search].every(({ height, width }) => height >= 44 && width >= 44),
+          '筛选和搜索入口保持可触控范围'
         )
         assert(
           geometry.search.y <= 76,
@@ -453,6 +458,7 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
         ])
         await end()
       }, '双指操作不请求')
+      await openMobileListSearch(page)
       await noRefresh(async () => {
         const box = await page.getByRole('searchbox').boundingBox()
         await start(box.x + 30, box.y + 20)
@@ -460,7 +466,7 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
         await end()
       }, '搜索框内手势不触发刷新')
 
-      await page.getByRole('searchbox').blur()
+      await cancelMobileListSearch(page)
       await page.evaluate(async () => {
         await Promise.all(
           document
@@ -527,8 +533,6 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
       await settle()
       await assertRefreshLayout(beforePull, '刷新完成后')
 
-      await page.getByRole('searchbox').fill('刷新模拟')
-      await page.getByRole('searchbox').press('Enter')
       await applyTaskFilters({ sort: '等待最久', status: '阻塞' })
       await page.getByTestId('mobile-role-filter-approval').click()
       await settle()
@@ -553,7 +557,6 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
         await page.locator('.mobile-role-load-error').innerText(),
         /保留上次已加载内容/u
       )
-      assert.equal(await page.getByRole('searchbox').inputValue(), '刷新模拟')
       assert.equal(
         await filterTrigger.getAttribute('aria-label'),
         '筛选任务，已应用 2 项'
@@ -561,9 +564,10 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
       const persistedFilterDropdown = await openTaskFilters()
       assert.equal(
         await persistedFilterDropdown
-          .locator('.ant-select-selection-item')
-          .innerText(),
-        '等待最久'
+          .getByRole('group', { name: '任务排序', exact: true })
+          .getByRole('button', { name: '等待最久', exact: true })
+          .getAttribute('aria-pressed'),
+        'true'
       )
       assert.equal(
         await persistedFilterDropdown
@@ -686,31 +690,12 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
         fullPage: true,
       })
 
-      const searchList = async (keyword, viewKey) => {
-        const searchbox = page.getByRole('searchbox')
-        if ((await searchbox.inputValue()) === keyword) {
-          return
-        }
-        const request = page.waitForRequest((candidate) => {
-          if (!candidate.url().endsWith('/rpc/workflow')) return false
-          const body = candidate.postDataJSON()
-          return (
-            body.method === 'list_role_tasks' &&
-            body.params.view_key === viewKey &&
-            body.params.keyword === keyword
-          )
-        })
-        await searchbox.fill(keyword)
-        await searchbox.press('Enter')
-        await request
-      }
-
       for (const { tab, messageTab, viewKey, label, emptyText } of [
         {
           tab: 'done',
           viewKey: 'history',
           label: '已办',
-          emptyText: '当前筛选下暂无已办任务',
+          emptyText: '暂无已办任务',
         },
         {
           tab: 'messages',
@@ -829,7 +814,9 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
         )
         await assertRefreshLayout(layout, `${label}重试成功后`)
 
-        await searchList('不存在的任务', viewKey)
+        emptyView = viewKey
+        await pull()
+        await end()
         await page
           .getByText(emptyText, { exact: true })
           .waitFor({ state: 'visible' })
@@ -844,7 +831,7 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
           `${label}空列表也能下拉刷新`
         )
         assert.equal(requests.at(-1).view_key, viewKey)
-        assert.equal(requests.at(-1).keyword, '不存在的任务')
+        assert.equal(requests.at(-1).keyword, undefined)
         assert.equal(await listRows.count(), 0, `${label}空列表刷新不补造任务`)
         await assertRefreshLayout(emptyLayout, `${label}空列表刷新后`)
         if (messageTab) {
@@ -855,7 +842,9 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
             'true'
           )
         }
-        await searchList('刷新模拟', viewKey)
+        emptyView = null
+        await pull()
+        await end()
         await listRows.first().waitFor({ state: 'visible' })
         await settle()
       }
@@ -864,7 +853,9 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
         .getByLabel('任务状态', { exact: true })
         .getByText('待办', { exact: true })
         .click()
-      await searchList('不存在的任务', 'approval')
+      emptyView = 'approval'
+      await pull()
+      await end()
       await page
         .getByText('当前筛选下暂无任务', { exact: true })
         .waitFor({ state: 'visible' })

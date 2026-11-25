@@ -1,3 +1,4 @@
+import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import path from 'node:path'
 import { writeFile } from 'node:fs/promises'
 
@@ -138,7 +139,7 @@ export function mobileTaskOverduePaginationScenario({ assert, outputDir }) {
       await detail.getByRole('heading', { name: overdue.at(-1).task_name, exact: true }).waitFor()
       await page.reload()
       await detail.getByRole('heading', { name: overdue.at(-1).task_name, exact: true }).waitFor()
-      await detail.getByRole('button', { name: '返回任务列表', exact: true }).click()
+      await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回任务列表', exact: true }).click()
       await page.waitForFunction(() => document.querySelectorAll('[data-mobile-task-id]').length === 95)
       assert.equal(await taskOverdue.getAttribute('aria-pressed'), 'true')
       await page.reload()
@@ -205,21 +206,21 @@ export function mobileTaskOverduePaginationScenario({ assert, outputDir }) {
       assert.equal(latestQuery().due, 'overdue')
       assert(!latestQuery().status_key)
 
-      const search = page.getByRole('searchbox')
-      await search.fill('跨页末尾核对')
-      await search.press('Enter')
-      await waitFirst(100094)
-      assert.equal(await rows.count(), 1)
+      const searchPage = mobileSearchPage(page)
+      const search = searchPage.getByRole('searchbox')
+      const results = searchPage.locator('[data-mobile-task-id]')
+      const savedRiskCount = await riskOverdue.innerText()
+      await submitMobileListSearch(page, search, '跨页末尾核对')
+      await searchPage.locator('[data-mobile-task-id="100094"]').waitFor()
+      assert.equal(await results.count(), 1)
       assert.equal(latestQuery().keyword, '跨页末尾核对')
       assert.equal(latestQuery().due, 'overdue')
       assert(!latestQuery().cursor)
-      await search.fill('没有匹配的超时任务')
-      await search.press('Enter')
-      await page.getByText('暂无超时任务', { exact: true }).waitFor()
-      assert.equal(await rows.count(), 0)
-      assert.match(await riskOverdue.innerText(), /0/u)
-      await search.fill('')
-      await search.press('Enter')
+      await submitMobileListSearch(page, search, '没有匹配的超时任务')
+      await searchPage.getByText('没有找到符合条件的记录', { exact: true }).waitFor()
+      assert.equal(await results.count(), 0)
+      await cancelMobileListSearch(page)
+      assert.equal(await riskOverdue.innerText(), savedRiskCount)
       await waitFirst(100000)
       for (const width of [393, 320]) {
         await page.setViewportSize({ width, height: 852 })

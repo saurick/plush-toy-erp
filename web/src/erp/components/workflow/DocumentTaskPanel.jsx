@@ -4,6 +4,8 @@ import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Pagination from '@/common/components/pagination/AppPagination'
 import Select from '@/common/components/select/AppSelect'
 import SearchInput from '@/common/components/SearchInput'
+import MobileListSearch from '@/common/components/navigation/MobileListSearch'
+import SearchMatch from '@/common/components/SearchMatch'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { getWorkflowTaskBoard } from '../../api/workflowApi.mjs'
 import useLatestRequestCoordinator from '../../hooks/useLatestRequestCoordinator.js'
@@ -21,8 +23,10 @@ import {
 } from '../../utils/workflowTaskBoard.mjs'
 import { formatWorkflowTaskEventTime } from '../../utils/workflowTaskEventPresentation.mjs'
 import FilterChip from '@/common/components/navigation/FilterChip'
+import FilterChipGroup from '@/common/components/navigation/FilterChipGroup'
 import Table from '@/common/components/table/AppTable'
 import { openWorkflowTaskRow } from '../../utils/workflowTaskEntry.mjs'
+import WorkflowTaskCard from './WorkflowTaskCard.jsx'
 import WorkflowTaskReason from './WorkflowTaskReason.jsx'
 import WorkflowTrackingDrawer from './WorkflowTrackingDrawer.jsx'
 import { isWorkflowTrackingKind, trackingRefForWorkflowTask } from '../../utils/workflowTracking.mjs'
@@ -32,6 +36,8 @@ import useBusinessNavigate from '../../hooks/useBusinessNavigate.js'
 import { useSalesDeliveryWorkspace } from '../sales-orders/useSalesDeliveryWorkspace.js'
 import SalesDeliveryWorkspace from '../sales-orders/SalesDeliveryWorkspace.jsx'
 import BusinessProgressDrawer from '../business-visualizations/BusinessProgressDrawer.jsx'
+import MobileFilterPopover from '../../mobile/components/MobileFilterPopover.jsx'
+import MobileFilterChoices from '../../mobile/components/MobileFilterChoices.jsx'
 import './documentTaskPanel.css'
 
 const categories = [
@@ -44,8 +50,11 @@ const categories = [
 const pageSize = 20
 const defaultView = Object.freeze({})
 const dateLabel = (value) => (value ? formatWorkflowTaskEventTime(value) : '—')
+const documentTitle = (task) => (task.source_id ? formatWorkflowTaskSource(task) : '独立事项')
+const groupRange = (total, [first, last]) => `第 ${first}–${last} 组 / 共 ${total} 组`
+const taskRange = (total, [first, last]) => `第 ${first}–${last} 项 / 共 ${total} 项`
 
-function useProgressPage(profile, query) {
+function useProgressPage(profile, query, refreshKey) {
   const begin = useLatestRequestCoordinator()
   const [result, setResult] = useState(null)
   const load = useCallback(async () => {
@@ -54,7 +63,7 @@ function useProgressPage(profile, query) {
       request.finish()
       return false
     }
-    setResult({ profile, query })
+    setResult((current) => current?.profile === profile && current.query === query && current.data ? current : { profile, query })
     try {
       const data = await getWorkflowTaskBoard(query, { signal: request.signal })
       if (!request.isCurrent()) return false
@@ -72,7 +81,7 @@ function useProgressPage(profile, query) {
   useEffect(() => {
     load()
     return () => begin('progress').finish()
-  }, [begin, load])
+  }, [begin, load, refreshKey])
   return [result?.profile === profile && result.query === query ? result : null, load]
 }
 
@@ -91,12 +100,74 @@ function statusTags(task, snapshot) {
   ))
 }
 
-function ProgressTasks({ result, retry, inspect, page, onPage, finished }) {
+function MobileTaskCards({ data, onOpen, finished, grouped = false }) {
+  if (!data.rows.length) return <Empty variant="compact" description="当前条件下没有跟进事项" />
+  const time = grouped
+    ? (finished ? '最近办结' : '最早截止')
+    : (finished ? '办结' : '截止')
+  return (
+    <ul className="erp-document-tasks-cards" aria-label={grouped ? '单据列表' : '事项列表'}>
+      {data.rows.map(({ task, task_count: count, date }) => {
+        const name = getWorkflowTaskDisplayName(task)
+        const title = grouped ? documentTitle(task) : name
+        return (
+          <WorkflowTaskCard
+            key={task.id}
+            as="li"
+            compact
+            label={grouped ? `查看${title}的事项` : name}
+            onOpen={() => onOpen(task)}
+            openButtonProps={grouped ? { 'data-progress-document': task.id } : undefined}
+          >
+            {grouped && (
+              <div className="erp-document-tasks-card-source">
+                <strong><SearchMatch>{title}</SearchMatch></strong>
+                <small>{count} 项</small>
+              </div>
+            )}
+            <div className="erp-document-tasks-card-line">
+              {grouped ? <span><SearchMatch>{name}</SearchMatch></span> : <strong><SearchMatch>{name}</SearchMatch></strong>}
+              <span className="erp-document-tasks-card-status">{statusTags(task, data.snapshot_at)}</span>
+            </div>
+            <div className="erp-task-card__footer">
+              <span><SearchMatch>{owner(task, data)}</SearchMatch></span>
+              {date ? <span>{time} {dateLabel(date).replace(/:\d{2}$/u, '')}</span> : null}
+            </div>
+            {!grouped && <WorkflowTaskReason meta={getWorkflowTaskReasonMeta(task)} />}
+          </WorkflowTaskCard>
+        )
+      })}
+    </ul>
+  )
+}
+
+function ProgressTasks({ result, retry, inspect, page, onPage, finished, mobile }) {
   if (result?.error) {
     return <Alert type="error" message={result.error} action={<Button onClick={retry}>重试</Button>} />
   }
-  if (!result?.data) return <Spin aria-label="读取关联事项" />
+  if (!result?.data) {
+    return mobile
+      ? <Empty variant="compact" state="loading" description="正在读取关联事项…" />
+      : <Spin aria-label="读取关联事项" />
+  }
   const { data } = result
+  if (mobile) {
+    return (
+      <>
+        <MobileTaskCards data={data} onOpen={inspect} finished={finished} />
+        {data.total > pageSize && (
+          <Pagination
+            simple={{ readOnly: true }}
+            showTotal={taskRange}
+            current={page}
+            pageSize={pageSize}
+            total={data.total}
+            onChange={onPage}
+          />
+        )}
+      </>
+    )
+  }
   const columns = [
     {
       title: '事项',
@@ -135,6 +206,20 @@ function ProgressTasks({ result, retry, inspect, page, onPage, finished }) {
   )
 }
 
+function MobileDocumentSearchResults({ keyword, filters, ...props }) {
+  const [view, setView] = useState({})
+  return (
+    <DocumentTaskPanel
+      {...props}
+      active
+      mobile
+      searchMode
+      state={{ ...filters, ...view, keyword }}
+      onStateChange={(changes) => setView((previous) => ({ ...previous, ...changes }))}
+    />
+  )
+}
+
 export default function DocumentTaskPanel({
   active,
   adminProfile,
@@ -144,16 +229,21 @@ export default function DocumentTaskPanel({
   onOpenTask,
   suspendDetails = false,
   registerRefresh,
+  refreshKey,
   mobile = false,
+  searchTarget,
+  searchMode = false,
+  coveredByDetail = false,
 }) {
   const { roles, supervise: allowGlobal } = documentTaskAccess(adminProfile, mobileRole)
   const businessAccess = progressBoardAccess(adminProfile, mobileRole)
   const delivery = useSalesDeliveryWorkspace(adminProfile, active && businessAccess.sales)
   const [productionID, setProductionID] = useState(null)
+  const [searchFiltersOpen, setSearchFiltersOpen] = useState(false)
   const showBusinessDetail = (view, id) => {
     if (mobile) {
       window.history.pushState(
-        { ...window.history.state, documentTaskBusiness: { view, id, adminID: adminProfile.id, role: mobileRole } },
+        { ...window.history.state, documentTaskBusiness: { view, id, adminID: adminProfile.id, role: mobileRole, search: searchMode } },
         ''
       )
     }
@@ -177,7 +267,7 @@ export default function DocumentTaskPanel({
     if (!mobile || !active) return undefined
     const restore = () => {
       const saved = window.history.state?.documentTaskBusiness
-      const inScope = saved?.adminID === adminProfile.id && saved.role === mobileRole
+      const inScope = saved?.adminID === adminProfile.id && saved.role === mobileRole && Boolean(saved.search) === searchMode
       if (inScope && saved.view === 'orders' && businessAccess.sales) {
         openProgress(saved.id)
       } else closeDelivery()
@@ -199,6 +289,7 @@ export default function DocumentTaskPanel({
     mobile,
     mobileRole,
     openProgress,
+    searchMode,
   ])
   const onOpenSource = useBusinessNavigate()
   const canOpenSource = (path) =>
@@ -220,12 +311,17 @@ export default function DocumentTaskPanel({
     scopes.find((option) => option.value === state.role) || (allowGlobal && !mobile ? global : scopes[0])
   const roleKey = role?.value || ''
   const category = categories.some(([k]) => k === state.lane) ? state.lane : 'open'
-  const keyword = state.keyword || ''
+  const keyword = (!mobile || searchMode) ? state.keyword || '' : ''
   const page = state.page || 1
   const sort = state.sort || 'smart'
   const { document } = state
   const anchor =
     document && document.adminID === adminProfile?.id && document.roleKey === roleKey ? document.id : 0
+  const searchProps = {
+    'aria-label': '搜索单据任务',
+    value: keyword,
+    onSearch: (next) => reset({ keyword: next }),
+  }
   const overviewRef = useRef(null)
   const backRef = useRef(null)
   const returnPosition = useRef(null)
@@ -244,14 +340,14 @@ export default function DocumentTaskPanel({
         : null,
     [active, adminProfile?.id, category, keyword, page, roleKey, sort]
   )
-  const [result, load] = useProgressPage(adminProfile, suspendDetails ? null : query)
+  const [result, load] = useProgressPage(adminProfile, suspendDetails ? null : query, refreshKey)
   const data = result?.data
   const detailQuery = useMemo(
     () =>
       anchor && query ? { ...query, progress_anchor: anchor, offset: (detailPage - 1) * pageSize } : null,
     [anchor, detailPage, query]
   )
-  const [detail, loadDetail] = useProgressPage(adminProfile, suspendDetails ? null : detailQuery)
+  const [detail, loadDetail] = useProgressPage(adminProfile, suspendDetails ? null : detailQuery, refreshKey)
   const refresh = anchor ? loadDetail : load
   useEffect(() => (active ? registerRefresh?.(refresh) : undefined), [active, refresh, registerRefresh])
   useLayoutEffect(() => {
@@ -313,7 +409,7 @@ export default function DocumentTaskPanel({
     const positions = []
     let node = overviewRef.current?.querySelector(`[data-progress-document="${task.id}"]`)
     while (node) {
-      if (node.scrollTop || node.scrollLeft) {
+      if (node.scrollTop || node.scrollLeft || (searchMode && node.scrollHeight > node.clientHeight)) {
         positions.push({ node, top: node.scrollTop, left: node.scrollLeft })
       }
       node = node.parentElement
@@ -326,6 +422,29 @@ export default function DocumentTaskPanel({
     onStateChange({ document: null, detailPage: 1, selected: null })
   }
   const finished = category === 'finished'
+  const roleFilter = scopes.length > 1 ? (
+    <Select
+      aria-label="筛选责任岗位"
+      options={scopes}
+      allowClear={false /* 不可清空：按单据查询必须选定责任岗位或全部可见岗位。 */}
+      value={roleKey}
+      onChange={(next) => reset({ role: next, lane: 'open', keyword: '' })}
+    />
+  ) : (
+    <span>{role.label}</span>
+  )
+  const resultsClass = searchMode ? 'erp-document-tasks-mobile-results' : 'erp-document-tasks-results'
+  const overviewPageChange = (value) => {
+    if (searchMode) {
+      overviewRef.current?.focus({ preventScroll: true })
+      overviewRef.current?.scrollIntoView({ block: 'start' })
+    }
+    reset({ page: value })
+  }
+  const detailPageChange = (value) => {
+    if (searchMode) backRef.current?.focus()
+    onStateChange({ detailPage: value })
+  }
   const openGroupSource = (task) => {
     if (task.display_context?.available === false) return null
     const path = resolveWorkflowTaskSourceEntryPath(task)
@@ -370,7 +489,7 @@ export default function DocumentTaskPanel({
           data-progress-document={task.id}
           onClick={() => openDocument(task)}
         >
-          {task.source_id ? formatWorkflowTaskSource(task) : '独立事项'}
+          {documentTitle(task)}
         </Button>
       ),
     },
@@ -387,40 +506,76 @@ export default function DocumentTaskPanel({
     { title: '事项数', dataIndex: 'task_count', align: 'right', width: 68 },
   ]
   return (
-    <section className="erp-document-tasks" aria-label="按单据查看任务">
-      <div ref={overviewRef} className="erp-document-tasks-overview" hidden={Boolean(anchor)}>
-        <div className="erp-document-tasks-toolbar">
-          <div className="erp-document-tasks-filters" role="group" aria-label="单据任务分类">
-            {categories.map(([key, label]) => (
-              <FilterChip
-                key={key}
-                selected={category === key}
-                count={data?.counts[key] ?? '—'}
-                onClick={() => reset({ lane: key })}
-              >
-                {label}
-              </FilterChip>
-            ))}
+    <section className={`erp-document-tasks${searchMode ? ' erp-document-tasks--mobile' : ''}`} aria-label="按单据查看任务">
+      <div
+        ref={overviewRef}
+        className="erp-document-tasks-overview"
+        hidden={Boolean(anchor)}
+        role={searchMode ? 'group' : undefined}
+        aria-label={searchMode ? '单据查询结果' : undefined}
+        tabIndex={searchMode ? -1 : undefined}
+      >
+        {!searchMode && (
+          <div className="erp-document-tasks-toolbar">
+            <div className="erp-document-tasks-filters" role="group" aria-label="单据任务分类">
+              {categories.map(([key, label]) => (
+                <FilterChip
+                  key={key}
+                  selected={category === key}
+                  count={data?.counts[key] ?? '—'}
+                  onClick={() => reset({ lane: key })}
+                >
+                  {label}
+                </FilterChip>
+              ))}
+            </div>
+            {mobile ? (
+              <MobileListSearch
+                key={roleKey}
+                aria-label="搜索单据任务"
+                active={active && !anchor}
+                triggerContainer={searchTarget}
+                placeholder="事项、单号、经办人"
+                searchHint="可搜索：事项、单号、经办人"
+                browseFilters={{ role: roleKey, lane: category, sort }}
+                scope={(filters) => ['按单据', scopes.find(({ value }) => value === filters.role)?.label, categories.find(([key]) => key === filters.lane)?.[1]].filter(Boolean).join(' · ')}
+                onOpen={() => setSearchFiltersOpen(false)}
+                renderShortcuts={(filters, onChange) => (
+                  <FilterChipGroup
+                    aria-label="单据任务分类"
+                    value={filters.lane}
+                    options={categories.map(([value, label]) => ({ value, label }))}
+                    onChange={(lane) => onChange({ lane })}
+                  />
+                )}
+                renderFilters={(filters, onChange) => (
+                  <MobileFilterPopover
+                    compact
+                    contextLabel="单据任务"
+                    title="单据任务筛选"
+                    open={searchFiltersOpen}
+                    onOpenChange={setSearchFiltersOpen}
+                    count={Number(filters.lane !== 'open') + Number(filters.role !== roleKey)}
+                    onReset={() => onChange({ role: roleKey, lane: 'open' })}
+                  >
+                    {scopes.length > 1 && <MobileFilterChoices label="责任岗位" value={filters.role} options={scopes} onChange={(role) => onChange({ role })} />}
+                    <MobileFilterChoices label="事项分类" value={filters.lane} options={categories.map(([value, label]) => ({ value, label }))} onChange={(lane) => onChange({ lane })} />
+                  </MobileFilterPopover>
+                )}
+                renderResults={({ keyword, filters, refreshKey }) => (
+                  <MobileDocumentSearchResults
+                    key={JSON.stringify([keyword, filters])}
+                    {...{ adminProfile, mobileRole, coveredByDetail, onOpenTask, keyword, filters, refreshKey }}
+                  />
+                )}
+              />
+            ) : (
+              <SearchInput {...searchProps} placeholder="搜事项、单号、经办人" />
+            )}
+            {roleFilter}
+            {mobile && <Button onClick={load}>刷新</Button>}
           </div>
-          <SearchInput
-            aria-label="搜索单据任务"
-            placeholder="搜事项、单号、经办人"
-            value={keyword}
-            onSearch={(next) => reset({ keyword: next })}
-          />
-          {scopes.length > 1 ? (
-            <Select
-              aria-label="筛选责任岗位"
-              options={scopes}
-              allowClear={false /* 不可清空：按单据查询必须选定责任岗位或全部可见岗位。 */}
-              value={roleKey}
-              onChange={(next) => reset({ role: next, lane: 'open', keyword: '' })}
-            />
-          ) : (
-            <span>{role.label}</span>
-          )}
-          {mobile && <Button onClick={load}>刷新</Button>}
-        </div>
+        )}
         {result?.error ? (
           <Alert
             type="error"
@@ -429,43 +584,53 @@ export default function DocumentTaskPanel({
             action={<Button onClick={load}>重试</Button>}
           />
         ) : (
-          <div className="erp-document-tasks-results">
-            <Table
-              size="small"
-              bordered
-              loading={!data}
-              pagination={false}
-              tableLayout="fixed"
-              scroll={{ x: 790 }}
-              rowKey={(row) => row.task.id}
-              columns={columns}
-              dataSource={data?.rows || []}
-              locale={{ emptyText: <Empty description="当前条件下没有跟进事项" /> }}
-              onChange={(_, __, sorter) =>
-                reset({
-                  sort: sorter.order
-                    ? (sorter.columnKey === 'source' ? 'source_' : 'time_') +
-                      (sorter.order === 'ascend' ? 'asc' : 'desc')
-                    : 'smart',
-                })
-              }
-              onRow={(row) => ({
-                onClick: (event) => openWorkflowTaskRow(event, () => openDocument(row.task)),
-              })}
-            />
+          <div className={resultsClass}>
+            {searchMode ? (
+              data ? (
+                <>
+                  <div className="erp-mobile-search-summary" role="status"><span>“{keyword}”</span><strong>{data.total} 组结果</strong></div>
+                  <MobileTaskCards data={data} grouped finished={finished} onOpen={openDocument} />
+                </>
+              )
+                : <Empty variant="compact" state="loading" description="正在读取单据任务…" />
+            ) : (
+              <Table
+                size="small"
+                bordered
+                loading={!data}
+                pagination={false}
+                tableLayout="fixed"
+                scroll={{ x: 790 }}
+                rowKey={(row) => row.task.id}
+                columns={columns}
+                dataSource={data?.rows || []}
+                locale={{ emptyText: <Empty description="当前条件下没有跟进事项" /> }}
+                onChange={(_, __, sorter) =>
+                  reset({
+                    sort: sorter.order
+                      ? (sorter.columnKey === 'source' ? 'source_' : 'time_') +
+                        (sorter.order === 'ascend' ? 'asc' : 'desc')
+                      : 'smart',
+                  })
+                }
+                onRow={(row) => ({
+                  onClick: (event) => openWorkflowTaskRow(event, () => openDocument(row.task)),
+                })}
+              />
+            )}
             {data?.total > 0 && (
               <div className="erp-document-tasks-pagination">
                 {data.total <= pageSize ? (
                   <span>共 {data.total} 组</span>
                 ) : (
                   <Pagination
-                    showTotal={(total, range) => `第 ${range[0]}–${range[1]} 组 / 共 ${total} 组`}
+                    showTotal={groupRange}
                     current={page}
                     pageSize={pageSize}
                     total={data.total}
-                    simple={mobile}
+                    simple={searchMode ? { readOnly: true } : mobile}
                     showSizeChanger={false}
-                    onChange={(value) => reset({ page: value })}
+                    onChange={overviewPageChange}
                   />
                 )}
               </div>
@@ -487,20 +652,21 @@ export default function DocumentTaskPanel({
             {documentTask && openGroupSource(documentTask)}
             {mobile && <Button onClick={loadDetail}>刷新</Button>}
           </div>
-          <div className="erp-document-tasks-results">
+          <div className={resultsClass}>
             <ProgressTasks
               result={detail}
               retry={loadDetail}
               inspect={inspect}
               finished={finished}
+              mobile={searchMode}
               page={detailPage}
-              onPage={(value) => onStateChange({ detailPage: value })}
+              onPage={detailPageChange}
             />
           </div>
         </section>
       )}
-      <SalesDeliveryWorkspace workspace={delivery} mobile={mobile} onMobileClose={closeBusinessDetail} />
-      {productionID && businessAccess.production && (
+      {!coveredByDetail && <SalesDeliveryWorkspace workspace={delivery} mobile={mobile} onMobileClose={closeBusinessDetail} />}
+      {!coveredByDetail && productionID && businessAccess.production && (
         <BusinessProgressDrawer
           mobile={mobile}
           selection={{ id: productionID, view: 'production', profile: adminProfile }}
@@ -509,7 +675,7 @@ export default function DocumentTaskPanel({
         />
       )}
       <WorkflowTrackingDrawer
-        trackingRef={suspendDetails || delivery.frame || productionID ? null : selectedRef}
+        trackingRef={suspendDetails || coveredByDetail || delivery.frame || productionID ? null : selectedRef}
         onClose={() => onStateChange({ selected: null })}
         onOpenTask={onOpenTask}
         preferredTaskID={selectedRef?.taskID}

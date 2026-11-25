@@ -31,6 +31,7 @@ const SearchInput = forwardRef(
       onSubmitted,
       onCancel,
       showCancel = false,
+      requireKeyword = false,
       resetKey,
       ...restProps
     },
@@ -47,6 +48,7 @@ const SearchInput = forwardRef(
     const hintID = useId()
     const [focused, setFocused] = useState(false)
     const hasSearchScope = Boolean(showSearchScope && searchHint && searchHint !== placeholder)
+    const emptyKeyword = requireKeyword && !search.value.trim()
     const showHint = Boolean(
       hasSearchScope && focused && !restProps.disabled
     )
@@ -58,6 +60,10 @@ const SearchInput = forwardRef(
     }
     const submit = (event) => {
       event?.stopPropagation()
+      if (emptyKeyword) {
+        if (!isComposing(event) && !search.composing.current) event?.preventDefault()
+        return
+      }
       if (!search.submit(search.value, event)) return
       if (event?.key === 'Enter') event.preventDefault()
       setFocused(false)
@@ -87,7 +93,7 @@ const SearchInput = forwardRef(
             <Button
               className="erp-search-submit"
               type="primary"
-              disabled={restProps.disabled}
+              disabled={restProps.disabled || emptyKeyword}
               onMouseDown={(event) => event.preventDefault()}
               onClick={submit}
             >
@@ -151,7 +157,7 @@ const SearchInput = forwardRef(
           }
           if (event.key === 'Escape') {
             event.preventDefault()
-            if (cancel()) event.stopPropagation()
+            if (cancel() || onCancel) event.stopPropagation()
           }
           restProps.onKeyDown?.(event)
         }}

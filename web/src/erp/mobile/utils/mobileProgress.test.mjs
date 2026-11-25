@@ -43,7 +43,7 @@ test('手机进度更新和恢复只保留常用条件，姓名与精确日期�
     assert.equal(query.from, undefined)
     assert.equal(query.to, undefined)
   }
-  assert.equal(query.q, '模拟客户')
+  assert.equal(query.q, undefined)
   assert.equal(query.owner, undefined)
 })
 test('进度入口由真实读取权限决定，普通老板无需管理员身份', () => {
@@ -107,7 +107,7 @@ test('返回和刷新恢复查询与选择，账号、权限或岗位改变不�
     },
   }
   const restored = readMobileProgressState(history, 'user7|boss|v1', 'orders')
-  assert.equal(restored.query.q, 'SO-0025')
+  assert.equal(restored.query.q, undefined)
   assert.equal(restored.query.page, 1)
   assert.equal(restored.query.from, undefined)
   assert.equal(restored.query.to, undefined)
@@ -130,7 +130,7 @@ test('返回和刷新恢复查询与选择，账号、权限或岗位改变不�
     'user7|boss|v1',
     'orders'
   )
-  assert.equal(ownerFilter.query.q, '')
+  assert.equal(ownerFilter.query.q, undefined)
   assert.equal(ownerFilter.query.owner, undefined)
   for (const scope of [
     'user8|boss|v1',
@@ -138,13 +138,13 @@ test('返回和刷新恢复查询与选择，账号、权限或岗位改变不�
     'user7|boss|v2',
   ]) {
     const result = readMobileProgressState(history, scope, 'production')
-    assert.equal(result.query.q, '')
+    assert.equal(result.query.q, undefined)
     assert.equal(result.query.view, 'production')
     assert.equal(result.selection, null)
     assert.equal(result.scrollTop, 0)
   }
 })
-test('订单与生产各自恢复搜索和条件，账号或权限变化清除两份历史', () => {
+test('订单与生产各自恢复浏览条件，账号或权限变化清除两份历史', () => {
   const history = {
     mobileProgress: {
       scope: 'user7|pmc|v1',
@@ -156,15 +156,15 @@ test('订单与生产各自恢复搜索和条件，账号或权限变化清除�
     },
   }
   const restored = readMobileProgressState(history, 'user7|pmc|v1', 'production')
-  assert.equal(restored.queries.orders.q, '云朵')
+  assert.equal(restored.queries.orders.q, undefined)
   assert.equal(restored.queries.orders.due_status, 'overdue')
-  assert.equal(restored.queries.production.q, '生产一组')
+  assert.equal(restored.queries.production.q, undefined)
   assert.equal(restored.queries.production.unlinked_only, true)
   for (const scope of ['user8|pmc|v1', 'user7|pmc|v2']) {
     const cleared = readMobileProgressState(history, scope, 'production')
     assert.equal(cleared.query.view, 'production')
-    assert.equal(cleared.queries.orders.q, '')
-    assert.equal(cleared.queries.production.q, '')
+    assert.equal(cleared.queries.orders.q, undefined)
+    assert.equal(cleared.queries.production.q, undefined)
     assert.equal(cleared.queries.production.unlinked_only, false)
   }
 })

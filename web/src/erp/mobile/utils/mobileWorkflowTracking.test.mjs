@@ -25,7 +25,7 @@ test('tracking history cannot cross account or permission scopes', () => {
   assert.equal(own.scopes.visible.query.keyword, '')
   const visible = readMobileTrackingState({ mobileWorkflowTracking: { ...saved.mobileWorkflowTracking, scope: 'visible', scopes: { visible: { query: { keyword: 'PO-MR-25-221' } } } } }, 'alice|read')
   assert.equal(visible.scope, 'visible')
-  assert.equal(visible.scopes.visible.query.keyword, 'PO-MR-25-221')
+  assert.equal(visible.scopes.visible.query.keyword, '')
   assert.equal(visible.scopes.participated.query.keyword, '')
   assert.deepEqual(own.selection, { kind: 'process', id: 23 })
   for (const scope of ['bob|read', 'alice|none', '']) {
@@ -60,13 +60,13 @@ test('手机结束状态清除当前岗位和关注条件，保留单据搜索',
   const query = normalizeMobileTrackingQuery({ status: 'completed', owner_role_key: 'boss', attention: 'blocked', keyword: '小熊' })
   assert.deepEqual(query, { status: 'completed', owner_role_key: '', attention: '', keyword: '小熊' })
   const saved = { mobileWorkflowTracking: { accessScope: 'alice', scopes: { started: { query: { ...query, attention: 'overdue', owner_role_key: 'engineering' } } } } }
-  assert.deepEqual(readMobileTrackingState(saved, 'alice').scopes.started.query, query)
+  assert.deepEqual(readMobileTrackingState(saved, 'alice').scopes.started.query, { ...query, keyword: '' })
 })
 
 test('手机恢复清除撤下的单据分类和发起日期，明确来源跳转独立保留', () => {
   const saved = { mobileWorkflowTracking: { accessScope: 'alice', scope: 'started', scopes: { started: { query: { keyword: 'SO-12', owner_role_key: 'engineering', source_type: 'purchase_order', date_from: '2026-09-30', date_to: '2026-10-01' } } } } }
   const { query } = readMobileTrackingState(saved, 'alice').scopes.started
-  assert.equal(query.keyword, 'SO-12')
+  assert.equal(query.keyword, '')
   assert.equal(query.owner_role_key, 'engineering')
   for (const key of ['source_type', 'date_from', 'date_to']) assert.equal(key in query, false)
   const source = readMobileTrackingSource('?tracking=visible&track_source_type=sales_order&track_source_id=7')

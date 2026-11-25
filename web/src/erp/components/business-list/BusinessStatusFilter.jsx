@@ -12,6 +12,7 @@ export default function BusinessStatusFilter({
   loading = false,
   disabled = false,
   countUnit = '',
+  showCounts = true,
   exact = false,
   removable = true,
   allLabel = '不限状态',
@@ -48,12 +49,12 @@ export default function BusinessStatusFilter({
             selected={value === option.value}
             removable={removable && option.value !== ''}
             disabled={disabled || loading || exact || option.disabled}
-            count={countText}
-            aria-label={`${text}，${countDescription}`}
+            count={showCounts ? countText : undefined}
+            aria-label={showCounts ? `${text}，${countDescription}` : undefined}
             title={
               exact
                 ? '当前查看指定记录，清除单据范围后可按状态查找'
-                : `${text}：当前查询范围内${countDescription}${count === null || countUnit ? '' : '记录'}`
+                : showCounts ? `${text}：当前查询范围内${countDescription}${count === null || countUnit ? '' : '记录'}` : undefined
             }
             onClick={() => {
               if (removable && value === option.value && option.value !== '') {

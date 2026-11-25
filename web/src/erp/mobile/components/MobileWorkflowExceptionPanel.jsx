@@ -4,12 +4,11 @@ import MobileTaskPullRefresh from './MobileTaskPullRefresh.jsx'
 
 const HISTORY_KEY = 'mobileWorkflowExceptions'
 
-export default function MobileWorkflowExceptionPanel({ accessScope, profile, onOpenTask, scrollContainerRef }) {
+export default function MobileWorkflowExceptionPanel({ accessScope, profile, onOpenTask, scrollContainerRef, searchTarget, refreshKey }) {
   const [initialQuery] = useState(() => {
     const saved = window.history.state?.[HISTORY_KEY]
     const query = saved?.accessScope === accessScope ? saved.query : null
     return {
-      keyword: String(query?.keyword || '').trim().slice(0, 100),
       state: ['open', 'closed', 'pending_plan', 'executing'].includes(query?.state) ? query.state : '',
       view: ['tasks', 'orders'].includes(query?.view) ? query.view : '',
       loadedCount: Number.isSafeInteger(query?.loadedCount) && query.loadedCount > 0 ? query.loadedCount : 20,
@@ -47,6 +46,8 @@ export default function MobileWorkflowExceptionPanel({ accessScope, profile, onO
         compact
         profile={profile}
         initialQuery={initialQuery}
+        searchTarget={searchTarget}
+        refreshKey={refreshKey}
         onQueryChange={rememberQuery}
         onOpenTask={(task) => {
           positionRef.current = scrollContainerRef?.current?.scrollTop || 0

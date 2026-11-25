@@ -56,9 +56,6 @@ export function mobileTaskHistoryFiltersScenario({ assert, path, outputDir }) {
           /* Requests without JSON are unrelated to task queries. */
         }
       })
-      const search = page.getByRole('searchbox')
-      await search.fill('排序')
-      await search.press('Enter')
       await page
         .getByLabel('任务状态', { exact: true })
         .getByText('已办', { exact: true })
@@ -72,7 +69,6 @@ export function mobileTaskHistoryFiltersScenario({ assert, path, outputDir }) {
           document.querySelector('[data-testid="mobile-role-done-count"]')
             ?.textContent === '66'
       )
-      assert.equal(await search.inputValue(), '', '已办有独立搜索条件')
       const rows = page.locator('.erp-mobile-list-item')
       assert.equal(
         await rows.first().getAttribute('data-mobile-task-id'),
@@ -180,15 +176,12 @@ export function mobileTaskHistoryFiltersScenario({ assert, path, outputDir }) {
         await trigger.getAttribute('aria-label'),
         '筛选已办，已应用 1 项'
       )
-      await search.fill('历史筛选')
-      await search.press('Enter')
       await open()
       await dialog
         .getByRole('button', { name: '重置筛选', exact: true })
         .click()
       await waitCount(65)
       assert.equal(await sevenDays.getAttribute('aria-pressed'), 'true', '重置保留已办时间快捷条件')
-      assert.equal(await search.inputValue(), '历史筛选', '重置保留搜索词')
       await close()
       await page.getByRole('group', { name: '已办快捷筛选', exact: true }).getByRole('button', { name: /^近 30 天/u }).click()
       await open()
@@ -212,13 +205,11 @@ export function mobileTaskHistoryFiltersScenario({ assert, path, outputDir }) {
         .getByText('待办', { exact: true })
         .click()
       await waitForFiniteAnimations(page)
-      assert.equal(await search.inputValue(), '排序')
       await page
         .getByLabel('任务状态', { exact: true })
         .getByText('已办', { exact: true })
         .click()
       await waitCount(66)
-      assert.equal(await search.inputValue(), '历史筛选')
       await page.getByRole('group', { name: '已办快捷筛选', exact: true }).getByRole('button', { name: /^近 7 天/u }).click()
       await open()
       await dialog.getByRole('button', { name: /^已完成/ }).click()
@@ -240,7 +231,6 @@ export function mobileTaskHistoryFiltersScenario({ assert, path, outputDir }) {
       assert(await trigger.evaluate((node) => document.activeElement === node), '调整条件并收起后返回筛选入口')
       await clearFilters.tap()
       await waitCount(65)
-      assert.equal(await search.inputValue(), '历史筛选', '清空额外条件保留当前搜索')
       assert.equal(await trigger.getAttribute('aria-expanded'), 'false', '直接清空无需打开筛选')
       assert.equal(await trigger.getAttribute('aria-label'), '筛选已办')
       assert(await trigger.evaluate((node) => document.activeElement === node), '清空后返回稳定入口')
@@ -252,7 +242,7 @@ export function mobileTaskHistoryFiltersScenario({ assert, path, outputDir }) {
       await assertMobileFilterClearControl({ assert, trigger, active: false })
       await sevenDays.press('Enter')
       await waitCount(66)
-      assert(reads.some((query) => query.view_key === 'history' && query.keyword === '历史筛选' && !query.period && !query.status_key && !query.source_type), '清空后的请求保留搜索且不残留筛选')
+      assert(reads.some((query) => query.view_key === 'history' && !query.keyword && !query.period && !query.status_key && !query.source_type), '清空后的浏览请求没有残留筛选')
       for (const width of [320, 390, 430]) {
         await page.setViewportSize({ width, height: 844 })
         await open()

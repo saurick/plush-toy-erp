@@ -129,14 +129,17 @@ test('query history restores peer filters only within the exact access and query
     },
   }
   const restored = readMobileTaskQueryPages(history, 'scope-a', 'tasks', active)
-  assert.equal(restored.tasks.keyword, 'ORDER-7')
-  assert.equal(restored.risks.keyword, 'QC-8')
-  assert.equal(restored.history.keyword, 'DONE-9')
+  assert.equal(restored.tasks.keyword, '')
+  assert.equal(restored.tasks.sortKey, 'due')
+  assert.equal(restored.risks.keyword, '')
+  assert.equal(restored.risks.statusKey, 'blocked')
+  assert.equal(restored.history.keyword, '')
   assert.equal(restored.history.sortKey, 'completed')
   const foreign = readMobileTaskQueryPages(history, 'scope-b', 'tasks', active)
   assert.equal(foreign.risks.keyword, '')
   assert.equal(foreign.history.keyword, '')
-  assert.equal(foreign.tasks.keyword, 'ORDER-7')
+  assert.equal(foreign.tasks.keyword, '')
+  assert.equal(foreign.risks.statusKey, '')
 })
 
 test('restored list limits reject invalid values and bound deep history recovery', () => {

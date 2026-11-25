@@ -18,17 +18,19 @@
 .mobile-workspace-task-views,
 .mobile-workspace-tracking-views {
   margin: 6px 12px 0;
-  overflow-x: auto;
 }
 .mobile-workspace-tracking-views {
   margin-top: 4px;
 }
 .mobile-workspace-task-views {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-top: 2px;
 }
 .mobile-workspace-task-views .erp-sliding-tab-list {
-  min-width: 100%;
-  width: max-content;
+  min-width: 0;
+  flex: 1 1 0;
 }
 .mobile-workspace-task-views[hidden],
 .mobile-workspace-tracking-views[hidden] {
@@ -37,12 +39,19 @@
 .mobile-workspace-task-views .erp-sliding-tab-list > [role='tab'],
 .mobile-workspace-tracking-views .erp-sliding-tab-list > [role='tab'] {
   min-height: 44px;
+  min-inline-size: max-content;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
   padding-inline: 6px;
   font-size: var(--erp-font-body);
+}
+
+@media (max-width: 350px) {
+  .mobile-workspace-task-views .erp-sliding-tab-list > [role='tab'] {
+    padding-inline: 3px;
+  }
 }
 
 .mobile-workspace-exceptions {
@@ -136,10 +145,6 @@
   line-height: 1.55;
 }
 
-.mobile-role-task-search {
-  min-width: 0;
-}
-
 .mobile-task-list-header {
   display: flex;
   align-items: center;
@@ -218,6 +223,10 @@
   overflow: hidden;
   background: var(--erp-page-bg);
   color: var(--erp-text);
+}
+
+.mobile-role-tasks-page--tabs[hidden] {
+  display: none;
 }
 
 .mobile-app-layout--review,
@@ -574,19 +583,19 @@
 }
 
 .mobile-role-task-filters {
-  margin-inline: 12px;
+  --erp-mobile-filter-chip-padding-inline: 4px;
+  --erp-mobile-filter-chip-count-padding: 1px;
+  --erp-mobile-filter-chip-gap: 3px;
   display: flex;
-  gap: 6px;
+  flex: 1 1 0;
+  gap: 4px;
   overflow-x: auto;
   padding: 0;
   min-width: 0;
 }
 
-.mobile-role-task-filter {
-  flex: 0 0 auto;
-  position: relative;
-  z-index: 1;
-  min-width: 0;
+.mobile-role-risk-filters {
+  --erp-mobile-filter-chip-inset-block: 2px;
 }
 
 .mobile-role-count-tag {
@@ -1667,6 +1676,8 @@
 }
 
 .mobile-task-list-toolbar {
+  display: grid;
+  row-gap: 4px;
   position: sticky;
   top: 0;
   z-index: 4;
@@ -1674,10 +1685,6 @@
   pointer-events: auto;
   /* 吸顶时保持页面底色不透出下方卡片；控件各自提供内容面。 */
   background: var(--erp-page-bg);
-}
-
-.mobile-task-list-toolbar > .mobile-role-task-filters {
-  margin-top: 0;
 }
 
 .mobile-scroll-edge {
@@ -1712,17 +1719,6 @@
   .mobile-role-tasks-page .mobile-workflow-tracking-controls,
   .mobile-role-tasks-page .workflow-exceptions__controls {
     position: static;
-  }
-}
-
-@media (max-width: 340px) {
-  .mobile-role-task-query {
-    margin-inline: 12px;
-  }
-
-  .mobile-filter-trigger {
-    min-width: 80px;
-    padding-inline: 7px;
   }
 }
 
@@ -1839,55 +1835,17 @@
 }
 
 .mobile-role-task-query {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
   gap: 6px;
   align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
   margin: 0 12px;
 }
 
-.mobile-role-task-query--with-layout {
-  grid-template-columns: minmax(0, 1fr) auto 44px;
-}
-
-.mobile-task-layout-header {
-  display: none;
-}
-
 .mobile-task-layout-toggle.ant-btn {
+  flex: 0 0 auto;
   width: 44px;
   height: 46px;
   padding: 0;
-}
-
-@media (max-width: 350px) {
-  .mobile-workspace-task-views {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 44px;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .mobile-workspace-task-views .erp-sliding-tab-list {
-    min-width: 0;
-    width: 100%;
-  }
-
-  .mobile-task-layout-header {
-    display: block;
-    min-height: 46px;
-  }
-
-  .mobile-task-layout-query {
-    display: none;
-  }
-
-  .mobile-role-task-query--with-layout {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-}
-
-.mobile-role-task-query:not(:has(.mobile-filter-trigger)) {
-  grid-template-columns: minmax(0, 1fr);
 }

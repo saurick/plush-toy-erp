@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ReloadOutlined } from '@ant-design/icons'
+import SearchMatch from '@/common/components/SearchMatch'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
@@ -150,12 +151,12 @@ export default function ProductIdentity({
         preview={preview}
       />}
       <span className="erp-product-identity__text">
-        {children || name || '产品'}
+        <SearchMatch>{children || name || '产品'}</SearchMatch>
         {code ? (
           <small>
             {copyCode ? (
-              <BusinessCopyField label={copyCode.label} value={code} revealOnHover={copyCode.revealOnHover} />
-            ) : code}
+              <BusinessCopyField label={copyCode.label} value={code} revealOnHover={copyCode.revealOnHover}><SearchMatch>{code}</SearchMatch></BusinessCopyField>
+            ) : <SearchMatch>{code}</SearchMatch>}
           </small>
         ) : null}
       </span>

@@ -11,7 +11,8 @@ import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll'
-import MobileSearchInput from '@/common/components/navigation/MobileSearchInput'
+import MobileListSearch, { MobileListSearchHost } from '@/common/components/navigation/MobileListSearch'
+import SearchMatch from '@/common/components/SearchMatch'
 import MobileFilterPopover from '@/erp/mobile/components/MobileFilterPopover.jsx'
 import MobileFilterChoices from '@/erp/mobile/components/MobileFilterChoices.jsx'
 import NavigationCountBadge from '@/common/components/navigation/NavigationCountBadge'
@@ -687,7 +688,7 @@ const TOPICS = [
       ['结果范围', 'required', '搜索和筛选缩小当前查询范围，保留正在生效的条件。', 'result'],
       ['常用条件', 'optional', '用快捷按钮呈现同组常用条件，有数量时随文字显示。', 'quick'],
       ['手机快捷项', 'conditional', '保留 32px 外观和至少 44px 可触区，窄屏同一行横向滚动。', 'mobile-quick'],
-      ['主搜索', 'optional', '在搜索按钮或 Enter 提交时生效，手机聚焦展开、提交后收起。', 'search'],
+      ['主搜索', 'optional', '手机点右上角放大镜进入顶栏。在同一行选择快捷筛选或打开漏斗，窄屏先露出选中项。提交后显示结果和命中词，取消或浏览器返回恢复浏览位置。', 'search'],
       ['次级条件', 'conditional', '集中在「筛选」浮层。条件即时生效，可连续调整后收起。', 'secondary'],
       ['面板清空', 'default', '清除面板里可重置的条件。关键词由搜索框单独清除。', 'clear'],
     ],
@@ -696,7 +697,7 @@ const TOPICS = [
       '输入期间结果不变；提交不存在的关键词后，出现无结果与清除入口。',
       '打开总筛选，核对尖角指向。电脑上调整记录范围及负责人，从面板右上角清空，再收起。',
     ],
-    componentRefs: ['AnchoredControlPopover', 'FilterPopoverPanel', 'BusinessOperationPanel', 'FilterSelect', 'FilterChip', 'SearchInput', 'HorizontalScroll', 'MobileSearchInput', 'MobileFilterPopover', 'MobileFilterChoices'],
+    componentRefs: ['AnchoredControlPopover', 'FilterPopoverPanel', 'BusinessOperationPanel', 'FilterSelect', 'FilterChip', 'SearchInput', 'HorizontalScroll', 'MobileListSearch', 'MobileFilterPopover', 'MobileFilterChoices'],
     consumer: { ...TASK_PAGE, task: '组合任务范围与关键词，再清空和返回，核对当前条件及结果。' },
   },
   {
@@ -1149,7 +1150,7 @@ const FILTER_USAGE_ANCHORS = {
   result: '[data-filter-example-result]',
   quick: '[aria-label="演示风险筛选"]',
   'mobile-quick': '[aria-label="演示风险筛选"]',
-  search: '.erp-business-operation-panel__search, .erp-mobile-search',
+  search: '.erp-business-operation-panel__search, .erp-mobile-list-search-trigger',
   secondary: '.erp-business-operation-panel__filter .erp-anchored-control-trigger',
   clear: '.erp-business-operation-panel__filter .erp-anchored-control-trigger',
 }
@@ -1166,8 +1167,10 @@ function FiltersExample({ usageId, usageRules }) {
   const [risk, setRisk] = useState('all')
   const [keyword, setKeyword] = useState('')
   const [searchDraft, setSearchDraft] = useState()
+  const [searchTarget, setSearchTarget] = useState(null)
   const [scope, setScope] = useState('active')
   const [open, setOpen] = useState(false)
+  const [searchFiltersOpen, setSearchFiltersOpen] = useState(false)
   const [owner, setOwner] = useState('')
   const [usagePart, setUsagePart] = useState(null)
   const exampleRef = useRef(null)
@@ -1199,7 +1202,7 @@ function FiltersExample({ usageId, usageRules }) {
   }, [open, pointsToPanel, usagePart])
   const changeDevice = (next) => {
     if (next === device) return
-    setSearchDraft(exampleRef.current?.querySelector('input[aria-label="演示搜索"]')?.value)
+    if (!mobile) setSearchDraft(exampleRef.current?.querySelector('input[aria-label="演示搜索"]')?.value)
     setDevice(next)
   }
   const changeOpen = (next) => {
@@ -1226,18 +1229,30 @@ function FiltersExample({ usageId, usageRules }) {
     changeScope('active')
     if (!mobile) setOwner('')
   }
-  const matching = RECORDS.filter(
+  const matchRecords = (query, selectedScope = scope) => RECORDS.filter(
     (row) =>
-      (scope === 'all' || row.scope === scope) &&
+      (selectedScope === 'all' || row.scope === selectedScope) &&
       (mobile || !owner || row.owner === owner) &&
       `${row.number} ${row.product} ${row.owner}`
         .toLowerCase()
-        .includes(keyword.trim().toLowerCase())
+        .includes(query.trim().toLowerCase())
   )
-  const rows = matching.filter((row) => risk === 'all' || row.risk === risk)
-  const scopeLabel = PROGRESS_SCOPE_OPTIONS.find(
-    ({ value }) => value === scope
-  )?.label
+  const matching = matchRecords(mobile ? '' : keyword)
+  const visibleRows = (records, selectedRisk = risk) => records.filter((row) => selectedRisk === 'all' || row.risk === selectedRisk)
+  const rows = visibleRows(matching)
+  const scopeLabel = (value) => PROGRESS_SCOPE_OPTIONS.find((option) => option.value === value)?.label
+  const riskChoices = (selectedScope, selectedRisk, onChange, records) =>
+    ['all', 'overdue', 'due', 'blocked'].map((key) => (
+      <FilterChip
+        key={key}
+        selected={selectedRisk === key}
+        disabled={!demoRiskAvailable(key, selectedScope)}
+        count={records && (key === 'all' ? records.length : records.filter((row) => row.risk === key).length)}
+        onClick={() => { if (selectedRisk !== key) onChange(key) }}
+      >
+        {key === 'all' ? scopeLabel(selectedScope) : RISK_LABELS[key]}
+      </FilterChip>
+    ))
   const FilterRow = mobile ? HorizontalScroll : 'div'
   const quickFilters = (
     <FilterRow
@@ -1246,52 +1261,82 @@ function FiltersExample({ usageId, usageRules }) {
       role="group"
       aria-label="演示风险筛选"
     >
-      {['all', 'overdue', 'due', 'blocked'].map((key) => (
-        <FilterChip
-          key={key}
-          selected={risk === key}
-          disabled={
-            !demoRiskAvailable(key, scope)
-          }
-          count={
-            key === 'all'
-              ? matching.length
-              : matching.filter((row) => row.risk === key).length
-          }
-          onClick={() => setRisk(key)}
-        >
-          {key === 'all' ? scopeLabel : RISK_LABELS[key]}
-        </FilterChip>
-      ))}
+      {riskChoices(scope, risk, setRisk, matching)}
       <FilterChip disabled>暂不可用</FilterChip>
     </FilterRow>
   )
-  const searchControls = (
-    <div key="search" className="erp-control-example-search erp-mobile-controls erp-mobile-search-row">
-      <MobileSearchInput
+  const mobileScopeFilter = (selectedScope, open, onOpenChange, onScopeChange) => (
+    <MobileFilterPopover
+      compact
+      contextLabel="演示"
+      title="演示筛选"
+      open={open}
+      onOpenChange={onOpenChange}
+      count={selectedScope === 'active' ? 0 : 1}
+      onReset={() => onScopeChange('active')}
+    >
+      <MobileFilterChoices
+        label="演示记录范围"
+        value={selectedScope}
+        onChange={onScopeChange}
+        options={PROGRESS_SCOPE_OPTIONS}
+      />
+    </MobileFilterPopover>
+  )
+  const renderTable = (records) => (
+    <div className="erp-control-table-scroll">
+      <table className="erp-control-table" data-table-lines="appearance">
+        <thead>
+          <tr>
+            <th>单号</th>
+            <th>产品</th>
+            <th>负责人</th>
+            <th>状态</th>
+          </tr>
+        </thead>
+        <tbody>
+          {records.map((row) => (
+            <tr key={row.number}>
+              <td><SearchMatch>{row.number}</SearchMatch></td>
+              <td><SearchMatch>{row.product}</SearchMatch></td>
+              <td><SearchMatch>{row.owner}</SearchMatch></td>
+              <td>{RISK_LABELS[row.risk]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+  const mobileControls = (
+    <>
+      <div className="erp-control-example-search">
+        {quickFilters}
+        {mobileScopeFilter(scope, open, changeOpen, changeScope)}
+        <div ref={setSearchTarget} className="erp-mobile-list-search-slot" />
+      </div>
+      <MobileListSearch
+        triggerContainer={searchTarget}
         aria-label="演示搜索"
         placeholder="单号、产品、负责人"
-        value={keyword}
-        initialDraft={searchDraft}
-        onSearch={setKeyword}
-        onFocus={() => setOpen(false)}
+        searchHint="可搜索：单号、产品、负责人"
+        browseFilters={{ scope, risk }}
+        scope={(filters) => [scopeLabel(filters.scope), filters.risk !== 'all' && RISK_LABELS[filters.risk]].filter(Boolean).join(' · ')}
+        renderShortcuts={(filters, onChange) => riskChoices(filters.scope, filters.risk, (risk) => onChange({ risk }))}
+        renderFilters={(filters, onChange) => mobileScopeFilter(filters.scope, searchFiltersOpen, setSearchFiltersOpen, (scope) => onChange({
+          scope,
+          risk: demoRiskAvailable(filters.risk, scope) ? filters.risk : 'all',
+        }))}
+        onOpen={() => {
+          setOpen(false)
+          setSearchFiltersOpen(false)
+        }}
+        loadPage={({ keyword: query, filters }) => {
+          const items = visibleRows(matchRecords(query, filters.scope), filters.risk)
+          return { items, total: items.length }
+        }}
+        renderPage={({ items }) => renderTable(items)}
       />
-      <MobileFilterPopover
-        contextLabel="演示"
-        title="演示筛选"
-        open={open}
-        onOpenChange={changeOpen}
-        count={scope === 'active' ? 0 : 1}
-        onReset={resetFilters}
-      >
-        <MobileFilterChoices
-          label="演示记录范围"
-          value={scope}
-          onChange={changeScope}
-          options={PROGRESS_SCOPE_OPTIONS}
-        />
-      </MobileFilterPopover>
-    </div>
+    </>
   )
   return (
     <div
@@ -1313,53 +1358,33 @@ function FiltersExample({ usageId, usageRules }) {
           { label: '手机', value: 'mobile' },
         ]}
       />
-      <div className={`erp-control-filter-preview${mobile ? ' erp-mobile-controls erp-control-filter-preview--mobile' : ''}`}>
-        {mobile ? <>{searchControls}{quickFilters}</> : (
-          <>
-            <BusinessOperationPanel
-              showSelection={false}
-              filtersOpen={open}
-              onFiltersOpenChange={changeOpen}
-              activeFilterCount={Number(scope !== 'active') + Number(Boolean(owner))}
-              onClearFilters={resetFilters}
-              filters={[
-                <BusinessSearchInput key="search" aria-label="演示搜索" placeholder="单号、产品、负责人" value={keyword} initialDraft={searchDraft} onSearch={setKeyword} />,
-                <FilterChipGroup key="scope" label="演示记录范围" value={scope} options={PROGRESS_SCOPE_OPTIONS} onChange={changeScope} />,
-                <FilterSelect key="owner" label="演示负责人" value={owner} options={FILTER_EXAMPLE_OWNERS} onChange={setOwner} showSearch />,
-              ]}
-            />
-            {quickFilters}
-          </>
-        )}
-      </div>
+      {mobile ? (
+        <MobileListSearchHost className="erp-control-filter-preview erp-mobile-controls erp-control-filter-preview--mobile">
+          {mobileControls}
+          {rows.length ? renderTable(rows) : <Empty description="没有符合条件的记录" />}
+        </MobileListSearchHost>
+      ) : (
+        <div className="erp-control-filter-preview">
+          <BusinessOperationPanel
+            showSelection={false}
+            filtersOpen={open}
+            onFiltersOpenChange={changeOpen}
+            activeFilterCount={Number(scope !== 'active') + Number(Boolean(owner))}
+            onClearFilters={resetFilters}
+            filters={[
+              <BusinessSearchInput key="search" aria-label="演示搜索" placeholder="单号、产品、负责人" value={keyword} initialDraft={searchDraft} onSearch={setKeyword} />,
+              <FilterChipGroup key="scope" label="演示记录范围" value={scope} options={PROGRESS_SCOPE_OPTIONS} onChange={changeScope} />,
+              <FilterSelect key="owner" label="演示负责人" value={owner} options={FILTER_EXAMPLE_OWNERS} onChange={setOwner} showSearch />,
+            ]}
+          />
+          {quickFilters}
+        </div>
+      )}
       <p role="status" data-filter-example-result="">
-        样例结果：{rows.length} 条 · 搜索：{keyword || '未输入'} · 范围：
+        样例结果：{rows.length} 条 · 搜索：{(mobile ? '' : keyword) || '未输入'} · 范围：
         {{ active: '在执行', all: '全部记录', ended: '已结束' }[scope]}
       </p>
-      {rows.length ? (
-        <div className="erp-control-table-scroll">
-          <table className="erp-control-table" data-table-lines="appearance">
-            <thead>
-              <tr>
-                <th>单号</th>
-                <th>产品</th>
-                <th>负责人</th>
-                <th>状态</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.number}>
-                  <td>{row.number}</td>
-                  <td>{row.product}</td>
-                  <td>{row.owner}</td>
-                  <td>{RISK_LABELS[row.risk]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
+      {!mobile && (rows.length ? renderTable(rows) : (
         <Empty description="没有符合条件的记录">
           <Button
             onClick={() => {
@@ -1371,7 +1396,7 @@ function FiltersExample({ usageId, usageRules }) {
             清除条件
           </Button>
         </Empty>
-      )}
+      ))}
       <DevControlUsageTable
         id={usageId}
         rows={usageRules}

@@ -1,6 +1,7 @@
 import React from 'react'
 import { CopyOutlined, EllipsisOutlined, ExportOutlined, LinkOutlined } from '@ant-design/icons'
 import { Button, Dropdown } from 'antd'
+import SearchMatch from '@/common/components/SearchMatch'
 import { showCopyFailure, showCopySuccess } from '@/common/components/feedback/copyFeedback.jsx'
 import { copyTextToClipboard } from '@/common/utils/clipboard.mjs'
 import {
@@ -58,7 +59,7 @@ export function TaskCopyField({ value, label, children, failureMessage }) {
 
 export function WorkflowTaskSource({ task, label, copyable = true, onOpen, showUnavailable = true }) {
   const sourceNo = getWorkflowTaskSourceNo(task)
-  const source = label || (!showUnavailable && task.display_context?.available === false ? getWorkflowTaskSourceTypeLabel(task.source_type, '来源单据') : sourceNo ? <><span className="erp-task-source__type">{getWorkflowTaskSourceTypeLabel(task.source_type, '业务单据')}</span>{' · '}<span className="erp-task-source__number">{sourceNo}</span></> : formatWorkflowTaskSource(task))
+  const source = label || (!showUnavailable && task.display_context?.available === false ? getWorkflowTaskSourceTypeLabel(task.source_type, '来源单据') : sourceNo ? <><span className="erp-task-source__type">{getWorkflowTaskSourceTypeLabel(task.source_type, '业务单据')}</span>{' · '}<span className="erp-task-source__number"><SearchMatch>{sourceNo}</SearchMatch></span></> : formatWorkflowTaskSource(task))
   const content = onOpen
     ? <Button type="link" className="erp-task-source-link" onClick={onOpen}>{source}<ExportOutlined aria-hidden="true" /></Button>
     : <span className="erp-task-source">{source}</span>

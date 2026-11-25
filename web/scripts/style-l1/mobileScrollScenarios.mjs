@@ -1,3 +1,4 @@
+import { cancelMobileListSearch, openMobileListSearch } from './mobileListSearchActions.mjs'
 import { mobileTaskRefreshScenario } from './mobileTaskRefreshScenario.mjs'
 import { createMobileProgressScenarios } from './mobileProgressScenarios.mjs'
 import { createMobileWorkflowTrackingScenarios } from './mobileWorkflowTrackingScenarios.mjs'
@@ -104,20 +105,13 @@ export function createMobileScrollScenarios(deps) {
       const toolbar = page.getByTestId('mobile-task-list-toolbar')
       const tabs = page.locator('.mobile-workspace-task-views')
       await page.locator('.mobile-task-list-row').first().waitFor()
-      const input = page.getByRole('searchbox').first()
-      await input.focus()
-      await scroll.evaluate((node) =>
-        node.scrollTo({ top: 420, behavior: 'instant' })
-      )
-      await scroll
-        .locator('..')
-        .getByTestId('mobile-back-to-top')
-        .waitFor({ state: 'visible', timeout: 5000 })
-      assert(
-        await input.evaluate((node) => node === document.activeElement),
-        '输入框仍保留焦点时滚动也能回顶'
-      )
-      await input.evaluate((node) => node.blur())
+      await scroll.evaluate((node) => node.scrollTo({ top: 420, behavior: 'instant' }))
+      const beforeSearch = await scroll.evaluate((node) => node.scrollTop)
+      await openMobileListSearch(page)
+      assert(await page.getByRole('searchbox').evaluate((node) => node === document.activeElement))
+      await cancelMobileListSearch(page)
+      assert.equal(await scroll.evaluate((node) => node.scrollTop), beforeSearch)
+      await scroll.locator('..').getByTestId('mobile-back-to-top').waitFor()
       await assertScrollEdge(page, assert, scroll, toolbar)
       for (const width of [320, 390, 430]) {
         await page.setViewportSize({ width, height: 844 })
@@ -321,12 +315,11 @@ export function createMobileScrollScenarios(deps) {
           )
           await assertNoHorizontalOverflow(page, `进度操作区 ${width}`)
         }
-        await panel.getByLabel('搜索进度').focus()
-        await scroll
-          .locator('..')
-          .getByTestId('mobile-back-to-top')
-          .waitFor({ state: 'visible', timeout: 5000 })
-        await panel.getByLabel('搜索进度').evaluate((node) => node.blur())
+        const beforeSearch = await scroll.evaluate((node) => node.scrollTop)
+        await openMobileListSearch(panel)
+        assert(await page.getByLabel('搜索进度').evaluate((node) => node === document.activeElement))
+        await cancelMobileListSearch(panel)
+        assert.equal(await scroll.evaluate((node) => node.scrollTop), beforeSearch)
         await page.screenshot({
           path: path.join(outputDir, 'mobile-scroll-progress.png'),
         })

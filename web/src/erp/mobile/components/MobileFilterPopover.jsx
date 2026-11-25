@@ -21,6 +21,7 @@ function MobileFilterClearButton({ contextLabel, onClear }) {
 
 export default function MobileFilterPopover({
   contextLabel,
+  compact = false,
   title,
   open,
   onOpenChange,
@@ -161,6 +162,7 @@ export default function MobileFilterPopover({
         role="group"
         aria-label={`${contextLabel}筛选操作`}
         data-active={count > 0 || open}
+        data-compact={compact || undefined}
       >
         {popover}
         {count > 0 && onReset && (

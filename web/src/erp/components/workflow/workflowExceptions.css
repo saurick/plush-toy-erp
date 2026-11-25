@@ -18,11 +18,7 @@
   gap: 5px;
   padding-block: 4px;
 }
-.workflow-exceptions--mobile .workflow-exceptions__query {
-  gap: 6px;
-}
-.workflow-exceptions__query > .ant-input-search,
-.workflow-exceptions__query > .erp-mobile-search {
+.workflow-exceptions__query > .ant-input-search {
   min-width: 0;
   flex: 1;
 }

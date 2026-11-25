@@ -22,7 +22,6 @@ export function normalizeMobileProgressQuery(values, defaultView) {
   const requested = params.get('view')
   return {
     view: requested === 'statistics' ? requested : query.view || defaultView,
-    q: query.keyword,
     scope: query.scope,
     due_status: query.due_status,
     blocked_only: query.blocked_only,

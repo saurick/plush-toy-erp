@@ -6,16 +6,25 @@
   color: var(--erp-text);
 }
 
-.mobile-workflow-tracking-search {
+.mobile-workflow-tracking-query,
+.mobile-workflow-tracking-source {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  min-width: 0;
   gap: 6px;
 }
 
-.mobile-workflow-tracking-search > .erp-mobile-search {
+.mobile-workflow-tracking-source {
+  flex-wrap: wrap;
+}
+
+.mobile-workflow-tracking-scope {
   flex: 1 1 0;
-  min-width: 0;
+}
+
+.mobile-workflow-tracking-scope .erp-filter-chip-group {
+  flex-wrap: nowrap;
 }
 
 

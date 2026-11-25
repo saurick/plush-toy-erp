@@ -1,6 +1,13 @@
+import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { progressFixtureData } from './businessProgressFixtures.mjs'
 import { assertControlCursor } from './controlAffordanceAssertions.mjs'
 import { BUSINESS_ROUTE_PATHS } from '../../src/erp/utils/masterDataOrderView.mjs'
+
+async function openTrackingHistory(tracking) {
+  const history = tracking.locator('details.erp-workflow-tracking-history')
+  await history.locator('summary').waitFor()
+  if (!(await history.evaluate((node) => node.open))) await history.locator('summary').click()
+}
 
 export function createDeliveryBoardScenarios({
   assert, assertNoHorizontalOverflow, customerRuntimeEffectiveSession, outputDir,
@@ -180,11 +187,28 @@ workPools: roles,
         if (mobile) await page.getByRole('tab',{name:'按单据',exact:true}).click()
         else await page.getByLabel('全部任务查看方式',{exact:true}).getByText('按单据',{exact:true}).click()
         const panel = page.getByRole('region', { name: '按单据查看任务', exact: true })
-        await panel.getByRole('button', { name: /受阻与异常/ }).click()
-        await panel.getByText('确认包装规格', { exact:true }).waitFor()
-        await panel.getByRole('button', { name: /临期与超时/ }).click()
-        await panel.getByText('核对客户交期', { exact:true }).waitFor()
-        await panel.getByRole('button', { name: /无人接手/ }).click()
+        if (mobile) {
+          const searchPage = mobileSearchPage(page)
+          const search = searchPage.getByRole('searchbox', { name: '搜索单据任务', exact: true })
+          const firstDocument = panel.getByRole('button', { name: /SO-0001/ })
+          await firstDocument.waitFor()
+          await submitMobileListSearch(page, search, '没有匹配的单据')
+          await searchPage.getByText('当前条件下没有跟进事项', { exact: true }).waitFor()
+          await submitMobileListSearch(page, search, 'SO-0001')
+          await searchPage.locator('mark').filter({ hasText: 'SO-0001' }).first().waitFor()
+          await searchPage.getByRole('button', { name: /SO-0001/ }).click()
+          const searchDocument = searchPage.getByRole('region', { name: '单据事项' })
+          await searchDocument.getByRole('button', { name: '返回单据列表', exact: true }).click()
+          await searchPage.locator('mark').filter({ hasText: 'SO-0001' }).first().waitFor()
+          const laneRead = page.waitForRequest((request) => {
+            const body = request.postDataJSON()
+            return body?.method === 'get_task_board' && body.params?.keyword === 'SO-0001' && body.params.progress_view === 'unassigned'
+          })
+          await searchPage.getByRole('group', { name: '搜索快捷筛选', exact: true }).getByRole('button', { name: '无人接手', exact: true }).click()
+          await laneRead
+          await cancelMobileListSearch(page)
+          await firstDocument.waitFor()
+        }
         await panel.getByRole('button', { name: /SO-0001/ }).click()
         const documentItems = panel.getByRole('region', { name: '单据事项' })
         await documentItems.getByRole('button', { name: '跟进出货预约', exact: true }).waitFor()
@@ -229,6 +253,7 @@ workPools: roles,
         } else {
           await taskDetail.getByRole('button', { name: '返回单据任务', exact: true }).last().click()
         }
+        await openTrackingHistory(tracking)
         await tracking.getByText(resultText, { exact: true }).waitFor()
         await tracking.getByRole('button', { name: '返回列表', exact: true }).click()
         await documentItems.getByRole('button', { name: '返回单据列表' }).click()
@@ -236,6 +261,7 @@ workPools: roles,
         await panel.getByRole('button', { name: '处理结果 2', exact: true }).click()
         await panel.getByRole('button', { name: /SO-0001/ }).click()
         await panel.getByRole('button', { name: /交期核对完成/u }).click()
+        await openTrackingHistory(tracking)
         await tracking.getByText('已按客户确认日期核对', { exact: true }).waitFor()
         await tracking.getByText('跟单经办', { exact: false }).first().waitFor()
         await tracking.getByRole('button', { name: '返回列表', exact: true }).click()

@@ -23,21 +23,34 @@ const TASK_FILTERS = {
   [MOBILE_TASK_FILTER_KEYS.READY]: isTaskReadyProgress,
 }
 
+export function mobileTaskShortcutDueChange(previous, next, overdueKey) {
+  if (previous !== overdueKey && next !== overdueKey) return undefined
+  return { due: next === overdueKey ? 'overdue' : '' }
+}
+
+export function projectMobileRoleTaskView(viewKey, { items, server_time: serverTime }, roleKey) {
+  const history = viewKey === MOBILE_ROLE_TASK_VIEW_KEYS.HISTORY
+  const tasks = buildMobileTaskListForRole(items, roleKey, {
+    nowMs: serverTime * 1000,
+    preserveServerOrder: !history,
+  })
+  return history || viewKey === MOBILE_ROLE_TASK_VIEW_KEYS.TODO
+    ? tasks.filter((task) => TERMINAL_TASK_STATUS_KEYS.has(task.task_status_key) === history)
+    : tasks
+}
+
+export function filterMobileRoleTaskView(items, filterKey) {
+  return Object.hasOwn(TASK_FILTERS, filterKey) ? items.filter(TASK_FILTERS[filterKey]) : items
+}
+
 export function buildMobileRoleTaskLists({ slots, roleKey }) {
-  const project = (key) =>
-    buildMobileTaskListForRole(slots[key].items, roleKey, {
-      nowMs: slots[key].server_time * 1000,
-      preserveServerOrder: key !== MOBILE_ROLE_TASK_VIEW_KEYS.HISTORY,
-    })
-  const activeTasks = project(MOBILE_ROLE_TASK_VIEW_KEYS.TODO).filter(
-    (task) => !TERMINAL_TASK_STATUS_KEYS.has(task.task_status_key)
-  )
-  const doneTasks = project(MOBILE_ROLE_TASK_VIEW_KEYS.HISTORY).filter((task) =>
-    TERMINAL_TASK_STATUS_KEYS.has(task.task_status_key)
-  )
-  const riskTasks = project(MOBILE_ROLE_TASK_VIEW_KEYS.RISK)
-  const approvalTasks = project(MOBILE_ROLE_TASK_VIEW_KEYS.APPROVAL)
-  return { activeTasks, doneTasks, riskTasks, approvalTasks }
+  const project = (key) => projectMobileRoleTaskView(key, slots[key], roleKey)
+  return {
+    activeTasks: project(MOBILE_ROLE_TASK_VIEW_KEYS.TODO),
+    doneTasks: project(MOBILE_ROLE_TASK_VIEW_KEYS.HISTORY),
+    riskTasks: project(MOBILE_ROLE_TASK_VIEW_KEYS.RISK),
+    approvalTasks: project(MOBILE_ROLE_TASK_VIEW_KEYS.APPROVAL),
+  }
 }
 
 export function buildMobileRoleTaskListView({
@@ -57,12 +70,7 @@ export function buildMobileRoleTaskListView({
     approvalTasks: lists.approvalTasks,
     selectedTaskID,
   })
-  const predicate = Object.hasOwn(TASK_FILTERS, filterKey)
-    ? TASK_FILTERS[filterKey]
-    : null
-  const filteredTasks = predicate
-    ? activeTaskViewState.tasks.filter(predicate)
-    : activeTaskViewState.tasks
+  const filteredTasks = filterMobileRoleTaskView(activeTaskViewState.tasks, filterKey)
   const authoritativeTaskCounts = countSummary?.counts || null
   const riskScope = countSummary?.risk_scope || 'role'
   const filterItems = [

@@ -18,6 +18,7 @@ import useWorkflowTaskAssignmentAccess from '../../hooks/useWorkflowTaskAssignme
 import { normalizeTaskDiscoveryFilters } from '../../utils/workflowTaskDiscovery.mjs'
 import { readWorkflowTaskReturn } from '../../utils/workflowTaskNavigation.mjs'
 import { readMobileTrackingSource } from '../utils/mobileWorkflowTracking.mjs'
+import { notifyWorkflowTasksChanged, WORKFLOW_TASKS_CHANGED } from '../../utils/workflowTaskChanges.mjs'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
@@ -83,7 +84,7 @@ import {
 
 import useMobileLinkedTask from '../hooks/useMobileLinkedTask.js'
 import useMobileTaskDraftHistory from '../hooks/useMobileTaskDraftHistory.js'
-import { buildMobileRoleTaskLists, buildMobileRoleTaskListView } from '../utils/mobileRoleTaskListView.mjs'
+import { buildMobileRoleTaskLists, buildMobileRoleTaskListView, mobileTaskShortcutDueChange } from '../utils/mobileRoleTaskListView.mjs'
 import {
   MOBILE_TASK_HISTORY_SCREEN_KEY,
   MOBILE_TASK_HISTORY_DEPTH_KEY,
@@ -133,6 +134,9 @@ export default function MobileRoleTasksPage() {
   const sharedLinkAutoRef = useRef('')
   const [sharedHandlingID, setSharedHandlingID] = useState(null)
   const [taskFormReceipt, setTaskFormReceipt] = useState(null)
+  const [listSearch, setListSearch] = useState({ open: false, visible: false })
+  const [searchRefreshKey, setSearchRefreshKey] = useState(0)
+  const { open: listSearchOpen, visible: listSearchVisible } = listSearch
   const taskFormLeaveGuard = useRef(null)
   const navigate = useNavigate()
   const { activeRoleKey } = useERPWorkspace()
@@ -200,7 +204,6 @@ export default function MobileRoleTasksPage() {
     taskQueryOptionsByPage[activeTaskQueryPageKey] ||
     normalizeMobileTaskQueryOptions(DEFAULT_MOBILE_TASK_QUERY_OPTIONS, activeTaskQueryPageKey === MOBILE_TASK_QUERY_PAGE_KEYS.HISTORY)
   const {
-    keyword: taskKeyword,
     sortKey: taskSortKey,
     statusKey: taskStatusKey,
     period: taskPeriod = '',
@@ -228,12 +231,6 @@ export default function MobileRoleTasksPage() {
   const updateActiveTaskQueryOptions = useCallback(
     (update) => updateTaskQueryOptions(activeTaskQueryPageKey, update),
     [activeTaskQueryPageKey, updateTaskQueryOptions]
-  )
-  const setTaskKeyword = useCallback(
-    (keyword) => {
-      updateActiveTaskQueryOptions((current) => ({ ...current, keyword }))
-    },
-    [updateActiveTaskQueryOptions]
   )
   const taskScopeKey = mobileTaskQueryScope(
     taskAccessScopeKey,
@@ -298,15 +295,13 @@ export default function MobileRoleTasksPage() {
       ? MOBILE_TASK_FILTER_KEYS.ALL : filter
   })
   const changeTaskFilter = useCallback((next) => {
-    if (next === MOBILE_TASK_FILTER_KEYS.OVERDUE || activeFilterKey === MOBILE_TASK_FILTER_KEYS.OVERDUE) {
-      updateTaskQueryOptions(MOBILE_TASK_QUERY_PAGE_KEYS.TASKS, { due: next === MOBILE_TASK_FILTER_KEYS.OVERDUE ? 'overdue' : '' })
-    }
+    const due = mobileTaskShortcutDueChange(activeFilterKey, next, MOBILE_TASK_FILTER_KEYS.OVERDUE)
+    if (due) updateTaskQueryOptions(MOBILE_TASK_QUERY_PAGE_KEYS.TASKS, due)
     setActiveFilterKey(next)
   }, [activeFilterKey, updateTaskQueryOptions])
   const changeRiskFilter = useCallback((next) => {
-    if (next === MOBILE_MESSAGE_TAB_KEYS.NOTICE || activeMessageTabKey === MOBILE_MESSAGE_TAB_KEYS.NOTICE) {
-      updateTaskQueryOptions(MOBILE_TASK_QUERY_PAGE_KEYS.RISKS, { due: next === MOBILE_MESSAGE_TAB_KEYS.NOTICE ? 'overdue' : '' })
-    }
+    const due = mobileTaskShortcutDueChange(activeMessageTabKey, next, MOBILE_MESSAGE_TAB_KEYS.NOTICE)
+    if (due) updateTaskQueryOptions(MOBILE_TASK_QUERY_PAGE_KEYS.RISKS, due)
     setActiveMessageTabKey(next)
   }, [activeMessageTabKey, updateTaskQueryOptions])
   const [selectedTaskID, setSelectedTaskID] = useState(() =>
@@ -522,7 +517,6 @@ export default function MobileRoleTasksPage() {
             roleKey: activeRoleKey,
             ...normalizeTaskDiscoveryFilters(taskQueryOptions),
             ...normalizeTaskListFilters(taskQueryOptions),
-            keyword: taskKeyword,
             sortKey: taskSortKey,
             statusKey: taskStatusKey,
             period: taskPeriod,
@@ -598,7 +592,6 @@ export default function MobileRoleTasksPage() {
       activeRoleKey,
       canMountCustomerTasks,
       taskScopeKey,
-      taskKeyword,
       taskSortKey,
       taskStatusKey,
       taskQueryOptions,
@@ -725,6 +718,7 @@ export default function MobileRoleTasksPage() {
   const refreshTasksAfterMutation = useCallback(
     async (options = {}) => {
       if (
+        !options.refreshList &&
         isLinkedSelection &&
         selectedTaskID
       ) {
@@ -848,6 +842,18 @@ export default function MobileRoleTasksPage() {
       taskStatusKey,
     ]
   )
+
+  useEffect(() => {
+    if (!listSearchOpen) return
+    const refreshSearch = () => {
+      setSearchRefreshKey((current) => current + 1)
+      if ([MOBILE_MAIN_TAB_KEYS.TODO, MOBILE_MAIN_TAB_KEYS.DONE, MOBILE_MAIN_TAB_KEYS.MESSAGES].includes(activeMainTabKey)) {
+        refreshTasksAfterMutation({ refreshList: true }).catch(() => {})
+      }
+    }
+    window.addEventListener(WORKFLOW_TASKS_CHANGED, refreshSearch)
+    return () => window.removeEventListener(WORKFLOW_TASKS_CHANGED, refreshSearch)
+  }, [activeMainTabKey, listSearchOpen, refreshTasksAfterMutation])
 
   const roleLabel = getMobileRoleLabel(activeRoleKey)
   const { loading } = activeTaskSlot
@@ -1154,7 +1160,7 @@ export default function MobileRoleTasksPage() {
         [MOBILE_TASK_HISTORY_MAIN_TAB_KEY]: activeMainTabKey,
         [MOBILE_TASK_HISTORY_MESSAGE_TAB_KEY]: activeMessageTabKey,
         [MOBILE_TASK_HISTORY_FILTER_KEY]: activeFilterKey,
-        [MOBILE_TASK_HISTORY_KEYWORD_KEY]: taskKeyword,
+        [MOBILE_TASK_HISTORY_KEYWORD_KEY]: '',
         [MOBILE_TASK_HISTORY_SORT_KEY]: taskSortKey,
         [MOBILE_TASK_HISTORY_STATUS_KEY]: taskStatusKey,
         [MOBILE_TASK_HISTORY_DATES_KEY]: { period: taskPeriod, dateFrom: taskDateFrom, dateTo: taskDateTo },
@@ -1178,7 +1184,6 @@ export default function MobileRoleTasksPage() {
       activeFilterKey,
       activeMainTabKey,
       activeMessageTabKey,
-      taskKeyword,
       taskSortKey,
       taskStatusKey,
       taskPeriod,
@@ -1771,14 +1776,13 @@ approvedQuantity: detailApprovedQuantityValue,
       taskCard?.querySelector('.erp-task-card__open') ||
       scrollContainer.querySelector('[data-testid="mobile-role-list-heading"]')
     // 条件重读只恢复列表位置，保留搜索框或筛选面板内的操作焦点。
-    const searchHasFocus = scrollContainer
-      .querySelector('[role="search"]')
-      ?.contains(document.activeElement)
+    const searchHasFocus = document.activeElement?.closest('[role="search"], .erp-mobile-list-search-trigger')
     const filterHasFocus = document.activeElement?.closest('.mobile-filter-panel, .mobile-filter-control, .mobile-applied-filters, .mobile-role-task-filters')
-    if (!searchHasFocus && !filterHasFocus) focusTarget?.focus({ preventScroll: true })
+    if (!listSearchVisible && !searchHasFocus && !filterHasFocus) focusTarget?.focus({ preventScroll: true })
     restoreListStateRef.current = false
   }, [
     actionReceipt,
+    listSearchVisible,
     activeFilterKey,
     activeMainTabKey,
     activeMessageTabKey,
@@ -1797,7 +1801,7 @@ approvedQuantity: detailApprovedQuantityValue,
         [MOBILE_TASK_HISTORY_MESSAGE_TAB_KEY]: activeMessageTabKey,
         [MOBILE_TASK_HISTORY_FILTER_KEY]: activeFilterKey,
         [MOBILE_TASK_HISTORY_SCOPE_KEY]: taskScopeKey,
-        [MOBILE_TASK_HISTORY_KEYWORD_KEY]: taskKeyword,
+        [MOBILE_TASK_HISTORY_KEYWORD_KEY]: '',
         [MOBILE_TASK_HISTORY_SORT_KEY]: taskSortKey,
         [MOBILE_TASK_HISTORY_STATUS_KEY]: taskStatusKey,
         [MOBILE_TASK_HISTORY_DATES_KEY]: { period: taskPeriod, dateFrom: taskDateFrom, dateTo: taskDateTo },
@@ -1813,7 +1817,6 @@ approvedQuantity: detailApprovedQuantityValue,
     activeFilterKey,
     taskScopeKey,
     location.search,
-    taskKeyword,
     taskSortKey,
     taskStatusKey,
     taskPeriod,
@@ -1825,7 +1828,7 @@ approvedQuantity: detailApprovedQuantityValue,
     actionReceipt,
   ])
 
-  const taskDetailBackLabel =
+  const taskDetailBackLabel = listSearchVisible ? '返回搜索结果' :
     activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DOCUMENTS ? '返回单据任务' : activeMainTabKey === MOBILE_MAIN_TAB_KEYS.EXCEPTIONS
       ? window.history.state?.mobileWorkflowExceptions?.query?.view === 'tasks'
         ? '返回关联待办'
@@ -1837,32 +1840,7 @@ approvedQuantity: detailApprovedQuantityValue,
         ? '返回关联任务'
         : '返回进度'
       : '返回任务列表'
-
-  if (
-    (isLinkedSelection) &&
-    selectedTaskID &&
-    !selectedTask &&
-    !actionReceipt
-  ) {
-    return (
-      <section
-        className="mobile-role-tasks-page mobile-linked-task-feedback"
-        aria-label="关联任务"
-      >
-        <button type="button" onClick={handleDetailBack}>
-          {taskDetailBackLabel}
-        </button>
-        <p role={linkedTask?.error ? 'alert' : 'status'}>
-          {linkedTask?.error || '正在读取关联任务…'}
-        </p>
-        {linkedTask?.error && (
-          <button type="button" onClick={() => loadLinkedTask(selectedTaskID)}>
-            重试
-          </button>
-        )}
-      </section>
-    )
-  }
+  const taskReceiptBackLabel = listSearchVisible || isLinkedTaskTab(activeMainTabKey) ? taskDetailBackLabel : null
 
   const sourceCollaborationActions = workflowTaskCollaborationModes([
     ...(selectedCanComplete ? ['complete'] : []),
@@ -1928,6 +1906,7 @@ render,
                       message: result.successMessage,
                       scope_key: taskScopeKey,
                     })
+                    notifyWorkflowTasksChanged()
                     refreshTasksAfterMutation().catch(() => {})
                   }}
               />
@@ -2012,92 +1991,120 @@ render,
   const stepTask = detailTask || actionReceipt?.task || selectedTaskBusinessReceipt?.task
   const renderTaskStep = (step, content) => <MobileTaskStepPanels scopeKey={`${taskAccessScopeKey}:${stepTask?.id}`} version={stepTask?.version} activeStep={step} panels={canOpenTaskForm && selectedTask && !usesMaterialReviewForm ? { detail: renderTaskDetail(), action: renderTaskAction(true) } : undefined} overlay={collaborationOpen && selectedTask ? <BusinessTaskActions collaborationTask={selectedTask} collaborationAction={collaborationOpen} adminProfile={adminProfile} allowCreate={false} onCollaborationClose={() => { setCollaborationOpen(''); if (collaborationTriggerRef.current?.isConnected) collaborationTriggerRef.current.focus({ preventScroll: true }) }} onCreated={(updated) => { retainLinkedTask(updated); setSelectedLinkedTaskID(updated.id); refreshTasksAfterMutation({ canonicalTask: updated }).catch(() => {}) }} /> : null}>{content}</MobileTaskStepPanels>
 
-  if (selectedTaskBusinessReceipt && !taskFormMode && detailAction) {
-    const current = selectedTaskBusinessReceipt
-    return renderTaskStep('receipt', <MobileTaskReceiptScreen
-      profile={adminProfile}
-      businessResult
-      businessReceipt={current}
-      outcome="confirmed"
-      message={current.message}
-      recordNo={current.recordNo}
-      task={current.task}
-      statusLabel={resolveMobileTaskStatusLabel(current.task)}
-      onOpenTaskForm={openTaskForm}
-      onBackToList={handleReceiptBackToList}
-      onViewTask={() => {
-      retainLinkedTask(current.task)
-      setSelectedLinkedTaskID(current.task.id)
-      setDetailAction(null)
-      receiptBackIntentRef.current = 'detail'
-      handleScreenBack('receipt', () => { setTaskFormMode(false); currentTaskScreenRef.current = 'detail' })
-    }}
-    />)
-  }
+  const renderCurrentTaskScreen = () => {
+    if (
+      (isLinkedSelection) &&
+      selectedTaskID &&
+      !selectedTask &&
+      !actionReceipt
+    ) {
+      return (
+        <section
+          className="mobile-role-tasks-page mobile-linked-task-feedback"
+          aria-label="关联任务"
+        >
+          <button type="button" onClick={handleDetailBack}>
+            {taskDetailBackLabel}
+          </button>
+          <p role={linkedTask?.error ? 'alert' : 'status'}>
+            {linkedTask?.error || '正在读取关联任务…'}
+          </p>
+          {linkedTask?.error && (
+            <button type="button" onClick={() => loadLinkedTask(selectedTaskID)}>
+              重试
+            </button>
+          )}
+        </section>
+      )
+    }
 
-  if (actionReceipt) {
-    const receiptTaskRecoveryPending = Boolean(
-      actionReceiptRetryable && selectedTaskID && !selectedTask
-    )
-    return renderTaskStep('receipt', (
-      <MobileTaskReceiptScreen
+    if (selectedTaskBusinessReceipt && !taskFormMode && detailAction) {
+      const current = selectedTaskBusinessReceipt
+      return renderTaskStep('receipt', <MobileTaskReceiptScreen
         profile={adminProfile}
-        action={actionReceipt.action}
-        backLabel={
-          isLinkedTaskTab(activeMainTabKey)
-            ? taskDetailBackLabel
-            : null
-        }
-        busy={actionBusy}
-        evidenceRefs={actionReceipt.evidence_refs}
-        feedback={actionReceipt.feedback}
-        message={actionReceipt.message}
-        statusLabel={actionReceipt.statusLabel}
+        backLabel={taskReceiptBackLabel}
+        businessResult
+        businessReceipt={current}
+        outcome="confirmed"
+        message={current.message}
+        recordNo={current.recordNo}
+        task={current.task}
+        statusLabel={resolveMobileTaskStatusLabel(current.task)}
+        onOpenTaskForm={openTaskForm}
         onBackToList={handleReceiptBackToList}
-        onOpenTaskForm={['confirmed', 'recorded'].includes(actionReceipt.status) && resolveMobileTaskBusinessEntry(actionReceipt.task) && workflowTaskBusinessContract(actionReceipt.task).containedBusiness ? openTaskForm : null}
-        onOpenProcess={
-          isTerminalWorkflowTask(actionReceipt.task)
-            ? () => handleOpenRecordedAction(actionReceipt.task)
-            : actionReceiptRetryable &&
-          selectedTask &&
-          availableActions.includes(actionReceipt.action)
-            ? handleReturnToActionFromReceipt
-            : null
-        }
-        onRetryConfirm={
-          !actionReceiptRetryable || !selectedTask || !detailAction
-            ? null
-            : submitDetailAction
-        }
-        onRetryTaskLoad={
-          receiptTaskRecoveryPending && activeTaskSlot.error
-            ? () => refreshTasksAfterMutation().catch(() => {})
-            : null
-        }
-        onViewTask={actionReceipt.task ? handleViewTaskFromReceipt : null}
-        outcome={actionReceipt.status}
-        reason={actionReceipt.reason}
-        task={actionReceipt.task}
-        taskRecoveryBusy={receiptTaskRecoveryPending && activeTaskSlot.loading}
-        taskRecoveryError={
-          receiptTaskRecoveryPending ? activeTaskSlot.error : ''
-        }
-        taskRecoveryPending={receiptTaskRecoveryPending}
-      />
-    ))
-  }
+        onViewTask={() => {
+        retainLinkedTask(current.task)
+        setSelectedLinkedTaskID(current.task.id)
+        setDetailAction(null)
+        receiptBackIntentRef.current = 'detail'
+        handleScreenBack('receipt', () => { setTaskFormMode(false); currentTaskScreenRef.current = 'detail' })
+      }}
+      />)
+    }
 
-  if (selectedTask && detailAction) {
-    return renderTaskStep('action', renderTaskAction())
-  }
+    if (actionReceipt) {
+      const receiptTaskRecoveryPending = Boolean(
+        actionReceiptRetryable && selectedTaskID && !selectedTask
+      )
+      return renderTaskStep('receipt', (
+        <MobileTaskReceiptScreen
+          profile={adminProfile}
+          action={actionReceipt.action}
+          backLabel={taskReceiptBackLabel}
+          busy={actionBusy}
+          evidenceRefs={actionReceipt.evidence_refs}
+          feedback={actionReceipt.feedback}
+          message={actionReceipt.message}
+          statusLabel={actionReceipt.statusLabel}
+          onBackToList={handleReceiptBackToList}
+          onOpenTaskForm={['confirmed', 'recorded'].includes(actionReceipt.status) && resolveMobileTaskBusinessEntry(actionReceipt.task) && workflowTaskBusinessContract(actionReceipt.task).containedBusiness ? openTaskForm : null}
+          onOpenProcess={
+            isTerminalWorkflowTask(actionReceipt.task)
+              ? () => handleOpenRecordedAction(actionReceipt.task)
+              : actionReceiptRetryable &&
+            selectedTask &&
+            availableActions.includes(actionReceipt.action)
+              ? handleReturnToActionFromReceipt
+              : null
+          }
+          onRetryConfirm={
+            !actionReceiptRetryable || !selectedTask || !detailAction
+              ? null
+              : submitDetailAction
+          }
+          onRetryTaskLoad={
+            receiptTaskRecoveryPending && activeTaskSlot.error
+              ? () => refreshTasksAfterMutation().catch(() => {})
+              : null
+          }
+          onViewTask={actionReceipt.task ? handleViewTaskFromReceipt : null}
+          outcome={actionReceipt.status}
+          reason={actionReceipt.reason}
+          task={actionReceipt.task}
+          taskRecoveryBusy={receiptTaskRecoveryPending && activeTaskSlot.loading}
+          taskRecoveryError={
+            receiptTaskRecoveryPending ? activeTaskSlot.error : ''
+          }
+          taskRecoveryPending={receiptTaskRecoveryPending}
+        />
+      ))
+    }
 
-  if (detailTask) {
-    return renderTaskStep('detail', renderTaskDetail())
+    if (selectedTask && detailAction) {
+      return renderTaskStep('action', renderTaskAction())
+    }
+
+    if (detailTask) {
+      return renderTaskStep('detail', renderTaskDetail())
+    }
+
+    return null
   }
+  const screen = renderCurrentTaskScreen()
 
   return (
     <>
-      <WorkflowTaskLinkDrawer
+      {!screen && <WorkflowTaskLinkDrawer
         profile={adminProfile}
         autoOpenRef={sharedLinkAutoRef}
         onOpenTask={(task, handle) => {
@@ -2105,8 +2112,8 @@ render,
         retainLinkedTask(task)
         handleSelectTaskID(task.id, { linked: true })
       }}
-      />
-      <MobileTaskListScreen
+      />}
+      {(!screen || listSearchOpen) && <MobileTaskListScreen
         calendarState={calendarState}
         key={taskAccessScopeKey}
         progressAccess={progressAccess}
@@ -2166,7 +2173,6 @@ render,
         setDetailAction={setDetailAction}
         setSelectedTaskID={handleSelectTaskID}
         setVisibleListLimitsByKey={setVisibleListLimitsByKey}
-        taskKeyword={taskKeyword}
         taskSortKey={taskSortKey}
         taskStatusKey={taskStatusKey}
         taskHistoryOptions={taskQueryOptions}
@@ -2177,9 +2183,13 @@ render,
           }
           updateActiveTaskQueryOptions((current) => ({ ...current, ...options }))
         }}
-        onSearchTasks={setTaskKeyword}
+        coveredByDetail={Boolean(screen)}
+        searchOpen={listSearchOpen}
+        onSearchOpenChange={setListSearch}
+        searchRefreshKey={searchRefreshKey}
         visibleListLimitsByKey={visibleListLimitsByKey}
-      />
+      />}
+      {screen}
     </>
   )
 }

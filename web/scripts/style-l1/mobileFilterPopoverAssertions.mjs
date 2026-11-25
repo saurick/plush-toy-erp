@@ -62,6 +62,8 @@ export async function assertMobileFilterEdgePositions({
             left: `${position.left}px`,
             top: `${position.top}px`,
             right: 'auto',
+            // The synthetic anchor positions may overlap the native row controls.
+            zIndex: '1',
           })
         },
         { left, top: bounds.y }

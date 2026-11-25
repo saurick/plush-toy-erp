@@ -10,9 +10,10 @@ import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Pagination from '@/common/components/pagination/AppPagination'
 import { WorkflowTaskStatus } from '@/common/consts/statuses.generated.mjs'
 import FilterChip from '@/common/components/navigation/FilterChip'
-import MobileSearchInput from '@/common/components/navigation/MobileSearchInput'
+import MobileListSearch from '@/common/components/navigation/MobileListSearch'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll'
 import SearchInput from '@/common/components/SearchInput'
+import SearchMatch from '@/common/components/SearchMatch'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { message } from '@/common/utils/antdApp'
 import {
@@ -48,6 +49,8 @@ import {
 import WorkflowExceptionPhotos from './WorkflowExceptionPhotos.jsx'
 import './workflowExceptions.css'
 
+const exceptionItemKey = (item) => item.key
+
 export default function WorkflowExceptionPanel({
   profile,
   roleKey = '',
@@ -57,6 +60,7 @@ export default function WorkflowExceptionPanel({
   initialQuery = {},
   onQueryChange,
   scrollContainerRef,
+  searchTarget,
   renderRefreshControl,
   trackingRef,
   toolbarContainer = null,
@@ -238,7 +242,7 @@ export default function WorkflowExceptionPanel({
           loading={activeOpening && opening?.id === task.id}
           onClick={() => openTask(task.id)}
         >
-          {getWorkflowTaskDisplayName(task)}
+          <SearchMatch>{getWorkflowTaskDisplayName(task)}</SearchMatch>
         </Button>
       ) : <strong>{getWorkflowTaskDisplayName(task)}</strong>}
       <span>
@@ -249,6 +253,49 @@ export default function WorkflowExceptionPanel({
       {showPath && task.discovery?.path ? <small>{task.discovery.path}</small> : null}
     </div>
   )
+  const renderException = (item) => {
+    const pending = pendingExceptionTasks(item)
+    return (
+      <article className="workflow-exceptions__item" key={item.key}>
+        <div className="workflow-exceptions__heading">
+          <strong><SearchMatch>{item.number}</SearchMatch></strong>
+          <WorkflowExceptionStatusTag value={item.state} />
+        </div>
+        <p>
+          <SearchMatch>{exceptionOrderNumbers(item)}</SearchMatch>
+          {item.batch_no && <> · <SearchMatch>{item.batch_no}</SearchMatch></>}
+        </p>
+        <p><SearchMatch>{exceptionReason(item)}</SearchMatch></p>
+        <p>
+          处置：{exceptionDisposition(item)} ·
+          发生于 {exceptionTime(item)}
+        </p>
+        {item.task_ids.length ? (
+          <>
+            {pending.length ? (
+              <div className="workflow-exceptions__pending">
+                <span>当前待办</span>
+                {pending.slice(0, 2).map((task) => renderTask(task, false))}
+              </div>
+            ) : null}
+            {item.task_ids.length > Math.min(pending.length, 2) ? (
+              <details className="workflow-exceptions__tasks">
+                <summary>全部关联任务 {item.task_ids.length} 项{pending.length > 2 ? `（另有${item.task_ids.length > item.tasks.length ? '至少' : ''} ${pending.length - 2} 项待办）` : ''}</summary>
+                {item.tasks.map((task) => renderTask(task))}
+                {item.task_ids.length > item.tasks.length ? (
+                  <p>
+                    当前列出前 {item.tasks.length}{' '}
+                    项，可从关联任务进入完整处理链继续查看。
+                  </p>
+                ) : null}
+              </details>
+            ) : null}
+          </>
+        ) : null}
+        <WorkflowExceptionPhotos sources={item.quality_photo_sources} />
+      </article>
+    )
+  }
   const filterControls = (
     <WorkflowTaskDiscoveryFilters
       labelPlacement={toolbarContainer ? 'inline' : 'stacked'}
@@ -295,23 +342,65 @@ export default function WorkflowExceptionPanel({
   )
   const controls = (
     <div className="workflow-exceptions__controls" hidden={Boolean(view)}>
-      {!compact && filterControls}
-      <div className="workflow-exceptions__query erp-mobile-search-row">
-        {compact ? <MobileSearchInput
-          aria-label="搜索异常单号、订单、批次或原因"
-          placeholder="单号/原因"
-          searchHint="可搜索：异常单号、订单、批次、原因"
-          {...search}
-        /> : <SearchInput
-          {...search}
-          aria-label="搜索异常单号、订单、批次或原因"
-          placeholder="搜异常单或原因"
-          searchHint="可搜索：异常单号、订单、批次、原因"
-          maxLength={100}
-          allowClear
-        />}
-      </div>
-      {compact && stateFilters}
+      {compact ? (
+        <>
+          <MobileListSearch
+            triggerContainer={searchTarget}
+            aria-label="搜索异常单号、订单、批次或原因"
+            placeholder="搜异常单或原因"
+            searchHint="可搜索：异常单号、订单、批次、原因"
+            browseFilters={{ state }}
+            scope={({ state }) => ['异常跟踪', workflowExceptionStateOptions(undefined, true).find(({ value }) => value === state)?.label].filter(Boolean).join(' · ')}
+            renderShortcuts={(filters, onChange) => workflowExceptionStateOptions(undefined, true).map(({ value, label }) => (
+              <FilterChip
+                key={value}
+                selected={filters.state === value}
+                removable={Boolean(value)}
+                onClick={() => {
+                  const state = filters.state === value ? '' : value
+                  if (state !== filters.state) onChange({ state })
+                }}
+              >
+                {label}
+              </FilterChip>
+            ))}
+            onOpen={() => setActionError('')}
+            getItemKey={exceptionItemKey}
+            loadPage={async ({ keyword, filters: { state }, cursor = 0, signal }) => {
+              const data = await listWorkflowExceptions({ ...queryScope, keyword, ...(state ? { state } : {}), limit: 20, offset: cursor }, { signal })
+              const nextOffset = cursor + data.items.length
+              return {
+                items: data.items,
+                total: data.view_total,
+                nextCursor: data.items.length && nextOffset < data.view_total ? nextOffset : null,
+              }
+            }}
+            renderPage={({ items }) => (
+              <div className="mobile-workspace-exceptions">
+                <div className="workflow-exceptions workflow-exceptions--mobile">
+                  {actionError && <Alert type="error" showIcon message={actionError} />}
+                  {items.map(renderException)}
+                </div>
+              </div>
+            )}
+          />
+          {stateFilters}
+        </>
+      ) : (
+        <>
+          {filterControls}
+          <div className="workflow-exceptions__query">
+            <SearchInput
+              {...search}
+              aria-label="搜索异常单号、订单、批次或原因"
+              placeholder="搜异常单或原因"
+              searchHint="可搜索：异常单号、订单、批次、原因"
+              maxLength={100}
+              allowClear
+            />
+          </div>
+        </>
+      )}
       {compact && <MobileScrollEdge scrollContainerRef={scrollContainerRef} />}
     </div>
   )
@@ -380,49 +469,7 @@ export default function WorkflowExceptionPanel({
                 {selected ? <WorkflowExceptionDetails key={selected.key} id={detailID} item={selected} renderTask={renderTask} onClose={closeRecord} /> : null}
               </div>
             ) : current.data.items.length ? (
-              current.data.items.map((item) => {
-                const pending = pendingExceptionTasks(item)
-                return (
-                  <article className="workflow-exceptions__item" key={item.key}>
-                    <div className="workflow-exceptions__heading">
-                      <strong>{item.number}</strong>
-                      <WorkflowExceptionStatusTag value={item.state} />
-                    </div>
-                    <p>
-                      {exceptionOrderNumbers(item)}
-                      {item.batch_no ? ` · ${item.batch_no}` : ''}
-                    </p>
-                    <p>{exceptionReason(item)}</p>
-                    <p>
-                      处置：{exceptionDisposition(item)} ·
-                      发生于 {exceptionTime(item)}
-                    </p>
-                    {item.task_ids.length ? (
-                      <>
-                        {pending.length ? (
-                          <div className="workflow-exceptions__pending">
-                            <span>当前待办</span>
-                            {pending.slice(0, 2).map((task) => renderTask(task, false))}
-                          </div>
-                        ) : null}
-                        {item.task_ids.length > Math.min(pending.length, 2) ? (
-                          <details className="workflow-exceptions__tasks">
-                            <summary>全部关联任务 {item.task_ids.length} 项{pending.length > 2 ? `（另有${item.task_ids.length > item.tasks.length ? '至少' : ''} ${pending.length - 2} 项待办）` : ''}</summary>
-                            {item.tasks.map((task) => renderTask(task))}
-                            {item.task_ids.length > item.tasks.length ? (
-                              <p>
-                                当前列出前 {item.tasks.length}{' '}
-                                项，可从关联任务进入完整处理链继续查看。
-                              </p>
-                            ) : null}
-                          </details>
-                        ) : null}
-                      </>
-                    ) : null}
-                    <WorkflowExceptionPhotos sources={item.quality_photo_sources} />
-                  </article>
-                )
-              })
+              current.data.items.map(renderException)
             ) : (
               <Empty
                 description={trackingRef ? '本流程暂无可见异常' : '当前条件下没有可跟踪的异常'}

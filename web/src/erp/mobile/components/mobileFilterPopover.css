@@ -54,6 +54,19 @@
   gap: 4px;
   padding-inline: 8px;
 }
+.mobile-filter-control[data-compact='true'] .mobile-filter-trigger {
+  position: relative;
+  min-width: 44px;
+  padding-inline: 0;
+}
+.mobile-filter-control[data-compact='true'] .mobile-filter-trigger__label {
+  display: none;
+}
+.mobile-filter-control[data-compact='true'] .erp-control-count {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 1px;
+}
 .mobile-filter-popover {
   --mobile-filter-inset-top: max(12px, env(safe-area-inset-top));
   --mobile-filter-inset-bottom: max(12px, env(safe-area-inset-bottom));
@@ -128,9 +141,6 @@
 }
 .mobile-task-list-toolbar > .mobile-applied-filters {
   margin-inline: 12px;
-}
-.mobile-role-task-query + .mobile-applied-filters {
-  margin-top: 8px;
 }
 
 .mobile-filter-options,

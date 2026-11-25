@@ -137,8 +137,15 @@ items: [
           } else if (method === 'get_task' && params.task_id === task.id) {
             detailReads += 1
             data = { task: { ...task, ...(saved ? { task_status_key: 'done', version: 2, completed_at: 1791648100 } : {}) } }
-          } else if (saved && method === 'list_role_tasks') {
-            data = { items: [], next_cursor: '', has_more: false, server_time: 1791648100, counts: { approval: 0, blocked: 0, done: 1, history: 1, overdue: 0, ready: 0, rejected: 0, risk: 0, todo: 0, total: 1, withdrawn: 0 } }
+          } else if (saved && method === 'list_role_tasks' && !params.cursor) {
+            const historyView = params.view_key === 'history'
+            const done = historyView && params.status_key && params.status_key !== 'done' ? 0 : 1
+            data = {
+              items: historyView && done ? [{ ...task, task_status_key: 'done', version: 2, completed_at: 1791648100 }] : [],
+              next_cursor: '', has_more: false, server_time: 1791648100, risk_scope: 'role',
+              status_counts: historyView ? { done: 1 } : {},
+              counts: { approval: 0, blocked: 0, done, history: done, overdue: 0, ready: 0, rejected: 0, risk: 0, todo: 0, total: done, withdrawn: 0 },
+            }
           } else if (saved && method === 'get_task_board') {
             data = { snapshot_at: 1791648100, total: 0, counts: Object.fromEntries(WORKFLOW_TASK_BOARD_LANE_KEYS.map((key) => [key, 0])), lanes: (params.lane_key ? [params.lane_key] : WORKFLOW_TASK_BOARD_LANE_KEYS).map((key) => ({ key, total: 0, limit: Number(params.limit || 10), offset: Number(params.offset || 0), tasks: [] })), source_types: [], owner_role_keys: [] }
           } else return route.fallback()

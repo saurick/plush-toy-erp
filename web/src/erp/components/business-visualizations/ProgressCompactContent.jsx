@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react'
 import { Button, Tag } from 'antd'
 import { FileTextOutlined } from '@ant-design/icons'
+import SearchMatch from '@/common/components/SearchMatch'
 import ProductIdentity, { ProductThumbnail } from '../master-data/ProductIdentity.jsx'
 import BusinessProductGallery from '../business-list/BusinessProductGallery.jsx'
 import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
@@ -84,7 +85,7 @@ export function ProgressDocumentStatus({ status }) {
 export function ProgressDocumentNumber({ number, view, children, className }) {
   return (
     <BusinessCopyField label={view === 'production' ? '生产单号' : '订单号'} value={number} className={className}>
-      {children ?? number?.trim()}
+      <SearchMatch>{children ?? number?.trim()}</SearchMatch>
     </BusinessCopyField>
   )
 }
@@ -93,10 +94,10 @@ export function ProgressIdentity({ row, showStatus = true }) {
   const identity = progressIdentityPresentation(row)
   const content = (
     <span className="erp-progress-identity">
-      <strong>{identity.product}</strong>
+      <strong><SearchMatch>{identity.product}</SearchMatch></strong>
       <ProgressDocumentNumber number={row.order_no} view={row.view} className="erp-progress-reference">{identity.reference}</ProgressDocumentNumber>
       <span className="erp-progress-customer">
-        {identity.customer}
+        <SearchMatch>{identity.customer}</SearchMatch>
         {showStatus && <ProgressDocumentStatus status={row.status} />}
       </span>
     </span>
@@ -239,7 +240,7 @@ export function ProgressAttention({ row, access, compact = false, suffix, onOpen
           </span>
           {(detail || suffix) && (
             <span className="erp-progress-attention-owner">
-              {detail && <span>{detail}</span>}
+              {detail && <span><SearchMatch>{detail}</SearchMatch></span>}
               {suffix}
             </span>
           )}

@@ -1,3 +1,4 @@
+import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
@@ -211,17 +212,15 @@ export function createMobileSurfaceScenarios({
         await page.locator('.mobile-task-flow-back').click()
         await card.waitFor()
 
-        await page.getByRole('searchbox').fill('未匹配背景回归检查')
-        await page.getByRole('searchbox').press('Enter')
-        await page.getByText('当前筛选下暂无任务', { exact: true }).waitFor()
+        await submitMobileListSearch(page, page.getByRole('searchbox'), '未匹配背景回归检查')
+        await mobileSearchPage(page).getByText('没有找到符合条件的记录', { exact: true }).waitFor()
         await canvas()
         await assertSurface(
-          page.locator('.mobile-task-results'),
+          mobileSearchPage(page),
           '--erp-page-bg',
           '无结果数据区'
         )
-        await page.getByRole('searchbox').fill('')
-        await page.getByRole('searchbox').press('Enter')
+        await cancelMobileListSearch(page)
         await card.waitFor()
         await page
           .getByLabel('任务状态', { exact: true })
@@ -275,7 +274,7 @@ export function createMobileSurfaceScenarios({
       verify: async (page) => {
         const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
         for (const selector of [
-          '.rm-query',
+          '.rm-query-actions',
           '.rm-quick-filters',
           '.rm-task-list',
         ]) {
@@ -297,6 +296,15 @@ export function createMobileSurfaceScenarios({
           '--canvas',
           '设计稿进度数据区'
         )
+        await frame.locator('[data-action="mobile-main"][data-value="risk"]').click()
+        const riskChips = frame.getByRole('group', { name: '风险类别', exact: true }).getByRole('button')
+        await riskChips.first().waitFor()
+        const riskGeometry = await riskChips.evaluateAll((buttons) => buttons.map((button) => {
+          const height = button.getBoundingClientRect().height
+          const outline = getComputedStyle(button, '::before')
+          return { height, visibleHeight: height - parseFloat(outline.top) - parseFloat(outline.bottom) }
+        }))
+        assert.deepEqual(riskGeometry, [{ height: 44, visibleHeight: 40 }, { height: 44, visibleHeight: 40 }])
         await frame.getByRole('button', { name: /^任务管理，/ }).click()
         await frame.locator('.rm-task-card').first().click()
         await assertSurface(

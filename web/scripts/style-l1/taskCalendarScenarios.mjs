@@ -1,3 +1,4 @@
+import { cancelMobileListSearch, mobileSearchPage, openMobileListSearch } from './mobileListSearchActions.mjs'
 import { createHash } from 'node:crypto'
 import { mobileTaskListOptionsScenario } from './mobileTaskListOptionsScenario.mjs'
 import { createDashboardTaskScenarios } from './dashboardTaskScenarios.mjs'
@@ -383,14 +384,22 @@ revision,
         }
         const filtered = { expectedKeyword: '未设置截止的跟进', started: Promise.withResolvers(), release: Promise.withResolvers() }
         heldNext = filtered
-        const search = mobile ? page.getByRole('searchbox') : page.getByPlaceholder('搜单号、产品、物料', { exact: true })
-        await search.fill('未设置截止的跟进')
-        await search.press('Enter')
+        const searchPage = mobileSearchPage(page)
+        const search = mobile ? searchPage.getByRole('searchbox') : page.getByPlaceholder('搜单号、产品、物料', { exact: true })
+        const submitSearch = async (keyword) => {
+          if (mobile) await openMobileListSearch(page)
+          await search.fill(keyword)
+          await search.press('Enter')
+        }
+        await submitSearch('未设置截止的跟进')
         await filtered.started.promise
         try {
-          assert.equal(await calendar.locator('.workflow-task-calendar__count').count(), 0, 'changed filters cannot reuse totals from the previous scope')
-          assert.equal(await calendar.locator('.workflow-task-calendar__task').count(), 0, 'changed filters cannot reuse the previous agenda')
-          if (!mobile) {
+          if (mobile) {
+            await searchPage.getByText('正在搜索…', { exact: true }).waitFor()
+            assert.equal(await searchPage.locator('.mobile-task-list-row').count(), 0)
+          } else {
+            assert.equal(await calendar.locator('.workflow-task-calendar__count').count(), 0, 'changed filters cannot reuse totals from the previous scope')
+            assert.equal(await calendar.locator('.workflow-task-calendar__task').count(), 0, 'changed filters cannot reuse the previous agenda')
             await desktopFilterTrigger.click()
             await desktopDeadline.waitFor()
             assert.equal(await desktopDeadline.locator('.erp-filter-chip__count').count(), 0, 'changed filters cannot reuse deadline counts from the previous scope')
@@ -400,9 +409,13 @@ revision,
         } finally {
           filtered.release.resolve()
         }
-        await calendar.getByText('当前筛选下暂无待办', { exact: true }).waitFor()
-        await search.fill('')
-        await search.press('Enter')
+        if (mobile) {
+          await searchPage.getByText('没有找到符合条件的记录', { exact: true }).waitFor()
+          await cancelMobileListSearch(page)
+        } else {
+          await calendar.getByText('当前筛选下暂无待办', { exact: true }).waitFor()
+          await submitSearch('')
+        }
         await calendar.locator(`button[data-date="${today}"]`).getByText('65 项', { exact: true }).waitFor()
         await page.keyboard.press('Escape')
         tasks[0].task_status_key = 'done'
@@ -456,18 +469,31 @@ revision,
           assert.equal(await filters.getByText('任务排序', { exact: true }).count(), 0)
           await filters.getByRole('button', { name: '关闭筛选', exact: true }).click()
         }
-        await search.fill('未设置截止的跟进')
-        await search.press('Enter')
-        await selectBucket('undated')
+        if (mobile) {
+          await openMobileListSearch(page)
+          const shortcuts = searchPage.getByRole('group', { name: '搜索快捷筛选', exact: true })
+          await shortcuts.getByRole('button', { name: '未设置截止', exact: true }).click()
+          await submitSearch('未设置截止的跟进')
+          await searchPage.locator('mark').filter({ hasText: '未设置截止的跟进' }).waitFor()
+          await cancelMobileListSearch(page)
+          await calendar.locator(`button[data-date="${today}"][aria-pressed="true"]`).waitFor()
+          await selectBucket('undated')
+        } else {
+          await submitSearch('未设置截止的跟进')
+          await selectBucket('undated')
+        }
         await calendar.getByText('未设置截止的跟进', { exact: true }).waitFor()
         const filteredCalendarURL = page.url()
         await page.reload()
         await calendar.getByText('未设置截止的跟进', { exact: true }).waitFor()
         await verifyLayout('calendar')
-        assert.equal(page.url(), filteredCalendarURL, '刷新保留日历视图、选定范围与搜索条件')
-        assert.equal(await search.inputValue(), '未设置截止的跟进', '刷新后搜索框与当前日历结果一致')
-        await search.fill('')
-        await search.press('Enter')
+        assert.equal(page.url(), filteredCalendarURL, '刷新保留日历视图和选定范围')
+        if (mobile) {
+          assert.equal(await searchPage.isVisible(), false, '刷新返回日历浏览')
+        } else {
+          assert.equal(await search.inputValue(), '未设置截止的跟进', '刷新后搜索框与当前日历结果一致')
+          await submitSearch('')
+        }
         await selectBucket('undated')
         await calendar.getByText('未设置截止的跟进', { exact: true }).waitFor()
         await calendar.locator('.erp-task-timing').getByText('未设置截止', { exact: true }).waitFor()
@@ -514,8 +540,7 @@ revision,
           await calendar.locator(`button[data-date="${nextMonth}-01"][aria-pressed="true"]`).waitFor()
           await desktopTools.getByRole('button', { name: '筛选', exact: true }).waitFor()
 
-          await search.fill('跟进')
-          await search.press('Enter')
+          await submitSearch('跟进')
           await selectBucket('overdue')
           await calendar.getByText('上月尚未处理的跟进', { exact: true }).waitFor()
           await desktopFilterTrigger.click()
@@ -538,8 +563,7 @@ revision,
             release: Promise.withResolvers(),
           }
           heldNext = searchCleared
-          await search.fill('')
-          await search.press('Enter')
+          await submitSearch('')
           await searchCleared.started.promise
           searchCleared.release.resolve()
           await calendar.getByText('下月跟进', { exact: true }).waitFor()

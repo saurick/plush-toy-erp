@@ -1,3 +1,4 @@
+import { mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { chooseSelectOption } from './selectControlActions.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
@@ -118,25 +119,21 @@ export function createEmptyStateScenarios({
             }),
           })
         })
-        await page
-          .getByRole('searchbox', { name: '搜索任务编号、订单、产品、物料或款号' })
-          .fill('错误恢复样例')
-        await page
-          .getByRole('searchbox', { name: '搜索任务编号、订单、产品、物料或款号' }).press('Enter')
+        await submitMobileListSearch(page, page.getByRole('searchbox', { name: '搜索任务编号、订单、产品、物料或款号' }), '错误恢复样例')
         await page
           .getByRole('alert')
-          .filter({ hasText: '任务加载失败' })
+          .filter({ hasText: /模拟读取失败|搜索失败/u })
           .waitFor()
         assert.equal(
-          await page.getByText('当前筛选下暂无任务', { exact: true }).count(),
+          await mobileSearchPage(page).getByText('没有找到符合条件的记录', { exact: true }).count(),
           0,
           '读取失败不能同时显示空结果'
         )
         fail = false
         await page
-          .getByRole('button', { name: '重新加载', exact: true })
+          .getByRole('button', { name: '重试', exact: true })
           .click()
-        await inspectEmpty(page, '当前筛选下暂无任务')
+        await inspectEmpty(page, '没有找到符合条件的记录')
       },
     })),
     {

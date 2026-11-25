@@ -1,3 +1,4 @@
+import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { pullToRefresh } from './mobileGestureAssertions.mjs'
 import path from 'node:path'
 import { progressFixtureData } from './businessProgressFixtures.mjs'
@@ -314,15 +315,10 @@ export function createMobileNavigationBadgeScenarios({
             body.params?.keyword === '没有匹配的任务'
           )
         })
-        await page
-          .getByLabel('搜索任务编号、订单、产品、物料或款号')
-          .fill('没有匹配的任务')
-        await page
-          .getByLabel('搜索任务编号、订单、产品、物料或款号').press('Enter')
+        await submitMobileListSearch(page, page.getByLabel('搜索任务编号、订单、产品、物料或款号'), '没有匹配的任务')
         await searchResponse
-        await page.waitForFunction(
-          () => document.querySelectorAll('.erp-mobile-list-item').length === 0
-        )
+        await mobileSearchPage(page).getByText('没有找到符合条件的记录', { exact: true }).waitFor()
+        await cancelMobileListSearch(page)
         await expectCounts('22', '99+')
         await page.getByTestId('mobile-role-nav-messages').tap()
         await expectCounts('22', '99+')

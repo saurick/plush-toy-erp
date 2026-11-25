@@ -28,7 +28,7 @@ export function ProgressDeliverySwitch({ query, onChange }) {
   return <SlidingSegmented aria-label="交付查看方式" hierarchy="secondary" options={deliveryViews} value={query.display || 'orders'} onChange={onChange} />
 }
 
-export function ProgressDeliveryFilters({ query, counts, onChange }) {
+export function ProgressDeliveryFilters({ query, counts, onChange, showCounts = true }) {
   return (
     <div className="erp-progress-due-options" role="group" aria-label="交付明细状态">
       {PROGRESS_DELIVERY_STATUS_OPTIONS.map(({ value, label }) => {
@@ -38,7 +38,7 @@ export function ProgressDeliveryFilters({ query, counts, onChange }) {
             key={value}
             selected={query.delivery_status === value}
             removable={value !== 'all'}
-            count={`${count} 条`}
+            count={showCounts ? `${count} 条` : undefined}
             onClick={() => onChange({ delivery_status: query.delivery_status === value ? 'all' : value })}
           >
             {label}
@@ -55,6 +55,7 @@ export function ProgressDueFilters({
   onChange,
   className = 'erp-progress-due-options',
   compact = false,
+  showCounts = true,
 }) {
   return (
     <div
@@ -62,34 +63,38 @@ export function ProgressDueFilters({
       role="group"
       aria-label="交期情况"
     >
-      {progressDueOptions(query.scope).filter(({ value }) => !compact || value !== 'undated').map(({ value, label }) => (
-        <FilterChip
-          key={value}
-          selected={query.due_status === value}
-          removable={value !== 'all'}
-          count={countLabel(counts?.[value === 'all' ? 'total' : value])}
-          aria-label={`${label} ${countLabel(counts?.[value === 'all' ? 'total' : value])}`}
-          onClick={() =>
-            onChange({ due_status: query.due_status === value ? 'all' : value })
-          }
-        >
-          {compact ? { all: '全部', overdue: '已逾期', due_soon: '7天内' }[value] : label}
-        </FilterChip>
-      ))}
+      {progressDueOptions(query.scope).filter(({ value }) => !compact || value !== 'undated').map(({ value, label }) => {
+        const count = showCounts ? countLabel(counts?.[value === 'all' ? 'total' : value]) : undefined
+        return (
+          <FilterChip
+            key={value}
+            selected={query.due_status === value}
+            removable={value !== 'all'}
+            count={count}
+            aria-label={showCounts ? `${label} ${count}` : undefined}
+            onClick={() =>
+              onChange({ due_status: query.due_status === value ? 'all' : value })
+            }
+          >
+            {compact ? { all: '全部', overdue: '已逾期', due_soon: '7天内' }[value] : label}
+          </FilterChip>
+        )
+      })}
     </div>
   )
 }
 
-export function ProgressBlockedFilter({ query, counts, taskAccess, onChange, compact = false }) {
+export function ProgressBlockedFilter({ query, counts, taskAccess, onChange, compact = false, showCounts = true }) {
   if (query.scope === 'ended' || query.display === 'lines') return null
+  const count = showCounts ? countLabel(taskAccess === false ? undefined : counts?.blocked) : undefined
   return (
     <FilterChip
       selected={query.blocked_only}
       removable
       disabled={taskAccess === false}
-      count={countLabel(taskAccess === false ? undefined : counts?.blocked)}
+      count={count}
       title={taskAccess === false ? '无权查看关联任务' : undefined}
-      aria-label={`仅看任务受阻 ${countLabel(taskAccess === false ? undefined : counts?.blocked)}`}
+      aria-label={showCounts ? `仅看任务受阻 ${count}` : undefined}
       onClick={() => onChange({ blocked_only: !query.blocked_only })}
     >
       {compact ? '受阻' : '仅看任务受阻'}

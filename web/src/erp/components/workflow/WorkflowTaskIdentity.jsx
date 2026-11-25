@@ -2,6 +2,7 @@ import React from 'react'
 import { Button } from 'antd'
 import { FileTextOutlined, FileUnknownOutlined, RightOutlined } from '@ant-design/icons'
 import { PermissionCode } from '@/common/consts/permissions.generated.mjs'
+import SearchMatch, { matchesSearchText } from '@/common/components/SearchMatch'
 import BusinessModal from '../business-list/BusinessModal.jsx'
 import BusinessProductGallery from '../business-list/BusinessProductGallery.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
@@ -18,7 +19,7 @@ import {
 import './workflowTaskIdentity.css'
 
 function IdentityField({ label, value }) {
-  return <><span className="erp-task-identity__field-label">{label}</span>{' '}<span className="erp-task-identity__field-value">{value}</span></>
+  return <><span className="erp-task-identity__field-label">{label}</span>{' '}<span className="erp-task-identity__field-value"><SearchMatch>{value}</SearchMatch></span></>
 }
 
 function IdentityCode({ item, copyable = true }) {
@@ -91,8 +92,7 @@ function IdentityItem({ item, thumbnail, copyable = true, codeCopyable = copyabl
         {source}
         <span className="erp-task-identity__name">
           <strong>
-            {item.name ||
-              `${item.kind === 'material' ? '物料' : '产品'}名称未填写`}
+            <SearchMatch>{item.name || `${item.kind === 'material' ? '物料' : '产品'}名称未填写`}</SearchMatch>
           </strong>
           {summaryCopyable ? <TaskCopyButton
             text={formatWorkflowProductCopy([item])}
@@ -157,7 +157,7 @@ export function WorkflowTaskAssociation({ task, keyword = '', copyable = false, 
         {renderContent(
           <span className="erp-task-identity__item">
             <span className="erp-task-identity__product">
-              {first.name || `${first.kind === 'material' ? '物料' : '产品'}名称未填写`}
+              <SearchMatch>{first.name || `${first.kind === 'material' ? '物料' : '产品'}名称未填写`}</SearchMatch>
               {identity.items.length > 1 ? (
                 <button
                   type="button"
@@ -177,7 +177,7 @@ export function WorkflowTaskAssociation({ task, keyword = '', copyable = false, 
                 </button>
               ) : identity.compactCountLabel ? <span className="erp-task-identity__count-label">{identity.compactCountLabel}</span> : null}
             </span>
-            <CompactIdentityCodes item={first} sourceNo={identity.sourceNo} source={source} copyable={copyable} showStyleNo={showStyleNo} />
+            <CompactIdentityCodes item={first} sourceNo={identity.sourceNo} source={source} copyable={copyable} showStyleNo={showStyleNo || matchesSearchText(first.styleNo, keyword)} />
           </span>
         )}
       </span>
@@ -211,10 +211,10 @@ export default function WorkflowTaskIdentity({
   React.useEffect(() => setOpenedSourceKey(null), [sourceKey])
   const renderTaskHeading = (title) => (
     <span className="erp-task-identity__heading">
-      <strong>{title || getWorkflowTaskDisplayName(task)}</strong>
+      <strong><SearchMatch>{title || getWorkflowTaskDisplayName(task)}</SearchMatch></strong>
       {title ? (
         <span className="erp-task-identity__task-name">
-          {getWorkflowTaskDisplayName(task)}
+          <SearchMatch>{getWorkflowTaskDisplayName(task)}</SearchMatch>
         </span>
       ) : null}
     </span>
@@ -225,7 +225,7 @@ export default function WorkflowTaskIdentity({
     const heading = (
       <span className="erp-task-identity__card-heading">
         <span className="erp-task-identity__heading">
-          {renderCompactTitle ? renderCompactTitle(title) : <strong>{title}</strong>}
+          {renderCompactTitle ? renderCompactTitle(title) : <strong><SearchMatch>{title}</SearchMatch></strong>}
         </span>
         {status ? <span className="erp-task-identity__status">{status}</span> : null}
       </span>

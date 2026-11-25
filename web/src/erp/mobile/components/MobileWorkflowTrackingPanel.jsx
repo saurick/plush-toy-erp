@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Alert, Button, Spin } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import MobileSearchInput from '@/common/components/navigation/MobileSearchInput'
+import MobileListSearch from '@/common/components/navigation/MobileListSearch'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll'
 import BusinessStatusFilter from '../../components/business-list/BusinessStatusFilter.jsx'
 import { resolveBusinessStatusCounts } from '../../utils/businessStatusCounts.mjs'
@@ -21,6 +21,8 @@ import { WorkflowTrackingAttentionFilter, WorkflowTrackingScopeFilter } from '..
 import {
   TRACKING_STATUS_OPTIONS,
   TRACKING_ROLE_OPTIONS,
+  TRACKING_SCOPE_OPTIONS,
+  TRACKING_ATTENTION_OPTIONS,
 } from '../../utils/workflowTrackingFilters.mjs'
 import { WORKFLOW_TASKS_CHANGED } from '../../utils/workflowTaskChanges.mjs'
 import {
@@ -38,18 +40,7 @@ import MobileScrollEdge from './MobileScrollEdge.jsx'
 import { usePageLoadFeedback } from '../../components/PageLoadFeedback.jsx'
 import '../mobileWorkflowTracking.css'
 
-function TrackingSearch({ value, onSearch }) {
-  const search = { value, onSearch }
-  return (
-    <MobileSearchInput
-      aria-label="搜索流转记录"
-      placeholder="单号/任务"
-      searchHint="可搜索：单号、任务、产品、款号"
-      maxLength={100}
-      {...search}
-    />
-  )
-}
+const trackingItemKey = (entry) => `${entry.kind}:${entry.id}`
 
 export default function MobileWorkflowTrackingPanel({ accessScope, recordType = 'flow', ...props }) {
   const location = useLocation()
@@ -90,12 +81,15 @@ function MobileTrackingContent({
   source,
   onClearSource,
   recordType,
+  searchTarget,
+  coveredByDetail,
 }) {
   const [state, setState] = useState(() =>
     readMobileTrackingState(window.history.state, accessScope, source, recordType)
   )
   const [result, setResult] = useState(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [searchFiltersOpen, setSearchFiltersOpen] = useState(false)
   const filterTriggerRef = useRef(null)
   const [revision, setRevision] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -364,25 +358,124 @@ function MobileTrackingContent({
   const role = query.owner_role_key && TRACKING_ROLE_OPTIONS.find(({ value }) => value === query.owner_role_key)
   const filterSummary = role ? [`当前岗位：${role.label}`] : []
   const completed = query.status === 'completed'
+  const renderEntry = (entry, keyword) => (
+    <WorkflowTaskCard
+      key={trackingItemKey(entry)}
+      compact
+      label={trackingEntryLabel(entry)}
+      openButtonProps={{ 'aria-haspopup': 'dialog' }}
+      data-mobile-tracking-entry={trackingItemKey(entry)}
+      onOpen={() => select(entry)}
+    >
+      <WorkflowTrackingDocument entry={entry} keyword={keyword} copyable={false} />
+      <div className="erp-task-card__footer">
+        <WorkflowTrackingProgress entry={entry} />
+      </div>
+    </WorkflowTaskCard>
+  )
 
   return (
     <section className="mobile-workflow-tracking" aria-label="流程跟踪">
       <div className="mobile-workflow-tracking-controls">
-        {source ? (
-          <>
-            <strong>当前单据的流转记录</strong>
-            <Button type="link" onClick={onClearSource}>
-              清除单据范围
-            </Button>
-          </>
-        ) : null}
-        <div className="mobile-workflow-tracking-search erp-mobile-search-row">
-          <TrackingSearch
-            key={scope}
-            value={query.keyword}
-            onSearch={(keyword) => updateQuery({ keyword })}
-          />
+        <MobileListSearch
+          key={scope}
+          disabled={Boolean(state.selection)}
+          triggerContainer={searchTarget}
+          aria-label="搜索流转记录"
+          placeholder="单号/任务"
+          searchHint="可搜索：单号、任务、产品、款号"
+          getItemKey={trackingItemKey}
+          browseFilters={{ ...query, scope }}
+          scope={(filters) => [
+            recordType === 'task' ? '跟进任务' : '流程进度',
+            source ? '当前单据' : TRACKING_SCOPE_OPTIONS.find(({ value }) => value === filters.scope)?.label,
+            TRACKING_STATUS_OPTIONS.find(({ value }) => value && value === filters.status)?.label,
+            TRACKING_ATTENTION_OPTIONS.find(({ value }) => value && value === filters.attention)?.label,
+            TRACKING_ROLE_OPTIONS.find(({ value }) => value && value === filters.owner_role_key)?.label,
+          ].filter(Boolean).join(' · ')}
+          onOpen={() => {
+            positions.current[scope] = scrollContainerRef.current?.scrollTop ?? 0
+            remember()
+            setFiltersOpen(false)
+            setSearchFiltersOpen(false)
+          }}
+          renderShortcuts={(filters, onChange) => (
+            <>
+              {!source && <WorkflowTrackingScopeFilter value={filters.scope} onChange={(scope) => onChange({ scope })} />}
+              <WorkflowTrackingAttentionFilter
+                value={filters.attention}
+                disabled={filters.status === 'completed'}
+                onChange={(attention) => onChange({ attention })}
+              />
+              <BusinessStatusFilter
+                aria-label="流转状态"
+                allLabel="全部状态"
+                showCounts={false}
+                value={filters.status}
+                options={TRACKING_STATUS_OPTIONS}
+                onChange={(status) => onChange((previous) => ({
+                  ...previous,
+                  ...normalizeMobileTrackingQuery({ ...previous, status }),
+                }))}
+              />
+            </>
+          )}
+          renderFilters={(filters, onChange) => {
+            const selected = TRACKING_ROLE_OPTIONS.find(({ value }) => value && value === filters.owner_role_key)
+            return (
+              <MobileFilterPopover
+                compact
+                contextLabel="流程"
+                title="流转筛选"
+                open={searchFiltersOpen}
+                onOpenChange={setSearchFiltersOpen}
+                count={selected ? 1 : 0}
+                summary={selected ? [`当前岗位：${selected.label}`] : []}
+                onReset={() => onChange({ owner_role_key: '' })}
+              >
+                <MobileFilterChoices
+                  label="当前岗位"
+                  value={filters.owner_role_key}
+                  disabled={filters.status === 'completed'}
+                  options={TRACKING_ROLE_OPTIONS}
+                  onChange={(owner_role_key) => onChange({ owner_role_key })}
+                />
+              </MobileFilterPopover>
+            )
+          }}
+          loadPage={async ({ keyword, filters, cursor = 0, signal }) => {
+            const page = await listWorkflowTracking({
+              scope: filters.scope,
+              record_type: recordType,
+              ...normalizeMobileTrackingQuery({ ...filters, keyword }),
+              ...source,
+              limit: MOBILE_TRACKING_PAGE_SIZE,
+              offset: cursor,
+            }, { signal })
+            const nextOffset = cursor + page.items.length
+            return {
+              items: page.items,
+              total: page.total,
+              nextCursor: page.items.length && nextOffset < page.total ? nextOffset : null,
+            }
+          }}
+          renderPage={({ items }, keyword) => (
+            <div className="mobile-workflow-tracking mobile-workflow-tracking-list">{items.map((entry) => renderEntry(entry, keyword))}</div>
+          )}
+        />
+        <div className="mobile-workflow-tracking-query">
+          {source ? (
+            <div className="mobile-workflow-tracking-source">
+              <strong>当前单据的流转记录</strong>
+              <Button type="link" onClick={onClearSource}>清除单据范围</Button>
+            </div>
+          ) : (
+            <HorizontalScroll className="mobile-workflow-tracking-scope">
+              <WorkflowTrackingScopeFilter value={scope} onChange={changeScope} />
+            </HorizontalScroll>
+          )}
           <MobileFilterPopover
+            compact
             contextLabel="流程"
             title="流转筛选"
             open={filtersOpen}
@@ -401,7 +494,6 @@ function MobileTrackingContent({
             />
           </MobileFilterPopover>
         </div>
-        {!source ? <WorkflowTrackingScopeFilter value={scope} onChange={changeScope} /> : null}
         <div className="mobile-workflow-tracking-status">
           <WorkflowTrackingAttentionFilter value={query.attention} disabled={completed} onChange={(attention) => updateQuery({ attention })} />
           <HorizontalScroll className="mobile-workflow-tracking-status-scroll">
@@ -453,21 +545,7 @@ function MobileTrackingContent({
       ) : current.error ? null : (
         <>
           <div className="mobile-workflow-tracking-list">
-            {current.items.map((entry) => (
-              <WorkflowTaskCard
-                key={`${entry.kind}:${entry.id}`}
-                compact
-                label={trackingEntryLabel(entry)}
-                openButtonProps={{ 'aria-haspopup': 'dialog' }}
-                data-mobile-tracking-entry={`${entry.kind}:${entry.id}`}
-                onOpen={() => select(entry)}
-              >
-                <WorkflowTrackingDocument entry={entry} keyword={query.keyword} copyable={false} />
-                <div className="erp-task-card__footer">
-                  <WorkflowTrackingProgress entry={entry} />
-                </div>
-              </WorkflowTaskCard>
-            ))}
+            {current.items.map((entry) => renderEntry(entry))}
           </div>
           {!current.items.length && (
             <Empty
@@ -513,7 +591,7 @@ function MobileTrackingContent({
         </>
       )}
       <WorkflowTrackingDrawer
-        trackingRef={state.selection}
+        trackingRef={coveredByDetail ? null : state.selection}
         journeyStep={state.journeyStep}
         detailReturnScroll={state.detailReturnScroll}
         onJourneyStepChange={(journeyStep) => setState((current) => ({ ...current, journeyStep }))}

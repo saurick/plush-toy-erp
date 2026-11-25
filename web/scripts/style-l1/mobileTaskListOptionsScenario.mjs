@@ -1,3 +1,4 @@
+import { cancelMobileListSearch, mobileSearchPage, openMobileListSearch, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { clickMobileThemeOption } from './mobileTaskThemeAssertions.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -79,11 +80,12 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
       },
     ],
     verify: async (page) => {
-      const searchRoot = page.locator(
-        '.mobile-role-task-search .erp-mobile-search'
-      )
+      const searchPage = mobileSearchPage(page)
+      const searchRoot = searchPage.getByRole('search')
+      await openMobileListSearch(page)
       await searchRoot.waitFor()
       await assertMobileSearchAffordance(searchRoot)
+      await cancelMobileListSearch(page)
 
       const rows = page.locator('.erp-mobile-list-item')
       const range = page.getByTestId('mobile-task-list-range')
@@ -101,12 +103,11 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
           const counts = document.querySelectorAll('[data-testid="mobile-role-risk-filters"] .erp-filter-chip__count')
           return counts.length === 2 && Array.from(counts).every((item) => /^\d+$/.test(item.textContent.trim())) && document.querySelectorAll('.mobile-role-message-card').length > 0
         })
-        const keyword = await page.getByRole('searchbox').inputValue()
         const filterLabel = await filterTrigger.getAttribute('aria-label')
         const counts = await filters.locator('.erp-filter-chip__count').allTextContents()
         for (const width of [320, 390, 430]) {
           await page.setViewportSize({ width, height: 844 })
-          await assertFilterAffordance(filters.getByRole('button'), 34)
+          await assertFilterAffordance(filters.getByRole('button'), 44, { mobileVisualHeight: 40 })
           const geometry = await filters.evaluate((node) => {
             const box = node.getBoundingClientRect()
             const buttons = Array.from(node.querySelectorAll('button')).map((button) => {
@@ -114,11 +115,13 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
               const count = button.querySelector('.erp-filter-chip__count').getBoundingClientRect()
               return { box: button.getBoundingClientRect().toJSON(), centerDelta: Math.abs((label.top + label.bottom - count.top - count.bottom) / 2) }
             })
-            return { width: node.clientWidth, scrollWidth: node.scrollWidth, edgesVisible: Boolean(node.querySelector(':scope > .app-scroll-edges:not([hidden])[data-left="true"],:scope > .app-scroll-edges:not([hidden])[data-right="true"]')), box: box.toJSON(), buttons, pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }
+            const row = node.closest('.mobile-role-task-query').getBoundingClientRect()
+            return { width: node.clientWidth, scrollWidth: node.scrollWidth, edgesVisible: Boolean(node.querySelector(':scope > .app-scroll-edges:not([hidden])[data-left="true"],:scope > .app-scroll-edges:not([hidden])[data-right="true"]')), box: box.toJSON(), buttons, rowHeight: row.height, pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }
           })
           assert(geometry.pageOverflow <= 1, JSON.stringify(geometry))
           assert(geometry.scrollWidth <= geometry.width + 1, JSON.stringify(geometry))
           assert.equal(geometry.edgesVisible, false, `${theme}/${width} 两项筛选完整显示时不得渐隐`)
+          assert(Math.abs(geometry.rowHeight - 46) <= 1, `风险操作仍在 46px 高的单行内：${JSON.stringify(geometry)}`)
           assert(geometry.buttons.every((item) => item.centerDelta <= 1 && item.box.right <= geometry.box.right + 1), JSON.stringify(geometry))
         }
         await page.setViewportSize({ width: 390, height: 844 })
@@ -131,7 +134,7 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
         const overdueIDs = await page.locator('.mobile-role-message-card').evaluateAll((nodes) => nodes.map((node) => Number(node.dataset.mobileTaskId)))
         assert(overdueIDs.length > 0, '超时筛选需要实际匹配的任务')
         assert(overdueIDs.every((id) => tasks.some((task) => task.id === id && task.due_at && task.due_at < Date.now() / 1000)), '超时结果只含已超过截止时间的风险任务')
-        await assertFilterAffordance(filters.getByRole('button'), 34)
+        await assertFilterAffordance(filters.getByRole('button'), 44, { mobileVisualHeight: 40 })
         await warning.focus()
         await page.keyboard.press('Space')
         assert.equal(await warning.getAttribute('aria-pressed'), 'true')
@@ -140,7 +143,6 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
           const counts = Array.from(document.querySelectorAll('[data-testid="mobile-role-risk-filters"] .erp-filter-chip__count'), (node) => node.textContent.trim())
           return counts.length === expected.length && counts.every((count, index) => count === expected[index].trim())
         }, counts)
-        assert.equal(await page.getByRole('searchbox').inputValue(), keyword)
         assert.equal(await filterTrigger.getAttribute('aria-label'), filterLabel)
         assert.deepEqual(await filters.locator('.erp-filter-chip__count').allTextContents(), counts)
         const after = await filters.boundingBox()
@@ -174,15 +176,7 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
             ) === expected,
           id
         )
-      const waitSearchValue = async (value) =>
-        page.waitForFunction(
-          (expected) =>
-            document.querySelector('.mobile-role-task-search input')?.value ===
-            expected,
-          value
-        )
       const openFilters = async (contextLabel = '任务') => {
-        if (!(await filterTrigger.isVisible())) await page.getByRole('button', { name: '取消搜索', exact: true }).click()
         await filterTrigger.click()
         const dropdown = page.getByRole('dialog', {
           name: `筛选${contextLabel}`,
@@ -257,9 +251,9 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
             clientWidth: document.documentElement.clientWidth,
             scrollWidth: document.documentElement.scrollWidth,
             query: rect('.mobile-role-task-query'),
-            search: rect('.mobile-role-task-search'),
+            search: rect('.mobile-workspace-task-views .erp-mobile-list-search-trigger'),
             filter: rect('.mobile-role-task-query .mobile-filter-control'),
-            tabs: rect('.mobile-task-view-switch'),
+            tabs: rect('.mobile-workspace-task-views .erp-sliding-tab-list'),
             chips: rect('.mobile-role-task-filters'),
             selectedShadow: selected
               ? getComputedStyle(selected).boxShadow
@@ -274,11 +268,11 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
         )
         assert(
           geometry.query.height === 46 && geometry.filter.height === 46,
-          `搜索和统一筛选保持同一行：${JSON.stringify(geometry)}`
+          `快捷项和统一筛选保持同一行：${JSON.stringify(geometry)}`
         )
         assert(
-          geometry.search.right <= geometry.filter.x - 6,
-          `搜索与筛选保留清晰间距：${JSON.stringify(geometry)}`
+          geometry.tabs.right <= geometry.search.x - 6 && Math.abs(geometry.tabs.y - geometry.search.y) <= 1,
+          `搜索入口与主视图同行并保留清晰间距：${JSON.stringify(geometry)}`
         )
         assert(
           geometry.chips.bottom - geometry.query.top <= 110,
@@ -430,21 +424,19 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
       )
       assert.equal(await page.getByTestId('mobile-role-filter-approval').getAttribute('aria-pressed'), 'true', '返回后保留审批快捷范围')
 
-      const search = page.getByRole('searchbox')
-      await search.fill('不存在的模拟订单')
-      await search.press('Enter')
+      const search = searchRoot.getByRole('searchbox')
+      await submitMobileListSearch(page, search, '不存在的模拟订单')
       await page
-        .getByText('当前筛选下暂无任务', { exact: true })
+        .getByText('没有找到符合条件的记录', { exact: true })
         .waitFor({ state: 'visible' })
-      assert.match(await range.innerText(), /已显示 0 项/u)
-      await page.getByRole('button', { name: '清除搜索', exact: true }).click()
+      await cancelMobileListSearch(page)
       await waitFirst(97063)
       assert.equal(
         await filterTrigger.getAttribute('aria-label'),
         '筛选任务，已应用 2 项',
-        '清除搜索不连带清除任务筛选'
+        '取消搜索保留任务筛选'
       )
-      assert.equal(await page.getByTestId('mobile-role-filter-approval').getAttribute('aria-pressed'), 'true', '清除搜索保留审批快捷范围')
+      assert.equal(await page.getByTestId('mobile-role-filter-approval').getAttribute('aria-pressed'), 'true', '取消搜索保留审批快捷范围')
 
       const appliedResetDropdown = await openFilters()
       await appliedResetDropdown
@@ -487,9 +479,6 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
         '筛选任务，已应用 2 项',
         '返回待办后恢复原筛选'
       )
-      await search.fill('SORT-0')
-      await search.press('Enter')
-      await waitFirst(97000)
 
       await page.getByTestId('mobile-role-nav-messages').click()
       await page.waitForFunction(
@@ -503,8 +492,6 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
         '筛选风险',
         '首次进入风险页使用该页默认筛选'
       )
-      await waitSearchValue('')
-      assert.equal(await search.inputValue(), '', '风险页使用自己的搜索词')
       await assertRiskFilters('light')
       const overdueRisk = page.getByTestId('mobile-role-risk-filter-notice')
       await overdueRisk.click()
@@ -520,14 +507,9 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
       await chooseFilter(await openFilters('风险'), '全部截止时间')
       assert.equal(await overdueRisk.getAttribute('aria-pressed'), 'false', '清空截止条件不恢复旧超时范围')
       await applyFilters({ sort: '截止最早', contextLabel: '风险' })
-      await search.fill('SORT-6')
-      await search.press('Enter')
-      await page.waitForFunction(
-        (expected) =>
-          window.history.state?.mobileRoleTasksQueryPages?.risks?.keyword ===
-          expected,
-        'SORT-6'
-      )
+      await submitMobileListSearch(page, search, 'SORT-6')
+      await searchPage.getByRole('region', { name: '搜索结果' }).getByRole('status').first().waitFor()
+      await cancelMobileListSearch(page)
       assert.equal(
         await filterTrigger.getAttribute('aria-label'),
         '筛选风险，已应用 1 项'
@@ -539,20 +521,12 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
             .querySelector('[data-testid="mobile-task-list-filter-trigger"]')
             ?.getAttribute('aria-label') === '筛选风险，已应用 1 项'
       )
-      await waitSearchValue('SORT-6')
-      assert.equal(await search.inputValue(), 'SORT-6')
       await page.getByTestId('mobile-role-nav-tasks').click()
       await page.waitForFunction(
         () =>
           document
             .querySelector('[data-testid="mobile-task-list-filter-trigger"]')
             ?.getAttribute('aria-label') === '筛选任务，已应用 2 项'
-      )
-      await waitSearchValue('SORT-0')
-      assert.equal(
-        await search.inputValue(),
-        'SORT-0',
-        '返回任务页恢复任务页自己的搜索词'
       )
       await page.getByTestId('mobile-role-nav-messages').click()
       await page.waitForFunction(
@@ -561,8 +535,6 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
             .querySelector('[data-testid="mobile-task-list-filter-trigger"]')
             ?.getAttribute('aria-label') === '筛选风险，已应用 1 项'
       )
-      await waitSearchValue('SORT-6')
-      assert.equal(await search.inputValue(), 'SORT-6')
       const riskDropdown = await openFilters('风险')
       await page.waitForTimeout(250)
       await riskDropdown.waitFor({ state: 'visible' })
@@ -585,22 +557,15 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
         '筛选风险',
         '风险页重置只恢复风险页默认条件'
       )
-      assert.equal(
-        await search.inputValue(),
-        'SORT-6',
-        '重置筛选不重复承担清除搜索职责'
-      )
       await overdueRisk.tap()
       await applyFilters({ sort: '截止最早', contextLabel: '风险' })
       assert.equal(await filterTrigger.getAttribute('aria-label'), '筛选风险，已应用 1 项', '超时快捷条件在原胶囊表达，不重复计数')
       await page.getByRole('button', { name: '清空风险筛选', exact: true }).tap()
       assert.equal(await filterTrigger.getAttribute('aria-label'), '筛选风险')
       assert.equal(await overdueRisk.getAttribute('aria-pressed'), 'true', '清空额外条件保留超时快捷条件')
-      assert.equal(await search.inputValue(), 'SORT-6', '直接清空风险条件保留当前搜索')
       await page.reload()
       await page.getByRole('button', { name: '筛选风险', exact: true }).waitFor()
       assert.equal(await overdueRisk.getAttribute('aria-pressed'), 'true', '刷新后保留超时快捷条件')
-      assert.equal(await search.inputValue(), 'SORT-6')
       await page.getByTestId('mobile-role-nav-tasks').click()
       await page.waitForFunction(
         () =>
@@ -608,7 +573,6 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
             .querySelector('[data-testid="mobile-task-list-filter-trigger"]')
             ?.getAttribute('aria-label') === '筛选任务，已应用 2 项'
       )
-      await page.getByRole('button', { name: '清除搜索', exact: true }).click()
       await waitFirst(97000)
 
       await page.setViewportSize({ width: 320, height: 568 })

@@ -1,3 +1,4 @@
+import { mobileListSearchToggle, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { writeFile } from 'node:fs/promises'
 import { assertMobileBackToTop } from './mobileBackToTopAssertions.mjs'
 import { assertFilterAffordance } from './controlAffordanceAssertions.mjs'
@@ -433,9 +434,7 @@ export function createMobileTaskAssertions(deps) {
       0,
       `${scenarioName} 不保留独立状态统计卡`
     )
-    await page
-      .getByRole('searchbox', { name: '搜索任务编号、订单、产品、物料或款号' })
-      .waitFor({ state: 'visible' })
+    await mobileListSearchToggle(page).waitFor({ state: 'visible' })
     const range = await page.getByTestId('mobile-task-list-range').innerText()
     assert(
       /已显示\s*\d+\s*项.*共\s*\d+\s*项/u.test(range),
@@ -1798,8 +1797,7 @@ export function createMobileTaskAssertions(deps) {
       return heading?.textContent?.trim() === '风险'
     })
     const riskSearch = page.getByRole('searchbox').first()
-    await riskSearch.fill('暗色任务验证')
-    await riskSearch.press('Enter')
+    await submitMobileListSearch(page, riskSearch, '暗色任务验证')
     await expectText(page, '暗色任务验证')
     await page
       .getByRole('button', { name: /暗色任务验证/ })

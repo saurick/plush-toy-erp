@@ -30,6 +30,9 @@ import { ProgressIdentity, ProgressDue, ProgressDelivery, ProgressAttention, Pro
 import {
   progressQueryFromURL,
   progressExtraFilters,
+  progressAttention,
+  PROGRESS_DELIVERY_STATUS_OPTIONS,
+  PROGRESS_DUE_OPTIONS,
   progressFilterCount,
   progressFilterReset,
   withProgressFilters,
@@ -44,7 +47,8 @@ import {
 import MobileTaskPullRefresh from './MobileTaskPullRefresh'
 import MobileScrollEdge from './MobileScrollEdge.jsx'
 import MobileFilterPopover from './MobileFilterPopover'
-import MobileSearchInput from '@/common/components/navigation/MobileSearchInput'
+import MobileListSearch from '@/common/components/navigation/MobileListSearch'
+import SearchMatch, { matchesSearchText } from '@/common/components/SearchMatch'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll'
 import { usePageLoadFeedback } from '../../components/PageLoadFeedback.jsx'
@@ -53,6 +57,11 @@ import '../mobileProgress.css'
 
 const roleLabel = (key) =>
   getWorkflowTaskOwnerRoleLabel({ owner_role_key: key })
+const progressFilterSummary = (query) => progressExtraFilters(query).map(({ key, label }) => {
+  if (key === 'scope') return `记录范围：${label}`
+  if (key === 'due_status') return `交期：${label}`
+  return label
+})
 const timeLabel = (value) =>
   value
     ? new Date(value).toLocaleTimeString('zh-CN', {
@@ -64,6 +73,9 @@ const timeLabel = (value) =>
 
 export default function MobileProgressPanel({
   active,
+  searchSuspended,
+  searchRefreshKey,
+  coveredByDetail,
   access,
   scopeKey,
   roleKey,
@@ -93,17 +105,20 @@ export default function MobileProgressPanel({
   const [loadMoreError, setLoadMoreError] = useState('')
   const [endReached, setEndReached] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [searchFiltersOpen, setSearchFiltersOpen] = useState(false)
+  const [searchTarget, setSearchTarget] = useState(null)
   const filterTriggerRef = useRef(null)
   const scrollRef = useRef(null)
   const loadMoreRef = useRef(null)
   const loadMorePending = useRef(false)
   const restoreScroll = useRef(initial.scrollTop)
   const scrollHistoryTimer = useRef(null)
+  const appliedSearchRefresh = useRef(searchRefreshKey)
   const begin = useLatestRequestCoordinator()
   const views = progressBoardViews(access)
   const view = views.some(({ value }) => value === values.view) ? values.view : mobileProgressDefaultView(roleKey, access)
   const viewingList = view === 'orders' || view === 'production'
-  const listActive = active && viewingList
+  const listActive = (active || searchSuspended) && viewingList
   const deliveryWorkspace = useSalesDeliveryWorkspace(adminProfile, active && access.sales)
   const scopedOrderID = active && selection?.view === 'orders' && access.scopedDelivery ? selection.id : null
   const { openProgress, close: closeDelivery } = deliveryWorkspace
@@ -174,7 +189,7 @@ export default function MobileProgressPanel({
       setSuppressDetailOpenMotion(Boolean(restored.selection))
       setSelection(restored.selection)
       queriesRef.current = restored.queries
-      setValues(restored.query)
+      setValues((current) => JSON.stringify(current) === JSON.stringify(restored.query) ? current : restored.query)
       setStatisticsParams(new URLSearchParams(restored.statisticsQuery))
       restoreScroll.current = restored.scrollTop
     }
@@ -197,7 +212,7 @@ export default function MobileProgressPanel({
     scrollRef.current?.scrollTo({ top: 0 })
   }
   const load = useCallback(
-    async ({ append = false } = {}) => {
+    async ({ append = false, preserveLoaded = false } = {}) => {
       const { current } = resultRef
       const currentData =
         current?.key === queryKey && current?.scope === scopeKey
@@ -230,30 +245,26 @@ export default function MobileProgressPanel({
       }
       setLoadMoreError('')
       try {
-        const response = await listBusinessProgress(
-          {
-            ...query,
-            offset: append ? currentData.rows.length : 0,
-          },
-          {
-            signal: request.signal,
+        const rows = append ? [...currentData.rows] : []
+        const seen = new Set(rows.map((row) => row.id))
+        const target = preserveLoaded ? currentData?.rows.length ?? 0 : 0
+        let offset = rows.length
+        let response
+        let grew
+        do {
+          response = await listBusinessProgress({ ...query, offset }, { signal: request.signal })
+          if (!request.isCurrent()) return false
+          const previousCount = rows.length
+          for (const row of response.rows) {
+            if (seen.has(row.id)) continue
+            seen.add(row.id)
+            rows.push(row)
           }
-        )
-        if (!request.isCurrent()) return false
-        if (append) {
-          const seen = new Set(currentData.rows.map((row) => row.id))
-          const additions = response.rows.filter((row) => !seen.has(row.id))
-          const rows = [...currentData.rows, ...additions]
-          setEndReached(additions.length === 0 || rows.length >= response.total)
-          setResult({
-            key: queryKey,
-            scope: scopeKey,
-            data: { ...response, rows },
-          })
-        } else {
-          setEndReached(response.rows.length >= response.total)
-          setResult({ key: queryKey, scope: scopeKey, data: response })
-        }
+          grew = rows.length > previousCount
+          offset += response.rows.length
+        } while (grew && rows.length < target && offset < response.total)
+        setEndReached(!grew || offset >= response.total)
+        setResult({ key: queryKey, scope: scopeKey, data: { ...response, rows } })
         return true
       } catch (failure) {
         if (request.isCurrent()) {
@@ -297,12 +308,17 @@ export default function MobileProgressPanel({
     return load({ append: true })
   }, [active, error, hasMore, load, loadMoreError, loading, loadingMore])
   useEffect(() => {
-    refresh()
+    if (listActive && appliedSearchRefresh.current !== searchRefreshKey) {
+      appliedSearchRefresh.current = searchRefreshKey
+      load({ preserveLoaded: true })
+    } else {
+      refresh()
+    }
     return () => {
       const request = begin('mobile-progress')
       request.finish()
     }
-  }, [refresh, begin])
+  }, [refresh, load, begin, listActive, searchRefreshKey])
   useEffect(() => {
     const root = scrollRef.current
     const target = loadMoreRef.current
@@ -399,14 +415,136 @@ export default function MobileProgressPanel({
       option.value === 'statistics' && !statistics.canUse,
   }))
   const filterCount = progressFilterCount(query)
-  const filterSummary = progressExtraFilters(query).map(({ key, label }) => {
-    if (key === 'scope') return `记录范围：${label}`
-    if (key === 'due_status') return `交期：${label}`
-    return label
-  })
-  const filtered = values.q || filterCount > 0 || query.due_status !== 'all' ||
+  const filterSummary = progressFilterSummary(query)
+  const filtered = filterCount > 0 || query.due_status !== 'all' ||
     lines && query.delivery_status !== 'all' || query.blocked_only
   const filterCounts = loading ? undefined : counts
+  const hasDeliverySwitch = query.view === 'orders' && !access.scopedDelivery
+  const filters = viewingList ? (
+    <MobileFilterPopover
+      compact={!hasDeliverySwitch}
+      contextLabel="进度"
+      title="进度筛选"
+      open={filtersOpen && active}
+      onOpenChange={setFiltersOpen}
+      count={filterCount}
+      summary={filterSummary}
+      triggerRef={filterTriggerRef}
+      onReset={() => update(progressFilterReset(query))}
+    >
+      <BusinessProgressFilterFields
+        adminProfile={adminProfile}
+        compact
+        query={query}
+        counts={filterCounts}
+        taskAccess={data?.access.tasks}
+        onChange={update}
+      />
+    </MobileFilterPopover>
+  ) : null
+  const renderRow = (row, cardData, keyword = '') => {
+    const ownerMatches = matchesSearchText(row.sales_owner, keyword)
+    const matchedOwner = ownerMatches && (row.line || !progressAttention(row, cardData.access).detail?.includes(row.sales_owner))
+    if (row.line) {
+      return (
+        <article key={row.id} className="mobile-progress-card">
+          <WorkflowTaskCard
+            className="mobile-progress-card-selection"
+            contentClassName="mobile-progress-card-main"
+            label={`查看 ${row.order_no} · ${row.product} · 第 ${row.line.line_no} 行进度`}
+            onOpen={() => open(row, 'lines')}
+          >
+            <span className="mobile-progress-card-identity">
+              <ProgressLineProduct row={row} />
+              <ProgressLineStatus row={row} snapshotAt={cardData.snapshot_at} />
+            </span>
+            <span className="erp-progress-reference">
+              <ProgressDocumentNumber number={row.order_no} />{' · '}
+              <SearchMatch>{row.customer || '客户未填写'}</SearchMatch>
+            </span>
+            {matchedOwner && <span>业务负责人：<SearchMatch>{row.sales_owner}</SearchMatch></span>}
+            <span>交付日期 {row.due_date || '未排交期'} · 剩余待交 <ProgressLineRemaining row={row} /></span>
+            <ProgressDelivery row={row} showProgress />
+          </WorkflowTaskCard>
+        </article>
+      )
+    }
+    const taskSummary = mobileProgressTaskSummary(row, roleLabel)
+    const directTaskID = onOpenTask ? taskSummary.taskID : null
+    return (
+      <article key={row.id} className="mobile-progress-card">
+        <WorkflowTaskCard
+          className="mobile-progress-card-selection"
+          contentClassName="mobile-progress-card-main"
+          label={`查看 ${row.order_no} 进度`}
+          onOpen={() => open(row)}
+        >
+          <span className="mobile-progress-card-identity">
+            <ProgressIdentity row={row} />
+            <ProgressDue row={row} snapshotAt={cardData.snapshot_at} />
+          </span>
+          {matchedOwner && <span>业务负责人：<SearchMatch>{row.sales_owner}</SearchMatch></span>}
+          <ProgressDelivery
+            row={row}
+            onOpenDetails={() => open(row, 'lines')}
+          />
+        </WorkflowTaskCard>
+        {cardData.access.tasks && row.open_tasks > 0 ? (
+          <button
+            type="button"
+            className="mobile-progress-task-entry"
+            aria-label={
+              directTaskID
+                ? `查看 ${row.order_no} 的${taskSummary.title}`
+                : `查看 ${row.order_no} 的关联任务`
+            }
+            onClick={() => {
+              if (directTaskID) {
+                remember()
+                onOpenTask(directTaskID)
+              } else { remember(); onOpenRelatedTasks({ view: row.view, id: row.id, orderNo: row.order_no }) }
+            }}
+          >
+            <ProgressAttention
+              row={row}
+              access={cardData.access}
+              compact
+              suffix={<RightOutlined aria-hidden="true" />}
+            />
+          </button>
+        ) : (
+          <div className="mobile-progress-task-entry mobile-progress-task-entry--empty">
+            <ProgressAttention row={row} access={cardData.access} compact />
+          </div>
+        )}
+      </article>
+    )
+  }
+  const searchQuery = (filters, keyword = '') => scopeProgressBoardQuery(
+    progressQueryFromURL(withProgressFilters(new URLSearchParams(filters), { q: keyword })),
+    view,
+    access
+  )
+  const updateSearchFilters = (onChange, changes) => onChange((previous) =>
+    Object.fromEntries(withProgressFilters(new URLSearchParams(previous), changes))
+  )
+  const renderProgressShortcuts = (current, onChange, counts, showCounts = true) => (
+    <>
+      {current.display === 'lines' ? (
+        <ProgressDeliveryFilters query={current} counts={counts} onChange={onChange} showCounts={showCounts} />
+      ) : (
+        <ProgressDueFilters compact query={current} counts={counts} onChange={onChange} showCounts={showCounts} />
+      )}
+      <ProgressBlockedFilter
+        compact
+        query={current}
+        counts={counts}
+        taskAccess={data?.access.tasks}
+        onChange={onChange}
+        showCounts={showCounts}
+      />
+    </>
+  )
   return (
     <section
       hidden={!active}
@@ -426,82 +564,109 @@ export default function MobileProgressPanel({
         }}
       >
         <div className="mobile-progress-controls">
-          <SlidingTabList
-            block
-            className="mobile-workspace-primary-tabs mobile-progress-view-switch"
-            aria-label="进度视图"
-            options={options}
-            value={view}
-            onChange={(view) => update({ view })}
-          />
+          <div className="mobile-progress-control-row">
+            <SlidingTabList
+              block
+              className="mobile-workspace-primary-tabs mobile-progress-view-switch"
+              aria-label="进度视图"
+              options={options}
+              value={view}
+              onChange={(view) => update({ view })}
+            />
+            <div ref={setSearchTarget} className="erp-mobile-list-search-slot" />
+          </div>
           {viewingList && (
-          <>
-            <div className="mobile-progress-search erp-mobile-search-row">
-              <MobileSearchInput
+            <>
+              <MobileListSearch
+                key={view}
+                active={active}
+                suspended={searchSuspended}
+                disabled={Boolean(selection)}
+                triggerContainer={searchTarget}
                 aria-label="搜索进度"
                 placeholder="单号/名称"
                 searchHint="可搜索：单号、名称、负责人"
-                value={values.q}
-                resetKey={`${scopeKey}:${query.view}:${active}`}
-                onFocus={() => setFiltersOpen(false)}
-                onSearch={(q) => update({ q })}
+                browseFilters={Object.fromEntries(new URLSearchParams(values))}
+                scope={(filters) => {
+                  const current = searchQuery(filters)
+                  const due = PROGRESS_DUE_OPTIONS.find(({ value }) => value === current.due_status && value !== 'all' && value !== 'undated')?.label
+                  const delivery = PROGRESS_DELIVERY_STATUS_OPTIONS.find(({ value }) => value === current.delivery_status && value !== 'all')?.label
+                  return [
+                    view === 'orders' ? '订单交付' : '生产执行',
+                    hasDeliverySwitch && (lines ? '产品明细' : '整单'),
+                    lines ? delivery : due,
+                    current.blocked_only && '任务受阻',
+                    ...progressFilterSummary(current),
+                  ].filter(Boolean).join(' · ')
+                }}
+                onOpen={() => {
+                  remember({ scrollTop: scrollRef.current?.scrollTop ?? 0 })
+                  setFiltersOpen(false)
+                  setSearchFiltersOpen(false)
+                }}
+                renderShortcuts={(values, onChange) => renderProgressShortcuts(
+                  searchQuery(values), (changes) => updateSearchFilters(onChange, changes), undefined, false
+                )}
+                renderFilters={(values, onChange) => {
+                  const current = searchQuery(values)
+                  const updateFilters = (changes) => updateSearchFilters(onChange, changes)
+                  return (
+                    <MobileFilterPopover
+                      compact
+                      contextLabel="进度"
+                      title="进度筛选"
+                      open={searchFiltersOpen}
+                      onOpenChange={setSearchFiltersOpen}
+                      count={progressFilterCount(current)}
+                      summary={progressFilterSummary(current)}
+                      onReset={() => updateFilters(progressFilterReset(current))}
+                    >
+                      <BusinessProgressFilterFields
+                        adminProfile={adminProfile}
+                        compact
+                        query={current}
+                        taskAccess={data?.access.tasks}
+                        onChange={updateFilters}
+                      />
+                    </MobileFilterPopover>
+                  )
+                }}
+                loadPage={async ({ keyword, filters, cursor = 0, signal }) => {
+                  const page = await listBusinessProgress({ ...searchQuery(filters, keyword), offset: cursor }, { signal })
+                  const nextOffset = cursor + page.rows.length
+                  return {
+                    items: page.rows,
+                    total: page.total,
+                    data: page,
+                    nextCursor: page.rows.length && nextOffset < page.total ? nextOffset : null,
+                  }
+                }}
+                renderPage={({ items, data }, keyword) => (
+                  <div className="mobile-progress-list mobile-progress-search-results">{items.map((row) => renderRow(row, data, keyword))}</div>
+                )}
               />
-              <MobileFilterPopover
-                contextLabel="进度"
-                title="进度筛选"
-                open={filtersOpen && active}
-                onOpenChange={setFiltersOpen}
-                count={filterCount}
-                summary={filterSummary}
-                triggerRef={filterTriggerRef}
-                onReset={() => update(progressFilterReset(query))}
-              >
-                <BusinessProgressFilterFields
-                  adminProfile={adminProfile}
-                  compact
-                  query={query}
-                  counts={filterCounts}
-                  taskAccess={data?.access.tasks}
-                  onChange={update}
-                />
-              </MobileFilterPopover>
-            </div>
-            {query.view === 'orders' && !access.scopedDelivery && (
-            <ProgressDeliverySwitch
-              query={query}
-              onChange={(display) => update({
-                display: display === 'lines' ? 'lines' : '',
-                due_status: '',
-                delivery_status: '',
-                blocked_only: '',
-              })}
-            />
-          )}
-            <HorizontalScroll
-              className="mobile-progress-risks"
-              role="group"
-              aria-label="进度快捷筛选"
-            >
-              {lines ? (
-                <ProgressDeliveryFilters query={query} counts={filterCounts} onChange={update} />
-            ) : (
-              <ProgressDueFilters
-                compact
-                query={query}
-                counts={filterCounts}
-                onChange={update}
-              />
+              {hasDeliverySwitch && (
+                <div className="mobile-progress-control-row">
+                  <ProgressDeliverySwitch
+                    query={query}
+                    onChange={(display) => update({
+                      display: display === 'lines' ? 'lines' : '',
+                      due_status: '',
+                      delivery_status: '',
+                      blocked_only: '',
+                    })}
+                  />
+                  {filters}
+                </div>
             )}
-              <ProgressBlockedFilter
-                compact
-                query={query}
-                counts={filterCounts}
-                taskAccess={data?.access.tasks}
-                onChange={update}
-              />
-            </HorizontalScroll>
-            <MobileScrollEdge scrollContainerRef={scrollRef} enabled={active && !selection} />
-          </>
+              <div className="mobile-progress-control-row">
+                <HorizontalScroll className="mobile-progress-risks" role="group" aria-label="进度快捷筛选">
+                  {renderProgressShortcuts(query, update, filterCounts)}
+                </HorizontalScroll>
+                {!hasDeliverySwitch && filters}
+              </div>
+              <MobileScrollEdge scrollContainerRef={scrollRef} enabled={active && !selection} />
+            </>
           )}
         </div>
         {view === 'statistics' && <div className="erp-progress-board erp-progress-board--statistics">{statistics.content}</div>}
@@ -533,78 +698,7 @@ export default function MobileProgressPanel({
               className="mobile-progress-list"
               aria-busy={loading || loadingMore}
             >
-              {data?.rows.map((row) => {
-              if (row.line) { return (
-                <article key={row.id} className="mobile-progress-card">
-                  <WorkflowTaskCard
-                    className="mobile-progress-card-selection"
-                    contentClassName="mobile-progress-card-main"
-                    label={`查看 ${row.order_no} · ${row.product} · 第 ${row.line.line_no} 行进度`}
-                    onOpen={() => open(row, 'lines')}
-                  >
-                    <span className="mobile-progress-card-identity">
-                      <ProgressLineProduct row={row} />
-                      <ProgressLineStatus row={row} snapshotAt={data.snapshot_at} />
-                    </span>
-                    <span className="erp-progress-reference">
-                      <ProgressDocumentNumber number={row.order_no} />{' · '}
-                      {row.customer || '客户未填写'}
-                    </span>
-                    <span>交付日期 {row.due_date || '未排交期'} · 剩余待交 <ProgressLineRemaining row={row} /></span>
-                    <ProgressDelivery row={row} showProgress />
-                  </WorkflowTaskCard>
-                </article>
-              ) }
-              const taskSummary = mobileProgressTaskSummary(row, roleLabel)
-              const directTaskID = onOpenTask ? taskSummary.taskID : null
-              return (
-                <article key={row.id} className="mobile-progress-card">
-                  <WorkflowTaskCard
-                    className="mobile-progress-card-selection"
-                    contentClassName="mobile-progress-card-main"
-                    label={`查看 ${row.order_no} 进度`}
-                    onOpen={() => open(row)}
-                  >
-                    <span className="mobile-progress-card-identity">
-                      <ProgressIdentity row={row} />
-                      <ProgressDue row={row} snapshotAt={data.snapshot_at} />
-                    </span>
-                    <ProgressDelivery
-                      row={row}
-                      onOpenDetails={() => open(row, 'lines')}
-                    />
-                  </WorkflowTaskCard>
-                  {data.access.tasks && row.open_tasks > 0 ? (
-                    <button
-                      type="button"
-                      className="mobile-progress-task-entry"
-                      aria-label={
-                        directTaskID
-                          ? `查看 ${row.order_no} 的${taskSummary.title}`
-                          : `查看 ${row.order_no} 的关联任务`
-                      }
-                      onClick={() => {
-                        if (directTaskID) {
-                          remember()
-                          onOpenTask(directTaskID)
-                        } else { remember(); onOpenRelatedTasks({ view: row.view, id: row.id, orderNo: row.order_no }) }
-                      }}
-                    >
-                      <ProgressAttention
-                        row={row}
-                        access={data.access}
-                        compact
-                        suffix={<RightOutlined aria-hidden="true" />}
-                      />
-                    </button>
-                  ) : (
-                    <div className="mobile-progress-task-entry mobile-progress-task-entry--empty">
-                      <ProgressAttention row={row} access={data.access} compact />
-                    </div>
-                  )}
-                </article>
-              )
-            })}
+              {data?.rows.map((row) => renderRow(row, data))}
               {data?.rows.length === 0 && (
               <Empty
                 description={
@@ -660,7 +754,7 @@ export default function MobileProgressPanel({
       <BusinessProgressDrawer
         mobile
         suppressOpenMotion={suppressDetailOpenMotion}
-        selection={active && !scopedOrderID ? selection : null}
+        selection={active && !coveredByDetail && !scopedOrderID ? selection : null}
         sourceOrderNo={selection?.sourceOrderNo}
         adminProfile={adminProfile}
         onClose={close}
@@ -672,7 +766,7 @@ export default function MobileProgressPanel({
           )
         }
       />
-      <SalesDeliveryWorkspace workspace={deliveryWorkspace} onMobileClose={close} mobile />
+      {!coveredByDetail && <SalesDeliveryWorkspace workspace={deliveryWorkspace} onMobileClose={close} mobile />}
     </section>
   )
 }

@@ -11,6 +11,7 @@ export default function MobileTaskHistoryOptions({ options, onChange, sourceType
   const [open, setOpen] = useState(false)
   return (
     <MobileFilterPopover
+      compact
       contextLabel="已办"
       title="已办筛选"
       open={open}

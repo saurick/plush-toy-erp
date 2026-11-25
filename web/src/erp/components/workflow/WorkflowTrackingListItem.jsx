@@ -1,5 +1,6 @@
 import React from 'react'
 import { Tag } from 'antd'
+import SearchMatch from '@/common/components/SearchMatch'
 import { ProcessStatus, WorkflowTaskStatus } from '@/common/consts/statuses.generated.mjs'
 import { getWorkflowTaskSourceNo } from '../../utils/dashboardTaskDisplay.mjs'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
@@ -41,7 +42,7 @@ function WorkflowTrackingCurrentTask({ task }) {
     : trackingResponsibilityParts(task)
   return (
     <div className="erp-workflow-tracking-progress-line">
-      <strong>{getWorkflowTaskDisplayName(task)}</strong>
+      <strong><SearchMatch>{getWorkflowTaskDisplayName(task)}</SearchMatch></strong>
       <WorkflowResponsibilities items={[responsibility]} />
       {blocked ? <Tag color="error">{getWorkflowTaskEventStatusLabel(task.status)}</Tag> : null}
     </div>
@@ -61,7 +62,7 @@ export function WorkflowTrackingProgress({ entry }) {
         </>
       ) : (
         <div className="erp-workflow-tracking-progress-line">
-          <strong>{trackingTitle(entry)}</strong>
+          <strong><SearchMatch>{trackingTitle(entry)}</SearchMatch></strong>
           <Tag color={trackingStatusColor(entry)}>{trackingHandoff(entry)}</Tag>
         </div>
       )}

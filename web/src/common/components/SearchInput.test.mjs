@@ -67,7 +67,10 @@ test('search icons and connected search inputs only come from the shared compone
     jsxSources.filter(({ source }) => /<Input\.Search\b/u.test(source))
   )
 
-  assert.deepEqual(directPrefixSources, ['common/components/SearchInput.jsx'])
+  assert.deepEqual(directPrefixSources, [
+    'common/components/SearchInput.jsx',
+    'common/components/navigation/MobileListSearch.jsx',
+  ])
   assert.deepEqual(connectedSearchSources, [])
 })
 
@@ -81,9 +84,12 @@ test('all standalone search consumers submit through onSearch and never query on
       )
       if (searchAttribute) violations.push(`${relative(srcRoot, filePath)}:${node.loc.start.line}: bypasses shared search`)
     }
-    if (node.type === 'JSXOpeningElement' && ['SearchInput', 'MobileSearchInput', 'SearchControl'].includes(node.name.name)) {
+    if (node.type === 'JSXOpeningElement' && ['SearchInput', 'MobileSearchInput', 'MobileListSearch', 'SearchControl'].includes(node.name.name)) {
       const attributes = node.attributes.map((item) => item.name?.name)
-      const hasSearch = attributes.includes('onSearch') || node.attributes.some((item) => item.type === 'JSXSpreadAttribute')
+      const entry = node.name.name === 'MobileListSearch'
+        ? ['loadPage', 'renderResults'].some((name) => attributes.includes(name))
+        : attributes.includes('onSearch')
+      const hasSearch = entry || node.attributes.some((item) => item.type === 'JSXSpreadAttribute')
       if (!hasSearch || attributes.some((name) => ['onChange', 'onPressEnter'].includes(name))) {
         violations.push(`${relative(srcRoot, filePath)}:${node.loc.start.line}`)
       }

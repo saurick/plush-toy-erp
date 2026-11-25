@@ -1,3 +1,4 @@
+import { cancelMobileListSearch, mobileListSearchToggle, mobileSearchPage, openMobileListSearch, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { assertMobileBackToTop } from './mobileBackToTopAssertions.mjs'
 import { assertFilterAffordance } from './controlAffordanceAssertions.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
@@ -227,10 +228,9 @@ export function createMobileTaskScenarios({
           0,
           '目标任务不在最初加载的 50 项内'
         )
-        const search = page.getByRole('searchbox', {
-          name: '搜索任务编号、订单、产品、物料或款号',
-        })
+        const search = page.getByLabel('搜索任务编号、订单、产品、物料或款号', { exact: true })
         const assertSearchFocus = async (name) => {
+          await openMobileListSearch(page)
           await search.focus()
           await page.waitForFunction(
             () =>
@@ -241,7 +241,7 @@ export function createMobileTaskScenarios({
                     animation.playState !== 'finished' &&
                     Number.isFinite(animation.effect?.getTiming().iterations) &&
                     animation.effect?.target?.closest(
-                      '.mobile-role-task-search'
+                      '.mobile-task-list-toolbar .erp-mobile-list-search'
                     )
                 )
           )
@@ -311,7 +311,7 @@ export function createMobileTaskScenarios({
         assert.equal(await search.getAttribute('title'), null, '搜索范围不重复使用原生提示')
         await search.press('Escape')
         await searchScope.waitFor({ state: 'hidden' })
-        await search.click()
+        await openMobileListSearch(page)
         await searchScope.waitFor({ state: 'visible' })
         assert.equal(
           await page.getByRole('button', { name: '搜索', exact: true }).count(),
@@ -346,14 +346,12 @@ export function createMobileTaskScenarios({
                 '[data-testid="mobile-role-task-list"] .erp-mobile-list-item'
               ).length > 1
           )
-          assert.equal(await search.inputValue(), '')
-          assert.equal(
-            await search.evaluate((input) => input === document.activeElement),
-            true
-          )
+          assert.equal(await search.isVisible(), false)
+          assert.equal(await mobileListSearchToggle(page).evaluate((node) => node === document.activeElement), true)
         }
         await clearSearch()
 
+        await openMobileListSearch(page)
         await search.pressSequentially('唯一款号-RB018', { delay: 30 })
         assert.deepEqual(searchedKeywords(), ['唯一'])
         await search.press('Enter')
@@ -362,7 +360,7 @@ export function createMobileTaskScenarios({
           .waitFor({ state: 'visible' })
         assert.deepEqual(searchedKeywords(), ['唯一', '唯一款号-RB018'])
         assert.equal(
-          await search.evaluate((input) => input === document.activeElement),
+          await search.isVisible(),
           false
         )
         assert.equal(await rows.count(), 1)
@@ -381,9 +379,9 @@ export function createMobileTaskScenarios({
         assert(timeGeometry.pageScrollWidth <= timeGeometry.pageWidth + 1)
         assert.equal(timeGeometry.icons, 1)
         await page.setViewportSize({ width: 390, height: 844 })
+        await openMobileListSearch(page)
         await search.press('Enter')
-        await search.fill('  唯一款号-RB018  ')
-        await search.press('Enter')
+        await submitMobileListSearch(page, search, '  唯一款号-RB018  ')
         await page.waitForTimeout(400)
         assert.deepEqual(
           searchedKeywords(),
@@ -429,16 +427,14 @@ export function createMobileTaskScenarios({
         oldResponse.then(() => {
           oldResponseReturned = true
         })
-        await search.fill('TB025')
-        await search.press('Enter')
+        await submitMobileListSearch(page, search, 'TB025')
         const latestResponse = page.waitForResponse(
           (response) =>
             response.url().endsWith('/rpc/workflow') &&
             response.request().postDataJSON()?.params?.keyword ===
               '唯一款号-RB018'
         )
-        await search.fill('唯一款号-RB018')
-        await search.press('Enter')
+        await submitMobileListSearch(page, search, '唯一款号-RB018')
         await latestResponse
         assert.equal(oldResponseReturned, false, '新查询先于旧查询返回')
         await oldResponse
@@ -500,11 +496,12 @@ export function createMobileTaskScenarios({
           .locator('.erp-task-image-preview__stage')
           .waitFor({ state: 'hidden' })
         await page.goBack()
-        await search.waitFor({ state: 'visible' })
+        await mobileListSearchToggle(page).waitFor({ state: 'visible' })
         assert.equal(await search.inputValue(), '唯一款号-RB018')
         assert.equal(await rows.count(), 1)
         await clearSearch()
         const readsBeforeLeave = page.__taskSearchReads.length
+        await openMobileListSearch(page)
         await search.fill('不应触发的搜索')
         await clickTaskCardContent(
           rows.first(),
@@ -520,7 +517,7 @@ export function createMobileTaskScenarios({
           '离开列表取消尚未触发的搜索'
         )
         await page.goBack()
-        await search.waitFor({ state: 'visible' })
+        await mobileListSearchToggle(page).waitFor({ state: 'visible' })
         assert.equal(await search.inputValue(), '')
         await page
           .getByLabel('任务状态', { exact: true })
@@ -573,8 +570,7 @@ export function createMobileTaskScenarios({
           ['占位加载失败', '重试图片', 'failed'],
         ]) {
           const readsBefore = page.__imageReads.length
-          await search.fill(keyword)
-          await search.press('Enter')
+          await submitMobileListSearch(page, search, keyword)
           const placeholderRow = page
             .locator('.mobile-task-list-row')
             .filter({ hasText: `检查${keyword}` })
@@ -614,8 +610,7 @@ export function createMobileTaskScenarios({
           await page.goBack()
           assert.equal(await search.inputValue(), keyword)
         }
-        await search.fill('AB-001#-02#')
-        await search.press('Enter')
+        await submitMobileListSearch(page, search, 'AB-001#-02#')
         const materialCard = rows.filter({ hasText: '检查占位物料' })
         await materialCard.waitFor({ state: 'visible' })
         assert.equal(await rows.count(), 1)
@@ -651,8 +646,7 @@ export function createMobileTaskScenarios({
         })
         await page.goBack()
         assert.equal(await search.inputValue(), 'AB-001#-02#')
-        await search.fill('占位加载失败')
-        await search.press('Enter')
+        await submitMobileListSearch(page, search, '占位加载失败')
         await page
           .locator('.erp-task-product-image[data-image-state="failed"]')
           .waitFor({ state: 'visible' })
@@ -2554,65 +2548,50 @@ export function createMobileTaskScenarios({
         ))
       },
       verify: async (page) => {
-        const row = page
-          .locator('.erp-mobile-list-item')
-          .filter({ hasText: '确认重点订单排期' })
-        await clickTaskCardContent(
-          row,
-          row.getByText('确认重点订单排期', { exact: true })
-        )
+        const keyword = '确认重点订单排期'
+        const browseRow = page.getByTestId('mobile-role-scroll').locator('[data-mobile-task-id="9471"]')
+        await browseRow.locator('.erp-task-blocked-tag').waitFor()
+
+        const search = mobileSearchPage(page)
+        const searchbox = search.getByRole('searchbox')
+        await submitMobileListSearch(page, searchbox, keyword)
+        const row = search.locator('[data-mobile-task-id="9471"]')
+        await row.locator('.erp-task-blocked-tag').waitFor()
+        await clickTaskCardContent(row, row.getByText(keyword, { exact: true }).first())
         await page.getByRole('button', { name: '选择处理方式', exact: true }).click()
         const action = page.getByTestId('mobile-task-action-screen')
-        assert.deepEqual(
-          await action.locator('input[type="radio"]').evaluateAll((nodes) =>
-            nodes.map((node) => node.value)
-          ),
-          ['resume', 'urge'],
-          '解除阻塞与催办应直接展示，不再折叠更多处理方式'
-        )
-        assert.equal(
-          await action.locator('details').count(),
-          0,
-          '手机任务办理不应保留更多处理方式折叠区'
-        )
-        await action.getByRole('radio', { name: '解除阻塞', exact: true }).check()
-        const reason = action.getByRole('textbox', { name: /阻塞解除说明/ })
-        await reason.fill('排期已核对，继续由老板岗位确认订单。')
-        await action.getByRole('button', { name: '返回任务详情', exact: true }).click()
-        await page.getByRole('button', { name: '选择处理方式', exact: true }).click()
-        assert.equal(
-          await reason.inputValue(),
-          '排期已核对，继续由老板岗位确认订单。',
-          '返回任务详情后再次进入，应保留解除阻塞说明'
-        )
-        const actionViewport = page.viewportSize()
-        await page.setViewportSize({ width: 393, height: 500 })
-        assert.equal(await assertMobileBackToTop(page, action.locator('.mobile-role-tasks-page__detail-main')), true, '短屏中任务信息与办理表单共用正文滚动，回顶保留填写内容')
-        await page.setViewportSize(actionViewport)
-        await action.screenshot({
-          path: path.join(outputDir, 'mobile-resume-action-pink-393.png'),
+        await action.getByRole('button', { name: '更多', exact: true }).click()
+        await page.getByRole('menuitem', { name: '解除任务阻塞', exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: '解除任务阻塞', exact: true })
+        const reason = '排期已核对，继续由老板岗位确认订单。'
+        await dialog.getByRole('textbox', { name: '处理说明（选填）', exact: true }).fill(reason)
+
+        const posted = page.waitForResponse((response) => response.request().postDataJSON()?.method === 'resume_task_action')
+        const refreshed = page.waitForResponse((response) => {
+          const body = response.request().postDataJSON()
+          return body?.method === 'list_role_tasks' && body.params?.keyword === keyword && !body.params.cursor
         })
-        await action.getByRole('button', { name: '确认解除阻塞', exact: true }).click()
-        const receipt = page.getByTestId('mobile-task-receipt-screen')
-        await expectText(receipt, '任务办理已确认')
+        await dialog.getByRole('button', { name: '解除阻塞', exact: true }).click()
+        const result = (await (await posted).json()).result
+        assert.equal(result.code, 0)
+        assert.equal(result.data.task.task_status_key, 'ready')
+        const receipt = dialog.getByTestId('workflow-task-action-receipt')
+        await receipt.waitFor()
+        await expectText(receipt, reason)
         await assertTextAbsent(receipt, '审批办理已确认')
-        await expectText(receipt.locator('.mobile-task-flow-status'), '可执行')
-        await expectText(receipt.locator('.mobile-detail-facts'), '解除阻塞')
-        await expectText(receipt.locator('.mobile-detail-facts'), '排期已核对，继续由老板岗位确认订单。')
-        assert.equal(
-          await page.locator('.ant-message-notice').count(),
-          0,
-          '成功回执已经反馈办理结果，不应再弹浮层遮住页标题'
-        )
-        await assertMobileBackToTop(page, receipt.locator('.mobile-role-tasks-page__detail-main'))
-        await receipt.screenshot({
-          path: path.join(outputDir, 'mobile-resume-receipt-pink-393.png'),
-        })
-        await receipt
-          .locator('.mobile-role-action-bar')
-          .getByRole('button', { name: '返回任务列表', exact: true })
-          .click()
-        await expectText(page, '确认重点订单排期')
+        await receipt.screenshot({ path: path.join(outputDir, 'mobile-resume-receipt-pink-393.png') })
+        await refreshed
+        await dialog.getByRole('button', { name: '关闭', exact: true }).last().click()
+        await dialog.waitFor({ state: 'hidden' })
+        await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回任务详情', exact: true }).click()
+        await page.getByRole('button', { name: '返回搜索结果', exact: true }).click()
+
+        await row.waitFor()
+        assert.equal(await searchbox.inputValue(), keyword)
+        assert.equal(await row.locator('.erp-task-blocked-tag').count(), 0, '办理后搜索结果回读新状态')
+        await cancelMobileListSearch(page)
+        await browseRow.waitFor()
+        assert.equal(await browseRow.locator('.erp-task-blocked-tag').count(), 0, '取消后原列表也回读新状态')
       },
     },
     {
@@ -3042,7 +3021,7 @@ export function createMobileTaskScenarios({
             historyLength: window.history.length,
             navigationEntryCount:
               performance.getEntriesByType('navigation').length,
-            search: document.querySelector('.mobile-role-task-search'),
+            search: document.querySelector('.mobile-task-list-toolbar .erp-mobile-list-search'),
             path: `${window.location.pathname}${window.location.search}`,
           }
         })
@@ -3053,7 +3032,7 @@ export function createMobileTaskScenarios({
         await approvalLoading.waitFor({ state: 'visible', timeout: 10_000 })
         const approvalLoadingMetrics = await page.evaluate(() => {
           const identity = window.__styleL1MobileTaskFilterIdentity || {}
-          const search = document.querySelector('.mobile-role-task-search')
+          const search = document.querySelector('.mobile-task-list-toolbar .erp-mobile-list-search')
           const filters = document.querySelector(
             '[data-testid="mobile-role-task-filters"]'
           )

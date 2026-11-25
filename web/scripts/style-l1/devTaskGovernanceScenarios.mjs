@@ -1,3 +1,4 @@
+import { openDesignMobileSearch } from './mobileListSearchActions.mjs'
 import { chooseUIDesignScene, openUIDesignMobileTasks, visibleUIDesignFrame } from './devUIDesignNavigation.mjs'
 import { chooseSelectOption } from './selectControlActions.mjs'
 import { writeFile } from 'node:fs/promises'
@@ -104,6 +105,7 @@ export function createDevTaskGovernanceScenarios({ assert, outputDir, path }) {
       }
       const open = async (id, title) => {
         if (mobile) {
+          await openDesignMobileSearch(frame, 'mobile-task-search')
           await frame.locator('#mobile-task-search').fill(title)
           await frame.locator('#mobile-task-search').press('Enter')
           await frame.locator(`[data-action="mobile-open-task"][data-id="${id}"]`).click()

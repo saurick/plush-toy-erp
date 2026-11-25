@@ -1,6 +1,7 @@
 import { createTaskBusinessReturnScenarios } from './taskBusinessReturnScenarios.mjs'
 import { createProductionTaskHandlingScenarios } from './productionTaskHandlingScenarios.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
+import { mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { createTaskDetailVariantScenarios } from './taskDetailVariantScenarios.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { requireTrackingDetail } from '../../src/erp/utils/workflowTracking.mjs'
@@ -12,11 +13,12 @@ export function createMobileTaskBusinessScenarios(deps) {
   const base = createTaskBusinessReturnScenarios(deps).find((item) => item.name === 'task-business-return-mobile')
   const task = base.workflowTaskFixtures[0]
   const open = async (page, taskName = task.task_name, beforeEnter = () => {}) => {
-    const card = page.locator('.erp-task-card').filter({ hasText: taskName })
+    const card = page.locator('.erp-task-card:visible').filter({ hasText: taskName })
     await clickTaskCardContent(card, card.getByText(taskName, { exact: true }))
     await beforeEnter()
-    await page.getByTestId('mobile-task-detail-screen').getByRole('button', { name: '填写办理表单', exact: true }).click()
-    await page.getByTestId('mobile-task-fact-form').waitFor()
+    const detail = page.getByTestId('mobile-task-detail-screen')
+    await detail.locator('.mobile-role-action-bar').getByRole('button', { name: /^(任务办理|查看办理资料)$/u }).click()
+    await page.getByTestId('mobile-task-fact-form').filter({ visible: true }).waitFor()
     assert.match(new URL(page.url()).pathname, /^\/m\/[a-z_]+\/tasks$/u)
     assert.equal(await page.locator('.erp-admin-layout').count(), 0)
     assert.equal(await page.getByTestId('mobile-task-flow-steps').locator('[data-step-key]').count(), 3)
@@ -128,20 +130,44 @@ export function createMobileTaskBusinessScenarios(deps) {
     {
       ...base,
       name: 'mobile-task-business-production-packaging',
+      beforeNavigate: async (page) => {
+        await base.beforeNavigate(page)
+        await page.route('**/rpc/workflow', async (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (method !== 'explain_action_access' || params.task_id !== task.id) return route.fallback()
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data: {
+            task_id: task.id,
+            source_access: { applicable: true, resolved: true, allowed: true },
+            actions: [{ action_key: 'complete', allowed: false, owner_role_matched: true, owner_role_key: 'sales', reason_code: 'source_business_required' }],
+          } } } })
+        })
+      },
       verify: async (page) => {
+        const search = mobileSearchPage(page)
+        await submitMobileListSearch(page, search.getByRole('searchbox'), task.source_no)
+        await search.locator('mark').filter({ hasText: task.source_no }).first().waitFor()
         await open(page)
-        const dialog = page.getByRole('dialog').filter({ hasText: task.source_no })
-        await dialog.waitFor()
-        assert.equal(await dialog.count(), 1)
-        await dialog.getByLabel('包装版本', { exact: true }).fill('彩盒与唛头已核对')
-        await dialog.getByRole('button', { name: '确认办理', exact: true }).click()
-        await dialog.getByText('包材要求已确认', { exact: true }).waitFor()
-        await dialog.getByRole('button', { name: '办完返回原任务', exact: true }).click()
-        const detail = page.getByTestId('mobile-task-detail-screen')
-        await detail.getByText('已完成', { exact: true }).first().waitFor()
+        const form = page.getByTestId('mobile-task-fact-form').filter({ visible: true })
+        await form.getByLabel('包装版本', { exact: true }).fill('彩盒与唛头已核对')
+        await Promise.all([
+          page.waitForRequest((request) => {
+            const body = request.postDataJSON()
+            return body?.method === 'list_role_tasks' && body.params?.keyword === task.source_no
+          }),
+          page.getByRole('button', { name: '确认办理', exact: true }).click(),
+        ])
+        await page.getByTestId('mobile-task-flow-steps').getByRole('tab', { name: '结果回执', exact: true }).click()
+        const receipt = page.getByTestId('mobile-task-receipt-screen')
+        await receipt.getByText('包材要求已确认', { exact: true }).waitFor()
+        await receipt.getByText('已完成', { exact: true }).first().waitFor()
         assert.equal(new URL(page.url()).pathname, '/m/sales/tasks')
         await assertNoHorizontalOverflow(page, 'mobile-task-production-business-return')
         await page.screenshot({ path: path.join(outputDir, 'mobile-task-production-business-return.png') })
+        await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回搜索结果', exact: true }).click()
+        await search.getByText('没有找到符合条件的记录', { exact: true }).waitFor()
+        await search.getByRole('button', { name: '取消', exact: true }).click()
+        await search.waitFor({ state: 'hidden' })
+        assert.equal(await page.locator('.erp-task-card:visible').filter({ hasText: task.task_name }).count(), 0)
       },
     },
     {

@@ -42,6 +42,40 @@
 .erp-document-tasks-pagination { justify-content: flex-end; padding: 6px 12px; }
 .mobile-role-tasks-page .erp-document-tasks { padding: 0 8px 8px; }
 
+.erp-document-tasks--mobile .erp-document-tasks-doc .erp-document-tasks-toolbar > :is(strong, span) {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.erp-document-tasks-mobile-results,
+.erp-document-tasks-cards {
+  display: grid;
+  gap: var(--erp-work-item-gap);
+  min-width: 0;
+}
+.erp-document-tasks-cards { margin: 0; padding: 0; list-style: none; }
+.erp-document-tasks-card-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+}
+.erp-document-tasks-card-source > strong { color: var(--erp-primary-strong); }
+.erp-document-tasks-card-source > small {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  white-space: nowrap;
+}
+.erp-document-tasks-card-line,
+.erp-document-tasks-card-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.erp-document-tasks-card-line { justify-content: space-between; }
+
 .erp-document-tasks-document.ant-btn {
   max-width: 100%;
   height: auto;

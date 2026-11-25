@@ -26,6 +26,7 @@ import { getWorkflowTaskAssigneeLabel } from '../../utils/workflowTaskEventPrese
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
 import ERPThemeToggle from '@/common/components/theme/ERPThemeToggle'
 import FilterChip from '@/common/components/navigation/FilterChip'
+import FilterChipGroup from '@/common/components/navigation/FilterChipGroup'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import LinkedDocumentTasks from '../../components/workflow/LinkedDocumentTasks.jsx'
@@ -33,7 +34,9 @@ import DocumentTaskPanel from '../../components/workflow/DocumentTaskPanel.jsx'
 import MobileProgressPanel from './MobileProgressPanel'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
 import MobileWorkflowTrackingPanel from './MobileWorkflowTrackingPanel.jsx'
-import MobileSearchInput from '@/common/components/navigation/MobileSearchInput'
+import MobileListSearch, { MobileListSearchHost } from '@/common/components/navigation/MobileListSearch'
+import SearchMatch, { matchesSearchText } from '@/common/components/SearchMatch'
+import { getWorkflowTaskCalendar, listWorkflowRoleTasks } from '../../api/workflowApi.mjs'
 import WorkflowTaskIdentity from '../../components/workflow/WorkflowTaskIdentity.jsx'
 import AccountPasswordModal from '../../components/AccountPasswordModal.jsx'
 import AccountIdentity from '../../components/AccountIdentity.jsx'
@@ -49,9 +52,13 @@ import MobileTaskListContent from './MobileTaskListContent.jsx'
 import MobileTaskListOptions from './MobileTaskListOptions.jsx'
 import MobileTaskHistoryOptions from './MobileTaskHistoryOptions.jsx'
 import useWorkflowTaskAssignees from '../../hooks/useWorkflowTaskAssignees'
-import { MOBILE_TASK_SORT_OPTIONS, MOBILE_TASK_STATUS_OPTIONS } from '../../utils/mobileTaskQueries.mjs'
+import {
+  buildMobileRoleTaskQuery, mergeMobileRoleTaskPage, resolveMobileRoleTaskViewKey,
+  MOBILE_TASK_SORT_OPTIONS, MOBILE_TASK_STATUS_OPTIONS,
+} from '../../utils/mobileTaskQueries.mjs'
+import { filterMobileRoleTaskView, mobileTaskShortcutDueChange, projectMobileRoleTaskView } from '../utils/mobileRoleTaskListView.mjs'
 import { WORKFLOW_HISTORY_STATUS_OPTIONS, WORKFLOW_HISTORY_PERIOD_OPTIONS, workflowHistoryFilterSummary } from '../../utils/workflowRoleTaskHistory.mjs'
-import { TASK_CALENDAR_SELECTION_OPTIONS, taskCalendarSelectionMode, defaultTaskCalendarDate } from '../../utils/workflowTaskCalendar.mjs'
+import { TASK_CALENDAR_PAGE_SIZE, TASK_CALENDAR_SELECTION_OPTIONS, taskCalendarSelectionMode, defaultTaskCalendarDate } from '../../utils/workflowTaskCalendar.mjs'
 import MobileTaskListToolbar from './MobileTaskListToolbar.jsx'
 import MobileTaskPullRefresh from './MobileTaskPullRefresh.jsx'
 import MobileNavigationIcon from './MobileNavigationIcon.jsx'
@@ -81,11 +88,26 @@ const MOBILE_MAIN_TAB_ITEMS = [
   { key: MOBILE_MAIN_TAB_KEYS.MINE, label: '我的', Icon: UserOutlined },
 ]
 
+const renderHistoryPeriods = (period, onChange) =>
+  WORKFLOW_HISTORY_PERIOD_OPTIONS.map(({ value, label }) => (
+    <FilterChip
+      key={value}
+      selected={period === value}
+      removable={Boolean(value)}
+      onClick={() => {
+        const next = period === value ? '' : value
+        if (period !== next) onChange({ period: next, dateFrom: '', dateTo: '' })
+      }}
+    >
+      {label}
+    </FilterChip>
+  ))
+
 function renderTaskAssignee(task) {
   const assignee = getWorkflowTaskAssigneeLabel(task)
   return (
     <span className="mobile-task-source-summary__assignee" aria-label={`办理人：${assignee}`}>
-      {task.owner_role_key ? <><span>{getMobileRoleLabel(task.owner_role_key)}</span>{' · '}</> : null}<span className="mobile-task-assignee-name">{assignee}</span>
+      {task.owner_role_key ? <><span><SearchMatch>{getMobileRoleLabel(task.owner_role_key)}</SearchMatch></span>{' · '}</> : null}<span className="mobile-task-assignee-name"><SearchMatch>{assignee}</SearchMatch></span>
     </span>
   )
 }
@@ -139,12 +161,14 @@ export default function MobileTaskListScreen({
   setActiveMessageTabKey,
   setDetailAction,
   setSelectedTaskID,
-  taskKeyword,
   taskSortKey,
   taskStatusKey,
   taskHistoryOptions,
   onTaskListOptionsChange,
-  onSearchTasks,
+  coveredByDetail,
+  searchOpen,
+  onSearchOpenChange,
+  searchRefreshKey,
   visibleListLimitsByKey,
   setVisibleListLimitsByKey,
 }) {
@@ -157,9 +181,13 @@ export default function MobileTaskListScreen({
   })
   const isProgress = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.PROGRESS
   const isDocuments = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DOCUMENTS
+  const linkedDocuments = isDocuments && documentState.linked?.scope === accessScopeKey
   const isFollowups = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.FOLLOWUPS
   const isTracking = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TRACKING || isFollowups
   const isExceptions = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.EXCEPTIONS
+  const isRisk = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MESSAGES
+  const [taskSearchTarget, setTaskSearchTarget] = useState(null)
+  const [riskSearchTarget, setRiskSearchTarget] = useState(null)
   const listFeedback = usePageLoadFeedback({
     error: loadError,
     retry: loadTasks,
@@ -182,21 +210,30 @@ export default function MobileTaskListScreen({
   ].includes(activeMainTabKey)
   const taskFacets = useWorkflowTaskAssignees(adminProfile, activeRoleKey, canFilterTaskList || activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DONE)
   const activeCalendar = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO && calendarState.layout === 'calendar' ? calendarState : null
+  const calendarQuery = (options, keyword) => ({
+    view_key: 'todo',
+    role_key: activeRoleKey,
+    ...taskListFilterRequest({ sourceType: options.sourceType }),
+    ...(keyword ? { keyword } : {}),
+    ...(options.statusKey ? { status_key: options.statusKey } : {}),
+  })
   const calendarMode = activeCalendar && taskCalendarSelectionMode(activeCalendar.selection)
   const history = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DONE
-  const overdueShortcut = (activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO && activeFilterKey === MOBILE_TASK_FILTER_KEYS.OVERDUE)
-    || (activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MESSAGES && activeMessageTabKey === MOBILE_MESSAGE_TAB_KEYS.NOTICE)
+  const currentShortcut = isRisk ? activeMessageTabKey : activeFilterKey
+  const overdueKey = isRisk ? MOBILE_MESSAGE_TAB_KEYS.NOTICE : MOBILE_TASK_FILTER_KEYS.OVERDUE
+  const defaultShortcut = isRisk ? MOBILE_MESSAGE_TAB_KEYS.WARNING : MOBILE_TASK_FILTER_KEYS.ALL
+  const overdueShortcut = canFilterTaskList && currentShortcut === overdueKey
   const filterTriggerRef = useRef(null)
-  const appliedFilters = [
-    !history && !activeCalendar && !overdueShortcut && taskHistoryOptions.due && { key: 'due', label: `截止时间：${WORKFLOW_TASK_DUE_OPTIONS.find(({ value }) => value === taskHistoryOptions.due)?.label}` },
-    taskHistoryOptions.sourceType && { key: 'sourceType', label: `单据类型：${getWorkflowTaskSourceTypeLabel(taskHistoryOptions.sourceType)}` },
-    taskStatusKey && { key: 'statusKey', label: `${history ? '处理结果' : '任务状态'}：${(history ? WORKFLOW_HISTORY_STATUS_OPTIONS : MOBILE_TASK_STATUS_OPTIONS).find(({ value }) => value === taskStatusKey)?.label}` },
-    !history && !activeCalendar && taskSortKey !== 'newest' && { key: 'sortKey', label: `排序：${MOBILE_TASK_SORT_OPTIONS.find(({ value }) => value === taskSortKey)?.label}` },
-    calendarMode && calendarMode !== 'date' && { key: 'calendar', label: TASK_CALENDAR_SELECTION_OPTIONS.find(({ value }) => value === calendarMode)?.label },
-  ]
+  const taskFilterLabels = (options, selectionMode, hasOverdueShortcut = overdueShortcut) => [
+    !history && !activeCalendar && !hasOverdueShortcut && options.due && `截止时间：${WORKFLOW_TASK_DUE_OPTIONS.find(({ value }) => value === options.due)?.label}`,
+    options.sourceType && `单据类型：${getWorkflowTaskSourceTypeLabel(options.sourceType)}`,
+    options.statusKey && `${history ? '处理结果' : '任务状态'}：${(history ? WORKFLOW_HISTORY_STATUS_OPTIONS : MOBILE_TASK_STATUS_OPTIONS).find(({ value }) => value === options.statusKey)?.label}`,
+    !history && !activeCalendar && options.sortKey !== 'newest' && `排序：${MOBILE_TASK_SORT_OPTIONS.find(({ value }) => value === options.sortKey)?.label}`,
+    selectionMode && selectionMode !== 'date' && TASK_CALENDAR_SELECTION_OPTIONS.find(({ value }) => value === selectionMode)?.label,
+  ].filter(Boolean)
   // Visible shortcuts already show their selection and clear action.
-  const filterCount = appliedFilters.filter(Boolean).length
-  const filterSummary = appliedFilters.filter(Boolean).map(({ label }) => label)
+  const filterSummary = taskFilterLabels(taskHistoryOptions, calendarMode)
+  const filterCount = filterSummary.length
   const layoutToggle = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO ? (
     <Button
       className="mobile-task-layout-toggle"
@@ -347,7 +384,7 @@ export default function MobileTaskListScreen({
     }
   }
 
-  const renderTaskCard = (task, { history = false, messageTone = '' } = {}) => {
+  const renderTaskCard = (task, { history = false, messageTone = '', keyword = '', onOpen } = {}) => {
     const severity = getTaskSeverityView(task)
     const identity = getWorkflowTaskIdentity(task)
     const listMeta = !task.display_context && !identity.items.length ? resolveTaskListMeta(task) : ''
@@ -367,14 +404,14 @@ export default function MobileTaskListScreen({
         data-mobile-task-id={task.id}
         data-task-code={task.task_code || undefined}
         className={`erp-mobile-list-item mobile-task-list-row${messageTone ? ` mobile-role-message-card mobile-role-message-card--${messageTone}` : ''}${isSelected ? ' mobile-task-list-row--selected' : ''}`}
-        onOpen={() => {
+        onOpen={onOpen || (() => {
           setSelectedTaskID(task.id)
           setDetailAction(null)
-        }}
+        })}
       >
         <WorkflowTaskIdentity
           task={task}
-          keyword={taskKeyword}
+          keyword={keyword}
           compact
           layout="card"
           copyable={false}
@@ -388,8 +425,9 @@ export default function MobileTaskListScreen({
           )}
           source={<WorkflowTaskSource task={task} copyable={false} showUnavailable={false} />}
         />
-        {businessLabel && businessLabel !== resolveMobileTaskStatusLabel(task) ? <div className="mobile-task-list-row__business"><span>所属业务：</span><span className="mobile-task-list-business-value">{businessLabel}</span></div> : null}
-        {listMeta ? <div className="mobile-task-list-row__meta">{listMeta}</div> : null}
+        {matchesSearchText(task.task_no, keyword) && <div className="mobile-task-list-row__meta">任务编号：<SearchMatch>{task.task_no}</SearchMatch></div>}
+        {businessLabel && businessLabel !== resolveMobileTaskStatusLabel(task) ? <div className="mobile-task-list-row__business"><span>所属业务：</span><span className="mobile-task-list-business-value"><SearchMatch>{businessLabel}</SearchMatch></span></div> : null}
+        {listMeta ? <div className="mobile-task-list-row__meta"><SearchMatch>{listMeta}</SearchMatch></div> : null}
         <div className="erp-task-card__footer mobile-task-list-row__footer">
           {renderTaskAssignee(task)}
           {!history && taskNeedsDesktop(task) ? <span>电脑办理</span> : null}
@@ -405,7 +443,7 @@ export default function MobileTaskListScreen({
     return (
       <HorizontalScroll
         data-testid="mobile-role-task-filters"
-        className={`mobile-role-task-filters mobile-role-task-filters--${activeFilterKey} mx-4 mt-4`}
+        className={`mobile-role-task-filters mobile-role-task-filters--${activeFilterKey}`}
         role="group"
         aria-label="任务快捷筛选"
       >
@@ -522,7 +560,7 @@ export default function MobileTaskListScreen({
         <MobileTaskListContent {...listLoadingProps} label="正在加载已办任务">
           <div className="space-y-3">
             {doneTasks.length === 0
-              ? renderEmptyState(taskKeyword || historyFilterSummary ? '当前筛选下暂无已办任务' : '暂无已办任务')
+              ? renderEmptyState(historyFilterSummary ? '当前筛选下暂无已办任务' : '暂无已办任务')
               : getVisibleListItems(doneTasks, MOBILE_LIST_KEYS.DONE).map(renderDoneTaskItem)}
           </div>
           {activeViewLoaded ? (
@@ -547,28 +585,28 @@ export default function MobileTaskListScreen({
     </>
   )
 
-  const renderRiskFilters = () => {
-    const items = [
-      {
-        key: MOBILE_MESSAGE_TAB_KEYS.WARNING,
-        label: riskScope === 'supervised' ? '跨岗风险' : '风险',
-        count: authoritativeTaskCounts?.risk ?? '—',
-      },
-      {
-        key: MOBILE_MESSAGE_TAB_KEYS.NOTICE,
-        label: '超时',
-        count: authoritativeTaskCounts?.overdue ?? '—',
-      },
-    ]
+  const riskFilterItems = [
+    {
+      key: MOBILE_MESSAGE_TAB_KEYS.WARNING,
+      label: riskScope === 'supervised' ? '跨岗风险' : '风险',
+      count: authoritativeTaskCounts?.risk ?? '—',
+    },
+    {
+      key: MOBILE_MESSAGE_TAB_KEYS.NOTICE,
+      label: '超时',
+      count: authoritativeTaskCounts?.overdue ?? '—',
+    },
+  ]
 
+  const renderRiskFilters = () => {
     return (
       <HorizontalScroll
         data-testid="mobile-role-risk-filters"
-        className="mobile-role-task-filters"
+        className="mobile-role-task-filters mobile-role-risk-filters"
         role="group"
         aria-label="风险类别"
       >
-        {items.map((item) => {
+        {riskFilterItems.map((item) => {
           const active = item.key === activeMessageTabKey
           const countAvailable =
             Number.isSafeInteger(item.count) && item.count >= 0
@@ -814,11 +852,12 @@ export default function MobileTaskListScreen({
   }
 
   const renderActiveTabPanel = () => {
-    if (isDocuments && documentState.linked?.scope === accessScopeKey) {
+    if (linkedDocuments) {
       return <LinkedDocumentTasks
         mobile
         source={documentState.linked}
         query={documentState.linkedQuery}
+        refreshKey={searchRefreshKey}
         onQuery={(linkedQuery) => onDocumentChange({ linkedQuery })}
         onOpen={onOpenLinkedTask}
         onBack={() => window.history.back()}
@@ -828,6 +867,9 @@ export default function MobileTaskListScreen({
       key={accessScopeKey}
       mobile
       active
+      searchTarget={taskSearchTarget}
+      coveredByDetail={coveredByDetail}
+      refreshKey={searchRefreshKey}
       adminProfile={adminProfile}
       mobileRole={activeRoleKey}
       state={documentState}
@@ -836,10 +878,10 @@ export default function MobileTaskListScreen({
     /> }
 
     if (isExceptions) {
-      return <MobileWorkflowExceptionPanel key={accessScopeKey} accessScope={accessScopeKey} profile={adminProfile} onOpenTask={onOpenLinkedTask} scrollContainerRef={scrollContainerRef} />
+      return <MobileWorkflowExceptionPanel key={accessScopeKey} accessScope={accessScopeKey} profile={adminProfile} onOpenTask={onOpenLinkedTask} scrollContainerRef={scrollContainerRef} searchTarget={taskSearchTarget} refreshKey={searchRefreshKey} />
     }
     if (isTracking) {
-      return <MobileWorkflowTrackingPanel accessScope={accessScopeKey} recordType={isFollowups ? 'task' : 'flow'} scrollContainerRef={scrollContainerRef} onOpenTask={onOpenLinkedTask} />
+      return <MobileWorkflowTrackingPanel accessScope={accessScopeKey} recordType={isFollowups ? 'task' : 'flow'} scrollContainerRef={scrollContainerRef} onOpenTask={onOpenLinkedTask} searchTarget={taskSearchTarget} coveredByDetail={coveredByDetail} />
     }
     if (activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DONE) {
       return renderDonePanel()
@@ -855,7 +897,7 @@ export default function MobileTaskListScreen({
         mobile
         state={calendarState}
         scopeKey={accessScopeKey}
-        query={{ view_key: 'todo', role_key: activeRoleKey, ...taskListFilterRequest({ sourceType: taskHistoryOptions.sourceType }), ...(taskKeyword ? { keyword: taskKeyword } : {}), ...(taskStatusKey ? { status_key: taskStatusKey } : {}) }}
+        query={calendarQuery(taskHistoryOptions)}
         onOpenTask={(task) => onOpenLinkedTask(task.id)}
       />
     }
@@ -922,9 +964,145 @@ export default function MobileTaskListScreen({
   const activeTabLabel =
     navigationItems.find((item) => item.key === activeNavigationKey)?.label ||
     '任务'
+  const hasTaskSearch = canFilterTaskList || history
+  const searchShortcuts = isRisk ? riskFilterItems : filterItems
+  const renderSearchShortcuts = (filters, onChange) => {
+    if (history) return renderHistoryPeriods(filters.period, onChange)
+    if (activeCalendar) {
+      return (
+        <FilterChipGroup
+          aria-label="任务截止"
+          options={TASK_CALENDAR_SELECTION_OPTIONS}
+          value={taskCalendarSelectionMode(filters.calendarSelection)}
+          onChange={(value) => onChange({ calendarSelection: value === 'date' ? defaultTaskCalendarDate(activeCalendar.month) : value })}
+        />
+      )
+    }
+    return searchShortcuts.map(({ key, label, ariaLabel }) => {
+      const selected = filters.shortcut === key
+      return (
+        <FilterChip
+          key={key}
+          selected={selected}
+          removable={key !== defaultShortcut}
+          aria-label={ariaLabel || label}
+          onClick={() => {
+            const next = selected ? defaultShortcut : key
+            if (next !== filters.shortcut) {
+              onChange({ shortcut: next, ...mobileTaskShortcutDueChange(filters.shortcut, next, overdueKey) })
+            }
+          }}
+        >
+          {label}
+        </FilterChip>
+      )
+    })
+  }
+  const taskSearch = hasTaskSearch ? (
+    <MobileListSearch
+      key={activeMainTabKey}
+      triggerContainer={isRisk ? riskSearchTarget : taskSearchTarget}
+      aria-label="搜索任务编号、订单、产品、物料或款号"
+      placeholder="搜任务或单号"
+      searchHint="可搜索：任务编号、任务、单号、产品、款号、物料、处理原因"
+      browseFilters={{ ...taskHistoryOptions, shortcut: currentShortcut, calendarSelection: activeCalendar?.selection }}
+      renderShortcuts={renderSearchShortcuts}
+      scope={(filters) => {
+        const selection = filters.calendarSelection
+        const selectionMode = selection && taskCalendarSelectionMode(selection)
+        const period = WORKFLOW_HISTORY_PERIOD_OPTIONS.find(({ value }) => value && value === filters.period)?.label
+        const shortcut = searchShortcuts.find(({ key }) => key === filters.shortcut)?.label
+        const base = isRisk ? shortcut : history ? '已办' : selection
+          ? `待办日历 · ${selectionMode === 'date' ? selection : TASK_CALENDAR_SELECTION_OPTIONS.find(({ value }) => value === selectionMode)?.label}`
+          : ['待办', filters.shortcut !== defaultShortcut && shortcut].filter(Boolean).join(' · ')
+        return [base, period, ...taskFilterLabels(filters, null, filters.shortcut === overdueKey)].filter(Boolean).join(' · ')
+      }}
+      renderFilters={(options, onChange) => {
+        const hasOverdueShortcut = options.shortcut === overdueKey
+        const summary = taskFilterLabels(options, null, hasOverdueShortcut)
+        const onReset = () => onChange({
+          statusKey: '',
+          sourceType: '',
+          ...(history ? {} : {
+            sortKey: 'newest',
+            ...(!hasOverdueShortcut ? { due: '' } : {}),
+          }),
+        })
+        return history ? (
+          <MobileTaskHistoryOptions options={options} sourceTypes={taskFacets.sourceTypes} onChange={onChange} count={summary.length} summary={summary} onReset={onReset} />
+        ) : (
+          <MobileTaskListOptions
+            contextLabel={isRisk ? '风险' : '任务'}
+            showSort={!activeCalendar}
+            showDue={!hasOverdueShortcut}
+            showCalendarSelection={false}
+            sortKey={options.sortKey}
+            statusKey={options.statusKey}
+            options={options}
+            sourceTypes={taskFacets.sourceTypes}
+            calendarState={activeCalendar}
+            onChange={onChange}
+            count={summary.length}
+            summary={summary}
+            onReset={onReset}
+          />
+        )
+      }}
+      loadPage={async ({ keyword, filters, cursor, previous, signal }) => {
+        if (activeCalendar) {
+          const offset = cursor?.offset || 0
+          const page = await getWorkflowTaskCalendar({
+            ...calendarQuery(filters, keyword),
+            calendar_month: activeCalendar.month,
+            calendar_selection: filters.calendarSelection,
+            limit: TASK_CALENDAR_PAGE_SIZE,
+            ...(cursor ? { calendar_offset: offset, calendar_revision: cursor.revision } : {}),
+          }, { signal })
+          const restart = cursor && cursor.revision !== page.revision
+          const nextOffset = (restart ? 0 : offset) + page.items.length
+          return {
+            items: page.items,
+            total: page.total,
+            replace: restart,
+            nextCursor: page.items.length && nextOffset < page.total ? { offset: nextOffset, revision: page.revision } : null,
+          }
+        }
+        const searchViewKey = resolveMobileRoleTaskViewKey({ mainTabKey: activeMainTabKey, filterKey: filters.shortcut })
+        const page = await listWorkflowRoleTasks(buildMobileRoleTaskQuery({
+          ...filters, roleKey: activeRoleKey, viewKey: searchViewKey, keyword, cursor,
+        }), { signal })
+        const slot = mergeMobileRoleTaskPage(previous?.data, page, { append: Boolean(previous), viewKey: searchViewKey })
+        const items = projectMobileRoleTaskView(searchViewKey, slot, activeRoleKey)
+        return {
+          items: isRisk || history ? items : filterMobileRoleTaskView(items, filters.shortcut),
+          total: slot.count_summary?.counts[searchViewKey],
+          nextCursor: slot.has_more ? slot.next_cursor : null,
+          data: slot,
+          replace: true,
+        }
+      }}
+      renderPage={({ items }, keyword, filters) => (
+        <div className="mobile-task-results">
+          <div className="mobile-task-card-list">
+            {items.map((task) => renderTaskCard(task, {
+              history,
+              keyword,
+              messageTone: isRisk ? (filters.shortcut === MOBILE_MESSAGE_TAB_KEYS.NOTICE ? 'notice' : 'warning') : '',
+              onOpen: () => onOpenLinkedTask(task.id),
+            }))}
+          </div>
+        </div>
+      )}
+    />
+  ) : null
 
   return (
-    <div className="mobile-role-tasks-page mobile-role-tasks-page--tabs erp-mobile-controls md:rounded-[28px] md:border md:border-slate-200 md:shadow-xl">
+    <MobileListSearchHost
+      hidden={coveredByDetail}
+      className="mobile-role-tasks-page mobile-role-tasks-page--tabs erp-mobile-controls md:rounded-[28px] md:border md:border-slate-200 md:shadow-xl"
+      onOpenChange={onSearchOpenChange}
+      refreshKey={searchRefreshKey}
+    >
       <div className="mobile-workspace-navigation" hidden={!isTasks || isProgress}>
         <div hidden={!isTasks} className="mobile-workspace-task-views">
           <SlidingTabList
@@ -961,7 +1139,7 @@ export default function MobileTaskListScreen({
               })
             }
           />
-          <div className="mobile-task-layout-header">{layoutToggle}</div>
+          <div ref={setTaskSearchTarget} className="erp-mobile-list-search-slot" />
         </div>
         <div hidden={!isTracking && !isExceptions} className="mobile-workspace-tracking-views">
           <SlidingTabList
@@ -1004,71 +1182,42 @@ export default function MobileTaskListScreen({
         </header>
 
         <MobileTaskListToolbar scrollContainerRef={scrollContainerRef} hidden={isDocuments || isTracking || isExceptions || activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MINE}>
-          {activeMainTabKey !== MOBILE_MAIN_TAB_KEYS.MINE && !isDocuments && !isTracking && !isExceptions ? (
-            <div className={`mobile-role-task-query erp-mobile-search-row${activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO ? ' mobile-role-task-query--with-layout' : ''}`}>
-              <form
-                className="mobile-role-task-search"
-                role="search"
-                onSubmit={(event) => event.preventDefault()}
-              >
-                <MobileSearchInput
-                  type="search"
-                  size="large"
-                  enterKeyHint="search"
-                  autoComplete="off"
-                  aria-label="搜索任务编号、订单、产品、物料或款号"
-                  placeholder="搜任务或单号"
-                  searchHint="可搜索：任务编号、任务、单号、产品、款号、物料、处理原因"
-                  maxLength={100}
-                  value={taskKeyword || ''}
-                  resetKey={activeMainTabKey}
-                  onSearch={onSearchTasks}
-                />
-              </form>
-              {activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DONE ? (
+          {!isRisk && taskSearch}
+          {hasTaskSearch && (
+            <div className="mobile-role-task-query">
+              {activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO && !activeCalendar && renderTaskFilters()}
+              {history && (
+                <HorizontalScroll className="mobile-role-task-filters" role="group" aria-label="已办快捷筛选">
+                  {renderHistoryPeriods(taskHistoryOptions.period, onTaskListOptionsChange)}
+                </HorizontalScroll>
+              )}
+              {isRisk && renderRiskFilters()}
+              {history ? (
                 <MobileTaskHistoryOptions counts={taskStatusCounts} loading={loading} options={taskHistoryOptions} onChange={onTaskListOptionsChange} sourceTypes={taskFacets.sourceTypes} count={filterCount} summary={filterSummary} onReset={resetTaskFilters} triggerRef={filterTriggerRef} />
-            ) : canFilterTaskList ? (
-              <MobileTaskListOptions
-                showSort={activeMainTabKey !== MOBILE_MAIN_TAB_KEYS.TODO || calendarState.layout !== 'calendar'}
-                counts={taskStatusCounts}
-                loading={loading}
-                key={activeMainTabKey}
-                contextLabel={
-                  activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MESSAGES
-                    ? '风险'
-                    : '任务'
-                }
-                sortKey={taskSortKey}
-                statusKey={taskStatusKey}
-                options={taskHistoryOptions}
-                sourceTypes={taskFacets.sourceTypes}
-                calendarState={activeCalendar}
-                onChange={onTaskListOptionsChange}
-                count={filterCount}
-                summary={filterSummary}
-                onReset={resetTaskFilters}
-                triggerRef={filterTriggerRef}
-              />
-            ) : null}
-              {layoutToggle && <div className="mobile-task-layout-query">{layoutToggle}</div>}
+              ) : (
+                <MobileTaskListOptions
+                  showSort={!activeCalendar}
+                  counts={taskStatusCounts}
+                  loading={loading}
+                  key={activeMainTabKey}
+                  contextLabel={isRisk ? '风险' : '任务'}
+                  sortKey={taskSortKey}
+                  statusKey={taskStatusKey}
+                  options={taskHistoryOptions}
+                  sourceTypes={taskFacets.sourceTypes}
+                  calendarState={activeCalendar}
+                  onChange={onTaskListOptionsChange}
+                  count={filterCount}
+                  summary={filterSummary}
+                  onReset={resetTaskFilters}
+                  triggerRef={filterTriggerRef}
+                />
+              )}
+              {layoutToggle}
+              {isRisk && <div ref={setRiskSearchTarget} className="erp-mobile-list-search-slot" />}
             </div>
-        ) : null}
-          {activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO && calendarState.layout === 'list' && renderTaskFilters()}
-          {history && (
-            <HorizontalScroll className="mobile-role-task-filters" role="group" aria-label="已办快捷筛选">
-              {WORKFLOW_HISTORY_PERIOD_OPTIONS.map(({ value, label }) => (
-                <FilterChip
-                  key={value}
-                  selected={taskHistoryOptions.period === value}
-                  removable={Boolean(value)}
-                  onClick={() => onTaskListOptionsChange({ period: taskHistoryOptions.period === value ? '' : value, dateFrom: '', dateTo: '' })}
-                >
-                  {label}
-                </FilterChip>
-              ))}
-            </HorizontalScroll>
           )}
-          {activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MESSAGES && renderRiskFilters()}
+          {isRisk && taskSearch}
         </MobileTaskListToolbar>
         {renderActiveTabPanel()}
         <MobileBackToTop enabled={!isProgress} />
@@ -1078,6 +1227,9 @@ export default function MobileTaskListScreen({
         <MobileProgressPanel
           key={accessScopeKey}
           active={isProgress}
+          searchSuspended={searchOpen && linkedDocuments}
+          searchRefreshKey={searchRefreshKey}
+          coveredByDetail={coveredByDetail}
           access={progressAccess}
           scopeKey={accessScopeKey}
           roleKey={activeRoleKey}
@@ -1105,6 +1257,6 @@ export default function MobileTaskListScreen({
         </button>
       )}
       {renderBottomNavigation()}
-    </div>
+    </MobileListSearchHost>
   )
 }

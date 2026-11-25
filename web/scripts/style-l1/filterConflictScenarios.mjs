@@ -1,3 +1,4 @@
+import { openMobileListSearch } from './mobileListSearchActions.mjs'
 import { applyDateFilter, dateFilterButton, manualDateInputs, openDateFilter, visibleCalendarDays } from './dateFilterActions.mjs'
 import { chooseSelectOption } from './selectControlActions.mjs'
 import { createMobileProgressScenarios } from './mobileProgressScenarios.mjs'
@@ -203,6 +204,7 @@ export function createFilterConflictScenarios(deps) {
     await waitQuery({ scope: 'active' })
     await page.keyboard.press('Escape')
     await filters.waitFor({ state: 'hidden' })
+    if (phone) await openMobileListSearch(panel)
     await search.fill('云朵')
     await search.press('Enter')
     await trigger.click()
@@ -238,6 +240,7 @@ export function createFilterConflictScenarios(deps) {
     await clear.click()
     if (!phone) assert.equal(new URL(page.url()).searchParams.get('due_status'), 'all', '重置后立即清除交期条件')
     await page.keyboard.press('Escape')
+    if (phone) await openMobileListSearch(panel)
     await search.fill(''); await search.press('Enter')
     if (!phone) assert.equal(new URL(page.url()).searchParams.get('due_status'), 'all', '清空搜索不能恢复重置前的交期条件')
     await waitQuery({ due_status: 'all', q: '' })

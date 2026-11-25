@@ -367,8 +367,8 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
   isolation: isolate;
   border: 0;
   border-radius: 8px;
-  padding: 6px 7px;
-  gap: 4px;
+  padding: 6px var(--erp-mobile-filter-chip-padding-inline, 7px);
+  gap: var(--erp-mobile-filter-chip-gap, 4px);
   background: transparent;
   font-size: var(--erp-font-small);
 }
@@ -377,7 +377,7 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
   position: absolute;
   z-index: -1;
   box-sizing: border-box;
-  inset: 6px 0;
+  inset: var(--erp-mobile-filter-chip-inset-block, 6px) 0;
   border: 1px solid var(--erp-control-tab-border);
   border-radius: inherit;
   background: var(--erp-filter-chip-background);
@@ -385,7 +385,7 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
 }
 .erp-mobile-controls .erp-filter-chip__count {
   min-width: 0;
-  padding-inline: 4px;
+  padding-inline: var(--erp-mobile-filter-chip-count-padding, 4px);
 }
 
 /* 筛选面板保留 44px 触区，用内缩底色减轻密集选项的视觉重量。 */
@@ -505,6 +505,151 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
   position: relative;
   width: 100%;
   transition: width 180ms ease;
+}
+
+.erp-mobile-search-browse,
+.erp-mobile-search-host {
+  display: contents;
+}
+
+.erp-mobile-search-browse[data-search-open] {
+  visibility: hidden;
+}
+
+.erp-mobile-search-page {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  background: var(--erp-page-bg);
+  color: var(--erp-text);
+}
+
+.erp-mobile-search-page[hidden] {
+  display: none;
+}
+
+.erp-mobile-search-header {
+  flex: 0 0 auto;
+  padding: 8px 12px 4px;
+  border-bottom: 1px solid var(--erp-border);
+}
+
+.erp-mobile-search-header > .erp-mobile-search,
+.erp-mobile-search-context,
+.erp-mobile-search-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.erp-mobile-search-header .erp-search-input {
+  min-width: 0;
+}
+
+.erp-mobile-search-dismiss {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--erp-control-radius, 8px);
+  background: transparent;
+  color: var(--erp-control-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.erp-mobile-search-dismiss:focus-visible {
+  outline: 2px solid var(--erp-control-accent);
+}
+
+.erp-mobile-search-context {
+  min-height: 30px;
+  margin-top: 4px;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+}
+
+.erp-mobile-search-shortcuts {
+  --erp-mobile-filter-chip-inset-block: 2px;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  overscroll-behavior-inline: contain;
+}
+
+.erp-mobile-search-shortcuts > * {
+  flex-shrink: 0;
+}
+
+.erp-mobile-search-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.erp-mobile-search-prompt,
+.erp-mobile-search-feedback {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 28px 12px;
+  text-align: center;
+  color: var(--erp-text-muted);
+}
+
+.erp-mobile-search-prompt > strong {
+  color: var(--erp-text);
+}
+
+.erp-mobile-search-summary {
+  align-items: baseline;
+  padding: 8px 12px;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  overflow-wrap: anywhere;
+}
+
+.erp-mobile-search-summary > strong {
+  flex: none;
+}
+
+.erp-search-match {
+  border-radius: 2px;
+  background: var(--erp-control-selected);
+  color: var(--erp-control-selected-text);
+}
+
+.erp-mobile-list-search-slot {
+  flex: 0 0 44px;
+}
+
+.erp-mobile-list-search-trigger {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--erp-control-radius, 10px);
+  background: transparent;
+  color: var(--erp-control-text);
+  touch-action: manipulation;
+}
+
+.erp-mobile-list-search-trigger > .anticon {
+  font-size: 19px;
+}
+
+.erp-mobile-list-search-trigger:focus-visible {
+  outline: 2px solid var(--erp-control-accent);
+  outline-offset: -3px;
 }
 
 .erp-mobile-search--expanded .erp-mobile-search__control {

@@ -152,9 +152,9 @@ export async function getWorkflowTaskLink(taskID, options = {}) {
   return requireWorkflowTaskLinkResponse(result, request.offset)
 }
 
-async function listWorkflowRoleTaskPage(method, params = {}) {
+async function listWorkflowRoleTaskPage(method, params, options) {
   const query = requireWorkflowRoleTaskQuery(params)
-  const result = await workflowRpc.call(method, query)
+  const result = await workflowRpc.call(method, query, options)
   return requireWorkflowRoleTaskResponse(result, query, method)
 }
 
@@ -198,8 +198,8 @@ async function listAllWorkflowRoleTaskPages(method, params = {}) {
   }
 }
 
-export async function listWorkflowRoleTasks(params = {}) {
-  return listWorkflowRoleTaskPage('list_role_tasks', params)
+export async function listWorkflowRoleTasks(params, options) {
+  return listWorkflowRoleTaskPage('list_role_tasks', params, options)
 }
 
 export async function listWorkflowWorkbenchRoleTasks(params = {}) {

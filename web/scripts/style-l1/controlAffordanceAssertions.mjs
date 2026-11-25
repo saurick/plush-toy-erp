@@ -189,7 +189,7 @@ export async function assertSegmentAffordance(locator) {
   assertSelectionText(metric, metric.indicatorBackground, metric.trackBackground)
 }
 
-export async function assertFilterAffordance(locator, minHeight = 32) {
+export async function assertFilterAffordance(locator, minHeight = 32, { mobileVisualHeight = 32 } = {}) {
   const metrics = await locator.evaluateAll((buttons) =>
     buttons.map((button) => {
       const style = getComputedStyle(button)
@@ -238,7 +238,7 @@ export async function assertFilterAffordance(locator, minHeight = 32) {
     if (metric.mobile) {
       assert(metric.height >= 44, `手机筛选保留独立触区：${JSON.stringify(metric)}`)
       assert.notEqual(metric.visualContent, 'none')
-      assert(Math.abs(metric.visualHeight - 32) <= 1, `快捷项可见高度为 32px：${JSON.stringify(metric)}`)
+      assert(Math.abs(metric.visualHeight - mobileVisualHeight) <= 1, `快捷项可见高度为 ${mobileVisualHeight}px：${JSON.stringify(metric)}`)
       assert.equal(metric.visualRadius, 8, '手机快捷项沿用圆角矩形')
       if (metric.countBackground) {
         assert.notEqual(metric.countBackground, 'rgba(0, 0, 0, 0)', '数量保留独立底色')

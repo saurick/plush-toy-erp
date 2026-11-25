@@ -41,7 +41,7 @@ export function readMobileTrackingState(history, accessScope, source = null, rec
   const scopes = Object.fromEntries(availableScopes.map(({ value }) => {
     const slot = state.scopes?.[value] || {}
     return [value, {
-      query: normalizeMobileTrackingQuery(slot.query),
+      query: normalizeMobileTrackingQuery({ ...slot.query, keyword: '' }),
       scrollTop: Number.isFinite(slot.scrollTop) ? Math.max(0, slot.scrollTop) : 0,
       loadedCount: Number.isSafeInteger(slot.loadedCount)
         ? Math.min(1000, Math.max(MOBILE_TRACKING_PAGE_SIZE, slot.loadedCount))

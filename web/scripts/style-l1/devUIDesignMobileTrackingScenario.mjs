@@ -1,3 +1,4 @@
+import { openDesignMobileSearch } from './mobileListSearchActions.mjs'
 import { chooseUIDesignScene } from './devUIDesignNavigation.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 
@@ -212,15 +213,14 @@ export function createDevUIDesignMobileTrackingScenario({
       assert.deepEqual(await counts(), ['1', '1', '0'])
       await exceptionTracking.getByRole('button', { name: /^未处理完/ }).click()
       const search =
-        exceptionTracking.getByLabel('搜索异常单号、订单、批次或原因')
+        phone.getByLabel('搜索异常单号、订单、批次或原因')
+      await openDesignMobileSearch(phone, 'mobile-exception-search')
       await search.fill('无匹配')
       await search.press('Enter')
       await exceptionTracking
         .getByText('当前条件下没有匹配记录', { exact: true })
         .waitFor()
-      assert.deepEqual(await counts(), ['0', '0', '0'])
-      await search.fill('')
-      await search.press('Enter')
+      await phone.getByRole('button', { name: '取消', exact: true }).click()
       await exceptionTracking
         .getByRole('button', { name: '查看异常关联任务', exact: true })
         .waitFor()
@@ -262,11 +262,8 @@ export function createDevUIDesignMobileTrackingScenario({
           'dev-ui-design-mobile-exception-tracking-4k.png'
         ),
       })
-      const exceptionSearch = exceptionTracking.locator('#mobile-exception-search')
-      const exceptionKeyword = await exceptionSearch.inputValue()
       const selectedException = exceptionTracking.getByRole('group', { name: '异常处理状态', exact: true }).getByRole('button', { pressed: true })
       await selectedException.click()
-      assert.equal(await exceptionSearch.inputValue(), exceptionKeyword, '设计演示清空状态时保留搜索')
       assert.equal(await exceptionTracking.getByRole('button', { name: '清空异常筛选', exact: true }).count(), 0)
       assert.equal(await exceptionTracking.locator('.rm-applied-filters').count(), 0)
       await phone.getByRole('tab', { name: /^已办/ }).click()

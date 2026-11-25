@@ -1,3 +1,4 @@
+import { cancelMobileListSearch, mobileSearchPage, openDesignMobileSearch, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { chooseUIDesignScene, visibleUIDesignFrame } from './devUIDesignNavigation.mjs'
 import { chooseSelectOption, readSelectValue } from './selectControlActions.mjs'
 
@@ -150,13 +151,12 @@ export function createMobileAdminReviewScenarios({
       const search = page.getByRole('searchbox', {
         name: '搜索任务编号、订单、产品、物料或款号',
       })
-      await search.fill('仓库全局查看')
-      await search.press('Enter')
-      await page.waitForFunction(
-        () => document.querySelectorAll('.erp-mobile-list-item').length === 1
-      )
+      await submitMobileListSearch(page, search, '仓库全局查看')
+      const searchResults = mobileSearchPage(page).locator('.erp-mobile-list-item')
+      await searchResults.first().waitFor()
+      assert.equal(await searchResults.count(), 1)
       await expectText(page, '仓库全局查看任务')
-      await page.getByRole('button', { name: '清除搜索' }).click()
+      await cancelMobileListSearch(page)
       await expectText(page, '业务全局查看任务')
       await rows.filter({ hasText: '业务全局查看任务' }).click()
       await page
@@ -384,13 +384,14 @@ export function createMobileAdminReviewScenarios({
         await phone.getByRole('heading', { name: '任务信息', exact: true }).waitFor()
         await chooseUIDesignScene(page, '预览岗位', '仓库')
         assert.equal(await phone.getByRole('heading', { name: '任务信息', exact: true }).count(), 0)
+        await openDesignMobileSearch(phone, 'mobile-task-search')
         await phone.locator('#mobile-task-search').fill('无匹配的预览任务')
         await phone.locator('#mobile-task-search').press('Enter')
         assert.equal(await phone.locator('.rm-task-card').count(), 0)
 
         await chooseUIDesignScene(page, '预览身份', '超级管理员')
         assert.equal(await role.count(), 0)
-        assert.equal(await phone.locator('#mobile-task-search').inputValue(), '')
+        assert.equal(await phone.locator('#mobile-task-search').count(), 0)
         assert.equal(await phone.getByLabel('查看岗位', { exact: true }).count(), 0)
         await phone.locator('[data-action="mobile-main"][data-value="mine"]').click()
         await phone.getByText('管理员视角', { exact: true }).waitFor()
