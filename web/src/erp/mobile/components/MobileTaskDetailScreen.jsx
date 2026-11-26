@@ -4,13 +4,13 @@ import {
   LoadingOutlined,
   ReloadOutlined,
 } from '@ant-design/icons'
-import { TaskBusinessInformationContext, TaskBusinessStepVisibleContext } from '../../hooks/useBusinessPageContext.js'
+import { TaskBusinessInformationContext } from '../../hooks/useBusinessPageContext.js'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import WorkflowFollowupDetails, { hasWorkflowFollowupDetails } from '../../components/workflow/WorkflowFollowupDetails.jsx'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
 import WorkflowTaskInfoCard from '../../components/workflow/WorkflowTaskInfoCard.jsx'
-import WorkflowTaskInformation, { WorkflowTaskInformationSection } from '../../components/workflow/WorkflowTaskInformation.jsx'
+import WorkflowTaskInformation from '../../components/workflow/WorkflowTaskInformation.jsx'
 import { taskDeviceNotice, taskNeedsDesktop } from '../../utils/taskHandlingPolicy.mjs'
 import WorkflowTaskCurrentSummary from '../../components/workflow/WorkflowTaskCurrentSummary.jsx'
 import useWorkflowTaskAssignmentAccess from '../../hooks/useWorkflowTaskAssignmentAccess.js'
@@ -76,7 +76,6 @@ export default function MobileTaskDetailScreen({
 }) {
   const { adminProfile } = useOutletContext() || {}
   const information = React.useContext(TaskBusinessInformationContext)
-  const stepVisible = React.useContext(TaskBusinessStepVisibleContext)
   const desktopHandling = taskNeedsDesktop(selectedTask)
   const materialContext = React.useMemo(
     () => getEngineeringMaterialTaskContext(selectedTask),
@@ -247,8 +246,8 @@ export default function MobileTaskDetailScreen({
       />
 
       <main className="mobile-role-tasks-page__detail-main mobile-detail-content">
-        <WorkflowTaskInformation active={stepVisible !== false}>
-          <WorkflowTaskInformationSection label="概况">
+        <WorkflowTaskInformation>
+          <div>
             <WorkflowTaskInfoCard
               task={selectedTask}
               title={getWorkflowTaskDisplayName(selectedTask)}
@@ -268,11 +267,11 @@ export default function MobileTaskDetailScreen({
               ) : null}
             />
 
-          </WorkflowTaskInformationSection>
-          <WorkflowTaskInformationSection label="单据资料">
+          </div>
+          <div>
             <div ref={information?.setHost} data-testid="workflow-task-business-information">{information?.retained}</div>
-          </WorkflowTaskInformationSection>
-          <WorkflowTaskInformationSection label="流转">
+          </div>
+          <div>
             <WorkflowTaskHandlingChain
               task={selectedTask}
               onOpenTask={onOpenLinkedTask}
@@ -286,7 +285,7 @@ export default function MobileTaskDetailScreen({
               focused
             />
 
-          </WorkflowTaskInformationSection>
+          </div>
 
           {canOpenProductionArrangement ? (
             <section
@@ -309,7 +308,7 @@ export default function MobileTaskDetailScreen({
 
           {taskDeviceNotice(selectedTask) ? <p>{taskDeviceNotice(selectedTask)}</p> : null}
 
-          <WorkflowTaskInformationSection label="处理记录">
+          <div>
             <WorkflowTaskEventTrail
               records={taskEventRecords}
               className="mobile-detail-section workflow-task-info-card workflow-task-info-card--records"
@@ -324,7 +323,7 @@ export default function MobileTaskDetailScreen({
               compact
             />
 
-          </WorkflowTaskInformationSection>
+          </div>
 
           {selectedTask.mobile_exception_report ? (
             <section className="mobile-role-detail-exception rounded-2xl border border-orange-200 bg-orange-50 px-4 py-4 text-base text-orange-800">

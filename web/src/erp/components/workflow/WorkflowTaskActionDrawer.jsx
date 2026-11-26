@@ -19,7 +19,7 @@ import { BusinessHelpLabel } from '../help/BusinessContextHelp.jsx'
 import WorkflowFollowupDetails, { hasWorkflowFollowupDetails } from './WorkflowFollowupDetails.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import WorkflowTaskInfoCard from './WorkflowTaskInfoCard.jsx'
-import WorkflowTaskInformation, { WorkflowTaskInformationSection } from './WorkflowTaskInformation.jsx'
+import WorkflowTaskInformation from './WorkflowTaskInformation.jsx'
 import WorkflowTaskTiming from './WorkflowTaskTiming.jsx'
 import WorkflowTaskCurrentSummary from './WorkflowTaskCurrentSummary.jsx'
 import {
@@ -296,7 +296,7 @@ roleKey: task.owner_role_key,
   const [approvedQuantity, setApprovedQuantity] = React.useState('')
   const previousTaskIdentityRef = React.useRef('')
   const directEntryRef = React.useRef('')
-  const navigationRef = React.useRef(null)
+  const [stepNavigation, setStepNavigation] = React.useState(null)
   const stepScrollRef = React.useRef({ taskIdentity: '', positions: new Map() })
   const contextActionRef = React.useRef(null)
   const stepButtonRefs = React.useRef(new Map())
@@ -433,7 +433,7 @@ roleKey: task.owner_role_key,
   }, [activeStepKey, hasActionReceipt, stepAvailability])
 
   React.useLayoutEffect(() => {
-    const scrollContainer = navigationRef.current?.parentElement
+    const scrollContainer = stepNavigation?.parentElement
     if (!scrollContainer) return undefined
     if (stepScrollRef.current.taskIdentity !== taskIdentity) {
       stepScrollRef.current = { taskIdentity, positions: new Map() }
@@ -462,7 +462,7 @@ roleKey: task.owner_role_key,
       cancelAnimationFrame(frame)
       scrollContainer.removeEventListener('scroll', savePosition)
     }
-  }, [activeStepKey, taskIdentity])
+  }, [activeStepKey, stepNavigation, taskIdentity])
 
   const selectAction = (nextMode, nextReason = '') => {
     if (actionSaving) return
@@ -1030,7 +1030,7 @@ roleKey: task.owner_role_key,
       >
         {task ? (
           <div
-            ref={navigationRef}
+            ref={setStepNavigation}
             className="erp-task-action-drawer__navigation"
           >
             <section
@@ -1102,8 +1102,8 @@ roleKey: task.owner_role_key,
               hidden={!showTaskContext}
               className="erp-task-action-drawer__step-panel"
             >
-              <WorkflowTaskInformation key={taskIdentity} active={showTaskContext}>
-                <WorkflowTaskInformationSection label="概况">
+              <WorkflowTaskInformation key={taskIdentity}>
+                <div>
                   <WorkflowTaskInfoCard
                     task={taskWithSource}
                     title={taskDisplayName}
@@ -1115,12 +1115,12 @@ roleKey: task.owner_role_key,
                     businessInfo={hasWorkflowFollowupDetails(task) ? <WorkflowFollowupDetails task={task} /> : null}
                     summary={<WorkflowTaskCurrentSummary appearance="facts" task={task} roleLabel={ownerRoleLabel} assigneeLabel={currentAssigneeLabel} events={taskEventsState === 'ready' ? taskEvents : []} processContext={processContextState === 'ready' ? processContext : null} reason={taskReason} contact={exceptionContact} guidance={actionAvailabilityLoading ? '正在确认可用的处理方式' : !canChooseActions ? readonlyReason || '当前账号不能直接处理该任务。' : ''} />}
                   />
-                </WorkflowTaskInformationSection>
-                <WorkflowTaskInformationSection label="单据资料">
+                </div>
+                <div>
                   {task.source_type === 'inventory_operation' ? <InventoryOperationTaskReview task={task} onReady={setReviewedInventoryID} /> : null}
                   <div ref={information.setHost} data-testid="workflow-task-business-information">{information.retained}</div>
-                </WorkflowTaskInformationSection>
-                <WorkflowTaskInformationSection label="流转">
+                </div>
+                <div>
                   <WorkflowTaskHandlingChain
                     onOpenTracking={onReturnToTracking && (() => leaveTask(onReturnToTracking))}
                     onOpenTask={onOpenRelatedTask && ((next) => leaveTask(onOpenRelatedTask, next))}
@@ -1131,8 +1131,8 @@ roleKey: task.owner_role_key,
                     processContextState={processContextState}
                     onRetryProcess={() => setProcessContextReloadKey((current) => current + 1)}
                   />
-                </WorkflowTaskInformationSection>
-                <WorkflowTaskInformationSection label="处理记录">
+                </div>
+                <div>
                   <WorkflowTaskEventTrail
                     records={taskEventRecords}
                     className="workflow-task-info-card workflow-task-info-card--records"
@@ -1145,7 +1145,7 @@ roleKey: task.owner_role_key,
                     showResponsibility={false}
                     compact
                   />
-                </WorkflowTaskInformationSection>
+                </div>
               </WorkflowTaskInformation>
             </section>
 
