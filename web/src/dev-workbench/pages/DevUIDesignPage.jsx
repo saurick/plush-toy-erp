@@ -26,9 +26,10 @@ const READING_VIEWS = [
   { key: 'rationale', label: '设计依据' },
 ]
 
+const SAMPLES_LABEL = '组件样例'
 const VIEWS = [
   { key: 'preview', label: '可交互设计' },
-  { key: 'samples', label: '设计样例' },
+  { key: 'samples', label: SAMPLES_LABEL },
   ...READING_VIEWS,
 ]
 
@@ -149,7 +150,7 @@ export default function DevUIDesignPage() {
           })}
         </Suspense>
         {view === 'samples' ? (
-          <section className="erp-dev-ui-design-reader" aria-label="设计样例">
+          <section className="erp-dev-ui-design-reader" aria-label={SAMPLES_LABEL}>
             <Suspense fallback={<Loading title="正在加载组件设计" />}>
               <DevControlStandards key={controlRevision} />
             </Suspense>

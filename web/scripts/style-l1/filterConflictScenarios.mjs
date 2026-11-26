@@ -20,7 +20,10 @@ async function assertPickerPointer(page, trigger) {
     if (!arrow) return false
     const anchor = button.getBoundingClientRect()
     const tip = arrow.getBoundingClientRect()
-    return tip.width > 0 && Math.abs(anchor.left + anchor.width / 2 - tip.left - tip.width / 2) <= 1
+    const scale = window.devicePixelRatio
+    const anchorCenter = Math.round((anchor.left + anchor.width / 2) * scale)
+    const tipCenter = Math.round((tip.left + tip.width / 2) * scale)
+    return tip.width > 0 && Math.abs(anchorCenter - tipCenter) <= scale
   }, await trigger.elementHandle())
 }
 
@@ -458,11 +461,14 @@ export function createFilterConflictScenarios(deps) {
         .getByRole('checkbox', { name: '财务', exact: true }).waitFor()
       const fullView = roleDialog.getByRole('button', { name: '全链路视角', exact: true })
       await page.waitForFunction((button) => document.activeElement === button, await fullView.elementHandle())
-      await page.keyboard.press('Tab')
-      assert(await purchase.evaluate((node) => node === document.activeElement), 'Tab 移动到第一个岗位')
+      const tabKey = process.platform === 'darwin' && page.context().browser().browserType().name() === 'webkit'
+        ? 'Alt+Tab'
+        : 'Tab'
+      await page.keyboard.press(tabKey)
+      assert(await purchase.evaluate((node) => node === document.activeElement), '键盘焦点移动到第一个岗位')
       await page.keyboard.press('Space')
       assert.equal(await roleTrigger.getAttribute('aria-label'), '岗位高亮：采购 · 2 个节点')
-      await warehouse.check()
+      await warehouse.press('Space')
       assert.equal(await roleTrigger.getAttribute('aria-label'), '岗位高亮：已选 2 个岗位')
       const steps = sample.getByRole('table', { name: '岗位高亮示例步骤' })
       await steps.getByRole('row', { name: /核对采购订单/u }).getByRole('cell', { name: '采购', exact: true }).waitFor()
@@ -477,7 +483,7 @@ export function createFilterConflictScenarios(deps) {
       await page.screenshot({ path: path.join(outputDir, 'grouped-picker-role-4k.png') })
 
       const desktopViewport = page.viewportSize()
-      await roleDialog.press('Escape')
+      await page.keyboard.press('Escape')
       await roleDialog.waitFor({ state: 'hidden' })
       await root.getByLabel('组件样例主题', { exact: true }).getByText('深色', { exact: true }).click()
       await page.setViewportSize({ width: 620, height: 520 })
@@ -493,7 +499,7 @@ export function createFilterConflictScenarios(deps) {
       await assertPickerBesideTrigger(assert, roleTrigger)
       await assertFilterFits(assert, roleDialog)
       assert.equal(await roleDialog.getByRole('checkbox', { checked: true }).count(), 2)
-      await fullView.click()
+      await fullView.press('Enter')
       assert.equal(await roleDialog.getByRole('checkbox', { checked: true }).count(), 0)
       assert.equal(await steps.getByRole('cell', { name: '—', exact: true }).count(), 3)
       await page.keyboard.press('Escape')

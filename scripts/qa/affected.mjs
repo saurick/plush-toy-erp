@@ -745,6 +745,7 @@ function devBrowserScenarioNames(file) {
     [/ManualGuidePage|useDirectoryReading|DevDocsPage/u, "dev-workbench-document-and-guide-menus"],
     [/DevControlStandards|DevUIDirectoryExample|devControlUsageLocations|useDirectoryReading/u, "dev-ui-shared-component-catalog"],
     [/DevControlStandards|DevProductImagePreviewExample|devControlUsageLocations/u, "dev-ui-product-image-preview-example"],
+    [/DevControlStandards|DevProductImagePreviewExample|devControlUsageLocations/u, "dev-ui-media-thumbnail-samples"],
     [/DevControlStandards|BusinessChainDesignPicker|DevUISingleControlExamples/u, "dev-ui-shared-control-ownership"],
     [/ServerCiJobGuideDrawer/u, "dev-quality-gates-desktop-light"],
   ].flatMap(([pattern, scenario]) => pattern.test(file) ? [scenario] : []);
@@ -951,7 +952,7 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     }
     if (/^web\/src\/erp\/(?:components\/media\/|utils\/productImageLoader\.mjs$)/u.test(file)) {
       addFollowUp(state, "browser-regression", "T5",
-        "运行 STYLE_L1_SCENARIOS=dev-ui-product-image-preview-example,product-gallery-sales,business-split-image-preview,product-gallery-single-desktop pnpm --dir web style:l1，核对样例搜索、原图翻页、权限内图集和分栏焦点。", file);
+        "运行 STYLE_L1_SCENARIOS=dev-ui-media-thumbnail-samples,dev-ui-product-image-preview-example,product-gallery-sales,business-split-image-preview,product-gallery-single-desktop pnpm --dir web style:l1，核对样例搜索、原图翻页、权限内图集和分栏焦点。", file);
     }
     if (/^web\/src\/erp\/(?:utils\/workCenterPagination\.mjs|components\/business-visualizations\/BusinessVisualizationFrame\.jsx)$/u.test(file)) {
       addFollowUp(state, "browser-regression", "T5",

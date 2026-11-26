@@ -256,7 +256,7 @@ export function createDevUIPageStateScenarios({ assert, assertNoHorizontalOverfl
         assert.equal(await card.evaluate((node) => node.isConnected), true)
         assert.deepEqual(requests, [])
         assert.equal(await page.getByRole('link', { name: '页面状态样例', exact: true }).count(), 0)
-        await page.getByRole('tab', { name: '设计样例', exact: true }).click()
+        await page.getByRole('tab', { name: '组件样例', exact: true }).click()
         await page.locator('.erp-control-library-directory').getByRole('button', { name: /^页面状态/u }).click()
         await page.getByRole('heading', { name: '页面状态', exact: true }).waitFor()
       },

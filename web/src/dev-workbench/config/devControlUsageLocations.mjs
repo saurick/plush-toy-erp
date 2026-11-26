@@ -23,6 +23,13 @@ export const CONTROL_USAGE_LOCATIONS = {
       缩放与关闭: { anchor: named('图片缩放'), example: 'product-image-zoom' },
     },
   },
+  'product-attachment-thumbnail': {
+    anchor: '[data-sample-part="product-attachment-thumbnail"] .erp-business-image-thumbnail',
+    items: {
+      打开与返回: '[data-sample-part="product-attachment-thumbnail"] button[aria-haspopup="dialog"]',
+    },
+  },
+  'business-image-placeholder': { anchor: '[data-sample-part="image-placeholder-states"]' },
   'danger-confirm': {
     anchor: feedbackAction,
     items: { 动作结果: '.erp-feedback-example [role="status"]' },

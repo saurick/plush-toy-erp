@@ -629,7 +629,7 @@ export function createTabMotionScenarios({ outputDir }) {
             await page.locator(visibleUIDesignFrame).waitFor()
           }
           const openSamples = async () => {
-            await page.getByRole('tab', { name: '设计样例', exact: true }).click()
+            await page.getByRole('tab', { name: '组件样例', exact: true }).click()
             await controls.waitFor()
           }
           const search = controls.getByRole('textbox', { name: '搜索组件设计' })
@@ -652,7 +652,7 @@ export function createTabMotionScenarios({ outputDir }) {
             '控件页面不应出现页面级横向溢出'
           )
           await controls.waitFor()
-          await page.getByRole('tab', { name: '设计样例', exact: true, selected: true }).waitFor()
+          await page.getByRole('tab', { name: '组件样例', exact: true, selected: true }).waitFor()
           assert.equal(await page.getByLabel('设计样例分类', { exact: true }).count(), 0)
           assert.equal(await page.getByRole('dialog').count(), 0)
           assert.equal(await page.getByRole('button', { name: '下载 HTML' }).count(), 0)
@@ -686,7 +686,8 @@ export function createTabMotionScenarios({ outputDir }) {
           await controls.getByRole('heading', { name: '筛选与搜索', exact: true }).waitFor()
 
           const sampleSearch = controls.getByRole('textbox', { name: '演示搜索' })
-          const sampleRows = controls.getByRole('region', { name: '交互样例' }).locator('tbody tr')
+          const sampleRows = controls.getByRole('region', { name: '交互样例', exact: true })
+            .getByRole('table', { name: '筛选结果', exact: true }).locator('tbody tr')
           await assertFilterAffordance(controls.locator('.erp-filter-chip'))
           assert.equal(await sampleRows.count(), 3)
           const overdue = controls.getByRole('button', { name: '已逾期 1', exact: true })
@@ -706,6 +707,8 @@ export function createTabMotionScenarios({ outputDir }) {
           await sampleSearch.press('Enter')
           await controls.getByRole('button', { name: '筛选', exact: true }).click()
           const filterDialog = page.getByRole('dialog', { name: '筛选条件', exact: true })
+          await filterDialog.waitFor()
+          await waitForFiniteAnimations(page)
           const range = page.getByLabel('演示记录范围', { exact: true })
           await assertFilterAffordance(range.getByRole('button'))
           await range.getByText('全部记录', { exact: true }).click()
@@ -726,9 +729,18 @@ export function createTabMotionScenarios({ outputDir }) {
           await mobileFilters.waitFor()
           await assertFilterAffordance(mobileFilters.locator('.erp-filter-chip'), 44)
           const mobileQuick = mobileFilters.getByRole('group', { name: '演示风险筛选', exact: true })
-          const mobileSearchBox = await mobileFilters.locator('.erp-control-example-search').boundingBox()
-          const mobileQuickBox = await mobileQuick.boundingBox()
-          assert(Math.abs(mobileQuickBox.y - mobileSearchBox.y - mobileSearchBox.height) <= 1, '手机示例先搜索后快捷项，整行不叠加留白')
+          const [quickBox, filterBox, searchBox] = await Promise.all([
+            mobileQuick.boundingBox(),
+            mobileFilters.getByRole('button', { name: '筛选演示', exact: true }).boundingBox(),
+            mobileFilters.getByRole('button', { name: '展开搜索栏', exact: true }).boundingBox(),
+          ])
+          assert(quickBox && filterBox && searchBox, '手机快捷筛选、漏斗和搜索入口可见')
+          const rowCenter = quickBox.y + quickBox.height / 2
+          assert(
+            [filterBox, searchBox].every(({ y, height }) => Math.abs(y + height / 2 - rowCenter) <= 1) &&
+              quickBox.x + quickBox.width <= filterBox.x && filterBox.x + filterBox.width <= searchBox.x,
+            '手机快捷筛选、漏斗和搜索按顺序同排显示'
+          )
           await mobileQuick.getByRole('button', { name: '已逾期 1', exact: true }).click({ position: { x: 10, y: 2 } })
           assert.equal(await overdue.getAttribute('aria-pressed'), 'true', '可见边框上方的透明触区仍可选择')
           assert.equal(await sampleRows.count(), 1)
@@ -783,7 +795,7 @@ export function createTabMotionScenarios({ outputDir }) {
           await page.getByRole('tab', { name: '设计说明', exact: true }).click()
           await page.waitForURL((url) => url.searchParams.get('view') === 'specification')
           assert.equal(new URL(page.url()).searchParams.get('view'), 'specification')
-          await page.getByRole('tab', { name: '设计样例', exact: true }).click()
+          await page.getByRole('tab', { name: '组件样例', exact: true }).click()
           await controls.getByRole('heading', { name: '页签与视图', exact: true }).waitFor()
 
           await choose('按钮', '操作与反馈')

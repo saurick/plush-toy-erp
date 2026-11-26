@@ -23,7 +23,7 @@ function profileLoader(profile, accessKey) {
   return load
 }
 
-function ProductImage({ item, load, preview }) {
+function ProductImage({ item, load, loadAlbum, preview }) {
   const target = useRef(null)
   const trigger = useRef(null)
   const [thumbnail, setThumbnail] = useState('')
@@ -135,6 +135,7 @@ function ProductImage({ item, load, preview }) {
           item={item}
           thumbnail={thumbnail}
           load={load}
+          loadAlbum={loadAlbum}
           onClose={({ restoreFocus = true } = {}) => {
             setOpened(false)
             if (restoreFocus) trigger.current?.focus({ preventScroll: true })
@@ -149,6 +150,8 @@ export default function ProductAttachmentThumbnail({
   item = {},
   preview = true,
   state = 'empty',
+  load,
+  loadAlbum,
 }) {
   const { adminProfile } = useBusinessPageContext() || {}
   const denied = item.kind !== 'material' && item.productID > 0 && !hasActionPermission(adminProfile, PermissionCode.PRODUCT_READ)
@@ -181,7 +184,8 @@ export default function ProductAttachmentThumbnail({
       key={`${accessKey}:${item.productID}:${item.imageAttachmentID}`}
       item={item}
       preview={preview}
-      load={profileLoader(adminProfile, accessKey)}
+      load={load ?? profileLoader(adminProfile, accessKey)}
+      loadAlbum={loadAlbum}
     />
   )
 }

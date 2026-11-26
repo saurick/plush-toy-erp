@@ -148,6 +148,7 @@ export function createDevSharedComponentScenarios({
         })
         await catalog.waitFor()
         await page.getByRole('heading', { name: '组件使用指南', exact: true }).waitFor()
+        await page.getByText('收录通用控件、共享业务组件和可复用的页面组合。', { exact: true }).waitFor()
         assert.equal(await page.getByRole('button', { name: /重置演示/u }).count(), 0, '指南不显示演示重置动作')
         const source = await readFile(
           new URL(
@@ -646,6 +647,54 @@ export function createDevSharedComponentScenarios({
         await page.waitForURL((url) => url.searchParams.get('controlq') === '图片预览')
         await result.waitFor()
         assert.equal(await result.getAttribute('aria-current'), 'page')
+      },
+    },
+    {
+      name: 'dev-ui-media-thumbnail-samples',
+      path: '/__dev/ui-design?page=controls&control=source-picker',
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => {
+        const directory = page.getByRole('navigation', { name: '组件设计目录', exact: true })
+        const search = page.getByRole('textbox', { name: '搜索组件设计', exact: true })
+        const stage = page.locator('.erp-control-library-stage')
+        const openSample = async (component, title) => {
+          await search.fill(component)
+          await search.press('Enter')
+          await page.waitForURL((url) => url.searchParams.get('controlq') === component)
+          await directory.getByRole('button', { name: title, exact: true }).click()
+          await page.getByRole('heading', { name: title, exact: true }).waitFor()
+          assert.equal(await page.locator('.erp-control-library-component-name').textContent(), component)
+        }
+
+        const attachmentRequests = []
+        page.on('request', (request) => {
+          if (new URL(request.url()).pathname === '/rpc/attachment') attachmentRequests.push(request.url())
+        })
+        await openSample('ProductAttachmentThumbnail', '产品附件缩略图')
+        const trigger = stage.getByRole('button', { name: '查看口袋小象大图', exact: true })
+        const dialog = page.getByRole('dialog', { name: '口袋小象图片预览', exact: true })
+        await trigger.click()
+        await dialog.getByText('主图 · 1 / 2 张', { exact: true }).waitFor()
+        await page.keyboard.press('ArrowRight')
+        await dialog.getByText('辅图 · 2 / 2 张', { exact: true }).waitFor()
+        await page.keyboard.press('ArrowLeft')
+        await dialog.getByText('主图 · 1 / 2 张', { exact: true }).waitFor()
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'detached' })
+        assert.equal(await trigger.evaluate((node) => node === document.activeElement), true)
+
+        await openSample('BusinessImagePlaceholder', '图片占位')
+        const states = new Map([
+          ['empty', '暂无可显示的图片'],
+          ['loading', '图片加载中'],
+          ['failed', '图片暂不可用'],
+          ['denied', '无图片读取权限'],
+        ])
+        for (const [state, description] of states) {
+          await stage.locator(`[data-image-state="${state}"]`)
+            .getByRole('img', { name: `口袋小象：${description}`, exact: true }).waitFor()
+        }
+        assert.deepEqual(attachmentRequests, [], '两个样例只读取本地图片')
       },
     },
     {

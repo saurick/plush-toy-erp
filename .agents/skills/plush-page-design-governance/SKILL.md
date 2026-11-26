@@ -29,6 +29,7 @@ description: 项目页面治理（plush-toy-erp）。Use to assess or change ERP
 | 当前任务 | 必要读取 |
 | --- | --- |
 | 页面任务、字段、动作、状态、密度、交互设计 | [Page Semantics](references/page-semantics.md) |
+| 新增、提取、移动或改名共享 UI 组件 | [组件样例同步与搜索验收](references/page-semantics.md#design-sync) |
 | 动作、筛选、页签或页面数据规模增长 | [功能与数据增长](references/page-semantics.md#page-growth) |
 | 布局、主题、弹窗、键盘、运行交互、浏览器验证 | [Page Implementation](references/page-implementation.md) |
 | 效能工作台页面、统一设计、信息密度与复用 | [工作台页面组合](references/page-implementation.md#workbench-patterns)及其正式设计引用 |

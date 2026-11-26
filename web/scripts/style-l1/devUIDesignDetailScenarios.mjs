@@ -257,7 +257,7 @@ export function createDevUIDesignDetailScenarios({
 
         await page.goto(new URL('/__dev/ui-design?page=controls', page.url()).href)
         await page.getByRole('region', { name: '组件设计', exact: true }).waitFor()
-        assert.equal(await page.getByRole('tab', { name: '设计样例', exact: true }).getAttribute('aria-selected'), 'true')
+        assert.equal(await page.getByRole('tab', { name: '组件样例', exact: true }).getAttribute('aria-selected'), 'true')
         await assertHTMLNotLoaded()
         await page.getByRole('tab', { name: '可交互设计', exact: true }).click()
         await chooseUIDesignMode(page, '登录页')

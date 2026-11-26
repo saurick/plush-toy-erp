@@ -19,7 +19,7 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
     assert.equal(await page.locator('.erp-dev-ui-design-feedback:visible').count(), 0)
     return frame
   }
-  const openSamples = (page) => page.getByRole('tab', { name: '设计样例', exact: true }).click()
+  const openSamples = (page) => page.getByRole('tab', { name: '组件样例', exact: true }).click()
   const returnToPreview = (page) => page.getByRole('tab', { name: '可交互设计', exact: true }).click()
   const assertMobilePreviewFits = async (page, frame) => {
     assert.equal(await frame.locator('#sidebar, #topbar, .scrim, [data-action="open-nav"]').count(), 0, '手机版只挂载手机导航')
@@ -742,7 +742,7 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         await page.getByRole('menuitem', { name: /下载 HTML/u }).click()
         assert.equal((await downloadEvent).suggestedFilename(), 'erp-ui-interaction-design.html')
         const headerTabs = page.locator('.erp-dev-ui-design-header').getByRole('tablist')
-        assert.deepEqual(await headerTabs.getByRole('tab').allTextContents(), ['可交互设计', '设计样例', '设计说明', '设计依据'])
+        assert.deepEqual(await headerTabs.getByRole('tab').allTextContents(), ['可交互设计', '组件样例', '设计说明', '设计依据'])
         assert.equal(await headerTabs.evaluate((node) => {
           const wrap = node.querySelector('.ant-tabs-nav-wrap').getBoundingClientRect()
           return [...node.querySelectorAll('[role="tab"]')].every((tab) => {
@@ -829,7 +829,7 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         const preview = page.locator(frameSelector)
         const previewWindow = await preview.elementHandle()
         await frame.getByRole('table', { name: '开发工具对照', exact: true }).waitFor()
-        await topTabs.getByRole('tab', { name: '设计样例', exact: true }).click()
+        await topTabs.getByRole('tab', { name: '组件样例', exact: true }).click()
         await page.getByRole('region', { name: '组件设计', exact: true }).waitFor()
         await preview.waitFor({ state: 'hidden' })
         await topTabs.getByRole('tab', { name: '可交互设计', exact: true }).click()

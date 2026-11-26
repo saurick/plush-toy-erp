@@ -373,7 +373,10 @@ const allowedERPImportsByFile = new Map([
     "components/business-list/BusinessTextArea.jsx",
   ])],
   ["web/src/dev-workbench/components/DevProductImagePreviewExample.jsx", new Set([
+    "components/media/BusinessImagePlaceholder.jsx",
     "components/media/BusinessImagePreview.jsx",
+    "components/media/ProductAttachmentThumbnail.jsx",
+    "hooks/useBusinessPageContext.js",
   ])],
   ["web/src/dev-workbench/components/DevUIBusinessTabComparison.jsx", new Set([
     "components/business-list/BusinessListLayout.jsx",
@@ -1160,9 +1163,11 @@ test("business chain reading context retains a closed presentation adapter", () 
 
 test("dev workbench boundary: resolved imports preserve module and file scope", () => {
   const imageSample = "web/src/dev-workbench/components/DevProductImagePreviewExample.jsx";
-  const imagePreview = "@/erp/components/media/BusinessImagePreview.jsx";
-  assert.equal(isAllowedERPImport(imageSample, imagePreview), true);
-  assert.equal(isAllowedERPImport("web/src/dev-workbench/components/DevControlStandards.jsx", imagePreview), false);
+  for (const mediaComponent of ["BusinessImagePlaceholder", "BusinessImagePreview", "ProductAttachmentThumbnail"]) {
+    const component = `@/erp/components/media/${mediaComponent}.jsx`;
+    assert.equal(isAllowedERPImport(imageSample, component), true);
+    assert.equal(isAllowedERPImport("web/src/dev-workbench/components/DevControlStandards.jsx", component), false);
+  }
   assert.equal(isAllowedERPImport(imageSample, "@/erp/api/attachmentApi.mjs"), false);
   assert.equal(isAllowedERPImport("web/src/dev-workbench/components/DevUIInputExamples.jsx", "@/erp/components/business-list/BusinessDateInputs.jsx"), true);
   assert.equal(isAllowedERPImport("web/src/dev-workbench/components/DevControlStandards.jsx", "@/erp/components/business-list/BusinessDateInputs.jsx"), false);

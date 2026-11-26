@@ -66,6 +66,12 @@ const DevUIBusinessToolbarExample = lazyWithDynamicImportRetry(
 const DevProductImagePreviewExample = lazyWithDynamicImportRetry(
   () => import('./DevProductImagePreviewExample.jsx')
 )
+const DevProductAttachmentThumbnailExample = lazyWithDynamicImportRetry(
+  () => import('./DevProductImagePreviewExample.jsx').then(({ ProductAttachmentThumbnailExample }) => ({ default: ProductAttachmentThumbnailExample }))
+)
+const DevBusinessImagePlaceholderExample = lazyWithDynamicImportRetry(
+  () => import('./DevProductImagePreviewExample.jsx').then(({ BusinessImagePlaceholderExample }) => ({ default: BusinessImagePlaceholderExample }))
+)
 const PURCHASE_PAGE = getBusinessPagePresentation('accessories-purchase')
 const MATERIAL_PAGE = getBusinessPagePresentation('materials')
 const TASK_PAGE = getBusinessPagePresentation('task-board')
@@ -74,7 +80,7 @@ const HISTORY_PAGE = getBusinessPagePresentation('history-records')
 const COMPONENT_GUIDE = {
   key: 'components',
   title: '组件使用指南',
-  description: '按用途找组件，可直接查看用法要求或打开交互样例。',
+  description: '收录通用控件、共享业务组件和可复用的页面组合。',
 }
 
 const TOPICS = [
@@ -302,6 +308,31 @@ const TOPICS = [
       '按 Esc 关闭，核对焦点回到打开图片的按钮。',
     ],
     consumer: { ...getBusinessPagePresentation('sales-orders'), task: '在销售订单列表点击产品缩略图，核对当前产品、方向键翻图和关闭后的位置。' },
+  },
+  {
+    key: 'product-attachment-thumbnail',
+    directoryGroup: 'overlays',
+    title: '产品附件缩略图',
+    component: 'ProductAttachmentThumbnail',
+    description: '查看产品附件的缩略图，点击缩略图打开大图。',
+    usageRules: [
+      ['缩略图读取', 'required', '按产品图片读取权限加载当前附件，并显示相应状态。'],
+      ['打开与返回', 'default', '在需要看图的页面从缩略图打开预览，关闭后回到该缩略图。'],
+    ],
+    checks: ['点击口袋小象缩略图，查看大图。', '按 →、← 翻图，再按 Esc 返回缩略图。'],
+    consumer: { ...getBusinessPagePresentation('sales-orders'), task: '查看销售订单列表中的产品缩略图，核对显示与预览入口。' },
+  },
+  {
+    key: 'business-image-placeholder',
+    directoryGroup: 'feedback',
+    title: '图片占位',
+    component: 'BusinessImagePlaceholder',
+    description: '并排查看暂无图、加载中、加载失败和无权限的显示状态。',
+    usageRules: [
+      ['图片状态', 'required', '根据实际状态显示对应提示，保持与缩略图占用相同的空间。'],
+    ],
+    checks: ['核对四种状态的文字提示和尺寸。'],
+    consumer: { ...getBusinessPagePresentation('sales-orders'), task: '查看没有可用产品图片的记录，核对缩略图位置上的提示。' },
   },
   {
     key: 'business-toolbar',
@@ -1306,7 +1337,7 @@ function FiltersExample({ usageId, usageRules }) {
   )
   const renderTable = (records) => (
     <div className="erp-control-table-scroll">
-      <table className="erp-control-table" data-table-lines="appearance">
+      <table aria-label="筛选结果" className="erp-control-table" data-table-lines="appearance">
         <thead>
           <tr>
             <th>单号</th>
@@ -1504,6 +1535,8 @@ const SAMPLE_COMPONENTS = {
   'business-form': ({ variant }) => <SampleVariants variant={variant} examples={BUSINESS_FORM_DEMOS} />,
   'source-picker': () => <DevUIBusinessExamples type="source-picker" />,
   'product-image-preview': DevProductImagePreviewExample,
+  'product-attachment-thumbnail': DevProductAttachmentThumbnailExample,
+  'business-image-placeholder': DevBusinessImagePlaceholderExample,
   'business-toolbar': DevUIBusinessToolbarExample,
   table: TableExample,
   pagination: DevUIPaginationExample,
