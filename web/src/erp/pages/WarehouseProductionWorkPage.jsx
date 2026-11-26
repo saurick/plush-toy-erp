@@ -38,7 +38,7 @@ import {
   BusinessOperationPanel,
   BusinessPageLayout,
   BusinessActionTooltip,
-  SearchInput,
+  BusinessSearchInput,
   SelectionActionBar,
   SelectionClearAction,
 } from '../components/business-list/BusinessListLayout.jsx'
@@ -365,7 +365,7 @@ export default function WarehouseProductionWorkPage({ kind }) {
         compact
         filters={
           <>
-            <SearchInput
+            <BusinessSearchInput
               value={query.keyword}
               placeholder="搜来源单号、存货或批次"
               title="可搜索来源单号、产品名称或编号、规格、仓库、批次与工序"

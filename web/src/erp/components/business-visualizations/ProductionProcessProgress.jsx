@@ -5,7 +5,7 @@ import Select from '@/common/components/select/AppSelect'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import {
   BusinessOperationPanel,
-  SearchInput,
+  BusinessSearchInput,
 } from '../business-list/BusinessListLayout.jsx'
 import BusinessStatusFilter from '../business-list/BusinessStatusFilter.jsx'
 import { paginateVisualizationRows } from '../../utils/businessVisualizationModels.mjs'
@@ -180,7 +180,7 @@ export default function ProductionProcessProgress({
               loading={loading || Boolean(error)}
               onChange={(value) => change({ filter: value || 'all', page: 1 })}
             />
-            <SearchInput
+            <BusinessSearchInput
               aria-label="搜索生产产品或规格"
               placeholder="搜本单产品或规格"
               searchHint="可搜索：本单产品、规格编码"

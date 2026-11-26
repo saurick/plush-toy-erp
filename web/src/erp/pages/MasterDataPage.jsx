@@ -30,7 +30,7 @@ import {
   BusinessOperationPanel,
   BusinessPageLayout,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
   SelectionActionBar,
   SelectionClearAction,
@@ -998,7 +998,7 @@ export default function MasterDataPage({ type }) {
         activeFilterCount={activeFilterCount}
         filters={
           <>
-            <SearchInput
+            <BusinessSearchInput
               resetKey={effectiveType}
               placeholder={getRecordSearchPlaceholder(effectiveType)}
               searchHint={getRecordSearchHint(effectiveType)}

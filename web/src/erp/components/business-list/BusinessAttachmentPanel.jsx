@@ -38,7 +38,7 @@ import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import BusinessAttachmentThumbnail from './BusinessAttachmentThumbnail.jsx'
 
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
-import BusinessImage from './BusinessImage.jsx'
+import BusinessImage from '../media/BusinessImage.jsx'
 import { message } from '@/common/utils/antdApp'
 import {
   downloadBusinessAttachment,

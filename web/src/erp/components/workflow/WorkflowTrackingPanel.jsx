@@ -4,7 +4,7 @@ import { Alert, Button, Spin } from 'antd'
 import { ArrowDownOutlined, ArrowRightOutlined, ArrowUpOutlined, SortAscendingOutlined } from '@ant-design/icons'
 import { useSearchParams } from 'react-router-dom'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import { BusinessOperationPanel, SearchInput, SelectFilter } from '../business-list/BusinessListLayout.jsx'
+import { BusinessOperationPanel, BusinessSearchInput, SelectFilter } from '../business-list/BusinessListLayout.jsx'
 import { DateRangeFilter } from '../business-list/BusinessDateInputs.jsx'
 import { clearTrackingFilters, readTrackingFilters, writeTrackingFilters, readTrackingPagination, writeTrackingPagination, TRACKING_STATUS_OPTIONS, TRACKING_ROLE_OPTIONS, TRACKING_SOURCE_OPTIONS } from '../../utils/workflowTrackingFilters.mjs'
 import { listWorkflowTracking } from '../../api/workflowApi.mjs'
@@ -164,7 +164,7 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
         }}
         filters={(
           <>
-            <SearchInput placeholder="搜单号、任务、产品" searchHint="可搜索：单号、任务、产品、款号" aria-label="单号 / 任务 / 产品 / 款号" {...search} />
+            <BusinessSearchInput placeholder="搜单号、任务、产品" searchHint="可搜索：单号、任务、产品、款号" aria-label="单号 / 任务 / 产品 / 款号" {...search} />
             <SelectFilter aria-label="当前岗位" value={filters.owner_role_key} disabled={completed} options={TRACKING_ROLE_OPTIONS} onChange={(owner_role_key) => changeFilters({ owner_role_key })} />
             {!source.source_id ? <SelectFilter aria-label="单据类型" value={filters.source_type} options={TRACKING_SOURCE_OPTIONS} onChange={(source_type) => changeFilters({ source_type })} /> : null}
             <DateRangeFilter

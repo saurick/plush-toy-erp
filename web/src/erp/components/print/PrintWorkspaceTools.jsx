@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import BusinessImage from '../business-list/BusinessImage.jsx'
+import BusinessImage from '../media/BusinessImage.jsx'
 
 export function getPrintToolbarButtonClassName({
   active = false,

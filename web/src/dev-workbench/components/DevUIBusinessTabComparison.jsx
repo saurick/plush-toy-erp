@@ -8,7 +8,7 @@ import {
   BusinessPageLayout,
   BusinessToolbarWorkspace,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
 } from '@/erp/components/business-list/BusinessListLayout.jsx'
 import BusinessDetailsModal from '@/erp/components/business-list/BusinessDetailsModal.jsx'
 import { BusinessViewSwitch } from '@/erp/components/business-visualizations/BusinessVisualizationFrame.jsx'
@@ -178,7 +178,7 @@ function ComparisonPage({ business, entries }) {
               compact
               showSelection={false}
               filters={
-                <SearchInput
+                <BusinessSearchInput
                   aria-label={`${label}对照搜索`}
                   placeholder="搜编号或当前内容"
                   value={query}

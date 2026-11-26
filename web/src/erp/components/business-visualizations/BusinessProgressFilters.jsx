@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Alert, Button } from 'antd'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { listBusinessProgressOwners } from '../../api/businessProgressApi.mjs'
-import { workflowTaskAdminAccessRequestIdentity } from '../../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
@@ -203,7 +203,7 @@ export default function BusinessProgressFilterFields({
       )}
       {!compact && open && allowOwnerFilter && (
         <ProgressOwnerFilter
-          key={`${query.view}:${workflowTaskAdminAccessRequestIdentity(adminProfile)}`}
+          key={`${query.view}:${adminAccessRequestIdentity(adminProfile)}`}
           query={query}
           onChange={onChange}
         />

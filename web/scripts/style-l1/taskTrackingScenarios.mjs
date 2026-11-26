@@ -279,7 +279,7 @@ approval_form: null,
           await page.getByRole('button', { name: '关闭图片预览', exact: true }).waitFor()
           assert.equal(await drawer.isVisible(), false, 'image preview must not open progress')
           await page.getByRole('button', { name: '关闭图片预览', exact: true }).click()
-          await page.locator('.erp-task-image-preview__stage').waitFor({ state: 'detached' })
+          await page.locator('.erp-business-image-preview__stage').waitFor({ state: 'detached' })
           assert.equal(await image.evaluate((element) => element === document.activeElement), true)
           await association.click()
         } else {
@@ -339,7 +339,7 @@ approval_form: null,
           await secondProduct.click()
           assert.equal(await secondProduct.getAttribute('aria-pressed'), 'true')
           await page.getByRole('button', { name: '关闭图片预览', exact: true }).click()
-          await page.locator('.erp-task-image-preview__stage').waitFor({ state: 'detached' })
+          await page.locator('.erp-business-image-preview__stage').waitFor({ state: 'detached' })
           assert.equal(await detailGallery.evaluate((button) => document.activeElement === button), true)
         }
         await pane.getByText('展开其余 1 项关联内容', { exact: true }).click()

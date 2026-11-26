@@ -58,7 +58,7 @@ import {
   BusinessOperationPanel,
   BusinessPageLayout,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
   SelectionActionBar,
   SelectionClearAction,
@@ -1025,7 +1025,7 @@ export default function QualityInspectionsPage() {
         activeFilterCount={activeFilterCount}
         filters={
           <>
-            <SearchInput
+            <BusinessSearchInput
               value={resolvedRouteKeyword || linkedKeyword || keyword}
               {...BUSINESS_SEARCH_SCOPES.quality}
               onSearch={(value) => {

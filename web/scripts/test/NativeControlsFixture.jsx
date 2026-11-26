@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Button, ConfigProvider, theme } from 'antd'
 import MobileTaskListOptions from '../../src/erp/mobile/components/MobileTaskListOptions.jsx'
 import { BusinessPageHelpTrigger } from '../../src/erp/components/help/BusinessContextHelp.jsx'
-import WorkflowTaskImagePreview from '../../src/erp/components/workflow/WorkflowTaskImagePreview.jsx'
+import BusinessImagePreview from '../../src/erp/components/media/BusinessImagePreview.jsx'
 import 'antd/dist/reset.css'
 import '../../src/tailwind.css'
 import '../../src/erp/styles/app.css'
@@ -99,7 +99,7 @@ function Fixture() {
           {JSON.stringify({ ...options, clicks, preview, attempt, dark })}
         </output>
         {preview ? (
-          <WorkflowTaskImagePreview
+          <BusinessImagePreview
             item={{
               name: '模拟格纹图片',
               code: 'NATIVE-QA',

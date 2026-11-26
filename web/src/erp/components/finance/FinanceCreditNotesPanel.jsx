@@ -13,7 +13,7 @@ import {
   BusinessDataTable,
   BusinessOperationPanel,
   BusinessPageLayout,
-  SearchInput,
+  BusinessSearchInput,
   SelectionActionBar,
   SelectionClearAction,
   ToolbarButton,
@@ -153,7 +153,7 @@ export default function FinanceCreditNotesPanel({ attemptsRef }) {
         compact
         filters={
           <>
-            <SearchInput
+            <BusinessSearchInput
               {...BUSINESS_SEARCH_SCOPES.credit}
               value={creditKeyword}
               onSearch={(value) => {

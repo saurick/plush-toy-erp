@@ -8,7 +8,7 @@ export async function assertProductFieldLayout(scope, peers, { hasImage = true }
       return { top: top - row.top, left, right, height }
     }
     const field = node.querySelector('.erp-product-field-control')
-    const image = field.querySelector('.erp-task-product-image')
+    const image = field.querySelector('.erp-business-image-thumbnail')
     const controls = [field.querySelector('.ant-select'), ...selectors.map((selector) => {
       const input = node.querySelector(selector)
       if (!input) throw new Error(`找不到同行控件：${selector}`)

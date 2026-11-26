@@ -399,11 +399,7 @@ export function createBusinessStatisticsScenarios({
             await summaryPager
               .getByRole('button', { name: '下一页', exact: true })
               .click()
-            await page.waitForFunction(() =>
-              document
-                .querySelector('.erp-task-pagination [role=status]')
-                ?.textContent.includes('9-10')
-            )
+            await summaryPager.getByRole('status').filter({ hasText: '9-10' }).waitFor()
             assert.equal(
               await stats
                 .locator('.erp-statistics-table .ant-table-row')
@@ -421,11 +417,7 @@ export function createBusinessStatisticsScenarios({
         await summaryPager
           .getByRole('button', { name: '下一页', exact: true })
           .click()
-        await page.waitForFunction(() =>
-          document
-            .querySelector('.erp-task-pagination [role=status]')
-            ?.textContent.includes('9-10')
-        )
+        await summaryPager.getByRole('status').filter({ hasText: '9-10' }).waitFor()
         assert.equal(calls.at(-1).params.limit, 8)
         assert.equal(calls.at(-1).params.offset, 8)
         assert.equal(
@@ -451,28 +443,16 @@ export function createBusinessStatisticsScenarios({
         await stats
           .getByRole('button', { name: '返回汇总', exact: true })
           .click()
-        await page.waitForFunction(() =>
-          document
-            .querySelector('.erp-task-pagination [role=status]')
-            ?.textContent.includes('9-10')
-        )
+        await summaryPager.getByRole('status').filter({ hasText: '9-10' }).waitFor()
         assert.equal(new URL(page.url()).searchParams.get('stats_page'), '2')
         assert.equal(calls.at(-1).params.limit, 8)
         await select(page, '每页统计汇总数', '20 条/页')
-        await page.waitForFunction(() =>
-          document
-            .querySelector('.erp-task-pagination [role=status]')
-            ?.textContent.includes('1-10')
-        )
+        await summaryPager.getByRole('status').filter({ hasText: '1-10' }).waitFor()
         assert.equal(calls.at(-1).params.limit, 20)
         assert.equal(calls.at(-1).params.offset, 0)
         assert.equal(new URL(page.url()).searchParams.get('stats_page'), '1')
         await select(page, '每页统计汇总数', '8 条/页')
-        await page.waitForFunction(() =>
-          document
-            .querySelector('.erp-task-pagination [role=status]')
-            ?.textContent.includes('1-8')
-        )
+        await summaryPager.getByRole('status').filter({ hasText: '1-8' }).waitFor()
         await select(page, '统计排序', '名称升序')
         assert.equal(calls.at(-1).params.sort, 'name')
         assert.equal(calls.at(-1).params.direction, 'asc')
@@ -501,26 +481,13 @@ export function createBusinessStatisticsScenarios({
         await stats
           .getByRole('button', { name: '返回汇总', exact: true })
           .waitFor()
-        assert.match(
-          await stats.locator('.erp-task-pagination').innerText(),
-          /共 10 条/
-        )
-        await stats
-          .getByRole('navigation', { name: '来源订单分页' })
-          .getByRole('button', { name: '下一页', exact: true })
-          .click()
-        await page.waitForFunction(() =>
-          document
-            .querySelector('.erp-task-pagination [role=status]')
-            ?.textContent.includes('9-10')
-        )
+        const sourcePager = stats.getByRole('navigation', { name: '来源订单分页', exact: true })
+        await sourcePager.getByRole('status').filter({ hasText: '共 10 条' }).waitFor()
+        await sourcePager.getByRole('button', { name: '下一页', exact: true }).click()
+        await sourcePager.getByRole('status').filter({ hasText: '9-10' }).waitFor()
         assert.equal(calls.at(-1).params.offset, 8)
         await select(page, '每页来源订单数', '20 条/页')
-        await page.waitForFunction(() =>
-          document
-            .querySelector('.erp-task-pagination [role=status]')
-            ?.textContent.includes('1-10')
-        )
+        await sourcePager.getByRole('status').filter({ hasText: '1-10' }).waitFor()
         assert.equal(calls.at(-1).params.limit, 20)
         assert.equal(calls.at(-1).params.offset, 0)
         await select(page, '来源状态', '当前逾期')
@@ -560,11 +527,7 @@ export function createBusinessStatisticsScenarios({
         })
         await select(page, '每页统计汇总数', '50 条/页')
         await pageSizeResponse
-        await page.waitForFunction(() =>
-          document
-            .querySelector('.erp-task-pagination .ant-select-selection-item')
-            ?.textContent.includes('50 条/页')
-        )
+        await summaryPager.locator('.ant-select-selection-item').filter({ hasText: '50 条/页' }).waitFor()
         assert.equal(calls.at(-1).params.limit, 50)
         assert.equal(calls.at(-1).params.offset, 0)
         await page.emulateMedia({ reducedMotion: 'reduce' })

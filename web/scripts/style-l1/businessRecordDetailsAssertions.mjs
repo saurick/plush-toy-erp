@@ -45,7 +45,7 @@ export async function assertCompactShipmentFacts(page, { assert, path, outputDir
   await products.getByRole('button').last().click()
   assert.equal(await products.getByRole('button').last().getAttribute('aria-pressed'), 'true')
   await page.getByRole('button', { name: '关闭图片预览', exact: true }).click()
-  await page.locator('.erp-task-image-preview__stage').waitFor({ state: 'detached' })
+  await page.locator('.erp-business-image-preview__stage').waitFor({ state: 'detached' })
   assert.equal(await gallery.evaluate((node) => node === document.activeElement), true)
   await facts.screenshot({ path: path.join(outputDir, `shipment-facts-${mobile ? 'mobile' : 'desktop'}-${caseIdentity}-card.png`) })
   let narrow = null

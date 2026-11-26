@@ -7,7 +7,7 @@ import { waitForFiniteAnimations } from './browserReadiness.mjs'
 const productName = '图片预览模拟长耳兔抱枕（可拆卸围巾礼盒款）'
 const auxiliaryProductName = '图片预览模拟小鹿'
 const previewButtonName = `查看${productName}大图`
-const stageSelector = '.erp-task-image-preview__stage'
+const stageSelector = '.erp-business-image-preview__stage'
 const mobilePermissions = [
   'mobile.engineering.access',
   'workflow.task.read',
@@ -49,7 +49,7 @@ const fixture = {
   },
 }
 
-async function installPreviewImage(page) {
+async function installPreviewImage(page, { includeSecondary = false } = {}) {
   await page.route('**/rpc/workflow', async (route) => {
     const body = route.request().postDataJSON()
     if (body.method !== 'get_task_board') {
@@ -95,6 +95,11 @@ async function installPreviewImage(page) {
     hold: false,
     release: null,
   }
+  const attachments = [
+    { id: 8801, owner_id: 7, slot_key: 'primary' },
+    { id: 8802, owner_id: 8, slot_key: 'secondary' },
+  ]
+  if (includeSecondary) attachments.push({ id: 8803, owner_id: 7, slot_key: 'secondary' })
   await page.route('**/rpc/attachment', async (route) => {
     const body = route.request().postDataJSON()
     const probe = page.__previewProbe
@@ -103,16 +108,15 @@ async function installPreviewImage(page) {
       probe.albumReads.push(ownerID)
       return route.fulfill({
         json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data: {
-          attachments: [{
-            id: ownerID === 7 ? 8801 : 8802, owner_type: 'product', owner_id: ownerID,
-            attachment_type: 'product_image', slot_key: ownerID === 7 ? 'primary' : 'secondary', mime_type: 'image/png',
-          }],
+          attachments: attachments.filter((item) => item.owner_id === ownerID).map((item) => ({
+            ...item, owner_type: 'product', attachment_type: 'product_image', mime_type: 'image/png',
+          })),
         } } },
       })
     }
-    if (body.method !== 'download_attachment' || ![8801, 8802].includes(body.params.id)) {
-      return route.fallback()
-    }
+    if (body.method !== 'download_attachment') return route.fallback()
+    const attachment = attachments.find((item) => item.id === body.params.id)
+    if (!attachment) return route.fallback()
     probe.reads.push(body.params.variant || 'original')
     const original = !body.params.variant
     const failed = original && probe.fail
@@ -133,9 +137,9 @@ async function installPreviewImage(page) {
             ? {}
             : {
                 attachment: {
-                  id: body.params.id,
+                  id: attachment.id,
                   owner_type: 'product',
-                  owner_id: body.params.id === 8801 ? 7 : 8,
+                  owner_id: attachment.owner_id,
                   mime_type: 'image/png',
                   content_base64: content,
                 },
@@ -234,7 +238,7 @@ async function assertPreview(
   await dialog.waitFor({ state: 'visible' })
   await page.waitForFunction(() => {
     const preview = document.querySelector(
-      '.erp-task-image-preview .ant-image-preview'
+      '.erp-business-image-preview .ant-image-preview'
     )
     return (
       preview &&
@@ -247,7 +251,7 @@ async function assertPreview(
     .hover()
   const help = dialog.getByRole('button', { name: '查看看图操作帮助', exact: true })
   assert.equal(await help.getAttribute('aria-expanded'), 'false', '看图帮助默认收起')
-  const footerBeforeHelp = await dialog.locator('.erp-task-image-preview__footer').boundingBox()
+  const footerBeforeHelp = await dialog.locator('.erp-business-image-preview__footer').boundingBox()
   await help.click()
   if (touch) {
     await page
@@ -256,7 +260,7 @@ async function assertPreview(
   } else {
     await page.getByText('滚轮缩放 · 拖动查看', { exact: true }).waitFor({ state: 'visible' })
   }
-  const footerWithHelp = await dialog.locator('.erp-task-image-preview__footer').boundingBox()
+  const footerWithHelp = await dialog.locator('.erp-business-image-preview__footer').boundingBox()
   assert.ok(Math.abs(footerBeforeHelp.height - footerWithHelp.height) <= 1, '按需帮助不增加底栏高度')
   await help.press('Escape')
   assert.equal(await help.getAttribute('aria-expanded'), 'false')
@@ -273,13 +277,13 @@ async function assertPreview(
       .querySelector(`${selector} img`)
       .getBoundingClientRect()
     const header = document
-      .querySelector('.erp-task-image-preview__header')
+      .querySelector('.erp-business-image-preview__header')
       .getBoundingClientRect()
     const footer = document
-      .querySelector('.erp-task-image-preview__footer')
+      .querySelector('.erp-business-image-preview__footer')
       .getBoundingClientRect()
     const buttons = Array.from(
-      document.querySelectorAll('.erp-task-image-preview button, .erp-task-image-preview summary')
+      document.querySelectorAll('.erp-business-image-preview button, .erp-business-image-preview summary')
     ).filter((el) => el.getBoundingClientRect().width > 0)
     return {
       stageTop: rect.top,
@@ -441,11 +445,12 @@ export function createTaskImagePreviewScenarios({
       name: 'business-split-image-preview',
       path: '/erp/task-board?q=图片预览',
       viewport: { width: 1920, height: 1080 },
+      beforeNavigate: (page) => installPreviewImage(page, { includeSecondary: true }),
       verify: async (page) => {
         await page.getByRole('button', { name: '分栏', exact: true }).first().click()
         const left = page.locator('.erp-split-pane--left')
         const right = page.locator('.erp-split-pane--right')
-        const button = left.getByRole('button', { name: previewButtonName, exact: true }).first()
+        const button = left.getByRole('button', { name: `查看${fixture.source_no}的 2 款产品图片`, exact: true })
         await button.click()
         const dialog = page.getByRole('dialog', { name: `${productName}图片预览`, exact: true })
         await dialog.waitFor()
@@ -455,9 +460,19 @@ export function createTaskImagePreviewScenarios({
         const preview = await dialog.boundingBox()
         assert.ok(preview.x >= region.x - 1 && preview.y >= region.y - 1 && preview.x + preview.width <= region.x + region.width + 1 && preview.y + preview.height <= region.y + region.height + 1, JSON.stringify({ region, preview }))
         assert.equal(await dialog.getAttribute('aria-modal'), 'false')
+        await dialog.getByText('主图 · 1 / 2 张', { exact: true }).waitFor()
+        await page.keyboard.press('ArrowRight')
+        const secondPhoto = dialog.getByText('辅图 · 2 / 2 张', { exact: true })
+        await secondPhoto.waitFor({ timeout: 5000 })
         const picker = right.getByRole('combobox', { name: '选择右栏页面' })
         await picker.click()
         await page.locator('.ant-select-dropdown:visible').getByText('任务管理', { exact: true }).click()
+        await picker.focus()
+        await page.keyboard.press('ArrowLeft')
+        assert.equal(await secondPhoto.isVisible(), true, '另一栏的方向键不切换当前图片')
+        await dialog.locator(`${stageSelector} img`).click()
+        await page.keyboard.press('ArrowLeft')
+        await dialog.getByText('主图 · 1 / 2 张', { exact: true }).waitFor({ timeout: 5000 })
         await picker.focus()
         await dialog.getByRole('button', { name: '关闭图片预览', exact: true }).evaluate((node) => node.click())
         await dialog.waitFor({ state: 'hidden' })

@@ -67,7 +67,7 @@
   background: var(--erp-surface-bg, #fff);
 }
 
-.erp-material-product .erp-task-product-image {
+.erp-material-product .erp-business-image-thumbnail {
   width: 64px;
   height: 64px;
   flex-basis: 64px;

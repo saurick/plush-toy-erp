@@ -5,7 +5,7 @@ import { businessFormHarness } from '../../../../scripts/test/businessFormHarnes
 
 test('共享筛选只在存在可清空的条件时显示直接清空入口', async (t) => {
   const harness = await businessFormHarness(t)
-  const { BusinessOperationPanel, SearchInput, SelectFilter } = await import('./BusinessListLayout.jsx')
+  const { BusinessOperationPanel, BusinessSearchInput, SelectFilter } = await import('./BusinessListLayout.jsx')
   const filters = createElement(SelectFilter, { value: '', options: [{ value: '', label: '全部' }] })
   const clear = () => document.querySelector('button[aria-label="清空筛选"]')
   for (const activeFilterCount of [0, undefined]) {
@@ -18,7 +18,7 @@ test('共享筛选只在存在可清空的条件时显示直接清空入口', as
   assert.ok(clear())
   assert.equal(document.querySelector('button button'), null, '打开和清空使用两个独立按钮')
   await harness.render(createElement(BusinessOperationPanel, {
-    filters: createElement(SearchInput, { value: '', onSearch() {} }),
+    filters: createElement(BusinessSearchInput, { value: '', onSearch() {} }),
     onClearFilters() {},
     activeFilterCount: 1,
   }))
@@ -27,7 +27,7 @@ test('共享筛选只在存在可清空的条件时显示直接清空入口', as
 
 test('直接清空只调用一次原回调、恢复结果与焦点，重新筛选仍可用', async (t) => {
   const harness = await businessFormHarness(t)
-  const { BusinessOperationPanel, SearchInput, SelectFilter } = await import('./BusinessListLayout.jsx')
+  const { BusinessOperationPanel, BusinessSearchInput, SelectFilter } = await import('./BusinessListLayout.jsx')
   let cleared = 0
   const opens = []
   function Example() {
@@ -36,7 +36,7 @@ test('直接清空只调用一次原回调、恢复结果与焦点，重新筛�
       onClearFilters() { cleared += 1; setStatus('') },
       activeFilterCount: Number(Boolean(status)),
       onFiltersOpenChange(open) { opens.push(open) },
-      filters: createElement(React.Fragment, null, createElement(SearchInput, { value: '小熊', onSearch() {} }), createElement(SelectFilter, {
+      filters: createElement(React.Fragment, null, createElement(BusinessSearchInput, { value: '小熊', onSearch() {} }), createElement(SelectFilter, {
           'aria-label': '任务状态',
 value: status,
 onChange: setStatus,

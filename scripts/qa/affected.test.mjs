@@ -311,7 +311,7 @@ test("work-center sample and shared adapter changes retain isolation checks and 
     "web/src/erp/components/business-visualizations/ProgressCompactContent.jsx",
     "web/src/erp/components/master-data/ProductIdentity.jsx",
     "web/src/erp/components/workflow/WorkflowTaskIdentity.jsx",
-    "web/src/erp/components/workflow/WorkflowTaskProductImage.jsx",
+    "web/src/erp/components/media/ProductAttachmentThumbnail.jsx",
     "web/src/erp/components/workflow/WorkflowTaskCopy.jsx",
     "web/src/erp/components/workflow/WorkflowTaskTiming.jsx",
     "web/src/erp/utils/workflowTaskIdentity.mjs",

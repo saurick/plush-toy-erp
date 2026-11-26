@@ -53,7 +53,7 @@ import {
   BusinessOperationPanel,
   BusinessPageLayout,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
   SelectionActionBar,
   SelectionClearAction,
@@ -989,7 +989,7 @@ export function OperationalFactWorkspace({
         activeFilterCount={activeFilterCount}
         filters={
           <>
-            <SearchInput
+            <BusinessSearchInput
               resetKey={currentActiveKey}
               value={resolvedRouteKeyword || linkedKeyword || keyword}
               {...BUSINESS_SEARCH_SCOPES[

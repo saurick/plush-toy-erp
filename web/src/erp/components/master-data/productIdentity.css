@@ -17,7 +17,7 @@
   flex: 0 0 auto;
 }
 
-.erp-product-identity--compact .erp-task-product-image {
+.erp-product-identity--compact .erp-business-image-thumbnail {
   width: 48px;
   height: 48px;
   flex-basis: 48px;
@@ -66,7 +66,7 @@
 }
 
 .erp-product-field-control {
-  --erp-task-product-image-size: var(--erp-product-field-thumbnail-size);
+  --erp-business-image-thumbnail-size: var(--erp-product-field-thumbnail-size);
 
   display: flex;
   align-items: start;
@@ -87,7 +87,7 @@
   padding-block-start: var(--erp-product-field-inset);
 }
 
-.erp-sales-order-product-summary .erp-task-product-image {
+.erp-sales-order-product-summary .erp-business-image-thumbnail {
   width: 48px;
   height: 48px;
   flex-basis: 48px;

@@ -130,7 +130,7 @@ export function createReadabilityScenarios({
       },
       verify: async (page) => {
         const placeholder = page
-          .locator('.erp-task-product-image[data-image-state="failed"]')
+          .locator('.erp-business-image-thumbnail[data-image-state="failed"]')
           .first()
         await placeholder.waitFor()
         for (const width of [320, 390, 430]) {
@@ -138,7 +138,7 @@ export function createReadabilityScenarios({
           const metrics = await placeholder.evaluate((node) => {
             const box = node.getBoundingClientRect()
             const label = node.querySelector(
-              '.erp-task-product-image__placeholder > span:last-child'
+              '.erp-business-image-thumbnail__placeholder > span:last-child'
             )
             const text = label.getBoundingClientRect()
             return {

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Button, Image, Popover, Typography } from 'antd'
 import Table from '@/common/components/table/AppTable'
 import { downloadBusinessAttachment } from '../../api/attachmentApi.mjs'
-import WorkflowTaskImagePreview from '../workflow/WorkflowTaskImagePreview.jsx'
+import BusinessImagePreview from '../media/BusinessImagePreview.jsx'
 
 export function SalesOrderImportImage({
   image,
@@ -63,7 +63,7 @@ export function SalesOrderImportImage({
       <Button type="text" ref={trigger} aria-label={`查看${name}原表图片`} onClick={() => setPreviewOpen(true)} style={{ width: 64, height: 64, padding: 0 }}>
         <Image width={64} height={64} style={{ objectFit: 'contain' }} src={src} alt={`${name}原表图片`} preview={false} />
       </Button>
-      {previewOpen ? <WorkflowTaskImagePreview
+      {previewOpen ? <BusinessImagePreview
         item={{ name: `${name}原表` }}
         source={src}
         thumbnail={src}

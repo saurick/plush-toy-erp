@@ -14,7 +14,7 @@ import { assertTaskCopy } from './taskCopyAssertions.mjs'
 async function assertProductIdentityLayout(page) {
   const metrics = await page.locator('.ant-table-tbody .erp-product-identity').evaluateAll((nodes) =>
     nodes.map((node) => {
-      const image = node.querySelector('.erp-task-product-image').getBoundingClientRect()
+      const image = node.querySelector('.erp-business-image-thumbnail').getBoundingClientRect()
       const gallery = node.querySelector('.erp-product-gallery').getBoundingClientRect()
       const text = node.querySelector('.erp-product-identity__text')
       const textBox = text.getBoundingClientRect()
@@ -127,7 +127,7 @@ function createBOMProductListScenarios({ customerRuntimeEffectiveSession, output
       }
       const geometry = async () => first.locator('.erp-product-identity').evaluate((node) => {
         const cell = node.closest('td')
-        const image = node.querySelector('.erp-task-product-image').getBoundingClientRect()
+        const image = node.querySelector('.erp-business-image-thumbnail').getBoundingClientRect()
         const text = node.querySelector('.erp-product-identity__text')
         return { cellWidth: cell.getBoundingClientRect().width, width: image.width, height: image.height, overflow: text.scrollWidth - text.clientWidth }
       })
@@ -137,7 +137,7 @@ function createBOMProductListScenarios({ customerRuntimeEffectiveSession, output
       assert.ok(wide.overflow <= 1, '长产品名称应完整换行')
       const preview = first.getByRole('button', { name: `查看${name}大图`, exact: true })
       await preview.click()
-      await page.locator('.erp-task-image-preview__stage img').waitFor()
+      await page.locator('.erp-business-image-preview__stage img').waitFor()
       await closeImage(page)
       assert.equal(await page.locator('.ant-table-row-selected').count(), 0)
       assert.equal(await preview.evaluate((node) => node === document.activeElement), true)
@@ -266,9 +266,9 @@ async function closeImage(page) {
     .getByRole('button', { name: '关闭图片预览', exact: true })
     .press('Escape')
   await page
-    .locator('.erp-task-image-preview__stage')
+    .locator('.erp-business-image-preview__stage')
     .waitFor({ state: 'detached' })
-  await page.locator('.erp-task-image-preview').waitFor({ state: 'detached' })
+  await page.locator('.erp-business-image-preview').waitFor({ state: 'detached' })
 }
 
 function operationalPhotoReviewScenarios(effectiveSession) {
@@ -437,11 +437,11 @@ export function createProductIdentityScenarios({
           .filter({ hasText: '识图产品 2' })
           .first()
         assert.equal(
-          await empty.locator('.erp-task-product-image img').count(),
+          await empty.locator('.erp-business-image-thumbnail img').count(),
           0
         )
         const geometry = await button
-          .locator('.erp-task-product-image')
+          .locator('.erp-business-image-thumbnail')
           .evaluate((node) => ({
             width: node.getBoundingClientRect().width,
             height: node.getBoundingClientRect().height,
@@ -458,9 +458,9 @@ export function createProductIdentityScenarios({
         await page
           .getByRole('button', { name: '刷新当前页', exact: false })
           .click()
-        await row.locator('.erp-task-product-image[data-image-state="empty"]').waitFor()
+        await row.locator('.erp-business-image-thumbnail[data-image-state="empty"]').waitFor()
         assert.equal(
-          await row.locator('.erp-task-product-image img').count(),
+          await row.locator('.erp-business-image-thumbnail img').count(),
           0,
           'refresh must discard cleared image'
         )
@@ -500,9 +500,9 @@ export function createProductIdentityScenarios({
           .locator('.ant-select-dropdown:visible .ant-select-item-option')
           .filter({ hasText: 'PROD-STYLE-L1' })
           .first()
-        await option.locator('.erp-task-product-image img').waitFor()
+        await option.locator('.erp-business-image-thumbnail img').waitFor()
         assert.equal(
-          await option.locator('.erp-task-product-image button').count(),
+          await option.locator('.erp-business-image-thumbnail button').count(),
           0,
           'option images select the product instead of opening a nested dialog'
         )
@@ -510,12 +510,12 @@ export function createProductIdentityScenarios({
         const preview = modal
           .locator('.erp-product-field-control .erp-product-gallery__trigger')
           .first()
-        await preview.locator('.erp-task-product-image img').waitFor()
+        await preview.locator('.erp-business-image-thumbnail img').waitFor()
         const header = modal.locator('.erp-bom-header-primary')
         const headerPeers = ['input[id$="quantity_text"]', 'input[id$="source_order_no"]']
         const aligned = await assertProductFieldLayout(header, headerPeers)
         await header.screenshot({ path: path.join(outputDir, 'bom-header-product-alignment.png'), animations: 'disabled' })
-        assert.deepEqual(await preview.locator('.erp-task-product-image').evaluate((node) => ({
+        assert.deepEqual(await preview.locator('.erp-business-image-thumbnail').evaluate((node) => ({
           width: node.getBoundingClientRect().width,
           height: node.getBoundingClientRect().height,
         })), { width: 48, height: 48 }, '表单产品控件保留紧凑尺寸')
@@ -534,7 +534,7 @@ export function createProductIdentityScenarios({
           .hover()
         await modal.locator('.ant-select-clear').first().click()
         assert.equal(
-          await modal.locator('.erp-product-field-control .erp-task-product-image').count(),
+          await modal.locator('.erp-product-field-control .erp-business-image-thumbnail').count(),
           0,
           'clearing association removes the old image'
         )
@@ -638,7 +638,7 @@ export function createProductIdentityScenarios({
             .evaluateAll((nodes) =>
               nodes.slice(0, 3).map((node) => ({
                 imageState: node
-                  .querySelector('.erp-task-product-image')
+                  .querySelector('.erp-business-image-thumbnail')
                   ?.getAttribute('data-image-state'),
                 text: node.textContent?.replace(/\s+/g, ' ').trim() || '',
                 visible: node.getBoundingClientRect().height > 0,
@@ -730,7 +730,7 @@ export function createProductIdentityScenarios({
         const line = editor.locator('.erp-line-item-table__main-row').first()
         const product = line.getByRole('combobox', { name: '第 1 行产品', exact: true })
         const sku = line.getByRole('combobox', { name: 'SKU', exact: true })
-        const thumbnail = line.locator('.erp-task-product-image')
+        const thumbnail = line.locator('.erp-business-image-thumbnail')
         const region = editor.locator('.erp-sales-order-lines-form__list')
         const peerFields = ['product_sku_id', 'warehouse_id', 'lot_id', 'quantity', 'unit_id'].map((name) => `input[id$="_${name}"]`)
         const initial = await assertProductFieldLayout(line, peerFields, { hasImage: false })
@@ -749,7 +749,7 @@ export function createProductIdentityScenarios({
         await region.screenshot({ path: path.join(outputDir, 'shipment-line-alignment.png'), animations: 'disabled' })
         await assertFieldAlignment(true)
         await thumbnail.locator('xpath=ancestor::button[1]').click()
-        await page.locator('.erp-task-image-preview__stage img').waitFor()
+        await page.locator('.erp-business-image-preview__stage img').waitFor()
         await closeImage(page)
 
         await sku.press('ArrowDown')
@@ -898,13 +898,13 @@ export function createProductIdentityScenarios({
             'unreadable product metadata and thumbnails must not be requested'
           )
         } else {
-          await identity.locator('.erp-task-product-image[data-image-state="failed"]').waitFor()
+          await identity.locator('.erp-business-image-thumbnail[data-image-state="failed"]').waitFor()
           const preview = identity.getByRole('button', { name: /^查看.+大图$/ })
           page.productImageProbe.failReferences = false
           await preview.press('Enter')
-          await page.waitForFunction(() => document.querySelector('.erp-task-image-preview__stage img')?.naturalWidth === 400)
+          await page.waitForFunction(() => document.querySelector('.erp-business-image-preview__stage img')?.naturalWidth === 400)
           await closeImage(page)
-          await identity.locator('.erp-task-product-image img').waitFor()
+          await identity.locator('.erp-business-image-thumbnail img').waitFor()
           assert.equal(
             await identity.locator('.erp-product-identity__retry').count(),
             0

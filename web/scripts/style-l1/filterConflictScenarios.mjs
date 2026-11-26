@@ -378,7 +378,8 @@ export function createFilterConflictScenarios(deps) {
     verify: async (page) => {
       const root = page.getByRole('region', { name: '组件设计', exact: true })
       const directory = root.getByRole('navigation', { name: '组件设计目录' })
-      await directory.getByRole('button', { name: '组合样例', exact: true }).click()
+      const examples = directory.getByRole('button', { name: '组合样例', exact: true })
+      if (await examples.getAttribute('aria-expanded') !== 'true') await examples.click()
       const sample = root.getByRole('region', { name: '交互样例', exact: true })
       await directory.getByRole('button', { name: /^筛选与搜索/u }).click()
       const risks = root.getByRole('group', { name: '演示风险筛选', exact: true })
@@ -421,7 +422,7 @@ export function createFilterConflictScenarios(deps) {
       await search.press('Enter')
       await page.waitForURL((url) => url.searchParams.get('controlq') === 'BusinessChainDesignPicker')
       await directory.getByRole('button', { name: /^筛选与搜索/u }).waitFor({ state: 'detached' })
-      const pickerTopic = directory.getByRole('button', { name: /^分组选择（单选／多选）/u })
+      const pickerTopic = directory.getByRole('button', { name: '流程范围与岗位高亮', exact: true })
       await pickerTopic.click()
       await page.waitForURL((url) => url.searchParams.get('control') === 'chain-view-picker')
       assert.equal(await root.locator('.erp-control-library-heading code').textContent(), 'BusinessChainDesignPicker')

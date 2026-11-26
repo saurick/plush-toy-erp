@@ -217,12 +217,12 @@ test("formal frontend customer config boundary: page, action, and field projecti
   assert(mobileTasksSource.includes("canMountCustomerTasks"));
   assert(mobileTasksSource.includes("if (!canMountCustomerTasks)"));
   assert(
-    mobileTasksSource.includes("workflowTaskAdminAccessRequestIdentity"),
+    mobileTasksSource.includes("adminAccessRequestIdentity"),
     "mobile task scope must reuse the complete admin access identity",
   );
   assert.match(
     mobileTasksSource,
-    /const taskAccessIdentity =\s*workflowTaskAdminAccessRequestIdentity\(adminProfile\)[\s\S]*const taskAccessScopeKey = `\$\{activeRoleKey\}\|access:\$\{taskAccessIdentity\}\|\$\{canMountCustomerTasks \? 'ready' : 'blocked'\}`/u,
+    /const taskAccessIdentity =\s*adminAccessRequestIdentity\(adminProfile\)[\s\S]*const taskAccessScopeKey = `\$\{activeRoleKey\}\|access:\$\{taskAccessIdentity\}\|\$\{canMountCustomerTasks \? 'ready' : 'blocked'\}`/u,
     "role, customer, revision, or runtime access changes must invalidate the access scope",
   );
   assert.match(

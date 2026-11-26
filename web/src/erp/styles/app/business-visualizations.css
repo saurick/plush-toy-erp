@@ -1077,6 +1077,14 @@ button.erp-production-process__step {
   flex: 1;
 }
 
+.erp-business-visual-pagination--sticky {
+  position: sticky;
+  z-index: 5;
+  bottom: 0;
+  min-width: 0;
+  background: var(--erp-surface-bg, #fff);
+}
+
 .erp-business-visual-unknown {
   color: var(--erp-text-muted, #52627a);
 }

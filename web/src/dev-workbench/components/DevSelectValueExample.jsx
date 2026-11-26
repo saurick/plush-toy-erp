@@ -5,7 +5,7 @@ import BusinessTextArea from '@/erp/components/business-list/BusinessTextArea.js
 import { BusinessTextPolicy } from '@/common/consts/policies.generated.mjs'
 import BusinessLineItemsTable, { BusinessLineItemRow } from '@/erp/components/business-list/BusinessLineItemsTable.jsx'
 import { productOption, productSKUOption, warehouseOptionFromRecord, inventoryLotOption } from '@/erp/utils/referenceSelectOptions.mjs'
-import WorkflowTaskImagePlaceholder from '@/erp/components/workflow/WorkflowTaskImagePlaceholder.jsx'
+import BusinessImagePlaceholder from '@/erp/components/media/BusinessImagePlaceholder.jsx'
 import ProductFieldControl from '@/erp/components/master-data/ProductFieldControl.jsx'
 import './devSelectValueExample.css'
 
@@ -59,7 +59,7 @@ export default function DevSelectValueExample() {
               cells={[
                 <ProductFieldControl
                   key="product"
-                  thumbnail={<WorkflowTaskImagePlaceholder item={{ kind: 'product', name: names[index] }} />}
+                  thumbnail={<BusinessImagePlaceholder item={{ kind: 'product', name: names[index] }} />}
                   aria-label={`第 ${index + 1} 行产品`}
                   disabled
                   value={index + 1}

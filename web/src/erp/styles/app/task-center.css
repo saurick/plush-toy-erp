@@ -367,7 +367,7 @@
   gap: 6px;
 }
 
-.erp-task-action-drawer__summary--task .erp-task-product-image {
+.erp-task-action-drawer__summary--task .erp-business-image-thumbnail {
   flex-basis: 48px;
   width: 48px;
   height: 48px;

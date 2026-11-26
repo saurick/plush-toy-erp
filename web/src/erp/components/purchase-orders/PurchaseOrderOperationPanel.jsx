@@ -20,7 +20,7 @@ import {
   BusinessLifecycleSecondaryAction,
   BusinessLifecyclePrimaryAction,
   BusinessOperationPanel,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
   SelectionActionBar,
   SelectionClearAction,
@@ -148,7 +148,7 @@ export default function PurchaseOrderOperationPanel({
       ].filter(Boolean).length}
       filters={
         <>
-          <SearchInput
+          <BusinessSearchInput
             value={keyword}
             {...BUSINESS_SEARCH_SCOPES.purchase}
             onSearch={(value) => {

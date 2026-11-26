@@ -1,6 +1,6 @@
 import React from 'react'
 import { InboxOutlined, PictureOutlined } from '@ant-design/icons'
-import './workflowTaskIdentity.css'
+import './imageThumbnail.css'
 
 export function ImagePlaceholder({ item = {}, state = 'empty' }) {
   const material = item.kind === 'material'
@@ -15,7 +15,7 @@ export function ImagePlaceholder({ item = {}, state = 'empty' }) {
   const description = `${item.name || (material ? '物料' : '产品')}：${detail}`
   return (
     <span
-      className="erp-task-product-image__placeholder"
+      className="erp-business-image-thumbnail__placeholder"
       role="img"
       aria-label={description}
       title={description}
@@ -26,10 +26,10 @@ export function ImagePlaceholder({ item = {}, state = 'empty' }) {
   )
 }
 
-export default function WorkflowTaskImagePlaceholder({ item = {}, state = 'empty' }) {
+export default function BusinessImagePlaceholder({ item = {}, state = 'empty' }) {
   return (
     <span
-      className="erp-task-product-image erp-task-product-image--placeholder"
+      className="erp-business-image-thumbnail erp-business-image-thumbnail--placeholder"
       data-image-state={state}
     >
       <ImagePlaceholder item={item} state={state} />

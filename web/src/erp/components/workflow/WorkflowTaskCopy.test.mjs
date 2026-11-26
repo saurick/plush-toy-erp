@@ -151,7 +151,7 @@ test('compact card groups code and source beside the image and clears removed as
   await render(display({ ...current, display_context: { available: true, source_no: 'YS8-XD-044', items: [] } }))
   assert.match(container.querySelector('.erp-task-identity__card-heading').textContent, /核对样品.*待处理/u)
   assert.match(container.textContent, /YS8-XD-044/u)
-  assert.equal(container.querySelectorAll('.erp-task-product-image').length, 1)
+  assert.equal(container.querySelectorAll('.erp-business-image-thumbnail').length, 1)
   assert.match(container.querySelector('.erp-task-identity__card-body').textContent, /未关联产品／物料/u)
   assert.doesNotMatch(container.textContent, /海盐企鹅|27007#|YS8-XD-043|产品编号未填写/u)
   await render(display({ ...current, display_context: { available: false, source_no: 'YS8-XD-043', items: current.display_context.items } }))
@@ -167,7 +167,7 @@ test('compact tracking without products still shows its source and never borrows
   await render(createElement(WorkflowTaskIdentity, { task, compact: true, source }))
   await render(createElement(WorkflowTaskIdentity, { task: { ...task, display_context: { available: true, items: [] } }, compact: true, source }))
   assert.equal(container.textContent, '未关联产品／物料生产批次 DEMO-WIP-001')
-  assert.equal(container.querySelectorAll('.erp-task-product-image').length, 1)
+  assert.equal(container.querySelectorAll('.erp-business-image-thumbnail').length, 1)
   assert.equal(container.querySelectorAll('.erp-task-identity__code, .erp-task-identity__association-open').length, 0)
 })
 

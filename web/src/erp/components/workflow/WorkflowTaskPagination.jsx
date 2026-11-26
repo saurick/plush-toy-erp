@@ -1,13 +1,8 @@
 import React from 'react'
 import { Button } from 'antd'
-import AppPagination from '@/common/components/pagination/AppPagination'
-import { formatPaginationTotal } from '@/common/utils/pagination.mjs'
-import { TASK_BOARD_PAGE_SIZE_OPTIONS } from '../../utils/workflowTaskBoard.mjs'
+import AppPagination, { renderPaginationStatus } from '@/common/components/pagination/AppPagination'
+import { WORK_CENTER_PAGE_SIZE_OPTIONS } from '../../utils/workCenterPagination.mjs'
 import './workflowTaskPagination.css'
-
-function renderTaskPaginationTotal(statusText, count, range) {
-  return <span role="status">{statusText || formatPaginationTotal(count, range)}</span>
-}
 
 export default function WorkflowTaskPagination({
   total,
@@ -19,7 +14,7 @@ export default function WorkflowTaskPagination({
   recordLabel = '任务',
   unit = '项',
   retainedPage = null,
-  pageSizeOptions = TASK_BOARD_PAGE_SIZE_OPTIONS,
+  pageSizeOptions = WORK_CENTER_PAGE_SIZE_OPTIONS,
 }) {
   const availablePages = Math.max(1, Math.ceil(total / pageSize))
   const retainingPosition = Number.isSafeInteger(retainedPage) && retainedPage > availablePages
@@ -40,7 +35,7 @@ export default function WorkflowTaskPagination({
           disabled={loading}
           showSizeChanger={{ 'aria-label': `每页${recordLabel}数`, showSearch: false }}
           pageSizeOptions={pageSizeOptions}
-          showTotal={(count, range) => renderTaskPaginationTotal(statusText, count, range)}
+          showTotal={(count, range) => renderPaginationStatus(count, range, statusText)}
           onChange={(page, nextPageSize) => onChange(nextPageSize === pageSize ? page : 1, nextPageSize)}
         />
       )}

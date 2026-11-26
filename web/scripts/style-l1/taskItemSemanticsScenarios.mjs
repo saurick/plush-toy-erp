@@ -275,7 +275,7 @@ function createTaskItemLayoutScenarios({ assert }) {
               }
               return { top: Math.min(...bounds.map((box) => box.top)), bottom: Math.max(...bounds.map((box) => box.bottom)) }
             }
-            const image = node.querySelector('.erp-task-product-image').getBoundingClientRect()
+            const image = node.querySelector('.erp-business-image-thumbnail').getBoundingClientRect()
             const body = node.querySelector('.erp-task-identity__card-body')
             const item = body.querySelector('.erp-task-identity__item').getBoundingClientRect()
             const spacing = footer ? {
@@ -289,7 +289,7 @@ function createTaskItemLayoutScenarios({ assert }) {
         }
         const imageSize = 64
         assert(boxes.every((box) => !box.overflow && box.association >= imageSize && box.imageSize === imageSize && box.imageHeight === imageSize))
-        assert.equal(await page.locator('.erp-task-product-image__zoom').count(), 0)
+        assert.equal(await page.locator('.erp-business-image-thumbnail__zoom').count(), 0)
         if (mobile) {
           assert(boxes.every((box) => box.spacing.bodyToDivider >= 0 && box.spacing.bodyToDivider <= 4.5 && box.spacing.dividerToText <= 10.5 && box.spacing.bottomSpace <= 18), `关联区之后直接衔接底栏，换行只由实际内容撑高：${JSON.stringify(boxes)}`)
           assert(boxes.every((box) => box.spacing.imageToSummaryCenter <= 1), `图像与关联摘要在占位区内居中：${JSON.stringify(boxes)}`)
@@ -301,7 +301,7 @@ function createTaskItemLayoutScenarios({ assert }) {
             const metadata = body.querySelector('.erp-task-identity__metadata')
             const code = metadata.querySelector('.erp-task-identity__code')
             const source = metadata.querySelector('.erp-task-identity__source')
-            return { image: box(body.querySelector('.erp-task-product-image')), body: box(body), metadata: box(metadata), code: box(code), source: box(source), codeText: code?.textContent, sourceText: source.textContent, lineHeight: parseFloat(getComputedStyle(source).lineHeight) }
+            return { image: box(body.querySelector('.erp-business-image-thumbnail')), body: box(body), metadata: box(metadata), code: box(code), source: box(source), codeText: code?.textContent, sourceText: source.textContent, lineHeight: parseFloat(getComputedStyle(source).lineHeight) }
           })
           assert(geometry.source.left >= geometry.image.right + 9, `来源始终位于图片右侧：${JSON.stringify(geometry)}`)
           assert(geometry.source.right <= geometry.body.right + 1 && geometry.source.bottom <= geometry.body.bottom + 1, '长单号完整包在关联区内')
@@ -327,13 +327,13 @@ function createTaskItemLayoutScenarios({ assert }) {
           assert.equal(downloads.size, 0)
           return
         }
-        const thumbnail = row(97401).locator('.erp-task-product-image img')
+        const thumbnail = row(97401).locator('.erp-business-image-thumbnail img')
         await thumbnail.waitFor()
         assert.equal(await thumbnail.evaluate((node) => getComputedStyle(node).filter), theme === 'dark' ? 'brightness(0.82)' : 'none')
         if (theme === 'dark') {
           await row(97401).getByRole('button', { name: '查看示例狐狸大图', exact: true }).click()
           const closePreview = page.getByRole('button', { name: '关闭图片预览', exact: true })
-          const fullImage = page.locator('.erp-task-image-preview__stage img').first()
+          const fullImage = page.locator('.erp-business-image-preview__stage img').first()
           await fullImage.waitFor()
           assert.equal(await fullImage.evaluate((node) => getComputedStyle(node).filter), 'none', '查看原色不应用缩略图滤镜')
           await closePreview.click()
@@ -354,7 +354,7 @@ function createTaskItemLayoutScenarios({ assert }) {
         assert.equal(await rabbitImage.getAttribute('aria-pressed'), 'true')
         assert.equal(await page.locator('.erp-task-linked-items-modal:visible').count(), 0)
         await page.getByRole('button', { name: '关闭图片预览', exact: true }).press('Escape')
-        await page.locator('.erp-task-image-preview__stage').waitFor({ state: 'detached' })
+        await page.locator('.erp-business-image-preview__stage').waitFor({ state: 'detached' })
         assert.equal(await gallery.evaluate((node) => node === document.activeElement), true)
         const trigger = row(97402).getByRole('button', { name: '查看3 款产品', exact: true })
         if (!mobile) {

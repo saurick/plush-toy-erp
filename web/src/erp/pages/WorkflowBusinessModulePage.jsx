@@ -34,7 +34,7 @@ import {
   BusinessOperationPanel,
   BusinessPageLayout,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
   SelectionActionBar,
   SelectionClearAction,
@@ -1082,7 +1082,7 @@ export default function WorkflowBusinessModulePage({ moduleKey }) {
         activeFilterCount={activeFilterCount}
         filters={
           <>
-            <SearchInput
+            <BusinessSearchInput
               aria-label="搜索待办任务"
               placeholder="搜索任务"
               searchHint="可搜索：任务、来源号、原因"

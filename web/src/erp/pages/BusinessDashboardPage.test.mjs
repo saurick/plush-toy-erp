@@ -57,13 +57,16 @@ const progressContent = readFileSync(new URL('../components/business-visualizati
 const taskImage = readFileSync(
   fileURLToPath(
     new URL(
-      '../components/workflow/WorkflowTaskProductImage.jsx',
+      '../components/media/ProductAttachmentThumbnail.jsx',
       import.meta.url
     )
   ),
   'utf8'
 )
-const taskImageStyles = readFileSync(
+const thumbnailStyles = readFileSync(
+  new URL('../components/media/imageThumbnail.css', import.meta.url), 'utf8'
+)
+const taskIdentityStyles = readFileSync(
   fileURLToPath(
     new URL('../components/workflow/workflowTaskIdentity.css', import.meta.url)
   ),
@@ -151,24 +154,24 @@ test('progress lists and details share independently previewable product identit
 
 test('business product images share the standard size and retain compact controls', () => {
   assert.match(
-    taskImageStyles,
-    /\.erp-task-product-image \{[\s\S]*?width: var\(--erp-task-product-image-size, 64px\);/u
+    thumbnailStyles,
+    /\.erp-business-image-thumbnail \{[\s\S]*?width: var\(--erp-business-image-thumbnail-size, 64px\);/u
   )
   assert.doesNotMatch(
     productIdentityStyles,
-    /\.erp-product-identity \.erp-task-product-image \{/u
+    /\.erp-product-identity \.erp-business-image-thumbnail \{/u
   )
   assert.match(
     productIdentityStyles,
-    /\.erp-product-identity--compact \.erp-task-product-image \{[\s\S]*?width: 48px;/u
+    /\.erp-product-identity--compact \.erp-business-image-thumbnail \{[\s\S]*?width: 48px;/u
   )
   assert.match(
     progressSummaryStyles,
-    /\.erp-progress-overview-product \.erp-task-product-image \{[\s\S]*?width: 64px;/u
+    /\.erp-progress-overview-product \.erp-business-image-thumbnail \{[\s\S]*?width: 64px;/u
   )
   assert.match(
-    taskImageStyles,
-    /\.erp-task-identity--compact \.erp-task-product-image \{[\s\S]*?width: var\(--erp-work-item-image-size\);/u
+    taskIdentityStyles,
+    /\.erp-task-identity--compact \.erp-business-image-thumbnail \{[\s\S]*?width: var\(--erp-work-item-image-size\);/u
   )
   assert.deepEqual(
     [...designTokens.matchAll(/--erp-work-item-image-size:\s*([^;]+);/gu)].map((match) => match[1]),
@@ -176,7 +179,7 @@ test('business product images share the standard size and retain compact control
   )
   assert.match(
     materialSummaryStyles,
-    /\.erp-material-product \.erp-task-product-image \{[\s\S]*?width: 64px;/u
+    /\.erp-material-product \.erp-business-image-thumbnail \{[\s\S]*?width: 64px;/u
   )
 })
 

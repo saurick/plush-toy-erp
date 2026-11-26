@@ -31,11 +31,11 @@ test('switching pauses content, popups and old commands while the tab strip stay
 
 test('category switches keep navigation active and pause every old operation group', async (t) => {
   const ui = await businessFormHarness(t)
-  const { BusinessOperationPanel, SearchInput, SelectionActionBar } = await import('./business-list/BusinessListLayout.jsx')
+  const { BusinessOperationPanel, BusinessSearchInput, SelectionActionBar } = await import('./business-list/BusinessListLayout.jsx')
   await ui.render(h(BusinessOperationPanel, {
     switching: true,
     contentSwitch: h('button', { role: 'tab' }, '库存批次'),
-    filters: h(SearchInput, { value: '', onSearch() {} }),
+    filters: h(BusinessSearchInput, { value: '', onSearch() {} }),
     actions: h('button', null, '导出'),
   }, h(SelectionActionBar, { selectedCount: 1 }, h('button', null, '办理'))))
   assert.equal(document.querySelector('[role="tab"]').closest('[inert]') === null, true)

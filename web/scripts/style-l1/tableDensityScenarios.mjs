@@ -90,7 +90,7 @@ export function createTableDensityScenarios(deps) {
     const samples = []
     for (const label of ['标准', '紧凑', '标准']) {
       await setDensity(page, label)
-      const images = await rows.locator('.erp-task-product-image').evaluateAll((items) => items.map((image) => {
+      const images = await rows.locator('.erp-business-image-thumbnail').evaluateAll((items) => items.map((image) => {
         const box = image.getBoundingClientRect()
         const picture = image.querySelector('img')
         return { width: box.width, height: box.height, fit: picture ? getComputedStyle(picture).objectFit : null }
@@ -101,7 +101,7 @@ export function createTableDensityScenarios(deps) {
         text: row.innerText,
         longContent: row.dataset.progressOrderId === '4',
         identityHeight: row.querySelector('.erp-task-identity')?.getBoundingClientRect().height ?? null,
-        image: row.querySelector('.erp-task-product-image').getBoundingClientRect().width,
+        image: row.querySelector('.erp-business-image-thumbnail').getBoundingClientRect().width,
         clipped: [...row.querySelectorAll('td *')].some((node) => {
           const box = node.getBoundingClientRect()
           const cell = node.closest('td').getBoundingClientRect()

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  TASK_BOARD_FOCUS_PAGE_SIZE,
   TASK_BOARD_SORT_OPTIONS,
   buildWorkflowTaskBoardModel,
   buildWorkflowTaskBoardRequest,
@@ -26,6 +25,7 @@ import {
   TASK_BOARD_ROLE_OPTIONS,
   writeWorkflowTaskBoardFiltersToSearch,
 } from './workflowTaskBoard.mjs'
+import { WORK_CENTER_DEFAULT_PAGE_SIZE } from './workCenterPagination.mjs'
 
 const now = Math.floor(Date.now() / 1000)
 
@@ -101,7 +101,7 @@ test('terminal status filters focus the finished category and survive URL restor
     assert.equal(request.status, status)
     assert.equal(request.keyword, '包装')
     assert.equal(request.owner_role_key, 'warehouse')
-    assert.equal(request.limit, TASK_BOARD_FOCUS_PAGE_SIZE)
+    assert.equal(request.limit, WORK_CENTER_DEFAULT_PAGE_SIZE)
     assert.deepEqual(readWorkflowTaskBoardFiltersFromSearch(writeWorkflowTaskBoardFiltersToSearch('', filters)), filters)
     assert.equal(buildWorkflowTaskBoardRequest({ mode: 'approval', status }).lane_key, 'finished')
   }
@@ -580,7 +580,7 @@ test('workflowTaskBoard: 聚焦请求保留筛选并按每页二十条计算 off
       source_section: 'purchase',
       lane_key: 'due',
       sort: 'due_soon',
-      limit: TASK_BOARD_FOCUS_PAGE_SIZE,
+      limit: WORK_CENTER_DEFAULT_PAGE_SIZE,
       offset: 40,
     }
   )
@@ -625,7 +625,7 @@ test('workflowTaskBoard: 待我审批使用服务端审批筛选而非分页后�
     approval_only: true,
     lane_key: 'all',
     sort: 'smart',
-    limit: TASK_BOARD_FOCUS_PAGE_SIZE,
+    limit: WORK_CENTER_DEFAULT_PAGE_SIZE,
     offset: 0,
   })
   assert.equal(

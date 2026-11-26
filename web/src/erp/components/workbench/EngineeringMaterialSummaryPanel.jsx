@@ -9,11 +9,11 @@ import { listEngineeringMaterialRequests } from '../../api/masterDataOrderApi.mj
 import {
   BusinessDataTable,
   BusinessOperationPanel,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
 } from '../business-list/BusinessListLayout.jsx'
 import EngineeringMaterialRequestModal from '../sales-orders/EngineeringMaterialRequestModal.jsx'
-import BusinessProductGallery from '../business-list/BusinessProductGallery.jsx'
+import BusinessProductGallery from '../media/BusinessProductGallery.jsx'
 import ProductIdentity, { ProductThumbnail } from '../master-data/ProductIdentity.jsx'
 import { normalizeGalleryProducts } from '../../utils/businessProductGallery.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
@@ -146,7 +146,7 @@ export default function EngineeringMaterialSummaryPanel({
   const filters = (
     <>
       {summaryTypeControl}
-      <SearchInput
+      <BusinessSearchInput
         type="search"
         aria-label={BUSINESS_SEARCH_SCOPES.engineering.searchHint}
         {...BUSINESS_SEARCH_SCOPES.engineering}

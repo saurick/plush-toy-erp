@@ -29,7 +29,7 @@ test('opening a gallery keeps row selection unchanged and a source change aborts
   assert.equal(readSignal.aborted, true)
   assert.equal(ui.container.querySelector('button').disabled, false)
   await ui.act(() => release([{ productID: 7, name: '旧订单产品' }]))
-  assert.equal(document.querySelector('.erp-task-image-preview') === null, true, 'a late source read must not reopen an old gallery')
+  assert.equal(document.querySelector('.erp-business-image-preview') === null, true, 'a late source read must not reopen an old gallery')
   assert.equal(ui.container.textContent.includes('旧订单产品'), false)
   await ui.act(async () => { ui.container.querySelector('button').click(); await Promise.resolve() })
   assert.equal(ui.container.querySelector('[role="alert"]')?.textContent, '当前没有关联产品，请刷新列表后核对')

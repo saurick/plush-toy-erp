@@ -33,7 +33,7 @@ import {
   BusinessOperationPanel,
   BusinessPageLayout,
   SelectFilter,
-  SearchInput,
+  BusinessSearchInput,
   SelectionActionBar,
   SelectionClearAction,
   ToolbarButton,
@@ -337,7 +337,7 @@ function FinancePaymentRecords() {
         }}
         filters={
           <>
-            <SearchInput
+            <BusinessSearchInput
               {...BUSINESS_SEARCH_SCOPES.payment}
               value={paymentKeyword}
               onSearch={(value) => {

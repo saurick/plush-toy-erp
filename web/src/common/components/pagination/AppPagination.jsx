@@ -1,7 +1,11 @@
 import React from 'react'
 import { Grid, Pagination } from 'antd'
-import { resolveAppPagination } from '../../utils/pagination.mjs'
+import { formatPaginationTotal, resolveAppPagination } from '../../utils/pagination.mjs'
 import './app-pagination.css'
+
+export function renderPaginationStatus(count, range, statusText) {
+  return <span role="status">{statusText || formatPaginationTotal(count, range)}</span>
+}
 
 export function useAppPagination(pagination) {
   const screens = Grid.useBreakpoint()

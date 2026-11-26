@@ -1,4 +1,4 @@
-export function createTaskProductImageLoader(download) {
+export function createProductImageLoader(download) {
   return createOwnedReferenceImageLoader(download, {
     ownerType: 'product',
     ownerKey: 'productID',

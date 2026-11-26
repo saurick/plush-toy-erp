@@ -97,7 +97,7 @@ export function createTaskIdentitySearchScenarios({ assert }) {
       for (const width of mobile ? [320, 390, 1440] : [390, 1440]) {
         await page.setViewportSize({ width, height: 900 })
         const metrics = await row.evaluate((node) => {
-          const image = node.querySelector('.erp-task-product-image').getBoundingClientRect()
+          const image = node.querySelector('.erp-business-image-thumbnail').getBoundingClientRect()
           const heading = node.querySelector('.erp-task-identity__card-heading')
           const body = node.querySelector('.erp-task-identity__card-body')
           const status = node.querySelector('.erp-task-identity__status')

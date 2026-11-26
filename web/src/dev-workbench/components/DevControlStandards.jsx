@@ -1,5 +1,5 @@
-import React, { Suspense, useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
-import { Button, Typography } from 'antd'
+import React, { Suspense, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Button, ConfigProvider, Typography } from 'antd'
 import {
   ReloadOutlined,
 } from '@ant-design/icons'
@@ -23,7 +23,7 @@ import { lazyWithDynamicImportRetry } from '@/common/utils/lazyImportRetry.mjs'
 import { getBusinessPagePresentation } from '@/erp/config/businessUsabilityCatalog.mjs'
 import { useERPTheme } from '@/common/theme/erpTheme'
 import ERPThemeScope from '@/common/theme/ERPThemeScope'
-import { BusinessOperationPanel, SearchInput as BusinessSearchInput } from '@/erp/components/business-list/BusinessListLayout.jsx'
+import { BusinessOperationPanel, BusinessSearchInput } from '@/erp/components/business-list/BusinessListLayout.jsx'
 import BusinessChainDesignPicker from './flow-state/BusinessChainDesignPicker.jsx'
 import { businessChainRoleHighlight } from '../config/devBusinessChainDesignView.mjs'
 import { CONTROL_USAGE_LOCATIONS } from '../config/devControlUsageLocations.mjs'
@@ -62,6 +62,9 @@ const DevUIBusinessExamples = lazyWithDynamicImportRetry(
 )
 const DevUIBusinessToolbarExample = lazyWithDynamicImportRetry(
   () => import('./DevUIBusinessToolbarExample.jsx')
+)
+const DevProductImagePreviewExample = lazyWithDynamicImportRetry(
+  () => import('./DevProductImagePreviewExample.jsx')
 )
 const PURCHASE_PAGE = getBusinessPagePresentation('accessories-purchase')
 const MATERIAL_PAGE = getBusinessPagePresentation('materials')
@@ -282,6 +285,25 @@ const TOPICS = [
     consumer: { ...PURCHASE_PAGE, task: '进入编辑页的“从材料库添加”，核对远程搜索、跨页选择与清空；取消返回，不提交业务数据。' },
   },
   {
+    key: 'product-image-preview',
+    directoryGroup: 'overlays',
+    title: '图片预览',
+    component: 'BusinessImagePreview',
+    summary: '看图、产品图集与方向键翻图',
+    description: '打开产品大图，翻看同款的主图和辅图，也可以切换产品或放大看细节。',
+    usageRules: [
+      ['打开入口', 'required', '提供可以聚焦的入口。预览打开后显示当前图片和产品身份。'],
+      ['产品与图片切换', 'default', '用产品条选款。按左右方向键或点底部箭头翻看当前产品的图片，首尾停住。'],
+      ['缩放与关闭', 'default', '可放大、缩小或恢复适应屏幕。按 Esc 或点关闭后，焦点回到入口。'],
+    ],
+    checks: [
+      '打开大图，按 → 查看辅图，再按 ← 返回主图。',
+      '换到草莓小熊，核对单图状态。放大后点“适应屏幕”。',
+      '按 Esc 关闭，核对焦点回到打开图片的按钮。',
+    ],
+    consumer: { ...getBusinessPagePresentation('sales-orders'), task: '在销售订单列表点击产品缩略图，核对当前产品、方向键翻图和关闭后的位置。' },
+  },
+  {
     key: 'business-toolbar',
     directoryGroup: 'patterns',
     title: '业务工具栏组合',
@@ -486,9 +508,9 @@ const TOPICS = [
   {
     key: 'chain-view-picker',
     directoryGroup: 'inputs',
-    title: '分组选择（单选／多选）',
+    title: '流程范围与岗位高亮',
     component: 'BusinessChainDesignPicker',
-    summary: '流程范围单选、岗位高亮多选',
+    summary: '分组选择，流程范围单选、岗位高亮多选',
     description: '流程范围点选即切换。岗位高亮可同时勾选采购和仓库，查看各自和共同参与的示例步骤。',
     usageRules: [
       ['流程范围单选', 'required', '画布保有一个当前范围，选择后更新按钮内容并收起面板。'],
@@ -663,9 +685,8 @@ const TOPICS = [
   },
   {
     key: 'filter-popover',
-    directoryGroup: 'filters',
-    title: '筛选浮层',
-    component: 'AnchoredControlPopover',
+    directoryGroup: 'patterns',
+    title: '筛选浮层组合',
     description: '从筛选按钮打开条件面板，调整状态、从右上角清空并收起。',
     usageInSample: true,
     usageRules: [
@@ -674,7 +695,7 @@ const TOPICS = [
       ['筛选条件', 'optional', '按业务提供需要集中调整的条件，调用方管理查询结果。', 'fields'],
     ],
     checks: ['打开筛选，核对尖角和条件。', '更改状态、清空后收起，核对焦点返回。'],
-    componentRefs: ['FilterPopoverPanel', 'FilterPopoverButton'],
+    componentRefs: ['AnchoredControlPopover', 'FilterPopoverPanel', 'FilterPopoverButton'],
     consumer: { ...TASK_PAGE, task: '打开电脑端总筛选，核对条件清空与收起。' },
   },
   {
@@ -697,7 +718,7 @@ const TOPICS = [
       '输入期间结果不变；提交不存在的关键词后，出现无结果与清除入口。',
       '打开总筛选，核对尖角指向。电脑上调整记录范围及负责人，从面板右上角清空，再收起。',
     ],
-    componentRefs: ['AnchoredControlPopover', 'FilterPopoverPanel', 'BusinessOperationPanel', 'FilterSelect', 'FilterChip', 'SearchInput', 'HorizontalScroll', 'MobileListSearch', 'MobileFilterPopover', 'MobileFilterChoices'],
+    componentRefs: ['AnchoredControlPopover', 'FilterPopoverPanel', 'BusinessOperationPanel', 'FilterSelect', 'FilterChip', 'BusinessSearchInput', 'SearchInput', 'HorizontalScroll', 'MobileListSearch', 'MobileFilterPopover', 'MobileFilterChoices'],
     consumer: { ...TASK_PAGE, task: '组合任务范围与关键词，再清空和返回，核对当前条件及结果。' },
   },
   {
@@ -1482,6 +1503,7 @@ const SAMPLE_COMPONENTS = {
   'danger-confirm': () => <DevUIFeedbackExamples sample="danger-confirm" />,
   'business-form': ({ variant }) => <SampleVariants variant={variant} examples={BUSINESS_FORM_DEMOS} />,
   'source-picker': () => <DevUIBusinessExamples type="source-picker" />,
+  'product-image-preview': DevProductImagePreviewExample,
   'business-toolbar': DevUIBusinessToolbarExample,
   table: TableExample,
   pagination: DevUIPaginationExample,
@@ -1523,13 +1545,16 @@ function DirectoryEntry({ topic, active, onClick }) {
 }
 
 function ControlSample({ Component, onReady, sampleRef, usageLocation, ...props }) {
+  const { getPopupContainer } = useContext(ConfigProvider.ConfigContext)
   useLayoutEffect(() => {
     onReady?.()
   }, [onReady])
   useLayoutEffect(() => {
     const stage = sampleRef.current
     if (!usageLocation || !stage) return
-    const locate = (selector) => Array.from(stage.querySelectorAll(selector))
+    const portal = getPopupContainer?.()
+    const roots = portal && portal !== document.body && !stage.contains(portal) ? [stage, portal] : [stage]
+    const locate = (selector) => selector && roots.flatMap((root) => [...root.querySelectorAll(selector)])
       .find((element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden')
     let highlighted
     let clearHighlight
@@ -1542,13 +1567,18 @@ function ControlSample({ Component, onReady, sampleRef, usageLocation, ...props 
     }
     syncHighlight(true)
     const observer = new MutationObserver(() => syncHighlight(false))
-    observer.observe(stage, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-hidden'] })
+    roots.forEach((root) => observer.observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['hidden', 'aria-hidden'],
+    }))
     return () => {
       observer.disconnect()
       clearHighlight?.()
     }
-  }, [sampleRef, usageLocation, props.variant])
-  return <Component {...props} />
+  }, [getPopupContainer, sampleRef, usageLocation, props.variant])
+  return <Component {...props} usageExample={usageLocation?.example} />
 }
 
 export default function DevControlStandards() {
@@ -1621,6 +1651,7 @@ export default function DevControlStandards() {
   }
   const activeUsage = locatedUsage?.control === current.key &&
     (!locatedUsage.variant || locatedUsage.variant === variant?.value) ? locatedUsage : null
+  const clearUsage = useCallback(() => setLocatedUsage(null), [])
   const locateRule = (item) => {
     if (activeUsage?.item === item) {
       setLocatedUsage(null)
@@ -1635,6 +1666,7 @@ export default function DevControlStandards() {
       item,
       anchor: location?.anchor ?? locations.anchor,
       fallback: location?.fallback ?? locations.anchor,
+      example: location?.example,
       variant: nextVariant,
     })
     if (nextVariant && variant?.value !== nextVariant) update({ example: nextVariant })
@@ -1655,6 +1687,9 @@ export default function DevControlStandards() {
       rows={current.usageRules.map(([item, requirement, description]) => [item, requirement, description, item])}
       hint="点整行可定位并高亮样例部位"
       activeTarget={activeUsage?.item}
+      dialogTargets={Object.entries(CONTROL_USAGE_LOCATIONS[current.key]?.items ?? {})
+        .filter(([, location]) => location?.example)
+        .map(([item]) => item)}
       onLocate={locateRule}
     >
       {isNavigation || current.key === 'business-toolbar' ? (
@@ -1822,6 +1857,7 @@ export default function DevControlStandards() {
                       onEditorExample={() => update({ control: 'business-form-modal', example: '', controlSection: 'usage' })}
                       sampleRef={sampleRef}
                       usageLocation={activeUsage}
+                      onLocalLocate={clearUsage}
                       onReady={openUsage ? focusUsage : undefined}
                     />
                   </Suspense>

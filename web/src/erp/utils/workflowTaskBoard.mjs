@@ -1,7 +1,7 @@
 import { workflowTaskPayload } from './workflowTaskPayload.mjs'
 import { businessDocumentSectionOptions, getBusinessDocumentSectionKey, getBusinessDocumentTypeKey } from '../config/businessModules.mjs'
 import { WorkflowTaskBoardSort, WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
-import { WorkCenterPaginationPolicy } from '../../common/consts/policies.generated.mjs'
+import { WORK_CENTER_DEFAULT_PAGE_SIZE, normalizeWorkCenterPageSize } from './workCenterPagination.mjs'
 import { WORKFLOW_TASK_DUE_OPTIONS } from './workflowTaskListFilters.mjs'
 import { isCompleteDateRange } from './filterDateRange.mjs'
 import { isWorkflowHistoryDateFilter } from './workflowRoleTaskHistory.mjs'
@@ -108,16 +108,6 @@ export function readWorkflowTaskTimeSort(sorter) {
   return taskTimeSortKeys[sorter?.order] || ''
 }
 
-export const TASK_BOARD_FOCUS_PAGE_SIZE = WorkCenterPaginationPolicy.defaultPageSize
-export const TASK_BOARD_PAGE_SIZE_OPTIONS = Object.freeze([TASK_BOARD_FOCUS_PAGE_SIZE, 50, WorkCenterPaginationPolicy.maxPageSize])
-
-export function normalizeWorkflowTaskPageSize(value) {
-  const size = Number(value)
-  return TASK_BOARD_PAGE_SIZE_OPTIONS.includes(size)
-    ? size
-    : TASK_BOARD_FOCUS_PAGE_SIZE
-}
-
 export const DEFAULT_TASK_BOARD_FILTERS = Object.freeze({
   keyword: '',
   status: 'all',
@@ -129,7 +119,7 @@ export const DEFAULT_TASK_BOARD_FILTERS = Object.freeze({
   sort: 'smart',
   mode: 'all',
   page: 1,
-  pageSize: TASK_BOARD_FOCUS_PAGE_SIZE,
+  pageSize: WORK_CENTER_DEFAULT_PAGE_SIZE,
 })
 
 export const TASK_BOARD_LANE_DEFINITIONS = Object.freeze([
@@ -356,7 +346,7 @@ export function normalizeWorkflowTaskBoardFilters(filters = {}) {
     sort: normalizeKnownFilterValue(filters.sort, SORT_VALUES, 'smart'),
     mode,
     page: normalizePositiveInteger(filters.page),
-    pageSize: normalizeWorkflowTaskPageSize(filters.pageSize),
+    pageSize: normalizeWorkCenterPageSize(filters.pageSize),
   }
 }
 

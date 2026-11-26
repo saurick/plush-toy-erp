@@ -86,7 +86,7 @@ export function createTaskBusinessFactsScenarios(deps) {
         assert.equal(await information.locator('[role="alert"]').count(), 0)
         assert.equal(await facts.locator('details').count(), 0, 'empty optional values do not create a disclosure')
         assert.equal((await facts.innerText()).includes('未填写信息'), false)
-        const actions = await facts.locator('button').evaluateAll((buttons) => buttons.map((button) => ({ label: button.getAttribute('aria-label') || button.textContent, copy: button.classList.contains('erp-business-copy-button'), gallery: Boolean(button.closest('.erp-document-product-gallery, .erp-product-gallery, .erp-product-identity__picture, .erp-task-product-image')) })))
+        const actions = await facts.locator('button').evaluateAll((buttons) => buttons.map((button) => ({ label: button.getAttribute('aria-label') || button.textContent, copy: button.classList.contains('erp-business-copy-button'), gallery: Boolean(button.closest('.erp-document-product-gallery, .erp-product-gallery, .erp-product-identity__picture, .erp-business-image-thumbnail')) })))
         assert.ok(actions.every((action) => action.copy || action.gallery), `source information preserves copy and picture actions without repeating task actions: ${JSON.stringify(actions)}`)
         if (order) {
           await facts.getByText('暂未生成', { exact: true }).waitFor()

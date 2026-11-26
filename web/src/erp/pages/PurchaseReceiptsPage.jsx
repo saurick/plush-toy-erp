@@ -54,7 +54,7 @@ import {
   BusinessDataTable,
   BusinessPageLayout,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
   SelectionActionBar,
   SelectionClearAction,
@@ -1148,7 +1148,7 @@ export default function PurchaseReceiptsPage() {
         activeFilterCount={activeFilterCount}
         filters={
           <>
-            <SearchInput
+            <BusinessSearchInput
               value={resolvedRouteKeyword || linkedKeyword || keyword}
               {...BUSINESS_SEARCH_SCOPES.receipt}
               onSearch={(value) => {

@@ -550,7 +550,7 @@ data: {
           return image?.complete && image.naturalWidth > 0
         })
         assert(imageCalls.some(({ method, params }) => method === 'list_product_image_references' && params.product_ids?.includes(7)), '默认进度列表读取实际产品图片，不依赖搜索命中')
-        assert.equal(await panel.locator('.erp-task-product-image__zoom').count(), 0, '缩略图不覆盖放大镜角标')
+        assert.equal(await panel.locator('.erp-business-image-thumbnail__zoom').count(), 0, '缩略图不覆盖放大镜角标')
         const listImageButton = panel.locator('.mobile-progress-card').first().getByRole('button', { name: /查看.+大图/ })
         await listImageButton.click()
         await page.getByRole('button', { name: '关闭图片预览', exact: true }).waitFor()
@@ -576,7 +576,7 @@ data: {
             main: card.querySelector('.mobile-progress-card-main').getBoundingClientRect().height,
             reason: card.querySelector('.erp-task-reason')?.getBoundingClientRect().height || 0,
             taskHeading: card.querySelector('.erp-progress-attention-heading')?.getBoundingClientRect().height || 0,
-            imageSize: card.querySelector('.erp-task-product-image').getBoundingClientRect().width,
+            imageSize: card.querySelector('.erp-business-image-thumbnail').getBoundingClientRect().width,
             deliveryGap: footer.top - delivery.getBoundingClientRect().bottom,
             textGap: footer.top - Math.max(...textBottoms),
             touchHeight: action?.height ?? null,

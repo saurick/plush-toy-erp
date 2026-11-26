@@ -100,7 +100,7 @@ import {
   BusinessOperationPanel,
   BusinessPageLayout,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
   SelectionActionBar,
   SelectionClearAction,
@@ -1471,7 +1471,7 @@ export default function InventoryLedgerPage() {
             activeFilterCount={activeFilterCount}
             filters={
               <>
-                <SearchInput
+                <BusinessSearchInput
                   resetKey={activeView}
                   value={linkedKeyword || keyword}
                   {...BUSINESS_SEARCH_SCOPES[activeView]}

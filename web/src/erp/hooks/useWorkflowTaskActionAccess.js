@@ -6,9 +6,9 @@ import {
   DEFAULT_WORKFLOW_ACTION_MODES,
   buildWorkflowActionAccessState,
   resolveWorkflowActionAccessRequestOutcome,
-  workflowTaskAdminAccessRequestIdentity,
   workflowTaskActionAccessRequestIdentity,
 } from '../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../utils/adminAccessRequestIdentity.mjs'
 
 export default function useWorkflowTaskActionAccess({
   adminProfile = {},
@@ -19,7 +19,7 @@ export default function useWorkflowTaskActionAccess({
   const requestSeqRef = useRef(0)
   const { taskID, requestKey: taskRequestKey } =
     workflowTaskActionAccessRequestIdentity(task)
-  const adminKey = workflowTaskAdminAccessRequestIdentity(adminProfile)
+  const adminKey = adminAccessRequestIdentity(adminProfile)
   const actionModeKey = actionModes.join('|')
   const requestKey = taskRequestKey
     ? `${taskRequestKey}|${adminKey}|${actionModeKey}`

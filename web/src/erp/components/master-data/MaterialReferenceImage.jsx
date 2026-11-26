@@ -6,18 +6,18 @@ import { downloadBusinessAttachment, listMaterialImageReferences } from '../../a
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import { createReferenceImageIDLoader } from '../../utils/productImageReferences.mjs'
-import { createOwnedReferenceImageLoader } from '../../utils/taskProductImage.mjs'
-import { workflowTaskAdminAccessRequestIdentity } from '../../utils/workflowTaskActionAccess.mjs'
-import BusinessImage from '../business-list/BusinessImage.jsx'
-import WorkflowTaskImagePreview from '../workflow/WorkflowTaskImagePreview.jsx'
-import '../workflow/workflowTaskIdentity.css'
+import { createOwnedReferenceImageLoader } from '../../utils/productImageLoader.mjs'
+import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
+import BusinessImage from '../media/BusinessImage.jsx'
+import BusinessImagePreview from '../media/BusinessImagePreview.jsx'
+import '../media/imageThumbnail.css'
 import './productIdentity.css'
 
 const changedEvent = 'erp-material-reference-image-changed'
 const loaders = new WeakMap()
 
 function imageAccess(profile) {
-  const key = workflowTaskAdminAccessRequestIdentity(profile)
+  const key = adminAccessRequestIdentity(profile)
   const cached = loaders.get(profile)
   if (cached?.key === key) return cached
   const access = {
@@ -122,7 +122,7 @@ export function MaterialReferenceImageButton({ materialID, attachmentID, name, t
   const label = `${name || '材料'}参考图`
   return (
     <>
-      <span className="erp-task-product-image">
+      <span className="erp-business-image-thumbnail">
         <button
           ref={trigger}
           type="button"
@@ -139,7 +139,7 @@ export function MaterialReferenceImageButton({ materialID, attachmentID, name, t
         </button>
       </span>
       {open ? (
-        <WorkflowTaskImagePreview
+        <BusinessImagePreview
           item={{ name: label, imageAttachmentID: attachmentID }}
           thumbnail={thumbnail}
           source={pendingSource}
@@ -156,7 +156,7 @@ export function MaterialReferenceImageButton({ materialID, attachmentID, name, t
 
 export function MaterialReferenceImageRetry({ name, onRetry }) {
   return (
-    <span className="erp-task-product-image erp-product-identity__picture">
+    <span className="erp-business-image-thumbnail erp-product-identity__picture">
       <button
         type="button"
         className="erp-product-identity__retry"

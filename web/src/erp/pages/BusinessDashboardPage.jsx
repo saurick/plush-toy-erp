@@ -15,6 +15,7 @@ import SearchInput from '@/common/components/SearchInput'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { listBusinessProgress } from '../api/businessProgressApi.mjs'
+import { WORK_CENTER_PAGE_SIZE_OPTIONS } from '../utils/workCenterPagination.mjs'
 import useLatestRequestCoordinator from '../hooks/useLatestRequestCoordinator.js'
 import { canOpenRelatedDocumentPath } from '../utils/relatedDocumentNavigation.mjs'
 import { BUSINESS_ROUTE_PATHS } from '../utils/masterDataOrderView.mjs'
@@ -53,7 +54,7 @@ import {
   ProgressOrderDelivery,
   ProgressAttention,
 } from '../components/business-visualizations/ProgressCompactContent.jsx'
-import WorkflowTaskPagination from '../components/workflow/WorkflowTaskPagination.jsx'
+import { VisualizationPagination } from '../components/business-visualizations/BusinessVisualizationFrame.jsx'
 import { PageHeaderCard } from '../components/business-list/BusinessListLayout.jsx'
 import AnchoredControlPopover, { FilterPopoverButton } from '@/common/components/overlay/AnchoredControlPopover.jsx'
 import BusinessFilterPopoverContent from '../components/business-list/BusinessFilterPopoverContent.jsx'
@@ -644,13 +645,12 @@ export default function BusinessDashboardPage() {
             </section>
           </Spin>
           {!!data?.total && (
-            <WorkflowTaskPagination
+            <VisualizationPagination
               recordLabel="进度"
-              unit={lines ? '条' : '单'}
-              current={query.offset / query.limit + 1}
-              pageSize={query.limit}
-              total={data.total}
+              pagination={{ page: query.offset / query.limit + 1, pageSize: query.limit, total: data.total }}
+              pageSizeOptions={WORK_CENTER_PAGE_SIZE_OPTIONS}
               loading={loading}
+              sticky
               onChange={(page, size) => update({ page, page_size: size })}
             />
           )}

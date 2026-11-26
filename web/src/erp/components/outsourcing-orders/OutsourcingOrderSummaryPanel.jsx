@@ -20,7 +20,7 @@ import {
 import {
   BusinessDataTable,
   BusinessOperationPanel,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
 } from '../business-list/BusinessListLayout.jsx'
 import { OUTSOURCING_ORDER_DATE_FILTER_OPTIONS } from './outsourcingOrderPageConfig.mjs'
@@ -287,7 +287,7 @@ export default forwardRef((
         ].filter(Boolean).length}
         filters={
           <>
-            <SearchInput
+            <BusinessSearchInput
               aria-label="搜索加工明细"
               placeholder="搜合同或加工项目"
               searchHint="可搜索：合同、产品订单、产品、加工项目"

@@ -164,7 +164,7 @@ deviceScaleFactor: mobile ? 1 : 2,
           const footer = el.querySelector('.ant-drawer-footer, .mobile-role-action-bar').getBoundingClientRect()
           const main = el.querySelector('.ant-drawer-body, .mobile-role-tasks-page__detail-main')
           const buttons = [...el.querySelectorAll('.ant-drawer-footer button, .mobile-role-action-bar button')].map((button) => button.getBoundingClientRect().toJSON())
-          const image = info.querySelector('.erp-task-product-image').getBoundingClientRect()
+          const image = info.querySelector('.erp-business-image-thumbnail').getBoundingClientRect()
           const source = info.querySelector('.erp-task-action-drawer__source, .mobile-detail-source').getBoundingClientRect()
           const guide = el.querySelector('.erp-task-action-drawer__navigation, .mobile-task-flow-steps').getBoundingClientRect()
           const facts = info.querySelectorAll('.workflow-task-info-facts > div').length

@@ -16,7 +16,7 @@ import {
 import {
   BusinessDataTable,
   BusinessOperationPanel,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
 } from '../business-list/BusinessListLayout.jsx'
 import { DateInput } from '../business-list/BusinessDateInputs.jsx'
@@ -154,7 +154,7 @@ export default function PurchaseFollowupPanel({
         inWorkspace
         filters={
           <>
-            <SearchInput
+            <BusinessSearchInput
               value={keyword}
               placeholder="搜单号、供应商、材料"
               searchHint="可搜索：单号、供应商、材料"

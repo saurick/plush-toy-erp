@@ -259,13 +259,13 @@
   gap: 10px;
   min-height: var(--erp-work-item-association-height);
 }
-.erp-progress-product:where(.erp-product-identity--compact) .erp-task-product-image,
-.erp-progress-product--empty > .erp-task-product-image {
+.erp-progress-product:where(.erp-product-identity--compact) .erp-business-image-thumbnail,
+.erp-progress-product--empty > .erp-business-image-thumbnail {
   width: var(--erp-work-item-image-size);
   height: var(--erp-work-item-image-size);
   flex-basis: var(--erp-work-item-image-size);
 }
-.erp-progress-product--empty > .erp-task-product-image {
+.erp-progress-product--empty > .erp-business-image-thumbnail {
   font-size: 22px;
 }
 .erp-progress-table .erp-progress-row {

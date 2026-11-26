@@ -7,7 +7,7 @@ import {
 import { downloadBusinessAttachment } from '../../api/attachmentApi.mjs'
 import { isBusinessAttachmentWithdrawn } from '../../utils/businessAttachmentPresentation.mjs'
 import { isBusinessAttachmentImage } from '../../utils/businessAttachmentPanelState.mjs'
-import BusinessImage from './BusinessImage.jsx'
+import BusinessImage from '../media/BusinessImage.jsx'
 
 const THUMBNAIL_TYPES = new Set([
   'image/png',

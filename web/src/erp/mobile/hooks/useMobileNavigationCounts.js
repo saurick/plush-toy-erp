@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listWorkflowRoleTasks } from '../../api/workflowApi.mjs'
 import { canMountCustomerRuntime } from '../../utils/adminProfileSync.mjs'
-import { workflowTaskAdminAccessRequestIdentity } from '../../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
 import {
   isAuthFailureCode,
   isAdminSessionUnavailableCode,
@@ -16,7 +16,7 @@ export default function useMobileNavigationCounts({
   const enabled = Boolean(
     roleKey && adminProfile?.id && canMountCustomerRuntime(adminProfile)
   )
-  const scope = `${roleKey}|${workflowTaskAdminAccessRequestIdentity(adminProfile)}|${enabled}`
+  const scope = `${roleKey}|${adminAccessRequestIdentity(adminProfile)}|${enabled}`
   const currentScope = useRef(scope)
   currentScope.current = scope
   const sequence = useRef(0)

@@ -369,7 +369,7 @@
   font-size: var(--erp-font-caption);
 }
 
-.mobile-task-detail-hero .erp-task-product-image {
+.mobile-task-detail-hero .erp-business-image-thumbnail {
   flex-basis: 48px;
   width: 48px;
   height: 48px;

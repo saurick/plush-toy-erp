@@ -4,11 +4,11 @@ import { FileTextOutlined, FileUnknownOutlined, RightOutlined } from '@ant-desig
 import { PermissionCode } from '@/common/consts/permissions.generated.mjs'
 import SearchMatch, { matchesSearchText } from '@/common/components/SearchMatch'
 import BusinessModal from '../business-list/BusinessModal.jsx'
-import BusinessProductGallery from '../business-list/BusinessProductGallery.jsx'
+import BusinessProductGallery from '../media/BusinessProductGallery.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { normalizeGalleryProducts } from '../../utils/businessProductGallery.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
-import WorkflowTaskProductImage from './WorkflowTaskProductImage.jsx'
+import ProductAttachmentThumbnail from '../media/ProductAttachmentThumbnail.jsx'
 import { TaskCopyButton, TaskCopyField, WorkflowTaskSource } from './WorkflowTaskCopy.jsx'
 import { formatWorkflowProductCopy } from '../../utils/workflowTaskCopy.mjs'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
@@ -60,7 +60,7 @@ function CompactIdentityCodes({ item, sourceNo, source, copyable, showStyleNo })
 }
 
 function renderAssociationThumbnail(product) {
-  return <WorkflowTaskProductImage item={{ kind: 'product', ...product }} preview={false} />
+  return <ProductAttachmentThumbnail item={{ kind: 'product', ...product }} preview={false} />
 }
 
 function TaskAssociationImage({ identity, title }) {
@@ -68,7 +68,7 @@ function TaskAssociationImage({ identity, title }) {
   const { imageItem, items } = identity
   const products = normalizeGalleryProducts(items)
   if (products.length < 2 || !hasActionPermission(adminProfile, PermissionCode.PRODUCT_READ)) {
-    return <WorkflowTaskProductImage item={imageItem} />
+    return <ProductAttachmentThumbnail item={imageItem} />
   }
   const cover = imageItem.kind === 'product' ? imageItem : products[0]
   return (
@@ -87,7 +87,7 @@ function TaskAssociationImage({ identity, title }) {
 function IdentityItem({ item, thumbnail, copyable = true, codeCopyable = copyable, summaryCopyable = copyable, source = null }) {
   return (
     <span className="erp-task-identity__row">
-      {thumbnail ?? <WorkflowTaskProductImage item={item} />}
+      {thumbnail ?? <ProductAttachmentThumbnail item={item} />}
       <span className="erp-task-identity__item">
         {source}
         <span className="erp-task-identity__name">
@@ -145,7 +145,7 @@ export function WorkflowTaskAssociation({ task, keyword = '', copyable = false, 
     const label = identity.available ? emptyLabel : '关联单据已不可用'
     return (
       <span className="erp-task-identity__card-body erp-task-identity__card-body--empty" aria-label="任务关联内容">
-        <span className="erp-task-product-image erp-task-product-image--placeholder" aria-hidden="true"><Icon /></span>
+        <span className="erp-business-image-thumbnail erp-business-image-thumbnail--placeholder" aria-hidden="true"><Icon /></span>
         {renderContent(<span className="erp-task-identity__item"><span className="erp-task-identity__unavailable">{label}</span>{source ? <span className="erp-task-identity__metadata"><span className="erp-task-identity__source">{source}</span></span> : null}</span>)}
       </span>
     )

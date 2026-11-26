@@ -75,7 +75,7 @@ import useWorkflowDashboardData from '../hooks/useWorkflowDashboardData.js'
 import {
   resolveWorkflowTaskEntryPath,
 } from '../utils/dashboardTaskDisplay.mjs'
-import { workflowTaskAdminAccessRequestIdentity } from '../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../utils/adminAccessRequestIdentity.mjs'
 import { isTerminalWorkflowTask } from '../utils/workflowTaskLifecycle.mjs'
 import { verifyWorkflowTaskActionAccessBeforeSubmit } from '../utils/workflowTaskActionSubmitGuard.mjs'
 import { buildDesktopWorkflowTaskActionParams } from '../utils/desktopWorkflowTaskAction.mjs'
@@ -95,11 +95,11 @@ import {
   getWorkflowTaskBoardDueOptions,
   getWorkflowTaskReason,
   workflowTaskBoardExtraFilterCount,
-  normalizeWorkflowTaskPageSize,
   readWorkflowTaskBoardFiltersFromSearch,
   resolveWorkflowTaskBoardResponseState,
   writeWorkflowTaskBoardFiltersToSearch,
 } from '../utils/workflowTaskBoard.mjs'
+import { normalizeWorkCenterPageSize } from '../utils/workCenterPagination.mjs'
 import { canOpenWorkflowTaskEntry } from '../utils/workflowTaskEntryAccess.mjs'
 import { workflowTaskEntryNavigation, readWorkflowTaskReturn } from '../utils/workflowTaskNavigation.mjs'
 import { hasActionPermission } from '../utils/masterDataOrderView.mjs'
@@ -230,7 +230,7 @@ export default function DashboardPage() {
   const workflowWorkbenchScopeKey = useMemo(
     () =>
       JSON.stringify([
-        workflowTaskAdminAccessRequestIdentity(adminProfile),
+        adminAccessRequestIdentity(adminProfile),
         workflowApprovalInboxCapabilityKeys,
       ]),
     [adminProfile, workflowApprovalInboxCapabilityKeys]
@@ -717,7 +717,7 @@ export default function DashboardPage() {
   }
 
   const selectTaskBoardPage = (page, pageSize = filters.pageSize) => {
-    const nextPageSize = normalizeWorkflowTaskPageSize(pageSize)
+    const nextPageSize = normalizeWorkCenterPageSize(pageSize)
     const nextPage = nextPageSize !== filters.pageSize ? 1 : Number(page)
     if (
       !Number.isInteger(nextPage) ||

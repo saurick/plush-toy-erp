@@ -15,14 +15,14 @@ import {
 import {
   BusinessDataTable,
   BusinessOperationPanel,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
 } from '../business-list/BusinessListLayout.jsx'
 import { SALES_ORDER_DATE_FILTER_OPTIONS } from '../sales-orders/salesOrderPageConfig.mjs'
 import { DateRangeFilter } from '../business-list/BusinessDateInputs.jsx'
 import SalesOrderSummaryPartyFilters from './SalesOrderSummaryPartyFilters.jsx'
-import BusinessProductGallery from '../business-list/BusinessProductGallery.jsx'
-import WorkflowTaskProductImage from '../workflow/WorkflowTaskProductImage.jsx'
+import BusinessProductGallery from '../media/BusinessProductGallery.jsx'
+import ProductAttachmentThumbnail from '../media/ProductAttachmentThumbnail.jsx'
 import useBusinessListExport from '../../hooks/useBusinessListExport.js'
 import { useBusinessColumnOrder } from '../business-list/BusinessListToolbarActions.jsx'
 import { applyBusinessServerColumnSorters, readBusinessServerTableSort } from '../../utils/moduleTableColumns.mjs'
@@ -129,7 +129,7 @@ export default function SalesOrderSummaryPanel({
             imageAttachmentID: row.product_image_attachment_id,
           }
           const picture = (
-            <WorkflowTaskProductImage
+            <ProductAttachmentThumbnail
               item={product}
               preview={false}
               state={product.imageAttachmentID ? 'empty' : 'album'}
@@ -299,7 +299,7 @@ export default function SalesOrderSummaryPanel({
         filters={
           <>
             {summaryTypeControl}
-            <SearchInput
+            <BusinessSearchInput
               type="search"
               aria-label="搜索订单号、产品名称或款号"
               placeholder="订单号、产品或款号"

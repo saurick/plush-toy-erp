@@ -48,7 +48,7 @@ import {
   BusinessOperationPanel,
   BusinessPageLayout,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
   SelectionActionBar,
   SelectionClearAction,
@@ -1127,7 +1127,7 @@ export default function SalesOrdersPage() {
         activeFilterCount={activeFilterCount}
         filters={
           <>
-            <SearchInput
+            <BusinessSearchInput
               inputRef={searchInputRef}
               initialDraft={initialProgressReturn.current?.draft}
               {...BUSINESS_SEARCH_SCOPES.sales}

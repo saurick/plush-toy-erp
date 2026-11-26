@@ -36,7 +36,7 @@ import {
   SelectionActionBar,
   SelectionClearAction,
   SelectFilter,
-  SearchInput,
+  BusinessSearchInput,
 } from '../business-list/BusinessListLayout.jsx'
 import {
   BusinessListToolbarActions,
@@ -643,7 +643,7 @@ export default function ProductionExceptionDecisionPanel({
                 resetBusinessPaginationCurrent(setPagination)
               }}
             />
-            <SearchInput
+            <BusinessSearchInput
               value={keyword}
               {...BUSINESS_SEARCH_SCOPES.production_exception}
               onSearch={(value) => {

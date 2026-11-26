@@ -565,6 +565,90 @@ export function createDevSharedComponentScenarios({
       },
     },
     {
+      name: 'dev-ui-shared-control-ownership',
+      path: '/__dev/ui-design?page=controls&control=components',
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => {
+        const directory = page.getByRole('navigation', { name: '组件设计目录', exact: true })
+        const groups = directory.getByRole('region', { name: '组合样例', exact: true })
+        const stage = page.getByRole('region', { name: '交互样例', exact: true })
+        const search = page.getByRole('textbox', { name: '搜索组件设计', exact: true })
+        const searchFor = async (query) => {
+          await search.fill(query)
+          await search.press('Enter')
+          await page.waitForURL((url) => url.searchParams.get('controlq') === query)
+        }
+
+        await searchFor('BusinessSearchInput')
+        await groups.getByRole('button', { name: '筛选与搜索', exact: true }).click()
+        await stage.getByRole('textbox', { name: '演示搜索', exact: true }).waitFor()
+
+        await searchFor('AnchoredControlPopover')
+        await groups.getByRole('button', { name: '筛选浮层组合', exact: true }).click()
+        await page.getByRole('heading', { name: '筛选浮层组合', exact: true }).waitFor()
+        await stage.getByRole('button', { name: '筛选', exact: true }).click()
+        const panel = page.getByRole('dialog', { name: '样例筛选条件', exact: true })
+        await panel.getByRole('button', { name: '收起', exact: true }).click()
+        await panel.waitFor({ state: 'hidden' })
+
+        await searchFor('BusinessChainDesignPicker')
+        await directory.getByRole('button', { name: '流程范围与岗位高亮', exact: true }).click()
+        await page.getByRole('heading', { name: '流程范围与岗位高亮', exact: true }).waitFor()
+      },
+    },
+    {
+      name: 'dev-ui-product-image-preview-example',
+      path: '/__dev/ui-design?page=controls&control=source-picker&controlq=BusinessImagePreview',
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => {
+        const directory = page.getByRole('navigation', { name: '组件设计目录', exact: true })
+        const result = directory.getByRole('button', { name: '图片预览', exact: true })
+        await result.click({ timeout: 8000 })
+        await page.getByRole('heading', { name: '图片预览', exact: true }).waitFor()
+        assert.equal(await page.locator('.erp-control-library-component-name').textContent(), 'BusinessImagePreview')
+
+        const requests = []
+        page.on('request', (request) => {
+          if (new URL(request.url()).pathname === '/rpc/attachment') requests.push(request.method())
+        })
+        const trigger = page.getByRole('button', { name: '查看产品图片', exact: true })
+        const dialog = page.getByRole('dialog', { name: '口袋小象图片预览', exact: true })
+        const photo = dialog.locator('.erp-business-image-preview__stage img')
+        await trigger.press('Enter')
+        await dialog.getByText('主图 · 1 / 2 张', { exact: true }).waitFor()
+        const front = await photo.getAttribute('src')
+        await page.keyboard.press('ArrowRight')
+        await dialog.getByText('辅图 · 2 / 2 张', { exact: true }).waitFor()
+        assert.notEqual(await photo.getAttribute('src'), front, '方向键显示另一张图片')
+        await page.keyboard.press('ArrowLeft')
+        await dialog.getByText('主图 · 1 / 2 张', { exact: true }).waitFor()
+        assert.equal(await photo.getAttribute('src'), front)
+
+        await dialog.getByRole('button', { name: '查看草莓小熊（DEMO-02）图片', exact: true }).click()
+        const bear = page.getByRole('dialog', { name: '草莓小熊图片预览', exact: true })
+        await bear.getByText('主图 · 1 / 1 张', { exact: true }).waitFor()
+        assert.equal(await bear.getByRole('button', { name: '下一张图片', exact: true }).count(), 0)
+        await page.keyboard.press('Escape')
+        await bear.waitFor({ state: 'detached' })
+        assert.equal(await trigger.evaluate((node) => node === document.activeElement), true)
+
+        const rule = page.getByRole('button', { name: '产品与图片切换', exact: true })
+        await rule.click()
+        await dialog.locator('[aria-label="切换当前产品图片"][data-sample-usage-highlight]').waitFor()
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'detached' })
+        assert.equal(await rule.evaluate((node) => node === document.activeElement), true)
+        assert.deepEqual(requests, [], '样例只读取本地图片')
+
+        const search = page.getByRole('textbox', { name: '搜索组件设计', exact: true })
+        await search.fill('图片预览')
+        await search.press('Enter')
+        await page.waitForURL((url) => url.searchParams.get('controlq') === '图片预览')
+        await result.waitFor()
+        assert.equal(await result.getAttribute('aria-current'), 'page')
+      },
+    },
+    {
       name: 'dev-ui-component-usage-catalog',
       path: '/__dev/ui-design?page=controls&control=components',
       viewport: { width: 1024, height: 768 },

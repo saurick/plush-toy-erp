@@ -16,7 +16,7 @@ import {
   UploadOutlined,
 } from '@ant-design/icons'
 import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
-import BusinessImage from '../business-list/BusinessImage.jsx'
+import BusinessImage from '../media/BusinessImage.jsx'
 import { prepareBusinessReferenceImage } from '../../utils/prepareBusinessReferenceImage.mjs'
 
 import { message } from '@/common/utils/antdApp'

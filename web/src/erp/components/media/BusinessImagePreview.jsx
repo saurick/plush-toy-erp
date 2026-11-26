@@ -1,4 +1,4 @@
-import React, { cloneElement, useCallback, useEffect, useState } from 'react'
+import React, { cloneElement, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   CloseOutlined,
@@ -13,7 +13,7 @@ import { Image, Spin } from 'antd'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import { useOverlayContainer, useOverlayDialog } from '@/common/components/overlay/ScopedOverlayDialog.jsx'
 import { canRestoreOverlayFocus } from '@/common/components/overlay/OverlayScopeContext.mjs'
-import './workflowTaskImagePreview.css'
+import './businessImagePreview.css'
 import { isUsableImageDimensions } from '../../utils/imageDisplay.mjs'
 import { listProductImages } from '../../api/attachmentApi.mjs'
 import {
@@ -23,11 +23,12 @@ import {
 import { PRODUCT_IMAGES_CHANGED } from '../../utils/productImageReferences.mjs'
 import { RpcErrorCode } from '@/common/consts/errorCodes'
 
-export default function WorkflowTaskImagePreview({
+export default function BusinessImagePreview({
   item,
   thumbnail,
   source,
   load,
+  loadAlbum = listProductImages,
   onClose,
   gallery,
 }) {
@@ -44,7 +45,11 @@ export default function WorkflowTaskImagePreview({
   const [metadata, setMetadata] = useState(null)
   const [mediaRevision, setMediaRevision] = useState(0)
   const [toolbar, setToolbar] = useState(null)
-  const focusClose = useCallback((node) => node?.focus({ preventScroll: true }), [])
+  const closeButton = useRef(null)
+  const attachCloseButton = useCallback((node) => {
+    closeButton.current = node
+    node?.focus({ preventScroll: true })
+  }, [])
   const selected = gallery?.products[productIndex] || item
   const { productID } = selected
   const galleryEnabled = Boolean(gallery || (!source && productID > 0 && item.imageAttachmentID > 0))
@@ -92,7 +97,7 @@ export default function WorkflowTaskImagePreview({
   useEffect(() => {
     if (!galleryEnabled || !visible) return undefined
     let active = true
-    listProductImages({ product_id: productID })
+    loadAlbum({ product_id: productID })
       .then((attachments) => {
         if (!active) return
         const owned = attachments.filter((image) => image.owner_type === 'product' && image.owner_id === productID && !image.withdrawn_at)
@@ -107,7 +112,7 @@ export default function WorkflowTaskImagePreview({
         if (active) setMetadata({ key: metadataKey, photos: [], state: Number(error?.code) === RpcErrorCode.PERMISSION_DENIED ? 'denied' : 'failed' })
       })
     return () => { active = false }
-  }, [galleryEnabled, productID, metadataKey, visible])
+  }, [galleryEnabled, loadAlbum, productID, metadataKey, visible])
 
   useEffect(() => {
     if (!galleryEnabled) return undefined
@@ -139,17 +144,48 @@ export default function WorkflowTaskImagePreview({
     }
   }, [visible, source, resourceKey, productID, attachmentID, load])
 
+  const changePhoto = (index, resetZoom) => {
+    // Changing photos can disable the button that currently has focus.
+    closeButton.current?.focus({ preventScroll: true })
+    resetZoom()
+    setPhotoIndex(index)
+  }
+
+  const handlePreviewClick = (event) => {
+    event.stopPropagation()
+    if (closeButton.current?.contains(event.target)) return
+    const dialog = preview?.closest('[role="dialog"]')
+    if (dialog?.contains(event.target) && !dialog.contains(dialog.ownerDocument.activeElement)) {
+      closeButton.current?.focus({ preventScroll: true })
+    }
+  }
+
+  const handlePhotoKeyDown = (event) => {
+    const { key } = event
+    if (key !== 'ArrowLeft' && key !== 'ArrowRight') return
+    if (
+      !visible || event.defaultPrevented || event.nativeEvent.isComposing ||
+      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+    ) return
+
+    const button = toolbar?.querySelector(`button[aria-keyshortcuts="${key}"]`)
+    if (!button) return
+    event.preventDefault()
+    event.stopPropagation()
+    button.click()
+  }
+
   const renderImage = (image) => (
     <>
-      <div ref={setPreview} className="erp-task-image-preview__header">
-        <div className="erp-task-image-preview__identity">
+      <div ref={setPreview} className="erp-business-image-preview__header">
+        <div className="erp-business-image-preview__identity">
           <strong>{name}</strong>
           {selected.code ? <span>产品编号 {selected.code}</span> : null}
           {!showPhotoControls && selectedPhoto ? <span>{photoLabel}</span> : null}
           {gallery && (gallery.products.length > 1 || (gallery.title && gallery.title !== name)) ? <span>{gallery.title || '产品图片'}{gallery.products.length > 1 ? ` · 产品 ${productIndex + 1} / ${gallery.products.length}` : ''}</span> : null}
         </div>
         <button
-          ref={focusClose}
+          ref={attachCloseButton}
           type="button"
           aria-label="关闭图片预览"
           onClick={() => setVisible(false)}
@@ -157,15 +193,15 @@ export default function WorkflowTaskImagePreview({
           <CloseOutlined aria-hidden="true" />
         </button>
       </div>
-      <div className="erp-task-image-preview__stage" data-scroll-edges="off">
+      <div className="erp-business-image-preview__stage" data-scroll-edges="off">
         {(blockedAlbum && currentMetadata?.state === 'denied') || denied ? (
-          <div className="erp-task-image-preview__status" role="status"><PictureOutlined aria-hidden="true" /><span>无图片读取权限</span></div>
+          <div className="erp-business-image-preview__status" role="status"><PictureOutlined aria-hidden="true" /><span>无图片读取权限</span></div>
         ) : blockedAlbum && currentMetadata?.state === 'failed' ? (
-          <div className="erp-task-image-preview__status" role="alert"><span>图片读取失败，请重试</span><button type="button" onClick={() => setMediaRevision((value) => value + 1)}><ReloadOutlined aria-hidden="true" />重新加载</button></div>
+          <div className="erp-business-image-preview__status" role="alert"><span>图片读取失败，请重试</span><button type="button" onClick={() => setMediaRevision((value) => value + 1)}><ReloadOutlined aria-hidden="true" />重新加载</button></div>
         ) : blockedAlbum && currentMetadata?.state === 'ready' ? (
-          <div className="erp-task-image-preview__status" role="status"><PictureOutlined aria-hidden="true" /><span>该产品暂无图片</span></div>
+          <div className="erp-business-image-preview__status" role="status"><PictureOutlined aria-hidden="true" /><span>该产品暂无图片</span></div>
         ) : failed ? (
-          <div className="erp-task-image-preview__status" role="alert">
+          <div className="erp-business-image-preview__status" role="alert">
             <span>图片加载失败，请重试</span>
             <button
               type="button"
@@ -185,26 +221,26 @@ export default function WorkflowTaskImagePreview({
             onError: () => setResource({ key: resourceKey, src: '', failed: true }),
           })
         ) : (
-          <div className="erp-task-image-preview__status" role="status">
+          <div className="erp-business-image-preview__status" role="status">
             <Spin />
             <span>正在加载图片</span>
           </div>
         )}
       </div>
-      <div ref={setToolbar} className="erp-task-image-preview__footer" />
+      <div ref={setToolbar} className="erp-business-image-preview__footer" />
     </>
   )
 
   // The preview renders in a portal; its local host must stay out of the thumbnail layout.
   return (
-    <span hidden onClick={(event) => event.stopPropagation()}>
+    <span hidden onClick={handlePreviewClick} onKeyDown={handlePhotoKeyDown}>
       <Image
         src={thumbnail}
         alt={name}
         preview={{
           visible,
           src: original || (galleryEnabled ? '' : thumbnail),
-          rootClassName: 'erp-task-image-preview',
+          rootClassName: 'erp-business-image-preview',
           getContainer: overlay.getContainer,
           focusTriggerAfterClose: overlay.scope ? false : undefined,
           title: `${name}图片预览`,
@@ -231,18 +267,26 @@ export default function WorkflowTaskImagePreview({
                     ))}
                   </div>
                 ) : null}
-                <div className={`erp-task-image-preview__controls${showPhotoControls ? '' : ' erp-task-image-preview__controls--single'}`}>
+                <div className={`erp-business-image-preview__controls${showPhotoControls ? '' : ' erp-business-image-preview__controls--single'}`}>
                   {showPhotoControls ? (
                     <div className="erp-product-gallery-preview__photos" role="group" aria-label="切换当前产品图片">
-                      {photos.length > 1 ? <button type="button" aria-label="上一张图片" disabled={photoIndex === 0} onClick={() => { actions.onReset(); setPhotoIndex((value) => value - 1) }}><LeftOutlined aria-hidden="true" /></button> : null}
+                      {photos.length > 1 ? (
+                        <button type="button" aria-label="上一张图片" aria-keyshortcuts="ArrowLeft" disabled={photoIndex === 0} onClick={() => changePhoto(photoIndex - 1, actions.onReset)}>
+                          <LeftOutlined aria-hidden="true" />
+                        </button>
+                      ) : null}
                       <span aria-live="polite">{photoLabel}</span>
                       {retryAlbum ? <button type="button" aria-label="重新读取相册" onClick={() => setMediaRevision((value) => value + 1)}><ReloadOutlined aria-hidden="true" /></button> : null}
-                      {photos.length > 1 ? <button type="button" aria-label="下一张图片" disabled={photoIndex >= photos.length - 1} onClick={() => { actions.onReset(); setPhotoIndex((value) => value + 1) }}><RightOutlined aria-hidden="true" /></button> : null}
+                      {photos.length > 1 ? (
+                        <button type="button" aria-label="下一张图片" aria-keyshortcuts="ArrowRight" disabled={photoIndex >= photos.length - 1} onClick={() => changePhoto(photoIndex + 1, actions.onReset)}>
+                          <RightOutlined aria-hidden="true" />
+                        </button>
+                      ) : null}
                     </div>
                   ) : null}
-                  <div className="erp-task-image-preview__actions">
+                  <div className="erp-business-image-preview__actions">
                     <div
-                      className="erp-task-image-preview__tools"
+                      className="erp-business-image-preview__tools"
                       role="group"
                       aria-label="图片缩放"
                     >
@@ -261,7 +305,7 @@ export default function WorkflowTaskImagePreview({
                       >
                         适应屏幕
                       </button>
-                      <span className="erp-task-image-preview__scale" aria-label={`缩放比例 ${Math.round(transform.scale * 100)}%`}>{Math.round(transform.scale * 100)}%</span>
+                      <span className="erp-business-image-preview__scale" aria-label={`缩放比例 ${Math.round(transform.scale * 100)}%`}>{Math.round(transform.scale * 100)}%</span>
                       <button
                         type="button"
                         aria-label="放大图片"
@@ -277,12 +321,13 @@ export default function WorkflowTaskImagePreview({
                       title="看图操作"
                       width={300}
                       placement="topRight"
-                      className="erp-task-image-preview__help"
-                      contentClassName="erp-task-image-preview__help-content"
+                      className="erp-business-image-preview__help"
+                      contentClassName="erp-business-image-preview__help-content"
                       content={(
                         <>
-                          <span className="erp-task-image-preview__hint erp-task-image-preview__hint--mouse">滚轮缩放 · 拖动查看</span>
-                          <span className="erp-task-image-preview__hint erp-task-image-preview__hint--touch">双指缩放 · 放大后拖动</span>
+                          <span className="erp-business-image-preview__hint erp-business-image-preview__hint--mouse">滚轮缩放 · 拖动查看</span>
+                          <span className="erp-business-image-preview__hint erp-business-image-preview__hint--touch">双指缩放 · 放大后拖动</span>
+                          {photos.length > 1 ? <span className="erp-business-image-preview__hint erp-business-image-preview__hint--mouse">← / → 切换当前产品图片</span> : null}
                           <span>Esc 关闭说明，再按退出预览</span>
                         </>
                       )}

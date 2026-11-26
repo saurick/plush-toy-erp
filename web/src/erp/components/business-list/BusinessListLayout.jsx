@@ -721,7 +721,7 @@ export function BusinessFilterPanel({
   )
 }
 
-export function SearchInput({
+export function BusinessSearchInput({
   value,
   inputRef,
   onSearch,
@@ -980,7 +980,7 @@ export function BusinessOperationPanel({
     flattenSelectionActions(filters)
   )
   const primarySearch = filterControls.find(
-    (child) => child.type === SearchInput || child.props?.primarySearch
+    (child) => child.type === BusinessSearchInput || child.props?.primarySearch
   )
   const searchControls = primarySearch ? [primarySearch] : []
   const additionalFilters = filterControls.filter(

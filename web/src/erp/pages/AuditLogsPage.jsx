@@ -14,7 +14,7 @@ import {
   BusinessOperationPanel,
   BusinessPageLayout,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
 } from '../components/business-list/BusinessListLayout.jsx'
 import { DateRangeFilter } from '../components/business-list/BusinessDateInputs.jsx'
@@ -608,7 +608,7 @@ export default function AuditLogsPage() {
                 resetPage()
               }}
             />
-            <SearchInput
+            <BusinessSearchInput
               value={keyword}
               placeholder="搜索操作记录"
               searchHint="按操作账号、业务对象或记录内容搜索"

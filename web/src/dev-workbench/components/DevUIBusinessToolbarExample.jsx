@@ -10,7 +10,7 @@ import {
   BusinessPageLayout,
   BusinessToolbarWorkspace,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
   SelectionActionBar,
   SelectionClearAction,
@@ -395,7 +395,7 @@ function ExamplePage({ business, scenario, annotations, active }) {
                         )}
                       {mark(
                         'query',
-                        <SearchInput
+                        <BusinessSearchInput
                           aria-label={`${example.label}搜索`}
                           value={query}
                           onSearch={change(setQuery)}

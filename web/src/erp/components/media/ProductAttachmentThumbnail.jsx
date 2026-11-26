@@ -6,19 +6,19 @@ import { PermissionCode } from '../../../common/consts/permissions.generated.mjs
 import { RpcErrorCode } from '@/common/consts/errorCodes'
 import { downloadBusinessAttachment } from '../../api/attachmentApi.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
-import { workflowTaskAdminAccessRequestIdentity } from '../../utils/workflowTaskActionAccess.mjs'
-import { createTaskProductImageLoader } from '../../utils/taskProductImage.mjs'
-import WorkflowTaskImagePreview from './WorkflowTaskImagePreview.jsx'
+import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
+import { createProductImageLoader } from '../../utils/productImageLoader.mjs'
+import BusinessImagePreview from './BusinessImagePreview.jsx'
 import { isUsableImageDimensions } from '../../utils/imageDisplay.mjs'
-import WorkflowTaskImagePlaceholder, { ImagePlaceholder } from './WorkflowTaskImagePlaceholder.jsx'
-import BusinessProductGallery from '../business-list/BusinessProductGallery.jsx'
+import BusinessImagePlaceholder, { ImagePlaceholder } from './BusinessImagePlaceholder.jsx'
+import BusinessProductGallery from './BusinessProductGallery.jsx'
 
 // A profile's cache becomes unreachable on logout; permission changes use a new loader.
 const profileLoaders = new WeakMap()
 function profileLoader(profile, accessKey) {
   const previous = profileLoaders.get(profile)
   if (previous?.accessKey === accessKey) return previous.load
-  const load = createTaskProductImageLoader(downloadBusinessAttachment)
+  const load = createProductImageLoader(downloadBusinessAttachment)
   profileLoaders.set(profile, { accessKey, load })
   return load
 }
@@ -79,7 +79,7 @@ function ProductImage({ item, load, preview }) {
     <>
       <span
         ref={target}
-        className={`erp-task-product-image${imageState !== 'ready' ? ' erp-task-product-image--placeholder' : ''}`}
+        className={`erp-business-image-thumbnail${imageState !== 'ready' ? ' erp-business-image-thumbnail--placeholder' : ''}`}
         data-image-state={imageState}
       >
         {denied ? (
@@ -87,7 +87,7 @@ function ProductImage({ item, load, preview }) {
         ) : failed && preview ? (
           <button
             type="button"
-            className="erp-task-product-image__retry"
+            className="erp-business-image-thumbnail__retry"
             aria-label={`重试${item.name || '产品'}图片`}
             onDoubleClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => { if (event.key !== 'Escape') event.stopPropagation() }}
@@ -131,7 +131,7 @@ function ProductImage({ item, load, preview }) {
         )}
       </span>
       {opened ? (
-        <WorkflowTaskImagePreview
+        <BusinessImagePreview
           item={item}
           thumbnail={thumbnail}
           load={load}
@@ -145,7 +145,7 @@ function ProductImage({ item, load, preview }) {
   )
 }
 
-export default function WorkflowTaskProductImage({
+export default function ProductAttachmentThumbnail({
   item = {},
   preview = true,
   state = 'empty',
@@ -160,7 +160,7 @@ export default function WorkflowTaskProductImage({
         triggerLabel={`查看产品图：${item.name || '产品'}`}
         compact
       >
-        <WorkflowTaskImagePlaceholder item={item} state="album" />
+        <BusinessImagePlaceholder item={item} state="album" />
       </BusinessProductGallery>
     )
   }
@@ -172,10 +172,10 @@ export default function WorkflowTaskProductImage({
   ) {
     const placeholder = denied ? 'denied' : item.kind === 'product' && !(item.productID > 0) ? 'unlinked' : state
     return (
-      <WorkflowTaskImagePlaceholder item={item} state={placeholder} />
+      <BusinessImagePlaceholder item={item} state={placeholder} />
     )
   }
-  const accessKey = workflowTaskAdminAccessRequestIdentity(adminProfile)
+  const accessKey = adminAccessRequestIdentity(adminProfile)
   return (
     <ProductImage
       key={`${accessKey}:${item.productID}:${item.imageAttachmentID}`}

@@ -5,7 +5,7 @@
 .workflow-task-info-card__badges { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
 .workflow-task-info-card__identity { min-width: 0; margin-top: 12px; }
 .workflow-task-info-card__identity .erp-task-identity__summary { padding: 0; border: 0; flex-wrap: wrap; }
-.workflow-task-info-card__identity .erp-task-product-image { width: 52px; height: 52px; flex-basis: 52px; }
+.workflow-task-info-card__identity .erp-business-image-thumbnail { width: 52px; height: 52px; flex-basis: 52px; }
 .workflow-task-info-card__identity .erp-task-source-link { max-width: 100%; height: auto; padding: 0; white-space: normal; text-align: left; }
 .workflow-task-info-card__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 14px; }
 .workflow-task-info-card__actions:has(> .erp-task-action-drawer__resources:empty) { display: none; }

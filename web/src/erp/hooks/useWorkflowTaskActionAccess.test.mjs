@@ -7,8 +7,8 @@ import {
   DEFAULT_WORKFLOW_ACTION_MODES,
   resolveWorkflowActionAccessRequestOutcome,
   workflowTaskActionAccessRequestIdentity,
-  workflowTaskAdminAccessRequestIdentity,
 } from '../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../utils/adminAccessRequestIdentity.mjs'
 
 const source = readFileSync(
   new URL('./useWorkflowTaskActionAccess.js', import.meta.url),
@@ -42,7 +42,7 @@ test('useWorkflowTaskActionAccess: effective customer projection changes the req
       actions: ['workflow.task.read', 'workflow.task.complete'],
     },
   }
-  const baseKey = workflowTaskAdminAccessRequestIdentity(baseProfile)
+  const baseKey = adminAccessRequestIdentity(baseProfile)
   for (const effectiveSession of [
     { ...baseProfile.effective_session, actions: ['workflow.task.read'] },
     { ...baseProfile.effective_session, config_revision: 'revision-2' },
@@ -53,7 +53,7 @@ test('useWorkflowTaskActionAccess: effective customer projection changes the req
     },
   ]) {
     assert.notEqual(
-      workflowTaskAdminAccessRequestIdentity({
+      adminAccessRequestIdentity({
         ...baseProfile,
         effective_session: effectiveSession,
       }),
@@ -61,7 +61,7 @@ test('useWorkflowTaskActionAccess: effective customer projection changes the req
     )
   }
   assert.equal(
-    workflowTaskAdminAccessRequestIdentity({
+    adminAccessRequestIdentity({
       ...baseProfile,
       roles: [...baseProfile.roles].reverse(),
       permissions: [...baseProfile.permissions].reverse(),
@@ -74,7 +74,7 @@ test('useWorkflowTaskActionAccess: effective customer projection changes the req
   )
   assert.match(
     source,
-    /workflowTaskAdminAccessRequestIdentity\(adminProfile\)/u
+    /adminAccessRequestIdentity\(adminProfile\)/u
   )
   assert.match(source, /remoteState\.requestKey === requestKey/u)
 })
@@ -160,8 +160,8 @@ function loadHookRuntime(explainWorkflowActionAccess) {
           buildWorkflowActionAccessState: (input) => input,
           resolveWorkflowActionAccessRequestOutcome,
           workflowTaskActionAccessRequestIdentity,
-          workflowTaskAdminAccessRequestIdentity,
         },
+        '../utils/adminAccessRequestIdentity.mjs': { adminAccessRequestIdentity },
       },
       module,
     }

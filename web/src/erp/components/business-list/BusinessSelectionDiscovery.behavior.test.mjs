@@ -13,7 +13,7 @@ test('常驻操作栏覆盖未选、选中、清空和空列表，并隔离相�
     SelectionActionBar,
     SelectionClearAction,
     BusinessDataTable,
-    SearchInput,
+    BusinessSearchInput,
   } = await import('./BusinessListLayout.jsx')
   let selected = []
   let rows = [{ id: 1, no: 'BOM-DISCOVERY' }]
@@ -32,7 +32,7 @@ test('常驻操作栏覆盖未选、选中、清空和空列表，并隔离相�
           createElement(
             BusinessOperationPanel,
             {
-              filters: createElement(SearchInput, { 'aria-label': '搜索记录' }),
+              filters: createElement(BusinessSearchInput, { 'aria-label': '搜索记录' }),
             },
             createElement(
               SelectionActionBar,

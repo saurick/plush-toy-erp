@@ -194,7 +194,7 @@ export function createWarehouseProductionWorkScenarios(deps) {
           const rowImage = table.getByRole('button', { name: '查看模拟抱抱熊大图', exact: true })
           await expect(rowImage.locator('img')).toBeVisible()
           await rowImage.click()
-          await expect(page.locator('.erp-task-image-preview__stage img')).toBeVisible()
+          await expect(page.locator('.erp-business-image-preview__stage img')).toBeVisible()
           await page.getByRole('button', { name: '关闭图片预览', exact: true }).click()
           await expect(table.locator('.ant-table-row-selected')).toHaveCount(0)
           await table.getByText('FG-WAREHOUSE-TEST', { exact: true }).click()
@@ -210,7 +210,7 @@ export function createWarehouseProductionWorkScenarios(deps) {
           }
           await quantity.fill('29')
           await dialog.getByRole('button', { name: '查看模拟抱抱熊大图', exact: true }).click()
-          await expect(page.locator('.erp-task-image-preview__stage img')).toBeVisible()
+          await expect(page.locator('.erp-business-image-preview__stage img')).toBeVisible()
           await page.getByRole('button', { name: '关闭图片预览', exact: true }).click()
           await expect(quantity).toHaveValue('29')
           await expect(checked).toBeChecked()

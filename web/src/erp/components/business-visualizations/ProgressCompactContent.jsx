@@ -3,7 +3,7 @@ import { Button, Tag } from 'antd'
 import { FileTextOutlined } from '@ant-design/icons'
 import SearchMatch from '@/common/components/SearchMatch'
 import ProductIdentity, { ProductThumbnail } from '../master-data/ProductIdentity.jsx'
-import BusinessProductGallery from '../business-list/BusinessProductGallery.jsx'
+import BusinessProductGallery from '../media/BusinessProductGallery.jsx'
 import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
 import { canReadDocumentProductGallery } from '../business-list/BusinessDocumentProductGallery.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
@@ -12,7 +12,7 @@ import { DOCUMENT_PRODUCT_SOURCES } from '../../utils/businessProductGallery.mjs
 import ProgressMetricHint from './ProgressMetricHint.jsx'
 import { VisualizationStatus } from './BusinessVisualizationFrame.jsx'
 import { WorkflowTaskBlockedTag } from '../workflow/WorkflowTaskBlocker.jsx'
-import WorkflowTaskImagePlaceholder from '../workflow/WorkflowTaskImagePlaceholder.jsx'
+import BusinessImagePlaceholder from '../media/BusinessImagePlaceholder.jsx'
 import WorkflowTaskReason from '../workflow/WorkflowTaskReason.jsx'
 import {
   progressAttention,
@@ -31,7 +31,7 @@ export function ProgressProductIdentity({ row, compact = false, children }) {
   const loadProducts = useCallback((options) => loadDocumentGalleryProducts(source, row.id, { ...options, includeCanceledSalesLines: false }), [source, row.id])
   const identity = progressIdentityPresentation(row)
   const placeholder = identity.hasProduct && !(row.product_id > 0)
-    ? <WorkflowTaskImagePlaceholder item={{ name: row.product }} />
+    ? <BusinessImagePlaceholder item={{ name: row.product }} />
     : undefined
   const multiple = row.linked_product_count > 1 && canReadDocumentProductGallery(adminProfile, source)
   const gallery = multiple ? (
@@ -52,7 +52,7 @@ export function ProgressProductIdentity({ row, compact = false, children }) {
     <ProductIdentity className="erp-progress-product" productId={row.product_id} name={row.product} compact={compact} thumbnail={gallery ?? placeholder}>
       {content}
     </ProductIdentity>
-  ) : <span className="erp-progress-product erp-progress-product--empty"><span className="erp-task-product-image erp-task-product-image--placeholder" aria-label="未关联产品／物料"><FileTextOutlined aria-hidden="true" /></span>{content}</span>
+  ) : <span className="erp-progress-product erp-progress-product--empty"><span className="erp-business-image-thumbnail erp-business-image-thumbnail--placeholder" aria-label="未关联产品／物料"><FileTextOutlined aria-hidden="true" /></span>{content}</span>
 }
 
 export function ProgressOpenButton({ row, onOpen }) {

@@ -206,7 +206,7 @@ export function createMobileTaskScenarios({
         await rows.first().waitFor({ state: 'visible' })
         await page.waitForFunction(
           () =>
-            document.querySelector('.erp-task-product-image img')
+            document.querySelector('.erp-business-image-thumbnail img')
               ?.naturalWidth > 0
         )
         assert.equal(
@@ -480,7 +480,7 @@ export function createMobileTaskScenarios({
           .click()
         await page.waitForFunction(
           () =>
-            document.querySelector('.erp-task-image-preview__stage img')
+            document.querySelector('.erp-business-image-preview__stage img')
               ?.naturalWidth > 0
         )
         assert.equal(
@@ -493,7 +493,7 @@ export function createMobileTaskScenarios({
           .getByRole('button', { name: '关闭图片预览', exact: true })
           .click()
         await page
-          .locator('.erp-task-image-preview__stage')
+          .locator('.erp-business-image-preview__stage')
           .waitFor({ state: 'hidden' })
         await page.goBack()
         await mobileListSearchToggle(page).waitFor({ state: 'visible' })
@@ -575,7 +575,7 @@ export function createMobileTaskScenarios({
             .locator('.mobile-task-list-row')
             .filter({ hasText: `检查${keyword}` })
           const frame = placeholderRow.locator(
-            `.erp-task-product-image[data-image-state="${state}"]`
+            `.erp-business-image-thumbnail[data-image-state="${state}"]`
           )
           await frame.waitFor({ state: 'visible' })
           assert.equal((await frame.innerText()).trim(), label)
@@ -598,7 +598,7 @@ export function createMobileTaskScenarios({
           )
           await placeholderDetail.waitFor({ state: 'visible' })
           await placeholderDetail
-            .locator(`.erp-task-product-image[data-image-state="${state}"]`)
+            .locator(`.erp-business-image-thumbnail[data-image-state="${state}"]`)
             .first()
             .waitFor({ state: 'visible' })
           assert.equal(
@@ -628,7 +628,7 @@ export function createMobileTaskScenarios({
         )
         await clickTaskCardContent(
           materialCard,
-          materialCard.locator('.erp-task-product-image')
+          materialCard.locator('.erp-business-image-thumbnail')
         )
         const materialDetail = page.getByTestId('mobile-task-detail-screen')
         await materialDetail.waitFor({ state: 'visible' })
@@ -648,11 +648,11 @@ export function createMobileTaskScenarios({
         assert.equal(await search.inputValue(), 'AB-001#-02#')
         await submitMobileListSearch(page, search, '占位加载失败')
         await page
-          .locator('.erp-task-product-image[data-image-state="failed"]')
+          .locator('.erp-business-image-thumbnail[data-image-state="failed"]')
           .waitFor({ state: 'visible' })
         await clickMobileThemeOption(page, '暗色')
         const failedFrame = page.locator(
-          '.erp-task-product-image[data-image-state="failed"]'
+          '.erp-business-image-thumbnail[data-image-state="failed"]'
         )
         const placeholderColors = await failedFrame.evaluate((node) => {
           const style = getComputedStyle(node)

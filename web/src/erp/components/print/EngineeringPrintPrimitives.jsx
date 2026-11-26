@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useRef } from 'react'
 import PrintEditableText from './PrintEditableText.jsx'
 import { WorkInstructionImageAnnotationLayer } from './WorkInstructionImageAnnotationEditor.jsx'
-import BusinessImage from '../business-list/BusinessImage.jsx'
+import BusinessImage from '../media/BusinessImage.jsx'
 import {
   createEmptyEngineeringImageSlot,
   engineeringImageSlots,

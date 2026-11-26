@@ -56,7 +56,7 @@ test('progress stacks only distinct linked products with gallery access', async 
   const row = { ...base, id: 1, view: 'orders', product: '待建档款式', product_id: 0, product_count: 3, linked_product_count: 2 }
   const show = (record, adminProfile = profile) => render(createElement(BusinessPageContext.Provider, { value: { adminProfile } }, createElement(ProgressIdentity, { row: record })))
   await show(row)
-  assert.ok(container.querySelector('.erp-product-gallery__stack .erp-task-product-image--placeholder'))
+  assert.ok(container.querySelector('.erp-product-gallery__stack .erp-business-image-thumbnail--placeholder'))
   assert.match(container.textContent, /待建档款式 等 3 项/u)
   await show({ ...row, linked_product_count: 1 })
   assert.equal(container.querySelectorAll('.erp-product-gallery__stack').length, 0)

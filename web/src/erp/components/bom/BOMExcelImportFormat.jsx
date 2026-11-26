@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Button, Space, Typography } from 'antd'
 import { DownloadOutlined } from '@ant-design/icons'
 import BusinessModal from '../business-list/BusinessModal.jsx'
-import BusinessImage from '../business-list/BusinessImage.jsx'
+import BusinessImage from '../media/BusinessImage.jsx'
 import DocumentGuide, { DocumentGuideAnnotations } from '../DocumentGuide.jsx'
 import { isUsableImageDimensions } from '../../utils/imageDisplay.mjs'
 import {

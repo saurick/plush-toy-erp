@@ -4,7 +4,7 @@ import { Button } from 'antd'
 import { CheckCircleOutlined, ClockCircleOutlined, ExclamationCircleOutlined, MinusCircleOutlined, SyncOutlined } from '@ant-design/icons'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
-import Pagination from '@/common/components/pagination/AppPagination'
+import AppPagination, { renderPaginationStatus } from '@/common/components/pagination/AppPagination'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import OverlayScopeProvider from '@/common/components/overlay/OverlayScopeProvider.jsx'
@@ -84,17 +84,34 @@ export function BusinessViewPanels({ activeView, views, children }) {
   ))
 }
 
-export function VisualizationPagination({ pagination, onChange }) {
+export function VisualizationPagination({
+  pagination,
+  recordLabel,
+  pageSizeOptions,
+  loading = false,
+  sticky = false,
+  touch = false,
+  onChange,
+}) {
+  const { page, pageSize, total } = pagination
+  const statusText = loading && recordLabel ? `正在加载${recordLabel}…` : ''
   return (
-    <div className="erp-business-visual-pagination">
-      <Pagination
-        current={pagination.page}
-        pageSize={pagination.pageSize}
-        total={pagination.total}
-        showSizeChanger={false}
-        onChange={onChange}
+    <nav
+      className={`erp-business-visual-pagination${sticky ? ' erp-business-visual-pagination--sticky' : ''}`}
+      aria-label={recordLabel ? `${recordLabel}分页` : '分页'}
+    >
+      <AppPagination
+        className={touch ? 'app-pagination--touch' : undefined}
+        current={page}
+        pageSize={pageSize}
+        total={total}
+        disabled={loading}
+        pageSizeOptions={pageSizeOptions}
+        showSizeChanger={pageSizeOptions ? { 'aria-label': `每页${recordLabel}数`, showSearch: false } : false}
+        showTotal={recordLabel ? (count, range) => renderPaginationStatus(count, range, statusText) : undefined}
+        onChange={(nextPage, nextPageSize) => onChange(nextPageSize === pageSize ? nextPage : 1, nextPageSize)}
       />
-    </div>
+    </nav>
   )
 }
 

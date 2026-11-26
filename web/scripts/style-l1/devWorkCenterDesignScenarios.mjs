@@ -57,7 +57,7 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
               const boxes = await guide.locator('.erp-wc-task-card').evaluateAll((cards) => cards.map((card) => {
                 const rect = card.getBoundingClientRect()
                 const offset = (selector) => card.querySelector(selector).getBoundingClientRect().top - rect.top
-                return { height: rect.height, imageSize: card.querySelector('.erp-task-product-image').getBoundingClientRect().width, association: card.querySelector('.erp-task-identity__card-body').getBoundingClientRect().height, source: offset('.erp-wc-source'), footer: offset('.erp-wc-card-footer') }
+                return { height: rect.height, imageSize: card.querySelector('.erp-business-image-thumbnail').getBoundingClientRect().width, association: card.querySelector('.erp-task-identity__card-body').getBoundingClientRect().height, source: offset('.erp-wc-source'), footer: offset('.erp-wc-card-footer') }
               }))
               for (const key of ['height', 'source', 'footer']) assert(Math.max(...boxes.map((box) => box[key])) - Math.min(...boxes.map((box) => box[key])) <= 1, `工作台 ${key} 保持一致：${JSON.stringify(boxes)}`)
               assert(boxes.every((box) => box.association >= 64 && box.imageSize === 64))

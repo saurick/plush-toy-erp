@@ -30,7 +30,7 @@
   display: grid;
   gap: 4px;
 }
-.erp-progress-overview-product .erp-task-product-image {
+.erp-progress-overview-product .erp-business-image-thumbnail {
   width: 64px;
   height: 64px;
   flex-basis: 64px;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getWorkflowTaskBoard } from '../api/workflowApi.mjs'
 import { canMountCustomerRuntime } from '../utils/adminProfileSync.mjs'
-import { workflowTaskAdminAccessRequestIdentity } from '../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../utils/adminAccessRequestIdentity.mjs'
 import { WORKFLOW_TASKS_CHANGED } from '../utils/workflowTaskChanges.mjs'
 import useLatestRequestCoordinator from './useLatestRequestCoordinator.js'
 import {
@@ -12,7 +12,7 @@ import {
 
 export default function useDesktopTaskCount({ adminProfile, enabled: available, pathname }) {
   const enabled = Boolean(available && adminProfile?.id && canMountCustomerRuntime(adminProfile))
-  const scope = `${workflowTaskAdminAccessRequestIdentity(adminProfile)}|${enabled}`
+  const scope = `${adminAccessRequestIdentity(adminProfile)}|${enabled}`
   const currentScope = useRef(scope)
   currentScope.current = scope
   const beginRequest = useLatestRequestCoordinator()

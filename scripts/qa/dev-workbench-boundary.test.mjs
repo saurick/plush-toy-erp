@@ -314,7 +314,7 @@ const businessSampleFormStateDependencies = [
 const selectValueSamplePresentationImports = new Set([
   "components/business-list/BusinessLineItemsTable.jsx",
   "components/business-list/BusinessTextArea.jsx",
-  "components/workflow/WorkflowTaskImagePlaceholder.jsx",
+  "components/media/BusinessImagePlaceholder.jsx",
   "components/master-data/ProductFieldControl.jsx",
   "utils/referenceSelectOptions.mjs",
 ]);
@@ -371,6 +371,9 @@ const allowedERPImportsByFile = new Map([
   ["web/src/dev-workbench/components/DevSupplementalHelpExample.jsx", new Set([
     "components/help/BusinessContextHelp",
     "components/business-list/BusinessTextArea.jsx",
+  ])],
+  ["web/src/dev-workbench/components/DevProductImagePreviewExample.jsx", new Set([
+    "components/media/BusinessImagePreview.jsx",
   ])],
   ["web/src/dev-workbench/components/DevUIBusinessTabComparison.jsx", new Set([
     "components/business-list/BusinessListLayout.jsx",
@@ -429,6 +432,10 @@ const allowedERPImportsByFile = new Map([
       "components/workflow/WorkflowTaskIdentity.jsx",
       "mobile/mobileRoleTasks.css",
     ]),
+  ],
+  [
+    "web/src/dev-workbench/components/DevUIPaginationExample.jsx",
+    new Set(["mobile/components/MobileTaskListContent.jsx"]),
   ],
   [
     "web/src/dev-workbench/components/DevUIDesignIllustrations.jsx",
@@ -534,6 +541,7 @@ const allowedERPImportsByFile = new Map([
     new Set([
       "components/business-list/BusinessDateInputs.jsx",
       "components/business-list/BusinessTextArea.jsx",
+      "components/help/BusinessContextHelp",
       "utils/dateRange.mjs",
       "utils/workflowTaskTiming.mjs",
       "utils/historySourceSelectOptions.mjs",
@@ -594,9 +602,11 @@ function isAllowedERPImport(file, specifier) {
   );
 }
 
-test("supplemental help example only imports the registered presentation helper", () => {
+test("supplemental help and input examples reuse the registered help presentation", () => {
   const specifier = "@/erp/components/help/BusinessContextHelp";
-  assert.equal(isAllowedERPImport("web/src/dev-workbench/components/DevSupplementalHelpExample.jsx", specifier), true);
+  for (const consumer of ["DevSupplementalHelpExample", "DevUIInputExamples"]) {
+    assert.equal(isAllowedERPImport(`web/src/dev-workbench/components/${consumer}.jsx`, specifier), true);
+  }
   assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", specifier), false);
   assert.doesNotMatch(read("web/src/erp/components/help/BusinessContextHelp.jsx"), /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b|\/api\//u);
 });
@@ -701,7 +711,7 @@ test("select value samples use only pure option builders, line renderers and ima
   }
   for (const module of [
     "components/master-data/ProductIdentity.jsx",
-    "components/workflow/WorkflowTaskProductImage.jsx",
+    "components/media/ProductAttachmentThumbnail.jsx",
     "api/attachmentApi.mjs",
     "api/masterDataOrderApi.mjs",
     "pages/PurchaseOrdersPage.jsx",
@@ -796,7 +806,7 @@ function assertBusinessSamplePresentationGraph(readSource = read) {
     "components/business-list/businessLineItemGroups.css",
     "components/business-list/businessFormSections.css",
     "components/master-data/productIdentity.css",
-    "components/workflow/workflowTaskIdentity.css",
+    "components/media/imageThumbnail.css",
   ].map((file) => `web/src/erp/${file}`);
   const dependencies = [...new Set([
     ...erpDependencies,
@@ -900,7 +910,7 @@ test("business form presentation dependencies reject unregistered imports", () =
     ...businessSampleFormStateDependencies.map((module) => `web/src/erp/${module}`),
     ...commonSamplePresentationDependencies.filter((module) => /\.[cm]?[jt]sx?$/u.test(module)),
     "web/src/erp/components/master-data/ProductFieldControl.jsx",
-    "web/src/erp/components/workflow/WorkflowTaskImagePlaceholder.jsx",
+    "web/src/erp/components/media/BusinessImagePlaceholder.jsx",
     "web/src/erp/utils/referenceSelectOptions.mjs",
   ]) {
     const specifier = "./UnregisteredPresentation.jsx";
@@ -924,7 +934,7 @@ test("business form presentation dependencies reject business I/O and persistenc
     ...businessSampleFormStateDependencies.map((module) => `web/src/erp/${module}`),
     ...commonSamplePresentationDependencies.filter((module) => /\.[cm]?[jt]sx?$/u.test(module)),
     "web/src/erp/components/master-data/ProductFieldControl.jsx",
-    "web/src/erp/components/workflow/WorkflowTaskImagePlaceholder.jsx",
+    "web/src/erp/components/media/BusinessImagePlaceholder.jsx",
     "web/src/erp/utils/referenceSelectOptions.mjs",
     "web/src/dev-workbench/components/DevSelectValueExample.jsx",
     "web/src/dev-workbench/components/DevUIInputExamples.jsx",
@@ -1008,7 +1018,7 @@ test("feedback sample modal dependencies remain presentation-only", () => {
   );
 });
 
-test("page state samples reuse only the presentation task list and cannot import business pages", () => {
+test("page state and pagination samples reuse the presentation task list without business I/O", () => {
   const allowed = new Set([
     "react", "antd", "@ant-design/icons", "./MobileTaskListSkeleton.jsx",
     "./workflowTaskCopy.css", "../../components/workflow/workflowTaskCopy.css",
@@ -1025,10 +1035,13 @@ test("page state samples reuse only the presentation task list and cannot import
     }
     assert.doesNotMatch(source, /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b/u);
   }
-  const sample = "web/src/dev-workbench/components/DevUIPageStateExamples.jsx";
-  assert.equal(isAllowedERPImport(sample, "@/erp/mobile/components/MobileTaskListContent.jsx"), true);
-  assert.equal(isAllowedERPImport(sample, "@/erp/mobile/pages/MobileRoleTasksPage.jsx"), false);
-  assert.equal(isAllowedERPImport(sample, "@/erp/api/masterDataOrderApi.mjs"), false);
+  for (const consumer of ["DevUIPageStateExamples", "DevUIPaginationExample"]) {
+    const sample = `web/src/dev-workbench/components/${consumer}.jsx`;
+    assert.equal(isAllowedERPImport(sample, "@/erp/mobile/components/MobileTaskListContent.jsx"), true);
+    assert.equal(isAllowedERPImport(sample, "@/erp/mobile/pages/MobileRoleTasksPage.jsx"), false);
+    assert.equal(isAllowedERPImport(sample, "@/erp/api/masterDataOrderApi.mjs"), false);
+    assert.doesNotMatch(read(sample), /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b|\/api\//u);
+  }
   assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", "@/erp/mobile/components/MobileTaskListContent.jsx"), false);
 });
 
@@ -1146,6 +1159,11 @@ test("business chain reading context retains a closed presentation adapter", () 
 });
 
 test("dev workbench boundary: resolved imports preserve module and file scope", () => {
+  const imageSample = "web/src/dev-workbench/components/DevProductImagePreviewExample.jsx";
+  const imagePreview = "@/erp/components/media/BusinessImagePreview.jsx";
+  assert.equal(isAllowedERPImport(imageSample, imagePreview), true);
+  assert.equal(isAllowedERPImport("web/src/dev-workbench/components/DevControlStandards.jsx", imagePreview), false);
+  assert.equal(isAllowedERPImport(imageSample, "@/erp/api/attachmentApi.mjs"), false);
   assert.equal(isAllowedERPImport("web/src/dev-workbench/components/DevUIInputExamples.jsx", "@/erp/components/business-list/BusinessDateInputs.jsx"), true);
   assert.equal(isAllowedERPImport("web/src/dev-workbench/components/DevControlStandards.jsx", "@/erp/components/business-list/BusinessDateInputs.jsx"), false);
   assert.equal(isAllowedERPImport("web/src/dev-workbench/components/DevUIInputExamples.jsx", "@/erp/pages/PurchaseOrdersPage.jsx"), false);

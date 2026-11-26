@@ -38,7 +38,7 @@ import {
   BusinessPageLayout,
   BusinessToolbarWorkspace,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
   SelectionActionBar,
   SelectionClearAction,
@@ -127,7 +127,7 @@ import {
 } from '../utils/relatedDocumentNavigation.mjs'
 
 import { inspectOutsourcingContractReadiness } from '../utils/outsourcingContractReadiness.mjs'
-import { workflowTaskAdminAccessRequestIdentity } from '../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../utils/adminAccessRequestIdentity.mjs'
 import {
   lifecycleScopeIncludesStatus,
   withLifecycleScopeSearchParam,
@@ -726,7 +726,7 @@ export default function OutsourcingOrdersPage() {
               activeFilterCount={activeFilterCount}
               filters={
                 <>
-                  <SearchInput
+                  <BusinessSearchInput
                     value={resolvedLinkedKeyword || linkedKeyword || keyword}
                     {...BUSINESS_SEARCH_SCOPES.outsourcing}
                     onSearch={(value) => {
@@ -1108,7 +1108,7 @@ export default function OutsourcingOrdersPage() {
         renderAfterSummary={detailOrder?.id && canRead && canReadOutsourcingFacts
           ? (lineItemsState) => (
             <OutsourcingReturnProgress
-              key={`${detailOrder.id}:${detailOrder.version}:${workflowTaskAdminAccessRequestIdentity(adminProfile)}`}
+              key={`${detailOrder.id}:${detailOrder.version}:${adminAccessRequestIdentity(adminProfile)}`}
               order={detailOrder}
               lineItemsState={lineItemsState}
               unitOptions={unitOptions}

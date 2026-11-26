@@ -5,8 +5,8 @@ import test from 'node:test'
 import vm from 'node:vm'
 import {
   workflowTaskActionAccessRequestIdentity,
-  workflowTaskAdminAccessRequestIdentity,
 } from '../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../utils/adminAccessRequestIdentity.mjs'
 
 const source = readFileSync(
   fileURLToPath(
@@ -19,7 +19,7 @@ test('task assignment options are bound to task version and effective admin sess
   assert.match(source, /workflowTaskActionAccessRequestIdentity\(task\)/u)
   assert.match(
     source,
-    /workflowTaskAdminAccessRequestIdentity\(adminProfile\)/u
+    /adminAccessRequestIdentity\(adminProfile\)/u
   )
   assert.match(source, /`\$\{taskRequestKey\}\|\$\{adminKey\}\|assignment`/u)
   assert.match(source, /new AbortController\(\)/u)
@@ -105,8 +105,8 @@ function loadHookRuntime(getWorkflowTaskAssignmentOptions) {
         '../api/workflowApi.mjs': { getWorkflowTaskAssignmentOptions },
         '../utils/workflowTaskActionAccess.mjs': {
           workflowTaskActionAccessRequestIdentity,
-          workflowTaskAdminAccessRequestIdentity,
         },
+        '../utils/adminAccessRequestIdentity.mjs': { adminAccessRequestIdentity },
       },
       module,
     }

@@ -34,6 +34,7 @@ export function createWorkCenterPaginationScenarios(deps) {
       const selectSize = async (size) => {
         await pager.locator('.ant-select-selector').click()
         const options = page.locator('.ant-select-dropdown:visible .ant-select-item-option-content')
+        await options.first().waitFor()
         assert.deepEqual((await options.allTextContents()).map((value) => Number(value.match(/^\d+/u)?.[0])), [20, 50, 100])
         await options.filter({ hasText: new RegExp(`^${size}\\s`, 'u') }).click()
       }
@@ -56,9 +57,8 @@ export function createWorkCenterPaginationScenarios(deps) {
         assert.equal(await header.getAttribute('aria-sort'), direction)
       }
       for (const size of [50, 100]) {
-        const read = readPage(size, 0)
-        await selectSize(size)
-        const response = await (await read).json()
+        const [pageResponse] = await Promise.all([readPage(size, 0), selectSize(size)])
+        const response = await pageResponse.json()
         assert.equal(response.result.code, 0)
         const data = kind === 'risk' ? response.result.data : response.result.data.lanes[0]
         assert.equal(data.total, 105)

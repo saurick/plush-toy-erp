@@ -33,7 +33,7 @@ import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
 import { workflowTaskBusinessContract } from '../../utils/workflowTaskBusinessContract.mjs'
 import useWorkflowTaskBusinessReadback from '../../hooks/useWorkflowTaskBusinessReadback.js'
 import useTaskBusinessInformation from '../../hooks/useTaskBusinessInformation.js'
-import { workflowTaskAdminAccessRequestIdentity } from '../../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
 import { isEngineeringMaterialTask } from '../../utils/engineeringMaterialTask.mjs'
 import {
   getWorkflowTaskOwnerRoleLabel,
@@ -189,7 +189,7 @@ export default function WorkflowTaskActionDrawer({
   const [collaborationOpen, setCollaborationOpen] = React.useState(false)
   const collaborationTriggerRef = React.useRef(null)
   const primaryDraftRef = React.useRef(null)
-  const information = useTaskBusinessInformation(`${workflowTaskAdminAccessRequestIdentity(profile)}:${Boolean(profile?.disabled)}:${task?.id}:${task?.version}:${task?.source_type}:${task?.source_id}`)
+  const information = useTaskBusinessInformation(`${adminAccessRequestIdentity(profile)}:${Boolean(profile?.disabled)}:${task?.id}:${task?.version}:${task?.source_type}:${task?.source_id}`)
   const [reviewing, setReviewing] = React.useState(false)
   const businessLeaveGuard = React.useRef(null)
   const businessReceiptAction = React.useRef(null)

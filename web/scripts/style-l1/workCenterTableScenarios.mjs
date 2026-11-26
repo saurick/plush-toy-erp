@@ -410,7 +410,7 @@ offset: params.offset || 0,
       verify: async (page) => {
         await page.locator('.erp-progress-table tbody tr').first().waitFor()
         const table = page.locator('.erp-progress-table')
-        await page.locator('.erp-task-pagination').getByRole('button', { name: '下一页' }).click()
+        await page.getByRole('navigation', { name: '进度分页', exact: true }).getByRole('button', { name: '下一页' }).click()
         await table.locator('tr[data-progress-order-id="25"]').waitFor()
         await table.getByRole('button', { name: '按订单号升序排列' }).press('Enter')
         await table.locator('tbody tr:first-child[data-progress-order-id="1"]').waitFor()

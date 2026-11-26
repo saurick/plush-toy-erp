@@ -95,8 +95,8 @@ function harness() {
       '../../utils/adminProfileSync.mjs': {
         canMountCustomerRuntime: (value) => value?.ready === true,
       },
-      '../../utils/workflowTaskActionAccess.mjs': {
-        workflowTaskAdminAccessRequestIdentity: (value) =>
+      '../../utils/adminAccessRequestIdentity.mjs': {
+        adminAccessRequestIdentity: (value) =>
           JSON.stringify(value),
       },
       '@/common/consts/errorCodes': {

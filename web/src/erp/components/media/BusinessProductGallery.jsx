@@ -2,12 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
-import { workflowTaskAdminAccessRequestIdentity } from '../../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
 import { normalizeGalleryProducts } from '../../utils/businessProductGallery.mjs'
-import { createTaskProductImageLoader } from '../../utils/taskProductImage.mjs'
+import { createProductImageLoader } from '../../utils/productImageLoader.mjs'
 import { downloadBusinessAttachment } from '../../api/attachmentApi.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
-import WorkflowTaskImagePreview from '../workflow/WorkflowTaskImagePreview.jsx'
+import BusinessImagePreview from './BusinessImagePreview.jsx'
 import './businessProductGallery.css'
 
 function ProductGallerySession({ products, productCount, coverProductID, title = '产品图片', triggerLabel, loadProducts, renderThumbnail, children, compact = false, onClose }) {
@@ -16,7 +16,7 @@ function ProductGallerySession({ products, productCount, coverProductID, title =
   const [busy, setBusy] = useState(false)
   const [opened, setOpened] = useState(null)
   const [error, setError] = useState('')
-  const [loadImage] = useState(() => createTaskProductImageLoader(downloadBusinessAttachment))
+  const [loadImage] = useState(() => createProductImageLoader(downloadBusinessAttachment))
   const initialProducts = useMemo(() => normalizeGalleryProducts(products), [products])
   const count = productCount ?? initialProducts.length
   const cover = initialProducts.find((product) => product.productID === coverProductID) ?? initialProducts[0]
@@ -49,7 +49,7 @@ function ProductGallerySession({ products, productCount, coverProductID, title =
         {compact ? null : <span className="erp-product-gallery__summary"><span>{count > 1 ? `共 ${count} 款产品` : cover?.name || '产品图片'}</span><small>{busy ? '正在读取' : '查看图片'}</small></span>}
       </button>
       {error ? <span className="erp-product-gallery__error" role="alert">{error}</span> : null}
-      {opened ? <WorkflowTaskImagePreview
+      {opened ? <BusinessImagePreview
         item={opened.item}
         load={loadImage}
         gallery={{ products: opened.products, title, renderThumbnail }}
@@ -62,6 +62,6 @@ function ProductGallerySession({ products, productCount, coverProductID, title =
 export default function BusinessProductGallery({ children, products, title, ...props }) {
   const { adminProfile } = useBusinessPageContext() || {}
   if (!hasActionPermission(adminProfile, PermissionCode.PRODUCT_READ)) return children || null
-  const scope = `${workflowTaskAdminAccessRequestIdentity(adminProfile)}:${title || ''}:${props.productCount ?? ''}:${props.coverProductID ?? ''}:${JSON.stringify(normalizeGalleryProducts(products))}`
+  const scope = `${adminAccessRequestIdentity(adminProfile)}:${title || ''}:${props.productCount ?? ''}:${props.coverProductID ?? ''}:${JSON.stringify(normalizeGalleryProducts(products))}`
   return <ProductGallerySession key={scope} products={products} title={title} {...props}>{children}</ProductGallerySession>
 }

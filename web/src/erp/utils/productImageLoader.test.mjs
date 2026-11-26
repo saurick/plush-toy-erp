@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createTaskProductImageLoader } from './taskProductImage.mjs'
+import { createProductImageLoader } from './productImageLoader.mjs'
 import { getWorkflowTaskIdentity } from './workflowTaskIdentity.mjs'
 
 test('thumbnail reads deduplicate while originals and replacement images have independent reads', async () => {
   const calls = []
-  const load = createTaskProductImageLoader(async (params) => {
+  const load = createProductImageLoader(async (params) => {
     calls.push(params)
     return {
       id: params.id,
@@ -30,7 +30,7 @@ test('thumbnail reads deduplicate while originals and replacement images have in
 
 test('wrong ownership and failed reads are rejected without poisoning a retry', async () => {
   let calls = 0
-  const load = createTaskProductImageLoader(async () => {
+  const load = createProductImageLoader(async () => {
     calls++
     return {
       id: 8,
@@ -84,7 +84,7 @@ test('only source-projected product references may request images; empty and mat
 
 test('explicit thumbnail retry invalidates only the failed product reference', async () => {
   const calls = []
-  const load = createTaskProductImageLoader(async ({ id }) => {
+  const load = createProductImageLoader(async ({ id }) => {
     calls.push(id)
     return { id, owner_type: 'product', owner_id: id === 8 ? 7 : 9, mime_type: 'image/png', content_base64: 'image' }
   })

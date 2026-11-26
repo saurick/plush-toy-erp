@@ -4,12 +4,12 @@ import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { RpcErrorCode } from '@/common/consts/errorCodes'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
-import { workflowTaskAdminAccessRequestIdentity } from '../../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
 import { getWorkflowTaskIdentityPresentation } from '../../utils/workflowTaskIdentity.mjs'
 import { createDocumentProductPreviewLoader, DOCUMENT_PRODUCT_GALLERY_COLUMN, DOCUMENT_PRODUCT_SOURCES } from '../../utils/businessProductGallery.mjs'
 import { listDocumentProductPreviews } from '../../api/attachmentApi.mjs'
 import { loadDocumentGalleryProducts } from '../../api/documentProductGalleryApi.mjs'
-import BusinessProductGallery from './BusinessProductGallery.jsx'
+import BusinessProductGallery from '../media/BusinessProductGallery.jsx'
 import BusinessCellStack from './BusinessCellStack.jsx'
 import ProductIdentity, { ProductThumbnail } from '../master-data/ProductIdentity.jsx'
 
@@ -82,7 +82,7 @@ function GalleryCell({ source, documentID, version, revision, title, read, showI
 export default function BusinessDocumentProductGallery({ source, record, title, showIdentity = false }) {
   const { adminProfile } = useBusinessPageContext() || {}
   if (!canReadDocumentProductGallery(adminProfile, source)) return null
-  const accessKey = workflowTaskAdminAccessRequestIdentity(adminProfile)
+  const accessKey = adminAccessRequestIdentity(adminProfile)
   const revision = `${record.version || ''}:${record.updated_at || ''}`
   return <GalleryCell key={`${accessKey}:${source}:${record.id}:${revision}`} source={source} documentID={record.id} version={record.version} revision={revision} title={title} read={previewLoader(adminProfile, accessKey)} showIdentity={showIdentity} />
 }

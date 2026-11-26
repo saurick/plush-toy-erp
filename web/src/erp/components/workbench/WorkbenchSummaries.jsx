@@ -6,7 +6,7 @@ import Empty from '@/common/components/empty/AppEmpty.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { BusinessOperationPanel } from '../business-list/BusinessListLayout.jsx'
 import Select from '@/common/components/select/AppSelect'
-import { workflowTaskAdminAccessRequestIdentity } from '../../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
 import SalesOrderSummaryPanel from './SalesOrderSummaryPanel.jsx'
 import EngineeringMaterialSummaryPanel from './EngineeringMaterialSummaryPanel.jsx'
 import FinancePaymentSummaryPanel from './FinancePaymentSummaryPanel.jsx'
@@ -44,7 +44,7 @@ export default function WorkbenchSummaries({ options, refreshRevision = 0 }) {
     options.find(({ value }) => value === params.get('summary'))?.value ||
     options[0]?.value
   if (!options.length) return null
-  const accessKey = workflowTaskAdminAccessRequestIdentity(adminProfile)
+  const accessKey = adminAccessRequestIdentity(adminProfile)
   const Panel = summaryPanels[selected]
   const summaryTypeControl = (
     <SummaryTypeControl

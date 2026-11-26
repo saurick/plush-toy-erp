@@ -30,8 +30,7 @@ import {
   STATISTICS_STATUSES,
 } from '../../utils/businessStatistics.mjs'
 import { DateRangeFilter } from '../business-list/BusinessDateInputs.jsx'
-import WorkflowTaskPagination from '../workflow/WorkflowTaskPagination.jsx'
-import { BusinessViewSurface } from './BusinessVisualizationFrame.jsx'
+import { BusinessViewSurface, VisualizationPagination } from './BusinessVisualizationFrame.jsx'
 import '../../styles/app/business-statistics.css'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 
@@ -1047,13 +1046,15 @@ width: 112,
         </div>
       </BusinessViewSurface>
       {!!data?.total && !loading && !error && (
-        <WorkflowTaskPagination
+        <VisualizationPagination
           pageSizeOptions={STATISTICS_PAGE_SIZE_OPTIONS}
           recordLabel={groupKey ? (ages ? '应收来源' : '来源订单') : '统计汇总'}
-          unit={groupKey ? (ages ? '笔' : '单') : '项'}
-          current={groupKey ? sourcePage : query.offset / query.limit + 1}
-          pageSize={groupKey ? sourcePageSize : query.limit}
-          total={data.total}
+          pagination={{
+            page: groupKey ? sourcePage : query.offset / query.limit + 1,
+            pageSize: groupKey ? sourcePageSize : query.limit,
+            total: data.total,
+          }}
+          sticky
           loading={loading}
           onChange={(page, size) =>
             update(

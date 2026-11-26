@@ -287,38 +287,11 @@
   min-width: 0;
 }
 
-.erp-task-product-image {
-  display: flex;
-  flex: 0 0 var(--erp-task-product-image-size, 64px);
-  width: var(--erp-task-product-image-size, 64px);
-  height: var(--erp-task-product-image-size, 64px);
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border: 1px solid var(--erp-border, #e2e8f0);
-  border-radius: 8px;
-  background: #fff;
-  color: #64748b;
-}
-
-.erp-task-product-image--placeholder {
-  background: var(--erp-surface-bg-muted, #f1f5f9);
-  color: var(--erp-text-muted, #64748b);
-}
-
-.erp-task-identity__card-body--empty > .erp-task-product-image {
+.erp-task-identity__card-body--empty > .erp-business-image-thumbnail {
   flex-basis: var(--erp-work-item-image-size);
   width: var(--erp-work-item-image-size);
   height: var(--erp-work-item-image-size);
   font-size: 22px;
-}
-
-.erp-task-product-image > button.erp-task-product-image__retry {
-  flex-direction: column;
-  gap: 3px;
-  color: var(--erp-primary);
-  font-size: var(--erp-font-micro);
-  cursor: pointer;
 }
 
 @media (min-width: 768px) and (pointer: fine) {
@@ -338,53 +311,6 @@
   }
 }
 
-.erp-task-product-image__placeholder {
-  display: flex;
-  width: 100%;
-  height: 100%;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  font-size: var(--erp-font-micro);
-  line-height: 14px;
-  text-align: center;
-}
-
-.erp-task-product-image__placeholder > .anticon {
-  font-size: 22px;
-}
-
-.erp-task-product-image > button {
-  position: relative;
-  display: flex;
-  width: 100%;
-  height: 100%;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: zoom-in;
-  pointer-events: auto;
-  touch-action: manipulation;
-}
-
-.erp-task-product-image > button:focus-visible {
-  outline: 2px solid var(--erp-primary, #24823a);
-  outline-offset: -3px;
-}
-
-.erp-task-product-image img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-[data-erp-theme='dark'] .erp-task-product-image img {
-  filter: brightness(0.82);
-}
-
 @media (max-width: 767px) {
   .mobile-role-tasks-page .erp-task-identity {
     font-size: 16px;
@@ -394,15 +320,9 @@
   .mobile-role-tasks-page .erp-task-identity__metadata .erp-task-identity__source {
     font-size: var(--erp-font-small);
   }
-
-  .erp-task-product-image {
-    flex-basis: var(--erp-task-product-image-size, 56px);
-    width: var(--erp-task-product-image-size, 56px);
-    height: var(--erp-task-product-image-size, 56px);
-  }
 }
 
-.erp-task-identity--compact .erp-task-product-image {
+.erp-task-identity--compact .erp-business-image-thumbnail {
   flex-basis: var(--erp-work-item-image-size);
   width: var(--erp-work-item-image-size);
   height: var(--erp-work-item-image-size);

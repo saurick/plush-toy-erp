@@ -32,7 +32,7 @@ test('mobile task page uses backend action projection and does not restore local
   assert.match(pageSource, /taskActionAccess:\s*selectedTaskActionAccess/u)
   assert.match(
     pageSource,
-    /workflowTaskAdminAccessRequestIdentity\(adminProfile\)/u
+    /adminAccessRequestIdentity\(adminProfile\)/u
   )
   assert.match(pageSource, /taskAccessScopeKey = `\$\{activeRoleKey\}\|access:\$\{taskAccessIdentity\}/u)
   assert.match(

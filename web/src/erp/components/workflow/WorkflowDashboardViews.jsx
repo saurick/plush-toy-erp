@@ -12,7 +12,7 @@ import { WorkflowTaskSource } from './WorkflowTaskCopy.jsx'
 import WorkflowTaskTiming from './WorkflowTaskTiming.jsx'
 import WorkflowTaskStatusTag from './WorkflowTaskStatusTag.jsx'
 import { openWorkflowTaskRow } from '../../utils/workflowTaskEntry.mjs'
-import { SearchInput } from '../business-list/BusinessListLayout.jsx'
+import { BusinessSearchInput } from '../business-list/BusinessListLayout.jsx'
 import {
   TASK_BOARD_LANE_DEFINITIONS,
   getWorkflowTaskReason,
@@ -26,7 +26,7 @@ const { Paragraph, Text, Title } = Typography
 export function TaskBoardSearch({ value, onSearch }) {
   const search = { value, onSearch }
   return (
-    <SearchInput
+    <BusinessSearchInput
       placeholder="搜单号、产品、物料"
       searchHint="可搜索：任务编号、任务、单号、产品、款号、物料、处理原因"
       showSearchScope

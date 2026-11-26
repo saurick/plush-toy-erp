@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { listWorkflowTaskEvents } from '../api/workflowApi.mjs'
 import {
   workflowTaskActionAccessRequestIdentity,
-  workflowTaskAdminAccessRequestIdentity,
 } from '../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../utils/adminAccessRequestIdentity.mjs'
 
 const EMPTY_ITEMS = Object.freeze([])
 const emptyPage = (status = 'loading') => ({
@@ -109,7 +109,7 @@ function useEventPage(taskID, identity, scope) {
 export default function useWorkflowTaskEventRecords({ task, profile }) {
   const { taskID, requestKey: taskKey } =
     workflowTaskActionAccessRequestIdentity(task)
-  const adminKey = workflowTaskAdminAccessRequestIdentity(profile)
+  const adminKey = adminAccessRequestIdentity(profile)
   const identity = taskKey
     ? `${taskKey}|${adminKey}|${task.source_type}:${task.source_id}:${task.process_instance_id || ''}`
     : ''

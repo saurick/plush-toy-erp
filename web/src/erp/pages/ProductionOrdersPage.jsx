@@ -33,7 +33,7 @@ import {
   BusinessOperationPanel,
   BusinessPageLayout,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
   SelectionActionBar,
   SelectionClearAction,
 } from '../components/business-list/BusinessListLayout.jsx'
@@ -1162,7 +1162,7 @@ export default function ProductionOrdersPage() {
         showSelection
         filters={
           <>
-            <SearchInput
+            <BusinessSearchInput
               value={resolvedRouteKeyword || linkedKeyword || query.keyword}
               {...BUSINESS_SEARCH_SCOPES.production}
               onSearch={(value) => writeQuery({ keyword: value, page: 1 })}

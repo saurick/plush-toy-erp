@@ -394,7 +394,7 @@
 /* 标题、关注事项和四类导航留在固定区，列表独立滚动。 */
 .erp-progress-drawer--mobile .erp-progress-detail-header { padding: 4px 16px 10px; }
 .erp-progress-drawer--mobile .erp-progress-overview-identity { gap: 5px; }
-.erp-progress-drawer--mobile .erp-progress-overview-product .erp-task-product-image { width: 40px; height: 40px; flex-basis: 40px; }
+.erp-progress-drawer--mobile .erp-progress-overview-product .erp-business-image-thumbnail { width: 40px; height: 40px; flex-basis: 40px; }
 .erp-progress-drawer--mobile .erp-progress-header-meta { font-size: var(--erp-font-caption); }
 .erp-progress-drawer--mobile .erp-progress-overview-attention { margin-top: 8px; padding: 6px 8px; gap: 8px; }
 .erp-progress-drawer--mobile .erp-progress-overview-attention > button { min-height: 44px; }

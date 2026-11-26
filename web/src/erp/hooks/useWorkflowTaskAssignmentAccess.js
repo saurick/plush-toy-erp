@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
 import { getWorkflowTaskAssignmentOptions } from '../api/workflowApi.mjs'
 import {
-  workflowTaskAdminAccessRequestIdentity,
   workflowTaskActionAccessRequestIdentity,
 } from '../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../utils/adminAccessRequestIdentity.mjs'
 
 const EMPTY_ASSIGNMENT = Object.freeze({
   can_reassign: false,
@@ -25,7 +25,7 @@ export default function useWorkflowTaskAssignmentAccess({
   const requestSeqRef = useRef(0)
   const { taskID, requestKey: taskRequestKey } =
     workflowTaskActionAccessRequestIdentity(task)
-  const adminKey = workflowTaskAdminAccessRequestIdentity(adminProfile)
+  const adminKey = adminAccessRequestIdentity(adminProfile)
   const requestKey = taskRequestKey
     ? `${taskRequestKey}|${adminKey}|assignment`
     : ''

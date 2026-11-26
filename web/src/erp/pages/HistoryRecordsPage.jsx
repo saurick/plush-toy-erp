@@ -27,7 +27,7 @@ import {
   BusinessOperationPanel,
   BusinessPageLayout,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
   SelectionActionBar,
   SelectionClearAction,
   BusinessActionTooltip,
@@ -338,7 +338,7 @@ export default function HistoryRecordsPage() {
                 }
               />
             ) : null}
-            <SearchInput
+            <BusinessSearchInput
               resetKey={sourceKey}
               value={keyword}
               placeholder="搜索历史记录"

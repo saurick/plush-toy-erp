@@ -16,6 +16,13 @@ export const CONTROL_USAGE_LOCATIONS = {
     },
   },
   'attachment-drawer': { anchor: feedbackAction },
+  'product-image-preview': {
+    anchor: '[data-sample-part="product-image-preview-trigger"]',
+    items: {
+      产品与图片切换: { anchor: named('切换当前产品图片'), example: 'product-image-switch' },
+      缩放与关闭: { anchor: named('图片缩放'), example: 'product-image-zoom' },
+    },
+  },
   'danger-confirm': {
     anchor: feedbackAction,
     items: { 动作结果: '.erp-feedback-example [role="status"]' },

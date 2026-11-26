@@ -86,7 +86,7 @@ const WORK_CENTER_SAMPLE_SOURCES = new Set([
   "web/src/erp/components/business-visualizations/ProgressCompactContent.jsx",
   "web/src/erp/components/master-data/ProductIdentity.jsx",
   "web/src/erp/components/workflow/WorkflowTaskIdentity.jsx",
-  "web/src/erp/components/workflow/WorkflowTaskProductImage.jsx",
+  "web/src/erp/components/media/ProductAttachmentThumbnail.jsx",
   "web/src/erp/components/workflow/WorkflowTaskCopy.jsx",
   "web/src/erp/components/workflow/WorkflowTaskTiming.jsx",
   "web/src/erp/utils/workflowTaskIdentity.mjs",
@@ -698,7 +698,7 @@ const DIRECTORY_COMPONENT_SOURCE = /^web\/src\/common\/components\/navigation\/(
 function isDevPageGovernancePath(file) {
   return (
     DIRECTORY_COMPONENT_SOURCE.test(file) ||
-    /^web\/src\/dev-workbench\/(?:components\/(?:DevControlStandards|DevUIDirectoryExample|quality-gates\/ServerCiJobGuideDrawer)\.jsx|hooks\/useDirectoryReading\.js)$/u.test(file) ||
+    /^web\/src\/dev-workbench\/(?:components\/(?:DevControlStandards|DevProductImagePreviewExample|DevUIDirectoryExample|quality-gates\/ServerCiJobGuideDrawer)\.jsx|hooks\/useDirectoryReading\.js)$/u.test(file) ||
     /^web\/src\/dev-workbench\/config\/devBusinessChain(?:Design|Exploration|Granularity|NodeCatalog|Map)[^/]*\.mjs$/u.test(file) ||
     (file.startsWith("web/") && GROWTH_VALIDATION_EVIDENCE_SOURCES.has(file)) ||
     /^web\/src\/dev-workbench\/(?:DevWorkbenchRoutes\.jsx|pages\/|styles\/)/u.test(
@@ -744,6 +744,8 @@ function devBrowserScenarioNames(file) {
     [/dev-workbench-shared\.css|DevFlowStateObservatoryPage|FlowTaskContext|DevRPCContractReview|dev-(?:flow-state-observatory|rpc-contract-review)\.css/u, "dev-workbench-flow-and-contract-menus"],
     [/ManualGuidePage|useDirectoryReading|DevDocsPage/u, "dev-workbench-document-and-guide-menus"],
     [/DevControlStandards|DevUIDirectoryExample|devControlUsageLocations|useDirectoryReading/u, "dev-ui-shared-component-catalog"],
+    [/DevControlStandards|DevProductImagePreviewExample|devControlUsageLocations/u, "dev-ui-product-image-preview-example"],
+    [/DevControlStandards|BusinessChainDesignPicker|DevUISingleControlExamples/u, "dev-ui-shared-control-ownership"],
     [/ServerCiJobGuideDrawer/u, "dev-quality-gates-desktop-light"],
   ].flatMap(([pattern, scenario]) => pattern.test(file) ? [scenario] : []);
   if (DIRECTORY_COMPONENT_SOURCE.test(file)) directory.push(
@@ -946,6 +948,14 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
       addNodeTests(state, ["scripts/qa/dev-workbench-boundary.test.mjs", "web/src/dev-workbench/config/devUIDesign.test.mjs"], file, "T5");
       addFollowUp(state, "workbench-component-contracts-browser", "T5",
         "运行 STYLE_L1_SCENARIOS=dev-ui-shared-component-catalog,dev-ui-shared-business-form,dev-ui-shared-source-picker,dev-ui-shared-consumer-entry pnpm --dir web style:l1，分别用 Chromium 与 WebKit 核对展示依赖、目录样例与消费者名称、文档返回恢复和从正式路由独立进入的业务消费者；工作台保持浅色桌面与零业务写入。独立制品另运行 build:workbench 和 test:workbench。", file);
+    }
+    if (/^web\/src\/erp\/(?:components\/media\/|utils\/productImageLoader\.mjs$)/u.test(file)) {
+      addFollowUp(state, "browser-regression", "T5",
+        "运行 STYLE_L1_SCENARIOS=dev-ui-product-image-preview-example,product-gallery-sales,business-split-image-preview,product-gallery-single-desktop pnpm --dir web style:l1，核对样例搜索、原图翻页、权限内图集和分栏焦点。", file);
+    }
+    if (/^web\/src\/erp\/(?:utils\/workCenterPagination\.mjs|components\/business-visualizations\/BusinessVisualizationFrame\.jsx)$/u.test(file)) {
+      addFollowUp(state, "browser-regression", "T5",
+        "运行 STYLE_L1_SCENARIOS=delivery-board-pagination-and-recovery,erp-business-statistics-desktop,work-center-pagination-tasks pnpm --dir web style:l1，核对进度、经营统计和待办各自的页码、条数及恢复行为。", file);
     }
     if (/DevUIBusinessToolbarExample|DevUIBusinessTabComparison|devToolbarExample|dev-ui-toolbar-example\.css|DevControlStandards\.jsx|dev-ui-controls\.css|business-list\/(?:BusinessListLayout|BusinessListToolbarActions|BusinessStatusFilter|ColumnOrderModal|BusinessDetailsModal)\.jsx|BusinessVisualizationFrame\.jsx|common\/components\/SearchInput\.jsx/u.test(file)) {
       addNodeTests(state, [

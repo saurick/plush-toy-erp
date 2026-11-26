@@ -11,7 +11,7 @@ import '../../src/erp/styles/app.css'
 import '../../src/erp/styles/app/business-statistics.css'
 import '../../src/erp/styles/app/progress-board.css'
 import '../../src/erp/components/business-visualizations/businessProgressSummary.css'
-import '../../src/erp/components/workflow/workflowTaskImagePreview.css'
+import '../../src/erp/components/media/businessImagePreview.css'
 
 function CursorFixture() {
   const [disabled, setDisabled] = useState(true)
@@ -42,7 +42,7 @@ function CursorFixture() {
       <button type="button" className="erp-progress-stage-detail" disabled>查看进度</button>
       <button type="button" className="erp-material-contract-batch-link" disabled>合同记录</button>
       <div className="erp-print-shell__record-panel"><button type="button" disabled>打印记录</button></div>
-      <div className="erp-task-image-preview"><button type="button" disabled>缩小图片</button></div>
+      <div className="erp-business-image-preview"><button type="button" disabled>缩小图片</button></div>
       <output role="status">已执行 {calls} 次</output>
     </main>
   )

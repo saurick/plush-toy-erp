@@ -1,6 +1,7 @@
 import { parseDateInputValue } from './dateRange.mjs'
 import { BusinessProgressSort } from '../../common/consts/statuses.generated.mjs'
-import { normalizeWorkflowTaskPageSize, getWorkflowTaskOwnerRoleLabel } from './workflowTaskBoard.mjs'
+import { getWorkflowTaskOwnerRoleLabel } from './workflowTaskBoard.mjs'
+import { normalizeWorkCenterPageSize } from './workCenterPagination.mjs'
 import { getWorkflowTaskDisplayName } from './processRuntimePresentation.mjs'
 import { formatBusinessDate } from './businessDate.mjs'
 
@@ -251,7 +252,7 @@ export function progressQueryFromURL(params) {
       : ''
   const reversed = date('from') && date('to') && date('from') > date('to')
   const requestedLimit = Number(params.get('page_size'))
-  const limit = normalizeWorkflowTaskPageSize(requestedLimit)
+  const limit = normalizeWorkCenterPageSize(requestedLimit)
   const page = Math.max(
     1,
     Math.min(

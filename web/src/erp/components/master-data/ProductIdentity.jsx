@@ -7,15 +7,14 @@ import { PermissionCode } from '../../../common/consts/permissions.generated.mjs
 import { RpcErrorCode } from '@/common/consts/errorCodes'
 import { listProductImageReferences } from '../../api/attachmentApi.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
-import { workflowTaskAdminAccessRequestIdentity } from '../../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
 import {
   createProductImageReferenceLoader,
   PRODUCT_IMAGES_CHANGED,
 } from '../../utils/productImageReferences.mjs'
-import WorkflowTaskProductImage from '../workflow/WorkflowTaskProductImage.jsx'
-import BusinessProductGallery from '../business-list/BusinessProductGallery.jsx'
+import ProductAttachmentThumbnail from '../media/ProductAttachmentThumbnail.jsx'
+import BusinessProductGallery from '../media/BusinessProductGallery.jsx'
 import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
-import '../workflow/workflowTaskIdentity.css'
 import './productIdentity.css'
 
 const loaders = new WeakMap()
@@ -65,7 +64,7 @@ function ProductPicture({ productID, name, code, read, preview }) {
   }, [productID, read])
   return (
     <span ref={target} className="erp-product-identity__picture">
-      <WorkflowTaskProductImage
+      <ProductAttachmentThumbnail
         item={{
           kind: 'product',
           productID,
@@ -106,7 +105,7 @@ export function ProductThumbnail({ productId, name, code, preview = true }) {
     productID > 0 &&
     hasActionPermission(adminProfile, PermissionCode.PRODUCT_READ)
   const accessKey = allowed
-    ? workflowTaskAdminAccessRequestIdentity(adminProfile)
+    ? adminAccessRequestIdentity(adminProfile)
     : ''
   const picture = allowed ? (
     <ProductPicture
@@ -119,7 +118,7 @@ export function ProductThumbnail({ productId, name, code, preview = true }) {
     />
   ) : (
     <span className="erp-product-identity__picture">
-      <WorkflowTaskProductImage item={{ kind: 'product', productID, name }} preview={preview} />
+      <ProductAttachmentThumbnail item={{ kind: 'product', productID, name }} preview={preview} />
     </span>
   )
   return preview && allowed ? (

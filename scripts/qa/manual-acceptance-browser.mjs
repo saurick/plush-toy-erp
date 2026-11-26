@@ -1433,7 +1433,7 @@ async function readDailyTaskPageEvidence(page, target, currentBatch, probe, { mo
       return width > 0 && height > 0;
     });
     const withImages = rows.filter((node) =>
-      [...node.querySelectorAll(".erp-task-product-image img")].some((img) => img.complete && img.naturalWidth > 1));
+      [...node.querySelectorAll(".erp-business-image-thumbnail img")].some((img) => img.complete && img.naturalWidth > 1));
     return withImages.length ? {
       rowCount: rows.length,
       withImage: withImages.length,
@@ -1450,7 +1450,7 @@ async function readDailyTaskPageEvidence(page, target, currentBatch, probe, { mo
     await input.fill(matched);
     await input.press("Enter");
     await page.waitForFunction(({ selector, code }) => [...document.querySelectorAll(selector)].some((row) =>
-      row.getAttribute("data-task-code") === code && [...row.querySelectorAll(".erp-task-product-image img")]
+      row.getAttribute("data-task-code") === code && [...row.querySelectorAll(".erp-business-image-thumbnail img")]
         .some((img) => img.complete && img.naturalWidth > 1)), { selector: rowSelector, code: matched },
       { timeout: PAGE_TIMEOUT_MS });
     await input.fill("");

@@ -20,7 +20,7 @@
 | 业务列表共享层   | `business-list/*`                                                              | 列表壳、表单弹窗、附件、明细行、列顺序和来源选择 |
 | 工具栏组合样例 | [`DevUIBusinessToolbarExample.jsx`](../../dev-workbench/components/DevUIBusinessToolbarExample.jsx) | 工作台“组件设计 → 业务工具栏组合”直接使用正式工具栏、表格、筛选、详情与列设置；四业务、职责标注及增长场景只处理本地样例，不导入真实页面或调用业务偏好 hook |
 | 关联资料选择与更新 | `RemoteReferenceSelect.jsx`、`ReferenceRecordsContext.jsx` | 远程搜索、分页与已选资料回显；物料保存后按权限定点重读，`BusinessFormPage` 承接可重试的读取提示，保留表单草稿与冻结快照 |
-| 产品图片图集 | `business-list/BusinessProductGallery.jsx`、`BusinessDocumentProductGallery.jsx`、`workflow/WorkflowTaskImagePreview.jsx` | 单据列表以主图缩略图和去重款数打开全部关联产品；预览采用常驻产品条与合并操作行，选中边框与底衬跟随主题色，切换不改变尺寸。单图收起翻页，帮助按需展开；单品身份共用主辅图、缩放、失败重试和关闭恢复。打开和关闭预览时，原有缩略图及相邻文字的位置保持稳定。批量摘要仅支持正式关联，物料和未关联需求不借图 |
+| 共享图片与图集 | `media/*`、`business-list/BusinessDocumentProductGallery.jsx` | `media` 提供业务图片展示、产品附件缩略图、状态占位、产品图集及大图预览。单据图集负责关联款数与来源查询。查看器按产品选款，按 ← / → 翻图，保留缩放、重试和关闭恢复。批量摘要以正式关联为准 |
 | 筛选分组与调用边界 | [`FilterField`](../../common/components/navigation/FilterField.jsx)、[`FilterSelect`](../../common/components/select/FilterSelect.jsx)、[`MobileFilterChoices`](../mobile/components/MobileFilterChoices.jsx) | 分组标题与样式由共享组件维护；固定筛选复用 `FilterChipGroup`，`allowClear` / `emptyValue` 管理不限与查询空值；业务 `SelectFilter` 的排序用 `purpose="sort"` 直接显示默认选项。需要搜索的名单保留下拉，独立标题用 `labelPlacement="stacked"`。外补标题、失效布局参数与排序语义由 `businessFilterComposition.test.mjs` 检查 |
 | 业务日期输入和范围筛选 | [`business-list/BusinessDateInputs.jsx`](business-list/BusinessDateInputs.jsx) | `DateInput` 和 `DateTimeInput` 用于表单。`DateRangeFilter` 用于筛选，通过[共享日历面板](business-list/FilterDateRangePicker.jsx)一次提交字段和起止日，保留页面自身的期间规则。`InheritedDateInput` 供销售、采购、委外明细显示整单交期，单独改期后保存行值，清空恢复沿用。采购优先沿用供应商确认日期 |
 | 主数据和源单据   | `master-data/*`、`sales-orders/*`、`purchase-orders/*`、`outsourcing-orders/*` | 领域列配置、表单、业务动作面板和来源生成入口                   |
@@ -42,7 +42,7 @@
 ## 边界
 
 - 共享组件改动默认按影响面评估：触达 `business-list/*`、`ERPLayout.jsx`、打印壳或通用状态展示时，至少检查受影响页面和 `style:l1` 场景。
-- `workflow/WorkflowTaskImagePlaceholder.jsx` 只按传入状态展示产品／物料的无图、加载、失败或无权限占位，供真实图片组件和工作台样例共用；附件读取、权限判断、缓存、预览与重试仍由 `WorkflowTaskProductImage.jsx` 和 `master-data/ProductIdentity.jsx` 负责。表单通过 `common/theme/erpThemeContext.jsx` 读取外层主题上下文，偏好加载与保存归主题 Provider。
+- [BusinessImagePlaceholder](media/BusinessImagePlaceholder.jsx) 供产品、物料及工作台样例呈现无图、加载、失败或无权限的状态。[ProductAttachmentThumbnail](media/ProductAttachmentThumbnail.jsx) 按产品附件读取缩略图，[ProductIdentity](master-data/ProductIdentity.jsx) 按产品读取主图引用。[BusinessImagePreview](media/BusinessImagePreview.jsx) 负责大图交互。表单通过 `common/theme/erpThemeContext.jsx` 读取外层主题上下文，偏好加载与保存归主题 Provider。
 - 业务导航共用 `../hooks/useBusinessNavigate.js` 与 `business-list/BusinessLink.jsx`；链接和对象式路径在手机中保留当前岗位、查询、锚点及返回原任务的上下文，桌面路径沿用桌面壳。
 
 ### 编辑页、弹窗与表单分区

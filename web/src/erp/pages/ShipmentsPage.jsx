@@ -82,7 +82,7 @@ import {
   BusinessOperationPanel,
   BusinessPageLayout,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
   SelectFilter,
   SelectionActionBar,
   SelectionClearAction,
@@ -103,7 +103,7 @@ import useShipmentSourceImport from '../components/shipments/useShipmentSourceIm
 import ShipmentFinanceSourceModal from '../components/shipments/ShipmentFinanceSourceModal.jsx'
 import ShipmentQualityInspectionModal from '../components/quality-inspections/ShipmentQualityInspectionModal.jsx'
 import ProductIdentity, { ProductThumbnail } from '../components/master-data/ProductIdentity.jsx'
-import BusinessProductGallery from '../components/business-list/BusinessProductGallery.jsx'
+import BusinessProductGallery from '../components/media/BusinessProductGallery.jsx'
 import { DOCUMENT_PRODUCT_GALLERY_COLUMN, normalizeGalleryProducts } from '../utils/businessProductGallery.mjs'
 import {
   buildShipmentColumns,
@@ -1450,7 +1450,7 @@ export default function ShipmentsPage() {
         activeFilterCount={activeFilterCount}
         filters={
           <>
-            <SearchInput
+            <BusinessSearchInput
               value={resolvedRouteKeyword || linkedKeyword || keyword}
               {...BUSINESS_SEARCH_SCOPES.shipment}
               onSearch={(value) => {

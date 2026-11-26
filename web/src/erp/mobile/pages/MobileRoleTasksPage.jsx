@@ -68,8 +68,8 @@ import useMobileRoleTaskActions from '../hooks/useMobileRoleTaskActions'
 import useWorkflowTaskActionAccess from '../../hooks/useWorkflowTaskActionAccess'
 import {
   hasWorkflowTaskActionCapability,
-  workflowTaskAdminAccessRequestIdentity,
 } from '../../utils/workflowTaskActionAccess.mjs'
+import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
 import {
   MOBILE_MAIN_TAB_KEYS,
   MOBILE_MESSAGE_TAB_KEYS,
@@ -154,7 +154,7 @@ export default function MobileRoleTasksPage() {
   const canViewApprovalInbox = canViewWorkflowApprovalInbox(adminProfile)
   const canViewTracking = hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ)
   const taskAccessIdentity =
-    workflowTaskAdminAccessRequestIdentity(adminProfile)
+    adminAccessRequestIdentity(adminProfile)
   const taskAccessScopeKey = `${activeRoleKey}|access:${taskAccessIdentity}|${canMountCustomerTasks ? 'ready' : 'blocked'}`
   const [documentSnapshot, setDocumentSnapshot] = useState(() => window.history.state?.mobileDocumentTasks)
   const documentState = documentSnapshot?.scope === taskAccessScopeKey ? documentSnapshot.value : {}

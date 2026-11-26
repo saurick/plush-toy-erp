@@ -55,7 +55,7 @@ import {
   BusinessOperationPanel,
   BusinessPageLayout,
   PageHeaderCard,
-  SearchInput,
+  BusinessSearchInput,
   SelectionActionBar,
   SelectionClearAction,
   ToolbarButton,
@@ -741,7 +741,7 @@ export default function BOMVersionsPage() {
         activeFilterCount={activeFilterCount}
         filters={
           <>
-            <SearchInput
+            <BusinessSearchInput
               value={keyword}
               {...BUSINESS_SEARCH_SCOPES.bom}
               onSearch={(value) => {
