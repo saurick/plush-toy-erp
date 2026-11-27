@@ -1,4 +1,5 @@
 import { expect } from 'playwright/test'
+import { createFlowExplorerApprovalScenario } from './devFlowExplorerApprovalScenario.mjs'
 import { grainControl, chooseChainScope, chooseGranularity, chooseLayout, chooseExplorerAction, searchWholeLibrary } from './devFlowExplorerControls.mjs'
 import { chooseChainNodeView } from './devBusinessChainNodeFilterAssertions.mjs'
 import { expectDiagramControlTooltip } from './diagramViewControlsAssertions.mjs'
@@ -24,6 +25,7 @@ export function createDevBusinessChainDesignViewportScenarios({
 }) {
   const writes = new WeakMap()
   return [
+    createFlowExplorerApprovalScenario({ assert }),
     {
       name: 'dev-business-chain-map-fit-width-desktop',
       path: '/__dev/flow-explorer',
@@ -189,6 +191,7 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
   await editor.getByRole('button', { name: '图例与操作说明', exact: true }).click()
   const legendPanel = editor.getByRole('dialog', { name: '画布图例', exact: true })
   await expect(legendPanel).toBeVisible()
+  await expect(legendPanel.locator('[data-node-outline="capsule"]')).toHaveCSS('border-radius', '999px')
   const visual = await editor.evaluate((root) => {
     const legend = root.querySelector('[aria-label="画布图例"]')
     const icon = (element) => element.querySelector('[data-node-type-icon] svg')?.getAttribute('data-icon')

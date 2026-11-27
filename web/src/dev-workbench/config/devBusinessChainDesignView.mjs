@@ -11,6 +11,21 @@ export const CHAIN_LAYOUT_OPTIONS = {
 
 export const CHAIN_DESIGN_NODE_SIZE = Object.freeze({ width: 176, height: 88 })
 
+const NODE_OUTLINE_BY_TYPE = {
+  business_action: 'rounded',
+  record: 'double',
+  system: 'rounded',
+}
+
+export function businessChainNodeOutline(type, terminal = false) {
+  if (terminal && type === 'result') return 'capsule'
+  return NODE_OUTLINE_BY_TYPE[type] || 'rectangular'
+}
+
+export const CHAIN_TERMINAL_LEGEND = '胶囊 · 本次流程结束'
+export const CHAIN_RECORD_END_LEGEND = '双框带终止标记 · 本次流程在此记录结束'
+export const CHAIN_OUTLET_LEGEND = '出口条件 · 沿引线可找到对应箭头'
+
 export function businessChainRoleHighlight(nodeRoles, selectedRoles) {
   const labels = selectedRoles.filter(({ value }) => nodeRoles.includes(value)).map(({ label }) => label)
   if (!labels.length) return null
@@ -30,6 +45,12 @@ export const isBusinessChainStep = (node) =>
   !node.representedBy &&
   (stepTypes.has(node.type) || (node.type === 'task' && !!node.processNode))
 const pair = (edge) => JSON.stringify([edge.from, edge.to])
+
+export function businessChainPathKey(from, to, kind, dependency, branchLabel) {
+  const parts = [from, to, kind, dependency]
+  if (branchLabel) parts.push(branchLabel)
+  return JSON.stringify(parts)
+}
 
 export function businessChainPathKind(kinds) {
   if (kinds.includes('unknown')) return 'unknown'
@@ -59,7 +80,7 @@ export function projectBusinessChainDraft(
           mode === 'all' ||
           expandedNodes.includes(id) ||
           isBusinessChainStep(node) ||
-          (node.terminal && node.type === 'result' && !node.processNode) ||
+          node.terminal ||
           !adjacent.length ||
           adjacent.some((edge) => edge.kind === 'unknown')
         )
@@ -67,8 +88,8 @@ export function projectBusinessChainDraft(
       .map(({ id }) => id)
   )
   // Keep an object-only component visible when no business step can anchor it.
-  const reachable = new Set(visible)
-  const queue = [...visible]
+  const reachable = new Set([...visible].filter((id) => isBusinessChainStep(library.byId.get(id))))
+  const queue = [...reachable]
   for (const id of queue) {
     for (const edge of [...incoming.get(id), ...outgoing.get(id)]) {
       for (const next of [edge.from, edge.to]) {
@@ -90,9 +111,10 @@ export function projectBusinessChainDraft(
     const dependency = path.some(
       (edge) => library.byPair.get(pair(edge))?.dependency
     )
-    const key = JSON.stringify([from, to, kind, dependency])
+    const branchLabel = kind !== 'unknown' && library.byPair.get(pair(path[0]))?.branchLabel
+    const key = businessChainPathKey(from, to, kind, dependency, branchLabel)
     if (!groups.has(key)) {
-      groups.set(key, { key, from, to, kind, dependency, paths: [] })
+      groups.set(key, { key, from, to, kind, dependency, ...(branchLabel && { branchLabel }), paths: [] })
     }
     groups.get(key).paths.push(path)
   }
@@ -443,6 +465,10 @@ function renderBusinessChainRoute(edge, points, direction) {
     segments.push({ start: previous, end: next, horizontal, length })
     previous = next
   }
+  if (edge.branchLabel && !segments.length) {
+    // Dragging two ports together can leave a labelled exit at a single point.
+    segments.push({ start: previous, end: previous, horizontal: true, length: 0 })
+  }
   return { ...edge, d: d.join(' '), segments }
 }
 
@@ -474,6 +500,56 @@ export function placeBusinessChainLabel(segments, width, height, obstacles) {
     }
   }
   return null
+}
+
+// Short exits at fit-all need a callout in the space beside the adjoining cards.
+export function placeBusinessChainOutlet(segments, width, height, obstacles, scale, extent, from, to) {
+  const gap = 4 / scale
+  const margin = 2 / scale
+  const place = (anchor, left, top) => ({
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+    anchor,
+    x: Math.max(left, Math.min(anchor.x, left + width)),
+    y: Math.max(top, Math.min(anchor.y, top + height)),
+  })
+  const free = (box) => obstacles.every((other) => box.right + margin <= other.left || box.left >= other.right + margin ||
+    box.bottom + margin <= other.top || box.top >= other.bottom + margin)
+  for (const { start, end, horizontal } of segments) {
+    const anchor = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
+    const { x, y } = anchor
+    const candidates = horizontal ? [
+      [x - width / 2, y - height - gap], [x + gap, from.bottom + gap],
+      [x - width / 2, from.top - height - gap], [to.left + gap, to.bottom + gap],
+    ] : [
+      [x + gap, y - height / 2], [from.left - width - gap, from.bottom + gap],
+      [x - width - gap, y - height / 2], [to.left - width - gap, to.top + gap], [to.right + gap, to.top + gap],
+    ]
+    for (let step = 1; step <= 6; step++) {
+      const offset = step * 12 / scale
+      for (const dx of [0, -offset, offset]) {
+        for (const dy of [-offset, offset]) candidates.push([x + dx - width / 2, y + dy - height / 2])
+      }
+    }
+    for (const [left, top] of candidates) {
+      const box = place(anchor, left, top)
+      if (left >= extent.left && top >= extent.top && box.right <= extent.right && box.bottom <= extent.bottom && free(box)) return box
+    }
+  }
+  // A tightly packed or hand-overlapped graph can exhaust every nearby gap.
+  // Attach the caption at the nearest clear outer margin and include it in fit/export.
+  const { start, end } = segments[0]
+  const anchor = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
+  const outside = [
+    [anchor.x - width / 2, Math.min(...obstacles.map((box) => box.top)) - height - gap],
+    [anchor.x - width / 2, Math.max(...obstacles.map((box) => box.bottom)) + gap],
+    [Math.min(...obstacles.map((box) => box.left)) - width - gap, anchor.y - height / 2],
+    [Math.max(...obstacles.map((box) => box.right)) + gap, anchor.y - height / 2],
+  ].map(([left, top]) => place(anchor, left, top))
+  const distance = (box) => Math.hypot(box.x - anchor.x, box.y - anchor.y)
+  return outside.sort((a, b) => distance(a) - distance(b))[0]
 }
 
 // Choose gaps in the saved coordinate system so both directions use the same route.

@@ -73,6 +73,24 @@ test('图例和操作说明可独立关闭，图内容及坐标不变', () => {
   }
 })
 
+test('终点结果用胶囊，终止记录同时保留异常虚框和记录内框', () => {
+  const nodes = [
+    { ...node('result', 0, 0), type: 'result' },
+    { ...node('end', 240, 0), type: 'result', terminal: true },
+    { ...node('scrap', 480, 0), type: 'record', terminal: true, exception: true },
+  ]
+  const doc = parse(renderBusinessChainExport({ ...snapshot, nodes, edges: [], bounds: nodes }, options, measure).svg)
+  assert.equal(doc.querySelector('[data-export-node="result"] > rect').getAttribute('rx'), '4')
+  assert.equal(doc.querySelector('[data-export-node="end"] > rect').getAttribute('rx'), '44')
+  const frames = [...doc.querySelectorAll('[data-export-node="scrap"] > rect')]
+  assert.equal(frames.length, 2)
+  assert.equal(frames[0].getAttribute('stroke-dasharray'), '9 6')
+  assert.equal(frames[1].hasAttribute('stroke-dasharray'), false)
+  assert(doc.querySelector('[data-export-legend-outline="capsule"]'))
+  assert(doc.textContent.includes('双框带终止标记'))
+  assert(!doc.textContent.includes('出口条件'))
+})
+
 test('PNG 固定 2 倍采样，尺寸或像素预算超限时明确拒绝而非缩小', () => {
   assert.deepEqual(businessChainPngSize({ width: 2000, height: 3000 }), { width: 4000, height: 6000 })
   for (const size of [{ width: 8193, height: 100 }, { width: 100, height: 8193 }, { width: 3000, height: 3000 }]) {

@@ -27,7 +27,7 @@ import { CHAIN_CANVAS_OPERATIONS, CHAIN_CANVAS_RELATIONS } from '../../config/de
 import useBusinessChainDesignFullscreen from './useBusinessChainDesignFullscreen.mjs'
 import BusinessChainDesignCanvas from './BusinessChainDesignCanvas.jsx'
 import { createBusinessChainViewport } from './BusinessChainDesignViewport.jsx'
-import { CHAIN_DISPLAY_OPTIONS, CHAIN_LAYOUT_OPTIONS } from '../../config/devBusinessChainDesignView.mjs'
+import { CHAIN_DISPLAY_OPTIONS, CHAIN_LAYOUT_OPTIONS, CHAIN_OUTLET_LEGEND, CHAIN_RECORD_END_LEGEND, CHAIN_TERMINAL_LEGEND } from '../../config/devBusinessChainDesignView.mjs'
 import BusinessChainDesignPicker from './BusinessChainDesignPicker.jsx'
 import BusinessChainNodeLibrary from './BusinessChainNodeLibrary.jsx'
 import DiagramNodeIcon from '@/common/components/diagram/DiagramNodeIcon.jsx'
@@ -344,6 +344,14 @@ export default function BusinessChainDesigner({
                     {label}
                   </span>
                 ))}
+                <span className="erp-chain-design__legend-item">
+                  <i className="erp-chain-design__legend-node" data-node-outline="capsule" aria-hidden="true" />
+                  {CHAIN_TERMINAL_LEGEND}
+                </span>
+                <span className="erp-chain-design__legend-item">
+                  <i className="erp-chain-design__legend-node" data-node-outline="double" data-terminal-record aria-hidden="true">◉</i>
+                  {CHAIN_RECORD_END_LEGEND}
+                </span>
                 <span className="erp-chain-design__legend-item" data-exception-node>
                   <i className="erp-chain-design__legend-node" aria-hidden="true" />
                   异常分支节点
@@ -351,6 +359,10 @@ export default function BusinessChainDesigner({
               </div>
               <div>
                 <strong>业务关系</strong>
+                <span className="erp-chain-design__legend-item">
+                  <span className="erp-chain-design__legend-outlet" aria-hidden="true">条件</span>
+                  {CHAIN_OUTLET_LEGEND}
+                </span>
                 {legendRelations.map((kind) => (
                   <span className="erp-chain-design__legend-item" key={kind} data-legend-edge={kind}>
                     <svg

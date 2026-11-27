@@ -3030,12 +3030,14 @@ const salesProcessEdges = (includeEngineering) => [
   processEdge(
     'order_approval',
     'activate_sales_order',
-    'sales_order.approval_outcome'
+    'sales_order.approval_outcome',
+    '通过'
   ),
   processEdge(
     'order_approval',
     'reject_sales_order',
-    'sales_order.approval_outcome'
+    'sales_order.approval_outcome',
+    '驳回'
   ),
   processEdge(
     'activate_sales_order',
@@ -3123,12 +3125,14 @@ export const processDefinitions = Object.freeze(
         processEdge(
           'purchase_order_approval',
           'approve_purchase_order',
-          'purchase_order.approval_outcome'
+          'purchase_order.approval_outcome',
+          '通过'
         ),
         processEdge(
           'purchase_order_approval',
           'reject_purchase_order',
-          'purchase_order.approval_outcome'
+          'purchase_order.approval_outcome',
+          '驳回'
         ),
         processEdge('approve_purchase_order', 'end'),
         processEdge('reject_purchase_order', 'purchase_order_rejected_end'),
@@ -3177,12 +3181,14 @@ export const processDefinitions = Object.freeze(
         processEdge(
           'shipment_finance_approval',
           'shipment_finance_release',
-          'shipment.finance_approval_outcome'
+          'shipment.finance_approval_outcome',
+          '通过'
         ),
         processEdge(
           'shipment_finance_approval',
           'shipment_finance_reject',
-          'shipment.finance_approval_outcome'
+          'shipment.finance_approval_outcome',
+          '驳回'
         ),
         processEdge('shipment_finance_release', 'end'),
         processEdge('shipment_finance_reject', 'shipment_finance_rejected_end'),
@@ -3239,12 +3245,14 @@ export const processDefinitions = Object.freeze(
         processEdge(
           'finance_payment_approval',
           'approve_finance_payment',
-          'finance_payment.approval_outcome'
+          'finance_payment.approval_outcome',
+          '通过'
         ),
         processEdge(
           'finance_payment_approval',
           'reject_finance_payment',
-          'finance_payment.approval_outcome'
+          'finance_payment.approval_outcome',
+          '驳回'
         ),
         processEdge('approve_finance_payment', 'finance_payment_execution'),
         processEdge('finance_payment_execution', 'post_finance_payment'),
@@ -3337,12 +3345,14 @@ export const processDefinitions = Object.freeze(
         processEdge(
           'inventory_adjustment_approval',
           'approve_inventory_adjustment',
-          'inventory_adjustment.approval_outcome'
+          'inventory_adjustment.approval_outcome',
+          '通过'
         ),
         processEdge(
           'inventory_adjustment_approval',
           'reject_inventory_adjustment',
-          'inventory_adjustment.approval_outcome'
+          'inventory_adjustment.approval_outcome',
+          '驳回'
         ),
         processEdge(
           'approve_inventory_adjustment',

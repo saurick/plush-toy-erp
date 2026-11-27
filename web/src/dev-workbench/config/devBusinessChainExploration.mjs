@@ -231,6 +231,7 @@ export function appendBusinessProcessNodes(catalog, nodes, relations) {
         relations.push({
           from: processId(chain.key, definition.key, edge.from),
           to: processId(chain.key, definition.key, edge.to),
+          ...(edge.branchLabel && { branchLabel: edge.branchLabel }),
           kind:
             step &&
             chain.edges.find((item) => item.key === step.edgeKey)?.kind ===

@@ -1,5 +1,6 @@
 import {
   businessChainNeighbors,
+  businessChainPathKey,
   arrangeBusinessChainGraph,
   expandBusinessChainView,
   isBusinessChainStep,
@@ -420,15 +421,11 @@ function projectVisibleBusinessChainMap(draft, library, map, mode) {
   const region = detailedRegion(draft, library, true)
   const wholeDetail = map.scope === 'whole' && map.chainKey === 'all' && mode !== 'overview'
   const salesScope = map.scope === 'whole' && map.chainKey === 'sales_to_production'
-  const terminalIds = (salesScope || wholeDetail) ? region.nodes.filter(({ id }) => {
-    const node = library.byId.get(id)
-    return node.terminal && library.salesAcceptanceVariants.some(({ key }) => key === node.processNode?.definitionKey)
-  }).map(({ id }) => id) : []
   const raw = projectBusinessChainDraft(
     region,
     library,
     mode === 'all' ? 'all' : 'mainline',
-    [...map.expandedNodes, ...terminalIds]
+    map.expandedNodes
   )
   if (wholeDetail) {
     return { ...projectSalesAcceptance(raw, library, undefined, true), wholeDetail: true, salesAcceptance: false }
@@ -518,7 +515,7 @@ function projectSalesAcceptance(graph, library, variant, autoLayout = false) {
     const from = visibleId.get(edge.from)
     const to = visibleId.get(edge.to)
     if (!from || !to) continue
-    const key = JSON.stringify([from, to, edge.kind, edge.dependency])
+    const key = businessChainPathKey(from, to, edge.kind, edge.dependency, edge.branchLabel)
     const current = edges.get(key)
     if (current) current.paths.push(...edge.paths)
     else edges.set(key, { ...edge, from, to, key, paths: [...edge.paths] })
@@ -527,8 +524,7 @@ function projectSalesAcceptance(graph, library, variant, autoLayout = false) {
   for (const edge of visibleEdges) {
     if (edge.kind !== 'exception') continue
     const to = library.byId.get(edge.to)
-    if (to.rejectionCommand) edge.readingLabel = '驳回'
-    else if (to.terminal && library.byId.get(edge.from).rejectionCommand) edge.readingLabel = ''
+    if (to.terminal && library.byId.get(edge.from).rejectionCommand) edge.readingLabel = ''
   }
   for (const node of groups.values()) {
     if (node.sourceIds.length < 2) continue

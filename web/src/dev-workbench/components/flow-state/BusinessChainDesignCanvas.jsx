@@ -28,7 +28,7 @@ import {
   assessBusinessChainConnection,
   addBusinessChainDraftEdge,
 } from '../../config/devBusinessChainDesign.mjs'
-import { placeBusinessChainLabel, routeBusinessChainEdges, businessChainNeighbors, orientBusinessChainPoint, businessChainRoleHighlight } from '../../config/devBusinessChainDesignView.mjs'
+import { placeBusinessChainLabel, placeBusinessChainOutlet, businessChainNodeOutline, routeBusinessChainEdges, businessChainNeighbors, orientBusinessChainPoint, businessChainRoleHighlight } from '../../config/devBusinessChainDesignView.mjs'
 import {
   businessChainMapState,
   expandBusinessChainMap,
@@ -67,6 +67,7 @@ function positionRouteLabels(surface, routes) {
   const origin = surface.getBoundingClientRect()
   const scale = origin.width / surface.offsetWidth
   if (!scale) return
+  const nodeBoxes = new Map()
   const obstacles = [...surface.querySelectorAll('[data-design-node], .erp-chain-design__port, [data-chain-section] strong, .erp-chain-design__lane strong')].map((element) => {
     // A lane heading spans the band; only its printed title occupies label space.
     let target = element
@@ -75,13 +76,21 @@ function positionRouteLabels(surface, routes) {
       target.selectNodeContents(element)
     }
     const rect = target.getBoundingClientRect()
-    return {
+    const box = {
       left: (rect.left - origin.left) / scale,
       right: (rect.right - origin.left) / scale,
       top: (rect.top - origin.top) / scale,
       bottom: (rect.bottom - origin.top) / scale,
     }
+    if (element.dataset.designNode) nodeBoxes.set(element.dataset.designNode, box)
+    return box
   })
+  const extent = {
+    left: Math.min(...obstacles.map((box) => box.left)),
+    right: Math.max(...obstacles.map((box) => box.right)),
+    top: Math.min(...obstacles.map((box) => box.top)),
+    bottom: Math.max(...obstacles.map((box) => box.bottom)),
+  }
   for (const { segments } of routes) {
     for (const segment of segments) {
       const { start, end } = segment
@@ -94,20 +103,38 @@ bottom: Math.max(start.y, end.y),
       })
     }
   }
-  // Measure in SVG units before placing any labels, independent of the camera zoom.
+  // Reserve the labelled exits first. Other captions use the remaining wire space.
+  labels.sort((a, b) => Number(b.parentElement.hasAttribute('data-outlet-label')) - Number(a.parentElement.hasAttribute('data-outlet-label')))
   for (const label of labels) label.parentElement.style.removeProperty('display')
   const bounds = labels.map((label) => label.getBBox())
-  const byKey = new Map(routes.map((edge) => [edge.key, edge.segments]))
+  const byKey = new Map(routes.map((edge) => [edge.key, edge]))
   labels.forEach((label, index) => {
     const box = bounds[index]
-    const placed = placeBusinessChainLabel(byKey.get(label.dataset.route), box.width, box.height, obstacles)
+    const group = label.parentElement
+    const { segments, from, to } = byKey.get(label.dataset.route)
+    const outlet = group.hasAttribute('data-outlet-label')
+    const padX = outlet ? 5 / scale : 2
+    const padY = outlet ? 2 / scale : 0
+    const width = box.width + padX * 2
+    const height = box.height + padY * 2
+    const placed = outlet
+      ? placeBusinessChainOutlet(segments, width, height, obstacles, scale, extent, nodeBoxes.get(from), nodeBoxes.get(to))
+      : placeBusinessChainLabel(segments, width, height, obstacles)
     if (placed) {
-      label.parentElement.setAttribute('transform', `translate(${placed.left - box.x} ${placed.top - box.y})`)
+      group.setAttribute('transform', `translate(${placed.left + padX - box.x} ${placed.top + padY - box.y})`)
       const backdrop = label.previousElementSibling
-      backdrop.setAttribute('x', String(box.x - 2))
-      backdrop.setAttribute('y', String(box.y))
-      backdrop.setAttribute('width', String(box.width + 4))
-      backdrop.setAttribute('height', String(box.height))
+      backdrop.setAttribute('x', String(box.x - padX))
+      backdrop.setAttribute('y', String(box.y - padY))
+      backdrop.setAttribute('width', String(width))
+      backdrop.setAttribute('height', String(height))
+      if (outlet) {
+        backdrop.setAttribute('rx', String(3 / scale))
+        const leader = group.previousElementSibling
+        leader.setAttribute('x1', String(placed.anchor.x))
+        leader.setAttribute('y1', String(placed.anchor.y))
+        leader.setAttribute('x2', String(placed.x))
+        leader.setAttribute('y2', String(placed.y))
+      }
       obstacles.push(placed)
     } else {
       label.parentElement.style.display = 'none'
@@ -317,7 +344,7 @@ height: 28,
       y: Math.min(...[...positions, ...lane].map(({ y }) => y)) - 34 }
   }) : []
   const routes = useMemo(() => routeBusinessChainEdges(graph, direction), [graph, direction])
-  useLayoutEffect(() => { positionRouteLabels(surface.current, routes) }, [routes, viewportSize.width])
+  const layoutRouteLabels = useCallback((element) => positionRouteLabels(element, routes), [routes])
   const sharedNodes = new Map(graph.nodes.filter((node) => node.sourceIds?.length > 1).map((node) => [node.id, node.sourceIds]))
   const salesVariant = draft.presentation?.salesAcceptanceVariant
   const selectVariant = (key, nodeId) => {
@@ -1034,6 +1061,8 @@ height: 28,
               camera={camera}
               panTarget={panTarget}
               surface={surface}
+              layoutRouteLabels={layoutRouteLabels}
+              hasOutlets={routes.some((edge) => edge.branchLabel)}
               width={width}
               height={height}
               className="erp-chain-design__viewport"
@@ -1128,7 +1157,7 @@ height: 28,
                   ? emphasized.has(edge.from) && emphasized.has(edge.to)
                   : overviewInGraph ? selection.overview.key === edge.overview?.key
                     : Boolean(focusId && [edge.from, edge.to].includes(focusId))
-                const label = edge.readingLabel ?? (edge.overview
+                const label = edge.branchLabel ?? edge.readingLabel ?? (edge.overview
                   ? selection?.overview?.key === edge.overview.key ? edge.overview.label : ''
                   : unknown
                     ? CHAIN_CANVAS_RELATIONS.unknown
@@ -1185,8 +1214,9 @@ height: 28,
                       d={edge.d}
                       markerEnd={unknown ? undefined : `url(#${arrow}-${highlighted && !branch ? 'highlighted' : edge.kind})`}
                     />
+                    {edge.branchLabel && <line className="erp-chain-design__outlet-leader" aria-hidden="true" />}
                     {label ? (
-                      <g className="erp-chain-design__edge-label">
+                      <g className="erp-chain-design__edge-label" data-outlet-label={edge.branchLabel}>
                         <rect />
                         <text data-route={edge.key}>{label}</text>
                       </g>
@@ -1204,6 +1234,7 @@ height: 28,
                 {nodes.map((node) => {
               const item = itemFor(node.id)
               const type = node.summary ? 'group' : item.type
+              const outline = businessChainNodeOutline(type, item.terminal)
                   const overviewCard = globalOverview && node.summary
                   const expanded = node.summary && map.expandedChains.includes(node.chainKey)
               const exception = !node.summary && businessChainStepLayer(item, library) === 'exception'
@@ -1228,6 +1259,8 @@ height: 28,
                   data-design-node={node.id}
                   data-domain={item.domain}
                   data-type={type}
+                  data-node-outline={outline}
+                  data-terminal={item.terminal || undefined}
                   data-chain-expandable={overviewCard || undefined}
                   data-exception-node={exception || undefined}
                   data-candidate={status}
@@ -1269,7 +1302,7 @@ height: 28,
                         {status
                           ? CHAIN_CONNECTION_LABELS[status]
                           : item.terminal
-                            ? '本次终止'
+                            ? (type === 'record' ? '◉ 本次终止' : '本次终止')
                             : item.entry
                               ? '链路入口'
                               : null}

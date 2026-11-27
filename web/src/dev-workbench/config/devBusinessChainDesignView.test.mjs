@@ -10,6 +10,7 @@ import {
   CHAIN_DESIGN_NODE_SIZE,
   projectBusinessChainDraft,
   businessChainNodeContext,
+  businessChainNodeOutline,
   orientBusinessChainPoint,
   placeBusinessChainLabel,
   routeBusinessChainEdges,
@@ -65,6 +66,39 @@ test('连线说明沿本线寻找完整空位，避开卡片、圆点和已排�
   const shifted = placeBusinessChainLabel([vertical], 108, 15, [card, { left: -50, top: 36, right: 80, bottom: 70 }])
   assert.equal(shifted.right, 76)
   assert.equal(shifted.bottom, 32)
+})
+
+test('业务步骤和节点明细保留所有登记出口与终点，合并销售流程仍可查两份原始路径', () => {
+  const seen = new Set()
+  for (const { value } of library.chains) {
+    const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, value)
+    for (const mode of ['mainline', 'all']) {
+      const graph = projectBusinessChainMap(draft, library, mode)
+      const ids = new Set(graph.nodes.flatMap((node) => node.sourceIds || [node.id]))
+      const labelled = graph.edges.filter((edge) => edge.branchLabel)
+      for (const node of draft.nodes) {
+        if (library.byId.get(node.id).terminal) assert(ids.has(node.id), node.id)
+      }
+      for (const edge of labelled) {
+        for (const [first] of edge.paths) {
+          const { definitionKey, nodeKey } = library.byId.get(first.from).processNode
+          const toKey = library.byId.get(first.to).processNode.nodeKey
+          const source = catalog.processDefinitions.find((row) => row.key === definitionKey).edges.find((row) => row.from === nodeKey && row.to === toKey)
+          assert.equal(edge.branchLabel, source.branchLabel)
+          seen.add(`${mode}:${definitionKey}:${source.key}`)
+        }
+      }
+      if (value === 'sales_to_production') {
+        assert.deepEqual(labelled.map((edge) => [edge.branchLabel, edge.paths.length]), [['通过', 2], ['驳回', 2]])
+      }
+    }
+  }
+  const expected = catalog.processDefinitions.flatMap((definition) => definition.edges.filter((edge) => edge.branchPolicy)
+    .flatMap((edge) => ['mainline', 'all'].map((mode) => `${mode}:${definition.key}:${edge.key}`)))
+  assert.deepEqual(seen, new Set(expected))
+  assert.equal(businessChainNodeOutline('record', true), 'double')
+  assert.equal(businessChainNodeOutline('result', true), 'capsule')
+  assert.equal(businessChainNodeOutline('result', false), 'rectangular')
 })
 
 test('11 条主线只归并草稿已有路径，完整保留分支、异常和内部反馈，不写草稿或规则', () => {

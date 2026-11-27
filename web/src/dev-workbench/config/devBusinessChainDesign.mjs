@@ -357,6 +357,7 @@ export function buildBusinessChainDesignLibrary(catalog) {
         to: second.to,
         kind: businessChainPathKind([first.kind, second.kind]),
         dependency: first.dependency || second.dependency,
+        ...(first.branchLabel && { branchLabel: first.branchLabel }),
         paths: [[first, second]],
         evidence: { ...second.evidence, via: byId.get(first.to).label },
       })

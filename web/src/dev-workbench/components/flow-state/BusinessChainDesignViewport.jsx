@@ -1,4 +1,4 @@
-import React, { forwardRef, useSyncExternalStore } from 'react'
+import React, { forwardRef, useLayoutEffect, useSyncExternalStore } from 'react'
 import DiagramViewControls from '@/common/components/diagram/DiagramViewControls.jsx'
 
 export const INITIAL_BUSINESS_CHAIN_VIEW = Object.freeze({ x: 0, y: 0, scale: 1, mode: 'fit-all' })
@@ -62,9 +62,13 @@ const panOffsets = {
 
 // The scene is supplied by the parent and does not subscribe to the camera.
 export const BusinessChainDesignViewport = forwardRef(({
-  camera, panTarget, surface, width, height, children, style, ...regionProps
+  camera, panTarget, surface, width, height, children, style, layoutRouteLabels, hasOutlets, ...regionProps
 }, ref) => {
   const { x, y, scale } = useSyncExternalStore(camera.subscribe, camera.getSnapshot)
+  const labelScale = hasOutlets ? scale : 1
+  useLayoutEffect(() => {
+    layoutRouteLabels(surface.current)
+  }, [surface, layoutRouteLabels, labelScale])
   return (
     <div
       {...regionProps}
@@ -86,7 +90,7 @@ export const BusinessChainDesignViewport = forwardRef(({
       <div
         ref={surface}
         className="erp-chain-design__surface"
-        style={{ width, height, transform: `translate(${x}px, ${y}px) scale(${scale})` }}
+        style={{ width, height, '--chain-view-scale': scale, transform: `translate(${x}px, ${y}px) scale(${scale})` }}
       >
         {children}
       </div>
