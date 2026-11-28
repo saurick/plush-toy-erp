@@ -608,8 +608,10 @@ async function verifyHistoryIsolationRecovery(page, assert, assertNoHorizontalOv
         await page.goto(new URL('/__dev/version-center?view=history&target=demo-133&customer=yoyoosun', page.url()).href)
         const history = page.locator('.erp-dev-version-tab--history')
         await history.getByText('共 3 条记录', { exact: true }).waitFor()
+        const scope = history.getByRole('combobox', { name: '记录归属', exact: true })
         const chooseScope = async (label) => {
-          await history.getByRole('group', { name: '记录归属', exact: true }).getByRole('button', { name: label, exact: true }).click()
+          await scope.press('ArrowDown')
+          await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText(label, { exact: true }).click()
         }
         // Detail reads remain usable when every remote summary read fails.
         const detailRead = page.waitForResponse((response) => response.url().includes('/__dev/api/delivery/operations/') && response.url().includes('target=demo-133') && response.status() === 200)
@@ -624,6 +626,13 @@ async function verifyHistoryIsolationRecovery(page, assert, assertNoHorizontalOv
           await history.getByText(`共 ${count} 条记录`, { exact: true }).waitFor()
           const texts = await history.locator('tbody tr').allTextContents()
           assert.equal(texts.some((text) => text.includes(label === '历史制品 · GitHub' ? 'test 环境' : 'GitHub Release')), false)
+          if (label === '历史制品 · GitHub') {
+            await history.getByRole('button', { name: '已通过', exact: true }).click()
+            await history.getByText('匹配 6 / 共 6 条记录', { exact: true }).waitFor()
+            await history.getByRole('button', { name: '清空筛选', exact: true }).click()
+            await history.getByText('共 6 条记录', { exact: true }).waitFor()
+            assert.equal(new URL(page.url()).searchParams.get('history_target'), 'github-release')
+          }
         }
         assert.equal(await history.getByRole('button', { name: '再次尝试', exact: true }).count(), 0)
         await history.getByText(/原始目标已退役/u).waitFor()
@@ -832,6 +841,58 @@ export function createDevVersionCenterScenarios({
 
         const historyView = page.locator('.erp-dev-version-tab--history')
         await historyView.getByText('共 12 条记录', { exact: true }).waitFor()
+        const filters = historyView.getByRole('search', { name: '筛选发布与部署记录' })
+        const action = filters.getByRole('combobox', { name: '筛选动作' })
+        const results = filters.getByRole('group', { name: '筛选结果' })
+        const clearFilters = filters.getByRole('button', { name: '清空筛选', exact: true })
+        const statistics = historyView.getByRole('group', { name: '当前筛选的操作统计' })
+        await statistics.getByText('通过 11', { exact: true }).waitFor()
+        const filterBoxes = () => filters.evaluate((node) => Array.from(
+          node.querySelectorAll('.erp-dev-operation-history-result, .erp-dev-operation-history-filter-field, .erp-dev-operation-history-actions'),
+          (field) => {
+            const box = field.getBoundingClientRect()
+            return { x: box.x, center: box.y + box.height / 2, width: box.width }
+          }
+        ))
+        const initialBoxes = await filterBoxes()
+        assert.equal(initialBoxes.length, 5)
+        assert(initialBoxes.every(({ center }) => Math.abs(center - initialBoxes[0].center) <= 1), '桌面筛选和操作应共用一行')
+        assert((await historyView.locator('thead').boundingBox()).y - (await statistics.boundingBox()).y <= 32, '统计摘要应与表头紧邻')
+        assert.equal(await clearFilters.isDisabled(), true)
+        await action.press('ArrowDown')
+        const actionOptions = page.locator('.ant-select-dropdown:visible .ant-select-item-option-content')
+        await actionOptions.getByText('部署版本', { exact: true }).waitFor()
+        assert.deepEqual(await actionOptions.allTextContents(), ['部署版本', '回滚版本', '清空并重建数据'])
+        await action.press('Enter')
+        await page.waitForURL((url) => url.searchParams.get('history_action') === 'promote')
+        await results.getByRole('button', { name: '需处理', exact: true }).click()
+        await statistics.getByText('匹配 1 / 共 12 条记录', { exact: true }).waitFor()
+        assert.equal(await results.getByRole('button', { name: '需处理', exact: true }).getAttribute('aria-pressed'), 'true')
+        const filteredBoxes = await filterBoxes()
+        assert(filteredBoxes.every((box, index) => ['x', 'center', 'width'].every((dimension) => Math.abs(box[dimension] - initialBoxes[index][dimension]) <= 1)), '启用清空和切换已选条件时，筛选控件应保持原位')
+        await clearFilters.click()
+        await statistics.getByText('共 12 条记录', { exact: true }).waitFor()
+        assert.equal(await clearFilters.isDisabled(), true)
+        assert.equal(await results.getByRole('button', { name: '全部', exact: true }).getAttribute('aria-pressed'), 'true')
+        assert(!new URL(page.url()).searchParams.has('history_action'))
+        const desktopViewport = page.viewportSize()
+        await page.setViewportSize({ width: 420, height: 720 })
+        try {
+          const narrowBoxes = await filterBoxes()
+          assert(narrowBoxes.at(-1).center > narrowBoxes[0].center, '窄屏筛选应按空间换行')
+          const touchBoxes = await filters.locator('.ant-select-selector, .ant-input-affix-wrapper, .erp-dev-operation-history-actions .ant-btn').evaluateAll((controls) => controls.map((node) => {
+            const { bottom, height, left, right, top } = node.getBoundingClientRect()
+            return { bottom, height, left, right, top }
+          }))
+          assert.equal(touchBoxes.length, 5)
+          assert(touchBoxes.every(({ height }) => height >= 44), '窄屏下拉、搜索和操作保持 44px 触区')
+          assert(touchBoxes.every((box, index) => touchBoxes.slice(index + 1).every((next) =>
+            box.right <= next.left + 1 || box.bottom <= next.top + 1
+          )), '窄屏换行后的控件边框应互不覆盖')
+          await assertNoHorizontalOverflow(page, 'dev-version-history-filters-narrow')
+        } finally {
+          await page.setViewportSize(desktopViewport)
+        }
         await historyView.locator('.ant-pagination-item-2').click()
         await historyView.getByText('2026.08.08-2', { exact: true }).waitFor()
         assert.equal(await historyView.getByRole('row').count(), 3)

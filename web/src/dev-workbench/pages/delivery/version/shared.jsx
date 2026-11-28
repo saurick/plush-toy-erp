@@ -35,7 +35,6 @@ export const OPERATION_HISTORY_RESULT_OPTIONS = [
 ]
 
 export const OPERATION_HISTORY_ACTION_OPTIONS = [
-  { label: '全部动作', value: DEV_VERSION_CENTER_HISTORY_FILTER_ALL },
   { label: '发布制品', value: 'release' },
   { label: '部署版本', value: 'promote' },
   { label: '回滚版本', value: 'rollback' },

@@ -96,6 +96,7 @@
 }
 
 @media (max-width: 620px) {
+  .erp-dev-operation-history-filter-field .ant-select,
   .erp-dev-operation-history-filter-field .ant-select-selector,
   .erp-dev-operation-history-filter-field .ant-input-affix-wrapper {
     min-height: 44px;

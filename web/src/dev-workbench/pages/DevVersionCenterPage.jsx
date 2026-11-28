@@ -1,6 +1,6 @@
 import './delivery/delivery-workflow.css'
 import { CloudUploadOutlined, DeploymentUnitOutlined, ReloadOutlined } from '@ant-design/icons'
-import { Alert, Button, Space, Tooltip, Typography } from 'antd'
+import { Alert, Button, Tooltip, Typography } from 'antd'
 import { CurrentDeliveryOperations } from './delivery/version/CurrentDeliveryOperations.jsx'
 import { useVersionCenter } from './delivery/version/useVersionCenter.jsx'
 import { ExecutionModal } from './delivery/version/ExecutionModal.jsx'
@@ -158,16 +158,14 @@ export default function DevVersionCenterPage() {
         }
         tools={
           <div className="erp-dev-version-header-actions erp-dev-workbench-tools">
-            <Space wrap>
-              <Button
-                icon={<ReloadOutlined aria-hidden="true" />}
-                loading={refreshBusy}
-                disabled={!customerReady}
-                onClick={refresh}
-              >
-                刷新状态
-              </Button>
-            </Space>
+            <Button
+              icon={<ReloadOutlined aria-hidden="true" />}
+              loading={refreshBusy}
+              disabled={!customerReady}
+              onClick={refresh}
+            >
+              刷新状态
+            </Button>
             <Text type="secondary" role="status" aria-live="polite">
               {refreshStatusText}
             </Text>

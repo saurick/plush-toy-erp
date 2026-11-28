@@ -119,7 +119,6 @@ test('version decisions and target evidence remain source-backed', () => {
     /if \(\['cleaned', 'cleaning'\]\.includes\(record\.retention\?\.state\)\) return <Text type="secondary">文件已清理，记录可查<\/Text>\s*const actionKind = deliveryVersionActionKind\(record\)/u
   )
   assert.match(versionPage, /GitLab 环境部署列表/u)
-  assert.match(versionPage, /此处保留项目检查、原始时间和恢复操作/u)
   assert.match(versionPage, /检查结果与追溯/u)
   assert.match(versionPage, /href=\{trace[.]pipelinesUrl\}/u)
   assert.match(versionPage, /href=\{trace[.]releaseUrl\}/u)
@@ -158,8 +157,8 @@ test('operation history filters expose high-value dimensions', () => {
   assert.match(versionPage, /role="search"/u)
   assert.match(versionPage, /筛选发布与部署记录/u)
   assert.match(versionPage, />结果</u)
-  assert.match(versionPage, /label="动作"\s+aria-label="筛选动作"/u)
-  assert.match(versionPage, /label="记录归属"/u)
+  assert.match(versionPage, /<FilterSelect\s+label="动作"\s+aria-label="筛选动作"/u)
+  assert.match(versionPage, /<FilterSelect\s+label="记录归属"\s+allowClear=\{\s*false/u)
   assert.match(versionPage, /aria-label="记录归属"/u)
   assert.match(versionPage, /value=\{operationHistoryFilters\.target\}/u)
   assert.match(versionPage, /版本 \/ SHA \/ 操作 ID/u)

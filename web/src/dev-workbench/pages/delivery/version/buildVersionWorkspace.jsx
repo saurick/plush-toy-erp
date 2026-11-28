@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Space, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Tag, Typography } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import {
@@ -15,6 +15,7 @@ import DevPipelineTimingPanel, {
   DevPipelineStatusStrip,
 } from '../../../components/DevPipelineTimingPanel.jsx'
 import {
+  DEV_VERSION_CENTER_HISTORY_FILTER_ALL,
   DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS,
   DEV_VERSION_CENTER_HISTORY_PAGE_SIZE,
   DEV_VERSION_CENTER_VERSION_PAGE_SIZE,
@@ -26,6 +27,8 @@ import {
   formatDeliveryDuration,
 } from '../../../config/devDelivery.mjs'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
+import FilterSelect from '@/common/components/select/FilterSelect.jsx'
+import { WorkbenchSection, WorkbenchToolbar } from '../../../components/WorkbenchPattern.jsx'
 import { versionRetention } from '../../../config/devRetention.mjs'
 
 const { Text, Link } = Typography
@@ -176,142 +179,121 @@ export function buildVersionWorkspace({
           className="erp-dev-version-tab erp-dev-version-tab--history"
           aria-label="操作记录"
         >
-          <Card
+          <WorkbenchSection
             title={`${historyScope?.label || '当前环境'}${sharedReleaseHistory ? '发布' : '部署'}记录（已结束）`}
             className="erp-dev-version-table-card"
-            extra={
-              <Tag color={operationHistoryPresentation.color}>
-                {operationHistoryPresentation.label}
-              </Tag>
+            tools={
+              <>
+                <Link
+                  href={
+                    historyResult?.operations?.find(
+                      (operation) => operation.gitlabRecord?.environmentUrl
+                    )?.gitlabRecord.environmentUrl ||
+                    'https://gitlab.saurick.me/saurick/plush-toy-erp/-/environments'
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  GitLab 环境部署列表
+                </Link>
+                <Tag color={operationHistoryPresentation.color}>
+                  {operationHistoryPresentation.label}
+                </Tag>
+              </>
             }
           >
-            <Space wrap style={{ marginBottom: 12 }}>
-              <Link
-                href={
-                  historyResult?.operations?.find(
-                    (operation) => operation.gitlabRecord?.environmentUrl
-                  )?.gitlabRecord.environmentUrl ||
-                  'https://gitlab.saurick.me/saurick/plush-toy-erp/-/environments'
-                }
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                GitLab 环境部署列表
-              </Link>
-              <Text type="secondary">
-                此处保留项目检查、原始时间和恢复操作。
-              </Text>
-            </Space>
-            <div
+            <WorkbenchToolbar
               className="erp-dev-operation-history-filters"
               role="search"
               aria-label="筛选发布与部署记录"
+              actions={
+                <>
+                  <div className="erp-dev-operation-history-filter-field erp-dev-operation-history-filter-field--keyword">
+                    <SearchInput
+                      aria-label="搜索版本、SHA 或操作 ID"
+                      placeholder="版本 / SHA / 操作 ID"
+                      searchHint="可搜索：版本、SHA、操作 ID，支持完整内容或前缀"
+                      value={operationHistoryFilters.keyword}
+                      maxLength={128}
+                      allowClear
+                      onSearch={(value) =>
+                        updateOperationHistoryFilter(
+                          DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS.keyword,
+                          value,
+                          { replace: true }
+                        )
+                      }
+                    />
+                  </div>
+                  <div className="erp-dev-operation-history-actions">
+                    <Button type="link" onClick={retryHistory} disabled={historyLoading}>
+                      {['failure', 'stale'].includes(operationHistoryState)
+                        ? '重试读取'
+                        : '刷新记录'}
+                    </Button>
+                    <Button
+                      type="link"
+                      disabled={!hasOperationHistoryFilters}
+                      onClick={clearOperationHistoryFilters}
+                    >
+                      清空筛选
+                    </Button>
+                  </div>
+                </>
+              }
             >
-              <div className="erp-dev-operation-history-filters__controls">
-                <div className="erp-dev-operation-history-filter-field erp-dev-operation-history-filter-field--result">
-                  <Text type="secondary">结果</Text>
-                  <FilterChipGroup
-                    aria-label="筛选结果"
-                    value={operationHistoryFilters.result}
-                    options={OPERATION_HISTORY_RESULT_OPTIONS}
-                    onChange={(value) =>
-                      updateOperationHistoryFilter(
-                        DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS.result,
-                        value
-                      )
-                    }
-                  />
-                </div>
-                <div className="erp-dev-operation-history-filter-field erp-dev-operation-history-filter-field--action">
-                  <FilterChipGroup
-                    allowClear
-                    emptyValue="all"
-                    label="动作"
-                    aria-label="筛选动作"
-                    value={operationHistoryFilters.action}
-                    options={OPERATION_HISTORY_ACTION_OPTIONS.filter(
-                      (option) =>
-                        option.value === 'all' ||
-                        (sharedReleaseHistory
-                          ? option.value === 'release'
-                          : option.value !== 'release')
-                    )}
-                    onChange={(value) =>
-                      updateOperationHistoryFilter(
-                        DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS.action,
-                        value
-                      )
-                    }
-                  />
-                </div>
-                <div className="erp-dev-operation-history-filter-field erp-dev-operation-history-filter-field--target">
-                  <FilterChipGroup
-                    label="记录归属"
-                    allowClear={
-                      false /* 不可清空：记录归属绑定具体环境的读取入口，未选择时不能查询跨目标记录。 */
-                    }
-                    aria-label="记录归属"
-                    value={operationHistoryFilters.target}
-                    options={OPERATION_HISTORY_TARGET_OPTIONS}
-                    onChange={(value) =>
-                      updateOperationHistoryFilter(
-                        DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS.target,
-                        value
-                      )
-                    }
-                  />
-                </div>
-                <label
-                  className="erp-dev-operation-history-filter-field erp-dev-operation-history-filter-field--keyword"
-                  htmlFor="dev-version-history-keyword"
-                >
-                  <Text type="secondary">版本 / SHA / 操作 ID</Text>
-                  <SearchInput
-                    id="dev-version-history-keyword"
-                    aria-label="搜索版本、SHA 或操作 ID"
-                    placeholder="搜版本或操作"
-                    searchHint="可搜索：版本、SHA、操作 ID，支持完整内容或前缀"
-                    value={operationHistoryFilters.keyword}
-                    maxLength={128}
-                    allowClear
-                    onSearch={(value) =>
-                      updateOperationHistoryFilter(
-                        DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS.keyword,
-                        value,
-                        { replace: true }
-                      )
-                    }
-                  />
-                </label>
+              <div className="erp-dev-operation-history-result">
+                <Text type="secondary">结果</Text>
+                <FilterChipGroup
+                  aria-label="筛选结果"
+                  value={operationHistoryFilters.result}
+                  options={OPERATION_HISTORY_RESULT_OPTIONS}
+                  onChange={(value) =>
+                    updateOperationHistoryFilter(
+                      DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS.result,
+                      value
+                    )
+                  }
+                />
               </div>
-              <div className="erp-dev-operation-history-filters__meta">
-                <Text type="secondary" aria-live="polite">
-                  {!historyResult
-                    ? historyLoading
-                      ? '正在读取记录'
-                      : '记录暂不可读'
-                    : hasOperationHistoryFilters
-                      ? `匹配 ${String(historyResult?.matched ?? 0)} / 共 ${String(historyResult?.total ?? 0)} 条记录`
-                      : `共 ${String(historyResult?.total ?? 0)} 条记录`}
-                </Text>
-                <Button
-                  type="link"
-                  onClick={retryHistory}
-                  disabled={historyLoading}
-                >
-                  {['failure', 'stale'].includes(operationHistoryState)
-                    ? '重试读取'
-                    : '刷新记录'}
-                </Button>
-                <Button
-                  type="link"
-                  disabled={!hasOperationHistoryFilters}
-                  onClick={clearOperationHistoryFilters}
-                >
-                  清空筛选
-                </Button>
+              <div className="erp-dev-operation-history-filter-field erp-dev-operation-history-filter-field--action">
+                <FilterSelect
+                  label="动作"
+                  aria-label="筛选动作"
+                  emptyValue={DEV_VERSION_CENTER_HISTORY_FILTER_ALL}
+                  placeholder="按动作筛选"
+                  value={operationHistoryFilters.action}
+                  options={OPERATION_HISTORY_ACTION_OPTIONS.filter((option) =>
+                    sharedReleaseHistory
+                      ? option.value === 'release'
+                      : option.value !== 'release'
+                  )}
+                  onChange={(value) =>
+                    updateOperationHistoryFilter(
+                      DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS.action,
+                      value
+                    )
+                  }
+                />
               </div>
-            </div>
+              <div className="erp-dev-operation-history-filter-field erp-dev-operation-history-filter-field--target">
+                <FilterSelect
+                  label="记录归属"
+                  allowClear={
+                    false /* 不可清空：历史查询需要明确的记录归属。 */
+                  }
+                  aria-label="记录归属"
+                  value={operationHistoryFilters.target}
+                  options={OPERATION_HISTORY_TARGET_OPTIONS}
+                  onChange={(value) =>
+                    updateOperationHistoryFilter(
+                      DEV_VERSION_CENTER_HISTORY_FILTER_QUERY_KEYS.target,
+                      value
+                    )
+                  }
+                />
+              </div>
+            </WorkbenchToolbar>
             {activeView === DEV_VERSION_CENTER_VIEW_HISTORY ? notices : null}
             {operationHistoryFilters.target === 'test-133' ? (
               <Alert
@@ -363,80 +345,81 @@ export function buildVersionWorkspace({
                 description="请重试读取；读取失败不表示当前环境没有记录。"
               />
             ) : null}
-            {operationHistoryState === 'failure' ? null : (
-              <>
-                {historyResult?.matched > 0 ? (
-                  <Space
-                    wrap
-                    size={[16, 4]}
-                    style={{ marginBottom: 12 }}
-                    aria-label="当前筛选的操作统计"
-                  >
-                    {[
-                      ['passed', '通过'],
-                      ['failed', '失败'],
-                      ['blocked', '阻断'],
-                      ['not_proven', '未证明'],
-                      ['abandoned', '已放弃'],
-                      ['invalidated', '已失效'],
-                    ]
-                      .filter(
-                        ([status]) =>
-                          historyResult.statistics.counts[status] > 0
-                      )
-                      .map(([status, label]) => (
-                        <Text key={status}>
-                          {label} {historyResult.statistics.counts[status]}
-                        </Text>
-                      ))}
-                    {historyResult.statistics.passedDurationSamples > 0 ? (
-                      <Text type="secondary">
-                        成功操作耗时中位数{' '}
-                        {formatDeliveryDuration(
-                          historyResult.statistics.passedDurationMedianMs
-                        )}
-                        （{historyResult.statistics.passedDurationSamples}{' '}
-                        次，含等待）
+            <div
+              className="erp-dev-operation-history-summary"
+              role="group"
+              aria-label="当前筛选的操作统计"
+            >
+              <Text type="secondary" aria-live="polite">
+                {!historyResult
+                  ? historyLoading
+                    ? '正在读取记录'
+                    : '记录暂不可读'
+                  : hasOperationHistoryFilters
+                    ? `匹配 ${historyResult.matched} / 共 ${historyResult.total} 条记录`
+                    : `共 ${historyResult.total} 条记录`}
+              </Text>
+              {historyResult?.matched > 0 ? (
+                <>
+                  {[
+                    ['passed', '通过'],
+                    ['failed', '失败'],
+                    ['blocked', '阻断'],
+                    ['not_proven', '未证明'],
+                    ['abandoned', '已放弃'],
+                    ['invalidated', '已失效'],
+                  ]
+                    .filter(([status]) => historyResult.statistics.counts[status] > 0)
+                    .map(([status, label]) => (
+                      <Text key={status}>
+                        {label} {historyResult.statistics.counts[status]}
                       </Text>
-                    ) : null}
-                  </Space>
-                ) : null}
-                <Table
-                  rowKey="id"
-                  columns={operationColumns}
-                  dataSource={filteredHistoryOperations}
-                  loading={historyLoading}
-                  pagination={{
-                    ...DEV_PAGINATION,
-                    current: historyResult?.page ?? historyPage,
-                    total: historyResult?.matched ?? 0,
-                    pageSize: DEV_VERSION_CENTER_HISTORY_PAGE_SIZE,
-                    hideOnSinglePage: true,
-                    onChange: (nextPage) =>
-                      changeTablePage(
-                        setHistoryPage,
-                        historyTableRef,
-                        nextPage
-                      ),
-                  }}
-                  locale={{
-                    emptyText: (
-                      <Empty
-                        description={
-                          hasOperationHistoryFilters
-                            ? '没有符合筛选条件的记录，请调整或清空上方条件'
-                            : sharedReleaseHistory
-                              ? '尚无已结束的制品发布记录'
-                              : '当前环境尚无已结束的部署、数据清空重建或回滚记录'
-                        }
-                      />
-                    ),
-                  }}
-                  scroll={{ x: 980 }}
-                />
-              </>
+                    ))}
+                  {historyResult.statistics.passedDurationSamples > 0 ? (
+                    <Text type="secondary">
+                      成功操作耗时中位数{' '}
+                      {formatDeliveryDuration(
+                        historyResult.statistics.passedDurationMedianMs
+                      )}
+                      （{historyResult.statistics.passedDurationSamples}{' '}
+                      次，含等待）
+                    </Text>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+            {operationHistoryState === 'failure' ? null : (
+              <Table
+                rowKey="id"
+                columns={operationColumns}
+                dataSource={filteredHistoryOperations}
+                loading={historyLoading}
+                pagination={{
+                  ...DEV_PAGINATION,
+                  current: historyResult?.page ?? historyPage,
+                  total: historyResult?.matched ?? 0,
+                  pageSize: DEV_VERSION_CENTER_HISTORY_PAGE_SIZE,
+                  hideOnSinglePage: true,
+                  onChange: (nextPage) =>
+                    changeTablePage(setHistoryPage, historyTableRef, nextPage),
+                }}
+                locale={{
+                  emptyText: (
+                    <Empty
+                      description={
+                        hasOperationHistoryFilters
+                          ? '没有符合筛选条件的记录，请调整或清空上方条件'
+                          : sharedReleaseHistory
+                            ? '尚无已结束的制品发布记录'
+                            : '当前环境尚无已结束的部署、数据清空重建或回滚记录'
+                      }
+                    />
+                  ),
+                }}
+                scroll={{ x: 980 }}
+              />
             )}
-          </Card>
+          </WorkbenchSection>
         </section>
       ),
     },
