@@ -29,12 +29,21 @@ export const PURCHASE_FOLLOWUP_NEXT_ACTIONS = {
   missing_price: '采购 · 补齐价格',
   unsettled: '财务 · 核对价格、付款条件及可结算金额',
 }
+
+const isCalendarDateFilter = (filter) => filter === 'date' || filter === 'period'
+const hasCalendarFilters = (state) =>
+  isCalendarDateFilter(state.filter) || ['confirmed', 'unconfirmed'].includes(state.confirmation)
+
+export function isPurchaseFollowupCalendarOpen(state = {}) {
+  return Boolean(state.calendarOpen || hasCalendarFilters(state))
+}
+
 export function purchaseFollowupParams(state = {}, query = {}) {
   return {
     kind: state.filter || 'all',
-    confirmation: state.calendarOpen ? state.confirmation || 'all' : 'all',
+    confirmation: state.confirmation || 'all',
     start_date: state.startDate || '',
-    selected_date: state.selectedDate || '',
+    selected_date: state.filter === 'date' ? state.selectedDate || '' : '',
     keyword: query.keyword || '',
     supplier_id: Number(query.supplierID || 0),
     order_id: Number(query.orderID || 0),
@@ -45,7 +54,7 @@ export function purchaseFollowupParams(state = {}, query = {}) {
 }
 export function purchaseFollowupPageChange(state, patch) {
   const next = { ...state, page: 1, ...patch }
-  if (patch.filter && !['date', 'period'].includes(patch.filter)) {
+  if (patch.filter && !isCalendarDateFilter(patch.filter)) {
     next.selectedDate = ''
   }
   if (
@@ -60,10 +69,13 @@ export function purchaseFollowupPageChange(state, patch) {
   ) {
     next.confirmation = 'all'
   }
-  if (patch.calendarOpen === false) {
+  if (patch.calendarOpen === true) {
+    next.page = state.page
+  } else if (patch.calendarOpen === false) {
+    if (!hasCalendarFilters(state)) next.page = state.page
     next.confirmation = 'all'
     next.selectedDate = ''
-    if (['date', 'period'].includes(next.filter)) next.filter = 'all'
+    if (isCalendarDateFilter(next.filter)) next.filter = 'all'
   }
   return next
 }

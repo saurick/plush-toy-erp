@@ -3,14 +3,14 @@ import Directory, { DirectoryBranch, DirectoryItem } from '@/common/components/n
 import useDirectoryExpansion from '@/common/components/navigation/useDirectoryExpansion.js'
 import { helpScenarioTitle } from '../../config/helpManualCatalog.mjs'
 
-function HelpDirectory({ label, title, actions, entries, groups, currentKey, onChange }) {
+function HelpDirectory({ label, title, actions, entries, groups, currentKey, selectionKey = currentKey, onChange }) {
   const prefix = useId()
   const expansion = useDirectoryExpansion(groups.map(({ title }) => title))
-  const [previousKey, setPreviousKey] = useState(currentKey)
+  const [previousKey, setPreviousKey] = useState(selectionKey)
   const activeGroup = groups.find(({ entries }) => entries.some(({ key }) => key === currentKey))
-  if (previousKey !== currentKey) {
-    setPreviousKey(currentKey)
-    if (activeGroup && !expansion.isExpanded(activeGroup.title)) expansion.expand(activeGroup.title)
+  if (previousKey !== selectionKey) {
+    setPreviousKey(selectionKey)
+    if (selectionKey && activeGroup && !expansion.isExpanded(activeGroup.title)) expansion.expand(activeGroup.title)
   }
 
   const renderEntry = ({ key, title, onSelect }) => (
@@ -67,7 +67,7 @@ export function HelpGuideDirectory({ sections, selectedScenario, home, onHome, o
   )
 }
 
-export function HelpManualDirectory({ chapters, selectedReference, onChange, grouped, ...props }) {
+export function HelpManualDirectory({ chapters, selectedReference, selectionKey, onChange, grouped, ...props }) {
   const groups = new Map()
   const entries = chapters.map((chapter) => {
     const entry = { key: chapter.id, title: chapter.kind === 'page' ? chapter.page.title : chapter.title }
@@ -87,6 +87,7 @@ export function HelpManualDirectory({ chapters, selectedReference, onChange, gro
       entries={grouped ? [] : entries}
       groups={[...groups.values()]}
       currentKey={currentKey}
+      selectionKey={selectionKey}
       onChange={onChange}
     />
   )

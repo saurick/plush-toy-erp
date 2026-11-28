@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react'
+import React, { useCallback, useId } from 'react'
 import {
   DownloadOutlined,
   LeftOutlined,
@@ -11,6 +11,7 @@ import { moveBusinessDate } from '../../utils/businessVisualizationModels.mjs'
 import {
   PURCHASE_FOLLOWUP_LABELS,
   PURCHASE_FOLLOWUP_NEXT_ACTIONS,
+  isPurchaseFollowupCalendarOpen,
   purchaseFollowupPageChange,
 } from '../../utils/purchaseFollowup.mjs'
 import {
@@ -99,7 +100,8 @@ export default function PurchaseFollowupPanel({
   onSupplierChange,
   queryParams,
 }) {
-  const calendarOpen = Boolean(viewState.calendarOpen)
+  const calendarID = useId()
+  const calendarOpen = isPurchaseFollowupCalendarOpen(viewState)
   const today = board?.as_of_date || currentBusinessDate()
   const startDate = viewState.startDate || today
   const endDate = moveBusinessDate(startDate, 13)
@@ -189,7 +191,7 @@ export default function PurchaseFollowupPanel({
         toolbar={
           <Button
             aria-expanded={calendarOpen}
-            aria-controls="purchase-followup-calendar"
+            aria-controls={calendarID}
             onClick={() => change({ calendarOpen: !calendarOpen })}
           >
             {calendarOpen ? '收起日历' : '到货日历'}
@@ -211,167 +213,166 @@ export default function PurchaseFollowupPanel({
           onClick: () => change({ filter: metric.key, selectedDate: '' }),
         }))}
       >
-        {calendarOpen && (
-          <div
-            id="purchase-followup-calendar"
-            className="erp-arrival-calendar__toolbar"
-          >
-            <div className="erp-arrival-calendar__period">
-              <Button
-                aria-label="前 14 天"
-                icon={<LeftOutlined />}
-                onClick={() =>
-                  change({
-                    startDate: moveBusinessDate(startDate, -14),
-                    filter: 'period',
-                    selectedDate: '',
-                  })
-                }
-              />
-              <strong>
-                {startDate} — {endDate}
-              </strong>
-              <Button
-                aria-label="后 14 天"
-                icon={<RightOutlined />}
-                onClick={() =>
-                  change({
-                    startDate: moveBusinessDate(startDate, 14),
-                    filter: 'period',
-                    selectedDate: '',
-                  })
-                }
-              />
-              <Button
-                onClick={() =>
-                  change({
-                    startDate: today,
-                    selectedDate: today,
-                    filter: 'date',
-                  })
-                }
-              >
-                今天
-              </Button>
-            </div>
-            <div className="erp-arrival-calendar__filters">
-              <div className="erp-arrival-calendar__date-jump">
-                <DateInput
-                  aria-label="跳转到货日期"
-                  placeholder="跳转日期"
-                  value={viewState.selectedDate || ''}
-                  onChange={(date) =>
-                    change({
-                      startDate: date || today,
-                      selectedDate: date || '',
-                      filter: date ? 'date' : 'all',
-                    })
-                  }
-                />
-              </div>
-              <FilterChipGroup
-                allowClear
-                emptyValue="all"
-                label="交期来源"
-                aria-label="交期来源"
-                value={confirmation}
-                onChange={(value) => change({ confirmation: value })}
-                options={[
-                  { value: 'all', label: '全部交期来源' },
-                  { value: 'confirmed', label: '供应商确认交期' },
-                  { value: 'unconfirmed', label: '明细或整单预计' },
-                ]}
-              />
-              <Button
-                onClick={() =>
-                  change({
-                    filter: 'all',
-                    confirmation: 'all',
-                    selectedDate: '',
-                    startDate: today,
-                  })
-                }
-              >
-                重置到货筛选
-              </Button>
-            </div>
-          </div>
-        )}
-        <VisualizationState loading={loading} error={error} onRetry={onRetry} />
-        {!loading && !error && (
-          <>
-            {calendarOpen && (
-              <div className="erp-arrival-calendar__calendar">
-                <div
-                  className="erp-arrival-calendar__days"
-                  aria-label="14 天到货安排"
-                >
-                  {Array.from({ length: 14 }, (_, index) =>
-                    moveBusinessDate(startDate, index)
-                  ).map((date) => (
-                    <button
-                      key={date}
-                      type="button"
-                      aria-label={`${date}，${board?.days?.[date] || 0} 条待到货明细`}
-                      aria-current={date === today ? 'date' : undefined}
-                      aria-pressed={
-                        filter === 'date' && viewState.selectedDate === date
+        <div id={calendarID} hidden={!calendarOpen}>
+          {calendarOpen && (
+            <>
+              <div className="erp-arrival-calendar__toolbar">
+                <div className="erp-arrival-calendar__period">
+                  <Button
+                    aria-label="前 14 天"
+                    icon={<LeftOutlined />}
+                    onClick={() =>
+                      change({
+                        startDate: moveBusinessDate(startDate, -14),
+                        filter: 'period',
+                        selectedDate: '',
+                      })
+                    }
+                  />
+                  <strong>
+                    {startDate} — {endDate}
+                  </strong>
+                  <Button
+                    aria-label="后 14 天"
+                    icon={<RightOutlined />}
+                    onClick={() =>
+                      change({
+                        startDate: moveBusinessDate(startDate, 14),
+                        filter: 'period',
+                        selectedDate: '',
+                      })
+                    }
+                  />
+                  <Button
+                    onClick={() =>
+                      change({
+                        startDate: today,
+                        selectedDate: today,
+                        filter: 'date',
+                      })
+                    }
+                  >
+                    今天
+                  </Button>
+                </div>
+                <div className="erp-arrival-calendar__filters">
+                  <div className="erp-arrival-calendar__date-jump">
+                    <DateInput
+                      aria-label="跳转到货日期"
+                      placeholder="跳转日期"
+                      value={viewState.selectedDate || ''}
+                      onChange={(date) =>
+                        change({
+                          startDate: date || today,
+                          selectedDate: date || '',
+                          filter: date ? 'date' : 'all',
+                        })
                       }
-                      className={`erp-arrival-calendar__day ${date === today ? 'erp-arrival-calendar__day--today' : ''} ${viewState.selectedDate === date ? 'erp-arrival-calendar__day--selected' : ''}`}
-                      onClick={() =>
-                        change({ selectedDate: date, filter: 'date' })
-                      }
-                    >
-                      <span className="erp-arrival-calendar__day-label">
-                        <span className="erp-arrival-calendar__day-number">
-                          {dayjs(date).format('MM-DD')}
-                        </span>
-                        <small>周{'日一二三四五六'[dayjs(date).day()]}</small>
-                      </span>
-                      <strong>
-                        {board?.days?.[date] || 0} <small>条</small>
-                      </strong>
-                    </button>
-                  ))}
+                    />
+                  </div>
+                  <FilterChipGroup
+                    allowClear
+                    emptyValue="all"
+                    label="交期来源"
+                    aria-label="交期来源"
+                    value={confirmation}
+                    onChange={(value) => change({ confirmation: value })}
+                    options={[
+                      { value: 'all', label: '全部交期来源' },
+                      { value: 'confirmed', label: '供应商确认交期' },
+                      { value: 'unconfirmed', label: '明细或整单预计' },
+                    ]}
+                  />
+                  <Button
+                    onClick={() =>
+                      change({
+                        filter: 'all',
+                        confirmation: 'all',
+                        selectedDate: '',
+                        startDate: today,
+                      })
+                    }
+                  >
+                    重置到货筛选
+                  </Button>
                 </div>
               </div>
-            )}
-            <div className="erp-arrival-calendar__detail">
-              <div className="erp-arrival-calendar__detail-head">
-                <strong>
-                  {filter === 'date'
-                    ? viewState.selectedDate
-                    : PURCHASE_FOLLOWUP_LABELS[filter] || '全部跟进事项'}{' '}
-                  · {board?.total || 0} 项
-                </strong>
-                <Button
-                  icon={<DownloadOutlined aria-hidden="true" />}
-                  disabled={!board?.total || exporting}
-                  loading={exporting}
-                  onClick={exportRows}
-                >
-                  导出当前结果
-                </Button>
-              </div>
-              <BusinessDataTable
-                rowKey="key"
-                columns={actionColumns}
-                dataSource={rows}
-                onOpenRecord={onOpen}
-                pagination={{
-                  current: Math.max(1, Number(viewState.page) || 1),
-                  pageSize: 25,
-                  total: board?.total || 0,
-                  showSizeChanger: false,
-                  onChange: (page) => change({ page }),
-                }}
-                emptyDescription="当前范围没有需要跟进的事项"
-              />
-              <p className="erp-arrival-calendar__note">
-                同一明细可有多项跟进事项，按所列岗位办理。到货日历只计尚需到货的明细；待核对应付仍须核对结算条件。
-              </p>
+              {!loading && !error && (
+                <div className="erp-arrival-calendar__calendar">
+                  <div
+                    className="erp-arrival-calendar__days"
+                    aria-label="14 天到货安排"
+                  >
+                    {Array.from({ length: 14 }, (_, index) =>
+                      moveBusinessDate(startDate, index)
+                    ).map((date) => (
+                      <button
+                        key={date}
+                        type="button"
+                        aria-label={`${date}，${board?.days?.[date] || 0} 条待到货明细`}
+                        aria-current={date === today ? 'date' : undefined}
+                        aria-pressed={
+                          filter === 'date' && viewState.selectedDate === date
+                        }
+                        className={`erp-arrival-calendar__day ${date === today ? 'erp-arrival-calendar__day--today' : ''} ${viewState.selectedDate === date ? 'erp-arrival-calendar__day--selected' : ''}`}
+                        onClick={() =>
+                          change({ selectedDate: date, filter: 'date' })
+                        }
+                      >
+                        <span className="erp-arrival-calendar__day-label">
+                          <span className="erp-arrival-calendar__day-number">
+                            {dayjs(date).format('MM-DD')}
+                          </span>
+                          <small>周{'日一二三四五六'[dayjs(date).day()]}</small>
+                        </span>
+                        <strong>
+                          {board?.days?.[date] || 0} <small>条</small>
+                        </strong>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        <VisualizationState loading={loading} error={error} onRetry={onRetry} />
+        {!loading && !error && (
+          <div className="erp-arrival-calendar__detail">
+            <div className="erp-arrival-calendar__detail-head">
+              <strong>
+                {filter === 'date'
+                  ? viewState.selectedDate
+                  : PURCHASE_FOLLOWUP_LABELS[filter] || '全部跟进事项'}{' '}
+                · {board?.total || 0} 项
+              </strong>
+              <Button
+                icon={<DownloadOutlined aria-hidden="true" />}
+                disabled={!board?.total || exporting}
+                loading={exporting}
+                onClick={exportRows}
+              >
+                导出当前结果
+              </Button>
             </div>
-          </>
+            <BusinessDataTable
+              rowKey="key"
+              columns={actionColumns}
+              dataSource={rows}
+              onOpenRecord={onOpen}
+              pagination={{
+                current: Math.max(1, Number(viewState.page) || 1),
+                pageSize: 25,
+                total: board?.total || 0,
+                showSizeChanger: false,
+                onChange: (page) => change({ page }),
+              }}
+              emptyDescription="当前范围没有需要跟进的事项"
+            />
+            <p className="erp-arrival-calendar__note">
+              同一明细可有多项跟进事项，按所列岗位办理。到货日历只计尚需到货的明细；待核对应付仍须核对结算条件。
+            </p>
+          </div>
         )}
       </BusinessVisualizationFrame>
     </>

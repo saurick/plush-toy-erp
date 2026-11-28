@@ -364,39 +364,33 @@ async function mountRecoveryHarness(initialPath = '/erp/business-dashboard') {
   }
 }
 
-test('ERPLayout: 桌面侧栏可收起为图标栏并恢复完整菜单', async () => {
+test('ERPLayout: 桌面侧栏收起为有名称的图标菜单，展开恢复完整菜单', async () => {
   const h = await mountRecoveryHarness()
   try {
     const sider = h.container.querySelector('.erp-admin-sider')
     const menu = sider.querySelector('.erp-admin-menu')
     const account = sider.querySelector('.erp-admin-account')
-    const collapse = () =>
-      sider.querySelector('.erp-admin-brand__collapse.ant-btn')
-
-    assert.equal(sider.dataset.sidebarCollapsed, 'false')
-    assert.equal(menu.classList.contains('ant-menu-inline-collapsed'), false)
+    assert.equal(sider.style.width, '206px')
+    assert(!menu.classList.contains('ant-menu-inline-collapsed'))
     assert(sider.querySelector('.erp-admin-brand__logo-copy'))
+    assert.ok(menu.querySelectorAll('.ant-menu-item-group').length > 0)
     assert.match(account.getAttribute('aria-label'), /^账号菜单：/u)
-    assert.equal(collapse().getAttribute('aria-label'), '收起侧边菜单')
+    const toggle = sider.querySelector('.erp-admin-brand__collapse')
+    assert.equal(toggle.getAttribute('aria-controls'), menu.id)
+    assert.equal(toggle.getAttribute('aria-label'), '收起侧边菜单')
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true')
 
-    await act(async () => collapse().click())
-    await h.settle()
-
-    assert.equal(sider.dataset.sidebarCollapsed, 'true')
-    assert(sider.classList.contains('ant-layout-sider-collapsed'))
+    await act(async () => toggle.click())
+    assert.equal(sider.style.width, '64px')
     assert(menu.classList.contains('ant-menu-inline-collapsed'))
-    assert.equal(sider.querySelector('.erp-admin-brand__logo-copy'), null)
-    assert.match(account.getAttribute('aria-label'), /^账号菜单：/u)
-    assert.equal(collapse().getAttribute('aria-label'), '展开侧边菜单')
+    assert.equal(toggle.getAttribute('aria-label'), '展开侧边菜单')
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+    assert.ok(menu.querySelector('[role="menuitem"][aria-label]'))
 
-    await act(async () => collapse().click())
-    await h.settle()
-
-    assert.equal(sider.dataset.sidebarCollapsed, 'false')
-    assert.equal(menu.classList.contains('ant-menu-inline-collapsed'), false)
-    assert(sider.querySelector('.erp-admin-brand__logo-copy'))
-    assert.match(account.getAttribute('aria-label'), /^账号菜单：/u)
-    assert.equal(collapse().getAttribute('aria-label'), '收起侧边菜单')
+    await act(async () => toggle.click())
+    assert.equal(sider.style.width, '206px')
+    assert(!menu.classList.contains('ant-menu-inline-collapsed'))
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true')
   } finally {
     await h.cleanup()
   }

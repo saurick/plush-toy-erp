@@ -365,6 +365,18 @@ export function createPurchaseFollowupScenarios({
           .getByText('MAT-26 · 待到货面料 26', { exact: true })
           .waitFor()
         assert.equal(boardCalls.at(-1).offset, 25)
+        const openCalendar = panel.getByRole('button', { name: '到货日历', exact: true })
+        const calendar = panel.locator('.erp-arrival-calendar__calendar')
+        const pageTwoQuery = { ...boardCalls.at(-1) }
+        assert.equal(await openCalendar.getAttribute('aria-expanded'), 'false')
+        assert.equal(await calendar.isVisible(), false)
+        await openCalendar.press('Space')
+        await calendar.waitFor({ state: 'visible' })
+        assert.equal(await calendar.getByRole('button').count(), 14)
+        await panel.getByRole('button', { name: '收起日历', exact: true }).click()
+        await calendar.waitFor({ state: 'hidden' })
+        await panel.getByText('MAT-26 · 待到货面料 26', { exact: true }).waitFor()
+        assert.deepEqual(boardCalls.at(-1), pageTwoQuery)
         const [download] = await Promise.all([
           page.waitForEvent('download'),
           panel
@@ -569,6 +581,8 @@ export function createPurchaseFollowupScenarios({
           .click()
         await panel.getByRole('button', { name: /^全部\s*54/u }).waitFor()
         assert.equal(boardCalls.at(-1).kind, 'all', '收起日历清除隐藏日期条件')
+        assert.equal(boardCalls.at(-1).selected_date, '')
+        assert.equal(boardCalls.at(-1).confirmation, 'all')
         await waitForFiniteAnimations(page)
         await page.screenshot({
           path: path.join(outputDir, 'purchase-followup-unified-4k.png'),

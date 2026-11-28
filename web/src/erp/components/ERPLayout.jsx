@@ -1444,6 +1444,8 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
             }
             className="erp-admin-brand__collapse"
             aria-label={collapsed ? '展开侧边菜单' : '收起侧边菜单'}
+            aria-expanded={!collapsed}
+            aria-controls="erp-desktop-menu"
             title={collapsed ? '展开侧边菜单' : '收起侧边菜单'}
             onClick={() => setDesktopNavCollapsed((current) => !current)}
           />
@@ -1451,6 +1453,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
       </div>
 
       <Menu
+        id={collapsible ? 'erp-desktop-menu' : undefined}
         mode="inline"
         inlineCollapsed={collapsed}
         selectedKeys={selectedKeys}

@@ -545,6 +545,7 @@ export default function HelpCenterPage() {
         actions={closeDirectory}
         chapters={chapters}
         selectedReference={selectedReference}
+        selectionKey={searching ? null : location.key}
         onChange={handleReferenceChange}
         grouped={requestedBookKey === 'business'}
       />

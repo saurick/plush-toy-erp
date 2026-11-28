@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  isPurchaseFollowupCalendarOpen,
   purchaseFollowupPageChange,
   purchaseFollowupParams,
 } from './purchaseFollowup.mjs'
@@ -43,33 +44,42 @@ test('filter changes reset paging while next page keeps the server filter', () =
   })
 })
 
-test('closing the calendar clears hidden date filters and keeps unrelated followups', () => {
-  const dateState = {
-    calendarOpen: true,
-    filter: 'date',
-    selectedDate: '2026-11-06',
-    confirmation: 'confirmed',
-    page: 4,
-  }
-  const closed = purchaseFollowupPageChange(dateState, { calendarOpen: false })
-  assert.equal(closed.filter, 'all')
-  assert.equal(closed.selectedDate, '')
-  assert.equal(closed.confirmation, 'all')
-  assert.equal(closed.page, 1)
+test('visible calendar and results share the selected date and confirmation filter', () => {
+  const dateState = { filter: 'date', selectedDate: '2026-11-06', confirmation: 'confirmed', page: 4 }
+  assert.equal(isPurchaseFollowupCalendarOpen(), false)
+  assert.equal(isPurchaseFollowupCalendarOpen(dateState), true)
+  assert.equal(isPurchaseFollowupCalendarOpen({ filter: 'period', calendarOpen: false }), true)
+  assert.equal(isPurchaseFollowupCalendarOpen({ confirmation: 'unconfirmed', calendarOpen: false }), true)
+  assert.equal(purchaseFollowupParams(dateState).selected_date, '2026-11-06')
+  assert.equal(purchaseFollowupParams(dateState).confirmation, 'confirmed')
+  const reset = purchaseFollowupPageChange(dateState, { filter: 'all', confirmation: 'all', selectedDate: '' })
+  assert.equal(reset.page, 1)
+  assert.equal(reset.selectedDate, '')
+  assert.equal(reset.confirmation, 'all')
   const rejected = purchaseFollowupPageChange(dateState, { filter: 'rejected' })
+  assert.equal(rejected.filter, 'rejected')
   assert.equal(rejected.confirmation, 'all')
   assert.equal(rejected.selectedDate, '')
-  assert.equal(
-    purchaseFollowupPageChange(rejected, { calendarOpen: false }).filter,
-    'rejected'
-  )
-  assert.equal(
-    purchaseFollowupParams({ confirmation: 'confirmed' }).confirmation,
-    'all'
-  )
-  assert.equal(
-    purchaseFollowupParams({ calendarOpen: true, confirmation: 'confirmed' })
-      .confirmation,
-    'confirmed'
-  )
+})
+
+test('calendar toggling keeps unfiltered paging and removes only hidden calendar filters', () => {
+  const list = { filter: 'rejected', page: 2 }
+  const opened = purchaseFollowupPageChange(list, { calendarOpen: true })
+  assert.equal(isPurchaseFollowupCalendarOpen(opened), true)
+  assert.deepEqual(purchaseFollowupParams(opened), purchaseFollowupParams(list))
+  const closed = purchaseFollowupPageChange(opened, { calendarOpen: false })
+  assert.equal(isPurchaseFollowupCalendarOpen(closed), false)
+  assert.deepEqual(purchaseFollowupParams(closed), purchaseFollowupParams(list))
+
+  for (const filter of ['date', 'period', 'due_soon']) {
+    const active = { filter, startDate: '2026-11-01', selectedDate: '2026-11-06', confirmation: 'confirmed', page: 4 }
+    const cleared = purchaseFollowupPageChange(active, { calendarOpen: false })
+    const params = purchaseFollowupParams(cleared)
+    assert.equal(isPurchaseFollowupCalendarOpen(cleared), false)
+    assert.equal(params.kind, filter === 'due_soon' ? filter : 'all')
+    assert.equal(params.confirmation, 'all')
+    assert.equal(params.start_date, '2026-11-01')
+    assert.equal(params.selected_date, '')
+    assert.equal(params.offset, 0)
+  }
 })
