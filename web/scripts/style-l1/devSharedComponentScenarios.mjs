@@ -279,6 +279,18 @@ export function createDevSharedComponentScenarios({
           await compositionGroup.getByRole('button', { name: '业务表单与明细', exact: true }).waitFor()
         }
 
+        for (const [query, title, control] of [
+          ['编辑备注后查阅规则', '多行文本', 'text-area'],
+          ['批量选料', '来源选择', 'source-picker'],
+        ]) {
+          await submitSearch(query)
+          await directory.getByRole('button', { name: title, exact: true }).click()
+          await page.getByRole('heading', { name: title, exact: true }).waitFor()
+          assert.equal(new URL(page.url()).searchParams.get('control'), control)
+          await catalogEntry.click()
+          await catalog.waitFor()
+        }
+
         await submitSearch('日期与时间')
         await compositionGroup.waitFor({ state: 'detached' })
         assert.equal(await directory.getByRole('button').count(), 1, '日期与时间只指向组件使用指南')
@@ -286,6 +298,7 @@ export function createDevSharedComponentScenarios({
         const dateGuide = catalog.getByRole('region', { name: '日期控件选用', exact: true })
         await dateGuide.waitFor()
         assert.equal(await dateGuide.locator('tbody tr').count(), 3)
+        const expectedDateChoices = await dateGuide.locator('tbody tr').allTextContents()
         for (const [title, control, output] of [
           ['日期输入', 'date', '日期当前值'],
           ['日期时间', 'date-time', '截止时间当前值'],
@@ -295,6 +308,10 @@ export function createDevSharedComponentScenarios({
           await page.getByRole('heading', { name: title, exact: true }).waitFor()
           await page.getByLabel(output, { exact: true }).waitFor()
           assert.equal(new URL(page.url()).searchParams.get('control'), control)
+          const comparison = page.getByRole('region', { name: '用法要求', exact: true })
+            .getByRole('region', { name: '日期控件选用', exact: true })
+          await comparison.waitFor()
+          assert.deepEqual(await comparison.locator('tbody tr').allTextContents(), expectedDateChoices)
           await page.goBack()
           await dateGuide.waitFor()
         }

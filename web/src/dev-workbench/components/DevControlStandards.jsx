@@ -28,7 +28,9 @@ import BusinessChainDesignPicker from './flow-state/BusinessChainDesignPicker.js
 import { businessChainRoleHighlight } from '../config/devBusinessChainDesignView.mjs'
 import { CONTROL_USAGE_LOCATIONS } from '../config/devControlUsageLocations.mjs'
 import DevUIFeedbackExamples from './DevUIFeedbackExamples.jsx'
-import DevSharedComponentGuide, { DevUIConsumerName, SHARED_COMPONENT_SEARCH_TEXT } from './DevSharedComponentGuide.jsx'
+import DevSharedComponentGuide, {
+  DATE_SAMPLE_KEYS, DevDateControlSelection, DevUIConsumerName, SHARED_COMPONENT_SEARCH_TEXT,
+} from './DevSharedComponentGuide.jsx'
 import DevControlUsageTable from './DevControlUsageTable.jsx'
 import Directory, { DirectoryBranch, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import DevUIDirectoryExample from './DevUIDirectoryExample.jsx'
@@ -81,6 +83,11 @@ const COMPONENT_GUIDE = {
   key: 'components',
   title: '组件使用指南',
   description: '收录通用控件、共享业务组件和可复用的页面组合。',
+}
+
+const SEARCH_ALIASES = {
+  'source-picker': '批量选料',
+  'text-area': '编辑备注后查阅规则',
 }
 
 const TOPICS = [
@@ -862,7 +869,7 @@ function findDirectoryEntries(query) {
     const related = topic.componentRefs
       .map((reference) => reference.split('/').at(-1))
       .filter((name) => !PRIMARY_COMPONENTS.has(name.toLowerCase()))
-    const searchable = [topic.title, topic.component, topic.summary, topic.description, ...related]
+    const searchable = [topic.title, topic.component, topic.summary, topic.description, ...related, SEARCH_ALIASES[topic.key]]
       .join(' ').toLowerCase()
     const variant = topic.variants?.find(({ label, keywords }) => {
       const terms = [label, keywords].join(' ').toLowerCase()
@@ -1740,6 +1747,7 @@ export default function DevControlStandards() {
           </Link>
         </p>
       ) : null}
+      {DATE_SAMPLE_KEYS.has(current.key) && <DevDateControlSelection topics={TOPICS} />}
     </DevControlUsageTable>
   )
 
