@@ -184,8 +184,9 @@ approval_form: null,
       verify: async (page) => {
         const scopeSelector = '.erp-task-management-scope .erp-sliding-tab-list'
         const scopeIndex = async (label) => (await page.locator(`${scopeSelector} [role="tab"]`).allTextContents()).findIndex((text) => text.trim() === label)
-        await page.locator(scopeSelector).getByText('流程跟踪', { exact: true }).waitFor()
-        await verifyMobileNavigationMotion(page, assert, scopeSelector, await scopeIndex('流程跟踪'))
+        await page.locator(scopeSelector).getByRole('tab', { name: '待我处理', exact: true }).click()
+        await verifyMobileNavigationMotion(page, assert, scopeSelector, await scopeIndex('全部任务'))
+        await page.getByRole('button', { name: '查流程与异常', exact: true }).click()
         await page.getByText('任务进度加载失败', { exact: true }).waitFor()
         await page.getByRole('button', { name: '重新读取', exact: true }).click()
         const panel = page.locator('.erp-workflow-tracking-panel')

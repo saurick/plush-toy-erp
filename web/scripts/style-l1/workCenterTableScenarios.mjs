@@ -379,7 +379,7 @@ offset: params.offset || 0,
         await page.locator('.erp-task-tracking-toolbar').screenshot({ path: path.join(outputDir, 'work-center-tracking-toolbar-detail.png') })
         const tabs = '.erp-task-tracking-views'
         const exceptionRecord = page.getByRole('button', { name: 'EX-UNRELATED', exact: true })
-        await verifyMobileNavigationMotion(page, assert, tabs, 1)
+        await verifyMobileNavigationMotion(page, assert, tabs, 2)
         await exceptionRecord.waitFor()
         await verifySeparatedPanels(page, assert, '.workflow-exceptions__overview')
         const exceptionGeometry = await page.locator('.erp-task-tracking-toolbar').evaluate((node) => {
@@ -397,7 +397,7 @@ offset: params.offset || 0,
         await records.waitFor()
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
         await page.locator('.erp-admin-content').evaluate((node) => { node.scrollTop = 0 })
-        await verifyMobileNavigationMotion(page, assert, tabs, 1)
+        await verifyMobileNavigationMotion(page, assert, tabs, 2)
         await exceptionRecord.waitFor()
         await verifyMobileNavigationMotion(page, assert, tabs, 0, true)
         await page.setViewportSize({ width: 700, height: 800 })
@@ -494,7 +494,8 @@ offset: params.offset || 0,
         assert.notDeepEqual(await taskOrder(), earliest)
         await sortButton.press('Enter')
         assert.deepEqual(await taskOrder(), originalOrder)
-        await frame.locator('[data-action="board-mode"][data-value="tracking"]').click()
+        await frame.getByRole('button', { name: '全部任务', exact: true }).click()
+        await frame.getByRole('button', { name: '查流程与异常', exact: true }).click()
         const trackingViews = frame.locator('.task-tracking-tabs')
         await trackingViews.evaluate((node) => { node.dataset.stableControl = 'tracking-toolbar' })
         for (const kind of ['tracking', 'exceptions', 'tracking']) {

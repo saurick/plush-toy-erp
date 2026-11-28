@@ -42,10 +42,10 @@
 | --- | --- | --- |
 | 桌面 ERP | `/__dev/ui-design` | 单据、列表、表单与来源下钻 |
 | 生产管理 | `/__dev/ui-design?page=production-hub` | 生产订单、生产执行、生产记录、异常处理四入口；任务直达与返回合同见交互设计说明 |
-| 任务管理 | `/__dev/ui-design?page=task-handling` | 桌面任务页直达；“办理样例”集中查看工程编制、审批退回、入库确认等场景 |
+| 任务管理 | `/__dev/ui-design?page=task-handling` | 「全部任务 → 查流程与异常」进入跟踪。「办理样例」集中查看工程编制、审批退回、入库确认等场景 |
 | 模板打印中心 | 桌面 ERP → 工具与查询 → 模板打印中心 | 五种模板、纸面三处编号与分区短说明；单击切换、双击或主按钮进入编辑，返回保留选择，见[打印交互合同](交互设计说明.md#print-template-center) |
 | 工作中心界面说明 | `/__dev/ui-design?view=specification&topic=task-cards` | 电脑与手机共用内容，按需切换；值的含义、条件差异与布局原因一次解释一处 |
-| 手机版 | `/__dev/ui-design?page=mobile-tasks` | 任务管理内的待办、已办、流程跟踪；流转详情、当前任务办理与返回 |
+| 手机版 | `/__dev/ui-design?page=mobile-tasks` | 在待办或已办点「查流程与异常」，核对流转详情、当前任务办理与返回 |
 | 效能工作台 | `/__dev/ui-design?page=workbench` | 桌面稿侧栏底部也可进入，核对总览、工具导航、证据详情与操作确认 |
 | 登录页 | `/__dev/ui-design?page=login` | 身份、工作方式、验证与失败修正 |
 | 岗位帮助 | `/__dev/ui-design?page=help` | 办理概览、图解和参考手册；也可从稿内“系统与帮助 → 帮助中心”进入 |

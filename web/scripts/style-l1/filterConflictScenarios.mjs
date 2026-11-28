@@ -311,7 +311,8 @@ export function createFilterConflictScenarios(deps) {
     name: `${base.name}-filter-conflicts`,
     verify: async (page) => {
       const scope = page.locator(phone ? '.mobile-workspace-task-views' : '.erp-task-management-scope')
-      await scope.getByText('流程跟踪', { exact: true }).click()
+      if (!phone) await scope.getByRole('tab', { name: '全部任务', exact: true }).click()
+      await scope.getByRole('button', { name: '查流程与异常', exact: true }).click()
       const panel = page.locator(phone ? '.mobile-workflow-tracking' : '.erp-workflow-tracking-panel')
       const toolbar = phone ? panel : page.locator('.erp-workflow-tracking-controls')
       const attention = toolbar.getByRole('group', { name: '关注事项', exact: true })

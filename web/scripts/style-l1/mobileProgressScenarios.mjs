@@ -126,7 +126,7 @@ async function verifyMobilePrimaryTabGeometry(page, assert, outputDir, theme) {
     if (width === 390) await page.screenshot({ path: path.join(outputDir, `primary-tabs-progress-${theme}.png`), clip: { x: 0, y: 0, width, height: 172 } })
     await page.getByTestId('mobile-role-nav-tasks').click()
     const tasks = page.locator(taskSelector)
-    for (const state of ['待办', '已办', '流程跟踪']) {
+    for (const state of ['待办', '已办']) {
       await tasks.getByText(state, { exact: true }).click()
       await tasks.getByRole('tab', { name: state, selected: true }).waitFor()
       await assertContentTabAffordance(tasks)
@@ -135,10 +135,13 @@ async function verifyMobilePrimaryTabGeometry(page, assert, outputDir, theme) {
       measurements.push({ width, state, ...actual })
       if (state === '待办' && width === 390) await page.screenshot({ path: path.join(outputDir, `primary-tabs-tasks-${theme}.png`), clip: { x: 0, y: 0, width, height: 172 } })
     }
+    await page.getByRole('button', { name: '查流程与异常', exact: true }).click()
     const tracking = page.locator('.mobile-workspace-tracking-views')
     await tracking.getByText('异常跟踪', { exact: true }).click()
     equal(await read(taskSelector), expected, `${width} 异常跟踪`)
     await tracking.getByText('流程进度', { exact: true }).click()
+    await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
+    await tasks.getByRole('tab', { name: '已办', selected: true }).waitFor()
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await verifyMobileNavigationMotion(page, assert, taskSelector, 1)

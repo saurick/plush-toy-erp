@@ -32,6 +32,18 @@
   min-width: 0;
   flex: 1 1 0;
 }
+.mobile-workspace-task-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.mobile-workspace-task-actions > .mobile-workspace-tracking-action.ant-btn {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding-inline: 4px;
+}
 .mobile-workspace-task-views[hidden],
 .mobile-workspace-tracking-views[hidden] {
   display: none;
@@ -49,6 +61,13 @@
 }
 
 @media (max-width: 350px) {
+  .mobile-workspace-task-views:has(.mobile-workspace-tracking-action) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .mobile-workspace-task-views:has(.mobile-workspace-tracking-action) .erp-sliding-tab-list {
+    flex-basis: min(184px, 100%);
+  }
   .mobile-workspace-task-views .erp-sliding-tab-list > [role='tab'] {
     padding-inline: 3px;
   }

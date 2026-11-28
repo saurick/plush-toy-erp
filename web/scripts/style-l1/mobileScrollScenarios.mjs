@@ -239,8 +239,7 @@ export function createMobileScrollScenarios(deps) {
       const scroll = page.getByTestId('mobile-role-scroll')
       const navigation = page.locator('.mobile-workspace-navigation')
       await page
-        .getByLabel('任务状态', { exact: true })
-        .getByText('流程跟踪', { exact: true })
+        .getByRole('button', { name: '查流程与异常', exact: true })
         .click()
       const panel = page.getByRole('region', { name: '流程跟踪', exact: true })
       await panel.getByRole('button', { name: '重新读取', exact: true }).click()

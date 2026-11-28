@@ -76,8 +76,10 @@ tasks: [task, { ...task, id: task.id + 10000, task_name: '办理加工回货检�
       page.setDefaultTimeout(15000)
       const tabs = page.getByLabel('任务状态', { exact: true })
       const chooseTab = async (name) => {
-        await tabs.getByText(name === '异常跟踪' ? '流程跟踪' : name, { exact: true }).click()
-        if (name === '异常跟踪') await page.getByLabel('跟踪内容', { exact: true }).getByText(name, { exact: true }).click()
+        if (name === '异常跟踪') {
+          await page.getByRole('button', { name: '查流程与异常', exact: true }).click()
+          await page.getByLabel('跟踪内容', { exact: true }).getByText(name, { exact: true }).click()
+        } else await tabs.getByText(name, { exact: true }).click()
         await waitForFiniteAnimations(page)
       }
       const select = async (root, label, option) => {
@@ -105,7 +107,7 @@ tasks: [task, { ...task, id: task.id + 10000, task_name: '办理加工回货检�
       assert.equal(await tabs.getByText('异常跟踪', { exact: true }).count(), 0)
       assert.deepEqual(
         (await tabs.getByRole('tab').allTextContents()).map((label) => label.replace(/\s+\d+$/u, '').trim()),
-        ['待办', '已办', '按单据', '流程跟踪']
+        ['待办', '已办', '按单据']
       )
       await submitMobileListSearch(page, page.getByRole('searchbox'), '排序')
       await open()
@@ -146,7 +148,7 @@ tasks: [task, { ...task, id: task.id + 10000, task_name: '办理加工回货检�
       for (const key of ['module_key', 'chain_key', 'stage_key', 'assignee', 'due', 'date_from', 'date_to']) assert.equal(restoredHistory[key], undefined)
       await chooseTab('待办')
       assert.match(await page.getByRole('button', { name: '清除搜索', exact: true }).innerText(), /关键词：排序/u)
-      await verifyMobileNavigationMotion(page, assert, '.mobile-workspace-task-views .erp-navigation-tabs', 3)
+      await page.getByRole('button', { name: '查流程与异常', exact: true }).click()
       await verifyMobileNavigationMotion(page, assert, '.mobile-workspace-tracking-views .erp-navigation-tabs', 2)
       const exceptions = page.getByRole('region', { name: '异常跟踪', exact: true })
       await exceptions.getByText('EX-ENTRY-001', { exact: true }).waitFor()

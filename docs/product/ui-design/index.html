@@ -1434,6 +1434,12 @@
     .rm-task-navigation > .rm-search-tab-row { margin-block-start:2px; }
     .rm-search-tab-row .rm-view-tabs, .rm-query-actions .rm-quick-filters { flex:1 1 0; min-width:0; margin-inline:0; }
     .rm-search-tab-row .rm-view-tabs { margin-block:0; }
+    .rm-task-actions { display:flex; align-items:center; flex:0 0 auto; gap:6px; margin-inline-start:auto; }
+    .rm-task-actions > .text-btn { flex:0 0 auto; min-height:44px; padding-inline:4px; white-space:nowrap; }
+    @container mobile-preview (max-width:350px) {
+      .rm-search-tab-row:has(.rm-task-actions) { flex-wrap:wrap; row-gap:0; }
+      .rm-search-tab-row:has(.rm-task-actions) .rm-view-tabs { flex-basis:min(184px, 100%); }
+    }
     .rm-query-actions .rm-quick-filters { padding:0; }
     .rm-query-actions { justify-content:flex-end; }
     .rm-query-actions > .tracking-quick-group { flex:1 1 0; min-width:0; overflow-x:auto; flex-wrap:nowrap; }
@@ -1479,7 +1485,7 @@
     .rm-preview-content {
       position: relative;
       height: 100%;
-      container-type: size;
+      container: mobile-preview / size;
       contain: paint;
       overflow: clip;
       border-radius: calc(var(--device-radius) - var(--device-border));
@@ -1540,6 +1546,8 @@
       background: transparent;
     }
     .rm-view-tabs.rm-primary-tabs { min-height:46px; align-items:center; margin-top:2px; }
+    .rm-task-navigation :is(.rm-primary-tabs, .rm-tracking-views) { grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); grid-template-columns:none; }
+    .rm-task-navigation .rm-view-tabs > button { white-space:nowrap; }
     .rm-progress-controls .rm-primary-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .rm-progress-controls .rm-primary-tabs:has(> [data-value="statistics"]) { grid-template-columns:repeat(3,minmax(0,1fr)); }
     .rm-view-tabs button {
@@ -13281,6 +13289,7 @@ return {orders,financeCustomers};})();
         "title": "跟踪进度与异常",
         "paragraphs": [
           "需要找人协调时，电脑进入「任务管理 → 全部任务 → 按单据」，手机进入「任务管理 → 按单据」。按受阻、临期或无人接手筛选，点单据看具体事项、责任人和处理记录。需要核对实际交付和生产数量时打开「进度看板」。",
+          "跨单查流程、单项跟进或异常时，电脑在「任务管理 → 全部任务」点「查流程与异常」，手机在任务管理列表点同名按钮。查完可返回原任务列表，继续使用原查询条件。",
           "在进度看板切换到「订单交付」，查看权限内产品行的交期、实际出货和待交数量。电脑端点最右侧「操作」列的「查看进度」或双击普通单元格，手机端点进度卡，可核对当前卡点和处理结果。也可以从销售订单选中一单并点「查看交付进度」。管理层按授权切换全局整单、生产和经营统计。",
           "电脑端在「当前关注 / 处理人」点单项待办的任务名可打开任务详情，点多项待办的数量可查看本单待处理任务。",
           "进度看板的「订单交付」可在「整单」和「产品明细」间切换。整单看交期、阻塞和处理人，明细按产品核对已出货与剩余待交。电脑端在「订单交付」和「生产执行」的筛选中都可按姓名查找处理人或业务负责人。选中后立即更新，点「收起」返回看板。",
@@ -18097,10 +18106,13 @@ return {orders,financeCustomers};})();
     function renderTaskBoard() {
       const followups = state.boardMode === 'followups';
       const tracking = followups || ['visible','started','participated'].includes(state.boardMode);
+      const trackingActive = tracking || state.boardMode === 'exceptions';
+      const taskScope = trackingActive ? 'all' : state.boardMode;
       const calendarSwitch=state.boardMode==='todo'?renderTaskCalendarSwitch():'';
-      const scope = `<div class="segment" aria-label="任务范围">${[['todo','待我处理'],['approval','待我审批'],['risk','风险任务'],['all','全部任务'],['tracking','流程跟踪']].map(([key,label])=>`<button data-action="board-mode" data-value="${key}" class="${(tracking||state.boardMode==='exceptions'?'tracking':state.boardMode)===key?'active':''}" aria-pressed="${(tracking||state.boardMode==='exceptions'?'tracking':state.boardMode)===key}">${label}</button>`).join('')}</div>`;
+      const scope = `<div class="segment" aria-label="任务范围">${[['todo','待我处理'],['approval','待我审批'],['risk','风险任务'],['all','全部任务']].map(([key,label])=>`<button data-action="board-mode" data-value="${key}" class="${taskScope===key?'active':''}" aria-pressed="${taskScope===key}">${label}</button>`).join('')}</div>`;
+      const trackingEntry = taskScope === 'all' ? `<button type="button" class="text-btn" data-action="board-tracking" data-value="${trackingActive ? 'back' : 'open'}">${trackingActive ? '返回全部任务' : '查流程与异常'}</button>` : '';
       const examples = '<button type="button" class="btn" data-action="open-task-handling-examples" aria-haspopup="dialog">办理样例</button>';
-      const header = `<section class="module-tabs-row"><h1>任务管理</h1>${scope}${renderPageActions(examples)}</section>`;
+      const header = `<section class="module-tabs-row"><h1>任务管理</h1>${scope}${trackingEntry}${renderPageActions(examples)}</section>`;
       const documentSwitch=state.boardMode==='all'?`<div class="segment" aria-label="全部任务查看方式">${[['tasks','按任务'],['documents','按单据']].map(([key,label])=>`<button data-action="board-group" data-value="${key}" aria-pressed="${(state.taskGrouping||'tasks')===key}">${label}</button>`).join('')}</div>`:'';
       if(documentSwitch && state.taskGrouping==='documents')return renderDocumentTasksDesign(header,documentSwitch);
       const trackingViews=`<div class="task-toolbar-view-switch"><div class="segment task-tracking-tabs" aria-label="跟踪内容">${[['tracking','流程进度'],['followups','单项跟进'],['exceptions','异常跟踪']].map(([key,label])=>`<button data-action="tracking-view" data-value="${key}" class="${(state.boardMode==='exceptions'?'exceptions':followups?'followups':'tracking')===key?'active':''}" aria-pressed="${(state.boardMode==='exceptions'?'exceptions':followups?'followups':'tracking')===key}">${label}</button>`).join('')}</div></div>`;
@@ -19056,6 +19068,8 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       const history=isTasks&&state.mobileTab==='done';
       const isExceptions=isTasks&&state.mobileTab==='exceptions';
       const isFollowups=isTasks&&state.mobileTab==='followups';
+      const trackingActive = isTracking || isExceptions || isFollowups;
+      const taskTab = trackingActive ? state.mobileTrackingListTab || 'todo' : state.mobileTab;
       const risk=state.mobileMain==='risk';
       const taskSearch=renderMobileListSearch('mobile-task-search',mobileListKeyword(),'搜任务或单号','搜索任务','可搜索：订单、产品、物料或款号');
       const taskSearchTrigger=mobileSearchTrigger('mobile-task-search');
@@ -19069,8 +19083,8 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
         : [['all','全部',mobileQuickCounts.all],['approval','审批',mobileQuickCounts.approval],['risk','风险',mobileQuickCounts.risk],['overdue','超时',mobileQuickCounts.overdue]];
       return `<div class="role-mobile-screen">
         <div class="rm-task-navigation">
-          ${isTasks ? `<div class="rm-search-tab-row"><div class="rm-view-tabs rm-primary-tabs" role="tablist" aria-label="任务状态">${[['todo','待办',mobileQuickCounts.all],['done','已办',getMobileReviewTasks().filter(task=>task.status==='done').length],['tracking','流程跟踪',null]].map(([key,label,count])=>`<button role="tab" aria-selected="${(['exceptions','followups'].includes(state.mobileTab)?'tracking':state.mobileTab)===key}" class="${(['exceptions','followups'].includes(state.mobileTab)?'tracking':state.mobileTab)===key?'active':''}" data-action="mobile-tab" data-value="${key}">${label}${count===null?'':` <b>${mobilePreviewCount(count)}</b>`}</button>`).join('')}</div>${viewSearch}</div>` : ''}
-          ${(isTracking||isExceptions||state.mobileTab==='followups')?`<div class="rm-view-tabs rm-tracking-views" role="tablist" aria-label="跟踪内容">${[['tracking','流程进度'],['followups','单项跟进'],['exceptions','异常跟踪']].map(([key,label])=>`<button role="tab" aria-selected="${state.mobileTab===key}" class="${state.mobileTab===key?'active':''}" data-action="mobile-tracking-view" data-value="${key}">${label}</button>`).join('')}</div>`:''}
+          ${isTasks ? `<div class="rm-search-tab-row"><div class="rm-view-tabs rm-primary-tabs" role="tablist" aria-label="任务状态">${[['todo','待办',mobileQuickCounts.all],['done','已办',getMobileReviewTasks().filter(task=>task.status==='done').length]].map(([key,label,count])=>`<button role="tab" aria-selected="${taskTab===key}" class="${taskTab===key?'active':''}" data-action="mobile-tab" data-value="${key}">${label}${count===null?'':` <b>${mobilePreviewCount(count)}</b>`}</button>`).join('')}</div><div class="rm-task-actions"><button type="button" class="text-btn" data-action="mobile-tracking-toggle" data-value="${trackingActive ? 'back' : 'open'}">${trackingActive ? '返回任务列表' : '查流程与异常'}</button>${viewSearch}</div></div>` : ''}
+          ${trackingActive?`<div class="rm-view-tabs rm-tracking-views" role="tablist" aria-label="跟踪内容">${[['tracking','流程进度'],['followups','单项跟进'],['exceptions','异常跟踪']].map(([key,label])=>`<button role="tab" aria-selected="${state.mobileTab===key}" class="${state.mobileTab===key?'active':''}" data-action="mobile-tracking-view" data-value="${key}">${label}</button>`).join('')}</div>`:''}
         </div>
         <div class="rm-scroll" id="mobile-task-scroll">
           ${isTracking ? renderMobileTracking() : isExceptions ? renderMobileExceptionRecords() : isFollowups ? followup : `
@@ -19682,14 +19696,15 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       view.querySelectorAll('[data-permission-mixed]').forEach(input=>{input.indeterminate=input.dataset.permissionMixed==='true';});
       if(state.page==='progress'){preserveProgressDesignTabs(view,progressTabs);bindStatisticsDesignInputs();}
       if(state.page==='tasks' && taskScope){
-        const active=['visible','started','participated','exceptions'].includes(state.boardMode)?'tracking':state.boardMode;
+        const active=view.querySelector('[aria-label="任务范围"] .active')?.dataset.value;
         taskScope.querySelectorAll('[data-action="board-mode"]').forEach(button=>{const selected=button.dataset.value===active;button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));});
         view.querySelector('[aria-label="任务范围"]')?.replaceWith(taskScope);
       }
       if(state.page==='tasks'){
         const next=view.querySelector('.task-tracking-tabs');
         if(next&&trackingScope){
-          trackingScope.querySelectorAll('button').forEach(button=>{const selected=button.dataset.value===(state.boardMode==='exceptions'?'exceptions':'tracking');button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));});
+          const active=next.querySelector('.active')?.dataset.value;
+          trackingScope.querySelectorAll('button').forEach(button=>{const selected=button.dataset.value===active;button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));});
           next.replaceWith(trackingScope);
         }
         const tabs=view.querySelector('.task-tracking-tabs'), selected=tabs?.querySelector('.active');
@@ -19699,7 +19714,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
         for(const [selector,previous] of mobileTabs){
           const next=view.querySelector(selector);
           if(next&&previous&&next.children.length===previous.children.length){
-            const value=selector===mobileProgressTabs?state.mobileProgressView:selector==='.rm-tracking-views'?state.mobileTab:['exceptions','followups'].includes(state.mobileTab)?'tracking':state.mobileTab;
+            const value=next.querySelector('[aria-selected="true"]')?.dataset.value;
             previous.querySelectorAll('button').forEach(button=>{const active=button.dataset.value===value;button.classList.toggle('active',active);button.setAttribute('aria-selected',String(active));});
             next.replaceWith(previous);
           }
@@ -21343,7 +21358,23 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
         else if (state.mobileMain === 'tasks') state.mobileQuick = 'all';
         renderView();
       }
-      else if (action === 'mobile-tab') { if(state.mobileTab==='tracking')saveMobileTrackingScroll();if(['tracking','followups','exceptions'].includes(state.mobileTab))state.mobileLastTrackingView=state.mobileTab;state.mobileTab = target.dataset.value==='tracking'?(state.mobileLastTrackingView||'tracking'):target.dataset.value; state.mobileOptionsOpen=false;state.mobileQuick = 'all'; state.mobileVisibleCount = 4; renderView(); }
+      else if (action === 'mobile-tab') { if(state.mobileTab==='tracking')saveMobileTrackingScroll();state.mobileTab=target.dataset.value;state.mobileOptionsOpen=false;state.mobileQuick='all';state.mobileVisibleCount=4;renderView(); }
+      else if (action === 'mobile-tracking-toggle') {
+        const returning=target.dataset.value==='back';
+        if(returning){
+          if(state.mobileTab==='tracking')saveMobileTrackingScroll();
+          state.mobileLastTrackingView=state.mobileTab;
+          state.mobileTab=state.mobileTrackingListTab||'todo';
+        }else{
+          state.mobileTrackingListTab=state.mobileTab;
+          state.mobileTrackingListScroll=document.querySelector('#mobile-task-scroll')?.scrollTop||0;
+          state.mobileTab=state.mobileLastTrackingView||'tracking';
+        }
+        state.mobileOptionsOpen=false;
+        renderView();
+        if(returning)document.querySelector('#mobile-task-scroll').scrollTop=state.mobileTrackingListScroll||0;
+        document.querySelector('[data-action="mobile-tracking-toggle"]')?.focus({preventScroll:true});
+      }
       else if (action === 'mobile-tracking-view') {if(state.mobileTab==='tracking')saveMobileTrackingScroll();state.mobileTab=target.dataset.value;state.mobileLastTrackingView=state.mobileTab;state.mobileOptionsOpen=false;renderView();}
       else if (action === 'tracking-status') {state.trackingFilters[state.boardMode]=normalizeTrackingDemoFilters({...state.trackingFilters[state.boardMode],status:state.trackingFilters[state.boardMode]?.status===target.dataset.value?'':target.dataset.value});renderView();}
       else if (action === 'tracking-attention') {
@@ -21552,7 +21583,14 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       else if (action === 'finance-due-filter') { state.financeDueFilter=target.dataset.value;refreshVisual(); }
       else if (action === 'status') { state.status = state.status===target.dataset.value?'all':target.dataset.value; state.pageNo = 1; state.selected.clear(); renderView(); }
       else if (action === 'task-discovery-clear') {const filters=target.dataset.device==='mobile'?mobileTaskDiscoveryDemo():taskDiscoveryDemo;Object.keys(filters).forEach(key=>delete filters[key]);renderView();renderFloating();}
-      else if (action === 'board-mode') { state.boardMode=target.dataset.value==='tracking'?(['exceptions','followups'].includes(state.trackingLastView)?state.trackingLastView:state.trackingLastScope||'visible'):target.dataset.value; state.boardStatus='all'; state.boardPage=1; state.overlay=null; renderView(); renderFloating(); }
+      else if (action === 'board-mode') { state.boardMode=target.dataset.value; state.boardStatus='all'; state.boardPage=1; state.overlay=null; renderView(); renderFloating(); }
+      else if (action === 'board-tracking') {
+        const last=['exceptions','followups'].includes(state.trackingLastView)?state.trackingLastView:state.trackingLastScope||'visible';
+        state.boardMode=target.dataset.value==='back'?'all':last;
+        state.overlay=null;
+        renderView();renderFloating();
+        document.querySelector('[data-action="board-tracking"]')?.focus({preventScroll:true});
+      }
       else if (action === 'tracking-view') { state.trackingLastView=target.dataset.value;state.boardMode=target.dataset.value==='tracking'?(state.trackingLastScope||'visible'):target.dataset.value;state.overlay=null;renderView();renderFloating(); }
       else if (action === 'open-task-filter') { state.overlay='task-filter'; renderFloating(); }
       else if (action === 'board-role-filter') { state.boardRole=target.dataset.value; state.boardPage=1; renderView(); renderFloating(); }

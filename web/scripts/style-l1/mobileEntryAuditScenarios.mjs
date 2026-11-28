@@ -34,7 +34,7 @@ export function createMobileEntryAuditScenarios(deps) {
         await page.getByTestId('mobile-role-bottom-nav').waitFor()
       }
       await page.getByTestId('mobile-role-nav-tasks').click()
-      await page.locator('.mobile-workspace-task-views').getByText('流程跟踪', { exact: true }).click()
+      await page.getByRole('button', { name: '查流程与异常', exact: true }).click()
       await page.getByRole('region', { name: '流程跟踪', exact: true }).waitFor()
       await audit(page, '流程跟踪入口')
       await page.locator('.mobile-workspace-tracking-views').getByText('异常跟踪', { exact: true }).click()

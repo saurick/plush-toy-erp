@@ -125,7 +125,6 @@ const TASK_BOARD_SCOPE_OPTIONS = Object.freeze([
   },
   { label: '风险任务', value: 'risk' },
   { label: '全部任务', value: 'all' },
-  { label: '流程跟踪', value: 'tracking' },
 ])
 
 const TASK_BOARD_PAGE_SCROLL_GAP = 12
@@ -224,7 +223,8 @@ export default function DashboardPage() {
     [adminProfile]
   )
   const canViewApprovalInbox = canViewWorkflowApprovalInbox(adminProfile)
-  const canViewRisk = hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ) &&
+  const canViewTracking = hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ)
+  const canViewRisk = canViewTracking &&
     hasActionPermission(adminProfile, PermissionCode.ERP_WORKBENCH_READ)
   const riskView = canViewRisk && searchParams.get('view') === 'risk'
   const workflowWorkbenchScopeKey = useMemo(
@@ -267,14 +267,15 @@ export default function DashboardPage() {
   const calendarView =
     !riskView && filters.mode === 'todo' &&
     calendarState.layout === 'calendar'
-  const exceptionsView = searchParams.get('view') === 'exceptions'
+  const exceptionsView = canViewTracking && searchParams.get('view') === 'exceptions'
   const followupsView = searchParams.get('view') === 'followups'
   const trackingScope =
-    !riskView && ['started', 'participated', 'visible'].includes(
+    canViewTracking && !riskView && ['started', 'participated', 'visible'].includes(
       searchParams.get('tracking')
     )
       ? searchParams.get('tracking')
       : ''
+  const trackingActive = Boolean(trackingScope || exceptionsView)
   const [trackingRefresh, setTrackingRefresh] = useState(0)
   const [trackingToolbarContainer, setTrackingToolbarContainer] = useState(null)
   const exceptionQueryRef = useRef(null)
@@ -663,10 +664,13 @@ export default function DashboardPage() {
       }
     }
     const views = taskViewsRef.current
-    if (trackingScope || exceptionsView) {
+    if (trackingActive) {
       if (trackingScope) views.tracking = trackingScope
       views.trackingView = exceptionsView ? 'exceptions' : followupsView ? 'followups' : 'tracking'
-    } else views.filters[riskView ? 'risk' : filters.mode] = filters
+    } else {
+      views.filters[riskView ? 'risk' : filters.mode] = filters
+      if (filters.mode === 'all' && !riskView && !linkedSource) views.allByDocument = groupByDocument
+    }
     if (view === 'tracking' && restoreTrackingView) view = views.trackingView
     const isTrackingView = ['tracking', 'followups', 'exceptions'].includes(view)
     const next = isTrackingView
@@ -676,6 +680,7 @@ export default function DashboardPage() {
           views.filters[view] || { mode: view === 'risk' ? 'all' : view }
         )
     if (view === 'exceptions' || view === 'followups' || view === 'risk') next.set('view', view)
+    else if (view === 'all' && views.allByDocument && canGroupTasks) next.set('view', 'documents')
     else next.delete('view')
     if (isTrackingView) next.set('tracking', views.tracking)
     else next.delete('tracking')
@@ -984,7 +989,8 @@ export default function DashboardPage() {
     }
   }
 
-  const groupSwitch = !linkedSource && canGroupTasks && filters.mode === 'all' && !trackingScope && !exceptionsView && !riskView ? (
+  const allTasksActive = !linkedSource && filters.mode === 'all' && !trackingActive && !riskView
+  const groupSwitch = allTasksActive && canGroupTasks ? (
     <SlidingSegmented
       hierarchy="secondary"
       aria-label="全部任务查看方式"
@@ -1009,16 +1015,19 @@ export default function DashboardPage() {
             <SlidingTabList
               className="erp-task-board-scope-filter"
               aria-label="任务范围"
-              value={
-                  exceptionsView || trackingScope ? 'tracking' : riskView ? 'risk' : filters.mode
-                }
+              value={trackingActive ? 'all' : riskView ? 'risk' : filters.mode}
               options={TASK_BOARD_SCOPE_OPTIONS.filter(
                   (option) =>
                     (canViewApprovalInbox || option.value !== 'approval') && (canViewRisk || option.value !== 'risk')
                 )}
-              onChange={(view) => selectTaskView(view, true)}
+              onChange={selectTaskView}
             />
             {groupSwitch}
+            {canViewTracking && (allTasksActive || trackingActive) ? (
+              <Button size="small" type="link" onClick={() => selectTaskView(trackingActive ? 'all' : 'tracking', true)}>
+                {trackingActive ? '返回全部任务' : '查流程与异常'}
+              </Button>
+            ) : null}
           </div>
         )}
       />

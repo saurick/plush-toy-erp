@@ -12,6 +12,15 @@ export function createMobileWorkflowTrackingScenarios(deps) {
   const scenarios = createTaskTrackingScenarios(deps).slice(0, 2).map((base) => {
     const readonly = base.themeMode === 'dark'
     const actions = ['mobile.engineering.access', ...base.adminProfile.permissions.filter((action) => !readonly || !['workflow.task.update', 'workflow.task.complete'].includes(action))]
+    const completedAt = Math.floor(Date.now() / 1000) - 60
+    const completedTasks = Array.from({ length: 12 }, (_, index) => ({
+      ...base.workflowTaskFixtures[0],
+      id: 91001 + index,
+      task_code: `HISTORY-${91001 + index}`,
+      task_name: `已处理工程事项 ${index + 1}`,
+      task_status_key: 'done',
+      completed_at: completedAt - index,
+    }))
     const calls = []
     let failRefresh = false
     return {
@@ -23,6 +32,7 @@ export function createMobileWorkflowTrackingScenarios(deps) {
       deviceScaleFactor: 2,
       adminProfile: { ...base.adminProfile, permissions: actions, menus: [] },
       effectiveSession: { ...base.effectiveSession, actions, pages: [], workflow_visible_owner_role_keys_by_capability: { ...base.effectiveSession.workflow_visible_owner_role_keys_by_capability, 'workflow.task.read': ['engineering', 'warehouse'] } },
+      workflowTaskFixtures: [...base.workflowTaskFixtures, ...completedTasks],
       beforeNavigate: async (page) => {
         calls.length = 0
         failRefresh = false
@@ -49,11 +59,20 @@ export function createMobileWorkflowTrackingScenarios(deps) {
         const chooseScope = async (label) => {
           await scopes.getByRole('button', { name: label, exact: true }).click()
         }
-        const trackingTab = page.locator(tabs).getByRole('tab', { name: '流程跟踪', exact: true })
-        await trackingTab.waitFor()
-        const trackingIndex = await trackingTab.evaluate((tab) => [...tab.parentElement.querySelectorAll('[role="tab"]')].indexOf(tab))
+        const primaryTabs = page.locator(tabs)
+        const openTracking = page.getByRole('button', { name: '查流程与异常', exact: true })
+        const scroll = page.getByTestId('mobile-role-scroll')
+        await openTracking.waitFor()
+        assert.equal(await primaryTabs.getByRole('tab', { name: '流程跟踪', exact: true }).count(), 0)
+        assert.equal(await page.getByTestId('mobile-role-nav-progress').count(), 0)
         const tabPosition = await page.locator(tabs).boundingBox()
-        await verifyMobileNavigationMotion(page, assert, tabs, trackingIndex)
+        await verifyMobileNavigationMotion(page, assert, tabs, 1)
+        const recent = page.getByRole('group', { name: '已办快捷筛选', exact: true }).getByRole('button', { name: '近 7 天', exact: true })
+        await recent.click()
+        await page.locator('.mobile-task-history [data-mobile-task-id="91001"]').waitFor()
+        const historyTop = await scroll.evaluate((node) => { node.scrollTop = 600; return node.scrollTop })
+        assert.ok(historyTop > 300, '已办列表有可恢复的滚动位置')
+        await openTracking.click()
         assert.ok(Math.abs((await page.locator(tabs).boundingBox()).y - tabPosition.y) < 1, '任务 Tab 切换时位置稳定')
         await panel.getByRole('button', { name: '重新读取', exact: true }).click()
         await panel.getByText('任务分页记录 1', { exact: true }).waitFor()
@@ -104,7 +123,6 @@ export function createMobileWorkflowTrackingScenarios(deps) {
         await chooseScope('我发起的')
         await panel.getByText('任务分页记录 1', { exact: true }).waitFor()
         assert.equal(await panel.locator('.erp-workflow-initiator').count(), 0)
-        const scroll = page.getByTestId('mobile-role-scroll')
         const scrollToEnd = () => panel.locator('.mobile-workflow-tracking-more').scrollIntoViewIfNeeded()
         await scrollToEnd()
         await panel.getByRole('button', { name: '重新读取更多', exact: true }).waitFor()
@@ -228,9 +246,12 @@ export function createMobileWorkflowTrackingScenarios(deps) {
         assert.ok(calls.some((item) => item.scope === 'participated' && item.owner_role_key === 'boss'))
         assert.equal(calls.some((item) => item.scope === 'participated' && item.keyword === '独立范围搜索'), false, '旧范围搜索不进入新范围')
         assert.equal(calls.some((item) => item.scope === 'started' && item.owner_role_key === 'boss'), false)
-        await page.locator(tabs).getByText('已办', { exact: true }).click()
+        await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
         await page.locator('.mobile-task-history').waitFor()
-        await page.locator(tabs).getByText('流程跟踪', { exact: true }).click()
+        assert.equal(await primaryTabs.getByRole('tab', { name: /^已办/ }).getAttribute('aria-selected'), 'true')
+        assert.equal(await recent.getAttribute('aria-pressed'), 'true')
+        await page.waitForFunction((top) => Math.abs(document.querySelector('[data-testid="mobile-role-scroll"]').scrollTop - top) <= 1, historyTop)
+        await openTracking.click()
         await panel.getByText('任务分页记录 1', { exact: true }).waitFor()
         const loadedBeforeRefresh = await panel.locator('[data-mobile-tracking-entry]').count()
         failRefresh = true
@@ -276,7 +297,7 @@ export function createMobileWorkflowTrackingScenarios(deps) {
     },
     verify: async (page) => {
       await page.getByTestId('mobile-role-nav-tasks').click()
-      await page.locator('.mobile-workspace-task-views').getByText('流程跟踪', { exact: true }).click()
+      await page.getByRole('button', { name: '查流程与异常', exact: true }).click()
       await page.locator('.mobile-workspace-tracking-views').getByText('异常跟踪', { exact: true }).click()
       const panel = page.locator('.mobile-workspace-exceptions .workflow-exceptions')
       await panel.getByText('STYLE-L1-EX-1', { exact: true }).waitFor()

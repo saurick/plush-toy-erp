@@ -257,7 +257,10 @@ export function createGlobalDensityOptimizationScenarios(scenarios, { assert, ou
   const verifyTracking = async (page, key, mobile) => {
     if (mobile) {
       await page.getByTestId('mobile-role-bottom-nav').getByRole('tab', { name: /任务管理/u }).click()
-      await page.getByRole('tab', { name: '流程跟踪', exact: true }).click()
+      const trackingEntry = baseline
+        ? page.getByRole('tab', { name: '流程跟踪', exact: true })
+        : page.getByRole('button', { name: '查流程与异常', exact: true })
+      await trackingEntry.click()
       await page.getByRole('region', { name: '流程跟踪', exact: true }).getByRole('button', { name: '重新读取', exact: true }).click()
       await page.getByText('任务分页记录 1', { exact: true }).waitFor()
       await page.getByRole('group', { name: '流转状态', exact: true }).getByRole('button', { name: /^进行中/u }).click()

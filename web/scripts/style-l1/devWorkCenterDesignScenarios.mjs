@@ -151,7 +151,7 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
       verify: async (page) => {
         const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
         const phone = frame.locator('.role-mobile-device')
-        await phone.getByRole('tab', { name: '流程跟踪', exact: true }).waitFor()
+        await phone.getByRole('button', { name: '查流程与异常', exact: true }).waitFor()
         await chooseUIDesignScene(page, '预览身份', '超级管理员')
         const trigger = phone.getByRole('button', { name: '查看3 款产品', exact: true })
         await trigger.click()

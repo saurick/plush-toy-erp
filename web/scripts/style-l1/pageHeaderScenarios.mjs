@@ -189,7 +189,7 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
       const results = []
       for (const [route, selector, labels] of [
         ['/erp/dashboard', '.erp-business-page-header-card', []],
-        ['/erp/task-board?mode=todo', '.erp-task-management-header', ['待我处理', '待我审批', '流程跟踪']],
+        ['/erp/task-board?mode=todo', '.erp-task-management-header', ['待我处理', '待我审批', '全部任务']],
         ['/erp/business-dashboard', '.erp-business-page-header-card', ['订单交付', '生产执行', '经营统计']],
         ['/erp/production/progress', '.erp-business-module-header', ['生产订单', '生产执行', '生产记录', '异常处理']],
         ['/erp/finance/payments', '.erp-business-page-header-card', ['应收', '应付', '收付款', '对账', '发票']],

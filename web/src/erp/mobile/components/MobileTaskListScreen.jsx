@@ -119,6 +119,9 @@ export default function MobileTaskListScreen({
   canGroupTasks,
   documentState,
   onDocumentChange,
+  onDocumentResultsReady,
+  onTrackingToggle,
+  trackingTaskTab,
   accessScopeKey,
   activeRoleKey,
   onOpenLinkedTask,
@@ -185,6 +188,7 @@ export default function MobileTaskListScreen({
   const isFollowups = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.FOLLOWUPS
   const isTracking = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TRACKING || isFollowups
   const isExceptions = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.EXCEPTIONS
+  const trackingActive = isTracking || isExceptions
   const isRisk = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MESSAGES
   const [taskSearchTarget, setTaskSearchTarget] = useState(null)
   const [riskSearchTarget, setRiskSearchTarget] = useState(null)
@@ -199,7 +203,7 @@ export default function MobileTaskListScreen({
     priority: 10,
   })
   const historyFilterSummary = workflowHistoryFilterSummary(taskHistoryOptions)
-  const isTasks = isTracking || isExceptions || [
+  const isTasks = trackingActive || [
     MOBILE_MAIN_TAB_KEYS.TODO,
     MOBILE_MAIN_TAB_KEYS.DOCUMENTS,
     MOBILE_MAIN_TAB_KEYS.DONE,
@@ -257,8 +261,7 @@ export default function MobileTaskListScreen({
   const lastTaskTab = useRef(MOBILE_MAIN_TAB_KEYS.TODO)
   const lastTrackingView = useRef(MOBILE_MAIN_TAB_KEYS.TRACKING)
   if (isTasks) lastTaskTab.current = activeMainTabKey
-  if (isTracking || isExceptions) lastTrackingView.current = activeMainTabKey
-  const selectedTaskTab = isTasks ? activeMainTabKey : lastTaskTab.current
+  if (trackingActive) lastTrackingView.current = activeMainTabKey
   const navigationItems = progressAccess?.enabled
     ? [
         {
@@ -874,6 +877,7 @@ export default function MobileTaskListScreen({
       mobileRole={activeRoleKey}
       state={documentState}
       onStateChange={onDocumentChange}
+      onResultsReady={onDocumentResultsReady}
       onOpenTask={(task) => onOpenLinkedTask(task.id)}
     /> }
 
@@ -1109,7 +1113,7 @@ export default function MobileTaskListScreen({
             block
             className="mobile-workspace-primary-tabs"
             aria-label="任务状态"
-            value={[MOBILE_MAIN_TAB_KEYS.EXCEPTIONS, MOBILE_MAIN_TAB_KEYS.FOLLOWUPS].includes(selectedTaskTab) ? MOBILE_MAIN_TAB_KEYS.TRACKING : selectedTaskTab}
+            value={trackingActive ? trackingTaskTab : activeMainTabKey}
             options={[
               {
                 value: MOBILE_MAIN_TAB_KEYS.TODO,
@@ -1130,23 +1134,29 @@ export default function MobileTaskListScreen({
                 ),
               },
               ...(canGroupTasks ? [{ value: MOBILE_MAIN_TAB_KEYS.DOCUMENTS, label: '按单据' }] : []),
-              ...(canViewTracking ? [{ value: MOBILE_MAIN_TAB_KEYS.TRACKING, label: '流程跟踪' }] : []),
             ]}
             onChange={(key) =>
               openTaskBucket({
-                mainTabKey: key === MOBILE_MAIN_TAB_KEYS.TRACKING ? lastTrackingView.current : key,
+                mainTabKey: key,
                 filterKey: activeFilterKey,
               })
             }
           />
-          <div ref={setTaskSearchTarget} className="erp-mobile-list-search-slot" />
+          <div className="mobile-workspace-task-actions">
+            {canViewTracking && !linkedDocuments ? (
+              <Button className="mobile-workspace-tracking-action" type="link" size="small" onClick={() => onTrackingToggle(lastTrackingView.current)}>
+                {trackingActive ? '返回任务列表' : '查流程与异常'}
+              </Button>
+            ) : null}
+            <div ref={setTaskSearchTarget} className="erp-mobile-list-search-slot" />
+          </div>
         </div>
-        <div hidden={!isTracking && !isExceptions} className="mobile-workspace-tracking-views">
+        <div hidden={!trackingActive} className="mobile-workspace-tracking-views">
           <SlidingTabList
             aria-label="跟踪内容"
             value={lastTrackingView.current}
             options={TRACKING_VIEW_OPTIONS}
-            onChange={(key) => openTaskBucket({ mainTabKey: key, filterKey: activeFilterKey })}
+            onChange={setActiveMainTabKey}
           />
         </div>
       </div>

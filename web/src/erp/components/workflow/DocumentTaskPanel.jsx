@@ -226,6 +226,7 @@ export default function DocumentTaskPanel({
   mobileRole,
   state = defaultView,
   onStateChange,
+  onResultsReady,
   onOpenTask,
   suspendDetails = false,
   registerRefresh,
@@ -348,6 +349,9 @@ export default function DocumentTaskPanel({
     [anchor, detailPage, query]
   )
   const [detail, loadDetail] = useProgressPage(adminProfile, suspendDetails ? null : detailQuery, refreshKey)
+  const currentResults = anchor ? detail : result
+  const resultsReady = Boolean(currentResults?.data || currentResults?.error)
+  useLayoutEffect(() => { onResultsReady?.(resultsReady) }, [onResultsReady, resultsReady])
   const refresh = anchor ? loadDetail : load
   useEffect(() => (active ? registerRefresh?.(refresh) : undefined), [active, refresh, registerRefresh])
   useLayoutEffect(() => {

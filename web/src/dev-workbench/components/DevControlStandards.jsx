@@ -150,7 +150,7 @@ const TOPICS = [
       ['宽度与附加动作', 'optional', '按内容选择宽度，只呈现当前任务所需的动作。', 'body'],
     ],
     checks: ['打开采购摘要，核对标题和内容。', '按 Esc 关闭，核对焦点和来源状态。'],
-    consumer: { ...TASK_PAGE, task: '打开流程跟踪详情，核对侧边内容和关闭后的来源状态。' },
+    consumer: { ...TASK_PAGE, task: '从「全部任务 → 查流程与异常」打开流程详情，核对侧边内容和关闭后的来源状态。' },
   },
   {
     key: 'alert-dialog',
@@ -649,7 +649,7 @@ const TOPICS = [
       ['二级页签', 'optional', '有独立子内容时，在所属区域内提供一组页签。'],
     ],
     checks: ['用左右方向键切换视图。', '切换二级页签，核对标题与内容。'],
-    consumer: { ...TASK_PAGE, task: '切换流程进度与异常跟踪，核对内容和选中指示。' },
+    consumer: { ...TASK_PAGE, task: '从「全部任务 → 查流程与异常」切换流程进度、单项跟进和异常跟踪，核对内容和选中指示。' },
   },
   {
     key: 'segmented',
@@ -712,7 +712,7 @@ const TOPICS = [
     ],
     componentRefs: ['SlidingTabs', 'SlidingSegmented', 'FilterChipGroup'],
     source: 'control-affordance.css；规范：交互设计说明 #business-toolbar-composition',
-    consumer: { ...TASK_PAGE, task: '切换待办、已办和流程跟踪，核对页签保持挂载及当前内容。' },
+    consumer: { ...TASK_PAGE, task: '在任务列表切换任务范围，进入「全部任务」后点「查流程与异常」，核对页签挂载和返回。' },
   },
   {
     key: 'filter-popover',

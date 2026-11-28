@@ -19,7 +19,7 @@ export function createDevUIDesignMobileTrackingScenario({
         .waitFor()
       const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
       const phone = frame.locator('.role-mobile-device')
-      await phone.getByRole('tab', { name: '流程跟踪', exact: true }).waitFor()
+      await phone.getByRole('button', { name: '查流程与异常', exact: true }).waitFor()
       await chooseUIDesignScene(page, '预览身份', '超级管理员')
       const document = await (
         await page.locator('iframe[title="ERP 最新可交互设计"]').elementHandle()
@@ -56,8 +56,9 @@ export function createDevUIDesignMobileTrackingScenario({
         preview,
         assert,
         '.rm-view-tabs[aria-label="任务状态"]',
-        2
+        1
       )
+      await phone.getByRole('button', { name: '查流程与异常', exact: true }).click()
       const tracking = phone.getByRole('region', {
         name: '流程跟踪',
         exact: true,
@@ -74,7 +75,7 @@ export function createDevUIDesignMobileTrackingScenario({
           .getByRole('tablist', { name: '任务状态', exact: true })
           .getByRole('tab')
           .count(),
-        3
+        2
       )
       assert.deepEqual(
         await phone.getByRole('tablist', { name: '跟踪内容', exact: true }).getByRole('tab').allTextContents(),
@@ -311,7 +312,9 @@ export function createDevUIDesignMobileTrackingScenario({
       assert.equal(await historyFilters.getByRole('button', { name: '自定义日期', exact: true }).count(), 0)
       assert.equal(await historyFilters.locator("input, ui-select, textarea").count(), 0)
       await historyFilters.getByRole('button', { name: '关闭筛选', exact: true }).click()
-      await phone.getByRole('tab', { name: '流程跟踪', exact: true }).click()
+      await phone.getByRole('button', { name: '查流程与异常', exact: true }).click()
+      await phone.getByRole('button', { name: '返回任务列表', exact: true }).click()
+      await phone.getByRole('tab', { name: /^已办/, selected: true }).waitFor()
       await verifyMobileNavigationMotion(
         preview,
         assert,
@@ -319,7 +322,7 @@ export function createDevUIDesignMobileTrackingScenario({
         0,
         true
       )
-      await phone.getByRole('tab', { name: '流程跟踪', exact: true }).click()
+      await phone.getByRole('button', { name: '查流程与异常', exact: true }).click()
       await assertNoHorizontalOverflow(page, '效能工作台移动端设计')
     },
   }
