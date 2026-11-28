@@ -19,6 +19,7 @@
 | 模块 | 职责 |
 | --- | --- |
 | `devQaTestingPlugin.mjs` | 执行固定检查与隔离压力测试，复用同一幂等 operation、仓库身份与 QA 互斥锁 |
+| `devQaTestingProcessMap.mjs`、`devQaTestSources.mjs` | 只读组合项目门禁、链路与验收步骤，按测试目录分页查找用例和受控源码行 |
 | `devQaPressureReports.mjs` | 从固定报告目录读取有界、无符号链接的生命周期与业务证据，输出脱敏指标和源码匹配状态 |
 | `devQaCoveragePlugin.mjs` | 执行固定覆盖率采集并提供脱敏 operation 状态 |
 | `devBusinessChainAuditPlugin.mjs` | 只读列举本地链路实跑批次、读取结构化报告、按证据清单校验摘要并下载文件；不执行业务写入或复跑 |

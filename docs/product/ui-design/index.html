@@ -3174,6 +3174,42 @@
     .dev-check-status.is-complete { color: var(--success); }
     .dev-step-actions { margin-top: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .dev-step-actions .primary { min-width: 140px; }
+    .dev-verification-preview { display: grid; gap: 12px; container-type: inline-size; }
+    .dev-verification-preview__topic { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+    .dev-verification-preview button[data-action="dev-testing-read"] { color: var(--brand); }
+    .dev-verification-preview__project-map { --testing-stroke: color-mix(in srgb,var(--brand) 53%,var(--line-strong)); display: grid; grid-template-columns: minmax(110px,.75fr) minmax(0,5fr); gap: 16px; align-items: center; margin-block: 8px; }
+    .dev-verification-preview__project-root { position: relative; }
+    .dev-verification-preview__project-root .btn { width: 100%; justify-content: center; }
+    .dev-verification-preview__categories { position: relative; gap: 0; }
+    .dev-verification-preview__categories > li { position: relative; display: grid; grid-template-columns: minmax(115px,1fr) minmax(0,2.7fr); align-items: center; gap: 20px; padding-block-end: 6px; }
+    .dev-verification-preview__categories[data-preview-level="process"] > li { grid-template-columns: minmax(130px,1fr) minmax(0,1.45fr); }
+    .dev-verification-preview__categories[data-preview-level="step"] > li { grid-template-columns: minmax(0,1fr); }
+    .dev-verification-preview__project-node { position: relative; min-width: 0; }
+    .dev-verification-preview__categories > li::before, .dev-verification-preview__project-node::before, .dev-verification-preview__project-node::after, .dev-verification-preview__project-root::after { position: absolute; pointer-events: none; content: ''; }
+    .dev-verification-preview__categories > li::before { inset-inline-start: -9px; inset-block: 0; border-inline-start: 1px solid var(--testing-stroke); }
+    .dev-verification-preview__categories > li:last-child::before { display: none; }
+    .dev-verification-preview__categories > li:first-child::before { inset-block-start: calc(50% - 3px); }
+    .dev-verification-preview__categories > li:last-child:not(:only-child) > .dev-verification-preview__project-node::before { inset: 0 auto 50% -9px; border-inline-start: 1px solid var(--testing-stroke); }
+    .dev-verification-preview__project-node::after { inset: 50% auto auto -9px; inline-size: 9px; border-block-start: 1px solid var(--testing-stroke); }
+    .dev-verification-preview__project-node:has(+ .dev-verification-preview__categories)::before { inset: 50% auto auto 100%; inline-size: 11px; border-block-start: 1px solid var(--testing-stroke); }
+    .dev-verification-preview__project-root::after { inset: 50% auto auto 100%; inline-size: 7px; border-block-start: 1px solid var(--testing-stroke); }
+    .dev-verification-preview__project-node:has([aria-expanded="true"],[aria-pressed="true"])::after { border-color: var(--brand); border-width: 2px; }
+    .dev-verification-preview .dev-verification-preview__categories .btn { width: 100%; height: 100%; display: grid; justify-content: start; gap: 2px; min-height: 48px; padding-block: 5px; text-align: start; white-space: normal; }
+    .dev-verification-preview .dev-verification-preview__categories small { color: var(--text-3); font-size: 14px; }
+    .dev-verification-preview .btn:is([aria-expanded="true"], [aria-pressed="true"], [aria-current="true"]) { border-color: var(--brand); color: var(--brand); }
+    .dev-verification-preview__topic { margin-block: 8px; }
+    .dev-verification-preview__reader { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(900px, 100vw); max-width: 100vw; height: 100vh; max-height: 100vh; padding: 16px; border: 0; color: var(--text); background: var(--surface); }
+    .dev-verification-preview__reader::backdrop { background: rgb(0 0 0 / 35%); }
+    @container (width < 680px) {
+      .dev-verification-preview__project-map, .dev-verification-preview__categories[data-preview-level] > li { display: block; }
+      .dev-verification-preview__categories { padding-inline-start: 18px; margin-block-start: 6px; }
+      .dev-verification-preview__categories > li:first-child::before, .dev-verification-preview__categories > li:only-child > .dev-verification-preview__project-node::before { inset-block-start: -6px; }
+      .dev-verification-preview__categories > li:only-child > .dev-verification-preview__project-node::before { inset-inline-start: -9px; inset-block-end: 50%; border-inline-start: 1px solid var(--testing-stroke); }
+      .dev-verification-preview__project-node:has(+ .dev-verification-preview__categories)::before, .dev-verification-preview__project-root::after { display: none; }
+      .dev-verification-preview__project-root .btn { width: auto; }
+    }
+    @container (width < 580px) {
+    }
     .dev-tool-library { min-width: 0; overflow: hidden; }
     .dev-tool-library .dev-design-toolbar { border-bottom: 1px solid var(--line); padding: 12px 16px; }
     .dev-tool-library .search { flex: 1; min-width: 160px; }
@@ -6420,7 +6456,7 @@ details[open] > .erp-directory-summary::before {
       const collapsed = state.sidebarCollapsed && !window.matchMedia('(max-width: 880px)').matches;
       const activeTool=state.devArea==='resources'&&state.devViews.resources==='integration'?'integration':state.devTool;
       document.body.classList.toggle('sidebar-collapsed', collapsed);
-      document.querySelector('#sidebar').innerHTML = `<div class="brand"><button class="brand-home" data-action="dev-area" data-value="overview" aria-label="返回效能总览"><span class="brand-mark">D</span><span class="brand-copy">研发效能工作台</span></button><button class="btn icon-btn" data-action="toggle-sidebar" aria-label="${collapsed?'展开':'收起'}侧边菜单">${icon('sidebar')}</button></div><nav class="nav-scroll" aria-label="效能工作台主导航"><div class="nav-group">${Object.entries(devDesignAreas).map(([key,area])=>`<div class="dev-nav-group"><button class="nav-item ${state.devArea===key&&!activeTool?'active':''}" data-action="dev-area" data-value="${key}" aria-current="${state.devArea===key&&!activeTool?'page':'false'}" title="${area.label}">${icon(area.icon)}<span>${area.label}</span></button>${key==='overview'?'':devDesignNavigationRows(key).map(row=>`<button class="nav-item dev-nav-tool ${activeTool===row.key?'active':''}" aria-current="${activeTool===row.key?'page':'false'}" data-action="dev-tool" data-value="${row.key}" title="${row.title}"><span>${row.title}</span></button>`).join('')}</div>`).join('')}</div></nav><div class="sidebar-footer"><button class="btn dev-appearance-trigger" data-action="open-theme" aria-label="外观与密度">${icon('theme')}<span>外观与密度</span></button></div>`;
+      document.querySelector('#sidebar').innerHTML = `<div class="brand"><button class="brand-home" data-action="dev-area" data-value="overview" aria-label="返回效能总览"><span class="brand-mark">D</span><span class="brand-copy">研发效能工作台</span></button><button class="btn icon-btn" data-action="toggle-sidebar" aria-label="${collapsed?'展开':'收起'}侧边菜单">${icon('sidebar')}</button></div><nav class="nav-scroll" aria-label="效能工作台主导航"><div class="nav-group">${Object.entries(devDesignAreas).map(([key,area])=>`<div class="dev-nav-group"><button class="nav-item ${state.devArea===key&&!activeTool?'active':''}" data-action="dev-area" data-value="${key}" aria-current="${state.devArea===key&&!activeTool?'page':'false'}" title="${area.label}">${icon(area.icon)}<span>${area.label}</span></button>${key==='overview'||key==='quality'?'':devDesignNavigationRows(key).map(row=>`<button class="nav-item dev-nav-tool ${activeTool===row.key?'active':''}" aria-current="${activeTool===row.key?'page':'false'}" data-action="dev-tool" data-value="${row.key}" title="${row.title}"><span>${row.title}</span></button>`).join('')}</div>`).join('')}</div></nav><div class="sidebar-footer"><button class="btn dev-appearance-trigger" data-action="open-theme" aria-label="外观与密度">${icon('theme')}<span>外观与密度</span></button></div>`;
     }
     function renderDevTopbar() {
       document.querySelector('#topbar').innerHTML = '';
@@ -6494,6 +6530,8 @@ details[open] > .erp-directory-summary::before {
         panel.innerHTML = devDesignReadState() || renderDevDesignContent();
       }
       mountDevProjectGraph();
+      const testingSearch = panel.querySelector('[data-testing-search] input');
+      bindSubmittedSearch(testingSearch, () => updateDevTestingSearch(testingSearch.closest('.dev-verification-preview')));
       const heading = view.querySelector('.dev-design-heading');
       heading.querySelector('.dev-design-toolbar')?.remove();
       if (state.devArea === 'overview') {
@@ -6670,9 +6708,6 @@ active = new Set()
         state[key]=event.target.checked;renderDevWorkbench(document.querySelector('#view'));document.querySelector(selector)?.focus();
       });
     }
-    function renderDevAreaTools() {
-      return `<section class="surface dev-design-section"><div class="dev-tool-list"><table class="dev-tool-table" aria-label="测试验证工具清单"><thead><tr><th>工具</th><th>用来做什么</th></tr></thead><tbody>${devDesignNavigationRows('quality').map(row=>`<tr><td><button class="btn dev-tool-link" data-action="dev-tool" data-value="${row.key}">${row.title}</button> <button class="btn icon-btn" data-action="dev-evidence" data-value="${row.key}" aria-label="查看${row.title}来源与边界">ⓘ</button></td><td>${row.purpose}</td></tr>`).join('')}</tbody></table></div></section>`;
-    }
     function renderDevDeliveryOverview(view) {
       const actions={config:'检查客户配置',versions:'管理版本与部署',migration:'检查数据库升级',recovery:'核对安全与恢复'};
       if(view==='environments')return `<section class="surface dev-design-section"><h2>环境证据</h2><p>以下是隔离样例，未读取当前部署。</p><div class="dev-tool-list"><table class="dev-tool-table" aria-label="环境证据样例"><thead><tr><th>环境</th><th>版本</th><th>健康与业务核验</th><th>下一步</th></tr></thead><tbody>${['开发','测试','生产'].map(label=>`<tr><th>${label}</th><td>未证明</td><td>未采集</td><td><button class="btn" data-action="dev-tool" data-value="versions">查看版本发布</button></td></tr>`).join('')}</tbody></table></div></section>`;
@@ -6682,8 +6717,96 @@ active = new Set()
       const examples=[["领域逻辑与 fuzz","数量精度、金额、状态、字段覆盖与清空"],["接口与权限","JSON-RPC 参数、错误码、角色、经办人与拒绝写入"],["真实数据库","事务回滚、幂等、数量竞争、余额对账和迁移升级"],["浏览器与模拟接口","表单、列表、布局、错误、加载和恢复"],["浏览器与真实后端","登录、审批、任务办理及业务事实读回"],["布局、打印与导出","溢出、长文本、PDF 分页、导出字段和值"],["压力、故障与恢复","数据增长、竞争、提交中断、恢复和清理"],["安全与可访问性","漏洞、凭据泄露、越权、标签、键盘和焦点"],["手机真机","系统键盘、输入法、相机与文件选择、前后台和实际浏览器"],["Codex 探索","陌生路径、意外操作顺序、难复现问题"]];
       return `<table class="dev-tool-table" aria-label="测试维度说明"><thead><tr><th>测试维度</th><th>主要验证</th></tr></thead><tbody>${examples.map(([label,purpose])=>`<tr><th>${label}</th><td>${purpose}</td></tr>`).join('')}</tbody></table><p class="data-note">真机与探索按场景单独留证；这里不运行测试。</p>`;
     }
+    const devTestingDesignGroups = [
+      ['gates', '选测、Hook 与门禁', '本机门禁及诊断', [
+        ['scope', '确定影响范围', '工作区改动或暂存范围已核对。', '查看受影响检查和对应入口。', '得到带原因的选测计划。', '质量门禁流程'],
+        ['pg', '关键 PostgreSQL 合同', '一次性隔离库就绪。', '核对门禁登记的合同与数据库读回。', '具名检查完成，从阶段回执核对结果。', '本机诊断回执'],
+      ]],
+      ['ci', 'GitLab CI 作业', '固定提交的作业', [
+        ['quality', '汇总同一提交的门禁结果', '确认流水线和固定提交。', '核对各 Job 的有效回执。', '在同一 Pipeline 核对质量终态。', 'CI 测试结果'],
+      ]],
+      ['data', '数据准备与隔离', '登记的测试数据准备', [
+        ['fixture', '准备测试数据并读回', '选定模拟数据版本与目标。', '核对造数阶段的计划与执行明细。', '实际数据和清理状态可追溯。', '测试数据与回执'],
+      ]],
+      ['business', '业务链与场景', '真实出货到结算', [
+        ['shipment', '真实出货后生成应收或发票草稿', '来源单已真实出货。', '按岗位从该来源生成应收或开票草稿。', '从原单读回应收或发票草稿的登记结果。', '链路实测报告'],
+        ['inbound', '仓库确认本次合格行入库', '合格行具备入库条件。', '确认合格行并按场景核对重放、恢复和事实。', '读取原单、批次和入库流水。', '采购入库实测'],
+      ]],
+      ['rules', '关键规则与用例', '具名检查和源码', [
+        ['rule', '单位精度与应需取整', '对应单位与精度规则已登记。', '定位具名用例，查登记者及实际测试结果。', '允许精度和应需取整符合规则。', '关键测试用例'],
+      ]],
+      ['special', '专项验证与压力', '隔离压力及恢复', [
+        ['teardown', '清理隔离资源', '本次进程、容器及卷归属已确认。', '核对本批资源的停止和清理回执。', '本批专用资源无残留。', '压力报告'],
+      ]],
+      ['manual', '手工验收与真机', '手机真机', [
+        ['device', '查找与办理', '已授权设备、模拟岗位和对应任务就绪。', '筛选任务并按岗位办理，返回列表。', '核对任务结果和原列表恢复。', ''],
+      ]],
+      ['target', '目标环境与证据', '固定目标环境验证', [
+        ['target-migration', '串行迁移与版本读回', '已确认固定版本、目标和恢复点。', '查 Atlas 回执与实际运行版本。', '运行版本与固定制品的要求一致。', 'CI 与服务器'],
+      ]],
+    ];
+    const devTestingDesignRead = (label) => `<button type="button" class="btn" aria-haspopup="dialog" data-action="dev-testing-read" data-value="${label}">${label}</button>`;
+    const devTestingDesignProcesses = ([key,label,process,points]) => key === 'gates'
+      ? [['main','从改动到质量证据',points.slice(0,1)],['full','本地 full：并行检查后逐项收口',points.slice(1)]]
+      : [['main',process,points]];
+    const devTestingDesignPoint = (group, process, key, label) => `<button type="button" class="btn" data-action="dev-testing-point" data-group="${group}" data-process="${process}" data-value="${key}" data-from-search="true">${label}</button>`;
+    function renderDevTestingTree(group='gates', process='main', point='') {
+      const branch = (level,label,children) => `<ul class="dev-verification-preview__categories" data-preview-level="${level}" aria-label="${label}">${children}</ul>`;
+      const node = (level,label,groupId,processId,value,open,children='') => `<li><div class="dev-verification-preview__project-node"><button type="button" class="btn" data-action="dev-testing-${level}" data-tree-node="${level}:${value}" data-group="${groupId}" data-process="${processId}" data-value="${value}" ${level==='point'?'aria-pressed':'aria-expanded'}="${open}">${label}</button></div>${children}</li>`;
+      const processes = (entry) => branch('process','流程或专题',devTestingDesignProcesses(entry).map(([id,label,points])=>{
+        const steps = id===process ? branch('step','验证步骤',points.map(([key,name])=>node('point',name,entry[0],id,key,key===point)).join('')) : '';
+        return node('process',label,entry[0],id,id,id===process,steps);
+      }).join(''));
+      const categories = branch('group','验证分类',devTestingDesignGroups.map((entry)=>node('branch',entry[1],entry[0],'',entry[0],entry[0]===group,entry[0]===group?processes(entry):'')).join(''));
+      return `<div class="dev-verification-preview__project-root"><button type="button" class="btn primary" data-action="dev-testing-reset" data-tree-node="root">测试流程总览</button></div>${categories}`;
+    }
     function renderDevTestingOverview() {
-      return `<section class="surface dev-design-section"><div class="dev-design-toolbar"><h3>已有报告</h3></div><table class="dev-tool-table" aria-label="已有报告状态样例"><thead><tr><th>报告</th><th>状态</th></tr></thead><tbody>${['代码覆盖','业务场景','关键规则','门禁结果','运行与验收'].map(label=>`<tr><th>${label}</th><td>未采集</td></tr>`).join('')}</tbody></table><p class="data-note">交互样例，不读取真实报告。</p></section>`;
+      return `<div class="dev-verification-preview">
+        <section class="dev-verification-preview__primary" aria-label="常查资料">${['质量门禁','测试用例','测试数据','工具与框架'].map(devTestingDesignRead).join('')}</section>
+        <section aria-labelledby="dev-testing-categories">
+          <div class="dev-design-toolbar"><h2 id="dev-testing-categories">全项目测试流程</h2>${['全项目测试源码','测试指引'].map(devTestingDesignRead).join('')}</div>
+          <div class="dev-design-toolbar" data-testing-search><div class="search">${icon('search')}<input type="search" aria-label="搜索项目测试流程" placeholder="搜流程、步骤或用例"></div></div>
+          <div data-testing-matches hidden></div>
+          <div class="dev-verification-preview__project-map" role="group" aria-label="测试流程脑图">${renderDevTestingTree()}</div>
+          <section id="dev-testing-topic" class="dev-verification-preview__topic" aria-label="步骤详情" hidden></section>
+        </section>
+        <section aria-labelledby="dev-testing-execution"><h2 id="dev-testing-execution">Codex 全程执行</h2>
+          <ol>${['确认范围','准备数据','执行与复测','收集证据'].map(label=>`<li>${label}</li>`).join('')}</ol>
+        </section>
+        <dialog class="dev-verification-preview__reader" aria-labelledby="dev-testing-reader-title">
+          <div class="dev-design-toolbar"><h2 id="dev-testing-reader-title"></h2><button type="button" class="btn" data-action="dev-testing-close">关闭</button></div>
+          <div data-dev-testing-reading-content></div>
+        </dialog>
+      </div>`;
+    }
+    function updateDevTestingSearch(scope) {
+      const value=scope.querySelector('[data-testing-search] input').value;
+      state.devTestingGuideQuery=value;
+      const terms = value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const results = scope.querySelector('[data-testing-matches]');
+      const matches = devTestingDesignGroups.flatMap(entry=>devTestingDesignProcesses(entry).flatMap(([process,processLabel,points])=>points
+        .filter(point=>terms.every(term=>[entry[1],processLabel,...point].join(' ').toLowerCase().includes(term)))
+        .map(([id,title])=>devTestingDesignPoint(entry[0],process,id,`${entry[1]} · ${processLabel} · ${title}`))));
+      results.hidden = !terms.length;
+      results.innerHTML = terms.length ? `<p role="status" class="data-note">${matches.length ? `${matches.length} 个匹配的样例步骤` : '没有匹配的测试步骤'}</p><div class="dev-verification-preview__primary">${matches.join('')}</div>` : '';
+    }
+
+    function updateDevTestingTopic(scope, group, process, point, focus) {
+      state.devTestingGuideSelection = {group,process,point};
+      const graph = scope.querySelector('.dev-verification-preview__project-map');
+      const topic = scope.querySelector('#dev-testing-topic');
+      graph.innerHTML = renderDevTestingTree(group, process, point);
+      const active = devTestingDesignGroups.find(([key])=>key===group);
+      const current = active && devTestingDesignProcesses(active).find(([key])=>key===process);
+      const selected = current?.[2].find(([key])=>key===point);
+      topic.hidden = !selected;
+      if (!selected) topic.replaceChildren();
+      else {
+        const [,title,before,action,expected,receipt] = selected;
+        topic.innerHTML = `<h3 tabindex="-1">${title}</h3><dl class="dev-design-evidence"><dt>前置条件</dt><dd>${before}</dd><dt>操作</dt><dd>${action}</dd><dt>预期结果</dt><dd>${expected}</dd><dt>对应回执</dt><dd>${receipt ? devTestingDesignRead(receipt) : '未登记固定真机回执入口'}</dd></dl>`;
+      }
+      if (focus==='detail') topic.querySelector('h3')?.focus();
+      else [...graph.querySelectorAll('[data-tree-node]')].find(button=>button.dataset.treeNode===focus)?.focus({preventScroll:true});
     }
     function renderDevTestingGuide() {
       const summaries={methods:'选择适合当前改动的测试方式',devices:'核对手机实际操作与恢复',growth:'验证增长、并发和事务',tiers:'按改动确定检查范围',presets:'查找并复制常用检查命令'};
@@ -6707,7 +6830,7 @@ active = new Set()
     function renderDevDesignContent() {
       if(state.devTool==='affected'&&state.devViews.quality==='guide')return renderDevTestingGuide();
       const area = state.devArea, view = state.devTool&&state.devTool!=='affected'?state.devTool:state.devViews[area];
-      if(!state.devTool&&area==='quality')return renderDevAreaTools();
+      if(!state.devTool&&area==='quality')return renderDevTestingOverview();
       if(!state.devTool&&area==='delivery')return renderDevDeliveryOverview(view);
       if (area === 'engineering') return renderDevToolLibrary();
       if (area === 'resources') return view === 'integration' ? renderDevProjectRelationships(true) : view === 'relationships' ? renderDevProjectRelationships() : renderDevToolLibrary();
@@ -6886,6 +7009,63 @@ active = new Set()
         if (!state.devQualityChecked || state.devOperation?.status === 'running') return true;
         state.devEvidence='ready';state.overlay=null;renderFloating();renderDevWorkbench(document.querySelector('#view'));
         document.querySelector('[data-action="dev-prepare"], [data-action="dev-validate"]')?.focus();
+      } else if (['dev-testing-branch','dev-testing-process','dev-testing-point','dev-testing-reset'].includes(action)) {
+        const scope = target.closest('.dev-verification-preview');
+        const { group,process,value,treeNode,fromSearch } = target.dataset;
+        if (action==='dev-testing-reset') {
+          scope.querySelector('[data-testing-search] .demo-search-clear')?.click();
+          updateDevTestingSearch(scope);
+          updateDevTestingTopic(scope,'gates','main','','root');
+        } else if (action==='dev-testing-branch') {
+          updateDevTestingTopic(scope,target.getAttribute('aria-expanded')==='true'?'':group,'','',treeNode);
+        } else if (action==='dev-testing-process') {
+          updateDevTestingTopic(scope,group,target.getAttribute('aria-expanded')==='true'?'':process,'',treeNode);
+        } else {
+          const point = target.getAttribute('aria-pressed')==='true'?'':value;
+          updateDevTestingTopic(scope,group,process,point,fromSearch ? `point:${value}` : point ? 'detail' : treeNode);
+        }
+      } else if (action==='dev-testing-close') {
+        target.closest('dialog').close();
+      } else if (action==='dev-testing-read') {
+        const dialog = document.querySelector('.dev-verification-preview__reader');
+        const label = target.dataset.value;
+        const report = {
+          'CI 测试结果': { route: '/__dev/testing?view=ci', sections: [
+            ['当前提交的 CI 结果', '样例提交 a1b2c3d · 完整 CI 通过'],
+            ['GitLab 测试报告', '测试 48 项 · 成功 47 · 跳过 1'],
+            ['覆盖率', 'Go 语句覆盖 52% · Web 行覆盖 81%'],
+          ] },
+          '浏览器回归结果': { route: '/__dev/testing?view=ci&job=browser', sections: [
+            ['浏览器回归作业', 'quality_browser 1/2 · 执行通过，quality_browser 2/2 · 汇总通过'],
+            ['当前提交的 CI 摘要', '浏览器作业和测试报告来自样例提交 a1b2c3d 的同一流水线。'],
+          ] },
+          '本地覆盖报告': { route: '/__dev/testing?view=coverage', sections: [
+            ['历史隔离验证', '样例快照 d4e5f6a · Go 语句覆盖 52%'],
+            ['检查结果', '数据库升级验证 · 必做缺证'],
+          ] },
+        }[label];
+        const sections = {
+          '全项目测试源码': ['搜索测试用例', '文件与行号', '所选源码片段'],
+          '质量门禁': ['执行流程', '节点说明', 'CI 与服务器证据'],
+          '测试用例': ['关键规则', '具名用例', '执行证据'],
+          '测试数据': ['场景计划与范围', '执行记录'],
+          '工具与框架': ['验证用途', '工具与框架', '对应证据'],
+          '采购入库实测': ['失败步骤', '断言对照', '库存流水与请求日志'],
+          '越仓拒绝用例': ['具名用例', '所属门禁', '执行证据'],
+          '重复确认回执': ['原始批次', '重放断言', '库存流水与请求日志'],
+          '响应丢失恢复回执': ['原始批次', '恢复断言', '原单与库存读回'],
+          '测试指引': ['测试方式', '工具与框架', '正式测试策略'],
+        }[label] || ['报告来源', '执行结果', '详细证据'];
+        dialog.querySelector('h2').textContent = label;
+        const ruleLink = ['测试用例', '越仓拒绝用例'].includes(label)
+          ? `<p><a href="/__dev/docs?${new URLSearchParams({path:'docs/product/自动化测试策略.md'})}#business-correctness" target="_blank" rel="noopener noreferrer">查看关键规则与发布门禁</a></p>`
+          : '';
+        const content = report
+          ? report.sections.map(([heading, detail]) => `<section class="dev-design-settings"><h4>${heading}</h4><p>${detail}</p></section>`).join('') + `<p><a href="${report.route}" target="_blank" rel="noopener noreferrer">打开正式报告</a></p>`
+          : sections.map(section => `<section class="dev-design-settings"><h4>${section}</h4><p>按当前报告读取${section}。</p></section>`).join('');
+        dialog.querySelector('[data-dev-testing-reading-content]').innerHTML = `<p class="data-note">阅读布局示意</p>${content}${ruleLink}`;
+        dialog.addEventListener('close', () => target.focus({preventScroll:true}), {once:true});
+        dialog.showModal();
       } else if (action==='dev-pressure-preview') {
         state.devPressureScale=document.querySelector('#dev-pressure-scale-preview')?.value;state.devPressureLoad=document.querySelector('#dev-pressure-load-preview')?.value==='capacity'?'capacity':'quick';state.devPressurePreview=state.devPressureLoad;renderDevWorkbench(document.querySelector('#view'));
       } else if (action==='dev-testing-pressure-info') {

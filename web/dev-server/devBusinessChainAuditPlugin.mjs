@@ -7,6 +7,7 @@ import {
   CHAIN_AUDIT_BATCH_PATTERN,
   DEV_CHAIN_AUDIT_API,
   chainAuditFreshness,
+  listPurchaseInboundEvidence,
   validateBusinessChainReport,
 } from '../src/dev-workbench/config/devBusinessChainAudit.mjs'
 import { isDevWorkbenchRequest } from './devServerSecurity.mjs'
@@ -213,7 +214,7 @@ export function createDevBusinessChainAuditService({
       }
       for (const entry of candidates) {
         try {
-          const { report } = await readBatch(project, entry.name)
+          const { report, files } = await readBatch(project, entry.name)
           batches.push({
             id: entry.name,
             status: 'ready',
@@ -221,6 +222,7 @@ export function createDevBusinessChainAuditService({
             generatedAt: report.generatedAt,
             sourceCommit: report.scope.sourceCommit,
             chainKeys: report.chains.map((chain) => chain.key),
+            purchaseInboundEvidence: listPurchaseInboundEvidence(report, files),
           })
         } catch {
           batches.push({

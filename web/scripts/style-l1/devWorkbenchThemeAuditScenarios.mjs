@@ -37,7 +37,7 @@ export function createDevWorkbenchThemeAuditScenarios({ assertNoHorizontalOverfl
           ...DEV_SECONDARY_NAV_ITEMS.map(({ route }) => route),
           DEV_VERSION_GUIDE_ROUTE,
           graphPath,
-          '/__dev/testing?view=commands',
+          '/__dev/testing?view=guide&guide=tools',
           '/__dev/customer-config?view=assets',
           '/__dev/ui-design?page=controls',
           '/__dev/ui-design?view=rationale&topic=dialogs&read=guide',

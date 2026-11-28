@@ -1,7 +1,5 @@
 import { installIntegrationWorkspaceMock, verifyIntegrationWorkspace, verifyProjectGraphDirectory } from './devProjectGraphAssertions.mjs'
 import { DEV_HUB_ITEMS } from '../../src/dev-workbench/config/devHub.mjs'
-import { DEV_TESTING_FIXED_ACTIONS } from '../../src/dev-workbench/config/devTestingOperation.mjs'
-import { DEV_TESTING_WORKSPACE_VIEWS } from '../../src/dev-workbench/config/devTesting.mjs'
 import { TASK_HANDLING_ROWS } from '../../src/dev-workbench/config/devTaskHandling.mjs'
 import { ROLE_DISPLAY_NAMES } from '../../src/erp/utils/roleKeys.mjs'
 import { installPermissionRelationshipMock } from './permissionRelationshipScenarios.mjs'
@@ -30,7 +28,7 @@ import {
 import { verifyMobileNavigationMotion as verifySlidingMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertDevDocsDirectorySpace, createDevDocsReadingFixture, verifyDevDocsReadingNavigation, verifyDevDocsScopeHelp } from './devDocsLayoutAssertions.mjs'
-import { verifyTestingOverview } from './devTestingOverviewAssertions.mjs'
+import { installMissingTestingCoverage, testingCategory, testingTree, verifyTestingCiResults, verifyTestingOverview } from './devTestingOverviewAssertions.mjs'
 import { openTestingDetails, closeTestingDetails } from './devTestingDetailsActions.mjs'
 import { verifyProductCoreLayout, verifyProductCoreRelations } from './devProductCoreAssertions.mjs'
 
@@ -44,7 +42,7 @@ const SPECIALIZED_ROUTES = new Set([
 
 const DESKTOP_HEADING_BY_ROUTE = Object.freeze({
   '/__dev': '总览',
-  [DEV_TESTING_ROUTE]: '测试执行',
+  [DEV_TESTING_ROUTE]: '测试验证',
   [DEV_DATA_PREPARATION_ROUTE]: '测试数据',
 })
 
@@ -76,25 +74,17 @@ export function createDevWorkbenchDesktopScenarios({
       ? { beforeNavigate: installPermissionRelationshipMock }
       : item.route === DEV_INTEGRATION_ROUTE
         ? { beforeNavigate: installIntegrationWorkspaceMock }
-        : item.route === DEV_TESTING_ROUTE
+        : [DEV_TESTING_ROUTE, DEV_QUALITY_ROUTE].includes(item.route)
           ? { beforeNavigate: async (page) => {
-              await page.route('**/__dev/api/qa/coverage{,/snapshot}', (route) => route.fulfill({ json: {
-                status: 'missing', message: '尚未采集覆盖报告',
-              } }))
+              await installMissingTestingCoverage(page)
               await page.route('**/__dev/api/qa/quality-gates/integration-evidence', (route) => route.fulfill({ json: {
                 kind: 'plush.integration-evidence', current: false, scenarios: [], run: null, ruleTests: [],
               } }))
             } }
         : {}),
     viewport: { width: 1440, height: 900 },
-    ...(item.route === DEV_TESTING_ROUTE
-      ? {
-          expectedConsoleErrorPatterns: [
-            /console error.*net::ERR_FAILED.*\/__dev\/api\/qa\/coverage/u,
-          ],
-        }
-      : item.route === DEV_INTEGRATION_ROUTE
-        ? { expectedConsoleErrorPatterns: [/console error.*status of 500.*\/__dev\/api\/qa\/quality-gates\/rpc-contract-review\?range=worktree/u] }
+    ...(item.route === DEV_INTEGRATION_ROUTE
+      ? { expectedConsoleErrorPatterns: [/console error.*status of 500.*\/__dev\/api\/qa\/quality-gates\/rpc-contract-review\?range=worktree/u] }
       : {}),
     verify: async (page) => {
       await expectHeading(page, item.title)
@@ -433,20 +423,10 @@ export function createDevWorkbenchDesktopScenarios({
       }
       if (item.route === '/__dev/business-chain-audit') {
         const nav = page.locator('.erp-dev-workspace-nav')
-        const reportTabs = page.getByRole('tablist', { name: '测试验证工作区主视图' })
         const assertSelectedMenu = async (label) => {
-          assert.deepEqual(
-            await nav.locator('a[aria-current="page"]').allTextContents(),
-            [label],
-            '当前页面应且仅应选中一个所属菜单'
-          )
-          if (label === '测试执行' && new URL(page.url()).pathname === '/__dev/business-chain-audit') {
-            await reportTabs.getByRole('tab', { name: '链路实测', exact: true, selected: true }).waitFor()
-            assert.equal(await page.locator('h1').count(), 1)
-            assert.equal(await page.getByLabel('执行与报告来源').count(), 1)
-          }
+          assert.deepEqual(await nav.locator('a[aria-current="page"]').allTextContents(), [label])
         }
-        await assertSelectedMenu('测试执行')
+        await installMissingTestingCoverage(page)
         const batch = 'ui-controls-fixture'
         let batches = []
         const chains = ['采购', '出货'].map((label, index) => ({
@@ -515,38 +495,11 @@ export function createDevWorkbenchDesktopScenarios({
         }))
         await page.goto(new URL('/__dev/business-chain-audit', page.url()).href)
         await page.getByText('尚未采集链路实测报告。', { exact: true }).waitFor()
-        await assertSelectedMenu('测试执行')
+        await assertSelectedMenu('测试验证')
         assert.equal(await page.locator('.erp-dev-workspace-nav').getByRole('link', { name: '链路实测报告', exact: true }).count(), 0)
         assert.equal(await page.getByRole('combobox', { name: '实跑批次' }).count(), 0)
         assert.equal(await page.getByRole('tab', { name: '链路结果', exact: true }).count(), 0)
-        await page.route('**/__dev/api/qa/coverage{,/snapshot}', (route) => route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ status: 'missing', message: '尚未采集覆盖报告' }),
-        }))
-        await reportTabs.getByRole('tab', { name: '覆盖报告', exact: true }).click()
-        await page.waitForURL('**/__dev/testing?view=coverage')
-        const coverage = page.locator('.erp-dev-testing-coverage-view')
-        assert.equal(await coverage.getByRole('link', { name: '链路实测报告', exact: true }).count(), 0)
-        await coverage.getByRole('tab', { name: /^业务场景/u }).click()
-        await reportTabs.getByRole('tab', { name: '链路实测', exact: true }).click()
-        await page.getByText('尚未采集链路实测报告。', { exact: true }).waitFor()
-        await assertSelectedMenu('测试执行')
-        await page.goBack()
-        await coverage.getByRole('tab', { name: /^业务场景/u, selected: true }).waitFor()
-        await assertSelectedMenu('测试执行')
-        await assertNoHorizontalOverflow(page, '测试报告与链路实测页签')
-        await reportTabs.getByRole('tab', { name: '链路实测', exact: true }).click()
-        await page.reload()
-        await reportTabs.getByRole('tab', { name: '覆盖报告', exact: true }).click()
-        await coverage.getByRole('tab', { name: /^业务场景/u, selected: true }).waitFor()
-        await reportTabs.getByRole('tab', { name: '链路实测', exact: true }).click()
-        assert.equal(await page.getByRole('link', { name: '前往本轮验证', exact: true }).count(), 0)
-        await reportTabs.getByRole('tab', { name: '本轮验证', exact: true }).click()
-        await page.getByRole('region', { name: '本轮验证固定动作' }).waitFor()
-        await page.goBack()
-        await page.getByText('尚未采集链路实测报告。', { exact: true }).waitFor()
-        batches = [{ id: batch, status: 'ready' }]
+        batches = [{ id: batch, status: 'ready', chainKeys: chains.map(({ key }) => key) }]
         await page.getByRole('button', { name: '重新读取', exact: true }).click()
         const reportRoot = page.locator('[data-dev-chain-audit]')
         const purchaseChain = reportRoot.getByRole('button', { name: '采购测试链', exact: true })
@@ -554,7 +507,7 @@ export function createDevWorkbenchDesktopScenarios({
         const stepTable = reportRoot.getByRole('region', { name: '步骤明细' }).getByRole('table')
         await stepTable.getByText('1. 出货步骤', { exact: true }).waitFor()
         assert.deepEqual(await summaryTable.getByRole('columnheader').allTextContents(), ['链路', '结果', '首个未通过环节'])
-        assert.deepEqual(await stepTable.getByRole('columnheader').allTextContents(), ['', '环节', '结果', '实际操作与读回'])
+        assert.deepEqual(await stepTable.getByRole('columnheader').allTextContents(), ['环节', '结果', '实际操作与读回'])
         assert.equal(await stepTable.locator('tbody > tr.ant-table-row').count(), 2, '默认直接显示全部链路步骤')
         assert.equal(await reportRoot.getByRole('button', { name: /^(查看全部步骤|收起步骤)$/u }).count(), 0)
         assert.equal(await reportRoot.getByRole('tablist').count(), 0, '技术详情不占默认导航')
@@ -574,9 +527,12 @@ export function createDevWorkbenchDesktopScenarios({
         assert.equal(new URL(page.url()).searchParams.get('batch'), batch)
         assert.equal(new URL(page.url()).searchParams.get('chain'), 'purchase_to_inventory')
         await page.waitForFunction(() => document.activeElement?.textContent === '采购订单、收货、质检、退货与调整')
-        await stepTable.getByRole('button', { name: '展开行', exact: true }).click()
-        await stepTable.getByText('测试岗位', { exact: true }).waitFor()
-        await stepTable.getByText('页面夹具', { exact: true }).waitFor()
+        await stepTable.getByRole('button', { name: '1. 采购步骤', exact: true }).click()
+        const stepDrawer = page.getByRole('dialog', { name: '链路执行步骤', exact: true })
+        await stepDrawer.getByText('测试岗位', { exact: true }).waitFor()
+        await stepDrawer.getByText('页面夹具', { exact: true }).waitFor()
+        await stepDrawer.press('Escape')
+        await stepDrawer.waitFor({ state: 'hidden' })
         await page.reload()
         const allChains = reportRoot.getByRole('button', { name: '查看全部链路', exact: true })
         await allChains.click()
@@ -600,34 +556,23 @@ export function createDevWorkbenchDesktopScenarios({
         await details.getByRole('tab', { name: '报告概况', exact: true, selected: true }).waitFor()
         await details.getByText('模拟失败用于验证筛选', { exact: true }).waitFor()
         await details.getByText('a'.repeat(40), { exact: true }).waitFor()
-        assert.equal(await details.getByRole('heading', { name: '与当前业务链定义核对', exact: true }).count(), 0)
-        await details.getByText('执行路径与定义核对', { exact: true }).click()
         await details.getByRole('heading', { name: '与当前业务链定义核对', exact: true }).waitFor()
         await page.getByRole('tab', { name: '问题与复验', exact: true }).click()
         await page.getByText('本批次没有登记问题；覆盖边界以执行记录为准。', { exact: true }).waitFor()
-        await assertSelectedMenu('测试执行')
+        await assertSelectedMenu('测试验证')
         await page.getByRole('tab', { name: '执行与证据', exact: true }).click()
         assert.match(await page.getByRole('link', { name: '下载 report.json', exact: true }).getAttribute('href'), /artifact\?batch=ui-controls-fixture&file=report.json$/u)
         await page.reload()
         await details.getByRole('tab', { name: '执行与证据', exact: true, selected: true }).waitFor()
         await details.getByRole('tab', { name: '执行与证据', exact: true }).press('Escape')
         await details.waitFor({ state: 'hidden' })
-        await assertSelectedMenu('测试执行')
+        await assertSelectedMenu('测试验证')
         const reportURL = page.url()
-        const tabSelector = '.erp-dev-testing-primary-nav > .erp-sliding-tab-list'
-        const coverageIndex = DEV_TESTING_WORKSPACE_VIEWS.findIndex(({ value }) => value === 'coverage')
-        const chainsIndex = DEV_TESTING_WORKSPACE_VIEWS.findIndex(({ value }) => value === 'chains')
-        await verifySlidingMotion(page, assert, tabSelector, coverageIndex)
-        await coverage.waitFor()
-        await verifySlidingMotion(page, assert, tabSelector, chainsIndex, true)
-        await stepTable.getByText('1. 出货步骤', { exact: true }).waitFor()
-        assert.equal(page.url(), reportURL, '主视图往返保留报告批次和步骤范围')
+        await page.locator('main').getByRole('link', { name: '测试验证', exact: true }).click()
+        await expectHeading(page, '测试验证')
         await page.goBack()
-        await coverage.waitFor()
-        await page.reload()
-        await reportTabs.getByRole('tab', { name: '链路实测', exact: true }).click()
         await stepTable.getByText('1. 出货步骤', { exact: true }).waitFor()
-        assert.equal(page.url(), reportURL, '其他页签刷新后仍能恢复报告选择')
+        assert.equal(page.url(), reportURL, '浏览器返回保留报告批次和步骤范围')
         await purchaseChain.click()
         assert.equal(await page.locator('.erp-dev-chain-audit__header').getByRole('link', { name: '业务链路', exact: true }).count(), 0, '报告正文不重复导航入口')
         await nav.getByRole('link', { name: '业务链路', exact: true }).click()
@@ -637,7 +582,7 @@ export function createDevWorkbenchDesktopScenarios({
         await page.goBack()
         await page.getByText('1. 采购步骤', { exact: true }).waitFor()
         assert.equal(await stepTable.locator('tbody > tr.ant-table-row').count(), 1, '从导航返回后保留所选链路')
-        await assertSelectedMenu('测试执行')
+        await assertSelectedMenu('测试验证')
         await nav.getByRole('link', { name: '业务链路', exact: true }).click()
         await page.locator('[data-dev-flow-state-observatory][data-catalog-status="ready"]').waitFor()
         await page.getByRole('tab', { name: '财务关联概览', exact: true }).click()
@@ -648,17 +593,17 @@ export function createDevWorkbenchDesktopScenarios({
         await page.getByRole('tab', { name: '订单全流程', exact: true, selected: true }).waitFor()
         await page.goBack()
         await page.getByText('1. 采购步骤', { exact: true }).waitFor()
-        await assertSelectedMenu('测试执行')
-        await nav.getByRole('link', { name: '测试执行', exact: true }).click()
-        await page.waitForURL((url) => url.pathname === DEV_TESTING_ROUTE)
-        await expectHeading(page, '测试执行')
-        await assertSelectedMenu('测试执行')
+        await assertSelectedMenu('测试验证')
+        await nav.getByRole('link', { name: '测试验证', exact: true }).click()
+        await page.waitForURL((url) => url.pathname === DEV_QUALITY_ROUTE)
+        await expectHeading(page, '测试验证')
+        await assertSelectedMenu('测试验证')
         await page.goBack()
         await page.getByText('1. 采购步骤', { exact: true }).waitFor()
-        await assertSelectedMenu('测试执行')
+        await assertSelectedMenu('测试验证')
         await page.setViewportSize({ width: 1100, height: 800 })
         await assertNoHorizontalOverflow(page, '链路唯一选择入口与窄窗口')
-        batches = [{ id: batch, status: 'ready' }, { id: 'broken-fixture', status: 'invalid' }]
+        batches = [{ id: batch, status: 'ready', chainKeys: chains.map(({ key }) => key) }, { id: 'broken-fixture', status: 'invalid' }]
         await page.getByRole('button', { name: '重新读取', exact: true }).click()
         const batchSelect = page.locator('.erp-dev-chain-audit__batch-select .ant-select-selector')
         await batchSelect.click()
@@ -680,540 +625,24 @@ export function createDevWorkbenchDesktopScenarios({
         assert.equal(await reportRoot.getByRole('button', { name: /^(查看全部步骤|收起步骤)$/u }).count(), 0)
         await assertNoHorizontalOverflow(page, '常显步骤与批次恢复')
       }
-      if (item.route === DEV_TESTING_ROUTE) {
+      if ([DEV_TESTING_ROUTE, DEV_QUALITY_ROUTE].includes(item.route)) {
         await verifyTestingOverview(page, assert, assertNoHorizontalOverflow)
-        const validation = page.getByRole('region', { name: '本轮验证固定动作' })
-        await validation.waitFor()
-        assert.deepEqual(
-          await validation.getByRole('rowheader').allTextContents(),
-          DEV_TESTING_FIXED_ACTIONS.map((action) => action.shortLabel)
-        )
-        assert.equal(await validation.getByRole('columnheader').count(), 3)
-        const fieldTrigger = validation.getByRole('button', { name: '查看字段联动专项详情', exact: true })
-        const fieldDetails = validation.locator('#testing-action-field-linkage-details')
-        assert.equal(await fieldTrigger.getAttribute('aria-expanded'), 'false')
-        await fieldTrigger.click()
-        await fieldDetails.getByText('字段来源、覆盖、清空、回显与打印。', { exact: true }).waitFor()
-        await fieldDetails.getByText('不连接数据库、不启动真实业务浏览器，也不代替端到端验收。', { exact: true }).waitFor()
-        const detailCell = await fieldDetails.locator('..').boundingBox()
-        const actionTable = await validation.getByRole('table').boundingBox()
-        assert(detailCell.width > actionTable.width * 0.95, '检查详情应使用整行宽度，避免挤在名称列')
-        await fieldTrigger.click()
-        assert.equal(await page.locator('.erp-dev-testing-disclosure').count(), 0, '默认执行页不堆放教程折叠区')
-        let planReads = 0
-        await page.route('**/__dev/api/qa/testing/plan', (route) => {
-          planReads += 1
-          assert.equal(route.request().method(), 'GET')
-          return route.fulfill({ json: {
-            kind: 'plush.dev-qa-testing-plan',
-            generatedAt: '2026-10-26T08:00:00.000Z',
-            repository: { commit: 'a'.repeat(40), dirty: true, fingerprint: 'b'.repeat(64) },
-            changedCount: 2,
-            affectedScopes: ['T0', 'T3'],
-            maxAffectedScope: 'T3',
-            localGate: 'focused',
-            commands: [{ id: 'web', scope: 'T3', label: 'Web test', cwd: '.', command: 'node --test web/src/example.test.mjs' }],
-            followUps: [{ scope: 'T5', text: '运行真实浏览器回归' }],
-            prePushGate: 'bash scripts/qa/prepare-push.sh',
-          } })
-        })
-        await validation.getByRole('button', { name: '生成本轮验证计划', exact: true }).click()
-        await validation.getByText('2 个改动文件 · 建议 2 类检查', { exact: true }).waitFor()
-        const planDetails = await openTestingDetails(page, validation.getByRole('button', { name: '计划详情', exact: true }), '本轮验证计划')
-        await planDetails.getByText('node --test web/src/example.test.mjs', { exact: true }).waitFor()
-        await planDetails.getByText('运行真实浏览器回归', { exact: false }).waitFor()
-        await closeTestingDetails(page)
-        assert.equal(planReads, 1, '查看计划只读取一次，不运行检查或重新生成')
-
-        const primaryTabs = page.getByRole('tablist', { name: '测试验证工作区主视图' })
-        assert.deepEqual(await primaryTabs.getByRole('tab').allTextContents(), DEV_TESTING_WORKSPACE_VIEWS.map(({ label }) => label))
-        const groups = page.getByRole('tablist', { name: '测试环境与指引' })
-        assert.deepEqual(await groups.getByRole('tab').allTextContents(), ['本地测试', '服务器验证', '测试指引'])
-        const primaryIndex = (value) => DEV_TESTING_WORKSPACE_VIEWS.findIndex((view) => view.value === value)
-        assert.equal(await page.getByRole('button', { name: '测试指引', exact: true }).count(), 0)
-        await verifySlidingMotion(page, assert, '.erp-dev-testing-group-nav > .erp-sliding-tab-list', 2)
-        await verifySlidingMotion(page, assert, '.erp-dev-testing-group-nav > .erp-sliding-tab-list', 0, true)
-        await groups.getByRole('tab', { name: '测试指引', exact: true }).click()
-        await page.getByRole('heading', { name: '测试执行', exact: true }).waitFor()
-        const guideNav = page.getByRole('navigation', { name: '测试指引目录', exact: true })
-        await guideNav.getByRole('button', { name: '真机回归', exact: true }).click()
-        assert.equal(await guideNav.getByRole('button').count(), 5, '查看主题时五项目录仍可直接切换')
-        const deviceEntry = page.getByRole('button', { name: '登录与会话恢复', exact: true })
-        await deviceEntry.click()
-        await page.getByRole('region', { name: '登录与会话恢复详情', exact: true }).waitFor()
-        assert.equal(await page.getByRole('dialog').count(), 0, '短说明原位展开，不打开抽屉')
-        await deviceEntry.press('Escape')
-        await page.getByRole('region', { name: '登录与会话恢复详情', exact: true }).waitFor({ state: 'hidden' })
-        await page.getByRole('table', { name: '真机回归场景范围', exact: true }).waitFor()
-        assert.equal(await page.getByRole('table', { name: '自动化测试方式', exact: true }).count(), 0)
-        await page.reload()
-        await groups.getByRole('tab', { name: '测试指引', exact: true, selected: true }).waitFor()
-        await page.getByRole('heading', { name: '真机回归', exact: true }).waitFor()
-        await guideNav.getByRole('button', { name: '常用命令', exact: true }).click()
-        await page.locator('.erp-dev-testing-presets article').first().waitFor()
-        const totalPresets = await page.locator('.erp-dev-testing-presets article').count()
-        const presetSearch = page.getByPlaceholder('搜索常用检查')
-        await presetSearch.fill('没有这种检查xyz')
-        await presetSearch.press('Enter')
-        await page.getByText('没有匹配的常用检查', { exact: true }).waitFor()
-        await presetSearch.fill('字段')
-        await presetSearch.press('Enter')
-        await page.getByText('没有匹配的常用检查', { exact: true }).waitFor({ state: 'hidden' })
-        const presets = page.locator('.erp-dev-testing-presets')
-        assert((await presets.locator('article').count()) > 0)
-        assert((await presets.locator('article').count()) < totalPresets)
-        const presetDetails = await openTestingDetails(page, presets.locator('article summary').first())
-        await presetDetails.locator('pre').waitFor({ state: 'visible' })
-        await assertNoHorizontalOverflow(page, '测试使用指引与命令详情')
-        await closeTestingDetails(page)
-        await presetSearch.fill('')
-        await presetSearch.press('Enter')
-        await groups.getByRole('tab', { name: '本地测试', exact: true }).click()
-        await primaryTabs.getByRole('tab', { name: '本轮验证', exact: true }).click()
-        const counts = {
-          status: 'passed',
-          total: 1,
-          executed: 1,
-          passed: 1,
-          failed: 0,
-          skipped: 0,
-        }
-        const snapshot = {
-          schemaVersion: 'plush-test-coverage-report/v1',
-          generatedAt: '2026-10-02T11:58:22.496Z',
-          snapshot: { kind: 'isolated' },
-          repository: {
-            commit: 'a'.repeat(40),
-            fingerprint: 'b'.repeat(64),
-            dirty: true,
-          },
-          codeCoverage: {
-            go: {
-              status: 'failed',
-              metrics: { statements: { percent: 14.83 } },
-              testExecution: { total: 3, executed: 3, passed: 2, failed: 1 },
-              scenarios: [
-                {
-                  id: 'config-failure',
-                  label: '配置加载失败',
-                  status: 'failed',
-                  note: '文件监听资源不足',
-                  matchedTests: ['TestConfig/dev'],
-                },
-              ],
-            },
-          },
-          businessCoverage: {
-            ...counts,
-            domains: [
-              {
-                ...counts,
-                key: 'source-documents',
-                label: '业务来源',
-                scenarios: [
-                  {
-                    id: 'material-rounding',
-                    label: '生产量、损耗与材料归并后取整',
-                    status: 'passed',
-                    package: 'server/internal/data',
-                    matchedTests: [
-                      `TestMaterialCalculation/long_source_name_${'x'.repeat(100)}`,
-                    ],
-                  },
-                ],
-              },
-              {
-                ...counts,
-                key: 'procurement',
-                label: '采购',
-                status: 'failed',
-                passed: 0,
-                failed: 1,
-                scenarios: [
-                  {
-                    id: 'supplier-grouping',
-                    label: '按供应商生成采购结果',
-                    status: 'failed',
-                    matchedTests: ['TestPurchaseGeneration/supplier_grouping'],
-                  },
-                ],
-              },
-            ],
-          },
-          gates: [{ key: 'T5', label: '页面与浏览器', ...counts }],
-          acceptance: {
-            postgres: { ...counts, note: '真实 PostgreSQL 专项' },
-            browser: { ...counts, note: 'RPC 夹具只证明页面协作' },
-          },
-        }
-        let snapshotStatus = 'snapshot'
-        let workspaceStatus = 'missing'
-        let postponeSnapshot = false
-        let postponedResponse = null
-        let markPostponedReady = () => {}
-        let workspaceReads = 0
-        let snapshotReads = 0
-        const reply = (route, body) =>
-          route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify(body),
-          })
-        await page.route('**/__dev/api/qa/coverage', (route) => {
-          workspaceReads += 1
-          return workspaceStatus === 'network-error'
-            ? route.abort('failed')
-            : reply(route, {
-                status: workspaceStatus,
-                message: '当前工作区尚未采集',
-              })
-        })
-        await page.route('**/__dev/api/qa/coverage/snapshot', (route) => {
-          snapshotReads += 1
-          if (postponeSnapshot) {
-            return new Promise((resolve) => {
-              postponedResponse = { route, resolve }
-              markPostponedReady()
-            })
-          }
-          return reply(
-            route,
-            snapshotStatus === 'snapshot'
-              ? { status: 'snapshot', report: snapshot }
-              : { status: snapshotStatus, message: '隔离验证暂不可用' }
-          )
-        })
-        await groups.getByRole('tab', { name: '本地测试', exact: true }).click()
-        await verifySlidingMotion(page, assert, '.erp-dev-testing-primary-nav > .erp-sliding-tab-list', primaryIndex('coverage'))
-        await verifySlidingMotion(page, assert, '.erp-dev-testing-primary-nav > .erp-sliding-tab-list', primaryIndex('tiers'), true)
-        await page.getByRole('tab', { name: '覆盖报告', exact: true }).click()
-        const coverage = page.locator('.erp-dev-testing-coverage-view')
-        await coverage
-          .getByText('当前工作区尚未验证', { exact: true })
-          .waitFor({ state: 'visible' })
-        assert.equal(
-          await coverage.locator('.erp-dev-testing-coverage-card').count(),
-          0,
-          '当前报告缺失时不能自动展示历史失败',
-        )
-        const source = coverage.locator('.erp-dev-testing-coverage-source')
-        await source.getByText('历史隔离验证', { exact: true }).click()
-        await coverage
-          .getByText('正在查看历史隔离验证', { exact: true })
-          .waitFor({ state: 'visible' })
-        await coverage
-          .getByText('文件监听资源不足', { exact: true })
-          .waitFor({ state: 'visible' })
-        assert((await coverage.innerText()).includes('14.8%'))
-        const evidenceCatalog = coverage.getByRole('navigation', {
-          name: '覆盖证据类型',
-        })
-        const evidenceItem = (label) => evidenceCatalog.getByRole('button', {
-          name: new RegExp(`^${label}`, 'u'),
-        })
-        const labels = ['代码覆盖', '业务场景', '关键规则', '门禁结果', '运行与验收']
-        assert.equal(await evidenceCatalog.getByRole('button').count(), labels.length)
-        assert.equal(await coverage.getByRole('tablist').count(), 0, '证据目录不叠加第三级页签')
-        for (const label of labels) assert.equal(await evidenceItem(label).count(), 1)
-        assert.match(await evidenceItem('代码覆盖').innerText(), /失败/u)
-        assert.match(await evidenceItem('业务场景').innerText(), /失败/u)
-        assert.match(await evidenceItem('运行与验收').innerText(), /部分覆盖/u)
-        const switchEvidence = async (label) => {
-          await evidenceItem(label).click()
-          await evidenceCatalog.getByRole('button', { name: new RegExp(`^${label}`, 'u'), pressed: true }).waitFor()
-        }
-        assert.equal(
-          await coverage.locator('.erp-dev-testing-coverage-section').count(),
-          1
-        )
-        const initialBox = await source.boundingBox()
-        await verifySlidingMotion(
-          page,
-          assert,
-          '.erp-dev-testing-coverage-source',
-          0
-        )
-        await coverage
-          .getByText('当前工作区尚未验证', { exact: true })
-          .waitFor({ state: 'visible' })
-        assert.equal(
-          await coverage.locator('.erp-dev-testing-coverage-card').count(),
-          0
-        )
-        await verifySlidingMotion(
-          page,
-          assert,
-          '.erp-dev-testing-coverage-source',
-          1,
-          true
-        )
-        const reportDetails = await openTestingDetails(page, coverage.getByRole('button', { name: '报告信息', exact: true }), '覆盖报告信息')
-        await reportDetails.locator('.erp-dev-testing-coverage-identity').waitFor({ state: 'visible' })
-        assert.match(await reportDetails.innerText(), /历史隔离验证/u)
-        await reportDetails.getByText(snapshot.repository.fingerprint, { exact: true }).waitFor()
-        await closeTestingDetails(page)
-        const readsBeforeTabs = { workspaceReads, snapshotReads }
-        await switchEvidence('业务场景')
-        assert.equal(
-          new URL(page.url()).searchParams.get('coverage'),
-          'business'
-        )
-        const domainTable = coverage.getByRole('table', {
-          name: '业务域覆盖总览',
-        })
-        assert.equal(await domainTable.locator('tbody tr').count(), 2)
-        assert.match(
-          await domainTable.locator('tbody tr').nth(1).innerText(),
-          /失败/
-        )
-        await coverage
-          .getByRole('button', {
-            name: '查看 业务来源 场景与证据',
-            exact: true,
-          })
-          .click()
-        const business = coverage
-          .locator('.erp-dev-testing-coverage-card')
-          .filter({ hasText: '业务来源' })
-        assert.equal(await business.locator('.erp-dev-testing-coverage-scenarios > summary').count(), 0, '选中业务域后直接显示场景，避免二次展开')
-        await business.getByRole('checkbox', { name: '仅看未通过场景' }).check()
-        await business
-          .getByText('没有未通过场景。', { exact: true })
-          .waitFor({ state: 'visible' })
-        await business
-          .getByRole('checkbox', { name: '仅看未通过场景' })
-          .uncheck()
-        await business.getByText('1 条记录', { exact: true }).click()
-        await business
-          .getByText(
-            `TestMaterialCalculation/long_source_name_${'x'.repeat(100)}`,
-            { exact: true }
-          )
-          .waitFor({ state: 'visible' })
-        await assertNoHorizontalOverflow(page, '覆盖报告长场景名')
-        await switchEvidence('关键规则')
-        await coverage.getByRole('region', { name: '关键规则与发布门禁', exact: true }).waitFor()
-        assert.equal(new URL(page.url()).searchParams.get('coverage'), 'rules')
-        await switchEvidence('门禁结果')
-        await coverage
-          .getByRole('region', { name: '门禁结果', exact: true })
-          .waitFor()
-        await switchEvidence('运行与验收')
-        assert.equal(await page.getByRole('region', { name: '服务器测试与交付证据', exact: true }).count(), 0, '服务器证据只在独立入口读取')
-        const browserEvidence = await openTestingDetails(page, coverage.locator('.erp-dev-testing-coverage-card').filter({ hasText: '浏览器回归' }).getByRole('button', { name: '结果详情', exact: true }))
-        await browserEvidence.getByText('RPC 夹具只证明页面协作', { exact: false }).waitFor()
-        await closeTestingDetails(page)
-        await page.goBack()
-        await coverage
-          .getByRole('region', { name: '门禁结果', exact: true })
-          .waitFor()
-        assert.equal(new URL(page.url()).searchParams.get('coverage'), 'gates')
-        await page.goForward()
-        await coverage
-          .getByRole('region', { name: '运行与验收', exact: true })
-          .waitFor()
-        await switchEvidence('代码覆盖')
-        await coverage.getByText('文件监听资源不足', { exact: true }).waitFor()
-        assert.equal(new URL(page.url()).searchParams.has('coverage'), false)
-        await switchEvidence('业务场景')
-        await business.waitFor()
-        assert.deepEqual(
-          { workspaceReads, snapshotReads },
-          readsBeforeTabs,
-          '切换证据类型和前进后退不得重复请求覆盖报告'
-        )
-        assert.equal(new URL(page.url()).searchParams.get('coverageDomain'), 'source-documents')
-        await groups.getByRole('tab', { name: '测试指引', exact: true }).click()
-        assert.equal(new URL(page.url()).searchParams.has('returnView'), false)
-        await page.reload()
-        await groups.getByRole('tab', { name: '测试指引', exact: true, selected: true }).waitFor()
-        await page.getByRole('heading', { name: '常用命令', exact: true }).waitFor()
-        await page.getByRole('navigation', { name: '测试指引目录', exact: true }).waitFor()
-        assert.equal(await page.getByRole('link', { name: '页面说明检查', exact: true }).count(), 0, '测试指引不堆叠其他工具入口')
-        await groups.getByRole('tab', { name: '本地测试', exact: true }).click()
-        await primaryTabs.getByRole('tab', { name: '覆盖报告', exact: true }).click()
-        await business.waitFor()
-        assert.equal(new URL(page.url()).searchParams.get('coverage'), 'business')
-        assert.equal(new URL(page.url()).searchParams.get('coverageDomain'), 'source-documents')
-        assert.equal(new URL(page.url()).searchParams.get('reportSource'), 'snapshot')
-        assert.equal(new URL(page.url()).searchParams.has('returnView'), false)
-        await coverage.getByText('正在查看历史隔离验证', { exact: true }).waitFor()
-        await coverage
-          .getByRole('button', { name: '查看 业务来源 场景与证据', exact: true })
-          .click()
-        await domainTable.waitFor()
-        await page.reload()
-        await coverage.getByText('正在查看历史隔离验证', { exact: true }).waitFor()
-        await domainTable.waitFor()
-        assert.equal(
-          new URL(page.url()).searchParams.get('coverage'),
-          'business'
-        )
-        assert.equal(await coverage.getByRole('combobox', { name: '查看业务域' }).count(), 0)
-        await domainTable.getByRole('button', { name: '查看 采购 场景与证据', exact: true }).click()
-        const procurement = coverage
-          .locator('.erp-dev-testing-coverage-card')
-          .filter({ hasText: '采购' })
-        await procurement.getByRole('checkbox', { name: '仅看未通过场景' }).waitFor()
-        await coverage
-          .getByText('按供应商生成采购结果', { exact: true })
-          .waitFor()
-        await switchEvidence('运行与验收')
-        await coverage
-          .getByRole('region', { name: '运行与验收', exact: true })
-          .waitFor()
-        await assertNoHorizontalOverflow(page, '覆盖证据五类标签与业务域详情')
-        const finalBox = await source.boundingBox()
-        assert(
-          Math.abs(initialBox.x - finalBox.x) < 1 &&
-            Math.abs(initialBox.width - finalBox.width) < 1,
-          '来源切换控件必须保持挂载与稳定几何'
-        )
-        snapshotStatus = 'failed'
-        await coverage
-          .getByRole('button', { name: '重新读取', exact: true })
-          .click()
-        await coverage
-          .getByText('覆盖报告读取失败', { exact: true })
-          .waitFor({ state: 'visible' })
-        snapshotStatus = 'snapshot'
-        await coverage
-          .getByRole('button', { name: '重新读取', exact: true })
-          .click()
-        await coverage
-          .getByText('正在查看历史隔离验证', { exact: true })
-          .waitFor({ state: 'visible' })
-        snapshotStatus = 'missing'
-        await coverage.getByRole('button', { name: '重新读取', exact: true }).click()
-        await coverage.getByText('尚未归档隔离验证', { exact: true }).waitFor()
-        assert.equal(await coverage.getByText('当前工作区尚未验证', { exact: true }).count(), 0)
-        snapshotStatus = 'snapshot'
-        await coverage.getByRole('button', { name: '重新读取', exact: true }).click()
-        await coverage.getByText('正在查看历史隔离验证', { exact: true }).waitFor()
-        workspaceStatus = 'network-error'
-        await Promise.all([
-          page.waitForResponse((response) =>
-            response.url().endsWith('/__dev/api/qa/coverage/snapshot')
-          ),
-          coverage
-            .getByRole('button', { name: '重新读取', exact: true })
-            .click(),
-        ])
-        await coverage
-          .getByText('正在查看历史隔离验证', { exact: true })
-          .waitFor({ state: 'visible' })
-        await source.getByText('当前工作区', { exact: true }).click()
-        await coverage
-          .getByText('覆盖报告读取失败', { exact: true })
-          .waitFor({ state: 'visible' })
-        workspaceStatus = 'missing'
-        await coverage
-          .getByRole('button', { name: '重新读取', exact: true })
-          .click()
-        await coverage
-          .getByText('当前工作区尚未验证', { exact: true })
-          .waitFor({ state: 'visible' })
-        await source.getByText('历史隔离验证', { exact: true }).click()
-        await coverage
-          .getByText('正在查看历史隔离验证', { exact: true })
-          .waitFor({ state: 'visible' })
-        const postponedReady = new Promise((resolve) => {
-          markPostponedReady = resolve
-        })
-        postponeSnapshot = true
-        await coverage
-          .getByRole('button', { name: '重新读取', exact: true })
-          .click()
-        await postponedReady
-        const mainViews = page.locator('.erp-dev-testing-primary-nav')
-        await mainViews.getByText('本轮验证', { exact: true }).click()
-        await page
-          .locator('.erp-dev-testing-validation')
-          .waitFor({ state: 'visible' })
-        postponeSnapshot = false
-        await mainViews.getByText('覆盖报告', { exact: true }).click()
-        await coverage.getByText('正在查看历史隔离验证', { exact: true }).waitFor()
-        await source.getByText('当前工作区', { exact: true }).click()
-        await coverage.getByText('当前工作区尚未验证', { exact: true }).waitFor()
-        await source.getByText('历史隔离验证', { exact: true }).click()
-        await coverage
-          .getByText('正在查看历史隔离验证', { exact: true })
-          .waitFor({ state: 'visible' })
-        await reply(postponedResponse.route, {
-          status: 'failed',
-          message: '过期的失败回复',
-        })
-        postponedResponse.resolve()
-        await page.evaluate(
-          () =>
-            new Promise((resolve) => {
-              requestAnimationFrame(() => requestAnimationFrame(resolve))
-            })
-        )
-        assert.equal(
-          await coverage.getByText('覆盖报告读取失败', { exact: true }).count(),
-          0,
-          '迟到的旧报告不得覆盖新读取'
-        )
-        await coverage
-          .getByText('正在查看历史隔离验证', { exact: true })
-          .waitFor({ state: 'visible' })
-        await groups.getByRole('tab', { name: '测试指引', exact: true }).click()
-        await page.getByRole('navigation', { name: '测试指引目录', exact: true }).getByRole('button', { name: '常用命令', exact: true }).click()
-        await page
-          .getByRole('button', { name: '查专项命令', exact: true })
-          .click()
-        const commandList = page.locator('.erp-dev-testing-command-list')
-        const commands = commandList.locator('.erp-dev-testing-command-block')
-        const commandPager = page.getByRole('navigation', {
-          name: '专项检查命令分页',
-        })
-        await commands.first().waitFor()
-        assert.equal(await commands.count(), 10, '命令清单每页最多展示十项')
-        const firstPageCommand = await commands.first().textContent()
-        await commandPager.locator('[title="2"]').click()
-        await commandPager.locator('.ant-pagination-item-2.ant-pagination-item-active').waitFor()
-        assert.equal(new URL(page.url()).searchParams.get('commandsPage'), '2')
-        const secondPageCommand = await commands.first().textContent()
-        assert.notEqual(secondPageCommand, firstPageCommand)
-        await page.reload()
-        await commands.first().waitFor()
-        await commandPager.locator('.ant-pagination-item-2.ant-pagination-item-active').waitFor()
-        assert.equal(await commands.first().textContent(), secondPageCommand)
-        await page.goBack()
-        await page.waitForFunction(
-          () => !new URL(location.href).searchParams.has('commandsPage')
-        )
-        await commandPager.locator('.ant-pagination-item-1.ant-pagination-item-active').waitFor()
-        assert.equal(await commands.first().textContent(), firstPageCommand)
-        await page.goForward()
-        await page.waitForFunction(
-          () => new URL(location.href).searchParams.get('commandsPage') === '2'
-        )
-        await page
-          .getByRole('button', { name: '工程说明', exact: true })
-          .click()
-        assert.equal(
-          new URL(page.url()).searchParams.has('commandsPage'),
-          false
-        )
-        assert((await commands.count()) <= 10)
-        const commandSearch = page.locator('.erp-dev-testing-search input')
-        await commandSearch.fill('没有这条专项命令')
-        await commandSearch.press('Enter')
-        await page
-          .getByText('当前筛选没有命令块 / No command blocks', { exact: true })
-          .waitFor()
-        await commandSearch.fill('')
-        await commandSearch.press('Enter')
-        await commands.first().waitFor()
-        await assertNoHorizontalOverflow(page, '专项检查命令分页与空结果恢复')
-        await page.getByRole('navigation', { name: '测试指引目录', exact: true }).getByRole('button', { name: '常用命令', exact: true }).click()
-        await groups.getByRole('tab', { name: '测试指引', exact: true, selected: true }).waitFor()
-        await groups.getByRole('tab', { name: '本地测试', exact: true }).click()
-        await primaryTabs.getByRole('tab', { name: '覆盖报告', exact: true }).click()
-        await page.getByRole('tab', { name: '覆盖报告', exact: true, selected: true }).waitFor()
-        await coverage.getByText('正在查看历史隔离验证', { exact: true }).waitFor()
+        await testingCategory(page, '关键规则与用例').click()
+        assert.equal(await root.getByRole('button', { name: '本地覆盖报告', exact: true }).count(), 0)
+        await testingTree(page).getByRole('list', { name: '流程或专题', exact: true }).waitFor()
+        await testingCategory(page, '关键规则与用例').press('Space')
+        await waitForFiniteAnimations(page)
+        await page.setViewportSize({ width: 390, height: 844 })
+        await waitForFiniteAnimations(page)
+        await assertNoHorizontalOverflow(page, '测试验证窄屏')
+        await testingCategory(page, '业务链与场景').press('Enter')
+        await testingTree(page).getByRole('list', { name: '流程或专题', exact: true }).getByRole('button').first().press('Enter')
+        const narrowBranch = testingTree(page).locator('[data-map-branch=group] [data-map-branch=process] [data-map-branch=step]')
+        await narrowBranch.waitFor()
+        assert.equal(await narrowBranch.locator('.erp-dev-testing-process-map__node').first().evaluate((element) => (
+          getComputedStyle(element, '::after').borderTopWidth === '1px'
+        )), true)
+        await assertNoHorizontalOverflow(page, '测试验证窄屏专题')
       }
       if (item.route === DEV_DOCS_ROUTE) {
         await assertDevDocsDirectorySpace(page, assert)
@@ -1355,22 +784,6 @@ export function createDevWorkbenchDesktopScenarios({
       if (item.route === DEV_INTEGRATION_ROUTE) {
         await verifyIntegrationWorkspace(page, { assert, assertNoHorizontalOverflow })
       }
-      if (item.route === DEV_QUALITY_ROUTE) {
-        assert.equal(
-          await page.locator('.erp-dev-tool-table tbody tr').count(),
-          DEV_SECONDARY_NAV_ITEMS.filter((entry) => entry.areaKey === 'quality' && entry.showInNavigation !== false).length,
-          '测试验证首页应完整显示已登记的常驻工具'
-        )
-        assert.equal(
-          await page
-            .locator(
-              '[data-tool-key="quality-gates"] a[href="/__dev/quality-gates"]'
-            )
-            .count(),
-          1,
-          '测试验证首页应提供质量门禁入口'
-        )
-      }
       if (item.route === DEV_CUSTOMER_CONFIG_ROUTE) {
         const sections = page.getByRole('tablist', { name: '配置核对内容', exact: true })
         await sections.getByRole('tab', { name: '配置字段', selected: true }).waitFor()
@@ -1391,11 +804,25 @@ export function createDevWorkbenchDesktopScenarios({
       await assertNoHorizontalOverflow(page, item.route)
     },
   }))
-  return [...scenarios, createTestingReportLayoutScenario({ assert, assertNoHorizontalOverflow })]
+  return [...scenarios, {
+      name: 'dev-testing-ci-results-desktop-light',
+      path: `${DEV_TESTING_ROUTE}?view=overview`,
+      viewport: { width: 1440, height: 900 },
+      beforeNavigate: installMissingTestingCoverage,
+      verify: (page) => verifyTestingCiResults(page, assert, assertNoHorizontalOverflow),
+    }, createTestingReportLayoutScenario({ assert, assertNoHorizontalOverflow })]
 }
 
 function createTestingReportLayoutScenario({ assert, assertNoHorizontalOverflow }) {
   const counts = { total: 100, executed: 100, passed: 100, failed: 0, skipped: 0 }
+  const scenarios = Array.from({ length: 10 }, (_, index) => ({
+    id: `scenario-${index + 1}`,
+    label: `对账核对场景 ${index + 1}`,
+    status: index === 9 ? 'failed' : 'passed',
+    package: 'example.com/quality/settlement',
+    matchedTests: Array.from({ length: 12 }, (_, test) => `TestSettlement${index + 1}_${test + 1}`),
+  }))
+  const placeholder = { status: 'not_collected', total: 0, executed: 0, passed: 0, failed: 0, skipped: 0, blocked: 0, missing: 0, evidence: ['output/qa/coverage/baseline.json'] }
   const report = {
     schemaVersion: 'plush-test-coverage-report/v1',
     generatedAt: '2026-10-24T04:49:17Z',
@@ -1404,9 +831,16 @@ function createTestingReportLayoutScenario({ assert, assertNoHorizontalOverflow 
       go: { ...counts, status: 'collected', metrics: { statements: { covered: 42305, total: 252400 } }, note: 'Go 包含生成代码，未执行 PostgreSQL 测试。', evidence: [`output/qa/${'long-evidence-path-'.repeat(16)}coverage.out`] },
       web: { ...counts, status: 'collected', metrics: { lines: { percentage: 59.4 }, branches: { percentage: 84.1 }, functions: { percentage: 79.7 } }, note: 'Web 仅统计实际加载模块，不等于浏览器覆盖。' },
     },
-    businessCoverage: { ...counts, status: 'passed' },
-    gates: [{ key: 'T5', label: '页面与浏览器', ...counts, status: 'passed' }],
-    acceptance: {},
+    businessCoverage: {
+      ...counts,
+      status: 'partial',
+      domains: [{ key: 'finance', label: '财务', status: 'failed', total: 10, executed: 10, passed: 9, failed: 1, scenarios }],
+    },
+    gates: [
+      { key: 'T5', label: '页面与浏览器', ...counts, status: 'passed' },
+      { key: 'T7', label: '目标环境验证', ...placeholder, required: true, total: 1, missing: 1 },
+    ],
+    acceptance: Object.fromEntries(['postgres', 'browser', 'readiness', 'targetEnvironment', 'uat'].map((key) => [key, { ...placeholder }])),
   }
   let status = 'current'
   const writes = []
@@ -1434,7 +868,7 @@ function createTestingReportLayoutScenario({ assert, assertNoHorizontalOverflow 
       const go = codeRows.filter({ hasText: '后端 Go' })
       for (const viewport of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }, { width: 1920, height: 1080 }]) {
         await page.setViewportSize(viewport)
-        await page.locator('.erp-dev-testing-primary-nav').scrollIntoViewIfNeeded()
+        await page.locator('.erp-dev-testing-header').scrollIntoViewIfNeeded()
         const readingBoxes = await codeRows.evaluateAll((rows) => rows.map((row) => {
           const rect = row.getBoundingClientRect()
           return { top: rect.top, bottom: rect.bottom }
@@ -1452,13 +886,41 @@ function createTestingReportLayoutScenario({ assert, assertNoHorizontalOverflow 
       const reportInfo = await openTestingDetails(page, coverage.getByRole('button', { name: '报告信息', exact: true }), '覆盖报告信息')
       await reportInfo.getByText(report.repository.fingerprint, { exact: true }).waitFor()
       await closeTestingDetails(page)
-      for (const label of ['业务场景', '关键规则', '门禁结果', '运行与验收', '代码覆盖']) {
+      await evidenceCatalog.getByRole('button', { name: /^业务场景/u }).click()
+      await coverage.getByRole('button', { name: '查看 财务 场景与证据', exact: true }).click()
+      const domain = page.getByRole('dialog', { name: '业务域场景与证据', exact: true })
+      const result = domain.getByRole('region', { name: '场景执行结果', exact: true })
+      await result.waitFor()
+      assert.equal(await result.locator('.ant-table-row').count(), 8)
+      assert.equal(await result.getByText('TestSettlement1_1', { exact: true }).count(), 0)
+      await result.locator('.ant-table-pagination .ant-pagination-next button').click()
+      await result.getByRole('button', { name: '查看 对账核对场景 10 执行记录', exact: true }).click()
+      const currentRecord = result.getByRole('region', { name: '对账核对场景 10 · 执行记录', exact: true })
+      await currentRecord.getByText('TestSettlement10_1', { exact: true }).waitFor()
+      assert.equal(await currentRecord.getByText('TestSettlement10_12', { exact: true }).count(), 0)
+      await currentRecord.getByRole('button', { name: '下一页', exact: true }).click()
+      await currentRecord.getByText('TestSettlement10_12', { exact: true }).waitFor()
+      await result.getByRole('checkbox', { name: '仅看未通过场景', exact: true }).check()
+      assert.equal(await result.locator('.ant-table-row').count(), 1)
+      await assertNoHorizontalOverflow(page, '覆盖场景与用例精确分页')
+      await closeTestingDetails(page)
+      await evidenceCatalog.getByRole('button', { name: /^运行与验收/u }).waitFor()
+      for (const label of ['业务场景', '关键规则', '门禁结果', '代码覆盖']) {
         const name = new RegExp(`^${label}`, 'u')
         await evidenceCatalog.getByRole('button', { name }).click()
         await evidenceCatalog.getByRole('button', { name, pressed: true }).waitFor()
         assert.equal(await page.getByRole('region', { name: '服务器测试与交付证据', exact: true }).count(), 0, '报告目录不重复挂载服务器证据')
+        if (label === '门禁结果') await coverage.getByText('必做缺证', { exact: true }).waitFor()
         await assertNoHorizontalOverflow(page, label)
       }
+      report.acceptance.postgres = { status: 'blocked', blocked: 1, note: '隔离数据库不可用。' }
+      await reload()
+      await evidenceCatalog.getByRole('button', { name: /^运行与验收/u }).click()
+      const acceptance = coverage.getByRole('region', { name: '运行与验收', exact: true })
+      await acceptance.getByText('隔离数据库不可用。', { exact: true }).waitFor()
+      assert.equal(await acceptance.getByRole('article').count(), 5)
+      assert.equal(await acceptance.getByText('未采集', { exact: true }).count(), 4)
+      await evidenceCatalog.getByRole('button', { name: /^代码覆盖/u }).click()
       await source.getByText('历史隔离验证', { exact: true }).click()
       await coverage.getByText('正在查看历史隔离验证', { exact: true }).waitFor()
       await page.reload()
@@ -1481,7 +943,7 @@ function createTestingReportLayoutScenario({ assert, assertNoHorizontalOverflow 
       await coverage.getByText('覆盖报告读取失败', { exact: true }).waitFor()
       status = 'missing'
       await reload()
-      await coverage.getByText('当前工作区尚未验证', { exact: true }).waitFor()
+      await coverage.getByText('当前工作区暂无覆盖报告', { exact: true }).waitFor()
       assert.equal(await codeRows.count(), 0, '缺报告不能回填旧读数')
       status = 'current'
       report.codeCoverage.go = { ...report.codeCoverage.go, status: 'collected', passed: 100, failed: 0, skipped: 0, note: 'Go 包含生成代码，未执行 PostgreSQL 测试。' }
@@ -1490,6 +952,18 @@ function createTestingReportLayoutScenario({ assert, assertNoHorizontalOverflow 
       const currentGoDetails = await openTestingDetails(page, go.getByRole('button', { name: '结果详情', exact: true }))
       await currentGoDetails.getByText('已执行 100', { exact: true }).waitFor()
       await closeTestingDetails(page)
+      status = 'missing'
+      await reload()
+      await coverage.getByText('当前工作区暂无覆盖报告', { exact: true }).waitFor()
+      await page.getByRole('main').getByRole('link', { name: '测试验证', exact: true }).click()
+      await testingCategory(page, '关键规则与用例').click()
+      const history = page.getByRole('button', { name: '本地覆盖报告', exact: true })
+      await history.click()
+      const reading = page.getByRole('dialog', { name: '本地覆盖报告', exact: true })
+      await reading.getByText('正在查看历史隔离验证', { exact: true }).waitFor()
+      await reading.press('Escape')
+      await reading.waitFor({ state: 'hidden' })
+      await page.waitForFunction(() => document.activeElement?.textContent.trim() === '本地覆盖报告')
       assert.deepEqual(writes, [], '布局核验不启动采集或其他写入')
     },
   }

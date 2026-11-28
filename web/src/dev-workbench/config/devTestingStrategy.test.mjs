@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { buildDevTestingDocs, parseDevTestingStrategyGuide } from './devTesting.mjs'
+import { parseDevTestingStrategyGuide } from './devTesting.mjs'
 
 const strategy = readFileSync(
   new URL('../../../../docs/product/自动化测试策略.md', import.meta.url),
@@ -40,11 +40,20 @@ test('策略内容变化直接进入表格，保留代码文本和单元格内�
 
 test('缺少策略章节时不使用默认目录补造说明', () => {
   const guide = parseDevTestingStrategyGuide('## 其他章节\n\n没有测试说明。')
-  assert.deepEqual(Object.values(guide).map(({ rows }) => rows), [[], [], [], []])
+  assert(Object.values(guide).every(({ rows }) => rows.length === 0))
   const partial = parseDevTestingStrategyGuide(methodsTable('| 逻辑 | 状态 | 单元 | 内存 |'))
   assert.equal(partial.methods.rows.length, 1)
   assert.deepEqual(partial.evidence.rows, [])
   assert.deepEqual(partial.devices.rows, [])
+})
+
+test('工具与框架从正式测试策略读取用途、工具和证据', () => {
+  const { tools } = parseDevTestingStrategyGuide(strategy)
+  assert.deepEqual(tools.headers, ['验证用途', '工具与框架', '对应证据'])
+  for (const name of ['ESLint', 'Go testing', 'node:test', 'Playwright', 'PostgreSQL', 'pressure-isolated-lifecycle.mjs', 'UiAutomator2', 'GitLab CI']) {
+    assert(tools.rows.some(([, framework]) => framework.includes(name)), name)
+  }
+  assert.deepEqual(parseDevTestingStrategyGuide(strategy.replace('验证用途 | 工具与框架 | 对应证据', '验证用途 | 工具与框架 | 已通过')).tools.rows, [])
 })
 
 test('增长、并发与事务验证消费正式策略并保留不同证据的边界', () => {
@@ -58,14 +67,6 @@ test('增长、并发与事务验证消费正式策略并保留不同证据的�
   assert.match(growth.rows[3][3], /Workflow.*Fact/u)
   assert.match(growth.rows[4][3], /源码.*负载.*阈值/u)
   assert.deepEqual(parseDevTestingStrategyGuide('').growth.rows, [])
-})
-
-test('增长检查可从既有专项检查库按能力词检索', () => {
-  const source = readFileSync(new URL('../../../../scripts/qa/README.md', import.meta.url), 'utf8')
-  const blocks = buildDevTestingDocs({ 'scripts/qa/README.md': source }).flatMap((doc) => doc.commandBlocks)
-  const growth = blocks.find((block) => block.commands.some((command) => command.includes('BusinessSelectionActionBar.test.mjs')))
-  assert(growth)
-  for (const word of ['可扩展性', '可伸缩性', '并发', '事务']) assert(growth.searchText.includes(word))
 })
 
 test('列合同改变、缺值或重复标识时保留不可读状态', () => {

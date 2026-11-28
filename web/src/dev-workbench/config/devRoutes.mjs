@@ -156,7 +156,9 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
     key: 'testing',
     areaKey: DEV_WORKBENCH_AREA_KEYS.quality,
     route: DEV_TESTING_ROUTE,
-    label: '测试执行',
+    label: '测试验证',
+    showInNavigation: false,
+    navigationParentRoute: DEV_QUALITY_ROUTE,
   }),
   Object.freeze({
     key: 'business-chain-audit',
@@ -164,7 +166,7 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
     route: DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
     label: '链路实测报告',
     showInNavigation: false,
-    navigationParentRoute: DEV_TESTING_ROUTE,
+    navigationParentRoute: DEV_QUALITY_ROUTE,
   }),
   Object.freeze({
     key: 'quality-gates',

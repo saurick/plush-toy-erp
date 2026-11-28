@@ -1329,7 +1329,7 @@ export function createDevDataPreparationClient({
   }
 
   return {
-    async summary({ force = false } = {}) {
+    async summary({ force = false, signal } = {}) {
       return validateDevDataPreparationSummary(
         await readJson(
           await fetchImpl(
@@ -1338,6 +1338,7 @@ export function createDevDataPreparationClient({
               : DEV_DATA_PREPARATION_SUMMARY_API_PATH,
             {
               method: 'GET',
+              signal,
               cache: 'no-store',
               credentials: 'same-origin',
               headers: { accept: 'application/json' },

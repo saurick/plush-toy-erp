@@ -162,18 +162,10 @@ test("DEV layout contracts do not restore mobile or dark acceptance", () => {
   }
 });
 
-test("DEV testing presets reference only the affected desktop scene names", () => {
-  const source = read("web/src/dev-workbench/config/devTesting.mjs");
-  const scenarioLists = [...source.matchAll(/STYLE_L1_SCENARIOS=([^ ]+)/gu)]
-    .map((match) => match[1].split(","))
-    .flat()
-    .filter((name) => name.startsWith("dev-"));
-
-  assert.deepEqual(scenarioLists, [
-    "dev-page-customer-config-desktop-light",
-    "dev-page-ui-design-desktop-light",
-    "dev-page-overview-desktop-light",
-    "dev-page-docs-desktop-light",
-  ]);
-  assert.doesNotMatch(scenarioLists.join(","), /mobile|dark/u);
+test("DEV testing's verification links use the maintained guide", () => {
+  const page = read("web/src/dev-workbench/pages/DevTestingPage.jsx");
+  const overview = read("web/src/dev-workbench/components/DevTestingOverview.jsx");
+  assert.doesNotMatch(page, /DEV_TESTING_COPY_PRESETS|STYLE_L1_SCENARIOS=/u);
+  assert.match(page, /buildDevDocsLocation\(\{ path, headingId \}\)/u);
+  assert.match(overview, /<DevTestingProcessMap/u);
 });

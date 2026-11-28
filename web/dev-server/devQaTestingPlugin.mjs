@@ -44,6 +44,12 @@ import {
 import { planChainRuleCheck } from '../../scripts/qa/business-chain-rule-check.mjs'
 import { createDevBusinessChainAuditService } from './devBusinessChainAuditPlugin.mjs'
 
+import {
+  DEV_TESTING_PROJECT_MAP_API,
+  DEV_TESTING_SOURCE_INDEX_API,
+  DEV_TESTING_SOURCE_LINES_API,
+} from '../src/dev-workbench/config/devTestingProjectReader.mjs'
+
 export const DEV_QA_TESTING_API_PATH = '/__dev/api/qa/testing'
 export const DEV_QA_TESTING_SESSION_API_PATH = `${DEV_QA_TESTING_API_PATH}/session`
 export const DEV_QA_TESTING_PLAN_API_PATH = `${DEV_QA_TESTING_API_PATH}/plan`
@@ -783,6 +789,21 @@ export function createDevQaTestingMiddleware({
   csrfToken = randomBytes(32).toString('base64url'),
 } = {}) {
   const testingService = service || createDevQaTestingService({ projectRoot })
+  const root = path.resolve(projectRoot || process.cwd())
+  let sourceIndex
+  const readSourceIndex = async () => {
+    const { createDevQaTestSourceIndex } = await import('./devQaTestSources.mjs')
+    sourceIndex ||= createDevQaTestSourceIndex({ projectRoot: root })
+    return sourceIndex
+  }
+  const projectReaders = {
+    [DEV_TESTING_PROJECT_MAP_API]: async (params) => {
+      const { selectDevQaTestingMap } = await import('./devQaTestingProcessMap.mjs')
+      return selectDevQaTestingMap(root, params)
+    },
+    [DEV_TESTING_SOURCE_INDEX_API]: async (params) => (await readSourceIndex()).list(params),
+    [DEV_TESTING_SOURCE_LINES_API]: async (params) => (await readSourceIndex()).read(params),
+  }
   return async (request, response, next) => {
     let requestUrl
     try {
@@ -804,6 +825,19 @@ export function createDevQaTestingMiddleware({
         status: 'failed',
         message: '开发工具只允许通过当前开发服务的本机或内网地址访问',
       })
+      return
+    }
+    if (Object.hasOwn(projectReaders, requestPath)) {
+      if (request.method !== 'GET') {
+        sendJson(response, 405, { status: 'failed', message: '项目测试目录仅支持读取' }, { Allow: 'GET' })
+        return
+      }
+      try {
+        sendJson(response, 200, await projectReaders[requestPath](requestUrl.searchParams))
+      } catch (error) {
+        const status = [400, 404, 409, 413, 503].includes(error?.status) ? error.status : 503
+        sendJson(response, status, { status: 'failed', message: error?.status === status ? error.message : '项目测试目录暂时无法读取' })
+      }
       return
     }
     try {

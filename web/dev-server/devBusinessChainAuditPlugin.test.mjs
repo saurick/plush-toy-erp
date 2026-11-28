@@ -11,6 +11,12 @@ import {
 } from './devBusinessChainAuditPlugin.mjs'
 import { createDevOperatorAuthMiddleware } from './devOperatorAuthPlugin.mjs'
 import { buildManualAcceptanceBusinessChainContract } from '../../scripts/qa/manual-acceptance-business-chain-contract.mjs'
+import {
+  PURCHASE_INBOUND_CHAIN,
+  PURCHASE_INBOUND_RECOVERY_FILE,
+  PURCHASE_INBOUND_REPLAY_FILE,
+  PURCHASE_INBOUND_STEP,
+} from '../../scripts/qa/lib/purchase-inbound-replay-evidence.mjs'
 import { DEV_FLOW_STATE_CATALOG } from '../src/dev-workbench/config/devFlowStateCatalog.mjs'
 import {
   DEV_CHAIN_AUDIT_API,
@@ -189,6 +195,19 @@ test('audit reads frozen failures and evidence while keeping current source dist
     'unverified'
   )
   assert.equal(chainAuditFreshness(result.report, null), 'unknown')
+})
+
+test('purchase receipt index requires a purchase step evidence reference and a matching manifest entry', async (t) => {
+  const { service, write } = await fixture(t)
+  const report = reportFixture()
+  report.chains[0].key = PURCHASE_INBOUND_CHAIN
+  report.chains[0].steps[0].key = PURCHASE_INBOUND_STEP
+  report.chains[0].steps[0].evidence = [{ path: PURCHASE_INBOUND_RECOVERY_FILE, label: '响应恢复' }]
+  await write('report.json', JSON.stringify(report))
+  await write(PURCHASE_INBOUND_REPLAY_FILE, '{}')
+  assert.deepEqual((await service.list()).batches[0].purchaseInboundEvidence, [])
+  await write(PURCHASE_INBOUND_RECOVERY_FILE, '{}')
+  assert.deepEqual((await service.list()).batches[0].purchaseInboundEvidence, [PURCHASE_INBOUND_RECOVERY_FILE])
 })
 
 test('development reports reload current definitions through Vite and fail closed on read errors', async (t) => {

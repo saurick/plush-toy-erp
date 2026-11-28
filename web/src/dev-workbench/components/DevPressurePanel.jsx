@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Button,
@@ -13,6 +12,7 @@ import {
   PlayCircleOutlined,
   ReloadOutlined,
 } from '@ant-design/icons'
+import { useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
 import DevTestingDetails from './DevTestingDetails.jsx'
@@ -478,7 +478,7 @@ export default function DevPressurePanel({
   onReloadTesting,
 }) {
   const [state, setState] = useState(null)
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useDevTestingReportSearch()
   const reportQuery = searchParams.get('report') || ''
   const dataScale = Object.hasOwn(PRESSURE_DATA_SCALES, searchParams.get('scale')) ? searchParams.get('scale') : 'baseline'
   const selectedAction = DEV_PRESSURE_ACTIONS.find((action) => action.profile === searchParams.get('load')) || DEV_PRESSURE_ACTIONS[0]
@@ -578,7 +578,7 @@ export default function DevPressurePanel({
   const disabled = !ready || summary.busy?.active || Boolean(actionStarting)
   const reloadReports = () => {
     setReload((value) => value + 1)
-    onReloadTesting()
+    onReloadTesting?.()
   }
   const options = (state?.reports || []).map((item) => ({
     value: item.id,
@@ -598,45 +598,49 @@ export default function DevPressurePanel({
     >
       <div className="erp-dev-pressure-actions">
         <Space wrap>
-          <Select
-            allowClear={false /* 不可清空：执行压测必须指定数据规模，不能用空值隐式扩大运行成本。 */}
-            label="数据规模"
-            placeholder="数据规模"
-            id="dev-pressure-scale"
-            aria-label="数据规模"
-            value={dataScale}
-            disabled={disabled}
-            onChange={selectDataScale}
-            options={Object.entries(PRESSURE_DATA_SCALES).map(([value, scale]) =>
-              ({ value, label: `${scale.label} · ${scale.historyOrders} 张历史单` }))}
-          />
-          <Select
-            allowClear={false /* 不可清空：执行压测必须明确短档或容量档位，空值无法确定运行合同。 */}
-            label="负载档位"
-            placeholder="负载档位"
-            id="dev-pressure-load"
-            aria-label="负载档位"
-            value={selectedAction.profile}
-            disabled={disabled}
-            onChange={selectLoad}
-            options={DEV_PRESSURE_ACTIONS.map((action) => ({ value: action.profile, label: action.profile === 'quick' ? '短档回归' : '10 分钟容量' }))}
-          />
-          <Button
-            type="primary"
-            icon={<PlayCircleOutlined aria-hidden="true" />}
-            disabled={disabled}
-            loading={Boolean(actionStarting || active)}
-            onClick={() => {
-              setSearchParams((current) => {
-                const next = new URLSearchParams(current)
-                next.delete('report')
-                return next
-              })
-              onRun(selectedAction.key, dataScale)
-            }}
-          >
-            {selectedAction.label}
-          </Button>
+          {onRun ? (
+            <>
+              <Select
+                allowClear={false /* 不可清空：执行压测必须指定数据规模，不能用空值隐式扩大运行成本。 */}
+                label="数据规模"
+                placeholder="数据规模"
+                id="dev-pressure-scale"
+                aria-label="数据规模"
+                value={dataScale}
+                disabled={disabled}
+                onChange={selectDataScale}
+                options={Object.entries(PRESSURE_DATA_SCALES).map(([value, scale]) =>
+                  ({ value, label: `${scale.label} · ${scale.historyOrders} 张历史单` }))}
+              />
+              <Select
+                allowClear={false /* 不可清空：执行压测必须明确短档或容量档位，空值无法确定运行合同。 */}
+                label="负载档位"
+                placeholder="负载档位"
+                id="dev-pressure-load"
+                aria-label="负载档位"
+                value={selectedAction.profile}
+                disabled={disabled}
+                onChange={selectLoad}
+                options={DEV_PRESSURE_ACTIONS.map((action) => ({ value: action.profile, label: action.profile === 'quick' ? '短档回归' : '10 分钟容量' }))}
+              />
+              <Button
+                type="primary"
+                icon={<PlayCircleOutlined aria-hidden="true" />}
+                disabled={disabled}
+                loading={Boolean(actionStarting || active)}
+                onClick={() => {
+                  setSearchParams((current) => {
+                    const next = new URLSearchParams(current)
+                    next.delete('report')
+                    return next
+                  })
+                  onRun(selectedAction.key, dataScale)
+                }}
+              >
+                {selectedAction.label}
+              </Button>
+            </>
+          ) : null}
           <Button
             icon={<ReloadOutlined aria-hidden="true" />}
             loading={loading}
@@ -645,14 +649,16 @@ export default function DevPressurePanel({
             重新读取报告
           </Button>
         </Space>
-        <Text type="secondary">
-          {summaryError ||
-            (!ready
-              ? '正在核对任务状态'
-              : summary.busy?.active && !active
-                ? '已有其他 QA 任务运行，结束后可启动压测'
-                : '')}
-        </Text>
+        {onRun ? (
+          <Text type="secondary">
+            {summaryError ||
+              (!ready
+                ? '正在核对任务状态'
+                : summary.busy?.active && !active
+                  ? '已有其他 QA 任务运行，结束后可启动压测'
+                  : '')}
+          </Text>
+        ) : null}
       </div>
       {latest ? (
         <section className="erp-dev-pressure-operation" role="status">

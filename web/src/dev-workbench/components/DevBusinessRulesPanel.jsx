@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { Alert, Button, Tag, Typography } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
-import { useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Table from '@/common/components/table/AppTable'
+import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
 import { readIntegrationEvidence } from '../config/devIntegration.mjs'
@@ -15,14 +16,15 @@ import {
   filterBusinessRuleRows,
   parseBusinessRuleSearch,
   normalizeBusinessRuleEvidence,
-  summarizeBusinessRuleStatus,
 } from '../config/devBusinessRules.mjs'
+import { useDevTestingReading, useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
+import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
 import DevTimestamp from './DevTimestamp.jsx'
 import '../styles/dev-business-rules.css'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 
 const gateLabel = (key) =>
-  ({ server: '后端单元与合同', web: '前端数据与打印', postgres: '关键 PostgreSQL' })[key]
+  ({ server: 'Go 后端单元与合同', web: 'Node.js 前端回归', postgres: '隔离 PostgreSQL' })[key]
 
 function RuleStatus({ status }) {
   const [label, color] =
@@ -31,12 +33,12 @@ function RuleStatus({ status }) {
 }
 
 export default function DevBusinessRulesPanel({ report, reportCurrent, onRunConsistency, consistencyBusy }) {
-  const [params, setParams] = useSearchParams()
+  const [params, setParams] = useDevTestingReportSearch()
+  const reading = useDevTestingReading()
   const [evidence, setEvidence] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [reload, setReload] = useState(0)
-  const [diagramRule, setDiagramRule] = useState('')
   const [page, setPage] = useState(1)
   const filters = parseBusinessRuleSearch(params)
   const rows = buildBusinessRuleRows({ report, reportCurrent, evidence })
@@ -78,7 +80,20 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, onRunCons
     {
       title: '关键规则',
       key: 'rule',
-      render: (_, entry) => <Button type="link" aria-expanded={selected?.id === entry.id} aria-label={`查看${entry.label}的测试与门禁`} onClick={() => { setPage(Math.floor(filtered.indexOf(entry) / 8) + 1); update('rule', selected?.id === entry.id ? '' : entry.id) }}>{entry.label}</Button>,
+      render: (_, entry) => (
+        <Button
+          type="link"
+          aria-current={reading && selected?.id === entry.id ? 'true' : undefined}
+          aria-haspopup={reading ? undefined : 'dialog'}
+          aria-label={`查看${entry.label}的测试与门禁`}
+          onClick={() => {
+            setPage(Math.floor(filtered.indexOf(entry) / 8) + 1)
+            update('rule', entry.id)
+          }}
+        >
+          {entry.label}
+        </Button>
+      ),
     },
     {
       title: '用例证据',
@@ -101,36 +116,31 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, onRunCons
         <p>{entry.standard}</p>
         <RuleStatus status={entry.status} />
         <div className="erp-dev-business-rules__tests">
-          <table data-table-lines="appearance" aria-label={`${entry.label}验证范围`}>
-            <thead><tr><th scope="col">验证范围</th><th scope="col">结果</th><th scope="col">检查项</th></tr></thead>
+          <table data-table-lines="appearance" aria-label={`${entry.label}具名用例`}>
+            <thead>
+              <tr><th scope="col">具名用例</th><th scope="col">验证门禁</th><th scope="col">执行证据</th></tr>
+            </thead>
             <tbody>
-              {[...new Set(entry.tests.map((item) => item.gate))].map((gate) => {
-                  const tests = entry.tests.filter((item) => item.gate === gate)
-                  return <tr key={gate}><td>{gateLabel(gate)}</td><td><RuleStatus status={summarizeBusinessRuleStatus(tests.map((item) => item.status))} /></td><td>{tests.length} 项</td></tr>
-                })}
+              {entry.tests.map(({ id, name, gate, status }) => (
+                <tr key={id}>
+                  <th scope="row"><code>{name}</code></th>
+                  <td>{gateLabel(gate)}</td>
+                  <td><RuleStatus status={status} /></td>
+                </tr>
+              ))}
             </tbody>
           </table>
-          {entry.tests.some((item) => item.status === 'failed') ? (
-            <ul aria-label="失败检查">
-              {entry.tests.filter((item) => item.status === 'failed').map((item) => <li key={item.id}><code>{item.name}</code></li>)}
-            </ul>
-            ) : null}
         </div>
-        <details
-          className="erp-dev-disclosure"
-          key={entry.id}
-          onToggle={(event) =>
-              setDiagramRule(event.currentTarget.open ? entry.id : '')
-            }
-        >
-          <summary>查看校验与恢复图</summary>
-          {diagramRule === entry.id ? (
-            <MermaidDiagram chart={diagram.chart} label={diagram.label} />
-            ) : null}
+        <section className="erp-dev-reading-section" key={entry.id}>
+          <h3>校验与恢复图</h3>
+          <MermaidDiagram chart={diagram.chart} label={diagram.label} />
           <p>
-            这是校验边界示意；具体事务、锁顺序和权限以所列实现与测试为准，图中没有运行状态。
+            图中展示校验和恢复顺序。执行结果见上方具名用例。
           </p>
-        </details>
+          <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/product/自动化测试策略.md', headingId: 'business-correctness' })}>
+            查看关键规则与发布门禁
+          </Link>
+        </section>
       </section>
     )
   }
@@ -146,7 +156,7 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, onRunCons
         {report ? <DevTimestamp value={report.generatedAt} missing="采集时间未证明" /> : null}
       </p>
       <div className="erp-dev-business-rules__toolbar">
-        <Button disabled={consistencyBusy || !onRunConsistency} onClick={onRunConsistency}>运行业务数据一致性专项</Button>
+        {onRunConsistency ? <Button disabled={consistencyBusy} onClick={onRunConsistency}>运行业务数据一致性专项</Button> : null}
         <FilterChipGroup
           allowClear
           label="关键规则专项"
@@ -197,11 +207,6 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, onRunCons
         rowKey="id"
         columns={columns}
         dataSource={filtered}
-        expandable={{
-            expandedRowKeys: selected ? [selected.id] : [],
-            expandedRowRender: renderDetails,
-            showExpandColumn: false,
-          }}
         pagination={{
           current: selected ? Math.floor(filtered.indexOf(selected) / 8) + 1 : page,
           onChange: (value) => { setPage(value); update('rule', '') },
@@ -217,7 +222,17 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, onRunCons
           ),
         }}
       />
-
+      {reading && selected ? (
+        <section className="erp-dev-reading-section" aria-label="所选规则">
+          <div><Button onClick={() => update('rule', '')}>返回规则清单</Button></div>
+          {renderDetails(selected)}
+        </section>
+      ) : null}
+      {!reading ? (
+        <Drawer title="业务规则与验证门禁" width={860} open={Boolean(selected)} onClose={() => update('rule', '')} destroyOnHidden>
+          {selected ? renderDetails(selected) : null}
+        </Drawer>
+      ) : null}
     </section>
   )
 }

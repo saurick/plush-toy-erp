@@ -25,6 +25,7 @@ import {
   DEV_DATA_PREPARATION_PROFILE_COPY,
   DEV_DATA_PREPARATION_PROFILE_KEYS,
   DEV_DATA_PREPARATION_TARGET_KEYS,
+  createDevDataPreparationClient,
   dataPreparationStatusPresentation,
 } from '../config/devDataPreparation.mjs'
 import AcceptanceBranchMap from './data-preparation/AcceptanceBranchMap.jsx'
@@ -760,6 +761,43 @@ function DataPreparationWorkspace({ profileKey }) {
 
 export function FullAcceptanceWorkspace() {
   return <DataPreparationWorkspace profileKey={DEV_DATA_PREPARATION_PROFILE_KEYS.fullAcceptance} />
+}
+
+function DataPlanDetails({ children }) {
+  return (
+    <section className="erp-dev-reading-section">
+      <h3>场景计划与范围</h3>
+      <p>计划覆盖本地开发和服务器 Demo 的模拟场景。实际批次、执行环境与结果在执行记录中核对。</p>
+      {children}
+    </section>
+  )
+}
+
+export function DataPreparationReport({ profileKey = DEV_DATA_PREPARATION_PROFILE_KEYS.fullAcceptance }) {
+  const daily = profileKey === DEV_DATA_PREPARATION_PROFILE_KEYS.scenarioDemo
+  const [selectedChain, setSelectedChain] = React.useState('')
+  const [state, setState] = React.useState(null)
+  React.useEffect(() => {
+    const controller = new AbortController()
+    createDevDataPreparationClient().summary({ signal: controller.signal }).then(
+      (summary) => { if (!controller.signal.aborted) setState({ summary }) },
+      () => { if (!controller.signal.aborted) setState({ error: true }) }
+    )
+    return () => controller.abort()
+  }, [])
+  if (!state) return <WorkbenchNotice tone="loading" title="正在读取执行记录" />
+  if (state.error) return <WorkbenchNotice tone="error" title={daily ? '测试数据记录读取失败' : '完整回归记录读取失败'} />
+  const { summary } = state
+  return (
+    <>
+      {daily && summary.acceptancePlan ? (
+        <DataPlanDetails>
+          <AcceptancePlanReview plan={summary.acceptancePlan} selectedChainKey={selectedChain} onSelectChain={setSelectedChain} />
+        </DataPlanDetails>
+      ) : null}
+      <DataPreparationHistory summary={summary} profileKey={profileKey} />
+    </>
+  )
 }
 
 export default function DevDataPreparationPage() {

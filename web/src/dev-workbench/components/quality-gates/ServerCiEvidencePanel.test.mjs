@@ -33,7 +33,7 @@ test('CI without a pipeline keeps history available and distinguishes missing fr
   assert.equal(Boolean(ui.container.querySelector('[aria-label="GitLab 测试报告摘要"]')), false)
   assert.equal(Boolean(ui.container.querySelector('[aria-label="GitLab 覆盖率摘要"]')), false)
   assert.equal(ui.container.querySelector('a[href="https://example.test/pipelines/7"]').target, '_blank')
-  assert.equal(ui.container.querySelector('details').open, false)
+  assert.equal(ui.container.querySelector('details'), null)
 
   await ui.show({ showEmptyState: false, inlineHistory: true })
   assert.equal(Boolean(ui.container.querySelector('[role="status"]')), false)
@@ -82,4 +82,39 @@ test('CI pipeline details preserve report failures, results and links through ru
   await ui.show()
   assert.doesNotMatch(ui.container.textContent, /结束时间未记录/u)
   assert.match(ui.container.textContent, /2026\/10\/25|2026-10-25/u)
+})
+
+test('focused browser CI shows current pipeline jobs, links and explicit no-job states', async (t) => {
+  const ui = await setup(t)
+  const props = { showBrowserJobs: true, focusBrowser: true }
+  await ui.show(props)
+  assert.match(ui.container.textContent, /当前提交.*aaaaaaaaaaaa.*当前提交尚无 CI/u)
+  assert.equal(Boolean(ui.container.querySelector('[aria-label="GitLab 测试报告摘要"]')), false)
+
+  Object.assign(ui.evidence, {
+    status: 'running',
+    pipeline: { id: 8, status: 'in_progress', url: 'https://example.test/pipelines/8' },
+    jobs: [],
+  })
+  await ui.show(props)
+  assert.match(ui.container.textContent, /流水线进行中，浏览器回归作业尚未出现/u)
+
+  ui.evidence.jobs = [
+    { id: 11, name: 'quality_browser 1/2', group: 'browser', role: 'execution', status: 'completed', conclusion: 'failure', url: 'https://example.test/jobs/11' },
+    { id: 12, name: 'quality_browser 2/2', group: 'browser', role: 'aggregate', status: 'pending', conclusion: '', url: 'https://example.test/jobs/12' },
+    { id: 13, name: 'quality_web', group: 'web', role: 'aggregate', status: 'completed', conclusion: 'success', url: 'https://example.test/jobs/13' },
+  ]
+  await ui.show(props)
+  const jobs = ui.container.querySelector('h3').closest('section')
+  assert.match(jobs.textContent, /quality_browser 1\/2执行失败.*quality_browser 2\/2汇总等待运行/u)
+  assert.deepEqual(Array.from(jobs.querySelectorAll('a'), ({ href }) => href), ['https://example.test/jobs/11', 'https://example.test/jobs/12'])
+  const report = ui.container.querySelector('[aria-label="GitLab 测试报告摘要"]')
+  assert.equal(jobs.compareDocumentPosition(report), report.ownerDocument.defaultView.Node.DOCUMENT_POSITION_FOLLOWING)
+
+  ui.evidence.status = 'docs_passed'
+  ui.evidence.pipeline.status = 'completed'
+  ui.evidence.jobs = []
+  await ui.show(props)
+  assert.match(ui.container.textContent, /文档检查通过.*本次仅运行文档检查/u)
+  assert.equal(Boolean(ui.container.querySelector('[aria-label="GitLab 覆盖率摘要"]')), false)
 })

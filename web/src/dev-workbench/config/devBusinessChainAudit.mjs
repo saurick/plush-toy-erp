@@ -1,7 +1,23 @@
 import { DEV_STATUS_FLOWS_ROUTE } from './devRoutes.mjs'
 import { formatBusinessGraphLabel } from '../../common/components/diagram/mermaidGraph.mjs'
+import {
+  PURCHASE_INBOUND_CHAIN,
+  PURCHASE_INBOUND_RECOVERY_FILE,
+  PURCHASE_INBOUND_REPLAY_FILE,
+  PURCHASE_INBOUND_STEP,
+} from '../../../../scripts/qa/lib/purchase-inbound-replay-evidence.mjs'
 
 export const DEV_CHAIN_AUDIT_API = '/__dev/api/qa/business-chain-audit'
+export const PURCHASE_INBOUND_EVIDENCE_FILES = Object.freeze([PURCHASE_INBOUND_REPLAY_FILE, PURCHASE_INBOUND_RECOVERY_FILE])
+
+export function listPurchaseInboundEvidence(report, files) {
+  const step = report.chains.find(({ key }) => key === PURCHASE_INBOUND_CHAIN)
+    ?.steps.find(({ key }) => key === PURCHASE_INBOUND_STEP)
+  return PURCHASE_INBOUND_EVIDENCE_FILES.filter((file) => (
+    step?.evidence.some(({ path }) => path === file) && files.some(({ path }) => path === file)
+  ))
+}
+
 export const CHAIN_AUDIT_BATCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/u
 export const CHAIN_AUDIT_TABS = Object.freeze([
   { value: 'chains', label: '报告概况' },

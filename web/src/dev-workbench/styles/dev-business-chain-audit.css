@@ -131,3 +131,15 @@
 .erp-dev-chain-audit-drawer .erp-workbench-facts dd {
   overflow-wrap: anywhere;
 }
+
+.erp-dev-chain-audit__replay-assertions {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.erp-dev-chain-audit__replay-assertions :is(th, td) {
+  padding: 6px;
+  text-align: start;
+  vertical-align: top;
+}

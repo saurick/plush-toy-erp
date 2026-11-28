@@ -292,6 +292,8 @@ export const BUSINESS_RULES = Object.freeze([
       source("data/purchase_receipt_partial_inbound_test.go", "TestPurchaseReceiptReadyLinesRollbackTogetherAndRetry", "server"),
       source("data/purchase_receipt_partial_inbound_test.go", "TestPurchaseReceiptPendingLineCanPassAndPostAfterPartialInbound", "server"),
       source("data/purchase_receipt_handoff_guards_postgres_test.go", "TestPurchaseReceiptPostgresInboundCommandCompletesWithDisposedRejection"),
+      source("service/jsonrpc_purchase_receipt_access_test.go", "TestPurchaseReceiptJSONRPCWarehouseScopeAndIdempotentReadback", "server"),
+      web("purchaseInboundFlow.test.mjs", "purchaseInboundFlow: recognizes server tasks without exposing client task builders"),
     ],
   ),
   rule(

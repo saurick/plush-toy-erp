@@ -22,7 +22,6 @@ import {
   DEV_PRODUCT_ENGINEERING_ROUTE,
   DEV_UI_DESIGN_ROUTE,
   DEV_QUALITY_GATES_ROUTE,
-  DEV_QUALITY_ROUTE,
   DEV_STATUS_FLOWS_ROUTE,
   DEV_FLOW_EXPLORER_ROUTE,
   DEV_TASK_HANDLING_ROUTE,
@@ -61,10 +60,6 @@ const DevProductEngineeringPage = createDevLazyRoute(
 )
 const DevDevelopmentResourcesPage = createDevLazyRoute(
   DEV_DEVELOPMENT_RESOURCES_ROUTE,
-  importDevWorkbenchAreaPage
-)
-const DevQualityPage = createDevLazyRoute(
-  DEV_QUALITY_ROUTE,
   importDevWorkbenchAreaPage
 )
 const DevDeliveryPage = createDevLazyRoute(
@@ -203,12 +198,6 @@ export default function DevWorkbenchRoutes() {
             }
           />
           <Route
-            path="quality"
-            element={
-              <DevQualityPage areaKey={DEV_WORKBENCH_AREA_KEYS.quality} />
-            }
-          />
-          <Route
             path="delivery"
             element={
               <DevDeliveryPage areaKey={DEV_WORKBENCH_AREA_KEYS.delivery} />
@@ -235,6 +224,7 @@ export default function DevWorkbenchRoutes() {
           <Route path="project-skills" element={<DevProjectSkillsPage />} />
           <Route path="visualization" element={<DevVisualizationPage />} />
           <Route element={<DevTestingPage />}>
+            <Route path="quality" />
             <Route path="testing" />
             <Route path="business-chain-audit" element={<DevBusinessChainAuditPage />} />
           </Route>

@@ -20,15 +20,28 @@ import { pressureRPC, verifyPressureRuntime, pressureLogicFingerprint } from "./
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const execFileAsync = promisify(execFile);
 const DEFAULT_S3_IMAGE = "chrislusf/seaweedfs:4.47@sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882";
+export const PRESSURE_LIFECYCLE_PLAN_STEPS = Object.freeze([
+  { key: "source snapshot and build", label: "固定源码并构建", before: "项目源码、Go 工具链及选定压力档位可用。", action: "核对提交和工作区，复制压力相关源码，构建隔离后端。", expected: "取得本批源码身份及其构建产物。" },
+  { key: "owned PostgreSQL/S3", label: "准备隔离数据库和附件服务", before: "已登记批次的资源范围与容器工具就绪。", action: "启动本批 PostgreSQL 与附件服务，读回容器归属和端口。", expected: "本批服务在分配的 loopback 端口就绪。" },
+  { key: "Atlas migrate/readback", label: "执行迁移并读回", before: "本批数据库可连接，使用专用库名。", action: "创建隔离库，执行 Atlas migration 后查询实际状态。", expected: "隔离库具有本批登记的迁移版本。" },
+  { key: "backend identity", label: "核对后端身份", before: "后端制品、迁移与隔离运行配置已准备。", action: "启动本批后端，检查 readiness、源码、目标数据库和迁移标识。", expected: "服务就绪，实际运行身份与批次一致。" },
+  { key: "role/core seed", label: "准备模拟岗位与核心数据", before: "本批后端和隔离库身份核对完成。", action: "使用登记 seed 入口准备模拟岗位和核心资料。", expected: "正式 seed 命令成功，模拟资料可供后续阶段使用。" },
+  { key: "read dataset/config activation", label: "加载读取数据与配置", before: "岗位、核心资料和压力规模已准备。", action: "准备读取配方，核对配置激活并刷新隔离库统计。", expected: "读取检查使用同一数据规模、配置和数据库身份。" },
+  { key: "read pressure", label: "执行读取负载测试", before: "读取配方、后端身份和压力档位核对完成。", action: "执行登记的读取负载，并保存原始阶段结果。", expected: "吞吐、时延、错误率及业务读回符合该档已登记判定。" },
+  { key: "engineering preparation", label: "准备工程业务数据", before: "模拟角色就绪，使用本批配置和隔离数据。", action: "建立工程业务订单池并读回数量和状态。", expected: "订单池规模覆盖混合负载预算，待执行状态符合配方。" },
+  { key: "competition/unknown outcome", label: "并发竞争与结果未知", before: "工程订单池可用，执行端身份复核通过。", action: "在工程压力阶段验证竞争、同意图重试与未知结果后的读回。", expected: "各意图按规则结算，重新读取能确认已产生的动作与事实。" },
+  { key: "mixed business pressure/recovery", label: "执行混合负载与恢复", before: "工程、订单、模拟权限和负载档位已核对。", action: "执行混合业务请求，按档位进入恢复阶段并采样。", expected: "各阶段达到登记阈值，恢复和资源回收可读回。" },
+  { key: "authoritative readback", label: "从正式来源核对事实", before: "业务负载有效，仍可读取本批隔离库。", action: "按工程和业务报告的正式读回合同完成对账。", expected: "负载产生的业务事实与批次内的订单、需求及流水读数一致。" },
+  { key: "dispose owned resources", label: "清理隔离资源", before: "读取批次已记录的后端、容器和资源归属。", action: "停止本批后端并清理该批次专属容器、卷和网络，最后读回。", expected: "本批后端停止，专属容器、卷和网络无残留。" },
+]);
+
 export function pressureLifecyclePlan(profile = "capacity", dataScale = "baseline") {
   const scale = pressureDataScale(dataScale);
   const totalOrders = scale.historyOrders + engineeringPressurePoolSize(profile);
   return { profile, dataScale, historyOrders: scale.historyOrders, readTargets: capacityDatasetTargets(dataScale), poolSize: engineeringPressurePoolSize(profile), simulatedOnly: true,
     pagination: { pageSize: BusinessPaginationPolicy.maxPageSize, totalOrders, fullPages: Math.floor(totalOrders / BusinessPaginationPolicy.maxPageSize), tailRows: totalOrders % BusinessPaginationPolicy.maxPageSize },
     databaseProfile: "capacity", environment: "owned loopback PostgreSQL + S3 + backend",
-    steps: ["source snapshot and build", "owned PostgreSQL/S3", "Atlas migrate/readback", "backend identity",
-      "role/core seed", "read dataset/config activation", "read pressure", "engineering preparation",
-      "competition/unknown outcome", "mixed business pressure/recovery", "authoritative readback", "dispose owned resources"],
+    steps: PRESSURE_LIFECYCLE_PLAN_STEPS.map(({ key }) => key),
     mainDurationMs: profile === "capacity" ? 600000 : null,
     excludes: ["shared development database", "production deployment", "commit/push"] };
 }

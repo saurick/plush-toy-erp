@@ -2,112 +2,105 @@
   display: grid;
   gap: 8px;
   min-width: 0;
+  padding: 8px 0 16px;
 }
 
-.erp-dev-testing-overview > section {
+.erp-dev-testing-overview__step-copy > span {
+  color: var(--erp-text-muted);
+}
+
+.erp-dev-testing-overview__steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.erp-dev-testing-overview__steps li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   min-width: 0;
-  padding: 10px 12px;
+  min-height: 68px;
+  padding: 12px;
   border: 1px solid var(--erp-border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--erp-surface-bg);
 }
 
-.erp-dev-testing-overview__heading,
-.erp-dev-testing-overview__links,
-.erp-dev-testing-overview__report-context {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-}
-
-.erp-dev-testing-overview__heading {
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-
-.erp-dev-testing-overview__heading h2 {
-  margin: 0;
-  color: var(--erp-text);
-  font-size: 16px;
-}
-
-.erp-dev-testing-overview a {
-  color: var(--erp-primary-strong);
-}
-
-.erp-dev-testing-overview__report-grid {
+.erp-dev-testing-overview__steps li > .anticon {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
+  flex: 0 0 36px;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  color: var(--erp-primary);
+  background: color-mix(in srgb, var(--erp-primary) 11%, var(--erp-surface-bg));
+  font-size: 18px;
 }
 
-.erp-dev-testing-overview__report-grid > a {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--erp-border);
-  border-radius: 6px;
-  background: var(--erp-surface-bg-soft);
+.erp-dev-testing-overview__step-copy {
+  display: grid;
+  gap: 2px;
 }
 
-.erp-dev-testing-overview__report-grid .ant-tag {
-  margin: 0;
+.erp-dev-testing-overview__arrow {
+  position: absolute;
+  inset-inline-start: calc(100% + 4px);
+  color: var(--erp-primary);
 }
 
-.erp-dev-testing-overview__links a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.erp-dev-testing-overview__arrow .anticon-arrow-down {
+  display: none;
 }
 
-.erp-dev-testing-overview__report-context {
-  justify-content: space-between;
-  margin-top: 8px;
-}
+@media (width <= 767px) {
+  .erp-dev-testing-overview__steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
 
-.erp-dev-testing-overview__report-context,
-.erp-dev-testing-overview__note {
-  color: var(--erp-text-muted);
-  font-size: 14px;
-}
+  .erp-dev-testing-overview__steps li {
+    min-height: 56px;
+  }
 
-.erp-dev-testing-overview__note {
-  display: block;
-  margin-top: 4px;
-}
+  .erp-dev-testing-overview__arrow {
+    inset-block-start: calc(100% - 2px);
+    inset-inline-start: 21px;
+    z-index: 1;
+  }
 
-.erp-dev-testing-overview .erp-dev-tool-table {
-  table-layout: fixed;
-}
+  .erp-dev-testing-overview__arrow .anticon-arrow-right {
+    display: none;
+  }
 
-.erp-dev-testing-overview .erp-dev-tool-table th:first-child {
-  width: 18%;
-}
-
-.erp-dev-testing-overview .erp-dev-tool-table th:nth-child(2) {
-  width: 34%;
-}
-
-@media (max-width: 1100px) {
-  .erp-dev-testing-overview__report-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .erp-dev-testing-overview__arrow .anticon-arrow-down {
+    display: inline-flex;
   }
 }
 
-.erp-dev-testing-overview > .ant-btn-link {
-  justify-self: start;
-  height: auto;
-  padding: 2px 12px;
+.erp-dev-testing-overview__primary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 
-.erp-dev-testing-overview .erp-dev-testing-simple-table th:first-child {
-  width: 60%;
+.erp-dev-testing-overview__primary .ant-btn {
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--erp-border);
+  border-radius: 8px;
+  background: var(--erp-surface-bg);
 }
 
-.erp-dev-testing-overview .erp-dev-testing-simple-table th:nth-child(2) {
-  width: auto;
+@media (width <= 767px) {
+  .erp-dev-testing-overview__primary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

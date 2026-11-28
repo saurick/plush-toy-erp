@@ -1,37 +1,27 @@
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  CodeOutlined,
+  ArrowLeftOutlined,
   CopyOutlined,
   DownOutlined,
   FileSearchOutlined,
-  LeftOutlined,
+  MenuOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
   RightOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons'
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Progress,
-  Skeleton,
-  Space,
-  Tag,
-  Typography,
-} from 'antd'
-import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import Empty from '@/common/components/empty/AppEmpty.jsx'
+import { Alert, Button, Checkbox, List, Progress, Skeleton, Space, Tag, Typography } from 'antd'
+import { Link, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Loading } from '@/common/components/loading'
-import Pagination from '@/common/components/pagination/AppPagination'
+import { useAppPagination } from '@/common/components/pagination/AppPagination'
+import Table from '@/common/components/table/AppTable'
+import Drawer from '@/common/components/drawer/AppDrawer'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
-import SlidingTabList from '@/common/components/navigation/SlidingTabList'
-import SearchInput from '@/common/components/SearchInput'
 import { message } from '@/common/utils/antdApp'
+import strategySource from '../../../../docs/product/自动化测试策略.md?raw'
 import DevCustomerScopeSelector from '../components/DevCustomerScopeSelector.jsx'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
-import { DEV_PAGINATION } from '../config/devPagination.mjs'
 import DevTimestamp from '../components/DevTimestamp.jsx'
 import { DevSourceReference } from '../components/DevSourceReferences.jsx'
 import { WorkbenchNotice, WorkbenchReading, WorkbenchSection, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
@@ -42,37 +32,33 @@ import DevTestingStrategyGuide from '../components/DevTestingStrategyGuide.jsx'
 import DevTestingOverview from '../components/DevTestingOverview.jsx'
 import DevTestingEnvironment from '../components/DevTestingEnvironment.jsx'
 import DevVerificationEvidence from '../components/DevVerificationEvidence.jsx'
+import { ServerCiEvidencePanel } from '../components/quality-gates/ServerCiEvidencePanel.jsx'
+import { createDevQualityGateClient } from '../config/devQualityGates.mjs'
 import {
-  DEV_TESTING_COPY_PRESETS,
-  DEV_TESTING_COMMAND_PAGE_QUERY_KEY,
-  DEV_TESTING_COMMAND_PAGE_SIZE,
   DEV_TESTING_COVERAGE_ACCEPTANCE_ITEMS,
   DEV_TESTING_COVERAGE_API_PATH,
   DEV_TESTING_COVERAGE_SNAPSHOT_API_PATH,
-  DEV_TESTING_COVERAGE_COLLECT_COMMAND,
   DEV_TESTING_COVERAGE_SECTION_QUERY_KEY,
   DEV_TESTING_FULL_ACCEPTANCE_VIEW,
   DEV_TESTING_STRATEGY_SOURCE_PATH,
-  DEV_TESTING_PRIMARY_VIEWS,
-  DEV_TESTING_WORKSPACE_VIEWS,
-  getDevTestingViewGroup,
-  getDevTestingViewGroups,
-  buildDevTestingViewNavigation,
-  resolveDevTestingReturnView,
-  buildDevTestingDocs,
-  buildDevTestingCommandPage,
   buildDevTestingCoverageSectionSummaries,
-  filterDevTestingCommandBlocks,
-  filterDevTestingDocs,
   formatDevTestingCoverageMetric,
-  getDevTestingDocumentRoleOptions,
   getDevTestingCoverageStatusMeta,
+  isDevTestingBrowserCiResult,
   normalizeDevTestingCoverageEnvelope,
   normalizeDevTestingCoverageSnapshot,
-  parseDevTestingStrategyTiers,
   parseDevTestingCoverageSection,
+  parseDevTestingTierLabels,
+  resolveDevTestingView,
 } from '../config/devTesting.mjs'
-import { DEV_BUSINESS_CHAIN_AUDIT_ROUTE, DEV_PAGE_TITLE_BY_ROUTE, DEV_TESTING_ROUTE } from '../config/devRoutes.mjs'
+import {
+  DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
+  DEV_DATA_PREPARATION_ROUTE,
+  DEV_QUALITY_GATES_ROUTE,
+  DEV_QUALITY_ROUTE,
+} from '../config/devRoutes.mjs'
+import { DEV_DATA_PREPARATION_PROFILE_KEYS } from '../config/devDataPreparation.mjs'
+import { DevTestingReadingContext, useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import {
   createDevCoverageIdempotencyKey,
   createDevCoverageOperationClient,
@@ -81,76 +67,53 @@ import {
   normalizeOptionalDevCoverageOperation,
 } from '../config/devCoverageOperation.mjs'
 import {
+  DEV_TESTING_FIXED_ACTIONS,
   DEV_TESTING_GIT_CLOSEOUT_STAGES,
   DEV_TESTING_GIT_HOOK_PATH_COMMAND,
-  DEV_TESTING_FIXED_ACTIONS,
   DEV_TESTING_PREPARE_PUSH_COMMAND,
+  createDevTestingOperationClient,
   getDevTestingGitHookStatusMeta,
   getDevTestingOperationPresentation,
   isDevTestingOperationActive,
 } from '../config/devTestingOperation.mjs'
 import useDevCustomerScope from '../hooks/useDevCustomerScope.mjs'
 import useDevTestingOperations, { EMPTY_TESTING_OPERATIONS } from '../hooks/useDevTestingOperations.mjs'
+import { DEV_PAGINATION } from '../config/devPagination.mjs'
+import { TESTING_CI_RESULT_LINK } from '../config/devTestingOverview.mjs'
+import { buildDevDocsLocation } from './devDocsNavigation.mjs'
 
 const { Paragraph, Text, Title } = Typography
+const DataPreparationReport = React.lazy(() =>
+  import('./DevDataPreparationPage.jsx').then(({ DataPreparationReport }) => ({ default: DataPreparationReport }))
+)
 const FullAcceptanceWorkspace = React.lazy(() =>
   import('./DevDataPreparationPage.jsx').then(({ FullAcceptanceWorkspace }) => ({ default: FullAcceptanceWorkspace }))
 )
 
-const VIEW_OVERVIEW = 'overview'
-const VIEW_TIERS = 'tiers'
-const VIEW_COMMANDS = 'commands'
-const VIEW_CLOSEOUT = 'closeout'
-const VIEW_COVERAGE = 'coverage'
-const VIEW_CHAINS = 'chains'
-const VIEW_PRESSURE = 'pressure'
-const VIEW_GUIDE = 'guide'
-const VIEW_QUERY_KEY = 'view'
-const DOCUMENT_ROLE_QUERY_KEY = 'role'
-const COMMAND_QUERY_KEY = 'q'
+const ChainAuditReport = React.lazy(() => import('./DevBusinessChainAuditPage.jsx'))
+const QualityGateRulesView = React.lazy(() => import('../components/quality-gates/QualityGateRulesView.jsx'))
+const TestSourceCatalog = React.lazy(() => import('../components/DevTestingSourceCatalog.jsx'))
 
-const VIEW_OPTIONS = DEV_TESTING_PRIMARY_VIEWS
-const GUIDE_OPTIONS = [
+const GUIDE_TOPICS = [
   { label: '测试方式', value: 'methods' },
+  { label: '工具与框架', value: 'tools' },
   { label: '真机回归', value: 'devices' },
   { label: '增长验证', value: 'growth' },
-  { label: '验证范围', value: 'tiers' },
-  { label: '常用命令', value: 'presets' },
 ]
-const AUXILIARY_VIEW_VALUES = new Set([VIEW_COMMANDS, VIEW_CLOSEOUT])
-const VIEW_VALUES = new Set([
-  ...VIEW_OPTIONS.filter((option) => option.value !== VIEW_CHAINS).map((option) => option.value),
-  ...AUXILIARY_VIEW_VALUES,
-])
+const GUIDE_DOCUMENTS = [
+  { label: '验证范围', value: 'tiers', path: DEV_TESTING_STRATEGY_SOURCE_PATH, headingId: '验证层级-t0-t8' },
+  { label: '常用命令', value: 'presets', path: DEV_TESTING_STRATEGY_SOURCE_PATH, headingId: '日常入口' },
+  { label: '专项命令', value: 'commands', path: 'scripts/qa/README.md', headingId: '常用入口' },
+].map(({ label, value, path, headingId }) => ({ label, value, to: buildDevDocsLocation({ path, headingId }) }))
+const GUIDE_ITEMS = [...GUIDE_TOPICS, ...GUIDE_DOCUMENTS]
 
 const COPY_MESSAGE_KEY = 'dev-testing-command-copy'
-
-const markdownModules = import.meta.glob(
-  [
-    '../../../../README.md',
-    '../../../../docs/product/自动化测试策略.md',
-    '../../../../docs/部署约定.md',
-    '../../../../server/README.md',
-    '../../../../server/deploy/README.md',
-    '../../../../server/deploy/compose/prod/README.md',
-    '../../../../scripts/README.md',
-    '../../../../scripts/qa/README.md',
-    '../../../../docs/engineering/全页面试用验收数据.md',
-    '../../../../web/README.md',
-    '../../../../web/scripts/README.md',
-  ],
-  {
-    eager: true,
-    import: 'default',
-    query: '?raw',
-  }
-)
 
 function runCopy(text) {
   if (!String(text || '').trim()) {
     message.warning({
       key: COPY_MESSAGE_KEY,
-      content: '当前层级没有可复制命令',
+      content: '没有可复制的命令',
     })
     return
   }
@@ -172,49 +135,6 @@ function runCopy(text) {
         content: '复制失败，请手动选择命令',
       })
     )
-}
-
-function TierCard({ tier }) {
-  return (
-    <article className="erp-dev-testing-tier erp-dev-testing-simple-row">
-      <DevTestingDetails inline id={`guide-tier-${tier.key}`} label={tier.level} title={tier.level}>
-        <p>{tier.changeType}</p>
-        {tier.description ? <p>{tier.description}</p> : null}
-        <pre><code>{tier.copyText}</code></pre>
-      </DevTestingDetails>
-      <Button icon={<CopyOutlined aria-hidden="true" />} disabled={!tier.copyText} onClick={() => runCopy(tier.copyText)}>复制</Button>
-    </article>
-  )
-}
-
-function QuickPreset({ preset }) {
-  return (
-    <article className="erp-dev-testing-preset erp-dev-testing-simple-row">
-      <DevTestingDetails inline id={`guide-preset-${preset.key}`} label={preset.label} title={preset.label}>
-        <p>{preset.description}</p>
-        <pre><code>{preset.commands.join('\n')}</code></pre>
-      </DevTestingDetails>
-      <Button icon={<CopyOutlined aria-hidden="true" />} onClick={() => runCopy(preset.commands.join('\n'))}>复制</Button>
-    </article>
-  )
-}
-
-function CommandBlock({ block }) {
-  return (
-    <article className="erp-dev-testing-command-block erp-dev-testing-command-block--simple" data-command-lines={block.commands.length}>
-      <DevTestingDetails inline id={`command-${block.key}`} label={block.context || block.title} title={block.context || block.title}>
-        <Text type="secondary">{block.sourceLabel || block.title} · {block.commands.length} 条固定命令</Text>
-        <pre><code>{block.commandText}</code></pre>
-      </DevTestingDetails>
-      <Button icon={<CodeOutlined aria-hidden="true" />} onClick={() => runCopy(block.commandText)}>复制</Button>
-    </article>
-  )
-}
-
-function CommandLibraryGuide() {
-  return (
-    <Text type="secondary">按问题搜索，核对来源后复制命令；复制不会执行检查。</Text>
-  )
 }
 
 const COVERAGE_METRIC_LABELS = Object.freeze({
@@ -257,96 +177,107 @@ function CoverageStatusTag({ status }) {
   )
 }
 
-function CoverageEvidenceCard({ item, showScenarios = false, noteInDetails = false }) {
+function CoverageScenarioEvidence({ scenarios }) {
   const [onlyIncomplete, setOnlyIncomplete] = useState(false)
+  const [page, setPage] = useState(1)
+  const [requestedKey, setRequestedKey] = useState('')
+  const detail = useRef(null)
+  const recordPagination = useAppPagination({ ...DEV_PAGINATION, pageSize: 8, hideOnSinglePage: true })
+  const filtered = onlyIncomplete ? scenarios.filter(({ status }) => status !== 'passed') : scenarios
+  const selected = filtered.find(({ key }) => key === requestedKey)
+  const openRecord = (key) => {
+    setRequestedKey(key)
+    window.requestAnimationFrame(() => detail.current?.focus())
+  }
+
+  return (
+    <section className="erp-dev-reading-section erp-dev-testing-coverage-scenarios" aria-label="场景执行结果">
+      <h3>{scenarios.length} 个场景</h3>
+      <Checkbox
+        checked={onlyIncomplete}
+        onChange={(event) => {
+          setOnlyIncomplete(event.target.checked)
+          setPage(1)
+        }}
+      >
+        仅看未通过场景
+      </Checkbox>
+      <Table
+        size="small"
+        rowKey="key"
+        pagination={{ ...DEV_PAGINATION, current: page, pageSize: 8, hideOnSinglePage: true, onChange: setPage }}
+        scroll={{ x: 420 }}
+        dataSource={filtered}
+        locale={{ emptyText: '没有未通过场景。' }}
+        columns={[
+          {
+            title: '规则 / 场景',
+            render: (_, scenario) => (
+              <>
+                <strong>{scenario.label}</strong>
+                {scenario.note ? <p>{scenario.note}</p> : null}
+              </>
+            ),
+          },
+          { title: '结果', dataIndex: 'status', width: 104, render: (status) => <CoverageStatusTag status={status} /> },
+          {
+            title: '执行记录',
+            width: 128,
+            render: (_, scenario) => scenario.matchedTests.length || scenario.package ? (
+              <Button
+                type="link"
+                aria-label={`查看 ${scenario.label} 执行记录`}
+                aria-current={selected?.key === scenario.key ? 'true' : undefined}
+                onClick={() => openRecord(scenario.key)}
+              >
+                {scenario.matchedTests.length ? `${scenario.matchedTests.length} 条记录` : '查看执行来源'}
+              </Button>
+            ) : <Text type="secondary">未记录</Text>,
+          },
+        ]}
+      />
+      {selected ? (
+        <section ref={detail} tabIndex={-1} aria-label={`${selected.label} · 执行记录`} className="erp-dev-reading-section erp-dev-testing-coverage-record">
+          <h4>{selected.label} · 执行记录</h4>
+          {selected.package ? <code>{selected.package}</code> : null}
+          <List
+            size="small"
+            key={selected.key}
+            dataSource={selected.matchedTests}
+            locale={{ emptyText: '未记录匹配用例。' }}
+            pagination={recordPagination}
+            renderItem={(test) => <List.Item><code>{test}</code></List.Item>}
+          />
+        </section>
+      ) : null}
+    </section>
+  )
+}
+
+function CoverageEvidenceCard({ item, showScenarios = false, noteInDetails = false, id }) {
   const scenarios = item?.scenarios || []
-  const visibleScenarios = onlyIncomplete
-    ? scenarios.filter((scenario) => scenario.status !== 'passed')
-    : scenarios
-  const metrics = Object.entries(item?.metrics || {})
+  const metrics = Object.entries(item?.metrics || {}).filter(([, metric]) => metric.collected)
   const counts = Object.entries(item?.counts || {}).filter(
     ([, value]) => value !== null
-  )
-  const summaryCounts = counts.filter(([key, value]) =>
-    key === 'executed' || key === 'passed' ||
-    (key === 'total' ? value !== item?.counts?.executed : value > 0)
   )
   const evidence = Array.isArray(item?.evidence) ? item.evidence : []
   const deferNote = noteInDetails && ['collected', 'passed'].includes(item?.status) &&
     item?.counts?.executed > 0 && !counts.some(([key, value]) => value > 0 && COVERAGE_ISSUE_COUNTS.includes(key))
-  const ScenarioContainer = showScenarios ? 'section' : 'details'
 
   const primaryMetric = metrics.find(([key]) => key === 'lines') || metrics[0]
   const issues = counts.filter(([key, value]) => COVERAGE_ISSUE_COUNTS.includes(key) && value > 0)
   const firstProblem = scenarios.find((scenario) => ['failed', 'blocked'].includes(scenario.status))
-  const scenarioDetails = (
-scenarios.length > 0 ? (
-  <ScenarioContainer
-    className="erp-dev-disclosure erp-dev-testing-coverage-scenarios"
-    open={
-            !showScenarios && item.key === 'go' && item.status === 'failed' ? true : undefined
-          }
-  >
-    {showScenarios ? <Text strong>{scenarios.length} 个场景</Text> : <summary>查看 {scenarios.length} 个场景明细</summary>}
-    <Checkbox
-      checked={onlyIncomplete}
-      onChange={(event) => setOnlyIncomplete(event.target.checked)}
-    >
-      仅看未通过场景
-    </Checkbox>
-    {visibleScenarios.length > 0 ? (
-      <div className="erp-dev-testing-coverage-scenarios__table">
-        <table data-table-lines="appearance">
-          <thead>
-            <tr>
-              <th>规则 / 场景</th>
-              <th>结果</th>
-              <th>执行记录</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibleScenarios.map((scenario) => (
-              <tr key={scenario.key}>
-                <td>
-                  <strong>{scenario.label}</strong>
-                  {scenario.note ? <p>{scenario.note}</p> : null}
-                </td>
-                <td>
-                  <CoverageStatusTag status={scenario.status} />
-                </td>
-                <td>
-                  {scenario.matchedTests.length > 0 || scenario.package ? (
-                    <details className="erp-dev-disclosure">
-                      <summary>{scenario.matchedTests.length} 条记录</summary>
-                      {scenario.package ? <code>{scenario.package}</code> : null}
-                      <ul>
-                        {scenario.matchedTests.map((test) => (
-                          <li key={test}><code>{test}</code></li>
-                        ))}
-                      </ul>
-                    </details>
-                  ) : <Text type="secondary">未记录</Text>}
-                </td>
-              </tr>
-                  ))}
-          </tbody>
-        </table>
-      </div>
-          ) : (
-            <p>没有未通过场景。</p>
-          )}
-  </ScenarioContainer>
-      ) : null
-  )
+  const requiredEvidenceMissing = item.required === true && ['missing', 'not_collected'].includes(item.status)
+  const scenarioDetails = scenarios.length ? <CoverageScenarioEvidence scenarios={scenarios} /> : null
   return (
-    <article className={`erp-dev-testing-coverage-card erp-dev-testing-coverage-card--${item?.status || 'not_collected'}`}>
-      <div className="erp-dev-testing-coverage-card__head"><strong>{item?.label || '未命名证据'}</strong><CoverageStatusTag status={item?.status} /></div>
+    <article id={id} className={`erp-dev-testing-coverage-card erp-dev-testing-coverage-card--${item?.status || 'not_collected'}`}>
+      <div className="erp-dev-testing-coverage-card__head"><strong>{item?.label || '未命名证据'}</strong>{requiredEvidenceMissing ? <Tag color="gold">必做缺证</Tag> : <CoverageStatusTag status={item.status} />}</div>
       <div className="erp-dev-testing-coverage-card__reading">
-        {primaryMetric ? <span>{COVERAGE_METRIC_LABELS[primaryMetric[0]] || primaryMetric[0]} <b>{formatDevTestingCoverageMetric(primaryMetric[1])}</b></span> : item?.counts?.executed != null ? <span>已执行 {item.counts.executed} 项</span> : null}
+        {primaryMetric ? <span>{COVERAGE_METRIC_LABELS[primaryMetric[0]] || primaryMetric[0]} <b>{formatDevTestingCoverageMetric(primaryMetric[1])}</b></span> : item.counts.executed > 0 ? <span>已执行 {item.counts.executed} 项</span> : null}
         {issues.map(([key, value]) => <span key={key} data-issue={key}>{COVERAGE_COUNT_LABELS[key]} {value}</span>)}
       </div>
       <div className="erp-dev-testing-coverage-card__conclusion">
-        {(['failed', 'blocked'].includes(item?.status) || issues.length > 0) && item.note ? <p className="erp-dev-testing-coverage-card__note">{item.note}</p> : null}
+        {(['failed', 'blocked'].includes(item.status) || requiredEvidenceMissing || issues.length > 0) && item.note ? <p className="erp-dev-testing-coverage-card__note">{item.note}</p> : null}
         {!showScenarios && firstProblem && (firstProblem.note || firstProblem.label) !== item.note ? <p className="erp-dev-testing-coverage-card__note">{firstProblem.note || firstProblem.label}</p> : null}
         <DevTestingDetails id={`coverage-${item?.key || item?.label || 'result'}`} label="结果详情" title={item?.label || '覆盖结果详情'}>
           <CoverageStatusTag status={item?.status} />
@@ -357,7 +288,7 @@ scenarios.length > 0 ? (
                   <span key={key}>
                     <small>{COVERAGE_METRIC_LABELS[key] || key}</small>
                     <b>{formatDevTestingCoverageMetric(metric)}</b>
-                    {metric.collected && metric.percentage !== null ? (
+                    {metric.percentage !== null ? (
                       <Progress
                         percent={metric.percentage}
                         size="small"
@@ -370,33 +301,27 @@ scenarios.length > 0 ? (
         ) : null}
             {counts.length > 0 ? (
               <div className="erp-dev-testing-coverage-card__counts">
-                {summaryCounts.map(([key, value]) => (
+                {counts.map(([key, value]) => (
                   <span key={key} data-issue={value > 0 && COVERAGE_ISSUE_COUNTS.includes(key) ? key : undefined}>
                     {COVERAGE_COUNT_LABELS[key] || key} {value}
                   </span>
             ))}
               </div>
         ) : null}
-            {metrics.length === 0 && counts.length === 0 ? (
-              <span className="erp-dev-testing-coverage-card__no-reading">
-                未采集数值
-              </span>
-        ) : null}
           </div>
           <div className="erp-dev-testing-coverage-card__conclusion">
             {item?.note && !deferNote ? (
               <p className="erp-dev-testing-coverage-card__note">{item.note}</p>
         ) : null}
-            {evidence.length > 0 || counts.length > 0 || (deferNote && item?.note) ? (
-              <section className="erp-dev-disclosure erp-dev-testing-coverage-card__details">
+            {evidence.length > 0 || (deferNote && item?.note) ? (
+              <section className="erp-dev-reading-section erp-dev-testing-coverage-card__details">
                 <h3>口径与证据</h3>
                 {deferNote && item?.note ? <p className="erp-dev-testing-coverage-card__note">{item.note}</p> : null}
-                {counts.length > 0 ? <p>{counts.map(([key, value]) => `${COVERAGE_COUNT_LABELS[key] || key} ${value}`).join(' · ')}</p> : null}
-                <div className="erp-dev-testing-coverage-card__evidence">
-                  {evidence.map((entry) => (
-                    <code key={entry}>{entry}</code>
-              ))}
-                </div>
+                {evidence.length ? (
+                  <div className="erp-dev-testing-coverage-card__evidence">
+                    {evidence.map((entry) => <code key={entry}>{entry}</code>)}
+                  </div>
+                ) : null}
               </section>
         ) : null}
           </div>
@@ -545,10 +470,10 @@ function GitCloseoutView({ hooks, loading, error, onReload }) {
                           {wiring.readyCount}/{wiring.checkCount} 项完整
                         </strong>
                       </div>
-                      <details className="erp-dev-disclosure erp-dev-testing-closeout-step__details">
-                        <summary>职责边界</summary>
+                      <section className="erp-dev-reading-section erp-dev-testing-closeout-step__details">
+                        <h3>职责边界</h3>
                         <small>{stage.boundary}</small>
-                      </details>
+                      </section>
                     </div>
                   </li>
                 )
@@ -592,16 +517,16 @@ function GitCloseoutView({ hooks, loading, error, onReload }) {
             </div>
           </section>
 
-          <details className="erp-dev-disclosure erp-dev-testing-closeout-command-disclosure">
-            <summary>
+          <section className="erp-dev-reading-section erp-dev-testing-closeout-command-disclosure">
+            <h3>
               <span>
-                <strong>需要时再复制</strong>
+                <strong>固定命令</strong>
                 <small>
                   页面只复制仓库固定命令，不执行、不暂存、不提交，也不推送。
                 </small>
               </span>
               <span>2 条固定命令</span>
-            </summary>
+            </h3>
             <div className="erp-dev-testing-closeout-commands">
               <article>
                 <div>
@@ -628,7 +553,7 @@ function GitCloseoutView({ hooks, loading, error, onReload }) {
                 </Button>
               </article>
             </div>
-          </details>
+          </section>
 
           <Alert
             showIcon
@@ -642,54 +567,23 @@ function GitCloseoutView({ hooks, loading, error, onReload }) {
   )
 }
 
-function coverageReportAlert(state, source) {
-  if (state?.status === 'snapshot') {
-    return {
-      type: 'info',
-      title: '正在查看历史隔离验证',
-      description:
-        '仅对应报告中的源码快照，不能作为当前工作区结果。',
-    }
-  }
-  if (state?.status === 'current') {
-    return {
-      type: 'success',
-      title: '报告与当前仓库指纹匹配',
-      description:
-        '是否通过请看分项结果；空值表示未采集。',
-    }
-  }
-  if (state?.status === 'stale') {
-    return {
-      type: 'warning',
-      title: '覆盖报告已过期',
-      description: `${
-        state.message || '报告未绑定当前工作区，数值只能作为历史参考。'
-      }`,
-    }
-  }
+function coverageReportAlert(state, source, hasResults) {
   if (state?.status === 'failed') {
     return {
       type: 'error',
       title: '覆盖报告读取失败',
-      description:
-        state.message && state.message !== '覆盖报告读取失败'
-          ? `${state.message}；空值表示未采集，不是 0%。`
-          : '请检查当前工作台报告接口；空值表示未采集，不是 0%。',
+      description: state.message && state.message !== '覆盖报告读取失败' ? state.message : '请重新读取报告。',
     }
   }
-  if (source === 'snapshot') {
-    return {
-      type: 'info',
-      title: '尚未归档隔离验证',
-      description: state?.message || '当前没有可展示的历史隔离验证报告。',
-    }
+  if (!hasResults) {
+    return { type: 'info', title: source === 'snapshot' ? '尚未归档隔离验证' : '当前工作区暂无覆盖报告' }
   }
-  return {
-    type: 'info',
-    title: '当前工作区尚未验证',
-    description: state?.message || (import.meta.env.PLUSH_STANDALONE_WORKBENCH ? '本服务尚未保存覆盖报告；CI 测试与覆盖率见服务器验证。' : '代码稳定后可采集本地覆盖基线；空值表示未采集，不是 0%。'),
+  if (state?.status === 'snapshot') {
+    return { type: 'info', title: '正在查看历史隔离验证' }
   }
+  return state?.status === 'current'
+    ? { type: 'info', title: '报告与当前仓库指纹匹配' }
+    : { type: 'warning', title: '覆盖报告已过期' }
 }
 
 function operationUpdateAction(operation) {
@@ -1061,20 +955,15 @@ function CoverageReportView({
   strategySource,
   state,
   snapshotState,
-  section,
+  section: requestedSection,
   onSectionChange,
+  capture,
   loading,
-  operation,
-  operationError,
-  operationStarting,
-  qaBusy,
-  qaReady,
-  onCollect,
-  onRunConsistency,
   onReload,
 }) {
-  const [reportParams, setReportParams] = useSearchParams()
-  const { state: coverageNavigationState } = useLocation()
+  const [reportParams, setReportParams] = useDevTestingReportSearch()
+  const { hash, state: coverageNavigationState } = useLocation()
+  const operationPresentation = getDevCoverageOperationPresentation(capture?.operation)
   const source = reportParams.getAll('reportSource').length === 1 && reportParams.get('reportSource') === 'snapshot'
     ? 'snapshot' : 'workspace'
   const requestedDomain = reportParams.getAll('coverageDomain').length === 1 ? reportParams.get('coverageDomain') : ''
@@ -1083,6 +972,7 @@ function CoverageReportView({
     if (nextSource === 'snapshot') next.set('reportSource', nextSource)
     else next.delete('reportSource')
     next.delete('coverageDomain')
+    if (nextSource === 'workspace' && next.get('acceptanceItem') === 'browser') next.delete('acceptanceItem')
     setReportParams(next, { state: coverageNavigationState })
   }
   const setRequestedDomain = (domain) => {
@@ -1092,12 +982,20 @@ function CoverageReportView({
     setReportParams(next, { state: coverageNavigationState })
   }
   const activeState = source === 'snapshot' ? snapshotState : state
-  const alert = coverageReportAlert(activeState, source)
   const report = activeState?.report || null
   const sections = buildDevTestingCoverageSectionSummaries(report)
-  const domains = report?.businessCoverage.domains || []
+  const firstResult = sections.find(({ items }) => items.length > 0)
+  const hasResults = Boolean(firstResult)
+  const section = reportParams.has(DEV_TESTING_COVERAGE_SECTION_QUERY_KEY) ? requestedSection : firstResult?.value || requestedSection
+  const { items } = sections.find(({ value }) => value === section)
+  const alert = coverageReportAlert(activeState, source, hasResults)
+  const focusItem = reportParams.get('acceptanceItem') || (hash === '#coverage-browser' ? 'browser' : '')
+  const focusLabel = DEV_TESTING_COVERAGE_ACCEPTANCE_ITEMS.find(({ key }) => key === focusItem)?.label.split(' / ')[0]
+  const focusedAcceptance = report?.acceptance?.[focusItem]
+  const snapshotAvailable = source === 'snapshot' || snapshotState?.status === 'failed' ||
+    buildDevTestingCoverageSectionSummaries(snapshotState?.report).some(({ items }) => items.length > 0)
+  const domains = section === 'business' ? items.filter((item) => item !== report?.businessCoverage) : []
   const selectedDomain = domains.find((item) => item.key === requestedDomain)
-  const operationPresentation = getDevCoverageOperationPresentation(operation)
   const repository = report?.repository || {}
   const shortCommit = repository.commit
     ? repository.commit.slice(0, 12)
@@ -1114,28 +1012,28 @@ function CoverageReportView({
           className="erp-dev-testing-coverage-toolbar"
           actions={(
             <>
-              {!import.meta.env.PLUSH_STANDALONE_WORKBENCH ? (
+              {capture ? (
                 <Button
                   type="primary"
                   icon={<PlayCircleOutlined aria-hidden="true" />}
-                  loading={operationStarting || operationPresentation.active}
+                  loading={capture.starting || operationPresentation.active}
                   disabled={
-                operationPresentation.active || qaBusy?.active || !qaReady
+                operationPresentation.active || capture.busy?.active || !capture.ready
               }
                   onClick={() => {
                 setSource('workspace')
-                onCollect()
+                capture.collect()
               }}
                 >
                   {operationPresentation.active
                 ? '采集中…'
-                : qaBusy?.active
+                : capture.busy?.active
                   ? '已有验证在运行'
-                  : !qaReady
+                  : !capture.ready
                     ? '正在核对任务状态'
                     : '采集本地覆盖基线'}
                 </Button>
-            ) : null}
+              ) : null}
               <Button
                 icon={<ReloadOutlined aria-hidden="true" />}
                 loading={loading}
@@ -1147,35 +1045,37 @@ function CoverageReportView({
           )}
         >
 
-          <Segmented
-            aria-label="覆盖报告来源"
-            className="erp-dev-testing-coverage-source"
-            value={source}
-            onChange={setSource}
-            options={[
-              { label: '当前工作区', value: 'workspace' },
-              { label: '历史隔离验证', value: 'snapshot' },
-            ]}
-          />
+          {snapshotAvailable ? (
+            <Segmented
+              aria-label="覆盖报告来源"
+              className="erp-dev-testing-coverage-source"
+              value={source}
+              onChange={setSource}
+              options={[
+                { label: '当前工作区', value: 'workspace' },
+                { label: '历史隔离验证', value: 'snapshot' },
+              ]}
+            />
+          ) : null}
         </WorkbenchToolbar>
         <WorkbenchNotice
           className="erp-dev-testing-coverage-summary"
-          tone={loading && !report ? 'loading' : alert.type}
-          title={loading && !report ? '正在读取报告…' : alert.title}
-          description={alert.type === 'error' ? alert.description : undefined}
-          action={report ? <DevTimestamp value={report.generatedAt} action="采集于" missing="采集时间未记录" /> : null}
+          tone={loading && !hasResults ? 'loading' : alert.type}
+          title={loading && !hasResults ? '正在读取报告…' : alert.title}
+          description={alert.description}
+          action={hasResults ? <DevTimestamp value={report.generatedAt} action="采集于" missing="采集时间未记录" /> : null}
         />
-        {operationError || (operation && operation.status !== 'completed') ? (
-          <CoverageOperationPanel operation={operation} error={operationError} />
+        {capture?.error || (capture?.operation && capture.operation.status !== 'completed') ? (
+          <CoverageOperationPanel operation={capture.operation} error={capture.error} />
         ) : null}
-
       </div>
 
-      <WorkbenchReading
-        label="覆盖证据类型"
-        detailLabel="当前覆盖证据"
-        className="erp-dev-testing-coverage-reading"
-        items={sections.map(({ value, label, status }) => ({
+      {hasResults || section === 'rules' ? (
+        <WorkbenchReading
+          label="覆盖证据类型"
+          detailLabel="当前覆盖证据"
+          className="erp-dev-testing-coverage-reading"
+          items={sections.filter(({ value, items }) => value === 'rules' || items.length > 0).map(({ value, label, status }) => ({
           value,
           label: (
             <>
@@ -1188,68 +1088,59 @@ function CoverageReportView({
             </>
           ),
         }))}
-        value={section}
-        onChange={onSectionChange}
-      >
-        {section === 'rules' ? <DevBusinessRulesPanel report={report} reportCurrent={source === 'workspace' && activeState?.status === 'current'} onRunConsistency={onRunConsistency} consistencyBusy={!qaReady || qaBusy?.active} /> : null}
+          value={section}
+          onChange={onSectionChange}
+        >
+          {section === 'rules' ? <DevBusinessRulesPanel report={report} reportCurrent={source === 'workspace' && activeState?.status === 'current'} onRunConsistency={capture?.runConsistency} consistencyBusy={!capture?.ready || capture?.busy.active} /> : null}
 
-        {loading && !report && section !== 'rules' ? (
-          <section
-            className="erp-dev-testing-coverage-loading"
-            aria-label="覆盖报告加载中"
-          >
-            <Skeleton active paragraph={{ rows: 2 }} />
-          </section>
+          {!loading && hasResults && section !== 'rules' && items.length === 0 ? (
+            <Text type="secondary">当前报告没有{section === 'acceptance' && focusLabel ? focusLabel : '该类'}证据。</Text>
         ) : null}
 
-        {!loading && !report && source === 'snapshot' && activeState?.status !== 'failed' && section !== 'rules' ? <Button onClick={() => setSource('workspace')}>查看当前工作区</Button> : null}
-
-        {report && section !== 'rules' ? (
-          <>
-            {section === 'code' ? (
-              <CoverageSection
-                title="代码覆盖"
-                description="Go 含生成物，Web 仅计已加载模块；均不等于本轮改动覆盖。"
-              >
-                <div className="erp-dev-testing-coverage-grid erp-dev-testing-coverage-grid--code">
-                  <CoverageEvidenceCard item={report.codeCoverage.go} noteInDetails />
-                  <CoverageEvidenceCard item={report.codeCoverage.web} noteInDetails />
-                </div>
-              </CoverageSection>
+          {items.length > 0 ? (
+            <>
+              {section === 'code' ? (
+                <CoverageSection
+                  title="代码覆盖"
+                  description="Go 含生成物，Web 仅计已加载模块；均不等于本轮改动覆盖。"
+                >
+                  <div className="erp-dev-testing-coverage-grid erp-dev-testing-coverage-grid--code">
+                    {items.map((item) => <CoverageEvidenceCard key={item.key} item={item} noteInDetails />)}
+                  </div>
+                </CoverageSection>
             ) : null}
 
-            {section === 'business' ? (
-              <CoverageSection
-                title="业务场景"
-                description="按业务域看适用合同、关键场景和模块覆盖，不以代码行覆盖替代。"
-                matrix={false}
-              >
-                {domains.length > 0 ? (
-                  <div className="erp-dev-testing-coverage-domain-table-wrap">
-                    <table
-                      className="erp-dev-testing-coverage-domain-table"
-                      data-table-lines="appearance"
-                      aria-label="业务域覆盖总览"
-                    >
-                      <thead>
-                        <tr>
-                          <th scope="col">业务域</th>
-                          <th scope="col">状态</th>
-                          <th scope="col">执行 / 声明</th>
-                          <th scope="col">通过</th>
-                          <th scope="col">失败 / 跳过 / 受阻 / 缺失</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {domains.map((item) => (
-                          <React.Fragment key={item.key}>
-                            <tr>
+              {section === 'business' ? (
+                <CoverageSection
+                  title="业务场景"
+                  description="按业务域看适用合同、关键场景和模块覆盖，不以代码行覆盖替代。"
+                  matrix={false}
+                >
+                  {domains.length > 0 ? (
+                    <div className="erp-dev-testing-coverage-domain-table-wrap">
+                      <table
+                        className="erp-dev-testing-coverage-domain-table"
+                        data-table-lines="appearance"
+                        aria-label="业务域覆盖总览"
+                      >
+                        <thead>
+                          <tr>
+                            <th scope="col">业务域</th>
+                            <th scope="col">状态</th>
+                            <th scope="col">执行 / 声明</th>
+                            <th scope="col">通过</th>
+                            <th scope="col">失败 / 跳过 / 受阻 / 缺失</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {domains.map((item) => (
+                            <tr key={item.key}>
                               <th scope="row">
                                 <Button
                                   type="link"
                                   aria-label={`查看 ${item.label} 场景与证据`}
-                                  aria-expanded={selectedDomain?.key === item.key}
-                                  onClick={() => setRequestedDomain(selectedDomain?.key === item.key ? '' : item.key)}
+                                  aria-haspopup="dialog"
+                                  onClick={() => setRequestedDomain(item.key)}
                                 >
                                   {item.label}
                                 </Button>
@@ -1269,66 +1160,54 @@ function CoverageReportView({
                                 {item.counts.missing ?? '—'}
                               </td>
                             </tr>
-                            {selectedDomain?.key === item.key ? <tr><td colSpan={5}><CoverageEvidenceCard item={item} showScenarios /></td></tr> : null}
-                          </React.Fragment>
-                            ))}
-                      </tbody>
-                    </table>
-                  </div>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                 ) : (
                   <CoverageEvidenceCard item={report.businessCoverage} />
                 )}
-              </CoverageSection>
+                  <Drawer title="业务域场景与证据" width={900} open={Boolean(selectedDomain)} onClose={() => setRequestedDomain('')} destroyOnHidden>
+                    {selectedDomain ? <CoverageEvidenceCard key={selectedDomain.key} item={selectedDomain} showScenarios /> : null}
+                  </Drawer>
+                </CoverageSection>
             ) : null}
 
-            {section === 'gates' ? (
-              <CoverageSection
-                title="门禁结果"
-                description="只对报告声明的本轮 required gates 判断执行结果；没有回执就是未采集。"
-              >
-                {report.gates.length > 0 ? (
+              {section === 'gates' ? (
+                <CoverageSection
+                  title="门禁结果"
+                  description="报告声明必做的检查即使缺少执行回执，也会列在这里。"
+                >
                   <div className="erp-dev-testing-coverage-grid">
-                    {report.gates.map((item) => (
-                      <CoverageEvidenceCard key={item.key} item={item} />
-                    ))}
+                    {items.map((item) => <CoverageEvidenceCard key={item.key} item={item} />)}
                   </div>
-                ) : (
-                  <CoverageEvidenceCard
-                    item={{
-                      label: 'T0-T8',
-                      status: 'not_collected',
-                      metrics: {},
-                      counts: {},
-                      evidence: [],
-                    }}
-                  />
-                )}
-              </CoverageSection>
+                </CoverageSection>
             ) : null}
 
-            {section === 'acceptance' ? (
-              <CoverageSection
-                title="运行与验收"
-                description="PostgreSQL、浏览器、readiness、目标环境与 UAT 各自独立，不由本地绿色替代。"
-              >
-                <div className="erp-dev-testing-coverage-grid">
-                  {DEV_TESTING_COVERAGE_ACCEPTANCE_ITEMS.map(({ key }) => (
-                    <CoverageEvidenceCard
-                      key={key}
-                      item={report.acceptance[key]}
-                    />
+              {section === 'acceptance' ? (
+                <CoverageSection
+                  title="运行与验收"
+                  description="PostgreSQL、浏览器、readiness、目标环境与客户验收各自留证。"
+                >
+                  {focusLabel && !items.includes(focusedAcceptance) ? <Text type="secondary">当前报告没有{focusLabel}证据。</Text> : null}
+                  <div className="erp-dev-testing-coverage-grid">
+                    {items.toSorted((left, right) => Number(right === focusedAcceptance) - Number(left === focusedAcceptance)).map((item) => (
+                      <CoverageEvidenceCard
+                        key={item.key}
+                        id={`coverage-${item.key}`}
+                        item={item}
+                      />
                   ))}
-                </div>
-              </CoverageSection>
+                  </div>
+                </CoverageSection>
             ) : null}
-          </>
+            </>
         ) : null}
-        <DevTestingDetails id="coverage-info" label="报告信息" title="覆盖报告信息">
-          {section === 'acceptance' ? <DevTestingStrategyGuide source={strategySource} evidence /> : null}
-          {report || operation?.status === 'completed' ? (
-            <section className="erp-dev-testing-coverage-report-details">
-              <h3>报告详情与采集记录</h3>
-              {report ? (
+          <DevTestingDetails id="coverage-info" label="报告信息" title="覆盖报告信息">
+            {section === 'acceptance' ? <DevTestingStrategyGuide source={strategySource} evidence /> : null}
+            {report ? (
+              <section className="erp-dev-testing-coverage-report-details">
+                <h3>报告来源</h3>
                 <div className="erp-dev-testing-coverage-identity">
                   <span><small>来源</small>{source === 'snapshot' ? '历史隔离验证' : '工作区报告'}</span>
                   <span><small>提交</small><code>{shortCommit}</code></span>
@@ -1336,280 +1215,108 @@ function CoverageReportView({
                   <span><small>采集时间</small><DevTimestamp value={report.generatedAt} missing="时间未记录" /></span>
                   <span className="erp-dev-testing-coverage-identity__fingerprint"><small>Fingerprint</small><code>{repository.fingerprint || '未记录'}</code></span>
                 </div>
-            ) : null}
-              {operation?.status === 'completed' ? (
-                <div className="erp-dev-testing-coverage-last-run">
-                  <Text strong>工作区上次采集：{operationPresentation.label}</Text>
-                  <CoverageOperationPanel operation={operation} error="" />
-                </div>
-            ) : null}
-            </section>
+              </section>
         ) : null}
-          <section className="erp-dev-testing-coverage-boundary">
-            <h3>采集与判定说明</h3>
-            <div className="erp-dev-testing-coverage-scope-map">
-              <section>
-                <strong>本页证明</strong>
-                <ul>
-                  <li>报告是否绑定当前仓库身份</li>
-                  <li>各层证据的状态、读数与缺口</li>
-                </ul>
-              </section>
-              <section>
-                <strong>本页不证明</strong>
-                <ul>
-                  <li>未采集的数据库、浏览器或目标环境结果</li>
-                  <li>发布、恢复可用或客户 UAT 已完成</li>
-                </ul>
-              </section>
-            </div>
-            <Paragraph>
-              空值表示未采集，不是 0%。“重新读取”只读取当前工作台保存的报告，历史报告的执行环境与范围按原始证据核对。指标口径不同，不合并为“全系统覆盖率”；skipped、blocked、missing、failed
-              和 0 tests executed
-              均不能算通过。
-            </Paragraph>
-            {import.meta.env.PLUSH_STANDALONE_WORKBENCH ? (
-              <Paragraph>采集覆盖基线请到本地开发机工作台；服务器 CI 测试与覆盖率在“服务器验证”核对。</Paragraph>
-          ) : (
-            <>
-              <Paragraph>
-                采集本地覆盖基线固定运行真实本地 baseline 测试并聚合报告，不会执行数据库写入、真实业务浏览器、目标环境部署或客户 UAT。
-                切换页面不会停止后台任务。应在代码基本稳定的检查点运行，不必每次编辑后执行；开发接口不可用时，可在本地开发机运行备用命令 {DEV_TESTING_COVERAGE_COLLECT_COMMAND}。
-              </Paragraph>
-              <Button icon={<CopyOutlined />} onClick={() => runCopy(DEV_TESTING_COVERAGE_COLLECT_COMMAND)}>复制本地采集命令</Button>
-            </>
-          )}
             {report?.policy.length > 0 ? (
-              <div className="erp-dev-testing-coverage-policy-list">
-                {report.policy.map((item) => (
-                  <article key={item.key}>
-                    <strong>{item.label}</strong>
-                    <p>{item.note}</p>
-                  </article>
-                ))}
-              </div>
-            ) : null}
-          </section>
-        </DevTestingDetails>
-      </WorkbenchReading>
+              <ul>{report.policy.map((item) => <li key={item.key}>{item.label} · {item.note}</li>)}</ul>
+          ) : null}
+          </DevTestingDetails>
+        </WorkbenchReading>
+      ) : null}
     </div>
   )
 }
 
-export default function DevTestingPage() {
-  const location = useLocation()
-  const navigate = useNavigate()
-  const [searchParams, updateSearchParams] = useSearchParams()
-  const setSearchParams = React.useCallback((next, options) => {
-    updateSearchParams(next, { state: location.state, ...options })
-  }, [location.state, updateSearchParams])
-  const isChainReportView = location.pathname.replace(/\/+$/u, '') === DEV_BUSINESS_CHAIN_AUDIT_ROUTE
-  const coverageRequestSequence = React.useRef(0)
-  const coverageStartInFlight = React.useRef(false)
-  const coverageIdempotencyKey = React.useRef('')
-  const handledCoverageTerminal = React.useRef('')
-  const [testingPlan, setTestingPlan] = useState(null)
-  const [testingPlanLoading, setTestingPlanLoading] = useState(false)
-  const [testingPlanError, setTestingPlanError] = useState('')
-  const [coverageReloadKey, setCoverageReloadKey] = useState(0)
-  const [coverageLoading, setCoverageLoading] = useState(false)
-  const [coverageState, setCoverageState] = useState(null)
-  const [coverageSnapshotState, setCoverageSnapshotState] = useState(null)
+const REPORT_TITLES = {
+  ci: TESTING_CI_RESULT_LINK.label,
+  tiers: '本轮验证',
+  coverage: '本地覆盖报告',
+  chains: '链路实测',
+  'full-acceptance': '完整回归',
+  pressure: '压力报告',
+  server: 'CI 与服务器验证',
+  guide: '测试指引',
+  closeout: 'Git 收口检查',
+  'test-sources': '测试用例与源码',
+}
+
+function useCoverageReports(active) {
+  const [reports, setReports] = useState({ workspace: null, snapshot: null, operation: null })
+  const [revision, setRevision] = useState(0)
+  const [loading, setLoading] = useState(true)
+  useEffect(() => {
+    if (!active) return
+    const controller = new AbortController()
+    setLoading(true)
+    async function read(path, normalize) {
+      try {
+        const response = await fetch(path, { cache: 'no-store', signal: controller.signal })
+        const payload = await response.json()
+        return {
+          report: normalize(payload, { httpStatus: response.status }),
+          operation: normalizeOptionalDevCoverageOperation(payload?.operation),
+        }
+      } catch {
+        return { report: normalize({ status: 'failed', message: '覆盖报告读取失败' }, { httpStatus: 500 }) }
+      }
+    }
+    Promise.all([
+      read(DEV_TESTING_COVERAGE_API_PATH, normalizeDevTestingCoverageEnvelope),
+      read(DEV_TESTING_COVERAGE_SNAPSHOT_API_PATH, normalizeDevTestingCoverageSnapshot),
+    ]).then(([workspace, snapshot]) => {
+      if (controller.signal.aborted) return
+      setReports({ workspace: workspace.report, snapshot: snapshot.report, operation: workspace.operation })
+      setLoading(false)
+    })
+    return () => controller.abort()
+  }, [active, revision])
+  const reload = useCallback(() => setRevision((value) => value + 1), [])
+  return { ...reports, loading, reload }
+}
+
+function CoverageWithCapture({ coverage, ...props }) {
+  const { operation: received, reload } = coverage
+  const {
+    testingSummary, testingSummaryError, testingBusy, testingHasActive,
+    reloadTestingSummary, runTestingAction,
+  } = useDevTestingOperations()
   const [coverageOperation, setCoverageOperation] = useState(null)
   const [coverageOperationError, setCoverageOperationError] = useState('')
-  const [coverageOperationStarting, setCoverageOperationStarting] =
-    useState(false)
-  const coverageOperationClient = useMemo(
-    () => createDevCoverageOperationClient(),
-    []
-  )
-  const {
-    testingOperationClient,
-    testingSummary,
-    testingSummaryError,
-    testingBusy,
-    testingHasActive,
-    testingActionStarting,
-    reloadTestingSummary,
-    runTestingAction: startTestingAction,
-  } = useDevTestingOperations()
-  const consistencyTerminal = testingSummary?.operations?.['business-consistency']
-  const consistencyStatus = consistencyTerminal?.status
-  React.useEffect(() => {
-    if (['completed', 'failed'].includes(consistencyStatus)) {
-      setCoverageReloadKey((value) => value + 1)
-    }
-  }, [consistencyTerminal?.id, consistencyTerminal?.revision, consistencyStatus])
-  const docs = useMemo(() => buildDevTestingDocs(markdownModules), [])
-  const strategySource =
-    docs.find((item) => item.path === DEV_TESTING_STRATEGY_SOURCE_PATH)
-      ?.source || ''
-  const tiers = useMemo(
-    () => parseDevTestingStrategyTiers(strategySource),
-    [strategySource]
-  )
-  const documentRoleOptions = useMemo(
-    () => getDevTestingDocumentRoleOptions(docs),
-    [docs]
-  )
-  const documentRoleValues = useMemo(
-    () => new Set(documentRoleOptions.map((option) => option.value)),
-    [documentRoleOptions]
-  )
-  const requestedView = searchParams.get(VIEW_QUERY_KEY) || ''
-  const view = isChainReportView ? VIEW_CHAINS : VIEW_VALUES.has(requestedView) ? requestedView : import.meta.env.PLUSH_STANDALONE_WORKBENCH ? 'server' : VIEW_OVERVIEW
-  const coverageSection = parseDevTestingCoverageSection(searchParams)
-  const guideTopic = GUIDE_OPTIONS.find((item) => item.value === searchParams.get('guide'))?.value || GUIDE_OPTIONS[0].value
-  const customerScope = useDevCustomerScope({
-    searchParams,
-    setSearchParams,
-    normalize: view === VIEW_TIERS,
-  })
-  const customerReady = customerScope.status === 'ready'
-  const isCloseoutView = view === VIEW_CLOSEOUT
-  const isCoverageView = view === VIEW_COVERAGE
-  const readsCoverage = isCoverageView || view === VIEW_OVERVIEW
-  const isAuxiliaryView = AUXILIARY_VIEW_VALUES.has(view)
-  const viewGroup = getDevTestingViewGroup(view)
-  const lastWorkspaceView = React.useRef(VIEW_OVERVIEW)
-  React.useEffect(() => {
-    if (DEV_TESTING_WORKSPACE_VIEWS.some(({ value }) => value === view)) {
-      lastWorkspaceView.current = view
-    }
-  }, [view])
-  const returnView = resolveDevTestingReturnView(searchParams)
-  const returnViewLabel = DEV_TESTING_PRIMARY_VIEWS.find(({ value }) => value === returnView).label
-  const requestedDocumentRole =
-    searchParams.get(DOCUMENT_ROLE_QUERY_KEY) || 'all'
-  const documentRole = documentRoleValues.has(requestedDocumentRole)
-    ? requestedDocumentRole
-    : 'all'
-  const keyword = searchParams.get(COMMAND_QUERY_KEY) || ''
-  const matchingPresets = useMemo(() => {
-    const query = keyword.trim().toLowerCase()
-    return DEV_TESTING_COPY_PRESETS.filter((preset) =>
-      `${preset.label} ${preset.description} ${preset.commands.join(' ')}`.toLowerCase().includes(query)
-    )
-  }, [keyword])
-  const roleFilteredDocs = useMemo(
-    () => filterDevTestingDocs(docs, { documentRole }),
-    [docs, documentRole]
-  )
-  const obsoleteDocKey = searchParams.get('doc') || ''
-  const allCommandBlocks = useMemo(
-    () =>
-      filterDevTestingCommandBlocks(roleFilteredDocs, {
-        keyword,
-      }),
-    [keyword, roleFilteredDocs]
-  )
-  const commandPage = useMemo(
-    () => buildDevTestingCommandPage(allCommandBlocks, searchParams),
-    [allCommandBlocks, searchParams]
-  )
+  const [coverageOperationStarting, setCoverageOperationStarting] = useState(false)
+  const coverageStartInFlight = useRef(false)
+  const coverageIdempotencyKey = useRef('')
+  const handledCoverageTerminal = useRef('')
+  const handledConsistency = useRef('')
+  const coverageOperationClient = useMemo(() => createDevCoverageOperationClient(), [])
   const coverageOperationId = coverageOperation?.id || ''
-  const coverageOperationIsActive =
-    isDevCoverageOperationActive(coverageOperation)
-  React.useEffect(() => {
-    if (!readsCoverage) return undefined
+  const coverageOperationIsActive = isDevCoverageOperationActive(coverageOperation)
 
-    const controller = new AbortController()
-    const requestSequence = coverageRequestSequence.current + 1
-    coverageRequestSequence.current = requestSequence
-    setCoverageLoading(true)
+  useEffect(() => {
+    if (received === undefined) return
+    setCoverageOperation((current) => {
+      if (isDevCoverageOperationActive(current)
+        && (!received || received.id !== current.id || received.revision < current.revision)) return current
+      return received
+    })
+  }, [received])
 
-    const loadCoverage = async () => {
-      const readReport = async (apiPath) => {
-        const response = await fetch(apiPath, {
-          method: 'GET',
-          headers: { Accept: 'application/json' },
-          cache: 'no-store',
-          signal: controller.signal,
-        })
-        let payload = null
-        try {
-          payload = await response.json()
-        } catch (_error) {
-          payload = {
-            status: response.ok ? 'failed' : undefined,
-            message: '覆盖报告接口没有返回有效 JSON',
-          }
-        }
-        return { payload, httpStatus: response.status }
-      }
-      const [workspace, snapshot] = await Promise.allSettled([
-        readReport(DEV_TESTING_COVERAGE_API_PATH),
-        readReport(DEV_TESTING_COVERAGE_SNAPSHOT_API_PATH),
-      ])
-      if (
-        controller.signal.aborted ||
-        requestSequence !== coverageRequestSequence.current
-      ) {
-        return
-      }
-      const workspaceResult =
-        workspace.status === 'fulfilled'
-          ? workspace.value
-          : {
-              payload: {
-                status: 'failed',
-                message: '覆盖报告读取失败，请检查当前工作台报告接口',
-              },
-              httpStatus: 500,
-            }
-      const snapshotResult =
-        snapshot.status === 'fulfilled'
-          ? snapshot.value
-          : {
-              payload: {
-                status: 'failed',
-                message: '隔离验证报告读取失败，请检查当前工作台报告接口',
-              },
-              httpStatus: 500,
-            }
-      setCoverageState(
-        normalizeDevTestingCoverageEnvelope(
-          workspaceResult.payload,
-          workspaceResult
-        )
-      )
-      setCoverageSnapshotState(
-        normalizeDevTestingCoverageSnapshot(
-          snapshotResult.payload,
-          snapshotResult
-        )
-      )
-      // A failed read cannot erase an operation whose execution is still known.
-      if (workspace.status === 'fulfilled') {
-        const incomingOperation = normalizeOptionalDevCoverageOperation(
-          workspaceResult.payload?.operation
-        )
-        setCoverageOperation((current) => {
-          if (
-            isDevCoverageOperationActive(current) &&
-            (!incomingOperation ||
-              incomingOperation.id !== current.id ||
-              incomingOperation.revision < current.revision)
-          ) {
-            return current
-          }
-          return incomingOperation
-        })
-      }
-      setCoverageLoading(false)
+  const consistency = testingSummary?.operations?.['business-consistency']
+  const consistencyTerminal = ['completed', 'failed'].includes(consistency?.status)
+    ? `${consistency.id}:${consistency.revision}` : ''
+  useEffect(() => {
+    if (consistencyTerminal && consistencyTerminal !== handledConsistency.current) {
+      handledConsistency.current = consistencyTerminal
+      reload()
     }
+  }, [consistencyTerminal, reload])
 
-    loadCoverage()
-    return () => controller.abort()
-  }, [coverageReloadKey, readsCoverage, view])
-
-  const handleCoverageTerminal = React.useCallback((operation) => {
+  const handleCoverageTerminal = useCallback((operation) => {
     if (!operation || isDevCoverageOperationActive(operation)) return
     const terminalKey = `${operation.id}:${operation.revision}`
     if (handledCoverageTerminal.current === terminalKey) return
     handledCoverageTerminal.current = terminalKey
     coverageIdempotencyKey.current = ''
-    setCoverageReloadKey((current) => current + 1)
+    reload()
     reloadTestingSummary()
     if (operation.status === 'completed' && operation.outcome === 'passed') {
       message.success({ content: operation.message, key: 'coverage-collect' })
@@ -1620,10 +1327,10 @@ export default function DevTestingPage() {
     } else {
       message.warning({ content: operation.message, key: 'coverage-collect' })
     }
-  }, [reloadTestingSummary])
+  }, [reload, reloadTestingSummary])
 
-  React.useEffect(() => {
-    if (!isCoverageView || !coverageOperationIsActive) {
+  useEffect(() => {
+    if (!coverageOperationIsActive) {
       return undefined
     }
     const operationId = coverageOperationId
@@ -1667,148 +1374,7 @@ export default function DevTestingPage() {
     coverageOperationIsActive,
     coverageOperationClient,
     handleCoverageTerminal,
-    isCoverageView,
   ])
-
-  React.useEffect(() => {
-    if (isChainReportView) return
-    const hasNonCanonicalRole =
-      requestedDocumentRole !== documentRole ||
-      (documentRole === 'all' && searchParams.has(DOCUMENT_ROLE_QUERY_KEY))
-    const hasEmptyKeyword = searchParams.has(COMMAND_QUERY_KEY) && !keyword
-    const hasNonCanonicalReturnView = searchParams.has('returnView') &&
-      (view !== VIEW_COMMANDS || searchParams.getAll('returnView').length !== 1 || searchParams.get('returnView') !== returnView)
-    const hasNonCanonicalCoverage =
-      searchParams.has(DEV_TESTING_COVERAGE_SECTION_QUERY_KEY) &&
-      coverageSection === 'code'
-    const hasNonCanonicalCommandPage =
-      searchParams.has(DEV_TESTING_COMMAND_PAGE_QUERY_KEY) &&
-      (commandPage.page === 1 ||
-        searchParams.getAll(DEV_TESTING_COMMAND_PAGE_QUERY_KEY).length !== 1 ||
-        searchParams.get(DEV_TESTING_COMMAND_PAGE_QUERY_KEY) !==
-          String(commandPage.page))
-    if (
-      requestedView === view &&
-      !obsoleteDocKey &&
-      !hasNonCanonicalRole &&
-      !hasEmptyKeyword &&
-      !hasNonCanonicalCoverage &&
-      !hasNonCanonicalCommandPage &&
-      !hasNonCanonicalReturnView
-    ) {
-      return
-    }
-
-    const nextParams = new URLSearchParams(searchParams)
-    nextParams.set(VIEW_QUERY_KEY, view)
-    nextParams.delete('doc')
-    if (hasNonCanonicalReturnView) nextParams.delete('returnView')
-    if (documentRole === 'all') {
-      nextParams.delete(DOCUMENT_ROLE_QUERY_KEY)
-    } else {
-      nextParams.set(DOCUMENT_ROLE_QUERY_KEY, documentRole)
-    }
-    if (!keyword) nextParams.delete(COMMAND_QUERY_KEY)
-    if (hasNonCanonicalCoverage) {
-      nextParams.delete(DEV_TESTING_COVERAGE_SECTION_QUERY_KEY)
-    }
-    if (hasNonCanonicalCommandPage) {
-      if (commandPage.page === 1) {
-        nextParams.delete(DEV_TESTING_COMMAND_PAGE_QUERY_KEY)
-      } else {
-        nextParams.set(
-          DEV_TESTING_COMMAND_PAGE_QUERY_KEY,
-          String(commandPage.page)
-        )
-      }
-    }
-    setSearchParams(nextParams, { replace: true })
-  }, [
-    isChainReportView,
-    coverageSection,
-    commandPage.page,
-    documentRole,
-    keyword,
-    obsoleteDocKey,
-    requestedDocumentRole,
-    requestedView,
-    returnView,
-    searchParams,
-    setSearchParams,
-    view,
-  ])
-
-  const selectView = (nextView) => {
-    if (nextView === view) return
-    const destination = buildDevTestingViewNavigation(location, nextView)
-    navigate(destination.to, { state: destination.state })
-  }
-
-  const selectCoverageSection = (nextSection) => {
-    const nextParams = new URLSearchParams(searchParams)
-    nextParams.set(DEV_TESTING_COVERAGE_SECTION_QUERY_KEY, nextSection)
-    if (parseDevTestingCoverageSection(nextParams) === 'code') {
-      nextParams.delete(DEV_TESTING_COVERAGE_SECTION_QUERY_KEY)
-    }
-    setSearchParams(nextParams)
-  }
-
-  const selectDocumentRole = (nextDocumentRole) => {
-    const nextParams = new URLSearchParams(searchParams)
-    nextParams.delete(DEV_TESTING_COMMAND_PAGE_QUERY_KEY)
-    if (
-      nextDocumentRole === 'all' ||
-      !documentRoleValues.has(nextDocumentRole)
-    ) {
-      nextParams.delete(DOCUMENT_ROLE_QUERY_KEY)
-    } else {
-      nextParams.set(DOCUMENT_ROLE_QUERY_KEY, nextDocumentRole)
-    }
-    setSearchParams(nextParams)
-  }
-
-  const setCommandKeyword = (nextKeyword) => {
-    const nextParams = new URLSearchParams(searchParams)
-    nextParams.delete(DEV_TESTING_COMMAND_PAGE_QUERY_KEY)
-    if (nextKeyword) {
-      nextParams.set(COMMAND_QUERY_KEY, nextKeyword)
-    } else {
-      nextParams.delete(COMMAND_QUERY_KEY)
-    }
-    setSearchParams(nextParams, { replace: true })
-  }
-
-  const selectCommandPage = (nextPage) => {
-    const nextParams = new URLSearchParams(searchParams)
-    if (nextPage === 1) nextParams.delete(DEV_TESTING_COMMAND_PAGE_QUERY_KEY)
-    else nextParams.set(DEV_TESTING_COMMAND_PAGE_QUERY_KEY, String(nextPage))
-    setSearchParams(nextParams)
-  }
-
-  const reloadCoverage = () => {
-    setCoverageReloadKey((current) => current + 1)
-    reloadTestingSummary()
-  }
-
-  const generateTestingPlan = async () => {
-    if (testingPlanLoading) return
-    setTestingPlanLoading(true)
-    setTestingPlanError('')
-    try {
-      setTestingPlan(await testingOperationClient.plan())
-    } catch (_error) {
-      setTestingPlanError(
-        '本轮验证计划生成失败；代码可能正在变化，请稳定后重新生成。'
-      )
-    } finally {
-      setTestingPlanLoading(false)
-    }
-  }
-
-  const runTestingAction = (action, dataScale) => {
-    if (action === 'role-access' && !customerReady) return
-    return startTestingAction(action, dataScale)
-  }
 
   const collectCoverage = async () => {
     if (
@@ -1851,277 +1417,371 @@ export default function DevTestingPage() {
     }
   }
 
-  const hookReadyCount =
-    testingSummary?.hooks?.checks?.filter((check) => check.status === 'ready')
-      .length || 0
-  const hookCheckCount = testingSummary?.hooks?.checks?.length || 0
-  const closeoutToolbarText = testingSummaryError
-    ? 'Hook 接线读取失败'
-    : testingSummary?.hooks
-      ? `${hookReadyCount}/${hookCheckCount} 项接线完整`
-      : '正在读取 Hook 接线…'
-  const commandLibrary = (
-    <div className="erp-dev-testing-command-view">
-      <WorkbenchToolbar actions={returnView !== VIEW_GUIDE ? <Button type="link" onClick={() => selectView(returnView)}>返回{returnViewLabel}</Button> : null}>
-        <Text type="secondary">找到 {allCommandBlocks.length} 项命令</Text>
-      </WorkbenchToolbar>
-      <CommandLibraryGuide />
-      <div className="erp-dev-testing-command-tools">
-        <SearchInput
-          allowClear
-          className="erp-dev-testing-search"
-          placeholder="搜命令或验收词"
-          searchHint="可搜索：命令、来源、验收词"
-          aria-label="搜索命令、来源、验收词"
-          value={keyword}
-          onSearch={(value) => setCommandKeyword(value)}
-        />
-        <div
-          className="erp-dev-testing-filter"
-          role="group"
-          aria-label="按文档职责筛选命令来源"
-        >
-          {documentRoleOptions.map((option) => (
-            <button
-              type="button"
-              key={option.value}
-              className={
-                        option.value === documentRole
-                          ? 'erp-dev-testing-filter__item erp-dev-testing-filter__item--active'
-                          : 'erp-dev-testing-filter__item'
-                      }
-              aria-pressed={option.value === documentRole}
-              onClick={() => selectDocumentRole(option.value)}
-            >
-              {option.label}
-            </button>
-                  ))}
-        </div>
-      </div>
-      <nav
-        className="erp-dev-testing-command-pagination"
-        aria-label="专项检查命令分页"
-      >
-        <Pagination
-          {...DEV_PAGINATION}
-          current={commandPage.page}
-          pageSize={DEV_TESTING_COMMAND_PAGE_SIZE}
-          total={commandPage.total}
-          hideOnSinglePage
-          onChange={selectCommandPage}
-        />
-      </nav>
-      <div className="erp-dev-testing-command-matrix__head erp-dev-testing-command-matrix__head--simple" aria-hidden><span>检查</span><span>操作</span></div>
-      <div className="erp-dev-testing-command-list">
-        {allCommandBlocks.length > 0 ? (
-                  commandPage.items.map((block) => (
-                    <CommandBlock
-                      key={block.key}
-                      block={block}
-                    />
-                  ))
-                ) : (
-                  <div className="erp-dev-testing-empty">
-                    <Empty
-                      description="当前筛选没有命令块 / No command blocks"
-                    />
-                  </div>
-                )}
-      </div>
+  const capture = {
+    operation: coverageOperation,
+    error: coverageOperationError,
+    starting: coverageOperationStarting,
+    busy: testingBusy,
+    ready: Boolean(testingSummary) && !testingSummaryError,
+    collect: collectCoverage,
+    runConsistency: () => runTestingAction('business-consistency'),
+  }
+  return <CoverageReportView {...props} capture={capture} />
+}
+
+function ValidationPlanWorkspace() {
+  const location = useLocation()
+  const [searchParams, updateSearchParams] = useSearchParams()
+  const setSearchParams = useCallback((next, options) => {
+    updateSearchParams(next, { state: location.state, ...options })
+  }, [location.state, updateSearchParams])
+  const customerScope = useDevCustomerScope({ searchParams, setSearchParams, normalize: true })
+  const customerReady = customerScope.status === 'ready'
+  const [testingPlan, setTestingPlan] = useState(null)
+  const [testingPlanLoading, setTestingPlanLoading] = useState(false)
+  const [testingPlanError, setTestingPlanError] = useState('')
+  const { testingOperationClient, testingSummary, testingSummaryError, testingActionStarting, runTestingAction } = useDevTestingOperations()
+  const tiers = useMemo(() => parseDevTestingTierLabels(strategySource), [])
+
+  const generateTestingPlan = async () => {
+    if (testingPlanLoading) return
+    setTestingPlanLoading(true)
+    setTestingPlanError('')
+    try {
+      setTestingPlan(await testingOperationClient.plan())
+    } catch (_error) {
+      setTestingPlanError(
+        '本轮验证计划生成失败；代码可能正在变化，请稳定后重新生成。'
+      )
+    } finally {
+      setTestingPlanLoading(false)
+    }
+  }
+
+  return (
+    <div className="erp-dev-testing-tier-view">
+      <ValidationWorkspace
+        plan={testingPlan}
+        tiers={tiers}
+        planLoading={testingPlanLoading}
+        planError={testingPlanError}
+        summary={testingSummary}
+        summaryError={testingSummaryError}
+        actionStarting={testingActionStarting}
+        customerScope={customerScope}
+        customerReady={customerReady}
+        onGeneratePlan={generateTestingPlan}
+        onRunAction={(action) => {
+          if (action !== 'role-access' || customerReady) return runTestingAction(action)
+        }}
+      />
     </div>
   )
+}
+
+function PressureWorkspace() {
+  const { testingSummary, testingSummaryError, testingActionStarting, runTestingAction, reloadTestingSummary } = useDevTestingOperations()
   return (
-    <div className="erp-dev-testing-page erp-dev-workspace-page erp-dev-tool-page">
+    <DevPressurePanel
+      summary={testingSummary}
+      summaryError={testingSummaryError}
+      actionStarting={testingActionStarting}
+      onRun={runTestingAction}
+      onReloadTesting={reloadTestingSummary}
+    />
+  )
+}
+
+function CloseoutReport() {
+  const [state, setState] = useState(null)
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    createDevTestingOperationClient().summary({ signal: controller.signal }).then(
+      (summary) => { if (!controller.signal.aborted) setState({ hooks: summary.hooks }) },
+      () => { if (!controller.signal.aborted) setState({ error: 'Hook 接线读取失败' }) }
+    )
+    return () => controller.abort()
+  }, [revision])
+  return <GitCloseoutView hooks={state?.hooks} loading={!state} error={state?.error} onReload={() => { setState(null); setRevision((value) => value + 1) }} />
+}
+
+function useTestingGuideHistory() {
+  const { pathname, search, hash, state } = useLocation()
+  const navigate = useNavigate()
+  const replace = useCallback((reading) => {
+    navigate({ pathname, search, hash }, {
+      replace: true,
+      preventScrollReset: true,
+      state: { ...state, testingGuideReading: reading },
+    })
+  }, [pathname, search, hash, state, navigate])
+  return [state?.testingGuideReading, replace]
+}
+
+function TestingGuide() {
+  const [params, setParams] = useDevTestingReportSearch()
+  const { state } = useLocation()
+  const [guideReading, setGuideReading] = useTestingGuideHistory()
+  const view = params.get('view')
+  const guide = params.get('guide')
+  const legacyTopic = view === 'commands' ? view : guide
+  const legacyDocument = GUIDE_DOCUMENTS.find(({ value }) => value === legacyTopic)
+  const topic = GUIDE_TOPICS.find(({ value }) => value === guide) || GUIDE_TOPICS[0]
+  if (legacyDocument) return <Navigate replace to={legacyDocument.to} />
+
+  const selectTopic = (value) => {
+    const next = new URLSearchParams(params)
+    next.set('guide', value)
+    next.delete('testingDetail')
+    setParams(next, { state })
+    if (guideReading) {
+      setGuideReading({ ...guideReading, target: { ...guideReading.target, search: next.toString() } })
+    }
+  }
+
+  return (
+    <section className="erp-dev-testing-guide" aria-label="测试指引">
+      <WorkbenchReading
+        className="erp-dev-testing-guide-reading"
+        label="测试指引目录"
+        items={GUIDE_ITEMS}
+        value={topic.value}
+        onChange={selectTopic}
+      >
+        <h2>{topic.label}</h2>
+        <DevTestingStrategyGuide source={strategySource} topic={topic.value} />
+      </WorkbenchReading>
+    </section>
+  )
+}
+
+function TestingCiReport({ focusBrowser, focusJob }) {
+  const [summary, setSummary] = useState(undefined)
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    createDevQualityGateClient().summary({ signal: controller.signal }).then(
+      (result) => {
+        if (controller.signal.aborted) return
+        const { current, gitSha, pipeline } = result.serverEvidence
+        const matchesCommit = gitSha === result.repository.commit
+        const valid = pipeline ? current && matchesCommit : !gitSha || matchesCommit
+        setSummary(valid ? result : null)
+      },
+      () => { if (!controller.signal.aborted) setSummary(null) },
+    )
+    return () => controller.abort()
+  }, [revision])
+  const loading = summary === undefined
+  const reload = () => {
+    setSummary(undefined)
+    setRevision((value) => value + 1)
+  }
+
+  return (
+    <WorkbenchSection
+      flat
+      aria-label="CI 测试结果"
+      aria-busy={loading}
+      tools={<Button icon={<ReloadOutlined aria-hidden="true" />} loading={loading} onClick={reload}>重新读取 CI</Button>}
+    >
+      {loading ? <WorkbenchNotice tone="loading" title="正在读取 GitLab CI" /> : null}
+      {summary === null ? <WorkbenchNotice tone="error" title="当前提交的 CI 结果读取失败" description="可重新读取 GitLab CI。" /> : null}
+      {summary ? <ServerCiEvidencePanel summary={summary} inlineHistory showBrowserJobs focusBrowser={focusBrowser} focusJob={focusJob} /> : null}
+    </WorkbenchSection>
+  )
+}
+
+function TestingReportBody({ view, coverage, chainOutlet, standaloneReport = false }) {
+  const [params, setParams] = useDevTestingReportSearch()
+  const { hash, state } = useLocation()
+  const requestedJob = params.get('job') || ''
+  const focusJob = requestedJob !== 'browser' && /^[a-z][a-z0-9_-]{1,79}$/u.test(requestedJob) ? requestedJob : undefined
+  const selectQualityGuide = (guide) => {
+    const next = new URLSearchParams(params)
+    next.set('guide', guide)
+    setParams(next, { state, replace: true })
+  }
+  const selectCoverageSection = (section) => {
+    const next = new URLSearchParams(params)
+    if (section === 'code') next.delete(DEV_TESTING_COVERAGE_SECTION_QUERY_KEY)
+    else next.set(DEV_TESTING_COVERAGE_SECTION_QUERY_KEY, section)
+    next.delete('coverageDomain')
+    setParams(next, { state })
+  }
+
+  const Coverage = standaloneReport && !import.meta.env.PLUSH_STANDALONE_WORKBENCH ? CoverageWithCapture : CoverageReportView
+
+  return (
+    <React.Suspense fallback={<Loading title="正在读取报告" />}>
+      {view === 'ci' ? <TestingCiReport focusBrowser={isDevTestingBrowserCiResult(params, hash)} focusJob={focusJob} /> : null}
+      {view === 'coverage' ? (
+        <Coverage
+          coverage={coverage}
+          strategySource={strategySource}
+          section={parseDevTestingCoverageSection(params)}
+          onSectionChange={selectCoverageSection}
+          state={coverage.workspace}
+          snapshotState={coverage.snapshot}
+          loading={coverage.loading}
+          onReload={coverage.reload}
+        />
+      ) : null}
+      {view === 'chains' ? chainOutlet || <ChainAuditReport /> : null}
+      {view === 'pressure' ? (standaloneReport ? <PressureWorkspace /> : <DevPressurePanel />) : null}
+      {view === 'tiers' ? (
+        import.meta.env.PLUSH_STANDALONE_WORKBENCH
+          ? <WorkbenchNotice title="请在本地开发工作台运行固定检查" description="当前提交的流水线可在 CI 测试结果查看。" />
+          : <ValidationPlanWorkspace />
+      ) : null}
+      {view === 'server' ? <DevVerificationEvidence /> : null}
+      {view === 'closeout' ? <CloseoutReport /> : null}
+      {view === 'guide' ? <TestingGuide /> : null}
+      {view === 'test-sources' ? <TestSourceCatalog /> : null}
+      {view === DEV_TESTING_FULL_ACCEPTANCE_VIEW ? (
+        !standaloneReport ? <DataPreparationReport /> : import.meta.env.PLUSH_STANDALONE_WORKBENCH
+          ? <WorkbenchNotice title="请在本地开发工作台运行完整回归" description="完整回归需要本机的临时数据库，结束后自动清理。" />
+          : <FullAcceptanceWorkspace />
+      ) : null}
+      {view === 'data' ? <DataPreparationReport profileKey={DEV_DATA_PREPARATION_PROFILE_KEYS.scenarioDemo} /> : null}
+      {view === 'quality' ? (
+        <>
+          <QualityGateRulesView active guide={params.get('guide') === 'hooks' ? 'hooks' : 'flows'} onGuide={selectQualityGuide} sectionOnly />
+          <DevVerificationEvidence compact />
+        </>
+      ) : null}
+    </React.Suspense>
+  )
+}
+
+function getTestingReadingTarget(to, title) {
+  const url = new URL(to, 'http://localhost')
+  const params = url.searchParams
+  if (url.hash === '#coverage-browser') params.set('acceptanceItem', 'browser')
+  const views = {
+    [DEV_BUSINESS_CHAIN_AUDIT_ROUTE]: 'chains',
+    [DEV_DATA_PREPARATION_ROUTE]: 'data',
+    [DEV_QUALITY_GATES_ROUTE]: 'quality',
+  }
+  return { title, view: views[url.pathname] || resolveDevTestingView(params), search: params.toString() }
+}
+
+function TestingReadingPanel({ target, coverage }) {
+  const search = useState(() => new URLSearchParams(target.search))
+  return (
+    <DevTestingReadingContext.Provider value={search}>
+      <TestingReportBody view={target.view} coverage={coverage} />
+    </DevTestingReadingContext.Provider>
+  )
+}
+
+export default function DevTestingPage() {
+  const location = useLocation()
+  const [params] = useSearchParams()
+  const [guideReading, setGuideReading] = useTestingGuideHistory()
+  const [compactNavigationOpen, setCompactNavigationOpen] = useState(false)
+  const [reading, setReading] = useState(guideReading?.target ?? null)
+  const [readingOpen, setReadingOpen] = useState(Boolean(guideReading))
+  const [readingPanel, setReadingPanel] = useState(null)
+  const trigger = useRef(null)
+  const isChain = location.pathname.replace(/\/+$/u, '') === DEV_BUSINESS_CHAIN_AUDIT_ROUTE
+  const view = isChain ? 'chains' : resolveDevTestingView(params, location.hash)
+  const overview = view === 'overview'
+  const coverage = useCoverageReports(overview || view === 'coverage')
+  const title = view === 'ci' && isDevTestingBrowserCiResult(params, location.hash) ? '浏览器回归结果' : REPORT_TITLES[view] || '测试验证'
+  const testingReturnSearch = view === 'chains' && location.state?.testingReturnSearch
+
+  const openReading = useCallback((to, label, element, overviewContext) => {
+    const target = getTestingReadingTarget(to, label)
+    trigger.current = { element }
+    setReading(target)
+    setReadingOpen(true)
+    if (target.view === 'guide') setGuideReading({ target, overview: overviewContext })
+  }, [setGuideReading])
+
+  const closeReading = () => {
+    setReadingOpen(false)
+    if (guideReading) setGuideReading(null)
+  }
+
+  useEffect(() => {
+    if (readingOpen || readingPanel || !reading) return undefined
+    const source = trigger.current
+    let focusFrame
+    const settleFrame = requestAnimationFrame(() => {
+      focusFrame = requestAnimationFrame(() => {
+        if (trigger.current === source && source?.element.isConnected) {
+          source.element.focus({ preventScroll: true })
+        }
+      })
+    })
+    return () => {
+      cancelAnimationFrame(settleFrame)
+      if (focusFrame !== undefined) cancelAnimationFrame(focusFrame)
+    }
+  }, [reading, readingOpen, readingPanel])
+
+  return (
+    <div className="erp-dev-testing-page erp-dev-workspace-page erp-dev-tool-page erp-dev-testing-page--local">
       <DevPageNav />
       <DevPageHeader
         className="erp-dev-testing-header"
-        title={
+        tools={overview ? (
+          <Button type="primary" aria-haspopup="dialog" onClick={(event) => openReading(TESTING_CI_RESULT_LINK.to, TESTING_CI_RESULT_LINK.label, event.currentTarget)}>
+            {TESTING_CI_RESULT_LINK.label}
+          </Button>
+        ) : null}
+        title={(
           <div className="erp-dev-testing-header__copy">
+            <Button className="erp-dev-testing-mobile-menu-trigger" type="text" size="small" aria-label="打开工作台导航" aria-expanded={compactNavigationOpen} icon={<MenuOutlined aria-hidden="true" />} onClick={() => setCompactNavigationOpen(true)} />
             <Space align="center" size={10}>
-              <SafetyCertificateOutlined className="erp-dev-testing-header__icon" />
-              <Title level={1} className="erp-dev-testing-title">
-                {isCloseoutView
-                  ? 'Git 收口检查'
-                  : view === VIEW_COMMANDS
-                    ? '专项检查命令'
-                    : DEV_PAGE_TITLE_BY_ROUTE[DEV_TESTING_ROUTE]}
-              </Title>
+              <SafetyCertificateOutlined className="erp-dev-testing-header__icon" aria-hidden="true" />
+              <Title level={1} className="erp-dev-testing-title">{title}</Title>
             </Space>
           </div>
-        }
-        navigation={
-          <>
-            <div
-              className="erp-dev-testing-group-nav"
-              hidden={isAuxiliaryView && view !== VIEW_COMMANDS}
-            >
-              <SlidingTabList
-                aria-label="测试环境与指引"
-                options={getDevTestingViewGroups(
-                  Boolean(import.meta.env.PLUSH_STANDALONE_WORKBENCH)
-                )}
-                value={viewGroup}
-                onChange={(group) =>
-                  selectView(
-                    group === 'workspace' ? lastWorkspaceView.current : group
-                  )
-                }
-              />
-            </div>
-            <div
-              className="erp-dev-testing-auxiliary-nav"
-              hidden={!isAuxiliaryView || view === VIEW_COMMANDS}
-            >
-              {!isCloseoutView ? (
-                <Button
-                  type="link"
-                  icon={<LeftOutlined aria-hidden="true" />}
-                  onClick={() => selectView(returnView)}
-                >
-                  返回{returnViewLabel}
-                </Button>
-              ) : null}
-              <Text type="secondary">
-                {isCloseoutView
-                  ? closeoutToolbarText
-                  : `找到 ${allCommandBlocks.length} 项命令`}
-              </Text>
-            </div>
-          </>
-        }
+        )}
       />
-
       <main className="erp-dev-testing-shell">
-        <div className="erp-dev-testing-scope">
-          {view !== DEV_TESTING_FULL_ACCEPTANCE_VIEW ? <DevTestingEnvironment view={view} compact /> : null}
-          <div className="erp-dev-testing-primary-nav" hidden={viewGroup !== 'workspace' || isAuxiliaryView}>
-            <SlidingTabList
-              aria-label="测试验证工作区主视图"
-              options={DEV_TESTING_WORKSPACE_VIEWS}
-              value={viewGroup === 'workspace' && !isAuxiliaryView ? view : lastWorkspaceView.current}
-              onChange={selectView}
-            />
-          </div>
-        </div>
-        <section className={view === 'server' ? undefined : 'erp-dev-testing-reader'}>
-          <React.Suspense fallback={<Loading title="正在读取链路报告" />}>
-            <Outlet />
-          </React.Suspense>
-          {view === 'server' ? <DevVerificationEvidence /> : null}
-          {view === VIEW_OVERVIEW ? (
-            <DevTestingOverview
-              state={coverageState}
-              snapshotState={coverageSnapshotState}
-              loading={coverageLoading}
-              onReload={() => setCoverageReloadKey((value) => value + 1)}
-            />
-          ) : null}
-          {view === VIEW_TIERS && import.meta.env.PLUSH_STANDALONE_WORKBENCH ? (
-            <Alert type="info" showIcon message="本轮固定检查与覆盖基线采集在本地开发机执行；CI 结果见“服务器验证”，本服务的压力测试使用隔离环境。" />
-          ) : null}
-          {view === VIEW_TIERS && !import.meta.env.PLUSH_STANDALONE_WORKBENCH ? (
-            <div className="erp-dev-testing-tier-view">
-              <ValidationWorkspace
-                plan={testingPlan}
-                tiers={tiers}
-                planLoading={testingPlanLoading}
-                planError={testingPlanError}
-                summary={testingSummary}
-                summaryError={testingSummaryError}
-                actionStarting={testingActionStarting}
-                customerScope={customerScope}
-                customerReady={customerReady}
-                onGeneratePlan={generateTestingPlan}
-                onRunAction={runTestingAction}
-              />
+        {overview ? (
+          <DevTestingOverview
+            state={coverage.workspace}
+            snapshotState={coverage.snapshot}
+            loading={coverage.loading}
+            onRead={openReading}
+            onCoverageReload={coverage.reload}
+            initialContext={guideReading?.overview}
+          />
+        ) : (
+          <>
+            <div className="erp-dev-testing-scope">
+              <Link to={testingReturnSearch ? { pathname: DEV_QUALITY_ROUTE, search: testingReturnSearch } : DEV_QUALITY_ROUTE}>
+                <ArrowLeftOutlined aria-hidden="true" /> 测试验证
+              </Link>
+              {['ci', 'coverage', 'chains', 'pressure'].includes(view) ? <DevTestingEnvironment view={view} compact /> : null}
             </div>
-          ) : null}
-
-          {view === VIEW_GUIDE || view === VIEW_COMMANDS ? (
-            <section className="erp-dev-testing-guide" aria-label="测试指引">
-              <WorkbenchReading
-                className="erp-dev-testing-guide-reading"
-                label="测试指引目录"
-                items={GUIDE_OPTIONS}
-                value={view === VIEW_COMMANDS ? 'presets' : guideTopic}
-                onChange={(value) => {
-                  const next = new URLSearchParams(searchParams)
-                  next.set('guide', value)
-                  next.set(VIEW_QUERY_KEY, VIEW_GUIDE)
-                  next.delete('returnView')
-                  next.delete('testingDetail')
-                  setSearchParams(next, { state: location.state })
-                }}
-              >
-                <h2>{view === VIEW_COMMANDS ? '常用命令' : GUIDE_OPTIONS.find((item) => item.value === guideTopic).label}</h2>
-                {view === VIEW_COMMANDS ? commandLibrary : ['methods', 'devices', 'growth'].includes(guideTopic) ? (
-                  <DevTestingStrategyGuide source={strategySource} topic={guideTopic} />
-                  ) : guideTopic === 'tiers' ? (
-                    <section className="erp-dev-testing-guide-tiers">
-                      <div className="erp-dev-testing-tier-grid">{tiers.map((tier) => <TierCard key={tier.key} tier={tier} />)}</div>
-                    </section>
-                  ) : (
-                    <section className="erp-dev-testing-guide-presets">
-                      <div className="erp-dev-testing-related">
-                        <SearchInput allowClear placeholder="搜索常用检查" value={keyword} onSearch={(value) => setCommandKeyword(value)} />
-                        <Button onClick={() => selectView(VIEW_COMMANDS)}>查专项命令</Button>
-                      </div>
-                      <div className="erp-dev-testing-presets" aria-label="常用测试命令预设">{matchingPresets.map((preset) => <QuickPreset key={preset.key} preset={preset} />)}</div>
-                      {matchingPresets.length === 0 ? <Empty description="没有匹配的常用检查" /> : null}
-                    </section>
-                  )}
-              </WorkbenchReading>
-            </section>
-          ) : null}
-
-          {view === VIEW_CLOSEOUT ? (
-            <GitCloseoutView
-              hooks={testingSummary?.hooks || null}
-              loading={!testingSummary && !testingSummaryError}
-              error={testingSummaryError}
-              onReload={reloadTestingSummary}
-            />
-          ) : null}
-
-          {view === VIEW_COVERAGE ? (
-            <CoverageReportView
-              strategySource={strategySource}
-              section={coverageSection}
-              onSectionChange={selectCoverageSection}
-              state={coverageState}
-              snapshotState={coverageSnapshotState}
-              loading={coverageLoading}
-              operation={coverageOperation}
-              operationError={coverageOperationError}
-              operationStarting={coverageOperationStarting}
-              qaBusy={testingBusy}
-              qaReady={Boolean(testingSummary) && !testingSummaryError}
-              onCollect={collectCoverage}
-              onRunConsistency={() => runTestingAction('business-consistency')}
-              onReload={reloadCoverage}
-            />
-          ) : null}
-          {view === VIEW_PRESSURE ? (
-            <DevPressurePanel
-              summary={testingSummary}
-              summaryError={testingSummaryError}
-              actionStarting={testingActionStarting}
-              onRun={runTestingAction}
-              onReloadTesting={reloadTestingSummary}
-            />
-          ) : null}
-          {view === DEV_TESTING_FULL_ACCEPTANCE_VIEW ? (
-            import.meta.env.PLUSH_STANDALONE_WORKBENCH
-              ? <WorkbenchNotice title="请在本地开发工作台运行完整回归" description="完整回归需要本机的临时数据库，结束后自动清理。" />
-              : (
-                <React.Suspense fallback={<Loading title="正在检查完整回归条件" />}>
-                  <FullAcceptanceWorkspace />
-                </React.Suspense>
-              )
-          ) : null}
-
-        </section>
+            <TestingReportBody view={view} coverage={coverage} chainOutlet={isChain ? <Outlet /> : null} standaloneReport />
+          </>
+        )}
       </main>
+      {reading ? (
+        <Drawer
+          title={reading.title}
+          width="min(1040px, 100vw)"
+          open={readingOpen}
+          onClose={closeReading}
+          panelRef={setReadingPanel}
+          rootClassName="erp-dev-testing-page erp-dev-testing-reading-drawer"
+          destroyOnHidden
+        >
+          <TestingReadingPanel key={`${reading.view}:${reading.search}`} target={reading} coverage={coverage} />
+        </Drawer>
+      ) : null}
+      {compactNavigationOpen ? (
+        <Drawer open title="开发页面导航" rootClassName="erp-dev-testing-mobile-menu" placement="left" width={300} onClose={() => setCompactNavigationOpen(false)}>
+          <DevPageNav onActiveRouteClick={() => setCompactNavigationOpen(false)} />
+        </Drawer>
+      ) : null}
     </div>
   )
 }

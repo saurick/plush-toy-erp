@@ -366,8 +366,6 @@ export function createDevPressureScenarios({
           0
         )
         await assertNoHorizontalOverflow(page, '压力报告长方法与摘要')
-        const nav = page.locator('.erp-dev-testing-primary-nav')
-        const before = await nav.boundingBox()
         const reload = async (showDetails = true) => {
           if (await page.getByRole('dialog', { name: '压力测试报告详情', exact: true }).isVisible()) await closeTestingDetails(page)
           await panel.getByRole('button', { name: '重新读取报告', exact: true }).click()
@@ -420,13 +418,9 @@ export function createDevPressureScenarios({
         assert.equal(new URL(page.url()).searchParams.get('load'), 'capacity')
         assert.equal(actionRequests.length, 0, '切换档位与刷新只恢复选择，不启动测试')
         const pressureContext = new URL(page.url()).searchParams.toString()
-        const primaryTabs = page.getByRole('tablist', { name: '测试验证工作区主视图' })
-        const groups = page.getByRole('tablist', { name: '测试环境与指引' })
-        await groups.getByRole('tab', { name: '测试指引', exact: true }).click()
-        await page.reload()
-        await groups.getByRole('tab', { name: '测试指引', exact: true, selected: true }).waitFor()
-        await groups.getByRole('tab', { name: '本地测试', exact: true }).click()
-        await primaryTabs.getByRole('tab', { name: '压力测试', exact: true }).click()
+        await page.goto(new URL('/__dev/testing?view=guide', page.url()).href)
+        await page.getByRole('navigation', { name: '测试指引目录', exact: true }).waitFor()
+        await page.goBack()
         await panel.getByRole('button', { name: '运行 10 分钟容量', exact: true }).waitFor()
         assert.equal(new URL(page.url()).searchParams.toString(), pressureContext)
         assert.equal(actionRequests.length, 0, '查看指引再返回只恢复压力档位，不发起运行')
@@ -461,54 +455,13 @@ export function createDevPressureScenarios({
         await panel.getByText('业务造数 · 20 / 42', { exact: true }).waitFor()
         assert.equal(actionRequests.length, 1, '刷新恢复运行状态不得重新启动')
         const requestsBeforeSwitch = reportReads
-        const motion = await nav.evaluate(async (root) => {
-          const group = root.querySelector('.erp-sliding-tab-list')
-          const read = () =>
-            new DOMMatrixReadOnly(getComputedStyle(group, '::before').transform)
-              .m41
-          const initial = read()
-          const samples = []
-          const target = [...group.querySelectorAll('[role="tab"]')]
-            .find((tab) => tab.textContent.trim() === '本轮验证')
-          target.click()
-          for (let index = 0; index < 30; index++) {
-            await new Promise((resolve) => requestAnimationFrame(resolve))
-            samples.push(read())
-          }
-          return { initial, final: samples.at(-1), samples }
-        })
-        assert(
-          Math.abs(motion.initial - motion.final) > 5,
-          '压力测试页签应移动到本轮验证'
-        )
-        assert(
-          motion.samples.some(
-            (x) =>
-              Math.abs(x - motion.initial) > 1 && Math.abs(x - motion.final) > 1
-          ),
-          '真实切换应存在动画中间帧'
-        )
+        await page.goto(new URL('/__dev/testing?view=tiers', page.url()).href)
         await page.getByRole('table', { name: '固定检查与独立证据' }).waitFor()
         assert.equal(await page.locator('.erp-dev-pressure-panel').count(), 0)
-        const after = await nav.boundingBox()
-        assert(
-          Math.abs(before.x - after.x) < 1 &&
-            Math.abs(before.width - after.width) < 1,
-          '主页签几何保持稳定'
-        )
         assert(reportReads >= requestsBeforeSwitch)
-        await page.emulateMedia({ reducedMotion: 'reduce' })
-        await nav.getByText('压力测试', { exact: true }).click()
-        const duration = await nav
-          .locator('.erp-sliding-tab-list')
-          .evaluate(
-            (group) => getComputedStyle(group, '::before').transitionDuration
-          )
-        assert(
-          duration.split(',').every((value) => parseFloat(value) === 0),
-          '减少动态效果时应关闭位移动画'
-        )
-        await panel.waitFor()
+        await page.goBack()
+        await panel.getByText('业务造数 · 20 / 42', { exact: true }).waitFor()
+        assert.equal(actionRequests.length, 1, '往返验证计划应恢复压测状态')
         operation = null
         mode = 'deferred'
         await reload()
@@ -516,7 +469,8 @@ export function createDevPressureScenarios({
         while (!deferredRead && Date.now() < deferredDeadline)
           { await page.waitForTimeout(20) }
         assert(deferredRead, '压力报告请求在 10 秒内未发出')
-        await nav.getByText('本轮验证', { exact: true }).click()
+        await page.goto(new URL('/__dev/testing?view=tiers', page.url()).href)
+        await page.getByRole('heading', { name: '本轮验证', exact: true }).waitFor()
         await reply(deferredRead, { schemaVersion: 'invalid' }).catch(() => {})
         releaseDeferred()
         assert.equal(

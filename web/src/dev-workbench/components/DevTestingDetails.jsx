@@ -1,12 +1,13 @@
 import { Button, Drawer } from 'antd'
 import { useRef } from 'react'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
+import { useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import '../styles/dev-testing-simplicity.css'
 
 // A single scoped query restores the requested material after returning from a test task.
 export default function DevTestingDetails({ id, label = '查看详情', title = label, children, className = '', inline = false }) {
   const { state } = useLocation()
-  const [params, setParams] = useSearchParams()
+  const [params, setParams] = useDevTestingReportSearch()
   const open = params.get('testingDetail') === id
   const trigger = useRef(null)
   const select = (nextOpen) => {
