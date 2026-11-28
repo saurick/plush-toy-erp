@@ -2,15 +2,20 @@ import React, { useId, useLayoutEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import '../styles/dev-ui-design-callouts.css'
 
-export default function DevUIDesignCallouts({ points, children }) {
+export default function DevUIDesignCallouts({ points, children, selectWholeRegion = false, renderLinks }) {
   const [params, setParams] = useSearchParams()
   const root = useRef(null)
   const pendingTarget = useRef(null)
   const descriptionId = useId()
   const active = points.find(({ key }) => key === params.get('point')) || points[0]
 
-  const locate = (destination) => {
-    root.current?.querySelector(destination)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  const locate = ({ destination, focus }) => {
+    const target = root.current?.querySelector(destination)
+    if (focus) {
+      const control = target?.matches('[data-guide-region]') ? target.querySelector('button') : target
+      control?.focus({ preventScroll: true })
+    }
+    target?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
   useLayoutEffect(() => {
     if (pendingTarget.current) {
@@ -19,12 +24,12 @@ export default function DevUIDesignCallouts({ points, children }) {
     }
   }, [active.key])
 
-  const select = (key, destination) => {
+  const select = (key, destination, focus = false) => {
     if (active.key === key) {
-      locate(destination)
+      locate({ destination, focus })
       return
     }
-    pendingTarget.current = destination
+    pendingTarget.current = { destination, focus }
     const next = new URLSearchParams(window.location.search)
     if (key === points[0].key) next.delete('point')
     else next.set('point', key)
@@ -36,14 +41,14 @@ export default function DevUIDesignCallouts({ points, children }) {
     const { title } = points[index]
     const selected = active.key === key
     return (
-      <div className="erp-design-callouts__region" data-guide-region={key} data-active={selected}>
+      <div className="erp-design-callouts__region" data-guide-region={key} data-active={selected} data-select-region={selectWholeRegion || undefined}>
         <button
           type="button"
           className="erp-design-callouts__marker"
           aria-label={`图解 ${index + 1}：${title}`}
           aria-pressed={selected}
           aria-controls={descriptionId}
-          onClick={() => select(key, '[data-guide-explanation]')}
+          onClick={(event) => select(key, '[data-guide-explanation]', Boolean(renderLinks) && event.detail === 0)}
         >
           <span aria-hidden="true">{index + 1}</span>
         </button>
@@ -54,10 +59,16 @@ export default function DevUIDesignCallouts({ points, children }) {
 
   return (
     <div className="erp-design-callouts" ref={root}>
-      <div className="erp-design-callouts__layout">
+      <div className="erp-design-callouts__layout" data-full-scene={selectWholeRegion || undefined}>
         <div className="erp-design-callouts__scene">{children(point)}</div>
         <aside className="erp-design-callouts__notes" aria-label="图解要点">
-          <h3>图解要点</h3>
+          {renderLinks ? (
+            <div data-guide-explanation="" tabIndex={-1}>
+              <h3>{active.title}的放置理由</h3>
+              <p id={descriptionId} role="status">{active.description}</p>
+              {renderLinks(active)}
+            </div>
+          ) : <h3>图解要点</h3>}
           <ol>
             {points.map(({ key, title }, index) => (
               <li key={key}>
@@ -67,7 +78,7 @@ export default function DevUIDesignCallouts({ points, children }) {
                   aria-label={`${index + 1} ${title}`}
                   aria-pressed={active.key === key}
                   aria-controls={descriptionId}
-                  onClick={() => select(key, `[data-guide-region="${key}"]`)}
+                  onClick={(event) => select(key, `[data-guide-region="${key}"]`, Boolean(renderLinks) && event.detail === 0)}
                 >
                   <span aria-hidden="true">{index + 1}</span>
                   {title}
@@ -75,7 +86,7 @@ export default function DevUIDesignCallouts({ points, children }) {
               </li>
             ))}
           </ol>
-          <p id={descriptionId} data-guide-explanation="" role="status">{active.description}</p>
+          {!renderLinks && <p id={descriptionId} data-guide-explanation="" role="status">{active.description}</p>}
         </aside>
       </div>
     </div>

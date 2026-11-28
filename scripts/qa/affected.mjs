@@ -747,6 +747,8 @@ function devBrowserScenarioNames(file) {
     [/DevControlStandards|DevProductImagePreviewExample|devControlUsageLocations/u, "dev-ui-product-image-preview-example"],
     [/DevControlStandards|DevProductImagePreviewExample|devControlUsageLocations/u, "dev-ui-media-thumbnail-samples"],
     [/DevControlStandards|BusinessChainDesignPicker|DevUISingleControlExamples/u, "dev-ui-shared-control-ownership"],
+    [/DevUIFeedbackGuide|DevUIDesignIllustrations|DevUIPageLayoutGuide|DevUIDesignCallouts|dev-ui-design(?:-callouts)?\.css|DevUISourceExamples|devUIDesignDetailScenarios/u, "dev-ui-design-reading-details"],
+    [/DevUIPageLayoutGuide|DevUIDesignIllustrations|DevUIDesignCallouts|dev-ui-design(?:-callouts)?\.css|devUIDesignReading|devUIDesignDetailScenarios/u, "dev-ui-design-page-layout-map"],
     [/ServerCiJobGuideDrawer/u, "dev-quality-gates-desktop-light"],
   ].flatMap(([pattern, scenario]) => pattern.test(file) ? [scenario] : []);
   if (DIRECTORY_COMPONENT_SOURCE.test(file)) directory.push(

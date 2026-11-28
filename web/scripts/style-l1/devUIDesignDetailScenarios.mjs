@@ -1,6 +1,5 @@
 import { writeFile } from 'node:fs/promises'
 import { chooseUIDesignMode, chooseUIDesignState, openUIDesignMobileTasks, visibleUIDesignFrame } from './devUIDesignNavigation.mjs'
-import { verifyMobileNavigationMotion as verifySlidingMotion } from './slidingMotionAssertions.mjs'
 import { getContrastRatio } from './colorAssertions.mjs'
 import { createDevWorkCenterDesignScenarios } from './devWorkCenterDesignScenarios.mjs'
 import { createDevSharedComponentScenarios } from './devSharedComponentScenarios.mjs'
@@ -356,6 +355,65 @@ export function createDevUIDesignDetailScenarios({
       },
     },
     {
+      name: 'dev-ui-design-page-layout-map',
+      path: '/__dev/ui-design?view=specification&topic=layout',
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => {
+        const layout = page.locator('#design-layout .erp-design-layout')
+        await layout.waitFor()
+        const mapNotes = page.getByRole('complementary', { name: '图解要点' })
+        const mapLinks = mapNotes.getByRole('link')
+        const areas = ['navigation', 'header', 'tabs', 'filters', 'actions', 'record', 'table', 'chart', 'help']
+        assert.equal(await layout.locator('[data-guide-region]').count(), areas.length)
+        for (const key of areas) {
+          const area = layout.locator(`[data-guide-region="${key}"]`)
+          await area.click()
+          await area.locator('button[aria-pressed="true"]').first().waitFor()
+          assert.ok((await mapNotes.getByRole('status').innerText()).trim())
+          assert.equal(await mapLinks.count(), 2)
+        }
+        const tableRows = layout.locator('[data-guide-region="table"] tbody tr[data-row-key]')
+        const statuses = await tableRows.locator('td:last-child').allTextContents()
+        const bars = await layout.locator('.erp-design-layout-chart > div').allTextContents()
+        assert.ok(statuses.length > 1)
+        assert.deepEqual(bars, [...new Set(statuses)].map((status) => `${status}${statuses.filter((value) => value === status).length} 笔`))
+        await layout.getByRole('button', { name: /搜索与筛选/ }).press('Enter')
+        await page.waitForFunction(() => document.activeElement?.hasAttribute('data-guide-explanation'))
+        await page.keyboard.press('Tab')
+        assert.equal(await mapLinks.first().evaluate((link) => link === document.activeElement), true)
+        await mapNotes.getByRole('link', { name: '筛选与搜索样例' }).click()
+        await page.getByRole('heading', { name: '筛选与搜索', exact: true }).waitFor()
+        await page.goBack()
+        await layout.locator('[data-guide-region="filters"][data-active="true"]').waitFor()
+        await mapNotes.getByRole('link', { name: '规范 · 桌面筛选浮层' }).click()
+        await page.getByRole('article', { name: '电脑版筛选气泡' }).waitFor()
+        await page.goBack()
+        await layout.locator('[data-guide-region="filters"][data-active="true"]').waitFor()
+        await page.setViewportSize({ width: 390, height: 844 })
+        await layout.locator('[data-guide-region="chart"]').click()
+        await mapNotes.getByRole('link', { name: '柱形图样例' }).click()
+        await page.getByRole('heading', { name: '交付结果：数量差多少？' }).waitFor()
+        await page.goBack()
+        await layout.locator('[data-guide-region="chart"][data-active="true"]').waitFor()
+        await page.waitForFunction(() => {
+          const link = document.activeElement
+          const reader = link?.closest('.erp-design-document-content')
+          if (link?.dataset.layoutLink !== 'example' || !reader) return false
+          const bounds = link.getBoundingClientRect()
+          const panelBounds = reader.getBoundingClientRect()
+          return bounds.top >= panelBounds.top - 1 && bounds.bottom <= panelBounds.bottom + 1
+        })
+        await assertNoHorizontalOverflow(page)
+        for (const width of [320, 1024]) {
+          await page.setViewportSize({ width, height: 844 })
+          const clipped = await layout.locator('[data-guide-region]').evaluateAll((regions) => regions
+            .filter((region) => region.scrollWidth > region.clientWidth + 1)
+            .map((region) => region.dataset.guideRegion))
+          assert.deepEqual(clipped, [], `${width}px 位置图的查询、表格和标注均可读`)
+        }
+      },
+    },
+    {
       name: 'dev-ui-design-reading-details',
       path: '/__dev/ui-design?topic=layout',
       viewport: { width: 1440, height: 900 },
@@ -382,7 +440,7 @@ export function createDevUIDesignDetailScenarios({
         }
         const diagram = page.locator('.erp-markdown-mermaid__canvas > svg')
         await page
-          .getByRole('heading', { name: '页面骨架：先分工，再分配空间' })
+          .getByRole('heading', { name: '采购订单整页位置图' })
           .waitFor()
         assert.equal(
           await page.locator('.erp-design-prose').count(),
@@ -401,18 +459,14 @@ export function createDevUIDesignDetailScenarios({
           padding: getComputedStyle(
             node.querySelector('.erp-design-layout-content')
           ).paddingLeft,
-          gap: node
-            .querySelector('.erp-design-layout-gap')
-            .getBoundingClientRect().height,
+          gap: getComputedStyle(node.querySelector('.erp-design-layout-content')).rowGap,
         }))
         assert.deepEqual(geometry, {
           sidebar: 206,
           account: 46,
           padding: '8px',
-          gap: 6,
+          gap: '6px',
         })
-        await page.getByRole('button', { name: '图解 B：账号与操作' }).click()
-        assert.equal(await layout.getAttribute('data-highlight'), 'header')
         await page.getByRole('switch', { name: '收起示意侧栏' }).click()
         assert.equal(
           await layout
@@ -421,21 +475,6 @@ export function createDevUIDesignDetailScenarios({
           64
         )
         await page.getByRole('switch', { name: '收起示意侧栏' }).click()
-        await verifySlidingMotion(
-          page,
-          assert,
-          '.erp-design-guide-controls .erp-sliding-segmented',
-          0
-        )
-        assert.equal(await layout.getAttribute('data-highlight'), 'navigation')
-        await verifySlidingMotion(
-          page,
-          assert,
-          '.erp-design-guide-controls .erp-sliding-segmented',
-          3,
-          true
-        )
-        assert.equal(await layout.getAttribute('data-highlight'), 'data')
 
         await search.fill('不存在的图解')
         await search.press('Enter')
@@ -810,7 +849,7 @@ export function createDevUIDesignDetailScenarios({
         await page.getByRole('tab', { name: '设计说明', exact: true }).click()
         await page.getByRole('navigation', { name: '设计阅读目录' }).getByRole('button', { name: '页面骨架', exact: true }).click()
         await page
-          .getByRole('heading', { name: '页面骨架：先分工，再分配空间' })
+          .getByRole('heading', { name: '采购订单整页位置图' })
           .waitFor()
         await page.getByRole('tab', { name: '设计依据', exact: true }).click()
         await page

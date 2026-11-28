@@ -29,6 +29,18 @@
   background: var(--erp-primary-softer);
 }
 
+.erp-design-callouts__region[data-select-region] {
+  position: relative;
+}
+
+.erp-design-callouts__region[data-select-region] .erp-design-callouts__marker::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  content: '';
+}
+
 .erp-design-callouts__target {
   min-width: 0;
   padding: 6px 8px 6px 0;
@@ -51,6 +63,10 @@
 .erp-design-callouts__marker {
   width: 44px;
   justify-content: center;
+}
+
+.erp-design-callouts__region[data-select-region] .erp-design-callouts__marker {
+  align-self: start;
 }
 
 .erp-design-callouts__note {
@@ -120,6 +136,13 @@
 
 @container design-callouts (max-width: 760px) {
   .erp-design-callouts__layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+@container design-callouts (min-width: 761px) and (max-width: 1050px) {
+  .erp-design-callouts__layout[data-full-scene] {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }

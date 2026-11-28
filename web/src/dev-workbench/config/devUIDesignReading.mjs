@@ -21,7 +21,7 @@ const UI_DESIGN_TOPICS = [
     key: 'layout',
     title: '页面骨架',
     group: '布局与视觉',
-    description: '导航、顶栏、操作和数据怎样分工',
+    description: '在采购订单整页位置图中查看页签、搜索筛选、整页操作、记录操作、表格、可视化和说明的放置理由',
     rules: { specification: 'page-shell-dimensions' },
   },
   {

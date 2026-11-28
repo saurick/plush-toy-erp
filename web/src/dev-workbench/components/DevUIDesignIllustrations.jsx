@@ -1,39 +1,13 @@
 import React, { useState } from 'react'
-import { Button, Slider, Switch } from 'antd'
+import { Button, Slider } from 'antd'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import BusinessCellStack from '@/erp/components/business-list/BusinessCellStack.jsx'
 import DevUIDesignMechanisms from './DevUIDesignMechanisms.jsx'
 import DevUIDesignCallouts from './DevUIDesignCallouts.jsx'
+import DevUIPageLayoutGuide from './DevUIPageLayoutGuide.jsx'
 import DevUIFeedbackGuide from './DevUIFeedbackGuide.jsx'
 import DevWorkCenterDesign from './DevWorkCenterDesign.jsx'
 import { WORK_CENTER_DESIGN_TOPICS } from '../config/devWorkCenterDesign.mjs'
-
-const LAYOUT_PARTS = [
-  {
-    value: 'navigation',
-    label: '导航',
-    title: '固定导航，减少重新找入口',
-    text: '侧栏承担模块定位，内容区承担当前工作。展开时保留可扫描的文字，熟悉模块后可收起，为宽表释放空间。',
-  },
-  {
-    value: 'header',
-    label: '账号与操作',
-    title: '账号固定底部，刷新跟随当前页面',
-    text: '账号固定在侧栏底部，外观设置收进账号菜单；刷新放在页面标题或工具栏。移除单独占高的全局顶栏，窄屏从页面操作打开导航。',
-  },
-  {
-    value: 'spacing',
-    label: '留白',
-    title: '用间距说明哪些内容属于一组',
-    text: '页面外边距隔开导航与工作内容；操作区内部留白让控件不贴边。搜索、筛选与动作沿同一阅读边缘排列，避免每一层再套一张卡片。',
-  },
-  {
-    value: 'data',
-    label: '数据',
-    title: '把最大面积留给需要比较的内容',
-    text: '列表适合逐列比较日期、数量和金额。表头与数据对齐，宽表只在自身区域滚动，页面导航和主动作保持可达。',
-  },
-]
 
 const SAMPLE_ROWS = [
   ['样例订单 A', '待处理', '1,280'],
@@ -84,118 +58,14 @@ function GuideSection({ id, title, description, children }) {
   )
 }
 
-function LayoutGuide() {
-  const [part, setPart] = useState('spacing')
-  const [collapsed, setCollapsed] = useState(false)
-  const selected = LAYOUT_PARTS.find((item) => item.value === part)
-  const point = (value, letter, label) => (
-    <button
-      type="button"
-      className="erp-design-layout-point"
-      aria-label={`图解 ${letter}：${label}`}
-      aria-pressed={part === value}
-      onClick={() => setPart(value)}
-    >
-      {letter}
-    </button>
-  )
+function LayoutGuide({ active }) {
   return (
     <GuideSection
       id="design-layout"
-      title="页面骨架：先分工，再分配空间"
-      description="点击图中的 A / B / C / D 查看分工与尺寸。虚构内容只演示分区。"
+      title="采购订单整页位置图"
+      description="从采购管理进入订单列表。点选图中区域，查看放置理由、对应样例和正式规范。"
     >
-      <div className="erp-design-guide-controls">
-        <Segmented
-          aria-label="查看布局区域"
-          options={LAYOUT_PARTS.map(({ value, label }) => ({ value, label }))}
-          value={part}
-          onChange={setPart}
-        />
-        <label className="erp-design-guide-switch">
-          <Switch
-            checked={collapsed}
-            onChange={setCollapsed}
-            aria-label="收起示意侧栏"
-          />
-          收起侧栏
-        </label>
-      </div>
-      <div className="erp-design-explainer-grid">
-        <figure className="erp-design-layout-figure">
-          <div
-            className={`erp-design-layout${collapsed ? ' is-collapsed' : ''}`}
-            data-highlight={part}
-          >
-            <div className="erp-design-layout-sidebar">
-              {point('navigation', 'A', '导航')}
-              <strong>{collapsed ? '导航' : '业务导航'}</strong>
-              <span className="erp-design-dimension">
-                {collapsed ? '64' : '206'} px
-              </span>
-              {['工作台', '销售', '采购', '库存'].map((name) => (
-                <span className="erp-design-layout-menu" key={name}>
-                  {collapsed ? name.slice(0, 1) : name}
-                </span>
-              ))}
-              <div className="erp-design-layout-account">
-                {point('header', 'B', '账号与操作')}
-                <span>{collapsed ? '账号' : '账号 · 外观'}</span>
-              </div>
-            </div>
-            <div className="erp-design-layout-body">
-              <div className="erp-design-layout-content">
-                {point('spacing', 'C', '留白')}
-                <span className="erp-design-layout-ruler">
-                  ← 页面边距 8 px →
-                </span>
-                <div className="erp-design-layout-toolbar">
-                  <strong>订单列表</strong>
-                  <span>搜索 · 筛选 · 新建 · 刷新</span>
-                  <small>内部上下 10 / 左右 12 px</small>
-                </div>
-                <div
-                  className="erp-design-layout-gap"
-                  aria-label="操作区与数据区间隔 6 px"
-                />
-                <div className="erp-design-layout-data">
-                  {point('data', 'D', '数据')}
-                  <SampleTable />
-                  <div className="erp-design-layout-table-note">
-                    数据区 · 宽表在区内滚动
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <figcaption>
-            蓝色虚线是讲解标注，正式页面通过留白、细边界与底色分组。
-          </figcaption>
-        </figure>
-        <aside className="erp-design-explanation" aria-live="polite">
-          <span className="erp-design-eyebrow">{selected.label}的设计理由</span>
-          <h3>{selected.title}</h3>
-          <p>{selected.text}</p>
-          <dl>
-            <div>
-              <dt>外部留白</dt>
-              <dd>8 px · 隔开页面与容器</dd>
-            </div>
-            <div>
-              <dt>内部留白</dt>
-              <dd>10 / 12 px · 保留操作空间</dd>
-            </div>
-            <div>
-              <dt>区块间隔</dt>
-              <dd>6 px · 操作区与数据区</dd>
-            </div>
-            <div>
-              <dt>容器边界</dt>
-              <dd>1 px 细线 · 10 px 圆角</dd>
-            </div>
-          </dl>
-        </aside>
-      </div>
+      <DevUIPageLayoutGuide active={active} />
     </GuideSection>
   )
 }
@@ -410,12 +280,12 @@ function SurfaceGuide() {
   )
 }
 
-export default function DevUIDesignIllustrations({ topic, chapters, view }) {
+export default function DevUIDesignIllustrations({ topic, chapters, view, active }) {
   if (WORK_CENTER_DESIGN_TOPICS.some((item) => item.key === topic.key)) return <DevWorkCenterDesign topic={topic} />
   if (['forms', 'dialogs', 'feedback', 'submission', 'closing'].includes(topic.key)) {
     return <DevUIFeedbackGuide topic={topic} chapters={chapters} view={view} />
   }
-  if (topic.key === 'layout') return <LayoutGuide />
+  if (topic.key === 'layout') return <LayoutGuide active={active} />
   if (topic.key === 'type') return <TypographyGuide />
   if (topic.key === 'spacing') return <SpacingGuide />
   if (topic.key === 'surfaces') return <SurfaceGuide />
