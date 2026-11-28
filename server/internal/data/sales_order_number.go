@@ -13,7 +13,6 @@ import (
 	"server/internal/data/model/ent/salesorder"
 
 	"entgo.io/ent/dialect"
-	entsql "entgo.io/ent/dialect/sql"
 	"github.com/go-kratos/kratos/v2/log"
 )
 
@@ -21,18 +20,6 @@ import (
 // manual numbers, so a concurrent save cannot claim the next automatic number.
 // The unique order_no index remains the final constraint.
 const salesOrderNumberLock int64 = 0x53414c45534e4f
-
-// Ent UpdateOne may request a nested graph transaction. All statements already
-// belong to the draft SQL transaction; only salesOrderDraftTx may finish it.
-type salesOrderDraftDriver struct {
-	*entsql.Driver
-}
-
-func (driver salesOrderDraftDriver) Tx(context.Context) (dialect.Tx, error) {
-	return dialect.NopTx(driver.Driver), nil
-}
-
-func (salesOrderDraftDriver) Close() error { return nil }
 
 type salesOrderDraftTx struct {
 	*ent.Client
@@ -67,7 +54,7 @@ func beginSalesOrderDraftTx(ctx context.Context, data *Data) (*salesOrderDraftTx
 			return nil, err
 		}
 	}
-	client := newBusinessEntClient(ent.Driver(salesOrderDraftDriver{entsql.NewDriver(sqlDialect, entsql.Conn{ExecQuerier: tx})}))
+	client := newTransactionEntClient(sqlDialect, tx)
 	// Preserve aggregate hooks registered on the application client, including
 	// failures that must roll back the entire header-and-items save.
 	client.SalesOrder.Use(data.postgres.SalesOrder.Hooks()...)

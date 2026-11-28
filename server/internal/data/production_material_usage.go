@@ -26,7 +26,7 @@ func productionMaterialIssuedQuantities(ctx context.Context, client *ent.Client,
 	byID := make(map[int]*ent.ProductionOrderMaterialRequirement, len(requirements))
 	for _, requirement := range requirements {
 		ids = append(ids, requirement.ID)
-		byID[requirement.ID] = requirement
+		byID[requirement.ID] = effectiveProductionRequirement(requirement)
 	}
 	facts, err := client.ProductionFact.Query().Where(
 		productionfact.SourceType(biz.ProductionOrderSourceType), productionfact.SourceLineIDIn(ids...),

@@ -311,12 +311,12 @@ export const businessModuleDefinitions = Object.freeze([
     shortLabel: '生产订单',
     pageKind: 'formal',
     description:
-      '生产订单维护生产计划与固定工序路线；发布后按裁片、车缝、手工、成品入库、查货包装推进，仓库点数、IQC 检验，生产经理安排车缝和手工的内外发，并可生成领料或完工入库草稿。',
+      '生产订单维护生产计划与固定工序路线。发布后可核对备料，按需调整未开工的计划，并安排裁片、车缝、手工及后续收仓与包装。',
     primaryEntity: 'production_orders / production_order_items',
     factSource:
       'production_orders, production_order_items, production_order_material_requirements, production_order_operations, production_wip_batches, production_wip_outsourcing_allocations, outsourcing_orders, outsourcing_order_items, production_packaging_confirmations, quality_inspections, production_facts',
     boundary:
-      '生产订单、工序路线、WIP 流转、内外发安排、质检状态和包材确认都不等于库存事实；领料与完工草稿仍需在生产记录中过账，只有已过账生产事实才会形成库存变动。',
+      '计划、备料核对和工序状态用于安排生产。领料、余料退仓与成品入库均在生产记录确认过账后变动库存。',
     sourceRefs: [
       'production_orders',
       'production_order_items',
@@ -340,11 +340,13 @@ export const businessModuleDefinitions = Object.freeze([
       '发布、关闭和取消等状态操作',
       '发布时原子生成 PMC 排产确认待办',
       '销售来源与当前生效 BOM 可读选择',
+      '查看当前需领量、可见库存和备料缺口',
+      '按权限调整未开工明细的计划数量或材料',
       '固定路线：布料加工 → 车缝 → 手工 → 包装',
       '按在制批次办理拆分、内外发安排与车间移交',
       '布料整单外发与车缝 / 手工逐工序独立决策',
       '裁片、皮套、成品分段质检与包材确认',
-      '从冻结物料需求生成领料草稿',
+      '从有效物料需求生成领料草稿',
       '从已发布订单行生成完工入库草稿',
     ],
   },
@@ -380,11 +382,11 @@ export const businessModuleDefinitions = Object.freeze([
     shortLabel: '记录',
     pageKind: 'formal',
     description:
-      '生产记录用于处理生产发料、返工和待入库成品收仓草稿；仓库按手工成品登记收仓并确认正式入库，检验与查货包装完成后才可发货。',
+      '生产记录用于办理领料、返工、成品入库和余料退仓。手工全行完成后，仓库可按原领料登记实退量并确认归还原批次。',
     primaryEntity: 'production_facts',
     factSource: 'production_facts, inventory_txns',
     boundary:
-      '任务标记为完成不会自动生成生产发料、成品收仓草稿、成品入库或返工记录；成品收仓草稿不变更库存，仓库确认入库后才更新成品库存结存。',
+      '生产记录保留实际数量、来源和批次。仓库确认成品或余料入库后更新对应库存，已入库纠错走冲正。',
     sourceRefs: [
       'production_orders',
       'production_order_items',
@@ -395,6 +397,7 @@ export const businessModuleDefinitions = Object.freeze([
     currentScope: [
       '从已发布生产订单生成领料草稿 / 待入库成品收仓草稿',
       '生产发料',
+      '按原领料登记余料退仓并确认原批次入库',
       '仓库核对并确认成品入库',
       '返工',
       '返工记录过账时原子生成生产异常待办',

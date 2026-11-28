@@ -414,6 +414,25 @@ export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
 
   production_to_inventory: Object.freeze({
     steps: Object.freeze({
+      'released_production_order:derives:production_preparation': step({
+        verificationRuleIds: ['production-material-preparation'],
+        responsibilityMode: 'human',
+ownerPoolKeys: ['pmc', 'production', 'warehouse'],
+        stateRefs: [state('source.production_order', 'RELEASED', 'precondition')],
+      }),
+      'production_preparation:creates_source:production_plan_adjustment': step({
+        verificationRuleIds: ['production-material-preparation'],
+        responsibilityMode: 'human',
+ownerPoolKeys: ['pmc'],
+capabilityKeys: [PermissionCode.PMC_PLAN_UPDATE],
+        stateRefs: [state('source.production_order', 'RELEASED', 'precondition')],
+      }),
+      'production_plan_adjustment:returns:production_preparation': step({
+        verificationRuleIds: ['production-material-preparation'],
+        responsibilityMode: 'human',
+        ownerPoolKeys: ['pmc', 'production', 'warehouse'],
+        stateRefs: [state('source.production_order', 'RELEASED', 'precondition')],
+      }),
       'released_production_order:posts_fact:wip_batch': step({
         verificationRuleIds: ['production-order-readiness'],
         responsibilityMode: 'human',
@@ -428,6 +447,27 @@ export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
         responsibilityMode: 'human',
         ownerPoolKeys: ['warehouse'],
         stateTransitionRefs: [transition('fact.production', 'DRAFT->POSTED')],
+      }),
+      'wip_batch:creates_fact_draft:production_material_return': step({
+        verificationRuleIds: ['production-material-return'],
+        responsibilityMode: 'human',
+ownerPoolKeys: ['warehouse'],
+capabilityKeys: [PermissionCode.PRODUCTION_MATERIAL_ISSUE_CREATE],
+        stateRefs: [state('fact.production', 'DRAFT', 'result')],
+      }),
+      'production_material_return:posts_fact:returned_material_stock': step({
+        verificationRuleIds: ['production-material-return'],
+        responsibilityMode: 'human',
+ownerPoolKeys: ['warehouse'],
+capabilityKeys: [PermissionCode.WAREHOUSE_INBOUND_CONFIRM],
+        stateTransitionRefs: [transition('fact.production', 'DRAFT->POSTED')],
+      }),
+      'returned_material_stock:reverses:production_material_return': step({
+        verificationRuleIds: ['production-material-return'],
+        responsibilityMode: 'human',
+ownerPoolKeys: ['warehouse'],
+capabilityKeys: [PermissionCode.WAREHOUSE_INBOUND_CONFIRM],
+        stateTransitionRefs: [transition('fact.production', 'POSTED->CANCELLED')],
       }),
       'production_completion:posts_fact:finished_goods_lot': step({
         verificationRuleIds: ['production-completion'],
@@ -458,16 +498,22 @@ export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
     }),
     profile: profile({
       happyStepKeys: [
+        'released_production_order:derives:production_preparation',
         'released_production_order:posts_fact:wip_batch',
+        'wip_batch:creates_fact_draft:production_material_return',
+        'production_material_return:posts_fact:returned_material_stock',
         'wip_batch:posts_fact:production_completion',
         'production_completion:posts_fact:finished_goods_lot',
         'finished_goods_lot:requires:finished_quality',
         'finished_quality:requires:packaging_confirmation',
         'packaging_confirmation:posts_fact:packaging_execution',
       ],
-      interruptionStepKeys: ['finished_quality:requires:packaging_confirmation'],
+      interruptionStepKeys: ['released_production_order:derives:production_preparation', 'production_plan_adjustment:returns:production_preparation', 'finished_quality:requires:packaging_confirmation'],
       interruptionKinds: ['blocked', 'rejected', 'rework', 'recovery'],
       correctionStepKeys: [
+        'production_preparation:creates_source:production_plan_adjustment',
+        'production_plan_adjustment:returns:production_preparation',
+        'returned_material_stock:reverses:production_material_return',
         'wip_batch:posts_fact:production_completion',
       ],
       protectedStepKey:
@@ -487,6 +533,7 @@ export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
       sourceRefs: [
         SOURCE_DATA_REF,
         FACT_DATA_REF,
+        'server/internal/data/production_material_lifecycle_test.go',
         'server/internal/biz/production_wip_test.go',
         'server/internal/biz/operational_fact_production_completion_test.go',
       ],

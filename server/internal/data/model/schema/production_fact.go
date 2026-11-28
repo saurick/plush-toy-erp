@@ -80,13 +80,15 @@ func (ProductionFact) Annotations() []schema.Annotation {
 	return []schema.Annotation{
 		entsql.Annotation{
 			Checks: map[string]string{
-				"production_facts_type_allowed":        "fact_type IN ('MATERIAL_ISSUE', 'FINISHED_GOODS_RECEIPT', 'REWORK')",
+				"production_facts_type_allowed":        "fact_type IN ('MATERIAL_ISSUE', 'MATERIAL_RETURN', 'FINISHED_GOODS_RECEIPT', 'REWORK')",
 				"production_facts_status_allowed":      "status IN ('DRAFT', 'POSTED', 'CANCELLED')",
 				"production_facts_subject_allowed":     "subject_type IN ('MATERIAL', 'PRODUCT')",
 				"production_facts_sku_subject_allowed": "product_sku_id IS NULL OR subject_type = 'PRODUCT'",
 				"production_facts_quantity_positive":   "quantity > 0",
 				"production_facts_version_positive":    "version > 0",
 				"production_facts_wip_source_allowed":  "production_wip_batch_id IS NULL OR (fact_type = 'FINISHED_GOODS_RECEIPT' AND source_type = 'PRODUCTION_ORDER' AND source_id IS NOT NULL AND source_line_id IS NOT NULL)",
+				"production_facts_return_source_allowed": `fact_type <> 'MATERIAL_RETURN' OR
+ (subject_type = 'MATERIAL' AND source_type IS NOT NULL AND source_type = 'PRODUCTION_FACT' AND source_id IS NOT NULL AND source_line_id IS NOT NULL)`,
 				"production_facts_status_audit_bundle": `
 (
   (status = 'DRAFT'

@@ -101,6 +101,26 @@ func PlannedQuantity(v decimal.Decimal) predicate.ProductionOrderMaterialRequire
 	return predicate.ProductionOrderMaterialRequirement(sql.FieldEQ(FieldPlannedQuantity, v))
 }
 
+// RevisedQuantity applies equality check predicate on the "revised_quantity" field. It's identical to RevisedQuantityEQ.
+func RevisedQuantity(v decimal.Decimal) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldEQ(FieldRevisedQuantity, v))
+}
+
+// ReplacementMaterialID applies equality check predicate on the "replacement_material_id" field. It's identical to ReplacementMaterialIDEQ.
+func ReplacementMaterialID(v int) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldEQ(FieldReplacementMaterialID, v))
+}
+
+// ReplacementMaterialCode applies equality check predicate on the "replacement_material_code" field. It's identical to ReplacementMaterialCodeEQ.
+func ReplacementMaterialCode(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldEQ(FieldReplacementMaterialCode, v))
+}
+
+// ReplacementMaterialName applies equality check predicate on the "replacement_material_name" field. It's identical to ReplacementMaterialNameEQ.
+func ReplacementMaterialName(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldEQ(FieldReplacementMaterialName, v))
+}
+
 // MaterialCodeSnapshot applies equality check predicate on the "material_code_snapshot" field. It's identical to MaterialCodeSnapshotEQ.
 func MaterialCodeSnapshot(v string) predicate.ProductionOrderMaterialRequirement {
 	return predicate.ProductionOrderMaterialRequirement(sql.FieldEQ(FieldMaterialCodeSnapshot, v))
@@ -369,6 +389,236 @@ func PlannedQuantityLT(v decimal.Decimal) predicate.ProductionOrderMaterialRequi
 // PlannedQuantityLTE applies the LTE predicate on the "planned_quantity" field.
 func PlannedQuantityLTE(v decimal.Decimal) predicate.ProductionOrderMaterialRequirement {
 	return predicate.ProductionOrderMaterialRequirement(sql.FieldLTE(FieldPlannedQuantity, v))
+}
+
+// RevisedQuantityEQ applies the EQ predicate on the "revised_quantity" field.
+func RevisedQuantityEQ(v decimal.Decimal) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldEQ(FieldRevisedQuantity, v))
+}
+
+// RevisedQuantityNEQ applies the NEQ predicate on the "revised_quantity" field.
+func RevisedQuantityNEQ(v decimal.Decimal) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldNEQ(FieldRevisedQuantity, v))
+}
+
+// RevisedQuantityIn applies the In predicate on the "revised_quantity" field.
+func RevisedQuantityIn(vs ...decimal.Decimal) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldIn(FieldRevisedQuantity, vs...))
+}
+
+// RevisedQuantityNotIn applies the NotIn predicate on the "revised_quantity" field.
+func RevisedQuantityNotIn(vs ...decimal.Decimal) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldNotIn(FieldRevisedQuantity, vs...))
+}
+
+// RevisedQuantityGT applies the GT predicate on the "revised_quantity" field.
+func RevisedQuantityGT(v decimal.Decimal) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldGT(FieldRevisedQuantity, v))
+}
+
+// RevisedQuantityGTE applies the GTE predicate on the "revised_quantity" field.
+func RevisedQuantityGTE(v decimal.Decimal) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldGTE(FieldRevisedQuantity, v))
+}
+
+// RevisedQuantityLT applies the LT predicate on the "revised_quantity" field.
+func RevisedQuantityLT(v decimal.Decimal) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldLT(FieldRevisedQuantity, v))
+}
+
+// RevisedQuantityLTE applies the LTE predicate on the "revised_quantity" field.
+func RevisedQuantityLTE(v decimal.Decimal) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldLTE(FieldRevisedQuantity, v))
+}
+
+// RevisedQuantityIsNil applies the IsNil predicate on the "revised_quantity" field.
+func RevisedQuantityIsNil() predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldIsNull(FieldRevisedQuantity))
+}
+
+// RevisedQuantityNotNil applies the NotNil predicate on the "revised_quantity" field.
+func RevisedQuantityNotNil() predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldNotNull(FieldRevisedQuantity))
+}
+
+// ReplacementMaterialIDEQ applies the EQ predicate on the "replacement_material_id" field.
+func ReplacementMaterialIDEQ(v int) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldEQ(FieldReplacementMaterialID, v))
+}
+
+// ReplacementMaterialIDNEQ applies the NEQ predicate on the "replacement_material_id" field.
+func ReplacementMaterialIDNEQ(v int) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldNEQ(FieldReplacementMaterialID, v))
+}
+
+// ReplacementMaterialIDIn applies the In predicate on the "replacement_material_id" field.
+func ReplacementMaterialIDIn(vs ...int) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldIn(FieldReplacementMaterialID, vs...))
+}
+
+// ReplacementMaterialIDNotIn applies the NotIn predicate on the "replacement_material_id" field.
+func ReplacementMaterialIDNotIn(vs ...int) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldNotIn(FieldReplacementMaterialID, vs...))
+}
+
+// ReplacementMaterialIDIsNil applies the IsNil predicate on the "replacement_material_id" field.
+func ReplacementMaterialIDIsNil() predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldIsNull(FieldReplacementMaterialID))
+}
+
+// ReplacementMaterialIDNotNil applies the NotNil predicate on the "replacement_material_id" field.
+func ReplacementMaterialIDNotNil() predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldNotNull(FieldReplacementMaterialID))
+}
+
+// ReplacementMaterialCodeEQ applies the EQ predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeEQ(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldEQ(FieldReplacementMaterialCode, v))
+}
+
+// ReplacementMaterialCodeNEQ applies the NEQ predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeNEQ(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldNEQ(FieldReplacementMaterialCode, v))
+}
+
+// ReplacementMaterialCodeIn applies the In predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeIn(vs ...string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldIn(FieldReplacementMaterialCode, vs...))
+}
+
+// ReplacementMaterialCodeNotIn applies the NotIn predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeNotIn(vs ...string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldNotIn(FieldReplacementMaterialCode, vs...))
+}
+
+// ReplacementMaterialCodeGT applies the GT predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeGT(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldGT(FieldReplacementMaterialCode, v))
+}
+
+// ReplacementMaterialCodeGTE applies the GTE predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeGTE(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldGTE(FieldReplacementMaterialCode, v))
+}
+
+// ReplacementMaterialCodeLT applies the LT predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeLT(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldLT(FieldReplacementMaterialCode, v))
+}
+
+// ReplacementMaterialCodeLTE applies the LTE predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeLTE(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldLTE(FieldReplacementMaterialCode, v))
+}
+
+// ReplacementMaterialCodeContains applies the Contains predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeContains(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldContains(FieldReplacementMaterialCode, v))
+}
+
+// ReplacementMaterialCodeHasPrefix applies the HasPrefix predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeHasPrefix(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldHasPrefix(FieldReplacementMaterialCode, v))
+}
+
+// ReplacementMaterialCodeHasSuffix applies the HasSuffix predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeHasSuffix(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldHasSuffix(FieldReplacementMaterialCode, v))
+}
+
+// ReplacementMaterialCodeIsNil applies the IsNil predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeIsNil() predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldIsNull(FieldReplacementMaterialCode))
+}
+
+// ReplacementMaterialCodeNotNil applies the NotNil predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeNotNil() predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldNotNull(FieldReplacementMaterialCode))
+}
+
+// ReplacementMaterialCodeEqualFold applies the EqualFold predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeEqualFold(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldEqualFold(FieldReplacementMaterialCode, v))
+}
+
+// ReplacementMaterialCodeContainsFold applies the ContainsFold predicate on the "replacement_material_code" field.
+func ReplacementMaterialCodeContainsFold(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldContainsFold(FieldReplacementMaterialCode, v))
+}
+
+// ReplacementMaterialNameEQ applies the EQ predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameEQ(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldEQ(FieldReplacementMaterialName, v))
+}
+
+// ReplacementMaterialNameNEQ applies the NEQ predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameNEQ(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldNEQ(FieldReplacementMaterialName, v))
+}
+
+// ReplacementMaterialNameIn applies the In predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameIn(vs ...string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldIn(FieldReplacementMaterialName, vs...))
+}
+
+// ReplacementMaterialNameNotIn applies the NotIn predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameNotIn(vs ...string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldNotIn(FieldReplacementMaterialName, vs...))
+}
+
+// ReplacementMaterialNameGT applies the GT predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameGT(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldGT(FieldReplacementMaterialName, v))
+}
+
+// ReplacementMaterialNameGTE applies the GTE predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameGTE(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldGTE(FieldReplacementMaterialName, v))
+}
+
+// ReplacementMaterialNameLT applies the LT predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameLT(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldLT(FieldReplacementMaterialName, v))
+}
+
+// ReplacementMaterialNameLTE applies the LTE predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameLTE(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldLTE(FieldReplacementMaterialName, v))
+}
+
+// ReplacementMaterialNameContains applies the Contains predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameContains(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldContains(FieldReplacementMaterialName, v))
+}
+
+// ReplacementMaterialNameHasPrefix applies the HasPrefix predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameHasPrefix(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldHasPrefix(FieldReplacementMaterialName, v))
+}
+
+// ReplacementMaterialNameHasSuffix applies the HasSuffix predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameHasSuffix(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldHasSuffix(FieldReplacementMaterialName, v))
+}
+
+// ReplacementMaterialNameIsNil applies the IsNil predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameIsNil() predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldIsNull(FieldReplacementMaterialName))
+}
+
+// ReplacementMaterialNameNotNil applies the NotNil predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameNotNil() predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldNotNull(FieldReplacementMaterialName))
+}
+
+// ReplacementMaterialNameEqualFold applies the EqualFold predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameEqualFold(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldEqualFold(FieldReplacementMaterialName, v))
+}
+
+// ReplacementMaterialNameContainsFold applies the ContainsFold predicate on the "replacement_material_name" field.
+func ReplacementMaterialNameContainsFold(v string) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(sql.FieldContainsFold(FieldReplacementMaterialName, v))
 }
 
 // MaterialCodeSnapshotEQ applies the EQ predicate on the "material_code_snapshot" field.
@@ -841,6 +1091,29 @@ func HasUnit() predicate.ProductionOrderMaterialRequirement {
 func HasUnitWith(preds ...predicate.Unit) predicate.ProductionOrderMaterialRequirement {
 	return predicate.ProductionOrderMaterialRequirement(func(s *sql.Selector) {
 		step := newUnitStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasReplacementMaterial applies the HasEdge predicate on the "replacement_material" edge.
+func HasReplacementMaterial() predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, ReplacementMaterialTable, ReplacementMaterialColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasReplacementMaterialWith applies the HasEdge predicate on the "replacement_material" edge with a given conditions (other predicates).
+func HasReplacementMaterialWith(preds ...predicate.Material) predicate.ProductionOrderMaterialRequirement {
+	return predicate.ProductionOrderMaterialRequirement(func(s *sql.Selector) {
+		step := newReplacementMaterialStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

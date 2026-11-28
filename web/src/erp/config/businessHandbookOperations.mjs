@@ -694,8 +694,8 @@ export const BUSINESS_HANDBOOK_OPERATIONS = {
         '核对固定生产路线和客户验货要求；布料加工、车缝、手工、包装各环节按实际条件推进。',
       ],
       [
-        '冻结物料需求',
-        '发布后核对订单冻结的物料需求与已领数量；后续修改主档或 BOM 不直接改写已冻结依据。',
+        '备料核对',
+        '在已发布生产单的「物料需求与领料」打开「备料核对」，查看计划、已发、还需领、可领库存和缺口。缺口按当前账号可见仓库计算。',
       ],
       [
         '在制批次',
@@ -712,8 +712,12 @@ export const BUSINESS_HANDBOOK_OPERATIONS = {
         '按本次批次推进；车缝、手工的内制 / 外发由生产经理分别决定，仓库点数与 IQC 检验独立完成。',
       ],
       [
+        '调整生产计划',
+        '未分派、未开工且没有委外安排的明细可改数量。尚无领料、委外与异常依赖的物料可换同单位、同库存分类的启用材料。填写原因，保存后直接重新核对。',
+      ],
+      [
         '生成业务草稿',
-        '从冻结物料需求生成领料草稿，从已发布订单行生成完工入库草稿；分别通过“确认领料出库”和“确认成品入库”形成库存结果。',
+        '从当前有效需求生成领料草稿，从已发布订单行生成完工入库草稿，分别确认领料出库和成品入库。',
       ],
       [
         '关闭 / 取消',
@@ -727,7 +731,7 @@ export const BUSINESS_HANDBOOK_OPERATIONS = {
       ],
       [
         'BOM 已改但领料需求没变',
-        '查看订单发布时冻结的版本与物料需求，按正式更正边界处理，不临时用当前 BOM 覆盖旧依据。',
+        '先核对订单发布时的 BOM 版本。允许调整的明细通过「调整生产计划」修改，原 BOM 和原采购关联保留。',
       ],
     ],
   },
@@ -771,9 +775,10 @@ export const BUSINESS_HANDBOOK_OPERATIONS = {
       'web/src/erp/pages/OperationalFactsPage.jsx',
       'web/src/erp/components/production-orders/useProductionFactActions.mjs',
       'web/src/erp/components/production-facts/ProductionReworkModal.jsx',
+      'web/src/erp/components/production-records/ProductionMaterialReturnModal.jsx',
     ],
     before:
-      '确认本次是生产发料、成品收仓还是返工，核对已发布生产订单及对应行。',
+      '确认本次是生产发料、成品收仓、返工还是余料退仓，核对来源订单与批次。',
     fields: [
       [
         '来源与数量',
@@ -796,6 +801,10 @@ export const BUSINESS_HANDBOOK_OPERATIONS = {
       [
         '成品收仓',
         '先登记待入库成品收仓草稿，由仓库核对并确认正式入库；草稿不增加成品库存。',
+      ],
+      [
+        '余料退仓',
+        '该生产行手工全部完成且没有继续用料的在制批次时，在原已过账领料上选「登记余料退仓」，填写实退量和原因。仓库再在退仓记录中选「确认余料入库」，库存回到原仓库和批次。',
       ],
       [
         '返工与撤销',

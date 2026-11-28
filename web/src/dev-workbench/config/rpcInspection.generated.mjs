@@ -13658,7 +13658,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -13752,7 +13752,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -13803,7 +13803,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -13857,7 +13857,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 47,
+        line: 48,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -13908,7 +13908,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 47,
+        line: 48,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -14026,7 +14026,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 193,
+          line: 213,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -14067,7 +14067,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 63,
+        line: 64,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -14098,7 +14098,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -14173,7 +14173,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -14358,7 +14358,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -14434,7 +14434,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -14519,7 +14519,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 47,
+        line: 48,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -14648,7 +14648,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 47,
+        line: 48,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -14744,7 +14744,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 47,
+        line: 48,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -14873,7 +14873,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -14937,7 +14937,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -15001,7 +15001,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -15086,7 +15086,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 306,
+          line: 326,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -15097,7 +15097,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 314,
+          line: 334,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -15107,7 +15107,7 @@ export const RpcInspection = Object.freeze({
         name: 'lot_id',
         required: '可选',
         source: Object.freeze({
-          line: 311,
+          line: 331,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -15118,7 +15118,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 312,
+          line: 332,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -15129,7 +15129,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 316,
+          line: 336,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -15140,7 +15140,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 315,
+          line: 335,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer | string',
@@ -15151,7 +15151,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 307,
+          line: 327,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -15162,7 +15162,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 308,
+          line: 328,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -15173,7 +15173,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 309,
+          line: 329,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -15183,7 +15183,7 @@ export const RpcInspection = Object.freeze({
         name: 'quantity',
         required: '必填',
         source: Object.freeze({
-          line: 297,
+          line: 317,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -15194,7 +15194,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 310,
+          line: 330,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -15226,7 +15226,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 266,
+          line: 286,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -15237,7 +15237,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 273,
+          line: 293,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -15247,7 +15247,7 @@ export const RpcInspection = Object.freeze({
         name: 'lot_id',
         required: '可选',
         source: Object.freeze({
-          line: 271,
+          line: 291,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -15258,7 +15258,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 275,
+          line: 295,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -15269,7 +15269,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 274,
+          line: 294,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer | string',
@@ -15280,7 +15280,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 267,
+          line: 287,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -15291,7 +15291,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 268,
+          line: 288,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -15302,7 +15302,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 269,
+          line: 289,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -15312,7 +15312,7 @@ export const RpcInspection = Object.freeze({
         name: 'quantity',
         required: '必填',
         source: Object.freeze({
-          line: 257,
+          line: 277,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -15323,8 +15323,90 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 270,
+          line: 290,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
+    }),
+    create_production_material_return: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        line: 27,
+        path: 'server/internal/service/jsonrpc_operational_fact.go',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getString`；调用 `getString(pm, "customer_key")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
+        expression: 'getString(pm, "customer_key")',
+        name: 'customer_key',
+        nullable: true,
+        required: '按业务条件',
+        source: Object.freeze({
+          line: 69,
+          path: 'server/internal/service/jsonrpc_operational_fact_production.go',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `productionOrderRequiredString`；调用 `productionOrderRequiredString(pm, "fact_no", 64)`。 拒绝条件：“!issueOK || !quantityOK || !factOK || !reasonOK || !keyOK || !timeOK”。',
+        expression: 'productionOrderRequiredString(pm, "fact_no", 64)',
+        name: 'fact_no',
+        required: '必填',
+        source: Object.freeze({
+          line: 11,
+          path: 'server/internal/service/jsonrpc_production_material_return.go',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `productionOrderRequiredString`；调用 `productionOrderRequiredString(pm, "idempotency_key", 128)`。 拒绝条件：“!issueOK || !quantityOK || !factOK || !reasonOK || !keyOK || !timeOK”。',
+        expression: 'productionOrderRequiredString(pm, "idempotency_key", 128)',
+        name: 'idempotency_key',
+        required: '必填',
+        source: Object.freeze({
+          line: 13,
+          path: 'server/internal/service/jsonrpc_production_material_return.go',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `productionOrderOptionalUnixTime`；调用 `productionOrderOptionalUnixTime(pm, "occurred_at")`。',
+        expression: 'productionOrderOptionalUnixTime(pm, "occurred_at")',
+        name: 'occurred_at',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          line: 14,
+          path: 'server/internal/service/jsonrpc_production_material_return.go',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCNumeric20Scale6`；调用 `getRequiredJSONRPCNumeric20Scale6(pm, "quantity")`。 十进制字符串，保留精度；不以 JSON 浮点数代替。 拒绝条件：“!issueOK || !quantityOK || !factOK || !reasonOK || !keyOK || !timeOK”。',
+        expression: 'getRequiredJSONRPCNumeric20Scale6(pm, "quantity")',
+        name: 'quantity',
+        required: '必填',
+        source: Object.freeze({
+          line: 10,
+          path: 'server/internal/service/jsonrpc_production_material_return.go',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `productionOrderRequiredString`；调用 `productionOrderRequiredString(pm, "reason", 255)`。 拒绝条件：“!issueOK || !quantityOK || !factOK || !reasonOK || !keyOK || !timeOK”。',
+        expression: 'productionOrderRequiredString(pm, "reason", 255)',
+        name: 'reason',
+        required: '必填',
+        source: Object.freeze({
+          line: 12,
+          path: 'server/internal/service/jsonrpc_production_material_return.go',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "source_issue_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!issueOK || !quantityOK || !factOK || !reasonOK || !keyOK || !timeOK”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "source_issue_id")',
+        name: 'source_issue_id',
+        required: '必填',
+        source: Object.freeze({
+          line: 9,
+          path: 'server/internal/service/jsonrpc_production_material_return.go',
         }),
         type: 'integer',
       })]),
@@ -15344,7 +15426,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 71,
+          line: 90,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -15355,7 +15437,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 342,
+          line: 362,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -15366,7 +15448,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 345,
+          line: 365,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -15377,7 +15459,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 346,
+          line: 366,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer | string',
@@ -15387,7 +15469,7 @@ export const RpcInspection = Object.freeze({
         name: 'quantity',
         required: '必填',
         source: Object.freeze({
-          line: 333,
+          line: 353,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -15398,7 +15480,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 347,
+          line: 367,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -15409,7 +15491,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 343,
+          line: 363,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -15420,7 +15502,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -15484,7 +15566,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -15559,7 +15641,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 63,
+        line: 64,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -15908,7 +15990,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 74,
+        line: 75,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -16026,7 +16108,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -16057,7 +16139,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -16087,7 +16169,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -16118,7 +16200,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -16229,7 +16311,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 47,
+        line: 48,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -16334,7 +16416,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 63,
+        line: 64,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -16354,7 +16436,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -16466,7 +16548,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -16685,7 +16767,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -16716,7 +16798,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -16970,7 +17052,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -17026,7 +17108,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 47,
+        line: 48,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -17234,7 +17316,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 47,
+        line: 48,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -17658,7 +17740,7 @@ export const RpcInspection = Object.freeze({
         name: 'customer_key',
         required: '不参与业务赋值',
         source: Object.freeze({
-          line: 227,
+          line: 247,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'json',
@@ -17669,7 +17751,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 230,
+          line: 250,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -17680,7 +17762,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 63,
+        line: 64,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -17774,7 +17856,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 63,
+        line: 64,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -18013,7 +18095,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 74,
+        line: 75,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -18232,7 +18314,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -18273,7 +18355,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 47,
+        line: 48,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -18314,7 +18396,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 47,
+        line: 48,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -18367,7 +18449,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 158,
+          line: 178,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -18398,7 +18480,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 74,
+        line: 75,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -18429,7 +18511,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -18494,7 +18576,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -18559,7 +18641,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -18667,7 +18749,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 47,
+        line: 48,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -18763,7 +18845,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 47,
+        line: 48,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -18880,7 +18962,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 118,
+          line: 137,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -18891,7 +18973,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 379,
+          line: 399,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -18902,7 +18984,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 379,
+          line: 399,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -18912,7 +18994,7 @@ export const RpcInspection = Object.freeze({
         name: 'lot_id',
         required: '可选',
         source: Object.freeze({
-          line: 381,
+          line: 401,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -18923,7 +19005,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 381,
+          line: 401,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -18934,7 +19016,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 374,
+          line: 394,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -18945,7 +19027,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 382,
+          line: 402,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer | string',
@@ -18955,7 +19037,7 @@ export const RpcInspection = Object.freeze({
         name: 'quantity',
         required: '必填',
         source: Object.freeze({
-          line: 366,
+          line: 386,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -18966,7 +19048,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 380,
+          line: 400,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -18987,7 +19069,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 118,
+          line: 137,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -18998,7 +19080,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 379,
+          line: 399,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -19009,7 +19091,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 379,
+          line: 399,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -19019,7 +19101,7 @@ export const RpcInspection = Object.freeze({
         name: 'lot_id',
         required: '可选',
         source: Object.freeze({
-          line: 381,
+          line: 401,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -19030,7 +19112,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 374,
+          line: 394,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -19041,7 +19123,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 382,
+          line: 402,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer | string',
@@ -19051,7 +19133,7 @@ export const RpcInspection = Object.freeze({
         name: 'quantity',
         required: '必填',
         source: Object.freeze({
-          line: 366,
+          line: 386,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -19062,7 +19144,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 380,
+          line: 400,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -19083,7 +19165,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 118,
+          line: 137,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -19094,7 +19176,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 379,
+          line: 399,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -19105,7 +19187,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 380,
+          line: 400,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -19116,7 +19198,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '按业务条件',
         source: Object.freeze({
-          line: 379,
+          line: 399,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer',
@@ -19127,7 +19209,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 382,
+          line: 402,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'integer | string',
@@ -19137,7 +19219,7 @@ export const RpcInspection = Object.freeze({
         name: 'quantity',
         required: '必填',
         source: Object.freeze({
-          line: 366,
+          line: 386,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -19148,7 +19230,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 376,
+          line: 396,
           path: 'server/internal/service/jsonrpc_operational_fact_production.go',
         }),
         type: 'string',
@@ -19159,7 +19241,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 63,
+        line: 64,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -19517,7 +19599,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 81,
+        line: 82,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -19558,7 +19640,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 63,
+        line: 64,
         path: 'server/internal/service/jsonrpc_operational_fact.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -21221,6 +21303,108 @@ export const RpcInspection = Object.freeze({
     }),
   }),
   production_order: Object.freeze({
+    adjust_production_order_plan: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        line: 50,
+        path: 'server/internal/service/jsonrpc_production_order.go',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `productionOrderRequiredPositiveInt`；调用 `productionOrderRequiredPositiveInt(pm, "expected_version")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK || !itemOK || !versionOK || !reasonOK || !keyOK”。',
+        expression: 'productionOrderRequiredPositiveInt(pm, "expected_version")',
+        name: 'expected_version',
+        required: '必填',
+        source: Object.freeze({
+          line: 44,
+          path: 'server/internal/service/jsonrpc_production_order_adjust.go',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `productionOrderRequiredString`；调用 `productionOrderRequiredString(pm, "idempotency_key", 128)`。 拒绝条件：“!orderOK || !itemOK || !versionOK || !reasonOK || !keyOK”。',
+        expression: 'productionOrderRequiredString(pm, "idempotency_key", 128)',
+        name: 'idempotency_key',
+        required: '必填',
+        source: Object.freeze({
+          line: 46,
+          path: 'server/internal/service/jsonrpc_production_order_adjust.go',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `productionOrderRequiredPositiveInt`；调用 `productionOrderRequiredPositiveInt(pm, "material_requirement_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!requirementOK || !replacementOK”。',
+        expression: 'productionOrderRequiredPositiveInt(pm, "material_requirement_id")',
+        name: 'material_requirement_id',
+        required: '条件必填（replacement_material_id 有值）',
+        requiredWhen: Object.freeze([Object.freeze({
+          field: 'replacement_material_id',
+          presence: 'present',
+        })]),
+        source: Object.freeze({
+          line: 59,
+          path: 'server/internal/service/jsonrpc_production_order_adjust.go',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `productionOrderRequiredDecimalString`；调用 `productionOrderRequiredDecimalString(pm, "planned_quantity")`。 十进制字符串，保留精度；不以 JSON 浮点数代替。 拒绝条件：“!ok”。',
+        expression: 'productionOrderRequiredDecimalString(pm, "planned_quantity")',
+        name: 'planned_quantity',
+        required: '条件必填（planned_quantity 有值）',
+        requiredWhen: Object.freeze([Object.freeze({
+          field: 'planned_quantity',
+          presence: 'present',
+        })]),
+        source: Object.freeze({
+          line: 52,
+          path: 'server/internal/service/jsonrpc_production_order_adjust.go',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `productionOrderRequiredPositiveInt`；调用 `productionOrderRequiredPositiveInt(pm, "production_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK || !itemOK || !versionOK || !reasonOK || !keyOK”。',
+        expression: 'productionOrderRequiredPositiveInt(pm, "production_order_id")',
+        name: 'production_order_id',
+        required: '必填',
+        source: Object.freeze({
+          line: 42,
+          path: 'server/internal/service/jsonrpc_production_order_adjust.go',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `productionOrderRequiredPositiveInt`；调用 `productionOrderRequiredPositiveInt(pm, "production_order_item_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK || !itemOK || !versionOK || !reasonOK || !keyOK”。',
+        expression: 'productionOrderRequiredPositiveInt(pm, "production_order_item_id")',
+        name: 'production_order_item_id',
+        required: '必填',
+        source: Object.freeze({
+          line: 43,
+          path: 'server/internal/service/jsonrpc_production_order_adjust.go',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `productionOrderRequiredString`；调用 `productionOrderRequiredString(pm, "reason", 255)`。 拒绝条件：“!orderOK || !itemOK || !versionOK || !reasonOK || !keyOK”。',
+        expression: 'productionOrderRequiredString(pm, "reason", 255)',
+        name: 'reason',
+        required: '必填',
+        source: Object.freeze({
+          line: 45,
+          path: 'server/internal/service/jsonrpc_production_order_adjust.go',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `productionOrderRequiredPositiveInt`；调用 `productionOrderRequiredPositiveInt(pm, "replacement_material_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!requirementOK || !replacementOK”。',
+        expression: 'productionOrderRequiredPositiveInt(pm, "replacement_material_id")',
+        name: 'replacement_material_id',
+        required: '条件必填（replacement_material_id 有值）',
+        requiredWhen: Object.freeze([Object.freeze({
+          field: 'replacement_material_id',
+          presence: 'present',
+        })]),
+        source: Object.freeze({
+          line: 60,
+          path: 'server/internal/service/jsonrpc_production_order_adjust.go',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
+    }),
     cancel_production_order: Object.freeze({
       emptyData: false,
       emptyParameters: false,
@@ -21234,7 +21418,7 @@ export const RpcInspection = Object.freeze({
         name: 'expected_version',
         required: '必填',
         source: Object.freeze({
-          line: 152,
+          line: 156,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21244,7 +21428,7 @@ export const RpcInspection = Object.freeze({
         name: 'idempotency_key',
         required: '必填',
         source: Object.freeze({
-          line: 156,
+          line: 160,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21254,7 +21438,7 @@ export const RpcInspection = Object.freeze({
         name: 'production_order_id',
         required: '必填',
         source: Object.freeze({
-          line: 148,
+          line: 152,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21265,7 +21449,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 160,
+          line: 164,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21285,7 +21469,7 @@ export const RpcInspection = Object.freeze({
         name: 'expected_version',
         required: '必填',
         source: Object.freeze({
-          line: 152,
+          line: 156,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21295,7 +21479,7 @@ export const RpcInspection = Object.freeze({
         name: 'idempotency_key',
         required: '必填',
         source: Object.freeze({
-          line: 156,
+          line: 160,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21305,7 +21489,7 @@ export const RpcInspection = Object.freeze({
         name: 'production_order_id',
         required: '必填',
         source: Object.freeze({
-          line: 148,
+          line: 152,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21316,7 +21500,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 160,
+          line: 164,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21336,7 +21520,7 @@ export const RpcInspection = Object.freeze({
         name: 'idempotency_key',
         required: '必填',
         source: Object.freeze({
-          line: 338,
+          line: 342,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21346,7 +21530,7 @@ export const RpcInspection = Object.freeze({
         name: 'items',
         required: '必填',
         source: Object.freeze({
-          line: 355,
+          line: 359,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'array',
@@ -21356,7 +21540,7 @@ export const RpcInspection = Object.freeze({
         name: 'items[]',
         required: '必填',
         source: Object.freeze({
-          line: 361,
+          line: 365,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'object',
@@ -21367,7 +21551,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 371,
+          line: 375,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21377,7 +21561,7 @@ export const RpcInspection = Object.freeze({
         name: 'items[].customer_inspection_required',
         required: '可选',
         source: Object.freeze({
-          line: 373,
+          line: 377,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'boolean',
@@ -21387,7 +21571,7 @@ export const RpcInspection = Object.freeze({
         name: 'items[].line_no',
         required: '必填',
         source: Object.freeze({
-          line: 365,
+          line: 369,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21398,7 +21582,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 374,
+          line: 378,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21408,7 +21592,7 @@ export const RpcInspection = Object.freeze({
         name: 'items[].planned_quantity',
         required: '必填',
         source: Object.freeze({
-          line: 368,
+          line: 372,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21418,7 +21602,7 @@ export const RpcInspection = Object.freeze({
         name: 'items[].product_id',
         required: '必填',
         source: Object.freeze({
-          line: 366,
+          line: 370,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21429,7 +21613,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 369,
+          line: 373,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21440,7 +21624,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 372,
+          line: 376,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21451,7 +21635,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 370,
+          line: 374,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21461,7 +21645,7 @@ export const RpcInspection = Object.freeze({
         name: 'items[].unit_id',
         required: '必填',
         source: Object.freeze({
-          line: 367,
+          line: 371,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21472,7 +21656,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 350,
+          line: 354,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21482,7 +21666,7 @@ export const RpcInspection = Object.freeze({
         name: 'order_no',
         required: '必填',
         source: Object.freeze({
-          line: 334,
+          line: 338,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21493,7 +21677,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 346,
+          line: 350,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21504,7 +21688,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 342,
+          line: 346,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21524,8 +21708,28 @@ export const RpcInspection = Object.freeze({
         name: 'production_order_id',
         required: '必填',
         source: Object.freeze({
-          line: 195,
+          line: 199,
           path: 'server/internal/service/jsonrpc_production_order.go',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
+    }),
+    get_production_order_preparation: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        line: 48,
+        path: 'server/internal/service/jsonrpc_production_order.go',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `productionOrderRequiredPositiveInt`；调用 `productionOrderRequiredPositiveInt(pm, "production_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok”。',
+        expression: 'productionOrderRequiredPositiveInt(pm, "production_order_id")',
+        name: 'production_order_id',
+        required: '必填',
+        source: Object.freeze({
+          line: 20,
+          path: 'server/internal/service/jsonrpc_production_order_preparation.go',
         }),
         type: 'integer',
       })]),
@@ -21535,7 +21739,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 50,
+        line: 54,
         path: 'server/internal/service/jsonrpc_production_order.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -21544,7 +21748,7 @@ export const RpcInspection = Object.freeze({
         name: 'keyword',
         required: '可选',
         source: Object.freeze({
-          line: 273,
+          line: 277,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21554,7 +21758,7 @@ export const RpcInspection = Object.freeze({
         name: 'limit',
         required: '可选',
         source: Object.freeze({
-          line: 277,
+          line: 281,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21564,7 +21768,7 @@ export const RpcInspection = Object.freeze({
         name: 'offset',
         required: '可选',
         source: Object.freeze({
-          line: 281,
+          line: 285,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21578,7 +21782,7 @@ export const RpcInspection = Object.freeze({
           presence: 'present',
         })]),
         source: Object.freeze({
-          line: 288,
+          line: 292,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21592,7 +21796,7 @@ export const RpcInspection = Object.freeze({
           presence: 'present',
         })]),
         source: Object.freeze({
-          line: 288,
+          line: 292,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21606,7 +21810,7 @@ export const RpcInspection = Object.freeze({
           presence: 'present',
         })]),
         source: Object.freeze({
-          line: 288,
+          line: 292,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21616,7 +21820,7 @@ export const RpcInspection = Object.freeze({
         name: 'reference_type',
         required: '必填',
         source: Object.freeze({
-          line: 269,
+          line: 273,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21630,7 +21834,7 @@ export const RpcInspection = Object.freeze({
           presence: 'present',
         })]),
         source: Object.freeze({
-          line: 296,
+          line: 300,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'array',
@@ -21644,7 +21848,7 @@ export const RpcInspection = Object.freeze({
           presence: 'present',
         })]),
         source: Object.freeze({
-          line: 302,
+          line: 306,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21658,7 +21862,7 @@ export const RpcInspection = Object.freeze({
           presence: 'present',
         })]),
         source: Object.freeze({
-          line: 288,
+          line: 292,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21669,7 +21873,7 @@ export const RpcInspection = Object.freeze({
       emptyData: false,
       emptyParameters: false,
       entry: Object.freeze({
-        line: 48,
+        line: 52,
         path: 'server/internal/service/jsonrpc_production_order.go',
       }),
       parameters: Object.freeze([Object.freeze({
@@ -21678,7 +21882,7 @@ export const RpcInspection = Object.freeze({
         name: 'date_field',
         required: '可选',
         source: Object.freeze({
-          line: 400,
+          line: 404,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21689,7 +21893,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 404,
+          line: 408,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21700,7 +21904,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 408,
+          line: 412,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21721,7 +21925,7 @@ export const RpcInspection = Object.freeze({
         name: 'keyword',
         required: '可选',
         source: Object.freeze({
-          line: 388,
+          line: 392,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21731,7 +21935,7 @@ export const RpcInspection = Object.freeze({
         name: 'lifecycle_scope',
         required: '可选',
         source: Object.freeze({
-          line: 396,
+          line: 400,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21741,7 +21945,7 @@ export const RpcInspection = Object.freeze({
         name: 'limit',
         required: '可选',
         source: Object.freeze({
-          line: 420,
+          line: 424,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21751,7 +21955,7 @@ export const RpcInspection = Object.freeze({
         name: 'offset',
         required: '可选',
         source: Object.freeze({
-          line: 424,
+          line: 428,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21761,7 +21965,7 @@ export const RpcInspection = Object.freeze({
         name: 'sort_by',
         required: '可选',
         source: Object.freeze({
-          line: 412,
+          line: 416,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21771,7 +21975,7 @@ export const RpcInspection = Object.freeze({
         name: 'sort_direction',
         required: '可选',
         source: Object.freeze({
-          line: 416,
+          line: 420,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21781,7 +21985,7 @@ export const RpcInspection = Object.freeze({
         name: 'status',
         required: '可选',
         source: Object.freeze({
-          line: 392,
+          line: 396,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21801,7 +22005,7 @@ export const RpcInspection = Object.freeze({
         name: 'expected_version',
         required: '必填',
         source: Object.freeze({
-          line: 152,
+          line: 156,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21811,7 +22015,7 @@ export const RpcInspection = Object.freeze({
         name: 'idempotency_key',
         required: '必填',
         source: Object.freeze({
-          line: 156,
+          line: 160,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21821,7 +22025,7 @@ export const RpcInspection = Object.freeze({
         name: 'production_order_id',
         required: '必填',
         source: Object.freeze({
-          line: 148,
+          line: 152,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21841,7 +22045,7 @@ export const RpcInspection = Object.freeze({
         name: 'expected_version',
         required: '必填',
         source: Object.freeze({
-          line: 105,
+          line: 109,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21851,7 +22055,7 @@ export const RpcInspection = Object.freeze({
         name: 'idempotency_key',
         required: '必填',
         source: Object.freeze({
-          line: 338,
+          line: 342,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21861,7 +22065,7 @@ export const RpcInspection = Object.freeze({
         name: 'items',
         required: '必填',
         source: Object.freeze({
-          line: 355,
+          line: 359,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'array',
@@ -21871,7 +22075,7 @@ export const RpcInspection = Object.freeze({
         name: 'items[]',
         required: '必填',
         source: Object.freeze({
-          line: 361,
+          line: 365,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'object',
@@ -21882,7 +22086,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 371,
+          line: 375,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21892,7 +22096,7 @@ export const RpcInspection = Object.freeze({
         name: 'items[].customer_inspection_required',
         required: '可选',
         source: Object.freeze({
-          line: 373,
+          line: 377,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'boolean',
@@ -21902,7 +22106,7 @@ export const RpcInspection = Object.freeze({
         name: 'items[].line_no',
         required: '必填',
         source: Object.freeze({
-          line: 365,
+          line: 369,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21913,7 +22117,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 374,
+          line: 378,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21923,7 +22127,7 @@ export const RpcInspection = Object.freeze({
         name: 'items[].planned_quantity',
         required: '必填',
         source: Object.freeze({
-          line: 368,
+          line: 372,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21933,7 +22137,7 @@ export const RpcInspection = Object.freeze({
         name: 'items[].product_id',
         required: '必填',
         source: Object.freeze({
-          line: 366,
+          line: 370,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21944,7 +22148,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 369,
+          line: 373,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21955,7 +22159,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 372,
+          line: 376,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21966,7 +22170,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 370,
+          line: 374,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21976,7 +22180,7 @@ export const RpcInspection = Object.freeze({
         name: 'items[].unit_id',
         required: '必填',
         source: Object.freeze({
-          line: 367,
+          line: 371,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -21987,7 +22191,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 350,
+          line: 354,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -21997,7 +22201,7 @@ export const RpcInspection = Object.freeze({
         name: 'order_no',
         required: '必填',
         source: Object.freeze({
-          line: 334,
+          line: 338,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'string',
@@ -22008,7 +22212,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 346,
+          line: 350,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -22019,7 +22223,7 @@ export const RpcInspection = Object.freeze({
         nullable: true,
         required: '可选',
         source: Object.freeze({
-          line: 342,
+          line: 346,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',
@@ -22029,7 +22233,7 @@ export const RpcInspection = Object.freeze({
         name: 'production_order_id',
         required: '必填',
         source: Object.freeze({
-          line: 101,
+          line: 105,
           path: 'server/internal/service/jsonrpc_production_order.go',
         }),
         type: 'integer',

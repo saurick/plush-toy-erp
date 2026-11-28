@@ -28,7 +28,7 @@ func (ProductionOrderEvent) Annotations() []schema.Annotation {
 	return []schema.Annotation{
 		entsql.Annotation{
 			Checks: map[string]string{
-				"production_order_events_command_allowed":     "command_key IN ('CREATE', 'SAVE', 'RELEASE', 'CLOSE', 'CANCEL')",
+				"production_order_events_command_allowed":     "command_key IN ('CREATE', 'SAVE', 'RELEASE', 'ADJUST_PLAN', 'CLOSE', 'CANCEL')",
 				"production_order_events_key_present":         "length(trim(idempotency_key)) BETWEEN 1 AND 128",
 				"production_order_events_hash_length":         "length(intent_hash) = 64",
 				"production_order_events_contract_v1":         "result_contract = 'production.order-mutation-result/v1'",
@@ -44,7 +44,7 @@ func (ProductionOrderEvent) Annotations() []schema.Annotation {
 				"production_order_events_reason_scope": `
 (
   (
-  command_key NOT IN ('CLOSE', 'CANCEL') AND reason IS NULL
+  command_key NOT IN ('CLOSE', 'CANCEL', 'ADJUST_PLAN') AND reason IS NULL
 )
 OR
 (
@@ -52,7 +52,7 @@ OR
 )
 OR
 (
-  command_key = 'CANCEL' AND reason IS NOT NULL AND length(trim(reason)) BETWEEN 1 AND 255
+  command_key IN ('CANCEL', 'ADJUST_PLAN') AND reason IS NOT NULL AND length(trim(reason)) BETWEEN 1 AND 255
   )
 )`,
 			},

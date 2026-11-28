@@ -17,6 +17,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
+	"github.com/shopspring/decimal"
 )
 
 // ProductionWIPBatchUpdate is the builder for updating ProductionWIPBatch entities.
@@ -84,6 +85,20 @@ func (_u *ProductionWIPBatchUpdate) SetNillableVersion(v *int) *ProductionWIPBat
 // AddVersion adds value to the "version" field.
 func (_u *ProductionWIPBatchUpdate) AddVersion(v int) *ProductionWIPBatchUpdate {
 	_u.mutation.AddVersion(v)
+	return _u
+}
+
+// SetQuantity sets the "quantity" field.
+func (_u *ProductionWIPBatchUpdate) SetQuantity(v decimal.Decimal) *ProductionWIPBatchUpdate {
+	_u.mutation.SetQuantity(v)
+	return _u
+}
+
+// SetNillableQuantity sets the "quantity" field if the given value is not nil.
+func (_u *ProductionWIPBatchUpdate) SetNillableQuantity(v *decimal.Decimal) *ProductionWIPBatchUpdate {
+	if v != nil {
+		_u.SetQuantity(*v)
+	}
 	return _u
 }
 
@@ -419,6 +434,9 @@ func (_u *ProductionWIPBatchUpdate) sqlSave(ctx context.Context) (_node int, err
 	if value, ok := _u.mutation.AddedVersion(); ok {
 		_spec.AddField(productionwipbatch.FieldVersion, field.TypeInt, value)
 	}
+	if value, ok := _u.mutation.Quantity(); ok {
+		_spec.SetField(productionwipbatch.FieldQuantity, field.TypeOther, value)
+	}
 	if _u.mutation.ReworkReasonCleared() {
 		_spec.ClearField(productionwipbatch.FieldReworkReason, field.TypeString)
 	}
@@ -734,6 +752,20 @@ func (_u *ProductionWIPBatchUpdateOne) SetNillableVersion(v *int) *ProductionWIP
 // AddVersion adds value to the "version" field.
 func (_u *ProductionWIPBatchUpdateOne) AddVersion(v int) *ProductionWIPBatchUpdateOne {
 	_u.mutation.AddVersion(v)
+	return _u
+}
+
+// SetQuantity sets the "quantity" field.
+func (_u *ProductionWIPBatchUpdateOne) SetQuantity(v decimal.Decimal) *ProductionWIPBatchUpdateOne {
+	_u.mutation.SetQuantity(v)
+	return _u
+}
+
+// SetNillableQuantity sets the "quantity" field if the given value is not nil.
+func (_u *ProductionWIPBatchUpdateOne) SetNillableQuantity(v *decimal.Decimal) *ProductionWIPBatchUpdateOne {
+	if v != nil {
+		_u.SetQuantity(*v)
+	}
 	return _u
 }
 
@@ -1098,6 +1130,9 @@ func (_u *ProductionWIPBatchUpdateOne) sqlSave(ctx context.Context) (_node *Prod
 	}
 	if value, ok := _u.mutation.AddedVersion(); ok {
 		_spec.AddField(productionwipbatch.FieldVersion, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.Quantity(); ok {
+		_spec.SetField(productionwipbatch.FieldQuantity, field.TypeOther, value)
 	}
 	if _u.mutation.ReworkReasonCleared() {
 		_spec.ClearField(productionwipbatch.FieldReworkReason, field.TypeString)

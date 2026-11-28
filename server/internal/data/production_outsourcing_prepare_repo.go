@@ -115,7 +115,9 @@ func (r *productionOrderRepo) PrepareProductionOutsourcing(ctx context.Context, 
 	// A frozen production requirement supplies quantities, while current master
 	// data still controls whether a new purchasing document can be prepared.
 	if isFabric {
-		for _, req := range requirements {
+		for index, row := range requirements {
+			req := effectiveProductionRequirement(row)
+			requirements[index] = req
 			m, err := client.Material.Get(ctx, req.MaterialID)
 			if err != nil {
 				return nil, err

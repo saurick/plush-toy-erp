@@ -2704,6 +2704,9 @@ var (
 		{Name: "unit_quantity_snapshot", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric", "sqlite3": "numeric"}},
 		{Name: "loss_rate_snapshot", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric", "sqlite3": "numeric"}},
 		{Name: "planned_quantity", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(20,6)", "sqlite3": "numeric"}},
+		{Name: "revised_quantity", Type: field.TypeOther, Nullable: true, SchemaType: map[string]string{"postgres": "numeric(20,6)", "sqlite3": "numeric"}},
+		{Name: "replacement_material_code", Type: field.TypeString, Nullable: true, Size: 64},
+		{Name: "replacement_material_name", Type: field.TypeString, Nullable: true, Size: 255},
 		{Name: "material_code_snapshot", Type: field.TypeString, Size: 64},
 		{Name: "material_name_snapshot", Type: field.TypeString, Size: 255},
 		{Name: "unit_code_snapshot", Type: field.TypeString, Size: 32},
@@ -2715,6 +2718,7 @@ var (
 		{Name: "material_id", Type: field.TypeInt},
 		{Name: "production_order_id", Type: field.TypeInt},
 		{Name: "production_order_item_id", Type: field.TypeInt},
+		{Name: "replacement_material_id", Type: field.TypeInt, Nullable: true},
 		{Name: "unit_id", Type: field.TypeInt},
 	}
 	// ProductionOrderMaterialRequirementsTable holds the schema information for the "production_order_material_requirements" table.
@@ -2725,37 +2729,43 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "production_order_material_requirements_bom_headers_production_order_material_requirements",
-				Columns:    []*schema.Column{ProductionOrderMaterialRequirementsColumns[10]},
+				Columns:    []*schema.Column{ProductionOrderMaterialRequirementsColumns[13]},
 				RefColumns: []*schema.Column{BomHeadersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "production_order_material_requirements_bom_items_production_order_material_requirements",
-				Columns:    []*schema.Column{ProductionOrderMaterialRequirementsColumns[11]},
+				Columns:    []*schema.Column{ProductionOrderMaterialRequirementsColumns[14]},
 				RefColumns: []*schema.Column{BomItemsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "production_order_material_requirements_materials_production_order_material_requirements",
-				Columns:    []*schema.Column{ProductionOrderMaterialRequirementsColumns[12]},
+				Columns:    []*schema.Column{ProductionOrderMaterialRequirementsColumns[15]},
 				RefColumns: []*schema.Column{MaterialsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "production_order_material_requirements_production_orders_material_requirements",
-				Columns:    []*schema.Column{ProductionOrderMaterialRequirementsColumns[13]},
+				Columns:    []*schema.Column{ProductionOrderMaterialRequirementsColumns[16]},
 				RefColumns: []*schema.Column{ProductionOrdersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "production_order_material_requirements_production_order_items_material_requirements",
-				Columns:    []*schema.Column{ProductionOrderMaterialRequirementsColumns[14]},
+				Columns:    []*schema.Column{ProductionOrderMaterialRequirementsColumns[17]},
 				RefColumns: []*schema.Column{ProductionOrderItemsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
+				Symbol:     "production_order_material_requirements_materials_replacement_material",
+				Columns:    []*schema.Column{ProductionOrderMaterialRequirementsColumns[18]},
+				RefColumns: []*schema.Column{MaterialsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
 				Symbol:     "production_order_material_requirements_units_production_order_material_requirements",
-				Columns:    []*schema.Column{ProductionOrderMaterialRequirementsColumns[15]},
+				Columns:    []*schema.Column{ProductionOrderMaterialRequirementsColumns[19]},
 				RefColumns: []*schema.Column{UnitsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -2764,17 +2774,17 @@ var (
 			{
 				Name:    "productionordermaterialrequirement_production_order_item_id_bom_item_id",
 				Unique:  true,
-				Columns: []*schema.Column{ProductionOrderMaterialRequirementsColumns[14], ProductionOrderMaterialRequirementsColumns[11]},
+				Columns: []*schema.Column{ProductionOrderMaterialRequirementsColumns[17], ProductionOrderMaterialRequirementsColumns[14]},
 			},
 			{
 				Name:    "productionordermaterialrequirement_production_order_id_production_order_item_id",
 				Unique:  false,
-				Columns: []*schema.Column{ProductionOrderMaterialRequirementsColumns[13], ProductionOrderMaterialRequirementsColumns[14]},
+				Columns: []*schema.Column{ProductionOrderMaterialRequirementsColumns[16], ProductionOrderMaterialRequirementsColumns[17]},
 			},
 			{
 				Name:    "productionordermaterialrequirement_material_id_unit_id",
 				Unique:  false,
-				Columns: []*schema.Column{ProductionOrderMaterialRequirementsColumns[12], ProductionOrderMaterialRequirementsColumns[15]},
+				Columns: []*schema.Column{ProductionOrderMaterialRequirementsColumns[15], ProductionOrderMaterialRequirementsColumns[19]},
 			},
 		},
 	}
@@ -5564,14 +5574,15 @@ func init() {
 	ProductionFactsTable.ForeignKeys[6].RefTable = WarehousesTable
 	ProductionFactsTable.Annotation = &entsql.Annotation{}
 	ProductionFactsTable.Annotation.Checks = map[string]string{
-		"production_facts_quantity_positive":   "quantity > 0",
-		"production_facts_sku_subject_allowed": "product_sku_id IS NULL OR subject_type = 'PRODUCT'",
-		"production_facts_status_allowed":      "status IN ('DRAFT', 'POSTED', 'CANCELLED')",
-		"production_facts_status_audit_bundle": "\n(\n  (status = 'DRAFT'\n    AND posted_at IS NULL AND posted_by IS NULL\n    AND cancelled_at IS NULL AND cancelled_by IS NULL AND cancel_reason IS NULL)\n  OR\n  (status = 'POSTED'\n    AND posted_at IS NOT NULL AND posted_by IS NOT NULL\n    AND cancelled_at IS NULL AND cancelled_by IS NULL AND cancel_reason IS NULL)\n  OR\n  (status = 'CANCELLED'\n    AND cancelled_at IS NOT NULL AND cancelled_by IS NOT NULL\n    AND cancel_reason IS NOT NULL AND length(trim(cancel_reason)) BETWEEN 1 AND 255\n    AND ((posted_at IS NULL AND posted_by IS NULL)\n      OR (posted_at IS NOT NULL AND posted_by IS NOT NULL)))\n)",
-		"production_facts_subject_allowed":     "subject_type IN ('MATERIAL', 'PRODUCT')",
-		"production_facts_type_allowed":        "fact_type IN ('MATERIAL_ISSUE', 'FINISHED_GOODS_RECEIPT', 'REWORK')",
-		"production_facts_version_positive":    "version > 0",
-		"production_facts_wip_source_allowed":  "production_wip_batch_id IS NULL OR (fact_type = 'FINISHED_GOODS_RECEIPT' AND source_type = 'PRODUCTION_ORDER' AND source_id IS NOT NULL AND source_line_id IS NOT NULL)",
+		"production_facts_quantity_positive":     "quantity > 0",
+		"production_facts_return_source_allowed": "fact_type <> 'MATERIAL_RETURN' OR\n (subject_type = 'MATERIAL' AND source_type IS NOT NULL AND source_type = 'PRODUCTION_FACT' AND source_id IS NOT NULL AND source_line_id IS NOT NULL)",
+		"production_facts_sku_subject_allowed":   "product_sku_id IS NULL OR subject_type = 'PRODUCT'",
+		"production_facts_status_allowed":        "status IN ('DRAFT', 'POSTED', 'CANCELLED')",
+		"production_facts_status_audit_bundle":   "\n(\n  (status = 'DRAFT'\n    AND posted_at IS NULL AND posted_by IS NULL\n    AND cancelled_at IS NULL AND cancelled_by IS NULL AND cancel_reason IS NULL)\n  OR\n  (status = 'POSTED'\n    AND posted_at IS NOT NULL AND posted_by IS NOT NULL\n    AND cancelled_at IS NULL AND cancelled_by IS NULL AND cancel_reason IS NULL)\n  OR\n  (status = 'CANCELLED'\n    AND cancelled_at IS NOT NULL AND cancelled_by IS NOT NULL\n    AND cancel_reason IS NOT NULL AND length(trim(cancel_reason)) BETWEEN 1 AND 255\n    AND ((posted_at IS NULL AND posted_by IS NULL)\n      OR (posted_at IS NOT NULL AND posted_by IS NOT NULL)))\n)",
+		"production_facts_subject_allowed":       "subject_type IN ('MATERIAL', 'PRODUCT')",
+		"production_facts_type_allowed":          "fact_type IN ('MATERIAL_ISSUE', 'MATERIAL_RETURN', 'FINISHED_GOODS_RECEIPT', 'REWORK')",
+		"production_facts_version_positive":      "version > 0",
+		"production_facts_wip_source_allowed":    "production_wip_batch_id IS NULL OR (fact_type = 'FINISHED_GOODS_RECEIPT' AND source_type = 'PRODUCTION_ORDER' AND source_id IS NOT NULL AND source_line_id IS NOT NULL)",
 	}
 	ProductionOrdersTable.ForeignKeys[0].RefTable = AdminUsersTable
 	ProductionOrdersTable.ForeignKeys[1].RefTable = AdminUsersTable
@@ -5595,13 +5606,13 @@ func init() {
 	ProductionOrderEventsTable.ForeignKeys[1].RefTable = AdminUsersTable
 	ProductionOrderEventsTable.Annotation = &entsql.Annotation{}
 	ProductionOrderEventsTable.Annotation.Checks = map[string]string{
-		"production_order_events_command_allowed":     "command_key IN ('CREATE', 'SAVE', 'RELEASE', 'CLOSE', 'CANCEL')",
+		"production_order_events_command_allowed":     "command_key IN ('CREATE', 'SAVE', 'RELEASE', 'ADJUST_PLAN', 'CLOSE', 'CANCEL')",
 		"production_order_events_contract_v1":         "result_contract = 'production.order-mutation-result/v1'",
 		"production_order_events_create_shape":        "\n(\n  (command_key = 'CREATE' AND from_status IS NULL AND to_status = 'DRAFT' AND order_version = 1)\n  OR\n  (command_key <> 'CREATE' AND from_status IS NOT NULL)\n)",
 		"production_order_events_from_status_allowed": "from_status IS NULL OR from_status IN ('DRAFT', 'RELEASED', 'CLOSED', 'CANCELLED')",
 		"production_order_events_hash_length":         "length(intent_hash) = 64",
 		"production_order_events_key_present":         "length(trim(idempotency_key)) BETWEEN 1 AND 128",
-		"production_order_events_reason_scope":        "\n(\n  (\n  command_key NOT IN ('CLOSE', 'CANCEL') AND reason IS NULL\n)\nOR\n(\n  command_key = 'CLOSE'\n)\nOR\n(\n  command_key = 'CANCEL' AND reason IS NOT NULL AND length(trim(reason)) BETWEEN 1 AND 255\n  )\n)",
+		"production_order_events_reason_scope":        "\n(\n  (\n  command_key NOT IN ('CLOSE', 'CANCEL', 'ADJUST_PLAN') AND reason IS NULL\n)\nOR\n(\n  command_key = 'CLOSE'\n)\nOR\n(\n  command_key IN ('CANCEL', 'ADJUST_PLAN') AND reason IS NOT NULL AND length(trim(reason)) BETWEEN 1 AND 255\n  )\n)",
 		"production_order_events_to_status_allowed":   "to_status IN ('DRAFT', 'RELEASED', 'CLOSED', 'CANCELLED')",
 		"production_order_events_version_positive":    "order_version > 0",
 	}
@@ -5626,11 +5637,14 @@ func init() {
 	ProductionOrderMaterialRequirementsTable.ForeignKeys[2].RefTable = MaterialsTable
 	ProductionOrderMaterialRequirementsTable.ForeignKeys[3].RefTable = ProductionOrdersTable
 	ProductionOrderMaterialRequirementsTable.ForeignKeys[4].RefTable = ProductionOrderItemsTable
-	ProductionOrderMaterialRequirementsTable.ForeignKeys[5].RefTable = UnitsTable
+	ProductionOrderMaterialRequirementsTable.ForeignKeys[5].RefTable = MaterialsTable
+	ProductionOrderMaterialRequirementsTable.ForeignKeys[6].RefTable = UnitsTable
 	ProductionOrderMaterialRequirementsTable.Annotation = &entsql.Annotation{}
 	ProductionOrderMaterialRequirementsTable.Annotation.Checks = map[string]string{
 		"production_order_material_requirements_loss_rate_non_negative":    "loss_rate_snapshot >= 0",
 		"production_order_material_requirements_planned_quantity_positive": "planned_quantity > 0",
+		"production_order_material_requirements_replacement_bundle":        "\n((replacement_material_id IS NULL AND replacement_material_code IS NULL AND replacement_material_name IS NULL)\n OR (replacement_material_id IS NOT NULL AND replacement_material_id <> material_id\n     AND replacement_material_code IS NOT NULL AND replacement_material_name IS NOT NULL))",
+		"production_order_material_requirements_revised_quantity_positive": "revised_quantity IS NULL OR revised_quantity > 0",
 		"production_order_material_requirements_unit_quantity_positive":    "unit_quantity_snapshot > 0",
 	}
 	ProductionOrderOperationsTable.ForeignKeys[0].RefTable = ProductionOrdersTable

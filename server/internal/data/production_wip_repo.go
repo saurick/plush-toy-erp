@@ -282,8 +282,14 @@ func loadProductionWIPAggregate(ctx context.Context, client *ent.Client, orderID
 		PackagingConfirmations: make([]*biz.ProductionPackagingConfirmation, 0, len(confirmationRows)),
 		QualityInspections:     []*biz.ProductionWIPQualityInspectionSummary{},
 	}
+	plannedByItem := make(map[int]decimal.Decimal, len(base.Items))
+	for _, item := range base.Items {
+		plannedByItem[item.ID] = item.PlannedQuantity
+	}
 	for _, row := range operationRows {
-		aggregate.Operations = append(aggregate.Operations, entProductionOrderOperationToBiz(row))
+		operation := entProductionOrderOperationToBiz(row)
+		operation.PlannedQuantity = plannedByItem[row.ProductionOrderItemID]
+		aggregate.Operations = append(aggregate.Operations, operation)
 	}
 	batchIDs := make([]int, 0, len(batchRows))
 	for _, row := range batchRows {

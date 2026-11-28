@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"server/internal/data/model/ent/material"
 	"server/internal/data/model/ent/predicate"
 	"server/internal/data/model/ent/productionordermaterialrequirement"
 	"server/internal/data/model/ent/productionwipoutsourcingallocation"
@@ -14,6 +15,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
+	"github.com/shopspring/decimal"
 )
 
 // ProductionOrderMaterialRequirementUpdate is the builder for updating ProductionOrderMaterialRequirement entities.
@@ -29,10 +31,95 @@ func (_u *ProductionOrderMaterialRequirementUpdate) Where(ps ...predicate.Produc
 	return _u
 }
 
+// SetRevisedQuantity sets the "revised_quantity" field.
+func (_u *ProductionOrderMaterialRequirementUpdate) SetRevisedQuantity(v decimal.Decimal) *ProductionOrderMaterialRequirementUpdate {
+	_u.mutation.SetRevisedQuantity(v)
+	return _u
+}
+
+// SetNillableRevisedQuantity sets the "revised_quantity" field if the given value is not nil.
+func (_u *ProductionOrderMaterialRequirementUpdate) SetNillableRevisedQuantity(v *decimal.Decimal) *ProductionOrderMaterialRequirementUpdate {
+	if v != nil {
+		_u.SetRevisedQuantity(*v)
+	}
+	return _u
+}
+
+// ClearRevisedQuantity clears the value of the "revised_quantity" field.
+func (_u *ProductionOrderMaterialRequirementUpdate) ClearRevisedQuantity() *ProductionOrderMaterialRequirementUpdate {
+	_u.mutation.ClearRevisedQuantity()
+	return _u
+}
+
+// SetReplacementMaterialID sets the "replacement_material_id" field.
+func (_u *ProductionOrderMaterialRequirementUpdate) SetReplacementMaterialID(v int) *ProductionOrderMaterialRequirementUpdate {
+	_u.mutation.SetReplacementMaterialID(v)
+	return _u
+}
+
+// SetNillableReplacementMaterialID sets the "replacement_material_id" field if the given value is not nil.
+func (_u *ProductionOrderMaterialRequirementUpdate) SetNillableReplacementMaterialID(v *int) *ProductionOrderMaterialRequirementUpdate {
+	if v != nil {
+		_u.SetReplacementMaterialID(*v)
+	}
+	return _u
+}
+
+// ClearReplacementMaterialID clears the value of the "replacement_material_id" field.
+func (_u *ProductionOrderMaterialRequirementUpdate) ClearReplacementMaterialID() *ProductionOrderMaterialRequirementUpdate {
+	_u.mutation.ClearReplacementMaterialID()
+	return _u
+}
+
+// SetReplacementMaterialCode sets the "replacement_material_code" field.
+func (_u *ProductionOrderMaterialRequirementUpdate) SetReplacementMaterialCode(v string) *ProductionOrderMaterialRequirementUpdate {
+	_u.mutation.SetReplacementMaterialCode(v)
+	return _u
+}
+
+// SetNillableReplacementMaterialCode sets the "replacement_material_code" field if the given value is not nil.
+func (_u *ProductionOrderMaterialRequirementUpdate) SetNillableReplacementMaterialCode(v *string) *ProductionOrderMaterialRequirementUpdate {
+	if v != nil {
+		_u.SetReplacementMaterialCode(*v)
+	}
+	return _u
+}
+
+// ClearReplacementMaterialCode clears the value of the "replacement_material_code" field.
+func (_u *ProductionOrderMaterialRequirementUpdate) ClearReplacementMaterialCode() *ProductionOrderMaterialRequirementUpdate {
+	_u.mutation.ClearReplacementMaterialCode()
+	return _u
+}
+
+// SetReplacementMaterialName sets the "replacement_material_name" field.
+func (_u *ProductionOrderMaterialRequirementUpdate) SetReplacementMaterialName(v string) *ProductionOrderMaterialRequirementUpdate {
+	_u.mutation.SetReplacementMaterialName(v)
+	return _u
+}
+
+// SetNillableReplacementMaterialName sets the "replacement_material_name" field if the given value is not nil.
+func (_u *ProductionOrderMaterialRequirementUpdate) SetNillableReplacementMaterialName(v *string) *ProductionOrderMaterialRequirementUpdate {
+	if v != nil {
+		_u.SetReplacementMaterialName(*v)
+	}
+	return _u
+}
+
+// ClearReplacementMaterialName clears the value of the "replacement_material_name" field.
+func (_u *ProductionOrderMaterialRequirementUpdate) ClearReplacementMaterialName() *ProductionOrderMaterialRequirementUpdate {
+	_u.mutation.ClearReplacementMaterialName()
+	return _u
+}
+
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *ProductionOrderMaterialRequirementUpdate) SetUpdatedAt(v time.Time) *ProductionOrderMaterialRequirementUpdate {
 	_u.mutation.SetUpdatedAt(v)
 	return _u
+}
+
+// SetReplacementMaterial sets the "replacement_material" edge to the Material entity.
+func (_u *ProductionOrderMaterialRequirementUpdate) SetReplacementMaterial(v *Material) *ProductionOrderMaterialRequirementUpdate {
+	return _u.SetReplacementMaterialID(v.ID)
 }
 
 // AddProductionWipOutsourcingAllocationIDs adds the "production_wip_outsourcing_allocations" edge to the ProductionWIPOutsourcingAllocation entity by IDs.
@@ -53,6 +140,12 @@ func (_u *ProductionOrderMaterialRequirementUpdate) AddProductionWipOutsourcingA
 // Mutation returns the ProductionOrderMaterialRequirementMutation object of the builder.
 func (_u *ProductionOrderMaterialRequirementUpdate) Mutation() *ProductionOrderMaterialRequirementMutation {
 	return _u.mutation
+}
+
+// ClearReplacementMaterial clears the "replacement_material" edge to the Material entity.
+func (_u *ProductionOrderMaterialRequirementUpdate) ClearReplacementMaterial() *ProductionOrderMaterialRequirementUpdate {
+	_u.mutation.ClearReplacementMaterial()
+	return _u
 }
 
 // ClearProductionWipOutsourcingAllocations clears all "production_wip_outsourcing_allocations" edges to the ProductionWIPOutsourcingAllocation entity.
@@ -120,6 +213,21 @@ func (_u *ProductionOrderMaterialRequirementUpdate) defaults() error {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *ProductionOrderMaterialRequirementUpdate) check() error {
+	if v, ok := _u.mutation.ReplacementMaterialID(); ok {
+		if err := productionordermaterialrequirement.ReplacementMaterialIDValidator(v); err != nil {
+			return &ValidationError{Name: "replacement_material_id", err: fmt.Errorf(`ent: validator failed for field "ProductionOrderMaterialRequirement.replacement_material_id": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.ReplacementMaterialCode(); ok {
+		if err := productionordermaterialrequirement.ReplacementMaterialCodeValidator(v); err != nil {
+			return &ValidationError{Name: "replacement_material_code", err: fmt.Errorf(`ent: validator failed for field "ProductionOrderMaterialRequirement.replacement_material_code": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.ReplacementMaterialName(); ok {
+		if err := productionordermaterialrequirement.ReplacementMaterialNameValidator(v); err != nil {
+			return &ValidationError{Name: "replacement_material_name", err: fmt.Errorf(`ent: validator failed for field "ProductionOrderMaterialRequirement.replacement_material_name": %w`, err)}
+		}
+	}
 	if _u.mutation.ProductionOrderCleared() && len(_u.mutation.ProductionOrderIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "ProductionOrderMaterialRequirement.production_order"`)
 	}
@@ -153,8 +261,55 @@ func (_u *ProductionOrderMaterialRequirementUpdate) sqlSave(ctx context.Context)
 			}
 		}
 	}
+	if value, ok := _u.mutation.RevisedQuantity(); ok {
+		_spec.SetField(productionordermaterialrequirement.FieldRevisedQuantity, field.TypeOther, value)
+	}
+	if _u.mutation.RevisedQuantityCleared() {
+		_spec.ClearField(productionordermaterialrequirement.FieldRevisedQuantity, field.TypeOther)
+	}
+	if value, ok := _u.mutation.ReplacementMaterialCode(); ok {
+		_spec.SetField(productionordermaterialrequirement.FieldReplacementMaterialCode, field.TypeString, value)
+	}
+	if _u.mutation.ReplacementMaterialCodeCleared() {
+		_spec.ClearField(productionordermaterialrequirement.FieldReplacementMaterialCode, field.TypeString)
+	}
+	if value, ok := _u.mutation.ReplacementMaterialName(); ok {
+		_spec.SetField(productionordermaterialrequirement.FieldReplacementMaterialName, field.TypeString, value)
+	}
+	if _u.mutation.ReplacementMaterialNameCleared() {
+		_spec.ClearField(productionordermaterialrequirement.FieldReplacementMaterialName, field.TypeString)
+	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(productionordermaterialrequirement.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if _u.mutation.ReplacementMaterialCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   productionordermaterialrequirement.ReplacementMaterialTable,
+			Columns: []string{productionordermaterialrequirement.ReplacementMaterialColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(material.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ReplacementMaterialIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   productionordermaterialrequirement.ReplacementMaterialTable,
+			Columns: []string{productionordermaterialrequirement.ReplacementMaterialColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(material.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	if _u.mutation.ProductionWipOutsourcingAllocationsCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -221,10 +376,95 @@ type ProductionOrderMaterialRequirementUpdateOne struct {
 	mutation *ProductionOrderMaterialRequirementMutation
 }
 
+// SetRevisedQuantity sets the "revised_quantity" field.
+func (_u *ProductionOrderMaterialRequirementUpdateOne) SetRevisedQuantity(v decimal.Decimal) *ProductionOrderMaterialRequirementUpdateOne {
+	_u.mutation.SetRevisedQuantity(v)
+	return _u
+}
+
+// SetNillableRevisedQuantity sets the "revised_quantity" field if the given value is not nil.
+func (_u *ProductionOrderMaterialRequirementUpdateOne) SetNillableRevisedQuantity(v *decimal.Decimal) *ProductionOrderMaterialRequirementUpdateOne {
+	if v != nil {
+		_u.SetRevisedQuantity(*v)
+	}
+	return _u
+}
+
+// ClearRevisedQuantity clears the value of the "revised_quantity" field.
+func (_u *ProductionOrderMaterialRequirementUpdateOne) ClearRevisedQuantity() *ProductionOrderMaterialRequirementUpdateOne {
+	_u.mutation.ClearRevisedQuantity()
+	return _u
+}
+
+// SetReplacementMaterialID sets the "replacement_material_id" field.
+func (_u *ProductionOrderMaterialRequirementUpdateOne) SetReplacementMaterialID(v int) *ProductionOrderMaterialRequirementUpdateOne {
+	_u.mutation.SetReplacementMaterialID(v)
+	return _u
+}
+
+// SetNillableReplacementMaterialID sets the "replacement_material_id" field if the given value is not nil.
+func (_u *ProductionOrderMaterialRequirementUpdateOne) SetNillableReplacementMaterialID(v *int) *ProductionOrderMaterialRequirementUpdateOne {
+	if v != nil {
+		_u.SetReplacementMaterialID(*v)
+	}
+	return _u
+}
+
+// ClearReplacementMaterialID clears the value of the "replacement_material_id" field.
+func (_u *ProductionOrderMaterialRequirementUpdateOne) ClearReplacementMaterialID() *ProductionOrderMaterialRequirementUpdateOne {
+	_u.mutation.ClearReplacementMaterialID()
+	return _u
+}
+
+// SetReplacementMaterialCode sets the "replacement_material_code" field.
+func (_u *ProductionOrderMaterialRequirementUpdateOne) SetReplacementMaterialCode(v string) *ProductionOrderMaterialRequirementUpdateOne {
+	_u.mutation.SetReplacementMaterialCode(v)
+	return _u
+}
+
+// SetNillableReplacementMaterialCode sets the "replacement_material_code" field if the given value is not nil.
+func (_u *ProductionOrderMaterialRequirementUpdateOne) SetNillableReplacementMaterialCode(v *string) *ProductionOrderMaterialRequirementUpdateOne {
+	if v != nil {
+		_u.SetReplacementMaterialCode(*v)
+	}
+	return _u
+}
+
+// ClearReplacementMaterialCode clears the value of the "replacement_material_code" field.
+func (_u *ProductionOrderMaterialRequirementUpdateOne) ClearReplacementMaterialCode() *ProductionOrderMaterialRequirementUpdateOne {
+	_u.mutation.ClearReplacementMaterialCode()
+	return _u
+}
+
+// SetReplacementMaterialName sets the "replacement_material_name" field.
+func (_u *ProductionOrderMaterialRequirementUpdateOne) SetReplacementMaterialName(v string) *ProductionOrderMaterialRequirementUpdateOne {
+	_u.mutation.SetReplacementMaterialName(v)
+	return _u
+}
+
+// SetNillableReplacementMaterialName sets the "replacement_material_name" field if the given value is not nil.
+func (_u *ProductionOrderMaterialRequirementUpdateOne) SetNillableReplacementMaterialName(v *string) *ProductionOrderMaterialRequirementUpdateOne {
+	if v != nil {
+		_u.SetReplacementMaterialName(*v)
+	}
+	return _u
+}
+
+// ClearReplacementMaterialName clears the value of the "replacement_material_name" field.
+func (_u *ProductionOrderMaterialRequirementUpdateOne) ClearReplacementMaterialName() *ProductionOrderMaterialRequirementUpdateOne {
+	_u.mutation.ClearReplacementMaterialName()
+	return _u
+}
+
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *ProductionOrderMaterialRequirementUpdateOne) SetUpdatedAt(v time.Time) *ProductionOrderMaterialRequirementUpdateOne {
 	_u.mutation.SetUpdatedAt(v)
 	return _u
+}
+
+// SetReplacementMaterial sets the "replacement_material" edge to the Material entity.
+func (_u *ProductionOrderMaterialRequirementUpdateOne) SetReplacementMaterial(v *Material) *ProductionOrderMaterialRequirementUpdateOne {
+	return _u.SetReplacementMaterialID(v.ID)
 }
 
 // AddProductionWipOutsourcingAllocationIDs adds the "production_wip_outsourcing_allocations" edge to the ProductionWIPOutsourcingAllocation entity by IDs.
@@ -245,6 +485,12 @@ func (_u *ProductionOrderMaterialRequirementUpdateOne) AddProductionWipOutsourci
 // Mutation returns the ProductionOrderMaterialRequirementMutation object of the builder.
 func (_u *ProductionOrderMaterialRequirementUpdateOne) Mutation() *ProductionOrderMaterialRequirementMutation {
 	return _u.mutation
+}
+
+// ClearReplacementMaterial clears the "replacement_material" edge to the Material entity.
+func (_u *ProductionOrderMaterialRequirementUpdateOne) ClearReplacementMaterial() *ProductionOrderMaterialRequirementUpdateOne {
+	_u.mutation.ClearReplacementMaterial()
+	return _u
 }
 
 // ClearProductionWipOutsourcingAllocations clears all "production_wip_outsourcing_allocations" edges to the ProductionWIPOutsourcingAllocation entity.
@@ -325,6 +571,21 @@ func (_u *ProductionOrderMaterialRequirementUpdateOne) defaults() error {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *ProductionOrderMaterialRequirementUpdateOne) check() error {
+	if v, ok := _u.mutation.ReplacementMaterialID(); ok {
+		if err := productionordermaterialrequirement.ReplacementMaterialIDValidator(v); err != nil {
+			return &ValidationError{Name: "replacement_material_id", err: fmt.Errorf(`ent: validator failed for field "ProductionOrderMaterialRequirement.replacement_material_id": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.ReplacementMaterialCode(); ok {
+		if err := productionordermaterialrequirement.ReplacementMaterialCodeValidator(v); err != nil {
+			return &ValidationError{Name: "replacement_material_code", err: fmt.Errorf(`ent: validator failed for field "ProductionOrderMaterialRequirement.replacement_material_code": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.ReplacementMaterialName(); ok {
+		if err := productionordermaterialrequirement.ReplacementMaterialNameValidator(v); err != nil {
+			return &ValidationError{Name: "replacement_material_name", err: fmt.Errorf(`ent: validator failed for field "ProductionOrderMaterialRequirement.replacement_material_name": %w`, err)}
+		}
+	}
 	if _u.mutation.ProductionOrderCleared() && len(_u.mutation.ProductionOrderIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "ProductionOrderMaterialRequirement.production_order"`)
 	}
@@ -375,8 +636,55 @@ func (_u *ProductionOrderMaterialRequirementUpdateOne) sqlSave(ctx context.Conte
 			}
 		}
 	}
+	if value, ok := _u.mutation.RevisedQuantity(); ok {
+		_spec.SetField(productionordermaterialrequirement.FieldRevisedQuantity, field.TypeOther, value)
+	}
+	if _u.mutation.RevisedQuantityCleared() {
+		_spec.ClearField(productionordermaterialrequirement.FieldRevisedQuantity, field.TypeOther)
+	}
+	if value, ok := _u.mutation.ReplacementMaterialCode(); ok {
+		_spec.SetField(productionordermaterialrequirement.FieldReplacementMaterialCode, field.TypeString, value)
+	}
+	if _u.mutation.ReplacementMaterialCodeCleared() {
+		_spec.ClearField(productionordermaterialrequirement.FieldReplacementMaterialCode, field.TypeString)
+	}
+	if value, ok := _u.mutation.ReplacementMaterialName(); ok {
+		_spec.SetField(productionordermaterialrequirement.FieldReplacementMaterialName, field.TypeString, value)
+	}
+	if _u.mutation.ReplacementMaterialNameCleared() {
+		_spec.ClearField(productionordermaterialrequirement.FieldReplacementMaterialName, field.TypeString)
+	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(productionordermaterialrequirement.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if _u.mutation.ReplacementMaterialCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   productionordermaterialrequirement.ReplacementMaterialTable,
+			Columns: []string{productionordermaterialrequirement.ReplacementMaterialColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(material.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ReplacementMaterialIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   productionordermaterialrequirement.ReplacementMaterialTable,
+			Columns: []string{productionordermaterialrequirement.ReplacementMaterialColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(material.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	if _u.mutation.ProductionWipOutsourcingAllocationsCleared() {
 		edge := &sqlgraph.EdgeSpec{

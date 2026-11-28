@@ -51,6 +51,7 @@ function ProductionMaterialRequirementsPanel({
   loading = false,
   onCreateMaterialIssue,
   onRequestOverIssue,
+  materialActions,
 }) {
   if (order?.status !== PRODUCTION_ORDER_STATUS.RELEASED) return null
 
@@ -58,7 +59,7 @@ function ProductionMaterialRequirementsPanel({
     state === PRODUCTION_MATERIAL_REQUIREMENTS_STATE.READY
       ? {
           type: 'success',
-          message: '物料需求已按发布时的 BOM 冻结，可从需求行登记领料。',
+          message: '此处显示当前计划需求、领料额度及已过账数量。',
         }
       : state === PRODUCTION_MATERIAL_REQUIREMENTS_STATE.NOT_REQUIRED
         ? {
@@ -78,7 +79,11 @@ function ProductionMaterialRequirementsPanel({
       title: '需求物料',
       key: 'material',
       width: 220,
-      render: (_, requirement) => materialRequirementLabel(requirement),
+      render: (_, requirement) => requirement.original_material_name ? (
+        <span title={`原物料 ${requirement.original_material_code || ''} ${requirement.original_material_name}`}>
+          {materialRequirementLabel(requirement)} · 已换料
+        </span>
+      ) : materialRequirementLabel(requirement),
     },
     {
       title: '单位',
@@ -174,6 +179,7 @@ function ProductionMaterialRequirementsPanel({
   return (
     <BusinessFormSection title="物料需求与领料" layout="content">
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        {materialActions}
         {alert.type === 'warning' ? (
           <Alert showIcon {...alert} />
         ) : (
@@ -427,6 +433,7 @@ export default function ProductionOrderEditor({
   materialIssueLoading,
   onCreateMaterialIssue,
   onRequestOverIssue,
+  materialActions,
   onCancel,
   onSubmit,
   savedRecordActions,
@@ -591,6 +598,7 @@ export default function ProductionOrderEditor({
             loading={materialIssueLoading}
             onCreateMaterialIssue={onCreateMaterialIssue}
             onRequestOverIssue={onRequestOverIssue}
+            materialActions={materialActions}
           />
         ) : null}
         <BusinessFormSection title="备注">

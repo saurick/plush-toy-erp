@@ -53,8 +53,8 @@ const initialIDs = catalog.businessChains
     'action:finance_payment_process:calls_domain_command:finance_payment:APPROVED->POSTED',
   ])
 
-test('原有 227 个来源逐项有分类和去向；全部当前节点有真实来源且分组可回查', () => {
-  assert.equal(initialIDs.length, 227)
+test('所有业务链来源逐项有分类和去向，节点有真实来源且分组可回查', () => {
+  assert.equal(initialIDs.length, 237)
   const offered = new Set(
     library.entries.flatMap((entry) => entry.nodes.map((node) => node.id))
   )
@@ -88,6 +88,15 @@ test('原有 227 个来源逐项有分类和去向；全部当前节点有真实
       }
     }
   }
+})
+
+test('生产备料重查和仓库确认余料入库是可独立查看的业务步骤', () => {
+  const recheck = get('step:production_plan_adjustment:returns:production_preparation')
+  const returnInbound = get('step:production_material_return:posts_fact:returned_material_stock')
+  assert.equal(recheck.label, '重新核对备料')
+  assert.equal(recheck.representedBy, undefined)
+  assert.deepEqual(returnInbound.roles, ['warehouse'])
+  assert.equal(returnInbound.label, '确认余料入库')
 })
 
 test('完整保留原节点坐标、关系及阅读模式，无需清空浏览器视图', () => {

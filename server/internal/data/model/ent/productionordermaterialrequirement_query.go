@@ -36,6 +36,7 @@ type ProductionOrderMaterialRequirementQuery struct {
 	withBomItem                             *BOMItemQuery
 	withMaterial                            *MaterialQuery
 	withUnit                                *UnitQuery
+	withReplacementMaterial                 *MaterialQuery
 	withProductionWipOutsourcingAllocations *ProductionWIPOutsourcingAllocationQuery
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -198,6 +199,28 @@ func (_q *ProductionOrderMaterialRequirementQuery) QueryUnit() *UnitQuery {
 			sqlgraph.From(productionordermaterialrequirement.Table, productionordermaterialrequirement.FieldID, selector),
 			sqlgraph.To(unit.Table, unit.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, true, productionordermaterialrequirement.UnitTable, productionordermaterialrequirement.UnitColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryReplacementMaterial chains the current query on the "replacement_material" edge.
+func (_q *ProductionOrderMaterialRequirementQuery) QueryReplacementMaterial() *MaterialQuery {
+	query := (&MaterialClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(productionordermaterialrequirement.Table, productionordermaterialrequirement.FieldID, selector),
+			sqlgraph.To(material.Table, material.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, productionordermaterialrequirement.ReplacementMaterialTable, productionordermaterialrequirement.ReplacementMaterialColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -425,6 +448,7 @@ func (_q *ProductionOrderMaterialRequirementQuery) Clone() *ProductionOrderMater
 		withBomItem:                             _q.withBomItem.Clone(),
 		withMaterial:                            _q.withMaterial.Clone(),
 		withUnit:                                _q.withUnit.Clone(),
+		withReplacementMaterial:                 _q.withReplacementMaterial.Clone(),
 		withProductionWipOutsourcingAllocations: _q.withProductionWipOutsourcingAllocations.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
@@ -495,6 +519,17 @@ func (_q *ProductionOrderMaterialRequirementQuery) WithUnit(opts ...func(*UnitQu
 		opt(query)
 	}
 	_q.withUnit = query
+	return _q
+}
+
+// WithReplacementMaterial tells the query-builder to eager-load the nodes that are connected to
+// the "replacement_material" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *ProductionOrderMaterialRequirementQuery) WithReplacementMaterial(opts ...func(*MaterialQuery)) *ProductionOrderMaterialRequirementQuery {
+	query := (&MaterialClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withReplacementMaterial = query
 	return _q
 }
 
@@ -587,13 +622,14 @@ func (_q *ProductionOrderMaterialRequirementQuery) sqlAll(ctx context.Context, h
 	var (
 		nodes       = []*ProductionOrderMaterialRequirement{}
 		_spec       = _q.querySpec()
-		loadedTypes = [7]bool{
+		loadedTypes = [8]bool{
 			_q.withProductionOrder != nil,
 			_q.withProductionOrderItem != nil,
 			_q.withBomHeader != nil,
 			_q.withBomItem != nil,
 			_q.withMaterial != nil,
 			_q.withUnit != nil,
+			_q.withReplacementMaterial != nil,
 			_q.withProductionWipOutsourcingAllocations != nil,
 		}
 	)
@@ -648,6 +684,12 @@ func (_q *ProductionOrderMaterialRequirementQuery) sqlAll(ctx context.Context, h
 	if query := _q.withUnit; query != nil {
 		if err := _q.loadUnit(ctx, query, nodes, nil,
 			func(n *ProductionOrderMaterialRequirement, e *Unit) { n.Edges.Unit = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withReplacementMaterial; query != nil {
+		if err := _q.loadReplacementMaterial(ctx, query, nodes, nil,
+			func(n *ProductionOrderMaterialRequirement, e *Material) { n.Edges.ReplacementMaterial = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -839,6 +881,38 @@ func (_q *ProductionOrderMaterialRequirementQuery) loadUnit(ctx context.Context,
 	}
 	return nil
 }
+func (_q *ProductionOrderMaterialRequirementQuery) loadReplacementMaterial(ctx context.Context, query *MaterialQuery, nodes []*ProductionOrderMaterialRequirement, init func(*ProductionOrderMaterialRequirement), assign func(*ProductionOrderMaterialRequirement, *Material)) error {
+	ids := make([]int, 0, len(nodes))
+	nodeids := make(map[int][]*ProductionOrderMaterialRequirement)
+	for i := range nodes {
+		if nodes[i].ReplacementMaterialID == nil {
+			continue
+		}
+		fk := *nodes[i].ReplacementMaterialID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(material.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "replacement_material_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
 func (_q *ProductionOrderMaterialRequirementQuery) loadProductionWipOutsourcingAllocations(ctx context.Context, query *ProductionWIPOutsourcingAllocationQuery, nodes []*ProductionOrderMaterialRequirement, init func(*ProductionOrderMaterialRequirement), assign func(*ProductionOrderMaterialRequirement, *ProductionWIPOutsourcingAllocation)) error {
 	fks := make([]driver.Value, 0, len(nodes))
 	nodeids := make(map[int]*ProductionOrderMaterialRequirement)
@@ -915,6 +989,9 @@ func (_q *ProductionOrderMaterialRequirementQuery) querySpec() *sqlgraph.QuerySp
 		}
 		if _q.withUnit != nil {
 			_spec.Node.AddColumnOnce(productionordermaterialrequirement.FieldUnitID)
+		}
+		if _q.withReplacementMaterial != nil {
+			_spec.Node.AddColumnOnce(productionordermaterialrequirement.FieldReplacementMaterialID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

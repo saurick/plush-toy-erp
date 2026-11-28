@@ -5,6 +5,10 @@ import { businessSubjectLabel } from './referenceSelectOptions.mjs'
 
 export function productionFactSummary(record = {}) {
   const receipt = record.fact_type === 'FINISHED_GOODS_RECEIPT'
+  if (record.fact_type === 'MATERIAL_RETURN') {
+    if (record.status === OperationalFactStatus.DRAFT) return { title: '待仓库确认余料入库', next: '按原领料仓库和批次核对退回数量，确认后增加材料库存。' }
+    if (record.status === OperationalFactStatus.POSTED) return { title: '余料已入库', next: '库存已回到原仓库和批次，可从来源记录追溯原领料。' }
+  }
   if (record.status === OperationalFactStatus.DRAFT) {
     return receipt
       ? { title: '待仓库确认成品入库', next: '仓库核对产品、数量、仓库和批次后确认入库；确认成功才增加成品库存。' }

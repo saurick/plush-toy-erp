@@ -42,6 +42,14 @@ type ProductionOrderMaterialRequirement struct {
 	LossRateSnapshot decimal.Decimal `json:"loss_rate_snapshot,omitempty"`
 	// PlannedQuantity holds the value of the "planned_quantity" field.
 	PlannedQuantity decimal.Decimal `json:"planned_quantity,omitempty"`
+	// RevisedQuantity holds the value of the "revised_quantity" field.
+	RevisedQuantity *decimal.Decimal `json:"revised_quantity,omitempty"`
+	// ReplacementMaterialID holds the value of the "replacement_material_id" field.
+	ReplacementMaterialID *int `json:"replacement_material_id,omitempty"`
+	// ReplacementMaterialCode holds the value of the "replacement_material_code" field.
+	ReplacementMaterialCode *string `json:"replacement_material_code,omitempty"`
+	// ReplacementMaterialName holds the value of the "replacement_material_name" field.
+	ReplacementMaterialName *string `json:"replacement_material_name,omitempty"`
 	// MaterialCodeSnapshot holds the value of the "material_code_snapshot" field.
 	MaterialCodeSnapshot string `json:"material_code_snapshot,omitempty"`
 	// MaterialNameSnapshot holds the value of the "material_name_snapshot" field.
@@ -74,11 +82,13 @@ type ProductionOrderMaterialRequirementEdges struct {
 	Material *Material `json:"material,omitempty"`
 	// Unit holds the value of the unit edge.
 	Unit *Unit `json:"unit,omitempty"`
+	// ReplacementMaterial holds the value of the replacement_material edge.
+	ReplacementMaterial *Material `json:"replacement_material,omitempty"`
 	// ProductionWipOutsourcingAllocations holds the value of the production_wip_outsourcing_allocations edge.
 	ProductionWipOutsourcingAllocations []*ProductionWIPOutsourcingAllocation `json:"production_wip_outsourcing_allocations,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [7]bool
+	loadedTypes [8]bool
 }
 
 // ProductionOrderOrErr returns the ProductionOrder value or an error if the edge
@@ -147,10 +157,21 @@ func (e ProductionOrderMaterialRequirementEdges) UnitOrErr() (*Unit, error) {
 	return nil, &NotLoadedError{edge: "unit"}
 }
 
+// ReplacementMaterialOrErr returns the ReplacementMaterial value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e ProductionOrderMaterialRequirementEdges) ReplacementMaterialOrErr() (*Material, error) {
+	if e.ReplacementMaterial != nil {
+		return e.ReplacementMaterial, nil
+	} else if e.loadedTypes[6] {
+		return nil, &NotFoundError{label: material.Label}
+	}
+	return nil, &NotLoadedError{edge: "replacement_material"}
+}
+
 // ProductionWipOutsourcingAllocationsOrErr returns the ProductionWipOutsourcingAllocations value or an error if the edge
 // was not loaded in eager-loading.
 func (e ProductionOrderMaterialRequirementEdges) ProductionWipOutsourcingAllocationsOrErr() ([]*ProductionWIPOutsourcingAllocation, error) {
-	if e.loadedTypes[6] {
+	if e.loadedTypes[7] {
 		return e.ProductionWipOutsourcingAllocations, nil
 	}
 	return nil, &NotLoadedError{edge: "production_wip_outsourcing_allocations"}
@@ -161,11 +182,13 @@ func (*ProductionOrderMaterialRequirement) scanValues(columns []string) ([]any, 
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case productionordermaterialrequirement.FieldRevisedQuantity:
+			values[i] = &sql.NullScanner{S: new(decimal.Decimal)}
 		case productionordermaterialrequirement.FieldUnitQuantitySnapshot, productionordermaterialrequirement.FieldLossRateSnapshot, productionordermaterialrequirement.FieldPlannedQuantity:
 			values[i] = new(decimal.Decimal)
-		case productionordermaterialrequirement.FieldID, productionordermaterialrequirement.FieldProductionOrderID, productionordermaterialrequirement.FieldProductionOrderItemID, productionordermaterialrequirement.FieldBomHeaderID, productionordermaterialrequirement.FieldBomItemID, productionordermaterialrequirement.FieldMaterialID, productionordermaterialrequirement.FieldUnitID:
+		case productionordermaterialrequirement.FieldID, productionordermaterialrequirement.FieldProductionOrderID, productionordermaterialrequirement.FieldProductionOrderItemID, productionordermaterialrequirement.FieldBomHeaderID, productionordermaterialrequirement.FieldBomItemID, productionordermaterialrequirement.FieldMaterialID, productionordermaterialrequirement.FieldUnitID, productionordermaterialrequirement.FieldReplacementMaterialID:
 			values[i] = new(sql.NullInt64)
-		case productionordermaterialrequirement.FieldMaterialCodeSnapshot, productionordermaterialrequirement.FieldMaterialNameSnapshot, productionordermaterialrequirement.FieldUnitCodeSnapshot, productionordermaterialrequirement.FieldUnitNameSnapshot:
+		case productionordermaterialrequirement.FieldReplacementMaterialCode, productionordermaterialrequirement.FieldReplacementMaterialName, productionordermaterialrequirement.FieldMaterialCodeSnapshot, productionordermaterialrequirement.FieldMaterialNameSnapshot, productionordermaterialrequirement.FieldUnitCodeSnapshot, productionordermaterialrequirement.FieldUnitNameSnapshot:
 			values[i] = new(sql.NullString)
 		case productionordermaterialrequirement.FieldCreatedAt, productionordermaterialrequirement.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -243,6 +266,34 @@ func (_m *ProductionOrderMaterialRequirement) assignValues(columns []string, val
 				return fmt.Errorf("unexpected type %T for field planned_quantity", values[i])
 			} else if value != nil {
 				_m.PlannedQuantity = *value
+			}
+		case productionordermaterialrequirement.FieldRevisedQuantity:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field revised_quantity", values[i])
+			} else if value.Valid {
+				_m.RevisedQuantity = new(decimal.Decimal)
+				*_m.RevisedQuantity = *value.S.(*decimal.Decimal)
+			}
+		case productionordermaterialrequirement.FieldReplacementMaterialID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field replacement_material_id", values[i])
+			} else if value.Valid {
+				_m.ReplacementMaterialID = new(int)
+				*_m.ReplacementMaterialID = int(value.Int64)
+			}
+		case productionordermaterialrequirement.FieldReplacementMaterialCode:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field replacement_material_code", values[i])
+			} else if value.Valid {
+				_m.ReplacementMaterialCode = new(string)
+				*_m.ReplacementMaterialCode = value.String
+			}
+		case productionordermaterialrequirement.FieldReplacementMaterialName:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field replacement_material_name", values[i])
+			} else if value.Valid {
+				_m.ReplacementMaterialName = new(string)
+				*_m.ReplacementMaterialName = value.String
 			}
 		case productionordermaterialrequirement.FieldMaterialCodeSnapshot:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -323,6 +374,11 @@ func (_m *ProductionOrderMaterialRequirement) QueryUnit() *UnitQuery {
 	return NewProductionOrderMaterialRequirementClient(_m.config).QueryUnit(_m)
 }
 
+// QueryReplacementMaterial queries the "replacement_material" edge of the ProductionOrderMaterialRequirement entity.
+func (_m *ProductionOrderMaterialRequirement) QueryReplacementMaterial() *MaterialQuery {
+	return NewProductionOrderMaterialRequirementClient(_m.config).QueryReplacementMaterial(_m)
+}
+
 // QueryProductionWipOutsourcingAllocations queries the "production_wip_outsourcing_allocations" edge of the ProductionOrderMaterialRequirement entity.
 func (_m *ProductionOrderMaterialRequirement) QueryProductionWipOutsourcingAllocations() *ProductionWIPOutsourcingAllocationQuery {
 	return NewProductionOrderMaterialRequirementClient(_m.config).QueryProductionWipOutsourcingAllocations(_m)
@@ -377,6 +433,26 @@ func (_m *ProductionOrderMaterialRequirement) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("planned_quantity=")
 	builder.WriteString(fmt.Sprintf("%v", _m.PlannedQuantity))
+	builder.WriteString(", ")
+	if v := _m.RevisedQuantity; v != nil {
+		builder.WriteString("revised_quantity=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.ReplacementMaterialID; v != nil {
+		builder.WriteString("replacement_material_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.ReplacementMaterialCode; v != nil {
+		builder.WriteString("replacement_material_code=")
+		builder.WriteString(*v)
+	}
+	builder.WriteString(", ")
+	if v := _m.ReplacementMaterialName; v != nil {
+		builder.WriteString("replacement_material_name=")
+		builder.WriteString(*v)
+	}
 	builder.WriteString(", ")
 	builder.WriteString("material_code_snapshot=")
 	builder.WriteString(_m.MaterialCodeSnapshot)

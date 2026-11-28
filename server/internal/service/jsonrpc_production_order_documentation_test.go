@@ -79,7 +79,7 @@ func readDocumentedProductionOrderCalls(t *testing.T) map[string]*documentedProd
 	if err := scanner.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if inJSON || len(calls) != 8 {
+	if inJSON || len(calls) != 10 {
 		t.Fatalf("incomplete production documentation: %d methods, open fence=%v", len(calls), inJSON)
 	}
 	return calls
@@ -90,6 +90,10 @@ func readDocumentedProductionOrderCalls(t *testing.T) map[string]*documentedProd
 func assertProductionDocumentProjection(t *testing.T, path string, expected, actual any) {
 	t.Helper()
 	switch sample := expected.(type) {
+	case nil:
+		if actual != nil {
+			t.Fatalf("%s: expected null, got %T", path, actual)
+		}
 	case map[string]any:
 		value, ok := actual.(map[string]any)
 		if !ok {
@@ -121,6 +125,10 @@ func assertProductionDocumentProjection(t *testing.T, path string, expected, act
 		if _, ok := actual.(float64); !ok {
 			t.Fatalf("%s: expected JSON number, got %T", path, actual)
 		}
+	case bool:
+		if _, ok := actual.(bool); !ok {
+			t.Fatalf("%s: expected boolean, got %T", path, actual)
+		}
 	default:
 		t.Fatalf("%s: unsupported projection type %T", path, expected)
 	}
@@ -133,6 +141,7 @@ func TestProductionOrderDocumentedRequestsAndResponseProjections(t *testing.T) {
 		biz.PermissionWorkflowTaskRead, biz.PermissionWorkflowTaskComplete,
 	)
 	ctx := workflowJSONRPCAdminContext()
+	var itemID int
 	run := func(method string, orderID, version int) *v1.JsonrpcResult {
 		t.Helper()
 		call := calls[method]
@@ -149,6 +158,9 @@ func TestProductionOrderDocumentedRequestsAndResponseProjections(t *testing.T) {
 		}
 		if _, exists := params["expected_version"]; exists {
 			params["expected_version"] = float64(version)
+		}
+		if _, exists := params["production_order_item_id"]; exists {
+			params["production_order_item_id"] = float64(itemID)
 		}
 		if items, ok := params["items"].([]any); ok {
 			for _, rawItem := range items {
@@ -177,6 +189,13 @@ func TestProductionOrderDocumentedRequestsAndResponseProjections(t *testing.T) {
 	version := jsonRPCInt(t, jsonRPCNestedMap(t, saved, "production_order"), "version")
 	released := run("release_production_order", orderID, version)
 	version = jsonRPCInt(t, jsonRPCNestedMap(t, released, "production_order"), "version")
+	itemID = int(released.Data.AsMap()["production_order_items"].([]any)[0].(map[string]any)["id"].(float64))
+	preparation := run("get_production_order_preparation", orderID, version).Data.AsMap()
+	if preparation["state"] != biz.ProductionPreparationUnknown || preparation["unknown_reason"] != "INVENTORY_NOT_VISIBLE" {
+		t.Fatalf("production order read must not grant warehouse inventory access: %#v", preparation)
+	}
+	adjusted := run("adjust_production_order_plan", orderID, version)
+	version = jsonRPCInt(t, jsonRPCNestedMap(t, adjusted, "production_order"), "version")
 	_, tasks, err := d.handleWorkflow(ctx, "list_tasks", "doc-source-tasks", mustJSONRPCStruct(t, map[string]any{
 		"task_group":  biz.WorkflowSourceTaskProductionSchedulingGroup,
 		"source_type": biz.WorkflowSourceTaskProductionOrderSourceType, "source_id": float64(orderID),

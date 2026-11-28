@@ -96,6 +96,7 @@ export const financeCancelAuditText = (record, options) =>
 
 const FACT_TYPE_LABELS = Object.freeze({
   MATERIAL_ISSUE: '发料',
+  MATERIAL_RETURN: '余料退仓',
   FINISHED_GOODS_RECEIPT: '成品入库',
   REWORK: '返工',
   RETURN_RECEIPT: '回料',

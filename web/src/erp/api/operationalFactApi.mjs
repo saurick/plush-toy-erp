@@ -117,6 +117,15 @@ export async function createProductionMaterialIssueFromOrder(params = {}) {
   )
 }
 
+export async function createProductionMaterialReturn(params) {
+  const result = await operationalFactRpc.call(RpcMethod.operational_fact.CREATE_PRODUCTION_MATERIAL_RETURN, params)
+  const fact = dataOf(result)?.production_fact
+  if (!Number.isSafeInteger(fact?.id) || fact.id <= 0 || fact.fact_type !== 'MATERIAL_RETURN' || fact.source_id !== params.source_issue_id || fact.idempotency_key !== params.idempotency_key) {
+    throw Object.assign(new Error('退仓登记结果待核对，请保持内容不变后重试'), { isInvalidResponse: true })
+  }
+  return fact
+}
+
 export async function createProductionReworkFromCompletion(params = {}) {
   const request = normalizeProductionReworkRequest(params)
   const result = await operationalFactRpc.call(

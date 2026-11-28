@@ -59,7 +59,7 @@ func (ProductionWIPBatch) Fields() []ent.Field {
 		field.String("execution_mode").Optional().Nillable().MaxLen(16),
 		field.String("status").NotEmpty().Default("PLANNED").MaxLen(32),
 		field.Int("version").Positive().Default(1),
-		immutableDecimalQuantityField("quantity"),
+		decimalQuantityField("quantity"),
 		field.String("rework_reason").Optional().Nillable().MaxLen(255).Immutable(),
 		field.Int("created_by").Positive().Immutable(),
 		field.Time("started_at").Optional().Nillable(),

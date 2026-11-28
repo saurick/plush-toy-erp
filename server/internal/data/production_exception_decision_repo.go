@@ -284,7 +284,7 @@ func validateProductionOverIssueApprovalCapacity(
 	if err != nil {
 		return err
 	}
-	effectiveLimit := requirement.PlannedQuantity.Add(approved)
+	effectiveLimit := effectiveProductionRequirement(requirement).PlannedQuantity.Add(approved)
 	for _, allowance := range allowances {
 		if allowance.ProductionOrderID != row.ProductionOrderID ||
 			allowance.ProductionOrderItemID != row.ProductionOrderItemID ||
@@ -464,7 +464,7 @@ func ensureProductionExceptionOverIssueUnused(ctx context.Context, client *ent.C
 	if err != nil {
 		return err
 	}
-	availableWithoutCurrent := requirement.PlannedQuantity
+	availableWithoutCurrent := effectiveProductionRequirement(requirement).PlannedQuantity
 	for _, allowance := range otherAllowances {
 		if allowance.ProductionOrderID != row.ProductionOrderID || allowance.ProductionOrderItemID != row.ProductionOrderItemID || allowance.ApprovedQuantity == nil {
 			return biz.ErrProductionExceptionSourceInvalid
@@ -867,12 +867,14 @@ func hydrateProductionExceptions(ctx context.Context, client *ent.Client, rows [
 		items, err := client.ProductionOrderMaterialRequirement.Query().Where(productionordermaterialrequirement.IDIn(requirementIDs...)).
 			Select(productionordermaterialrequirement.FieldID, productionordermaterialrequirement.FieldProductionOrderID,
 				productionordermaterialrequirement.FieldProductionOrderItemID, productionordermaterialrequirement.FieldMaterialID,
-				productionordermaterialrequirement.FieldMaterialNameSnapshot, productionordermaterialrequirement.FieldMaterialCodeSnapshot).All(ctx)
+				productionordermaterialrequirement.FieldMaterialNameSnapshot, productionordermaterialrequirement.FieldMaterialCodeSnapshot,
+				productionordermaterialrequirement.FieldReplacementMaterialID, productionordermaterialrequirement.FieldReplacementMaterialName,
+				productionordermaterialrequirement.FieldReplacementMaterialCode).All(ctx)
 		if err != nil {
 			return nil, err
 		}
 		for _, requirement := range items {
-			requirements[requirement.ID] = requirement
+			requirements[requirement.ID] = effectiveProductionRequirement(requirement)
 		}
 	}
 

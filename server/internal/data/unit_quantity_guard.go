@@ -38,7 +38,7 @@ var unitQuantityFields = map[string][]string{
 	"ProductionExceptionDecision":        {"requested_quantity", "approved_quantity"},
 	"PurchaseRejectionDisposition":       {"quantity"},
 	"OutsourcingReturnDisposition":       {"quantity"},
-	"ProductionOrderMaterialRequirement": {"planned_quantity"},
+	"ProductionOrderMaterialRequirement": {"planned_quantity", "revised_quantity"},
 	"ProductionOrderOperation":           {"planned_quantity"},
 }
 

@@ -9050,6 +9050,22 @@ func (c *ProductionOrderMaterialRequirementClient) QueryUnit(_m *ProductionOrder
 	return query
 }
 
+// QueryReplacementMaterial queries the replacement_material edge of a ProductionOrderMaterialRequirement.
+func (c *ProductionOrderMaterialRequirementClient) QueryReplacementMaterial(_m *ProductionOrderMaterialRequirement) *MaterialQuery {
+	query := (&MaterialClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(productionordermaterialrequirement.Table, productionordermaterialrequirement.FieldID, id),
+			sqlgraph.To(material.Table, material.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, productionordermaterialrequirement.ReplacementMaterialTable, productionordermaterialrequirement.ReplacementMaterialColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // QueryProductionWipOutsourcingAllocations queries the production_wip_outsourcing_allocations edge of a ProductionOrderMaterialRequirement.
 func (c *ProductionOrderMaterialRequirementClient) QueryProductionWipOutsourcingAllocations(_m *ProductionOrderMaterialRequirement) *ProductionWIPOutsourcingAllocationQuery {
 	query := (&ProductionWIPOutsourcingAllocationClient{config: c.config}).Query()

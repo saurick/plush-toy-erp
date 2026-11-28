@@ -67,6 +67,30 @@ export async function getProductionOrder(productionOrderID, options = {}) {
   })
 }
 
+export async function getProductionOrderPreparation(productionOrderID, options = {}) {
+  const result = dataOf(await rpc.call(
+    RpcMethod.production_order.GET_PRODUCTION_ORDER_PREPARATION,
+    { production_order_id: productionOrderID },
+    options
+  ))
+  if (result?.production_order_id !== productionOrderID || !Array.isArray(result?.items)) {
+    throw new Error('备料核对结果不完整，请刷新后重试')
+  }
+  return result
+}
+
+export async function adjustProductionOrderPlan(params) {
+  requireMutation(params, { id: true, version: true })
+  const aggregate = await aggregateMutation(RpcMethod.production_order.ADJUST_PRODUCTION_ORDER_PLAN, params, {
+    id: params.production_order_id,
+    status: 'RELEASED',
+  })
+  if (aggregate.order.version !== params.expected_version + 1) {
+    throw Object.assign(new Error('调整结果待核对，请刷新生产订单'), { isInvalidResponse: true })
+  }
+  return aggregate
+}
+
 export async function createProductionOrder(params) {
   requireMutation(params)
   return aggregateMutation('create_production_order', params)

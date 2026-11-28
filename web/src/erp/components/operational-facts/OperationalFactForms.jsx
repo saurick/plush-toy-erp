@@ -101,6 +101,7 @@ export function isFinishedGoodsReceipt(record = {}) {
 export function productionFactPostPermissions(record) {
   if (!record) return ACTION_PERMISSIONS.productionPost
   if (record.fact_type === 'MATERIAL_ISSUE') return [PermissionCode.WAREHOUSE_OUTBOUND_CONFIRM]
+  if (record.fact_type === 'MATERIAL_RETURN') return [PermissionCode.WAREHOUSE_INBOUND_CONFIRM]
   return isFinishedGoodsReceipt(record)
     ? [PermissionCode.WAREHOUSE_INBOUND_CONFIRM]
     : [PermissionCode.PRODUCTION_FACT_POST]
@@ -109,6 +110,7 @@ export function productionFactPostPermissions(record) {
 export function productionFactCancelPermissions(record) {
   if (!record) return ACTION_PERMISSIONS.productionCancel
   if (record.fact_type === 'MATERIAL_ISSUE') return [PermissionCode.WAREHOUSE_OUTBOUND_CONFIRM]
+  if (record.fact_type === 'MATERIAL_RETURN') return [PermissionCode.WAREHOUSE_INBOUND_CONFIRM]
   const status = String(record?.status || '')
     .trim()
     .toUpperCase()
@@ -158,6 +160,7 @@ function factTypeText(type) {
     .trim()
     .toUpperCase()
   if (key === 'MATERIAL_ISSUE') return '发料'
+  if (key === 'MATERIAL_RETURN') return '余料退仓'
   if (key === 'FINISHED_GOODS_RECEIPT') return '成品入库'
   if (key === 'REWORK') return '返工'
   if (key === 'RETURN_RECEIPT') return '回料'

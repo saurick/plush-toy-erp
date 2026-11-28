@@ -549,7 +549,10 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 		menuPermissionSurface("production-scheduling", "production-planning", "排产确认", "production-schedule", "排产确认内容", permissionControlPage, "允许进入并查看", nil, businessUsageConditions),
 	)
 	addMenu(PermissionPMCPlanCreate, "production-orders", "production-orders", "生产订单", "create-production-order", "新建生产订单", permissionControlButton, "显示并允许创建", permissionMethods("production_order", "create_production_order"), businessUsageConditions)
-	addMenu(PermissionPMCPlanUpdate, "production-orders", "production-order-actions", "生产动作", "update-production-order", "编辑、发布、关闭或取消生产订单", permissionControlForm, "显示并允许处理", permissionMethods("production_order", "save_production_order", "release_production_order", "close_production_order", "cancel_production_order"), businessUsageConditions)
+	addMenu(PermissionPMCPlanUpdate, "production-orders", "production-order-actions", "生产动作", "update-production-order", "编辑、发布、调整计划、关闭或取消生产订单", permissionControlForm, "显示并允许处理", permissionMethods("production_order", "save_production_order", "release_production_order", "adjust_production_order_plan", "close_production_order", "cancel_production_order"), businessUsageConditions)
+	materialRead := out[PermissionMaterialRead]
+	materialRead.Surfaces = append(materialRead.Surfaces, menuPermissionSurface("production-orders", "production-order-actions", "生产动作", "replace-production-material", "替换材料", permissionControlForm, "按权限查询和选择替换材料", permissionMethods("production_order", "adjust_production_order_plan"), businessUsageConditions))
+	out[PermissionMaterialRead] = materialRead
 	add(PermissionProductionFactRead,
 		menuPermissionSurface("inbound", "warehouse-production-work", "成品入库与查货包装", "warehouse-receipt-work", "按成品收仓记录查询检验与包装进度", permissionControlSection, "允许查看", permissionMethods("production_wip", "list_warehouse_production_work"), businessUsageConditions),
 		menuPermissionSurface("inbound", "completion", "成品入库", "completion-list", "成品入库记录", permissionControlSection, "允许查看", permissionMethods("operational_fact", "list_production_facts"), businessUsageConditions),
@@ -567,12 +570,23 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 		menuPermissionSurface("production-orders", "production-wip", "工序办理", "view-production-wip", "查看生产订单、路线、在制批次和质量关口", permissionControlSection, "允许查看", productionWIPReadMethods, businessUsageConditions),
 		menuPermissionSurface("inbound", "warehouse-production-work", "工序回货", "warehouse-return-work", "按在制批次查询工序回货及检验去向", permissionControlSection, "允许查看", permissionMethods("production_wip", "list_warehouse_production_work"), businessUsageConditions),
 	)
+	for _, permission := range []string{PermissionPMCPlanRead, PermissionProductionWIPRead, PermissionWarehouseInventoryRead} {
+		usage := out[permission]
+		usage.Surfaces = append(usage.Surfaces, menuPermissionSurface("production-orders", "production-order-actions", "物料需求与领料", "check-production-materials", "备料核对", permissionControlButton, "读取订单用料；可领库存另受仓库权限约束", permissionMethods("production_order", "get_production_order_preparation"), businessUsageConditions))
+		out[permission] = usage
+	}
 	addMenu(PermissionProductionWIPAssign, "production-orders", "production-wip", "工序办理", "assign-production-wip", "拆分、取消批次并安排本厂或外发", permissionControlButton, "显示并允许安排", permissionMethods("production_wip", "execute_production_wip_action", "prepare_production_outsourcing_order"), businessUsageConditions)
 	addMenu(PermissionProductionWIPExecute, "production-orders", "production-wip", "工序办理", "execute-production-wip", "开始、完工、外发回仓和车间移交", permissionControlButton, "显示并允许办理", permissionMethods("production_wip", "execute_production_wip_action"), businessUsageConditions)
 	addMenu(PermissionWarehousePackagingExecute, "production-orders", "production-wip", "成品查货包装", "execute-warehouse-packaging", "选择已入库成品、查货并完成包装", permissionControlButton, "显示并允许办理", permissionMethods("production_wip", "execute_production_wip_action"), businessUsageConditions)
 	addMenu(PermissionPackagingMaterialConfirm, "production-orders", "production-wip", "工序办理", "confirm-packaging-material", "确认包材版面与包装版本", permissionControlButton, "显示并允许业务确认", permissionMethods("production_wip", "execute_production_wip_action"), businessUsageConditions)
 	addMenu(PermissionProductionCompletionCreate, "production-orders", "production-order-actions", "生产动作", "create-production-completion", "登记生产完工", permissionControlButton, "显示并允许登记", permissionMethods("operational_fact", "create_production_completion_from_order", "save_production_completion_draft"), businessUsageConditions)
-	addMenu(PermissionProductionMaterialIssueCreate, "production-orders", "production-order-actions", "生产动作", "create-production-material-issue", "登记生产领料", permissionControlButton, "显示并允许登记", permissionMethods("operational_fact", "create_production_material_issue_from_order", "save_production_material_issue_draft"), businessUsageConditions)
+	add(PermissionProductionMaterialIssueCreate,
+		menuPermissionSurface("production-orders", "production-order-actions", "生产动作", "create-production-material-issue", "登记生产领料", permissionControlButton, "显示并允许登记", permissionMethods("operational_fact", "create_production_material_issue_from_order", "save_production_material_issue_draft"), businessUsageConditions),
+		menuPermissionSurface("production-progress", "production-fact-actions", "生产记录动作", "register-production-material-return", "登记余料退仓", permissionControlButton, "按原出库记录登记实退数量", permissionMethods("operational_fact", "create_production_material_return"), businessUsageConditions),
+	)
+	inboundConfirm := out[PermissionWarehouseInboundConfirm]
+	inboundConfirm.Surfaces = append(inboundConfirm.Surfaces, menuPermissionSurface("production-progress", "production-fact-actions", "生产记录动作", "post-production-material-return", "确认余料入库", permissionControlButton, "确认或冲正原仓原批次余料入库", permissionMethods("operational_fact", "post_production_fact", "cancel_production_fact"), businessUsageConditions))
+	out[PermissionWarehouseInboundConfirm] = inboundConfirm
 	addMenu(PermissionProductionReworkCreate, "production-progress", "production-fact-actions", "生产记录动作", "create-production-rework", "发起返工", permissionControlButton, "显示并允许发起", permissionMethods("operational_fact", "create_production_rework_from_completion", "save_production_rework_from_completion_draft"), businessUsageConditions)
 	addMenu(PermissionProductionFactPost, "production-progress", "production-fact-actions", "生产记录动作", "post-production-fact", "确认返工记录", permissionControlButton, "显示并允许确认", permissionMethods("operational_fact", "post_production_fact"), businessUsageConditions)
 	addMenu(PermissionProductionFactCancel, "production-progress", "production-fact-actions", "生产记录动作", "cancel-production-fact", "取消返工或待入库完工报告", permissionControlButton, "显示并允许取消", permissionMethods("operational_fact", "cancel_production_fact"), businessUsageConditions)

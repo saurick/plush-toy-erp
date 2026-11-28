@@ -446,6 +446,7 @@ func (r *operationalFactRepo) CreateProductionMaterialIssueFromOrder(
 	if requirement.ProductionOrderID != orderRow.ID || requirement.ProductionOrderItemID != orderItem.ID {
 		return nil, biz.ErrProductionOrderMaterialRequirementInvalid
 	}
+	effective := effectiveProductionRequirement(requirement)
 	sourceType := biz.ProductionOrderSourceType
 	sourceID := orderRow.ID
 	sourceLineID := requirement.ID
@@ -453,7 +454,7 @@ func (r *operationalFactRepo) CreateProductionMaterialIssueFromOrder(
 		FactNo:              in.FactNo,
 		FactType:            biz.ProductionFactMaterialIssue,
 		SubjectType:         biz.InventorySubjectMaterial,
-		SubjectID:           requirement.MaterialID,
+		SubjectID:           effective.MaterialID,
 		WarehouseID:         in.WarehouseID,
 		UnitID:              requirement.UnitID,
 		LotID:               in.LotID,
@@ -498,7 +499,7 @@ func (r *operationalFactRepo) CreateProductionMaterialIssueFromOrder(
 		}
 	}
 	inventoryIntent := &biz.InventoryTxnCreate{
-		SubjectType: biz.InventorySubjectMaterial, SubjectID: requirement.MaterialID,
+		SubjectType: biz.InventorySubjectMaterial, SubjectID: effective.MaterialID,
 		WarehouseID: in.WarehouseID, LotID: in.LotID, UnitID: requirement.UnitID,
 		TxnType: biz.InventoryTxnOut, Direction: -1, Quantity: in.Quantity,
 		SourceType: biz.ProductionFactSourceType, OccurredAt: in.OccurredAt,
@@ -507,7 +508,7 @@ func (r *operationalFactRepo) CreateProductionMaterialIssueFromOrder(
 		return nil, err
 	}
 	key := biz.InventoryBalanceKey{
-		SubjectType: biz.InventorySubjectMaterial, SubjectID: requirement.MaterialID,
+		SubjectType: biz.InventorySubjectMaterial, SubjectID: effective.MaterialID,
 		WarehouseID: in.WarehouseID, LotID: in.LotID, UnitID: requirement.UnitID,
 	}
 	if err := lockInventoryBalanceRow(ctx, tx, key); err != nil {
@@ -1307,8 +1308,7 @@ func resolveProductionCompletionWIPBatch(
 		}
 		return nil, err
 	}
-	completedHandwork := operation.OperationCode == biz.ProductionWIPOperationHandwork &&
-		(batch.Status == biz.ProductionWIPStatusWaitingQuality || batch.Status == biz.ProductionWIPStatusAccepted || batch.Status == biz.ProductionWIPStatusRejected)
+	completedHandwork := productionHandworkOutput(operation.OperationCode, batch.Status)
 	recordedPackaging := recorded && operation.OperationCode == biz.ProductionWIPOperationPackaging && batch.Status == biz.ProductionWIPStatusAccepted
 	if batch.ProductionOrderID != item.ProductionOrderID ||
 		batch.ProductionOrderItemID != item.ID ||
@@ -1334,6 +1334,11 @@ func resolveProductionCompletionWIPBatch(
 		}
 	}
 	return batch, nil
+}
+
+func productionHandworkOutput(operationCode, status string) bool {
+	return operationCode == biz.ProductionWIPOperationHandwork &&
+		(status == biz.ProductionWIPStatusWaitingQuality || status == biz.ProductionWIPStatusAccepted || status == biz.ProductionWIPStatusRejected)
 }
 
 func validateProductionReworkOriginForBatch(ctx context.Context, client *ent.Client, batch *ent.ProductionWIPBatch) error {
@@ -1512,7 +1517,7 @@ func validateProductionOrderMaterialIssueQuantity(
 		}
 		approved = approved.Add(*row.ApprovedQuantity)
 	}
-	if issued.Add(additional).GreaterThan(requirement.PlannedQuantity.Add(approved)) {
+	if issued.Add(additional).GreaterThan(effectiveProductionRequirement(requirement).PlannedQuantity.Add(approved)) {
 		return biz.ErrProductionOrderMaterialIssueQuantityExceeded
 	}
 	return nil
@@ -1548,13 +1553,14 @@ func validateProductionOrderMaterialIssueFactRowSource(
 		}
 		return nil, err
 	}
-	if requirement.ProductionOrderID != orderID || requirement.MaterialID != row.SubjectID || requirement.UnitID != row.UnitID {
+	effective := effectiveProductionRequirement(requirement)
+	if requirement.ProductionOrderID != orderID || effective.MaterialID != row.SubjectID || requirement.UnitID != row.UnitID {
 		return nil, biz.ErrProductionOrderMaterialRequirementInvalid
 	}
 	if err := validateProductionOrderMaterialRequirementReferences(ctx, client, requirement); err != nil {
 		return nil, err
 	}
-	return requirement, nil
+	return effective, nil
 }
 
 func lockProductionOrderMaterialIssueSource(ctx context.Context, tx *inventoryDBTx, row *ent.ProductionFact, orderID int) error {
@@ -1828,6 +1834,9 @@ func (r *operationalFactRepo) postProductionFact(ctx context.Context, in *biz.Op
 	}
 	if err := biz.ValidateContextWarehouseAccess(ctx, []int{preview.WarehouseID}); err != nil {
 		return nil, err
+	}
+	if preview.FactType == biz.ProductionFactMaterialReturn {
+		return r.postProductionMaterialReturn(ctx, preview, in, cancel)
 	}
 	if isProductionReworkLinkedFactRow(preview) {
 		return r.postProductionReworkFact(ctx, in, cancel)
@@ -2245,6 +2254,13 @@ func (r *operationalFactRepo) postProductionOrderLinkedFact(ctx context.Context,
 			if _, err := validateProductionOrderMaterialIssueFactRowSource(ctx, tx.client, row, false); err != nil {
 				return nil, err
 			}
+			hasReturns, err := activeProductionMaterialReturns(tx.client, row.ID).Exist(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if hasReturns {
+				return nil, biz.ErrProductionMaterialReturnLinked
+			}
 		default:
 			return nil, biz.ErrProductionOrderFactSourceInvalid
 		}
@@ -2339,7 +2355,7 @@ func (r *operationalFactRepo) applyProductionFactInventory(ctx context.Context, 
 }
 
 func productionFactInventoryDirection(factType string) (int, string) {
-	if factType == biz.ProductionFactFinishedGoodsReceipt {
+	if factType == biz.ProductionFactFinishedGoodsReceipt || factType == biz.ProductionFactMaterialReturn {
 		return 1, biz.InventoryTxnIn
 	}
 	return -1, biz.InventoryTxnOut

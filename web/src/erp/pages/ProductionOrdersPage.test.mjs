@@ -317,12 +317,12 @@ test('production order page exposes authoritative finished-goods rework progress
 
 test('production help and completion form explain route order and warehouse inbound handoff', () => {
   const guide = getBusinessUsabilityEntry('production-orders')
+  const steps = guide.flowSteps.join(' ')
   assert.match(page, /helpKey="production-orders"/u)
-  assert.match(guide.flowSteps.join(' '), /布料加工、车缝、手工、包装/u)
-  assert.match(
-    guide.flowSteps.join(' '),
-    /手工成品由仓库正式入库并记录库存；检验合格、查货包装完成后才可发货/u
-  )
+  assert.match(steps, /布料加工、车缝、手工、包装/u)
+  assert.match(steps, /打开备料核对，查看还需领、可领库存和缺口/u)
+  assert.match(steps, /仓库从原领料办理余料退仓，并按成品记录办理成品入库/u)
+  assert.match(steps, /成品完成检验、查货与包装后再发货/u)
   assert.match(completionModal, /仓库按已完成手工的批次登记收仓/u)
   assert.match(completionModal, /核对实收后确认入库并增加成品库存/u)
   assert.match(completionFlow, /请核对并确认成品入库/u)

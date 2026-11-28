@@ -302,6 +302,9 @@ func (uc *ProductionFactUsecase) CreateProductionFactDraft(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
+	if normalized.FactType == ProductionFactMaterialReturn {
+		return nil, ErrProductionMaterialReturnSource
+	}
 	productionOrderLinked := normalized.SourceType != nil && *normalized.SourceType == ProductionOrderSourceType
 	if !productionOrderLinked {
 		if err := validateOperationalSubjectActive(ctx, uc.repo, normalized.SubjectType, normalized.SubjectID); err != nil {
@@ -373,6 +376,7 @@ func (uc *ProductionFactUsecase) GetProductionFactTransitionPolicy(ctx context.C
 
 var productionFactTypes = map[string]struct{}{
 	ProductionFactMaterialIssue:        {},
+	ProductionFactMaterialReturn:       {},
 	ProductionFactFinishedGoodsReceipt: {},
 	ProductionFactRework:               {},
 }

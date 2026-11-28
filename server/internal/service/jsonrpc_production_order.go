@@ -45,6 +45,10 @@ func (d *jsonrpcDispatcher) handleProductionOrder(ctx context.Context, method, i
 		return id, d.applyProductionOrderAction(ctx, pm, biz.ProductionOrderCommandCancel), nil
 	case "get_production_order":
 		return id, d.getProductionOrder(ctx, pm), nil
+	case "get_production_order_preparation":
+		return id, d.getProductionOrderPreparation(ctx, pm), nil
+	case "adjust_production_order_plan":
+		return id, d.adjustProductionOrderPlan(ctx, pm), nil
 	case "list_production_orders":
 		return id, d.listProductionOrders(ctx, pm), nil
 	case "list_production_order_reference_options":
@@ -610,6 +614,16 @@ func (d *jsonrpcDispatcher) mapProductionOrderError(ctx context.Context, err err
 		return &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "生产订单引用的产品、规格、单位、销售明细或 BOM 已失效，请刷新后检查"}
 	case errors.Is(err, biz.ErrProductionOrderPlannedQuantityExceeded):
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "该销售订单行的累计生产计划数量超过生产需求数量（订单数量＋船头样），请刷新可排产数量后调整"}
+	case errors.Is(err, biz.ErrProductionOrderPlanAlreadyCommitted):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "该生产行已有工序、外发或完工安排，请选择仍未分派、未开工的生产行"}
+	case errors.Is(err, biz.ErrProductionOrderPlanBelowIssue):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "调整后的用量低于已领料和待过账领料，请核对现有领料记录后再调整"}
+	case errors.Is(err, biz.ErrProductionOrderReplacementInvalid):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "替换材料需启用，且与原用料的库存分类和计量单位一致"}
+	case errors.Is(err, biz.ErrProductionOrderReplacementUsed):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "该用料已有领料、委外或异常依赖，当前无法调整"}
+	case errors.Is(err, biz.ErrProductionOrderPlanUnchanged):
+		return &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "计划数量或材料没有变化"}
 	case errors.Is(err, biz.ErrProductionOrderHasPostedFacts):
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "该生产订单已有生效的生产入库记录，不能取消；请先按业务规则冲正或关闭"}
 	case errors.Is(err, biz.ErrProductionOrderFactDependency):

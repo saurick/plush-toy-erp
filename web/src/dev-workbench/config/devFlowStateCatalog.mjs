@@ -1855,7 +1855,7 @@ const FLOW_DEFINITIONS = [
       key: 'fact.production',
       usecaseSource: 'server/internal/biz/operational_fact_production.go',
       label: '生产事实',
-      postedMeaning: '本次领料、完工或返工已按单据类型正式登记，可查到对应数量和批次。',
+      postedMeaning: '本次领料、余料退仓、完工入库或返工已按单据类型过账，可查到对应数量和批次。',
       postAction: 'post_production_fact',
       cancelAction: 'cancel_production_fact',
       postPermission: [PermissionCode.PRODUCTION_FACT_POST],

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 	"testing"
 	"time"
@@ -15,8 +16,89 @@ import (
 	"server/internal/data/model/ent/productionorderevent"
 	"server/internal/data/model/ent/productionwipbatch"
 
+	"github.com/go-kratos/kratos/v2/log"
 	"github.com/shopspring/decimal"
 )
+
+func TestProductionMaterialReturnPostgresSerializesConcurrentRegistrationAndPosting(t *testing.T) {
+	ctx := context.Background()
+	f := openProductionOrderPGFixture(t)
+	order := f.createReleasedOrder(t, ctx, "material-return")
+	item, requirement := order.Items[0], order.MaterialRequirements[0]
+	handwork := f.client.ProductionWIPBatch.Query().Where(productionwipbatch.ProductionOrderItemID(item.ID), productionwipbatch.Status(biz.ProductionWIPStatusAccepted)).OnlyX(ctx)
+	f.client.ProductionWIPBatch.UpdateOneID(handwork.ID).SetCompletedAt(time.Now()).SetStatus(biz.ProductionWIPStatusWaitingQuality).SaveX(ctx)
+	repo := NewInventoryRepo(f.data, log.NewStdLogger(io.Discard))
+	inventory := biz.NewInventoryUsecase(repo)
+	lot := createTestInventoryLot(t, ctx, inventory, biz.InventorySubjectMaterial, f.materialID, "RETURN-"+f.suffix)
+	stockKey := biz.InventoryBalanceKey{SubjectType: biz.InventorySubjectMaterial, SubjectID: f.materialID, WarehouseID: f.materialWarehouseID, LotID: &lot.ID, UnitID: f.unitID}
+	if _, err := inventory.ApplyInventoryTxnAndUpdateBalance(ctx, &biz.InventoryTxnCreate{
+		SubjectType: stockKey.SubjectType, SubjectID: stockKey.SubjectID, WarehouseID: stockKey.WarehouseID, LotID: stockKey.LotID, UnitID: stockKey.UnitID,
+		TxnType: biz.InventoryTxnIn, Direction: 1, Quantity: decimal.NewFromInt(30), SourceType: "TEST_PRODUCTION_RETURN", IdempotencyKey: "opening-" + f.suffix,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	issue, err := f.factUC.CreateProductionMaterialIssueFromOrder(ctx, productionMaterialIssueInput(
+		"RETURN-ISSUE-"+f.suffix, "return-issue-"+f.suffix, order.Order.ID, item.ID, requirement.ID, f.materialWarehouseID, lot.ID, decimal.NewFromInt(10),
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.factUC.PostProductionFact(ctx, operationalFactStatusMutation(issue.ID, issue.Version, f.actorID, "")); err != nil {
+		t.Fatal(err)
+	}
+	type outcome struct {
+		fact *biz.ProductionFact
+		err  error
+	}
+	completed := make(chan outcome, 2)
+	start := make(chan struct{})
+	for _, suffix := range []string{"A", "B"} {
+		go func() {
+			<-start
+			key := "RETURN-" + suffix + "-" + f.suffix
+			fact, err := f.factUC.CreateProductionMaterialReturn(ctx, &biz.ProductionMaterialReturnCreate{
+				FactNo: key, SourceIssueID: issue.ID, Quantity: decimal.NewFromInt(6), Reason: "模拟确认原领料剩余数量", IdempotencyKey: key,
+			})
+			completed <- outcome{fact, err}
+		}()
+	}
+	close(start)
+	var winner *biz.ProductionFact
+	var rejected int
+	for range 2 {
+		result := <-completed
+		switch {
+		case result.err == nil && winner == nil:
+			winner = result.fact
+		case errors.Is(result.err, biz.ErrProductionMaterialReturnQuantity):
+			rejected++
+		default:
+			t.Fatalf("expected one return to win and the other to exceed capacity, got %#v", result)
+		}
+	}
+	if winner == nil || rejected != 1 {
+		t.Fatalf("winner=%#v rejected=%d", winner, rejected)
+	}
+	postAllowed := make(chan struct{})
+	for range 2 {
+		go func() {
+			<-postAllowed
+			fact, err := f.factUC.PostProductionFact(ctx, operationalFactStatusMutation(winner.ID, winner.Version, f.actorID, ""))
+			completed <- outcome{fact, err}
+		}()
+	}
+	close(postAllowed)
+	for range 2 {
+		result := <-completed
+		if result.err != nil || result.fact.ID != winner.ID || result.fact.Status != biz.OperationalFactStatusPosted {
+			t.Fatalf("post and exact replay must resolve the same receipt: %#v", result)
+		}
+	}
+	balance, err := repo.GetInventoryBalance(ctx, stockKey)
+	if err != nil || !balance.Quantity.Equal(decimal.NewFromInt(26)) {
+		t.Fatalf("one return movement expected in the original lot, balance=%#v err=%v", balance, err)
+	}
+}
 
 func (f productionOrderPGFixture) createReleasedOrder(t *testing.T, ctx context.Context, label string) *biz.ProductionOrderAggregate {
 	t.Helper()

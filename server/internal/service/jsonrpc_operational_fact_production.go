@@ -59,6 +59,25 @@ func (d *jsonrpcDispatcher) handleOperationalFactProduction(
 		}
 		item, err := d.productionFactUC.CreateProductionMaterialIssueFromOrder(ctx, in)
 		return id, operationalFactProductionFactResult(ctx, d, item, err), nil
+	case "create_production_material_return":
+		if res := d.RequireAdminPermission(ctx, biz.PermissionProductionMaterialIssueCreate); res != nil {
+			return id, res, nil
+		}
+		if res := d.requireSourceActionReadPermissions(ctx, "operational_fact", method); res != nil {
+			return id, res, nil
+		}
+		if res := d.requireCustomerConfigModulesEnabled(ctx, getString(pm, "customer_key"), "production"); res != nil {
+			return id, res, nil
+		}
+		if res := d.requireCustomerConfigModulesReadable(ctx, productionOrderModuleKey); res != nil {
+			return id, res, nil
+		}
+		in, ok := productionMaterialReturnFromParams(pm)
+		if !ok {
+			return id, invalidParamResult(), nil
+		}
+		item, err := d.productionFactUC.CreateProductionMaterialReturn(ctx, in)
+		return id, operationalFactProductionFactResult(ctx, d, item, err), nil
 	case "create_production_rework_from_completion":
 		if res := d.RequireAdminPermission(ctx, biz.PermissionProductionReworkCreate); res != nil {
 			return id, res, nil
@@ -143,9 +162,10 @@ func (d *jsonrpcDispatcher) handleOperationalFactProduction(
 			return id, d.mapOperationalFactError(ctx, err), nil
 		}
 		permission := biz.PermissionProductionFactPost
-		if policy.FactType == biz.ProductionFactFinishedGoodsReceipt {
+		switch policy.FactType {
+		case biz.ProductionFactFinishedGoodsReceipt, biz.ProductionFactMaterialReturn:
 			permission = biz.PermissionWarehouseInboundConfirm
-		} else if policy.FactType == biz.ProductionFactMaterialIssue {
+		case biz.ProductionFactMaterialIssue:
 			permission = biz.PermissionWarehouseOutboundConfirm
 		}
 		if res := d.RequireAdminPermission(ctx, permission); res != nil {
@@ -177,8 +197,8 @@ func (d *jsonrpcDispatcher) handleOperationalFactProduction(
 			return id, d.mapOperationalFactError(ctx, err), nil
 		}
 		permission := biz.PermissionProductionFactCancel
-		if policy.FactType == biz.ProductionFactFinishedGoodsReceipt &&
-			(policy.Status == biz.OperationalFactStatusPosted || policy.WasPosted) {
+		if policy.FactType == biz.ProductionFactMaterialReturn || (policy.FactType == biz.ProductionFactFinishedGoodsReceipt &&
+			(policy.Status == biz.OperationalFactStatusPosted || policy.WasPosted)) {
 			permission = biz.PermissionWarehouseInboundConfirm
 		} else if policy.FactType == biz.ProductionFactMaterialIssue {
 			permission = biz.PermissionWarehouseOutboundConfirm
@@ -419,7 +439,10 @@ func productionOrderMaterialRequirementToAny(item *biz.ProductionOrderMaterialRe
 		"effective_limit_quantity":     item.EffectiveLimitQuantity.String(),
 		"issued_quantity":              item.IssuedQuantity.String(), "remaining_quantity": item.RemainingQuantity.String(),
 		"material_code_snapshot": item.MaterialCodeSnapshot, "material_name_snapshot": item.MaterialNameSnapshot,
-		"unit_code_snapshot": item.UnitCodeSnapshot, "unit_name_snapshot": item.UnitNameSnapshot,
+		"original_material_id":   optionalIntValue(item.OriginalMaterialID),
+		"original_material_code": optionalStringValue(item.OriginalMaterialCode), "original_material_name": optionalStringValue(item.OriginalMaterialName),
+		"original_planned_quantity": optionalDecimalString(item.OriginalPlannedQuantity),
+		"unit_code_snapshot":        item.UnitCodeSnapshot, "unit_name_snapshot": item.UnitNameSnapshot,
 		"created_at": item.CreatedAt.Unix(), "updated_at": item.UpdatedAt.Unix(),
 	}
 }

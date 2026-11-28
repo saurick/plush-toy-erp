@@ -403,8 +403,18 @@ func optionalStringToAny(value *string) any {
 }
 
 func productionMaterialUsageErrorResult(err error) *v1.JsonrpcResult {
-	if errors.Is(err, biz.ErrProductionOrderMaterialIssueQuantityExceeded) {
+	switch {
+	case errors.Is(err, biz.ErrProductionOrderMaterialIssueQuantityExceeded):
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "普通领料与委外发料合计超过可领数量，请核对已发数量或先办理超领审批"}
+	case errors.Is(err, biz.ErrProductionMaterialReturnSource):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "原领料缺少有效的已过账出库凭证或原出库批次，无法退仓"}
+	case errors.Is(err, biz.ErrProductionMaterialReturnNotReady):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "该生产行尚未全部完成手工工序，或仍有在制批次需要用料，请完成后再退仓"}
+	case errors.Is(err, biz.ErrProductionMaterialReturnQuantity):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "退仓数量超过原领料可退量，请核对已登记的退仓记录"}
+	case errors.Is(err, biz.ErrProductionMaterialReturnLinked):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "原领料已有有效退仓记录，请先处理关联退仓，再冲正原领料"}
+	default:
+		return nil
 	}
-	return nil
 }

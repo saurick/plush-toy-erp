@@ -136,6 +136,9 @@ export const SourceActionReadPermissions = Object.freeze({
   'operational_fact.create_production_material_issue_from_order': Object.freeze([Object.freeze({
     permission: 'pmc.plan.read',
   })]),
+  'operational_fact.create_production_material_return': Object.freeze([Object.freeze({
+    permission: 'production.fact.read',
+  })]),
   'operational_fact.create_production_rework_from_completion': Object.freeze([Object.freeze({
     permission: 'production.fact.read',
   }), Object.freeze({

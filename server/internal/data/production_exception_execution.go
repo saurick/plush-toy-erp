@@ -252,7 +252,7 @@ func productionWIPNeedsFreshMaterial(operationCode, flowType string) bool {
 
 func productionWIPFabricRequirementQuantity(ctx context.Context, client *ent.Client, batch *ent.ProductionWIPBatch, requirement *ent.ProductionOrderMaterialRequirement) (decimal.Decimal, error) {
 	if batch.FlowType != biz.ProductionWIPFlowRemake {
-		return requirement.PlannedQuantity, nil
+		return effectiveProductionRequirement(requirement).PlannedQuantity, nil
 	}
 	unit, err := client.Unit.Get(ctx, requirement.UnitID)
 	if err != nil {

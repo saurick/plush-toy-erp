@@ -56,6 +56,12 @@ const labels = {
     '生成采购应付草稿',
   'step:purchase_payable_draft:posts_fact:purchase_payable': '过账采购应付',
   'step:released_production_order:posts_fact:wip_batch': '建立生产在制批次',
+  'step:released_production_order:derives:production_preparation': '备料核对',
+  'step:production_preparation:creates_source:production_plan_adjustment': '调整数量或换料',
+  'step:production_plan_adjustment:returns:production_preparation': '重新核对备料',
+  'step:wip_batch:creates_fact_draft:production_material_return': '登记余料退仓',
+  'step:production_material_return:posts_fact:returned_material_stock': '确认余料入库',
+  'step:returned_material_stock:reverses:production_material_return': '冲正余料入库',
   'step:production_completion:posts_fact:finished_goods_lot':
     '成品库存入账结果',
   'step:finished_goods_lot:requires:finished_quality': '判定成品检验合格',

@@ -27,6 +27,7 @@ import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
 import { BUSINESS_SEARCH_SCOPES } from '../utils/businessSearchScopes.mjs'
 import { canReadProductionProcess, productionFactSummary } from '../utils/productionRecordViews.mjs'
 import ProductionRecordDrawer from '../components/production-records/ProductionRecordDrawer.jsx'
+import ProductionMaterialReturnModal from '../components/production-records/ProductionMaterialReturnModal.jsx'
 import useTaskBusinessEditor from '../hooks/useTaskBusinessEditor.js'
 import { useOperationalFactQuery } from '../components/operational-facts/useOperationalFactQuery.mjs'
 import { useOperationalFactMutations } from '../components/operational-facts/useOperationalFactMutations.mjs'
@@ -81,6 +82,7 @@ import {
   BusinessViewSwitch,
 } from '../components/business-visualizations/BusinessVisualizationFrame.jsx'
 import { listAllProductionOrders } from '../api/productionOrderApi.mjs'
+import { createProductionOrderAttemptStore } from '../utils/productionOrderModel.mjs'
 import { getProductionWip } from '../api/productionWipApi.mjs'
 import { routeWithQuery } from '../utils/routeQuery.mjs'
 import {
@@ -273,6 +275,13 @@ export function OperationalFactWorkspace({
     adminProfile,
     PermissionCode.PRODUCTION_REWORK_CREATE
   )
+  const [materialReturnSource, setMaterialReturnSource] = useState(null)
+  const materialReturnAttempts = useRef(createProductionOrderAttemptStore())
+  const canRegisterMaterialReturn = hasActionPermission(adminProfile, PermissionCode.PRODUCTION_MATERIAL_ISSUE_CREATE) &&
+    hasActionPermission(adminProfile, PermissionCode.PRODUCTION_FACT_READ)
+  const selectedIsMaterialReturnSource = currentActiveKey === 'production' &&
+    activeSelectedRow?.fact_type === 'MATERIAL_ISSUE' && activeSelectedRow.status === OperationalFactStatus.POSTED &&
+    activeSelectedRow.source_type === 'PRODUCTION_ORDER' && activeSelectedRow.source_id > 0 && activeSelectedRow.lot_id > 0
   const canEditAnyProductionDraft = [
     PermissionCode.PRODUCTION_MATERIAL_ISSUE_CREATE,
     PermissionCode.PRODUCTION_COMPLETION_CREATE,
@@ -1272,6 +1281,11 @@ export function OperationalFactWorkspace({
               </Button>
             </BusinessActionTooltip>
           ) : null}
+          {canRegisterMaterialReturn && selectedIsMaterialReturnSource && !outletContext?.taskBusiness ? (
+            <Button data-business-action-key="production-material-return" onClick={() => setMaterialReturnSource(activeSelectedRow)}>
+              登记余料退仓
+            </Button>
+          ) : null}
           {currentActiveKey === 'production' && canCreateProductionRework ? (
             <BusinessActionTooltip
               visible={!activeSelectedRow || selectedCanStartProductionRework}
@@ -1960,6 +1974,18 @@ export function OperationalFactWorkspace({
         onCancel={closeProductionDraftEditor}
         onSubmit={submitProductionDraftEdit}
       />
+      {materialReturnSource ? (
+        <ProductionMaterialReturnModal
+          source={materialReturnSource}
+          customerKey={activeCustomerKey}
+          attempts={materialReturnAttempts.current}
+          onCancel={() => setMaterialReturnSource(null)}
+          onSuccess={(fact) => {
+            setMaterialReturnSource(null)
+            navigate(routeWithQuery(BUSINESS_ROUTE_PATHS.productionProgress, { fact_id: fact.id }))
+          }}
+        />
+      ) : null}
       <ProductionCompletionModal
         open={productionDraftEditContext?.kind === 'completion'}
         mode="edit"

@@ -33,6 +33,14 @@ const (
 	FieldLossRateSnapshot = "loss_rate_snapshot"
 	// FieldPlannedQuantity holds the string denoting the planned_quantity field in the database.
 	FieldPlannedQuantity = "planned_quantity"
+	// FieldRevisedQuantity holds the string denoting the revised_quantity field in the database.
+	FieldRevisedQuantity = "revised_quantity"
+	// FieldReplacementMaterialID holds the string denoting the replacement_material_id field in the database.
+	FieldReplacementMaterialID = "replacement_material_id"
+	// FieldReplacementMaterialCode holds the string denoting the replacement_material_code field in the database.
+	FieldReplacementMaterialCode = "replacement_material_code"
+	// FieldReplacementMaterialName holds the string denoting the replacement_material_name field in the database.
+	FieldReplacementMaterialName = "replacement_material_name"
 	// FieldMaterialCodeSnapshot holds the string denoting the material_code_snapshot field in the database.
 	FieldMaterialCodeSnapshot = "material_code_snapshot"
 	// FieldMaterialNameSnapshot holds the string denoting the material_name_snapshot field in the database.
@@ -57,6 +65,8 @@ const (
 	EdgeMaterial = "material"
 	// EdgeUnit holds the string denoting the unit edge name in mutations.
 	EdgeUnit = "unit"
+	// EdgeReplacementMaterial holds the string denoting the replacement_material edge name in mutations.
+	EdgeReplacementMaterial = "replacement_material"
 	// EdgeProductionWipOutsourcingAllocations holds the string denoting the production_wip_outsourcing_allocations edge name in mutations.
 	EdgeProductionWipOutsourcingAllocations = "production_wip_outsourcing_allocations"
 	// Table holds the table name of the productionordermaterialrequirement in the database.
@@ -103,6 +113,13 @@ const (
 	UnitInverseTable = "units"
 	// UnitColumn is the table column denoting the unit relation/edge.
 	UnitColumn = "unit_id"
+	// ReplacementMaterialTable is the table that holds the replacement_material relation/edge.
+	ReplacementMaterialTable = "production_order_material_requirements"
+	// ReplacementMaterialInverseTable is the table name for the Material entity.
+	// It exists in this package in order to avoid circular dependency with the "material" package.
+	ReplacementMaterialInverseTable = "materials"
+	// ReplacementMaterialColumn is the table column denoting the replacement_material relation/edge.
+	ReplacementMaterialColumn = "replacement_material_id"
 	// ProductionWipOutsourcingAllocationsTable is the table that holds the production_wip_outsourcing_allocations relation/edge.
 	ProductionWipOutsourcingAllocationsTable = "production_wip_outsourcing_allocations"
 	// ProductionWipOutsourcingAllocationsInverseTable is the table name for the ProductionWIPOutsourcingAllocation entity.
@@ -124,6 +141,10 @@ var Columns = []string{
 	FieldUnitQuantitySnapshot,
 	FieldLossRateSnapshot,
 	FieldPlannedQuantity,
+	FieldRevisedQuantity,
+	FieldReplacementMaterialID,
+	FieldReplacementMaterialCode,
+	FieldReplacementMaterialName,
 	FieldMaterialCodeSnapshot,
 	FieldMaterialNameSnapshot,
 	FieldUnitCodeSnapshot,
@@ -161,6 +182,12 @@ var (
 	MaterialIDValidator func(int) error
 	// UnitIDValidator is a validator for the "unit_id" field. It is called by the builders before save.
 	UnitIDValidator func(int) error
+	// ReplacementMaterialIDValidator is a validator for the "replacement_material_id" field. It is called by the builders before save.
+	ReplacementMaterialIDValidator func(int) error
+	// ReplacementMaterialCodeValidator is a validator for the "replacement_material_code" field. It is called by the builders before save.
+	ReplacementMaterialCodeValidator func(string) error
+	// ReplacementMaterialNameValidator is a validator for the "replacement_material_name" field. It is called by the builders before save.
+	ReplacementMaterialNameValidator func(string) error
 	// MaterialCodeSnapshotValidator is a validator for the "material_code_snapshot" field. It is called by the builders before save.
 	MaterialCodeSnapshotValidator func(string) error
 	// MaterialNameSnapshotValidator is a validator for the "material_name_snapshot" field. It is called by the builders before save.
@@ -228,6 +255,26 @@ func ByLossRateSnapshot(opts ...sql.OrderTermOption) OrderOption {
 // ByPlannedQuantity orders the results by the planned_quantity field.
 func ByPlannedQuantity(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldPlannedQuantity, opts...).ToFunc()
+}
+
+// ByRevisedQuantity orders the results by the revised_quantity field.
+func ByRevisedQuantity(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRevisedQuantity, opts...).ToFunc()
+}
+
+// ByReplacementMaterialID orders the results by the replacement_material_id field.
+func ByReplacementMaterialID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReplacementMaterialID, opts...).ToFunc()
+}
+
+// ByReplacementMaterialCode orders the results by the replacement_material_code field.
+func ByReplacementMaterialCode(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReplacementMaterialCode, opts...).ToFunc()
+}
+
+// ByReplacementMaterialName orders the results by the replacement_material_name field.
+func ByReplacementMaterialName(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReplacementMaterialName, opts...).ToFunc()
 }
 
 // ByMaterialCodeSnapshot orders the results by the material_code_snapshot field.
@@ -302,6 +349,13 @@ func ByUnitField(field string, opts ...sql.OrderTermOption) OrderOption {
 	}
 }
 
+// ByReplacementMaterialField orders the results by replacement_material field.
+func ByReplacementMaterialField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newReplacementMaterialStep(), sql.OrderByField(field, opts...))
+	}
+}
+
 // ByProductionWipOutsourcingAllocationsCount orders the results by production_wip_outsourcing_allocations count.
 func ByProductionWipOutsourcingAllocationsCount(opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -355,6 +409,13 @@ func newUnitStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(UnitInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, true, UnitTable, UnitColumn),
+	)
+}
+func newReplacementMaterialStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(ReplacementMaterialInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, ReplacementMaterialTable, ReplacementMaterialColumn),
 	)
 }
 func newProductionWipOutsourcingAllocationsStep() *sqlgraph.Step {

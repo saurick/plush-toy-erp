@@ -269,7 +269,7 @@ func TestPermissionUsageForReturnsDefensiveCopy(t *testing.T) {
 
 func TestProductionMaterialIssuePermissionUsageNamesExactSourceDrivenMethods(t *testing.T) {
 	usage, ok := PermissionUsageFor(PermissionProductionMaterialIssueCreate)
-	if !ok || usage.BackendOnly || len(usage.Surfaces) != 1 {
+	if !ok || usage.BackendOnly || len(usage.Surfaces) != 2 {
 		t.Fatalf("production material issue usage=%#v ok=%v", usage, ok)
 	}
 	surface := usage.Surfaces[0]
@@ -279,6 +279,11 @@ func TestProductionMaterialIssuePermissionUsageNamesExactSourceDrivenMethods(t *
 		surface.BackendMethods[1].Domain != "operational_fact" ||
 		surface.BackendMethods[1].Method != "save_production_material_issue_draft" {
 		t.Fatalf("production material issue usage surface=%#v", surface)
+	}
+	materialReturn := usage.Surfaces[1]
+	if materialReturn.PageKey != "production-progress" || materialReturn.ControlKey != "register-production-material-return" ||
+		!reflect.DeepEqual(materialReturn.BackendMethods, permissionMethods("operational_fact", "create_production_material_return")) {
+		t.Fatalf("production material return usage surface=%#v", materialReturn)
 	}
 }
 

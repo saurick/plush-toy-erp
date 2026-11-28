@@ -47,12 +47,15 @@ import ProductionCompletionModal from '../components/production-orders/Productio
 import ProductionMaterialIssueModal from '../components/production-orders/ProductionMaterialIssueModal.jsx'
 import ProductionOverIssueRequestModal from '../components/production-orders/ProductionOverIssueRequestModal.jsx'
 import ProductionOrderEditor from '../components/production-orders/ProductionOrderEditor.jsx'
+import ProductionOrderPreparationModal from '../components/production-orders/ProductionOrderPreparationModal.jsx'
+import ProductionOrderPlanAdjustModal from '../components/production-orders/ProductionOrderPlanAdjustModal.jsx'
 import ProductionReworkProgressModal from '../components/production-orders/ProductionReworkProgressModal.jsx'
 import ProductionRouteExecutionModal from '../components/production-orders/ProductionRouteExecutionModal.jsx'
 import { useProductionCompletion } from '../components/production-orders/useProductionCompletion.mjs'
 import { useProductionMaterialIssue } from '../components/production-orders/useProductionMaterialIssue.mjs'
 import { listAllProductionFacts } from '../api/operationalFactApi.mjs'
 import {
+  adjustProductionOrderPlan,
   cancelProductionOrder,
   closeProductionOrder,
   createProductionOrder,
@@ -272,6 +275,8 @@ export default function ProductionOrdersPage() {
       : ''
   const [formMode, setFormMode] = useState(null)
   const [formValues, setFormValues] = useState(null)
+  const [preparationOrderID, setPreparationOrderID] = useState(null)
+  const [adjustOrderID, setAdjustOrderID] = useState(null)
   const [reasonAction, setReasonAction] = useState(null)
   const [optionsByType, setOptionsByType] = useState({})
   const [productionRouteOpen, setProductionRouteOpen] = useState(false)
@@ -944,6 +949,21 @@ export default function ProductionOrdersPage() {
     setFormMode(null)
     setFormValues(null)
     await refreshAfterSuccess()
+  }
+
+  const applyPlanAdjustment = async (values) => {
+    if (!aggregate?.order || aggregate.order.id !== adjustOrderID) return
+    const orderID = aggregate.order.id
+    const result = await runMutation(
+      `adjust:${orderID}`,
+      { ...values, production_order_id: orderID, expected_version: aggregate.order.version },
+      adjustProductionOrderPlan,
+      '生产计划调整成功'
+    )
+    if (!result) return
+    setFormValues(aggregateToForm(result))
+    setAdjustOrderID(null)
+    setPreparationOrderID(orderID)
   }
 
   const renderReleaseAction = ({
@@ -1650,6 +1670,12 @@ export default function ProductionOrdersPage() {
         materialIssueLoading={materialIssueLoading}
         onCreateMaterialIssue={openProductionMaterialIssue}
         onRequestOverIssue={openProductionOverIssue}
+        materialActions={aggregate?.order?.status === PRODUCTION_ORDER_STATUS.RELEASED ? (
+          <Space wrap>
+            <Button disabled={mutationLoading} onClick={() => setPreparationOrderID(aggregate.order.id)}>备料核对</Button>
+            {canUpdate && !taskBusiness ? <Button disabled={mutationLoading} onClick={() => setAdjustOrderID(aggregate.order.id)}>调整生产计划</Button> : null}
+          </Space>
+        ) : null}
         onCancel={() => {
           setFormMode(null)
           setFormValues(null)
@@ -1664,6 +1690,19 @@ export default function ProductionOrdersPage() {
             : undefined
         }
       />
+
+      {preparationOrderID && aggregate?.order?.id === preparationOrderID ? (
+        <ProductionOrderPreparationModal order={aggregate.order} onCancel={() => setPreparationOrderID(null)} />
+      ) : null}
+      {adjustOrderID && aggregate?.order?.id === adjustOrderID ? (
+        <ProductionOrderPlanAdjustModal
+          aggregate={aggregate}
+          canReplace={hasActionPermission(adminProfile, PermissionCode.MATERIAL_READ)}
+          loading={mutationLoading}
+          onCancel={() => setAdjustOrderID(null)}
+          onSubmit={applyPlanAdjustment}
+        />
+      ) : null}
 
       <ProductionCompletionModal
         open={completionOpen}

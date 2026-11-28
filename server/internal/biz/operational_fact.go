@@ -19,6 +19,7 @@ const (
 
 	ProductionFactSourceType           = "PRODUCTION_FACT"
 	ProductionFactMaterialIssue        = "MATERIAL_ISSUE"
+	ProductionFactMaterialReturn       = "MATERIAL_RETURN"
 	ProductionFactFinishedGoodsReceipt = "FINISHED_GOODS_RECEIPT"
 	ProductionFactRework               = "REWORK"
 

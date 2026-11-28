@@ -12,7 +12,7 @@ export function hasRequiredOperationalFactDraftSource(viewKey, fact = {}) {
   const sourceLineID = positiveID(record.source_line_id)
 
   if (viewKey === 'production') {
-    if (factType === 'REWORK') {
+    if (factType === 'REWORK' || factType === 'MATERIAL_RETURN') {
       return sourceType === 'PRODUCTION_FACT' && sourceID > 0 && sourceLineID > 0
     }
     return (

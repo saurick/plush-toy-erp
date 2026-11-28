@@ -26,6 +26,7 @@ func (d *jsonrpcDispatcher) handleOperationalFact(
 	switch method {
 	case "create_production_completion_from_order",
 		"create_production_material_issue_from_order",
+		"create_production_material_return",
 		"create_production_rework_from_completion",
 		"save_production_material_issue_draft",
 		"save_production_completion_draft",

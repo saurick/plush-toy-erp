@@ -67,7 +67,7 @@ func (r *productionOrderRepo) beginProductionOrderCommandTx(ctx context.Context)
 	if sqlDialect == "" {
 		sqlDialect = dialect.Postgres
 	}
-	client := newBusinessEntClient(ent.Driver(entsql.NewDriver(sqlDialect, entsql.Conn{ExecQuerier: sqlTx})))
+	client := newTransactionEntClient(sqlDialect, sqlTx)
 	return &productionOrderCommandTx{sqlTx: sqlTx, client: client}, nil
 }
 
@@ -1019,6 +1019,7 @@ func parseProductionOrderReceipt(row *ent.ProductionOrderEvent, intentHash, comm
 		biz.ProductionOrderCommandCreate:  biz.ProductionOrderStatusDraft,
 		biz.ProductionOrderCommandSave:    biz.ProductionOrderStatusDraft,
 		biz.ProductionOrderCommandRelease: biz.ProductionOrderStatusReleased,
+		biz.ProductionOrderCommandAdjust:  biz.ProductionOrderStatusReleased,
 		biz.ProductionOrderCommandClose:   biz.ProductionOrderStatusClosed,
 		biz.ProductionOrderCommandCancel:  biz.ProductionOrderStatusCancelled,
 	}[command]
@@ -1038,6 +1039,13 @@ func parseProductionOrderReceipt(row *ent.ProductionOrderEvent, intentHash, comm
 	if result.Aggregate.Order.ID <= 0 || strings.TrimSpace(result.Aggregate.Order.OrderNo) == "" ||
 		result.Aggregate.Order.ID != row.ProductionOrderID || result.Aggregate.Order.Version != row.OrderVersion || result.Aggregate.Order.Status != row.ToStatus || len(result.Aggregate.Items) == 0 {
 		return nil, true, biz.ErrProductionOrderReceiptCorrupt
+	}
+	if command == biz.ProductionOrderCommandAdjust {
+		before := result.Aggregate.PreviousPlan
+		if *row.FromStatus != biz.ProductionOrderStatusReleased || row.Reason == nil || before == nil || before.Item == nil ||
+			before.Item.ID <= 0 || before.Item.ProductionOrderID != row.ProductionOrderID || !before.Item.PlannedQuantity.IsPositive() {
+			return nil, true, biz.ErrProductionOrderReceiptCorrupt
+		}
 	}
 	seenLines := make(map[int]struct{}, len(result.Aggregate.Items))
 	for _, item := range result.Aggregate.Items {
@@ -1307,8 +1315,14 @@ func resolveProductionOrderMaterialRequirementsState(
 		}
 		for _, bomRow := range bomRows {
 			requirement := byBOMItem[bomRow.ID]
-			if requirement == nil || requirement.BOMHeaderID != bomRow.BomHeaderID ||
-				requirement.MaterialID != bomRow.MaterialID || requirement.UnitID != bomRow.UnitID {
+			if requirement == nil || requirement.BOMHeaderID != bomRow.BomHeaderID || requirement.UnitID != bomRow.UnitID {
+				return biz.ProductionOrderMaterialRequirementsNeedsReview, nil
+			}
+			originalMaterialID := requirement.MaterialID
+			if requirement.OriginalMaterialID != nil {
+				originalMaterialID = *requirement.OriginalMaterialID
+			}
+			if originalMaterialID != bomRow.MaterialID {
 				return biz.ProductionOrderMaterialRequirementsNeedsReview, nil
 			}
 		}
@@ -1460,7 +1474,7 @@ func loadProductionOrderMaterialRequirements(ctx context.Context, client *ent.Cl
 	for _, row := range rows {
 		issued := issuedByRequirement[row.ID]
 		approvedOverIssue := approvedOverIssueByRequirement[row.ID]
-		effectiveLimit := row.PlannedQuantity.Add(approvedOverIssue)
+		effectiveLimit := effectiveProductionRequirement(row).PlannedQuantity.Add(approvedOverIssue)
 		if effectiveLimit.GreaterThan(maxProductionNumericQuantity) {
 			return nil, biz.ErrProductionOrderMaterialRequirementInvalid
 		}
@@ -1480,20 +1494,30 @@ func entProductionOrderMaterialRequirementToBiz(
 	if row == nil {
 		return nil
 	}
-	effectiveLimit := row.PlannedQuantity.Add(approvedOverIssue)
-	return &biz.ProductionOrderMaterialRequirement{
+	effective := effectiveProductionRequirement(row)
+	effectiveLimit := effective.PlannedQuantity.Add(approvedOverIssue)
+	requirement := &biz.ProductionOrderMaterialRequirement{
 		ID: row.ID, ProductionOrderID: row.ProductionOrderID, ProductionOrderItemID: row.ProductionOrderItemID,
-		BOMHeaderID: row.BomHeaderID, BOMItemID: row.BomItemID, MaterialID: row.MaterialID, UnitID: row.UnitID,
+		BOMHeaderID: row.BomHeaderID, BOMItemID: row.BomItemID, MaterialID: effective.MaterialID, UnitID: row.UnitID,
 		UnitQuantitySnapshot: row.UnitQuantitySnapshot, LossRateSnapshot: row.LossRateSnapshot,
-		PlannedQuantity:           row.PlannedQuantity,
+		PlannedQuantity:           effective.PlannedQuantity,
 		ApprovedOverIssueQuantity: approvedOverIssue,
 		EffectiveLimitQuantity:    effectiveLimit,
 		IssuedQuantity:            issued,
 		RemainingQuantity:         effectiveLimit.Sub(issued),
-		MaterialCodeSnapshot:      row.MaterialCodeSnapshot, MaterialNameSnapshot: row.MaterialNameSnapshot,
+		MaterialCodeSnapshot:      effective.MaterialCodeSnapshot, MaterialNameSnapshot: effective.MaterialNameSnapshot,
 		UnitCodeSnapshot: row.UnitCodeSnapshot, UnitNameSnapshot: row.UnitNameSnapshot,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
+	if row.RevisedQuantity != nil {
+		requirement.OriginalPlannedQuantity = &row.PlannedQuantity
+	}
+	if row.ReplacementMaterialID != nil {
+		requirement.OriginalMaterialID = &row.MaterialID
+		requirement.OriginalMaterialCode = &row.MaterialCodeSnapshot
+		requirement.OriginalMaterialName = &row.MaterialNameSnapshot
+	}
+	return requirement
 }
 
 func equalProductionOrderOptionalString(left, right *string) bool {

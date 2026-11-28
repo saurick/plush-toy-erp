@@ -23,11 +23,11 @@ go run ./cmd/schema-doc --write
 | 项目 | 数量 |
 | --- | ---: |
 | 应用表 | 81 |
-| 字段 | 1334 |
-| 外键 | 162 |
+| 字段 | 1338 |
+| 外键 | 163 |
 | 显式索引 | 355 |
 | 其中 partial index | 34 |
-| 命名 / 表级 CHECK | 326 |
+| 命名 / 表级 CHECK | 329 |
 
 ## 分域入口
 
@@ -123,10 +123,10 @@ go run ./cmd/schema-doc --write
 | [`outsourcing_orders`](生产与委外.md#table-outsourcing-orders) | 委外加工合同 | Source Document / 源单据 | 保存供应商或加工厂承担加工任务的合同承诺。 |
 | [`outsourcing_return_dispositions`](生产与委外.md#table-outsourcing-return-dispositions) | 委外回货不合格处置 | Source Document / 源单据 | 保存委外回货质检不合格后的退回供应商或返工处置。 |
 | [`production_exception_decisions`](生产与委外.md#table-production-exception-decisions) | 生产异常申请与决策 | Source Document / 源单据 | 保存报废、超领或 WIP 让步的申请、审批决定及后续执行状态。 |
-| [`production_facts`](生产与委外.md#table-production-facts) | 生产事实 | Fact / 事实 | 保存生产领料、完工入库和返工等实际生产发生。 |
-| [`production_order_events`](生产与委外.md#table-production-order-events) | 生产订单命令回执 | Fact / 事实 | 保存生产订单 CREATE、SAVE、RELEASE、CLOSE、CANCEL 的版本和幂等回执。 |
+| [`production_facts`](生产与委外.md#table-production-facts) | 生产事实 | Fact / 事实 | 保存生产领料、余料退仓、完工入库和返工的实际记录。 |
+| [`production_order_events`](生产与委外.md#table-production-order-events) | 生产订单命令回执 | Fact / 事实 | 保存生产订单创建、保存、发布、调整计划、关闭和取消的版本及幂等回执。 |
 | [`production_order_items`](生产与委外.md#table-production-order-items) | 生产订单明细 | Source Document / 源单据 | 保存生产订单的产品、SKU、数量、销售来源、BOM 和路线选择。 |
-| [`production_order_material_requirements`](生产与委外.md#table-production-order-material-requirements) | 生产订单物料需求快照 | Derived / 派生投影 | 保存生产订单发布时从 BOM 冻结出的物料需求及明确工序归属。 |
+| [`production_order_material_requirements`](生产与委外.md#table-production-order-material-requirements) | 生产订单物料需求快照 | Derived / 派生投影 | 保存生产订单发布时的原 BOM 需求及当前的改量和换料结果。 |
 | [`production_order_operations`](生产与委外.md#table-production-order-operations) | 生产订单工艺路线快照 | Derived / 派生投影 | 保存生产订单发布时冻结的路线、步骤、工序快照和质量门禁。 |
 | [`production_orders`](生产与委外.md#table-production-orders) | 生产订单 | Source Document / 源单据 | 保存生产承诺、计划日期、产品行及来源销售订单或 BOM 引用。 |
 | [`production_packaging_confirmations`](生产与委外.md#table-production-packaging-confirmations) | 包材版本业务确认 | Fact / 事实 | 保存生产订单行在包装工序使用的包材图稿或版本确认。 |

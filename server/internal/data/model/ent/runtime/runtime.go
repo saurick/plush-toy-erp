@@ -4900,8 +4900,48 @@ func init() {
 	productionordermaterialrequirementDescUnitID := productionordermaterialrequirementFields[5].Descriptor()
 	// productionordermaterialrequirement.UnitIDValidator is a validator for the "unit_id" field. It is called by the builders before save.
 	productionordermaterialrequirement.UnitIDValidator = productionordermaterialrequirementDescUnitID.Validators[0].(func(int) error)
+	// productionordermaterialrequirementDescReplacementMaterialID is the schema descriptor for replacement_material_id field.
+	productionordermaterialrequirementDescReplacementMaterialID := productionordermaterialrequirementFields[10].Descriptor()
+	// productionordermaterialrequirement.ReplacementMaterialIDValidator is a validator for the "replacement_material_id" field. It is called by the builders before save.
+	productionordermaterialrequirement.ReplacementMaterialIDValidator = productionordermaterialrequirementDescReplacementMaterialID.Validators[0].(func(int) error)
+	// productionordermaterialrequirementDescReplacementMaterialCode is the schema descriptor for replacement_material_code field.
+	productionordermaterialrequirementDescReplacementMaterialCode := productionordermaterialrequirementFields[11].Descriptor()
+	// productionordermaterialrequirement.ReplacementMaterialCodeValidator is a validator for the "replacement_material_code" field. It is called by the builders before save.
+	productionordermaterialrequirement.ReplacementMaterialCodeValidator = func() func(string) error {
+		validators := productionordermaterialrequirementDescReplacementMaterialCode.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(replacement_material_code string) error {
+			for _, fn := range fns {
+				if err := fn(replacement_material_code); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// productionordermaterialrequirementDescReplacementMaterialName is the schema descriptor for replacement_material_name field.
+	productionordermaterialrequirementDescReplacementMaterialName := productionordermaterialrequirementFields[12].Descriptor()
+	// productionordermaterialrequirement.ReplacementMaterialNameValidator is a validator for the "replacement_material_name" field. It is called by the builders before save.
+	productionordermaterialrequirement.ReplacementMaterialNameValidator = func() func(string) error {
+		validators := productionordermaterialrequirementDescReplacementMaterialName.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(replacement_material_name string) error {
+			for _, fn := range fns {
+				if err := fn(replacement_material_name); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
 	// productionordermaterialrequirementDescMaterialCodeSnapshot is the schema descriptor for material_code_snapshot field.
-	productionordermaterialrequirementDescMaterialCodeSnapshot := productionordermaterialrequirementFields[9].Descriptor()
+	productionordermaterialrequirementDescMaterialCodeSnapshot := productionordermaterialrequirementFields[13].Descriptor()
 	// productionordermaterialrequirement.MaterialCodeSnapshotValidator is a validator for the "material_code_snapshot" field. It is called by the builders before save.
 	productionordermaterialrequirement.MaterialCodeSnapshotValidator = func() func(string) error {
 		validators := productionordermaterialrequirementDescMaterialCodeSnapshot.Validators
@@ -4919,7 +4959,7 @@ func init() {
 		}
 	}()
 	// productionordermaterialrequirementDescMaterialNameSnapshot is the schema descriptor for material_name_snapshot field.
-	productionordermaterialrequirementDescMaterialNameSnapshot := productionordermaterialrequirementFields[10].Descriptor()
+	productionordermaterialrequirementDescMaterialNameSnapshot := productionordermaterialrequirementFields[14].Descriptor()
 	// productionordermaterialrequirement.MaterialNameSnapshotValidator is a validator for the "material_name_snapshot" field. It is called by the builders before save.
 	productionordermaterialrequirement.MaterialNameSnapshotValidator = func() func(string) error {
 		validators := productionordermaterialrequirementDescMaterialNameSnapshot.Validators
@@ -4937,7 +4977,7 @@ func init() {
 		}
 	}()
 	// productionordermaterialrequirementDescUnitCodeSnapshot is the schema descriptor for unit_code_snapshot field.
-	productionordermaterialrequirementDescUnitCodeSnapshot := productionordermaterialrequirementFields[11].Descriptor()
+	productionordermaterialrequirementDescUnitCodeSnapshot := productionordermaterialrequirementFields[15].Descriptor()
 	// productionordermaterialrequirement.UnitCodeSnapshotValidator is a validator for the "unit_code_snapshot" field. It is called by the builders before save.
 	productionordermaterialrequirement.UnitCodeSnapshotValidator = func() func(string) error {
 		validators := productionordermaterialrequirementDescUnitCodeSnapshot.Validators
@@ -4955,7 +4995,7 @@ func init() {
 		}
 	}()
 	// productionordermaterialrequirementDescUnitNameSnapshot is the schema descriptor for unit_name_snapshot field.
-	productionordermaterialrequirementDescUnitNameSnapshot := productionordermaterialrequirementFields[12].Descriptor()
+	productionordermaterialrequirementDescUnitNameSnapshot := productionordermaterialrequirementFields[16].Descriptor()
 	// productionordermaterialrequirement.UnitNameSnapshotValidator is a validator for the "unit_name_snapshot" field. It is called by the builders before save.
 	productionordermaterialrequirement.UnitNameSnapshotValidator = func() func(string) error {
 		validators := productionordermaterialrequirementDescUnitNameSnapshot.Validators
@@ -4973,11 +5013,11 @@ func init() {
 		}
 	}()
 	// productionordermaterialrequirementDescCreatedAt is the schema descriptor for created_at field.
-	productionordermaterialrequirementDescCreatedAt := productionordermaterialrequirementFields[13].Descriptor()
+	productionordermaterialrequirementDescCreatedAt := productionordermaterialrequirementFields[17].Descriptor()
 	// productionordermaterialrequirement.DefaultCreatedAt holds the default value on creation for the created_at field.
 	productionordermaterialrequirement.DefaultCreatedAt = productionordermaterialrequirementDescCreatedAt.Default.(func() time.Time)
 	// productionordermaterialrequirementDescUpdatedAt is the schema descriptor for updated_at field.
-	productionordermaterialrequirementDescUpdatedAt := productionordermaterialrequirementFields[14].Descriptor()
+	productionordermaterialrequirementDescUpdatedAt := productionordermaterialrequirementFields[18].Descriptor()
 	// productionordermaterialrequirement.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	productionordermaterialrequirement.DefaultUpdatedAt = productionordermaterialrequirementDescUpdatedAt.Default.(func() time.Time)
 	// productionordermaterialrequirement.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

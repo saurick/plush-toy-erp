@@ -92,6 +92,22 @@ export const BUSINESS_RULES = Object.freeze([
     ],
   ),
   rule(
+    "production-material-preparation", "备料缺口与计划调整", "quantity", "fact-production",
+    "按当前有效用料、正式领料与正常委外发料核对剩余；可领和缺口受仓库范围约束。未开工的计划调整保留以前的用料、采购和领料记录。",
+    [
+      source("data/production_material_lifecycle_test.go", "TestProductionOrderPreparationGroupsDemandAndRespectsWarehouseScope", "server"),
+      source("data/production_material_lifecycle_test.go", "TestProductionOrderAdjustmentReplaysAndUsesReplacementInWIPAndIssue", "server"),
+    ],
+  ),
+  rule(
+    "production-material-return", "原批次余料退仓与冲正", "quantity", "fact-production",
+    "手工全行完成后按原过账领料登记实退，仓库确认后回到原仓库和批次。累计退量受原出库数量控制，冲正保留前后库存记录。",
+    [
+      source("data/production_material_lifecycle_test.go", "TestProductionMaterialReturnAfterHandworkPostsAndReversesOriginalBatch", "server"),
+      source("data/production_order_fact_postgres_concurrency_test.go", "TestProductionMaterialReturnPostgresSerializesConcurrentRegistrationAndPosting"),
+    ],
+  ),
+  rule(
     "production-completion", "在制、入库、质检与包装分工", "boundary", "fact-production",
     "完工绑定正式来源；成品入库、质量关口与包装分别满足条件，在制数量和转序保持守恒。",
     [

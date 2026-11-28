@@ -16493,6 +16493,60 @@
     },
     "test": "TestJsonrpcDispatcher_ProductionMaterialIssueUsesExactPermissionAndStrictSourceContract"
   },
+  "operational_fact.create_production_material_return": {
+    "basis": "backend-wire-shape",
+    "data": {
+      "production_fact": {
+        "cancel_reason": null,
+        "cancelled_at": null,
+        "cancelled_by": null,
+        "cancelled_by_name": null,
+        "created_at": 1792394184,
+        "fact_no": "PRT-DEMO-01",
+        "fact_type": "MATERIAL_RETURN",
+        "id": 502,
+        "idempotency_key": "PRT-DEMO-01",
+        "lot_id": 204,
+        "lot_no": "",
+        "note": "完工后退回未用面料",
+        "occurred_at": 1792394184,
+        "posted_at": null,
+        "posted_by": null,
+        "posted_by_name": null,
+        "product_sku_id": null,
+        "production_order_id": 21,
+        "production_order_item_id": 3,
+        "production_wip_batch_id": null,
+        "quantity": "2",
+        "sku_code_snapshot": "",
+        "source_id": 501,
+        "source_line_id": 203,
+        "source_no": "PROD-MATERIAL-MODULE-GATE",
+        "source_type": "PRODUCTION_FACT",
+        "status": "DRAFT",
+        "subject_code": "",
+        "subject_id": 201,
+        "subject_name": "",
+        "subject_type": "MATERIAL",
+        "unit_id": 202,
+        "unit_name": "",
+        "updated_at": 1792394184,
+        "version": 1,
+        "warehouse_code": "",
+        "warehouse_id": 1,
+        "warehouse_name": ""
+      }
+    },
+    "message": "OK",
+    "params": {
+      "fact_no": "PRT-DEMO-01",
+      "idempotency_key": "PRT-DEMO-01",
+      "quantity": "2",
+      "reason": "完工后退回未用面料",
+      "source_issue_id": 501
+    },
+    "test": "TestProductionMaterialReturnAfterHandworkPostsAndReversesOriginalBatch"
+  },
   "operational_fact.create_production_rework_from_completion": {
     "basis": "handler-fixture",
     "data": {
@@ -18632,6 +18686,93 @@
     },
     "params": {}
   },
+  "production_order.adjust_production_order_plan": {
+    "basis": "backend-wire-shape",
+    "data": {
+      "material_requirements_state": "READY",
+      "production_material_requirements": [
+        {
+          "approved_over_issue_quantity": "0",
+          "bom_header_id": 1,
+          "bom_item_id": 1,
+          "created_at": 1792394185,
+          "effective_limit_quantity": "24",
+          "id": 1,
+          "issued_quantity": "0",
+          "loss_rate_snapshot": "0",
+          "material_code_snapshot": "PO-MATERIAL",
+          "material_id": 1,
+          "material_name_snapshot": "PO-MATERIAL材料",
+          "original_material_code": null,
+          "original_material_id": null,
+          "original_material_name": null,
+          "original_planned_quantity": "10.5",
+          "planned_quantity": "24",
+          "production_order_id": 1,
+          "production_order_item_id": 2,
+          "remaining_quantity": "24",
+          "unit_code_snapshot": "PO-UNIT",
+          "unit_id": 1,
+          "unit_name_snapshot": "PO-UNIT单位",
+          "unit_quantity_snapshot": "1",
+          "updated_at": 1792394185
+        }
+      ],
+      "production_order": {
+        "cancel_reason": null,
+        "cancelled_at": null,
+        "cancelled_by": null,
+        "close_reason": null,
+        "closed_at": null,
+        "closed_by": null,
+        "created_at": 1792394185,
+        "created_by": 7,
+        "id": 1,
+        "note": null,
+        "order_no": "MO-DEMO-001",
+        "planned_end_at": null,
+        "planned_start_at": null,
+        "released_at": 1792394185,
+        "released_by": 7,
+        "status": "RELEASED",
+        "updated_at": 1792394185,
+        "version": 3
+      },
+      "production_order_items": [
+        {
+          "bom_header_id": 1,
+          "bom_version_snapshot": "API-ACTIVE",
+          "created_at": 1792394185,
+          "customer_inspection_required": false,
+          "id": 2,
+          "line_no": 1,
+          "note": null,
+          "planned_quantity": "12",
+          "product_code_snapshot": "PO-PRODUCT",
+          "product_id": 1,
+          "product_name_snapshot": "PO-PRODUCT成品",
+          "product_sku_id": null,
+          "production_order_id": 1,
+          "route_code": "PLUSH_SEW_HAND_V1",
+          "sales_order_item_id": null,
+          "sku_code_snapshot": null,
+          "unit_id": 1,
+          "unit_name_snapshot": "PO-UNIT单位",
+          "updated_at": 1792394185
+        }
+      ]
+    },
+    "message": "OK",
+    "params": {
+      "expected_version": 2,
+      "idempotency_key": "MO-DEMO-ADJUST-01",
+      "planned_quantity": "12",
+      "production_order_id": 1,
+      "production_order_item_id": 2,
+      "reason": "按已确认的计划数量调整"
+    },
+    "test": "TestProductionOrderAdjustmentReplaysAndUsesReplacementInWIPAndIssue"
+  },
   "production_order.cancel_production_order": {
     "basis": "handler-fixture",
     "data": {
@@ -18891,6 +19032,35 @@
       "production_order_id": 1
     },
     "test": "TestProductionOrderDocumentedRequestsAndResponseProjections"
+  },
+  "production_order.get_production_order_preparation": {
+    "basis": "backend-wire-shape",
+    "data": {
+      "inventory_scope": "NONE",
+      "items": [
+        {
+          "issuable_quantity": null,
+          "issued_quantity": "3",
+          "material_code": "MAT-201",
+          "material_id": 201,
+          "material_name": "面料",
+          "planned_quantity": "44",
+          "remaining_quantity": "41",
+          "shortage_quantity": null,
+          "unit_id": 202,
+          "unit_name": "米"
+        }
+      ],
+      "order_version": 2,
+      "production_order_id": 1,
+      "state": "UNKNOWN",
+      "unknown_reason": "INVENTORY_NOT_VISIBLE"
+    },
+    "message": "OK",
+    "params": {
+      "production_order_id": 1
+    },
+    "test": "TestProductionOrderPreparationGroupsDemandAndRespectsWarehouseScope"
   },
   "production_order.list_production_order_reference_options": {
     "basis": "handler-fixture",

@@ -270,6 +270,28 @@ export const DEV_FLOW_ACTION_RULES = {
   ],
   'source.production_order': [
     {
+      key: 'check-material-preparation',
+label: '备料核对',
+states: ['RELEASED'],
+      authority: '有订单读取权限可看当前需求；可领库存和缺量受库存读取权限与仓库范围约束。',
+      condition: '读取有效物料计划、已过账普通领料和正常委外发料。',
+      blocked: '材料来源待核或没有可查看仓库时，显示对应未知原因。',
+      effect: '按材料和单位汇总剩余、可领和缺口；领料仍按所选批次核对。',
+      recovery: '核对来源、补充来料或调整允许变更的计划后重查。',
+      sourceRefs: [`${DATA}production_order_preparation.go`],
+    },
+    {
+      key: 'adjust-plan',
+label: '调整计划数量或换料',
+states: ['RELEASED'],
+      authority: '按生产计划修改权限提交当前版本；换料另核对物料读取权限。',
+      condition: '所选生产行尚未分派、开工或承诺委外；新计划覆盖已经领用和待过账领料。',
+      blocked: '已分派或已开工的行不能调整。已有领料、委外或异常依赖的需求不能换料。',
+      effect: '更新当前计划，保留原发布快照、关联采购、历史领料与调整回执。',
+      recovery: '核对提示，选择允许调整的明细或处理现有依赖；按新计划重新核对备料。',
+      sourceRefs: [`${DATA}production_order_adjust.go`],
+    },
+    {
       key: 'close',
       label: '关闭生产单',
       states: ['RELEASED'],
@@ -345,6 +367,17 @@ export const DEV_FLOW_ACTION_RULES = {
   ],
   'fact.production': [
     {
+      key: 'post-material-return',
+label: '确认余料入库',
+states: ['DRAFT'],
+      authority: '仓库按入库确认权限和原仓的访问范围核对实收。',
+      condition: '该行手工全量完成且无继续用料的在制批次。退仓关联真实原出库凭证，累计不超过原领量。',
+      blocked: '仓库或来源无权读取、原出库凭证缺失、生产行未完成或累计超退。',
+      effect: '过账后在原仓库、原批次增加库存，并保留余料退仓及原领料关联。',
+      recovery: '作废错误的退仓草稿；已过账则按原批次库存可冲回量办理冲正。',
+      sourceRefs: [`${DATA}production_material_return.go`],
+    },
+    {
       key: 'post',
       label: '生产事实过账',
       states: ['DRAFT'],
@@ -369,7 +402,7 @@ export const DEV_FLOW_ACTION_RULES = {
       states: ['DRAFT', 'POSTED'],
       authority: '通过事实取消入口校验版本、操作者、原因和同意图回执。',
       condition:
-        '逐类型核对来源和后续影响；成品入库检查关联包装／返工，返工检查已生成批次是否仍可取消，冲正还须满足库存约束。',
+        '逐类型核对来源和后续影响。领料先处理有效余料退仓，成品入库检查包装与返工，返工检查关联批次，冲正还须满足库存约束。',
       blocked: '后续批次或返工已推进、相关事实未解除，或反向库存不足。',
       effect:
         '草稿取消不写反向库存；已过账追加反向影响，原事实和关联事件继续保留。',

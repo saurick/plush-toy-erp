@@ -70035,6 +70035,9 @@ type ProductionOrderMaterialRequirementMutation struct {
 	unit_quantity_snapshot                        *decimal.Decimal
 	loss_rate_snapshot                            *decimal.Decimal
 	planned_quantity                              *decimal.Decimal
+	revised_quantity                              *decimal.Decimal
+	replacement_material_code                     *string
+	replacement_material_name                     *string
 	material_code_snapshot                        *string
 	material_name_snapshot                        *string
 	unit_code_snapshot                            *string
@@ -70054,6 +70057,8 @@ type ProductionOrderMaterialRequirementMutation struct {
 	clearedmaterial                               bool
 	unit                                          *int
 	clearedunit                                   bool
+	replacement_material                          *int
+	clearedreplacement_material                   bool
 	production_wip_outsourcing_allocations        map[int]struct{}
 	removedproduction_wip_outsourcing_allocations map[int]struct{}
 	clearedproduction_wip_outsourcing_allocations bool
@@ -70484,6 +70489,202 @@ func (m *ProductionOrderMaterialRequirementMutation) ResetPlannedQuantity() {
 	m.planned_quantity = nil
 }
 
+// SetRevisedQuantity sets the "revised_quantity" field.
+func (m *ProductionOrderMaterialRequirementMutation) SetRevisedQuantity(d decimal.Decimal) {
+	m.revised_quantity = &d
+}
+
+// RevisedQuantity returns the value of the "revised_quantity" field in the mutation.
+func (m *ProductionOrderMaterialRequirementMutation) RevisedQuantity() (r decimal.Decimal, exists bool) {
+	v := m.revised_quantity
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevisedQuantity returns the old "revised_quantity" field's value of the ProductionOrderMaterialRequirement entity.
+// If the ProductionOrderMaterialRequirement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionOrderMaterialRequirementMutation) OldRevisedQuantity(ctx context.Context) (v *decimal.Decimal, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevisedQuantity is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevisedQuantity requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevisedQuantity: %w", err)
+	}
+	return oldValue.RevisedQuantity, nil
+}
+
+// ClearRevisedQuantity clears the value of the "revised_quantity" field.
+func (m *ProductionOrderMaterialRequirementMutation) ClearRevisedQuantity() {
+	m.revised_quantity = nil
+	m.clearedFields[productionordermaterialrequirement.FieldRevisedQuantity] = struct{}{}
+}
+
+// RevisedQuantityCleared returns if the "revised_quantity" field was cleared in this mutation.
+func (m *ProductionOrderMaterialRequirementMutation) RevisedQuantityCleared() bool {
+	_, ok := m.clearedFields[productionordermaterialrequirement.FieldRevisedQuantity]
+	return ok
+}
+
+// ResetRevisedQuantity resets all changes to the "revised_quantity" field.
+func (m *ProductionOrderMaterialRequirementMutation) ResetRevisedQuantity() {
+	m.revised_quantity = nil
+	delete(m.clearedFields, productionordermaterialrequirement.FieldRevisedQuantity)
+}
+
+// SetReplacementMaterialID sets the "replacement_material_id" field.
+func (m *ProductionOrderMaterialRequirementMutation) SetReplacementMaterialID(i int) {
+	m.replacement_material = &i
+}
+
+// ReplacementMaterialID returns the value of the "replacement_material_id" field in the mutation.
+func (m *ProductionOrderMaterialRequirementMutation) ReplacementMaterialID() (r int, exists bool) {
+	v := m.replacement_material
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReplacementMaterialID returns the old "replacement_material_id" field's value of the ProductionOrderMaterialRequirement entity.
+// If the ProductionOrderMaterialRequirement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionOrderMaterialRequirementMutation) OldReplacementMaterialID(ctx context.Context) (v *int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReplacementMaterialID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReplacementMaterialID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReplacementMaterialID: %w", err)
+	}
+	return oldValue.ReplacementMaterialID, nil
+}
+
+// ClearReplacementMaterialID clears the value of the "replacement_material_id" field.
+func (m *ProductionOrderMaterialRequirementMutation) ClearReplacementMaterialID() {
+	m.replacement_material = nil
+	m.clearedFields[productionordermaterialrequirement.FieldReplacementMaterialID] = struct{}{}
+}
+
+// ReplacementMaterialIDCleared returns if the "replacement_material_id" field was cleared in this mutation.
+func (m *ProductionOrderMaterialRequirementMutation) ReplacementMaterialIDCleared() bool {
+	_, ok := m.clearedFields[productionordermaterialrequirement.FieldReplacementMaterialID]
+	return ok
+}
+
+// ResetReplacementMaterialID resets all changes to the "replacement_material_id" field.
+func (m *ProductionOrderMaterialRequirementMutation) ResetReplacementMaterialID() {
+	m.replacement_material = nil
+	delete(m.clearedFields, productionordermaterialrequirement.FieldReplacementMaterialID)
+}
+
+// SetReplacementMaterialCode sets the "replacement_material_code" field.
+func (m *ProductionOrderMaterialRequirementMutation) SetReplacementMaterialCode(s string) {
+	m.replacement_material_code = &s
+}
+
+// ReplacementMaterialCode returns the value of the "replacement_material_code" field in the mutation.
+func (m *ProductionOrderMaterialRequirementMutation) ReplacementMaterialCode() (r string, exists bool) {
+	v := m.replacement_material_code
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReplacementMaterialCode returns the old "replacement_material_code" field's value of the ProductionOrderMaterialRequirement entity.
+// If the ProductionOrderMaterialRequirement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionOrderMaterialRequirementMutation) OldReplacementMaterialCode(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReplacementMaterialCode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReplacementMaterialCode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReplacementMaterialCode: %w", err)
+	}
+	return oldValue.ReplacementMaterialCode, nil
+}
+
+// ClearReplacementMaterialCode clears the value of the "replacement_material_code" field.
+func (m *ProductionOrderMaterialRequirementMutation) ClearReplacementMaterialCode() {
+	m.replacement_material_code = nil
+	m.clearedFields[productionordermaterialrequirement.FieldReplacementMaterialCode] = struct{}{}
+}
+
+// ReplacementMaterialCodeCleared returns if the "replacement_material_code" field was cleared in this mutation.
+func (m *ProductionOrderMaterialRequirementMutation) ReplacementMaterialCodeCleared() bool {
+	_, ok := m.clearedFields[productionordermaterialrequirement.FieldReplacementMaterialCode]
+	return ok
+}
+
+// ResetReplacementMaterialCode resets all changes to the "replacement_material_code" field.
+func (m *ProductionOrderMaterialRequirementMutation) ResetReplacementMaterialCode() {
+	m.replacement_material_code = nil
+	delete(m.clearedFields, productionordermaterialrequirement.FieldReplacementMaterialCode)
+}
+
+// SetReplacementMaterialName sets the "replacement_material_name" field.
+func (m *ProductionOrderMaterialRequirementMutation) SetReplacementMaterialName(s string) {
+	m.replacement_material_name = &s
+}
+
+// ReplacementMaterialName returns the value of the "replacement_material_name" field in the mutation.
+func (m *ProductionOrderMaterialRequirementMutation) ReplacementMaterialName() (r string, exists bool) {
+	v := m.replacement_material_name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReplacementMaterialName returns the old "replacement_material_name" field's value of the ProductionOrderMaterialRequirement entity.
+// If the ProductionOrderMaterialRequirement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProductionOrderMaterialRequirementMutation) OldReplacementMaterialName(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReplacementMaterialName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReplacementMaterialName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReplacementMaterialName: %w", err)
+	}
+	return oldValue.ReplacementMaterialName, nil
+}
+
+// ClearReplacementMaterialName clears the value of the "replacement_material_name" field.
+func (m *ProductionOrderMaterialRequirementMutation) ClearReplacementMaterialName() {
+	m.replacement_material_name = nil
+	m.clearedFields[productionordermaterialrequirement.FieldReplacementMaterialName] = struct{}{}
+}
+
+// ReplacementMaterialNameCleared returns if the "replacement_material_name" field was cleared in this mutation.
+func (m *ProductionOrderMaterialRequirementMutation) ReplacementMaterialNameCleared() bool {
+	_, ok := m.clearedFields[productionordermaterialrequirement.FieldReplacementMaterialName]
+	return ok
+}
+
+// ResetReplacementMaterialName resets all changes to the "replacement_material_name" field.
+func (m *ProductionOrderMaterialRequirementMutation) ResetReplacementMaterialName() {
+	m.replacement_material_name = nil
+	delete(m.clearedFields, productionordermaterialrequirement.FieldReplacementMaterialName)
+}
+
 // SetMaterialCodeSnapshot sets the "material_code_snapshot" field.
 func (m *ProductionOrderMaterialRequirementMutation) SetMaterialCodeSnapshot(s string) {
 	m.material_code_snapshot = &s
@@ -70862,6 +71063,33 @@ func (m *ProductionOrderMaterialRequirementMutation) ResetUnit() {
 	m.clearedunit = false
 }
 
+// ClearReplacementMaterial clears the "replacement_material" edge to the Material entity.
+func (m *ProductionOrderMaterialRequirementMutation) ClearReplacementMaterial() {
+	m.clearedreplacement_material = true
+	m.clearedFields[productionordermaterialrequirement.FieldReplacementMaterialID] = struct{}{}
+}
+
+// ReplacementMaterialCleared reports if the "replacement_material" edge to the Material entity was cleared.
+func (m *ProductionOrderMaterialRequirementMutation) ReplacementMaterialCleared() bool {
+	return m.ReplacementMaterialIDCleared() || m.clearedreplacement_material
+}
+
+// ReplacementMaterialIDs returns the "replacement_material" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ReplacementMaterialID instead. It exists only for internal usage by the builders.
+func (m *ProductionOrderMaterialRequirementMutation) ReplacementMaterialIDs() (ids []int) {
+	if id := m.replacement_material; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetReplacementMaterial resets all changes to the "replacement_material" edge.
+func (m *ProductionOrderMaterialRequirementMutation) ResetReplacementMaterial() {
+	m.replacement_material = nil
+	m.clearedreplacement_material = false
+}
+
 // AddProductionWipOutsourcingAllocationIDs adds the "production_wip_outsourcing_allocations" edge to the ProductionWIPOutsourcingAllocation entity by ids.
 func (m *ProductionOrderMaterialRequirementMutation) AddProductionWipOutsourcingAllocationIDs(ids ...int) {
 	if m.production_wip_outsourcing_allocations == nil {
@@ -70950,7 +71178,7 @@ func (m *ProductionOrderMaterialRequirementMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProductionOrderMaterialRequirementMutation) Fields() []string {
-	fields := make([]string, 0, 15)
+	fields := make([]string, 0, 19)
 	if m.production_order != nil {
 		fields = append(fields, productionordermaterialrequirement.FieldProductionOrderID)
 	}
@@ -70977,6 +71205,18 @@ func (m *ProductionOrderMaterialRequirementMutation) Fields() []string {
 	}
 	if m.planned_quantity != nil {
 		fields = append(fields, productionordermaterialrequirement.FieldPlannedQuantity)
+	}
+	if m.revised_quantity != nil {
+		fields = append(fields, productionordermaterialrequirement.FieldRevisedQuantity)
+	}
+	if m.replacement_material != nil {
+		fields = append(fields, productionordermaterialrequirement.FieldReplacementMaterialID)
+	}
+	if m.replacement_material_code != nil {
+		fields = append(fields, productionordermaterialrequirement.FieldReplacementMaterialCode)
+	}
+	if m.replacement_material_name != nil {
+		fields = append(fields, productionordermaterialrequirement.FieldReplacementMaterialName)
 	}
 	if m.material_code_snapshot != nil {
 		fields = append(fields, productionordermaterialrequirement.FieldMaterialCodeSnapshot)
@@ -71022,6 +71262,14 @@ func (m *ProductionOrderMaterialRequirementMutation) Field(name string) (ent.Val
 		return m.LossRateSnapshot()
 	case productionordermaterialrequirement.FieldPlannedQuantity:
 		return m.PlannedQuantity()
+	case productionordermaterialrequirement.FieldRevisedQuantity:
+		return m.RevisedQuantity()
+	case productionordermaterialrequirement.FieldReplacementMaterialID:
+		return m.ReplacementMaterialID()
+	case productionordermaterialrequirement.FieldReplacementMaterialCode:
+		return m.ReplacementMaterialCode()
+	case productionordermaterialrequirement.FieldReplacementMaterialName:
+		return m.ReplacementMaterialName()
 	case productionordermaterialrequirement.FieldMaterialCodeSnapshot:
 		return m.MaterialCodeSnapshot()
 	case productionordermaterialrequirement.FieldMaterialNameSnapshot:
@@ -71061,6 +71309,14 @@ func (m *ProductionOrderMaterialRequirementMutation) OldField(ctx context.Contex
 		return m.OldLossRateSnapshot(ctx)
 	case productionordermaterialrequirement.FieldPlannedQuantity:
 		return m.OldPlannedQuantity(ctx)
+	case productionordermaterialrequirement.FieldRevisedQuantity:
+		return m.OldRevisedQuantity(ctx)
+	case productionordermaterialrequirement.FieldReplacementMaterialID:
+		return m.OldReplacementMaterialID(ctx)
+	case productionordermaterialrequirement.FieldReplacementMaterialCode:
+		return m.OldReplacementMaterialCode(ctx)
+	case productionordermaterialrequirement.FieldReplacementMaterialName:
+		return m.OldReplacementMaterialName(ctx)
 	case productionordermaterialrequirement.FieldMaterialCodeSnapshot:
 		return m.OldMaterialCodeSnapshot(ctx)
 	case productionordermaterialrequirement.FieldMaterialNameSnapshot:
@@ -71145,6 +71401,34 @@ func (m *ProductionOrderMaterialRequirementMutation) SetField(name string, value
 		}
 		m.SetPlannedQuantity(v)
 		return nil
+	case productionordermaterialrequirement.FieldRevisedQuantity:
+		v, ok := value.(decimal.Decimal)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevisedQuantity(v)
+		return nil
+	case productionordermaterialrequirement.FieldReplacementMaterialID:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReplacementMaterialID(v)
+		return nil
+	case productionordermaterialrequirement.FieldReplacementMaterialCode:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReplacementMaterialCode(v)
+		return nil
+	case productionordermaterialrequirement.FieldReplacementMaterialName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReplacementMaterialName(v)
+		return nil
 	case productionordermaterialrequirement.FieldMaterialCodeSnapshot:
 		v, ok := value.(string)
 		if !ok {
@@ -71219,7 +71503,20 @@ func (m *ProductionOrderMaterialRequirementMutation) AddField(name string, value
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *ProductionOrderMaterialRequirementMutation) ClearedFields() []string {
-	return nil
+	var fields []string
+	if m.FieldCleared(productionordermaterialrequirement.FieldRevisedQuantity) {
+		fields = append(fields, productionordermaterialrequirement.FieldRevisedQuantity)
+	}
+	if m.FieldCleared(productionordermaterialrequirement.FieldReplacementMaterialID) {
+		fields = append(fields, productionordermaterialrequirement.FieldReplacementMaterialID)
+	}
+	if m.FieldCleared(productionordermaterialrequirement.FieldReplacementMaterialCode) {
+		fields = append(fields, productionordermaterialrequirement.FieldReplacementMaterialCode)
+	}
+	if m.FieldCleared(productionordermaterialrequirement.FieldReplacementMaterialName) {
+		fields = append(fields, productionordermaterialrequirement.FieldReplacementMaterialName)
+	}
+	return fields
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -71232,6 +71529,20 @@ func (m *ProductionOrderMaterialRequirementMutation) FieldCleared(name string) b
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *ProductionOrderMaterialRequirementMutation) ClearField(name string) error {
+	switch name {
+	case productionordermaterialrequirement.FieldRevisedQuantity:
+		m.ClearRevisedQuantity()
+		return nil
+	case productionordermaterialrequirement.FieldReplacementMaterialID:
+		m.ClearReplacementMaterialID()
+		return nil
+	case productionordermaterialrequirement.FieldReplacementMaterialCode:
+		m.ClearReplacementMaterialCode()
+		return nil
+	case productionordermaterialrequirement.FieldReplacementMaterialName:
+		m.ClearReplacementMaterialName()
+		return nil
+	}
 	return fmt.Errorf("unknown ProductionOrderMaterialRequirement nullable field %s", name)
 }
 
@@ -71266,6 +71577,18 @@ func (m *ProductionOrderMaterialRequirementMutation) ResetField(name string) err
 	case productionordermaterialrequirement.FieldPlannedQuantity:
 		m.ResetPlannedQuantity()
 		return nil
+	case productionordermaterialrequirement.FieldRevisedQuantity:
+		m.ResetRevisedQuantity()
+		return nil
+	case productionordermaterialrequirement.FieldReplacementMaterialID:
+		m.ResetReplacementMaterialID()
+		return nil
+	case productionordermaterialrequirement.FieldReplacementMaterialCode:
+		m.ResetReplacementMaterialCode()
+		return nil
+	case productionordermaterialrequirement.FieldReplacementMaterialName:
+		m.ResetReplacementMaterialName()
+		return nil
 	case productionordermaterialrequirement.FieldMaterialCodeSnapshot:
 		m.ResetMaterialCodeSnapshot()
 		return nil
@@ -71290,7 +71613,7 @@ func (m *ProductionOrderMaterialRequirementMutation) ResetField(name string) err
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *ProductionOrderMaterialRequirementMutation) AddedEdges() []string {
-	edges := make([]string, 0, 7)
+	edges := make([]string, 0, 8)
 	if m.production_order != nil {
 		edges = append(edges, productionordermaterialrequirement.EdgeProductionOrder)
 	}
@@ -71308,6 +71631,9 @@ func (m *ProductionOrderMaterialRequirementMutation) AddedEdges() []string {
 	}
 	if m.unit != nil {
 		edges = append(edges, productionordermaterialrequirement.EdgeUnit)
+	}
+	if m.replacement_material != nil {
+		edges = append(edges, productionordermaterialrequirement.EdgeReplacementMaterial)
 	}
 	if m.production_wip_outsourcing_allocations != nil {
 		edges = append(edges, productionordermaterialrequirement.EdgeProductionWipOutsourcingAllocations)
@@ -71343,6 +71669,10 @@ func (m *ProductionOrderMaterialRequirementMutation) AddedIDs(name string) []ent
 		if id := m.unit; id != nil {
 			return []ent.Value{*id}
 		}
+	case productionordermaterialrequirement.EdgeReplacementMaterial:
+		if id := m.replacement_material; id != nil {
+			return []ent.Value{*id}
+		}
 	case productionordermaterialrequirement.EdgeProductionWipOutsourcingAllocations:
 		ids := make([]ent.Value, 0, len(m.production_wip_outsourcing_allocations))
 		for id := range m.production_wip_outsourcing_allocations {
@@ -71355,7 +71685,7 @@ func (m *ProductionOrderMaterialRequirementMutation) AddedIDs(name string) []ent
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *ProductionOrderMaterialRequirementMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 7)
+	edges := make([]string, 0, 8)
 	if m.removedproduction_wip_outsourcing_allocations != nil {
 		edges = append(edges, productionordermaterialrequirement.EdgeProductionWipOutsourcingAllocations)
 	}
@@ -71378,7 +71708,7 @@ func (m *ProductionOrderMaterialRequirementMutation) RemovedIDs(name string) []e
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *ProductionOrderMaterialRequirementMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 7)
+	edges := make([]string, 0, 8)
 	if m.clearedproduction_order {
 		edges = append(edges, productionordermaterialrequirement.EdgeProductionOrder)
 	}
@@ -71396,6 +71726,9 @@ func (m *ProductionOrderMaterialRequirementMutation) ClearedEdges() []string {
 	}
 	if m.clearedunit {
 		edges = append(edges, productionordermaterialrequirement.EdgeUnit)
+	}
+	if m.clearedreplacement_material {
+		edges = append(edges, productionordermaterialrequirement.EdgeReplacementMaterial)
 	}
 	if m.clearedproduction_wip_outsourcing_allocations {
 		edges = append(edges, productionordermaterialrequirement.EdgeProductionWipOutsourcingAllocations)
@@ -71419,6 +71752,8 @@ func (m *ProductionOrderMaterialRequirementMutation) EdgeCleared(name string) bo
 		return m.clearedmaterial
 	case productionordermaterialrequirement.EdgeUnit:
 		return m.clearedunit
+	case productionordermaterialrequirement.EdgeReplacementMaterial:
+		return m.clearedreplacement_material
 	case productionordermaterialrequirement.EdgeProductionWipOutsourcingAllocations:
 		return m.clearedproduction_wip_outsourcing_allocations
 	}
@@ -71447,6 +71782,9 @@ func (m *ProductionOrderMaterialRequirementMutation) ClearEdge(name string) erro
 	case productionordermaterialrequirement.EdgeUnit:
 		m.ClearUnit()
 		return nil
+	case productionordermaterialrequirement.EdgeReplacementMaterial:
+		m.ClearReplacementMaterial()
+		return nil
 	}
 	return fmt.Errorf("unknown ProductionOrderMaterialRequirement unique edge %s", name)
 }
@@ -71472,6 +71810,9 @@ func (m *ProductionOrderMaterialRequirementMutation) ResetEdge(name string) erro
 		return nil
 	case productionordermaterialrequirement.EdgeUnit:
 		m.ResetUnit()
+		return nil
+	case productionordermaterialrequirement.EdgeReplacementMaterial:
+		m.ResetReplacementMaterial()
 		return nil
 	case productionordermaterialrequirement.EdgeProductionWipOutsourcingAllocations:
 		m.ResetProductionWipOutsourcingAllocations()

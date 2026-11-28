@@ -506,7 +506,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
     'production_to_inventory',
     '生产执行、成品入库与包装',
     'primary',
-    '按工艺路线完成裁片、车缝、手工及规定检验；手工完成后先正式入成品仓，再完成成品检验、查货和包装，满足放行条件后才能发货。',
+    '发布后可核对备料和缺口，未开工且无依赖的计划可以调整后重查。裁片、车缝、手工按工艺路线办理。手工全行完成后，余料退仓与成品入库各自办理，成品继续检验、查货与包装。',
     [
       chainNode(
         'released_production_order',
@@ -517,6 +517,14 @@ const BUSINESS_CHAIN_DEFINITIONS = [
           sourceRefs: ['server/internal/biz/production_order.go'],
         }
       ),
+      chainNode('production_preparation', '备料核对结果', 'derived_result', {
+        summary: '按当前需求、普通领料和正常委外发料，合计可见仓库的合格批次与缺口。',
+        sourceRefs: ['server/internal/data/production_order_preparation.go'],
+      }),
+      chainNode('production_plan_adjustment', '计划调整记录', 'source_document', {
+        summary: '保留原 BOM、原计划和采购关联；变更新版本后重新核对物料。',
+        sourceRefs: ['server/internal/data/production_order_adjust.go'],
+      }),
       chainNode('wip_batch', '生产在制批次', 'fact_ledger', {
         machineKeys: ['fact.production_wip_batch'],
         sourceRefs: ['server/internal/biz/production_wip.go'],
@@ -524,6 +532,15 @@ const BUSINESS_CHAIN_DEFINITIONS = [
       chainNode('production_completion', '仓库登记成品入库', 'fact_ledger', {
         machineKeys: ['fact.production'],
         sourceRefs: ['server/internal/biz/operational_fact_production.go'],
+      }),
+      chainNode('production_material_return', '余料退仓记录', 'fact_ledger', {
+        machineKeys: ['fact.production'],
+        summary: '按原过账领料和原出库凭证登记本次实退数量。',
+        sourceRefs: ['server/internal/biz/production_material_return.go', 'server/internal/data/production_material_return.go'],
+      }),
+      chainNode('returned_material_stock', '原库原批次材料库存', 'fact_ledger', {
+        machineKeys: ['fact.inventory_lot'],
+        sourceRefs: ['server/internal/data/production_material_return.go'],
       }),
       chainNode('finished_goods_lot', '正式成品库存', 'fact_ledger', {
         machineKeys: ['fact.inventory_lot'],
@@ -543,6 +560,24 @@ const BUSINESS_CHAIN_DEFINITIONS = [
       }),
     ],
     [
+      chainEdge('released_production_order', 'production_preparation', '核对可领量和缺口', 'derives', {
+        action: 'ProductionOrderUsecase.GetProductionOrderPreparation',
+        condition: '发布后按需查询。库存范围或来源待核时显示未知；库存不足时可按现有采购或计划入口处理。',
+        factBoundary: 'read_only',
+        sourceRefs: ['server/internal/data/production_order_preparation.go'],
+      }),
+      chainEdge('production_preparation', 'production_plan_adjustment', '调整未开工计划或换料', 'creates_source', {
+        action: 'ProductionOrderUsecase.AdjustProductionOrderPlan',
+        condition: '按需办理。生产行未分派、未开工且无委外承诺；已领量、待领草稿和原采购关联保留。',
+        factBoundary: 'production_order_plan_receipt',
+        sourceRefs: ['server/internal/data/production_order_adjust.go'],
+      }),
+      chainEdge('production_plan_adjustment', 'production_preparation', '按新计划重新核对', 'returns', {
+        action: 'ProductionOrderUsecase.GetProductionOrderPreparation',
+        condition: '调整成功后按当前生产单版本重读有效材料与可见库存。',
+        factBoundary: 'read_only',
+        sourceRefs: ['server/internal/data/production_order_preparation.go'],
+      }),
       chainEdge(
         'released_production_order',
         'wip_batch',
@@ -558,9 +593,27 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         }
       ),
       chainEdge('wip_batch', 'production_completion', '手工完成后登记并过账入库', 'posts_fact', {
-        action: 'OperationalFactUsecase.CreateProductionFactFromOrder / PostProductionFact',
+        action: 'ProductionFactUsecase.CreateProductionCompletionFromOrder / PostProductionFact',
         factBoundary: 'production_fact',
         sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
+      }),
+      chainEdge('wip_batch', 'production_material_return', '按原领料登记剩余材料', 'creates_fact_draft', {
+        action: 'ProductionFactUsecase.CreateProductionMaterialReturn',
+        condition: '该生产行手工已全量完成且无继续用料的在制批次，原领料已过账并能核实原出库仓和批次。',
+        factBoundary: 'production_material_return_draft',
+        sourceRefs: ['server/internal/data/production_material_return.go'],
+      }),
+      chainEdge('production_material_return', 'returned_material_stock', '仓库核对实收并确认入库', 'posts_fact', {
+        action: 'ProductionFactUsecase.PostProductionFact',
+        condition: '仓库在原仓范围内复核实退数量，累计不得超过原领料，确认成功后才增加原仓原批次库存。',
+        factBoundary: 'production_material_return_and_inventory',
+        sourceRefs: ['server/internal/data/production_material_return.go'],
+      }),
+      chainEdge('returned_material_stock', 'production_material_return', '冲正退仓入库', 'reverses', {
+        action: 'ProductionFactUsecase.CancelPostedProductionFact',
+        condition: '有权仓库人员填写原因，原批次库存足够冲回；原领料只有在退仓处理后才能撤销。',
+        factBoundary: 'production_material_return_inventory_reversal',
+        sourceRefs: ['server/internal/data/production_material_return.go'],
       }),
       chainEdge('production_completion', 'finished_goods_lot', '入成品仓，尚未满足发货条件', 'posts_fact', {
         action: 'InventoryUsecase.CreateInventoryTxn',

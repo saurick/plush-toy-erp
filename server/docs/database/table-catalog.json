@@ -575,17 +575,17 @@
       "title": "生产事实",
       "domain": "production-outsourcing",
       "kind": "Fact",
-      "purpose": "保存生产领料、完工入库和返工等实际生产发生。",
+      "purpose": "保存生产领料、余料退仓、完工入库和返工的实际记录。",
       "boundary": "生产订单、WIP 或 Workflow 完成都不等于本表已 POSTED。",
       "lifecycle": "DRAFT 转 POSTED；DRAFT 或 POSTED 可 CANCELLED，已过账取消以 REVERSAL 冲正库存；不删除。",
-      "writeBoundary": "OperationalFactUsecase 从生产订单、冻结需求或已过账完工来源创建、过账和取消。"
+      "writeBoundary": "生产事实入口从生产订单、用料需求、已过账完工或原领料及出库凭证创建，再按类型过账和取消。"
     },
     {
       "name": "production_order_events",
       "title": "生产订单命令回执",
       "domain": "production-outsourcing",
       "kind": "Fact",
-      "purpose": "保存生产订单 CREATE、SAVE、RELEASE、CLOSE、CANCEL 的版本和幂等回执。",
+      "purpose": "保存生产订单创建、保存、发布、调整计划、关闭和取消的版本及幂等回执。",
       "boundary": "事件证明命令处理结果，不代表领料、WIP、完工或库存事实。",
       "lifecycle": "只追加、不可修改、不可删除；每个 actor、command 和幂等 key 保持唯一。",
       "writeBoundary": "ProductionOrderRepo 在生产订单命令事务中写入。"
@@ -597,18 +597,18 @@
       "kind": "SourceDocument",
       "purpose": "保存生产订单的产品、SKU、数量、销售来源、BOM 和路线选择。",
       "boundary": "订单行表达生产承诺，不记录实领、在制、完工或库存数量。",
-      "lifecycle": "DRAFT 聚合内可维护；RELEASED 后来源、BOM 和路线快照锁定；不独立删除正式行。",
-      "writeBoundary": "ProductionOrderUsecase 的草稿聚合保存和发布事务维护。"
+      "lifecycle": "DRAFT 聚合内可维护；RELEASED 后锁定来源、BOM 和路线，未分派、未开工的行可以按规则调整计划数量。",
+      "writeBoundary": "ProductionOrderUsecase 的草稿保存、发布和计划调整事务维护。"
     },
     {
       "name": "production_order_material_requirements",
       "title": "生产订单物料需求快照",
       "domain": "production-outsourcing",
       "kind": "Derived",
-      "purpose": "保存生产订单发布时从 BOM 冻结出的物料需求及明确工序归属。",
-      "boundary": "发布时冻结材料用量；生产负责人从中显式选择加工材料，工程 BOM 不决定执行单位。领料仍由库存事实证明。",
-      "lifecycle": "订单发布时生成后不可修改、不可删除；随生产订单历史永久保留。",
-      "writeBoundary": "ProductionOrderRepo 的 RELEASE 事务从选定 BOM 生成。"
+      "purpose": "保存生产订单发布时的原 BOM 需求及当前的改量和换料结果。",
+      "boundary": "生产负责人从有效需求中选择加工材料。发布时的材料、单位、用量和 BOM 归属继续保留，实际领用由库存事实证明。",
+      "lifecycle": "发布时生成原始快照，计划调整只修改当前需求覆盖值，原快照和前后调整回执留存。",
+      "writeBoundary": "ProductionOrderRepo 在 RELEASE 事务中创建，在 ADJUST_PLAN 事务中按版本写入允许的调整。"
     },
     {
       "name": "production_order_operations",
@@ -628,7 +628,7 @@
       "purpose": "保存生产承诺、计划日期、产品行及来源销售订单或 BOM 引用。",
       "boundary": "发布只冻结生产输入并初始化正式路线/WIP，不等于领料、完工、入库或财务事实。",
       "lifecycle": "DRAFT 转 RELEASED，再 CLOSED；DRAFT 或 RELEASED 可在事实门禁允许时 CANCELLED；禁止物理删除。",
-      "writeBoundary": "ProductionOrderUsecase 创建和保存草稿，通过命名动作发布、关闭和取消。"
+      "writeBoundary": "ProductionOrderUsecase 创建和保存草稿，通过对应动作发布、调整计划、关闭和取消。"
     },
     {
       "name": "production_packaging_confirmations",
