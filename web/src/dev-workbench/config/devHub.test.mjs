@@ -227,7 +227,7 @@ test('devHub: shared workspace navigation exposes overview and four responsibili
   assert.equal(resolveDevWorkbenchAreaKey('/__dev/integration'), 'development-resources')
   assert.deepEqual(
     getDevSecondaryNavItems('quality').map((item) => item.key),
-    ['overview', 'business-chain-audit', 'coverage', 'full-acceptance', 'pressure', 'ci', 'server', 'archive', 'rules', 'data-preparation', 'guide', 'quality-gates'],
+    ['overview', 'business-chain-audit', 'coverage', 'full-acceptance', 'pressure', 'server', 'archive', 'rules', 'data-preparation', 'guide', 'quality-gates'],
     '测试工作区按原顺序提供独立路由和报告深链'
   )
   assert.equal(resolveDevWorkbenchAreaKey('/__dev/business-chain-audit'), 'quality')

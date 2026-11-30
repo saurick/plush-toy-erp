@@ -2,9 +2,9 @@ import React from 'react'
 import {
   ApartmentOutlined,
   MenuFoldOutlined,
-  SearchOutlined,
 } from '@ant-design/icons'
-import { Button, Input } from 'antd'
+import { Button } from 'antd'
+import SearchInput from '@/common/components/SearchInput'
 import Select from '@/common/components/select/AppSelect'
 import Directory, {
   DirectoryGroup,
@@ -93,15 +93,14 @@ export default function DevRelationshipCatalog({
           options={catalogOptions}
           onChange={onModeChange}
         />
-        <Input
+        <SearchInput
           ref={searchRef}
-          type="search"
-          prefix={<SearchOutlined aria-hidden="true" />}
           aria-label="搜索关系图目录"
           placeholder="搜索目录"
           maxLength={90}
+          allowClear
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onFilter={setQuery}
         />
       </div>
       <div className="erp-dev-relations__catalog-meta">

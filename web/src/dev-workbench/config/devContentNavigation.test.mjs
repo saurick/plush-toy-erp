@@ -32,6 +32,25 @@ const ruleDocuments = new Map([
   ['components/quality-gates/QualityGateRulesView.jsx', ['flow.document', 'scripts/README.md']],
   ['components/quality-gates/ServerCiJobGuideDrawer.jsx', ['scripts/qa/README.md']],
 ])
+const contextualTargets = new Map([
+  ['components/DevProjectRelationships.jsx', ['route']],
+  ['components/DevRelationshipReading.jsx', ['source.route ?? buildDevDocsLocation(source)']],
+  ['components/DevSharedComponentGuide.jsx', [
+    'path',
+    /^`\$\{path\}&controlSection=usage`$/u,
+    /^`\$\{path\}&controlSection=usage&example=\$\{value\}`$/u,
+  ]],
+  ['components/DevTestingOverview.jsx', ['to']],
+  ['components/DevTestingStrategyGuide.jsx', ['buildDevDocsLocation({ path: DEV_TESTING_STRATEGY_SOURCE_PATH, headingId: selected.anchor })']],
+  ['components/DevUIInputExamples.jsx', ['/__dev/ui-design?page=controls&control=source-picker&controlSection=usage']],
+  ['components/DevUIPageLayoutGuide.jsx', ['area.example', 'area.rule']],
+  ['components/DevVisualizationCatalog.jsx', ['exampleLink(value, first.value)', 'exampleLink(value, id)']],
+  ['components/DevVisualizationDiagramExamples.jsx', [/^`\$\{DEV_DEVELOPMENT_RESOURCES_ROUTE\}\?view=relationships&example=architecture`$/u]],
+  ['components/DevVisualizationExamples.jsx', ['DEV_FLOW_EXPLORER_ROUTE']],
+  ['components/WorkbenchPattern.jsx', ['item.to']],
+  ['pages/DevBusinessChainAuditPage.jsx', ['DEV_QUALITY_ROUTE']],
+  ['pages/DevTestingPage.jsx', ['to']],
+])
 const navigationCallbacks = /\b(?:onOpenView|onOpenTopics|onExploreChain|onExploreStage|onExploreNode|onOpenRules|onOpenRecords|openRoleSettings|openChain|openDutyChain|onOpenRole|onOpenChain)\b/u
 const permissionCallbacks = /\b(?:openRoleSettings|openChain|openDutyChain|onOpenRole|onOpenChain)\b/u
 
@@ -102,6 +121,13 @@ test('工作台内容区只保留受控对象关联、岗位配置和规则出�
       const destination = attributes.find((item) => ['to', 'href'].includes(item.name.name))
       const target = staticTarget(destination || {})
       const expression = destination?.value?.expression
+      const samePageState = expression?.type === 'ObjectExpression' &&
+        expression.properties.length > 0 &&
+        expression.properties.every((property) => !property.computed && ['search', 'hash'].includes(property.key?.name))
+      const destinationSource = expression ? source.slice(...expression.range) : target
+      const contextualDestination = contextualTargets.get(relative)?.some(
+        (allowed) => typeof allowed === 'string' ? allowed === destinationSource : allowed.test(destinationSource)
+      )
       const samePageExample = (relative === 'components/DevSharedComponentGuide.jsx' && target.startsWith('/__dev/ui-design?')) ||
         (relative === 'components/DevControlStandards.jsx' && controlExampleDestinations.has(target))
       const permissionLink = permissionSurfaces.has(relative) && permissionDestination(target)
@@ -138,7 +164,7 @@ test('工作台内容区只保留受控对象关联、岗位配置和规则出�
         source.includes('if (!isProductCoreReadingDestination(to)) return')
       const previewDeviceSupport = relative === 'components/DevUIDesignPreviewToolbar.jsx' &&
         target === routes.DEV_TASK_HANDLING_ROUTE && source.includes("const supportLabel = '设备支持范围'")
-      const contextualLink = samePageExample || permissionLink || customerApprovalLink || ruleDocumentLink || skillSourceLink || skillSourceRecovery || visualizationSourceLink || controlledReadingLink || previewDeviceSupport
+      const contextualLink = samePageState || contextualDestination || samePageExample || permissionLink || customerApprovalLink || ruleDocumentLink || skillSourceLink || skillSourceRecovery || visualizationSourceLink || controlledReadingLink || previewDeviceSupport
       if (routerLinks.has(node.name.name) && !contextualLink) violations.push(`${relative}:${node.loc.start.line} 内容区路由链接`)
       if ((['Button', 'a'].includes(node.name.name) || routerLinks.has(node.name.name)) && destination && !attributes.some((item) => item.name.name === 'download') && /^\/(?:__dev|erp)(?:\/|\?|$)/u.test(target) && !contextualLink) violations.push(`${relative}:${node.loc.start.line} 内容区跨页地址`)
       const click = attributes.find((item) => item.name.name === 'onClick')

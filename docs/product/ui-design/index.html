@@ -6967,10 +6967,16 @@ active = new Set()
       const diff=selected==='catalog'?[['方法登记','旧方法存在','后端已删除']]:selected==='sample'?[['result.data.quantity','"12.5"','"13"']]:[['params.expected_version','尚未登记','integer · 必填']];
       return `<section class="surface dev-design-section" aria-label="接口合同检查样例"><div class="dev-design-toolbar"><h3>本轮接口变更</h3></div><p class="data-note">设计样例，不对应当前代码差异；本页不读取 Git、不运行测试或写入业务。</p><div class="dev-design-toolbar" aria-label="合同检查演示场景">${Object.entries(cases).map(([key,label])=>`<button class="btn" aria-pressed="${selected===key}" data-action="dev-rpc-case" data-value="${key}">${label}</button>`).join('')}<button class="btn primary" aria-pressed="${fixed}" data-action="dev-rpc-fix">${fixed?'返回修正前':'查看修正后'}</button></div><p role="status">${fixed?'模拟：本轮合同检查通过':'模拟：存在待修正项'}</p>${`<table class="dev-tool-table" aria-label="接口合同差异样例"><thead><tr><th>变更项</th><th>基线</th><th>本轮</th></tr></thead><tbody>${diff.map(row=>`<tr>${row.map(value=>`<td>${escapeHTML(value)}</td>`).join('')}</tr>`).join('')}</tbody></table>`}<table class="dev-tool-table" aria-label="接口检查结果样例"><thead><tr><th>检查项</th><th>模拟结果</th></tr></thead><tbody>${results.map(row=>`<tr><th>${row[0]}</th><td>${row[1]}</td></tr>`).join('')}</tbody></table><button class="btn primary" data-action="dev-rpc-run">演示样例核对</button><section><h4>工作区、暂存与执行证据</h4><p>正式合同与源码索引：工作区已同步，暂存快照${selected==='staging'&&!fixed?'未包含':'已包含'}。来源关联不是执行通过；实际页面核对原始 Go JSON、源码身份、缺失 / 跳过及历史结果。</p></section></section>`;
     }
-    function renderDesignDirectoryGroup(label, items) {
-      return `<section class="erp-directory-group" data-directory-group="${escapeHTML(label)}">
-        <div class="erp-directory-group__label"><span>${escapeHTML(label)}</span></div>
-        <div class="erp-directory-branch">${items}</div>
+    function renderDesignDirectoryGroup(label, items, branchId = '') {
+      const text = escapeHTML(label);
+      const branchIdentity = branchId ? ` id="${escapeHTML(branchId)}"` : '';
+      const groupIdentity = branchId ? '' : ` data-directory-group="${text}"`;
+      const heading = branchId
+        ? `<button class="erp-directory-item erp-directory-group__toggle" type="button" aria-controls="${escapeHTML(branchId)}"><span class="erp-directory-disclosure" aria-hidden="true"></span><span>${text}</span></button>`
+        : `<div class="erp-directory-group__label"><span>${text}</span></div>`;
+      return `<section class="erp-directory-group"${groupIdentity}>
+        ${heading}
+        <div class="erp-directory-branch"${branchIdentity}>${items}</div>
       </section>`;
     }
 
@@ -14126,9 +14132,8 @@ return {orders,financeCustomers};})();
         .filter(title => entries.some(entry => groupTitle(entry) === title));
       list.innerHTML = home + (guide || groupedManual ? groups.map((title, index) => {
         const items = entries.filter(entry => groupTitle(entry) === title).map(renderEntry).join('');
-        if (!groupedManual) return renderDesignDirectoryGroup(title, items);
-        const branchId = 'rh-business-directory-group-' + index;
-        return `<section class="erp-directory-group"><button class="erp-directory-item erp-directory-group__toggle" type="button" aria-controls="${branchId}"><span class="erp-directory-disclosure" aria-hidden="true"></span><span>${esc(title)}</span></button><div id="${branchId}" class="erp-directory-branch">${items}</div></section>`;
+        const branchId = groupedManual ? 'rh-business-directory-group-' + index : '';
+        return renderDesignDirectoryGroup(title, items, branchId);
       }).join('') : entries.map(renderEntry).join(''));
 
       const toggleAll = byId('manualDirectoryToggleAll');

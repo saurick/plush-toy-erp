@@ -54,13 +54,18 @@ test('progress stacks only distinct linked products with gallery access', async 
   const permissions = ['product.read', 'sales_order.read', 'sales_order_item.read']
   const profile = { id: 1, permissions, effective_session: { actions: permissions } }
   const row = { ...base, id: 1, view: 'orders', product: '待建档款式', product_id: 0, product_count: 3, linked_product_count: 2 }
-  const show = (record, adminProfile = profile) => render(createElement(BusinessPageContext.Provider, { value: { adminProfile } }, createElement(ProgressIdentity, { row: record })))
+  const loadGalleryProducts = async () => []
+  const show = (record, adminProfile = profile, load = loadGalleryProducts) => render(createElement(
+    BusinessPageContext.Provider, { value: { adminProfile } }, createElement(ProgressIdentity, { row: record, loadGalleryProducts: load })
+  ))
   await show(row)
   assert.ok(container.querySelector('.erp-product-gallery__stack .erp-business-image-thumbnail--placeholder'))
   assert.match(container.textContent, /待建档款式 等 3 项/u)
   await show({ ...row, linked_product_count: 1 })
   assert.equal(container.querySelectorAll('.erp-product-gallery__stack').length, 0)
-  await show(row, { ...profile, permissions: ['product.read'] })
+  await show(row, { ...profile, permissions: ['product.read'], effective_session: { actions: ['product.read'] } })
+  assert.equal(container.querySelectorAll('.erp-product-gallery__stack').length, 0)
+  await show(row, profile, null)
   assert.equal(container.querySelectorAll('.erp-product-gallery__stack').length, 0)
 })
 

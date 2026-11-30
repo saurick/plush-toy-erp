@@ -219,7 +219,8 @@ test('production exception applications use server-backed filters and a selected
     assert.match(productionExceptionPanel, new RegExp(actionLabel, 'u'))
   }
   assert.doesNotMatch(productionExceptionPanel, /title:\s*'办理'/u)
-  assert.match(productionExceptionPanel, /<SearchInput/u)
+  assert.match(productionExceptionPanel, /<BusinessSearchInput\s+value=\{keyword\}/u)
+  assert.match(productionExceptionPanel, /BUSINESS_SEARCH_SCOPES\.production_exception/u)
   assert.match(productionExceptionPanel, /keyword,/u)
 })
 

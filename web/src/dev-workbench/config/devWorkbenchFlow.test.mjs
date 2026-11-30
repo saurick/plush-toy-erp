@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DEV_HUB_ITEMS } from './devHub.mjs'
-import { DEV_WORKSPACE_NAV_ITEMS } from './devRoutes.mjs'
+import { DEV_TESTING_ROUTE, DEV_WORKSPACE_NAV_ITEMS } from './devRoutes.mjs'
 import { DEV_WORKBENCH_GUIDE } from './devWorkbenchFlow.mjs'
 
 test('every guide action points to a registered runtime entry and every tool describes its purpose', () => {
@@ -22,7 +22,7 @@ test('every guide action points to a registered runtime entry and every tool des
     )
   }
   const validation = DEV_WORKBENCH_GUIDE.find(({ action }) => action === '开始本轮验证')
-  assert.equal(new URL(validation.route, 'http://localhost').searchParams.get('view'), 'tiers')
+  assert.equal(validation.route, DEV_TESTING_ROUTE)
   assert.equal(
     new URL(
       DEV_WORKBENCH_GUIDE.at(-1).route,

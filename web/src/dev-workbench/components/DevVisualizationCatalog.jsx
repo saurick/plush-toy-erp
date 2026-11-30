@@ -1,7 +1,7 @@
 import React, { useRef } from 'react'
-import { CloseOutlined, SearchOutlined } from '@ant-design/icons'
-import { Button, Input } from 'antd'
+import { Button } from 'antd'
 import { Link } from 'react-router-dom'
+import SearchInput from '@/common/components/SearchInput'
 import { filterVisualizationCatalog, resolveVisualizationExample } from '../config/devVisualization.mjs'
 import { WorkbenchEmpty, WorkbenchSection } from './WorkbenchPattern.jsx'
 
@@ -44,16 +44,14 @@ export default function DevVisualizationCatalog({ catalog, query, onQueryChange,
       className="erp-dev-visualization__catalog"
       description={<span role="status">{results.length} 类 · {exampleCount} 个图例</span>}
       tools={
-        <Input
+        <SearchInput
           ref={inputRef}
-          role="searchbox"
           aria-label="搜索问题或图名"
           data-visualization-focus="search"
           placeholder="搜索问题或图名"
-          prefix={<SearchOutlined aria-hidden="true" />}
-          suffix={query && <Button type="text" size="small" aria-label="清除搜索" icon={<CloseOutlined />} onClick={clear} />}
+          allowClear
           value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
+          onFilter={onQueryChange}
           onKeyDown={(event) => {
             if (event.key === 'Escape' && !event.nativeEvent.isComposing && query) {
               event.preventDefault()

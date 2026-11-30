@@ -874,7 +874,7 @@ test('quality gates page contract reuses DevTaskNav and a single page polling ow
   assert.match(sources.server, /查看 GitLab 测试报告/u)
   assert.match(sources.server, /target="_blank"/u)
   assert.doesNotMatch(sources.server, /ServerCiPipelineFlow|ServerJobPerformance/u)
-  assert.match(sources.server, /evidence\.pipeline\?\.url/u)
+  assert.match(sources.server, /href=\{evidence\.pipeline\.url\}/u)
   assert.match(sources.guide, /<Drawer/u)
 
   assert.match(sources.guide, /先看阶段，再按需查看单个 Job/u)

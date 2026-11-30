@@ -78,6 +78,9 @@ test('standalone search uses the shared submit handler or an explicit local filt
   const violations = []
   const visit = (node, filePath) => {
     if (!node || typeof node !== 'object') return
+    if (node.type === 'JSXElement' && node.openingElement.attributes.some(
+      (attribute) => attribute.name?.name === 'inert' && attribute.value?.type === 'StringLiteral' && attribute.value.value === ''
+    )) return
     if (node.type === 'JSXOpeningElement' && ['Input', 'input'].includes(node.name.name)) {
       const searchAttribute = node.attributes.some((item) =>
         ['aria-label', 'placeholder', 'type'].includes(item.name?.name) && /搜索|^search$/u.test(item.value?.value || '')
