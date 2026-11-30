@@ -56,6 +56,7 @@ import {
 } from '../utils/businessModuleGroups.mjs'
 import { notifyProductImagesChanged } from '../utils/productImageReferences.mjs'
 import useDesktopTaskCount from '../hooks/useDesktopTaskCount'
+import MainSidebarShell from '@/common/components/navigation/MainSidebarShell.jsx'
 import NavigationCountBadge, {
   navigationCountDescription,
 } from '@/common/components/navigation/NavigationCountBadge'
@@ -1409,62 +1410,65 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
   }
 
   const renderSideNav = ({ collapsed = false, collapsible = false } = {}) => (
-    <div className="erp-admin-sider__body">
-      <div className="erp-admin-brand">
-        {!collapsed ? (
-          <button
-            type="button"
-            className="erp-admin-brand__home"
-            aria-label={`返回首页：${desktopHomeEntry.label || DEFAULT_DESKTOP_ENTRY.label}`}
-            title={`返回${desktopHomeEntry.label || DEFAULT_DESKTOP_ENTRY.label}`}
-            data-testid="desktop-home-entry"
-            onClick={() => handleNavigate(useTaskHome ? '/erp/task-board?mode=todo' : desktopHomeEntry.path)}
-          >
-            <div className="erp-admin-brand__logo">
-              <span className="erp-admin-brand__logo-mark">
-                {activeBrand.brandMark}
-              </span>
-              <div className="erp-admin-brand__logo-copy">
-                <div className="erp-admin-brand__logo-title">
-                  {activeBrand.companyName}
+    <MainSidebarShell
+      className="erp-admin-sider__body"
+      headerClassName="erp-admin-brand"
+      footerClassName="erp-admin-sider__footer"
+      header={(
+        <>
+          {!collapsed ? (
+            <button
+              type="button"
+              className="erp-admin-brand__home"
+              aria-label={`返回首页：${desktopHomeEntry.label || DEFAULT_DESKTOP_ENTRY.label}`}
+              title={`返回${desktopHomeEntry.label || DEFAULT_DESKTOP_ENTRY.label}`}
+              data-testid="desktop-home-entry"
+              onClick={() => handleNavigate(useTaskHome ? '/erp/task-board?mode=todo' : desktopHomeEntry.path)}
+            >
+              <div className="erp-admin-brand__logo">
+                <span className="erp-admin-brand__logo-mark">
+                  {activeBrand.brandMark}
+                </span>
+                <div className="erp-admin-brand__logo-copy">
+                  <div className="erp-admin-brand__logo-title">
+                    {activeBrand.companyName}
+                  </div>
                 </div>
               </div>
-            </div>
-          </button>
-        ) : null}
-        {collapsible ? (
-          <Button
-            type="text"
-            icon={
-              collapsed ? (
-                <MenuUnfoldOutlined aria-hidden />
-              ) : (
-                <MenuFoldOutlined aria-hidden />
-              )
-            }
-            className="erp-admin-brand__collapse"
-            aria-label={collapsed ? '展开侧边菜单' : '收起侧边菜单'}
-            aria-expanded={!collapsed}
-            aria-controls="erp-desktop-menu"
-            title={collapsed ? '展开侧边菜单' : '收起侧边菜单'}
-            onClick={() => setDesktopNavCollapsed((current) => !current)}
-          />
-        ) : null}
-      </div>
-
-      <Menu
-        id={collapsible ? 'erp-desktop-menu' : undefined}
-        mode="inline"
-        inlineCollapsed={collapsed}
-        selectedKeys={selectedKeys}
-        items={menuItems}
-        onClick={({ key }) => handleModuleMenuNavigate(key)}
-        className="erp-admin-menu"
-        data-navigation-presentation={
-          useRoleGuidedNavigation ? 'role_guided' : 'sectioned'
-        }
-      />
-      <div className="erp-admin-sider__footer">
+            </button>
+          ) : null}
+          {collapsible ? (
+            <Button
+              type="text"
+              icon={
+                collapsed ? (
+                  <MenuUnfoldOutlined aria-hidden />
+                ) : (
+                  <MenuFoldOutlined aria-hidden />
+                )
+              }
+              className="erp-admin-brand__collapse"
+              aria-label={collapsed ? '展开侧边菜单' : '收起侧边菜单'}
+              aria-expanded={!collapsed}
+              aria-controls="erp-desktop-menu"
+              title={collapsed ? '展开侧边菜单' : '收起侧边菜单'}
+              onClick={() => setDesktopNavCollapsed((current) => !current)}
+            />
+          ) : null}
+        </>
+      )}
+      menuAs={Menu}
+      menuProps={{
+        id: collapsible ? 'erp-desktop-menu' : undefined,
+        mode: 'inline',
+        inlineCollapsed: collapsed,
+        selectedKeys,
+        items: menuItems,
+        onClick: ({ key }) => handleModuleMenuNavigate(key),
+        className: 'erp-admin-menu',
+        'data-navigation-presentation': useRoleGuidedNavigation ? 'role_guided' : 'sectioned',
+      }}
+      footer={(
         <Dropdown
           destroyOnHidden
           placement="topLeft"
@@ -1485,8 +1489,8 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
             <AccountIdentity profile={identityProfile} compact />
           </Button>
         </Dropdown>
-      </div>
-    </div>
+      )}
+    />
   )
 
   const identityProfile = adminProfile || tokenAdmin

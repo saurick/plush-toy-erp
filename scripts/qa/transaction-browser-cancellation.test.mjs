@@ -40,6 +40,8 @@ test('purchase source reads require matched active cancellation evidence; relate
     ['masterdata', 'list_products'],
     ['purchase', 'list_purchase_receipts'],
     ['purchase', 'get_purchase_receipt'],
+    ['purchase_order', 'get_purchase_order'],
+    ['workflow', 'get_task'],
     ['purchase', 'list_purchase_returns'],
     ['purchase', 'list_purchase_rejection_dispositions'],
     ['quality', 'list_quality_inspections'],

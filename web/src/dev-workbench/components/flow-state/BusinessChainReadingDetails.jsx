@@ -7,6 +7,7 @@ import { ChainCapabilityLinks, ChainEvidenceLinks } from '../DevProductCoreRelat
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
 import {
   businessChainApprovalReading,
+  businessChainHandoffPeer,
   describeBusinessChainReading,
   businessChainRelationLayer,
   CHAIN_READING_LAYERS,
@@ -18,9 +19,30 @@ const evidenceLabels = {
   browser: '浏览器验证',
 }
 
-export function ChainPurposeDetails({ catalog, chainKey, onRelation, onOpenVerification, restoreEvidence }) {
+export function ChainHandoffList({ catalog, chainKey, relations, activeRelations, onRelation }) {
+  if (!relations.length) return <p>当前显示内容中没有链路交接。</p>
+  const label = (key) => catalog.businessChains.find((chain) => chain.key === key).label
+  return (
+    <section aria-label="直接交接">
+      <strong>直接交接 · {relations.length} 条</strong>
+      {relations.map((relation) => {
+        const { fromChainKey, toChainKey } = relation
+        const title = chainKey
+          ? fromChainKey === chainKey ? `交接至 ${label(toChainKey)}` : `来自 ${label(fromChainKey)}`
+          : `${label(fromChainKey)} → ${label(toChainKey)}`
+        return (
+          <div className="erp-chain-design__state-transition" key={relation.key}>
+            <Button onClick={() => onRelation(relation)}>{title}</Button>
+            <p>{relation.label}{activeRelations && !activeRelations.includes(relation) ? ' · 未展开' : ''}</p>
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
+export function ChainPurposeDetails({ catalog, chainKey, listedHandoffs, onRelation, onOpenVerification }) {
   const { chain, inputs, outputs, handoffs } = describeBusinessChainReading(catalog, chainKey)
-  const [evidenceOpen, setEvidenceOpen] = useState(Boolean(restoreEvidence))
   return (
     <div className="erp-chain-reading-details">
       <strong>用途与交接</strong>
@@ -30,62 +52,56 @@ export function ChainPurposeDetails({ catalog, chainKey, onRelation, onOpenVerif
         { label: '交出什么结果', value: outputs.map((node) => node.label).join('、') },
       ]}
       />
-      {handoffs.length ? (
-        <section aria-label="直接交接">
-          <strong>直接交接 · {handoffs.length} 条</strong>
-          {handoffs.map((relation) => (
-            <div className="erp-chain-design__state-transition" key={relation.key}>
-              <Button onClick={() => onRelation(relation)}>
-                {relation.fromChainKey === chainKey ? '交接至' : '来自'} {catalog.businessChains.find((item) => item.key === (relation.fromChainKey === chainKey ? relation.toChainKey : relation.fromChainKey)).label}
-              </Button>
-              <p>{relation.label}</p>
-            </div>
-          ))}
-        </section>
-      ) : <p>当前目录尚未登记这条链路的对外交接。</p>}
+      {handoffs.length
+        ? <ChainHandoffList catalog={catalog} chainKey={chainKey} relations={handoffs} activeRelations={listedHandoffs} onRelation={onRelation} />
+        : <p>当前目录尚未登记这条链路的对外交接。</p>}
       {onOpenVerification ? (
         <>
           <Button onClick={(event) => onOpenVerification(chain.key, chain.steps[0].key, event.currentTarget)}>
             查看本链动作的规则与验证
           </Button>
-          <ChainCapabilityLinks chainKey={chain.key} explorerPurpose={{ chainKey, evidenceOpen }} />
-          <details className="erp-dev-disclosure" open={evidenceOpen} onToggle={(event) => setEvidenceOpen(event.currentTarget.open)}>
-            <summary>数据与验证（{chain.acceptanceScenarios.length} 类场景）</summary>
-            <ChainEvidenceLinks chainKey={chain.key} explorerPurpose={{ chainKey, evidenceOpen: true }} />
+          <ChainCapabilityLinks chainKey={chain.key} explorerPurpose={{ chainKey }} />
+          <section className="erp-dev-reading-section">
+            <h3>数据与验证（{chain.acceptanceScenarios.length} 类场景）</h3>
+            <ChainEvidenceLinks chainKey={chain.key} explorerPurpose={{ chainKey }} />
             <WorkbenchFacts
               items={chain.acceptanceScenarios.map((scenario) => ({
                 label: scenario.label,
                 value: scenario.evidenceModes.map((mode) => evidenceLabels[mode]).join('、'),
               }))}
             />
-          </details>
+          </section>
         </>
       ) : null}
-      <details>
-        <summary>流程地图与实际进度有什么区别？</summary>
+      <section>
+        <h3>流程地图与实际进度有什么区别？</h3>
         <p>地图说明规则、分支与交接；某笔业务可能按行、按批并行推进，实际经过以任务、单据和事实记录为准。</p>
         <p>责任、放行条件和事实结果是规则边界；展开节点不改变业务规则。链路放在同一张图上，不单独证明业务覆盖完整。</p>
-      </details>
+      </section>
     </div>
   )
 }
 
-export function ChainHandoffDetails({ catalog, relation, onNavigate }) {
+export function ChainHandoffDetails({ catalog, relation, originChainKey, onNavigate }) {
   const source = catalog.businessChains.find((chain) => chain.key === relation.fromChainKey)
-  const target = describeBusinessChainReading(catalog, relation.toChainKey)
+  const target = catalog.businessChains.find((chain) => chain.key === relation.toChainKey)
+  const peerKey = businessChainHandoffPeer(relation, originChainKey)
+  const destination = describeBusinessChainReading(catalog, peerKey ?? relation.toChainKey)
   const layer = CHAIN_READING_LAYERS.find((item) => item.value === businessChainRelationLayer(relation))
   return (
     <div className="erp-chain-reading-details">
-      <strong>{source.label} → {target.chain.label}</strong>
+      <strong>{source.label} → {target.label}</strong>
       <WorkbenchFacts items={[
         { label: '关系类型', value: layer.label },
         { label: '交接与条件', value: relation.label },
-        { label: '目标入口', value: target.inputs.map((node) => node.label).join('、') },
+        { label: peerKey ? '对方链路入口' : '目标入口', value: destination.inputs.map((node) => node.label).join('、') },
       ]}
       />
-      <p>{target.chain.summary}</p>
+      <p>{destination.chain.summary}</p>
       <p className="erp-chain-design__muted">当前接点登记到链路，未登记精确步骤；进入后不自动选中某一步。</p>
-      <Button type="primary" onClick={() => onNavigate(relation.toChainKey)}>进入目标链</Button>
+      <Button type="primary" onClick={() => onNavigate(destination.chain.key, peerKey ? 'mainline' : undefined)}>
+        {peerKey ? '查看对方步骤' : '进入目标链'}
+      </Button>
     </div>
   )
 }

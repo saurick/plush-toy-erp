@@ -1,13 +1,14 @@
 import './delivery/delivery-workflow.css'
-import React from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import {
   BuildOutlined,
-  CheckCircleOutlined,
+  CloseOutlined,
   CodeOutlined,
   DeploymentUnitOutlined,
+  MenuOutlined,
 } from '@ant-design/icons'
-import { useSearchParams } from 'react-router-dom'
-import { Typography } from 'antd'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Button, Typography } from 'antd'
 import { DeliveryWorkspace } from './delivery/DeliveryWorkspace.jsx'
 import DevEnvironmentEvidencePanel from '../components/DevEnvironmentEvidencePanel.jsx'
 import DevPageHeader from '../components/DevPageHeader.jsx'
@@ -24,7 +25,6 @@ import {
   DEV_DELIVERY_ROUTE,
   DEV_DEVELOPMENT_RESOURCES_ROUTE,
   DEV_PRODUCT_ENGINEERING_ROUTE,
-  DEV_QUALITY_ROUTE,
   DEV_WORKBENCH_AREA_KEYS,
   getDevSecondaryNavItems,
 } from '../config/devRoutes.mjs'
@@ -41,11 +41,6 @@ const AREA_PRESENTATION = {
     description: '查接口、文档、Skill、图例与项目关系。',
     icon: <CodeOutlined />,
   },
-  [DEV_WORKBENCH_AREA_KEYS.quality]: {
-    title: DEV_PAGE_TITLE_BY_ROUTE[DEV_QUALITY_ROUTE],
-    description: '按本轮改动选择检查，逐项核对证据。',
-    icon: <CheckCircleOutlined />,
-  },
   [DEV_WORKBENCH_AREA_KEYS.delivery]: {
     title: DEV_PAGE_TITLE_BY_ROUTE[DEV_DELIVERY_ROUTE],
     description: '先核对版本、目标与恢复点，再准备具体计划。',
@@ -58,12 +53,30 @@ const DELIVERY_VIEWS = [
 ]
 export default function DevWorkbenchAreaPage({ areaKey }) {
   const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
+  const navigate = useNavigate()
   const presentation = AREA_PRESENTATION[areaKey]
   const items = getDevSecondaryNavItems(areaKey).map(
     (entry) => DEV_HUB_ITEMS.find((item) => item.key === entry.key)
   )
   const isDevelopmentResources = areaKey === DEV_WORKBENCH_AREA_KEYS.developmentResources
   const isDelivery = areaKey === DEV_WORKBENCH_AREA_KEYS.delivery
+  const workbenchNavigation = useId()
+  const [workbenchMenuOpen, setWorkbenchMenuOpen] = useState(false)
+  const menuTrigger = useRef(null)
+  const menuClose = useRef(null)
+  const toggleMenu = (open) => {
+    setWorkbenchMenuOpen(open)
+    requestAnimationFrame(() => (open ? menuClose : menuTrigger).current?.focus({ preventScroll: true }))
+  }
+  useEffect(() => {
+    if (!workbenchMenuOpen) return undefined
+    const escape = (event) => {
+      if (!event.defaultPrevented && event.key === 'Escape') toggleMenu(false)
+    }
+    document.addEventListener('keydown', escape)
+    return () => document.removeEventListener('keydown', escape)
+  }, [workbenchMenuOpen])
   const customerScope = useDevCustomerScope({
     searchParams,
     setSearchParams,
@@ -74,19 +87,58 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
       ? 'environments'
       : 'prepare'
   const resourceView = searchParams.get('view') === 'relationships' ? 'relationships' : 'tools'
+  const changeResourceView = (view) => {
+    if (view === resourceView) return
+    const next = new URLSearchParams(searchParams)
+    next.set('view', view)
+    navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { state: location.state, preventScrollReset: true })
+  }
   if (!presentation) {
     throw new Error(`unknown dev workbench area: ${String(areaKey || '')}`)
   }
 
   return (
     <div
-      className={`erp-dev-hub-page erp-dev-hub-page--area erp-dev-workspace-page erp-dev-tool-page erp-dev-area-page${isDelivery ? ' erp-dev-delivery-workspace' : ''}`}
+      className={`erp-dev-hub-page erp-dev-hub-page--area erp-dev-workspace-page erp-dev-tool-page erp-dev-area-page${isDelivery ? ' erp-dev-delivery-workspace' : ''}${isDevelopmentResources ? ' erp-dev-resource-page' : ''}`}
+      data-workbench-menu-open={isDevelopmentResources ? workbenchMenuOpen : undefined}
     >
-      <DevPageNav />
+      <DevPageNav
+        id={isDevelopmentResources ? workbenchNavigation : undefined}
+        onActiveRouteClick={isDevelopmentResources ? () => {
+          if (workbenchMenuOpen) toggleMenu(false)
+          changeResourceView('tools')
+        } : undefined}
+        compactAction={isDevelopmentResources ? (
+          <Button
+            ref={menuClose}
+            type="text"
+            size="small"
+            className="erp-dev-resource-page__menu-close"
+            icon={<CloseOutlined />}
+            aria-label="关闭工作台导航"
+            onClick={() => toggleMenu(false)}
+          />
+        ) : undefined}
+      />
       <DevPageHeader
         className="erp-dev-hub-header"
         title={
           <div className="erp-dev-hub-header__copy">
+            {isDevelopmentResources ? (
+              <div className="erp-dev-resource-page__compact-brand">
+                <Button
+                  ref={menuTrigger}
+                  type="text"
+                  size="small"
+                  icon={<MenuOutlined />}
+                  aria-label="工作台导航"
+                  aria-controls={workbenchNavigation}
+                  aria-expanded={workbenchMenuOpen}
+                  onClick={() => toggleMenu(!workbenchMenuOpen)}
+                />
+                <span>研发效能工作台</span>
+              </div>
+            ) : null}
             <span className="erp-dev-hub-header__icon" aria-hidden="true">
               {presentation.icon}
             </span>
@@ -123,12 +175,7 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
                   ariaLabel="开发资源查看方式"
                   items={DEV_DEVELOPMENT_RESOURCES_VIEWS}
                   value={resourceView}
-                  onChange={(value) => {
-                    if (value === resourceView) return
-                    const next = new URLSearchParams(searchParams)
-                    next.set('view', value)
-                    setSearchParams(next)
-                  }}
+                  onChange={changeResourceView}
                 />
               ) : null}
             </>
@@ -152,7 +199,7 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
         ) : null}
       </DevPageHeader>
 
-      <main className="erp-dev-hub-shell">
+      <main className={isDevelopmentResources && resourceView === 'relationships' ? 'erp-dev-relations-shell' : 'erp-dev-hub-shell'}>
         <div
           hidden={(isDelivery && activeView !== 'prepare') || (isDevelopmentResources && resourceView !== 'tools')}
           id={isDelivery ? 'dev-delivery-panel-prepare' : isDevelopmentResources ? 'dev-development-resources-panel-tools' : undefined}
@@ -180,7 +227,7 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
             role="tabpanel"
             aria-labelledby="dev-development-resources-tab-relationships"
           >
-            {resourceView === 'relationships' ? <DevProjectRelationships /> : null}
+            <DevProjectRelationships active={resourceView === 'relationships'} />
           </section>
         ) : null}
         {isDelivery ? (

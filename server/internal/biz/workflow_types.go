@@ -94,6 +94,7 @@ type WorkflowTaskFilter struct {
 }
 
 type WorkflowTaskBoardQuery struct {
+	Document        WorkflowTaskDocumentQuery
 	ProgressView    string
 	ProgressAnchor  int
 	Calendar        *WorkflowTaskCalendarQuery
@@ -158,7 +159,41 @@ type WorkflowProgressPage struct {
 	Rows   []WorkflowProgressRow
 }
 
+type WorkflowTaskDocumentQuery struct {
+	View   string
+	Anchor int
+	Offset int
+}
+
+func (q WorkflowTaskDocumentQuery) Valid() bool {
+	if q.Offset < 0 {
+		return false
+	}
+	switch q.View {
+	case "":
+		return q.Anchor == 0 && q.Offset == 0
+	case "groups":
+		return q.Anchor == 0
+	case "pending", "history":
+		return q.Anchor > 0
+	default:
+		return false
+	}
+}
+
+type WorkflowTaskDocumentRow struct {
+	Task  *WorkflowTask
+	Count int
+}
+
+type WorkflowTaskDocumentPage struct {
+	Total      int
+	Rows       []WorkflowTaskDocumentRow
+	SnapshotAt time.Time
+}
+
 type WorkflowTaskBoard struct {
+	Document      *WorkflowTaskDocumentPage
 	Progress      *WorkflowProgressPage
 	Calendar      *WorkflowTaskCalendar
 	Assignees     []WorkflowTaskPerson

@@ -90,7 +90,13 @@ export async function prepareRuntimeProcess(
   const paths = runtimeProcessPaths(root);
   privateDirectory(paths.directory);
   const source = path.join(root, "scripts/local-runtime-launcher.swift");
-  const fingerprint = hash(fs.readFileSync(source));
+  const architecture = process.arch === "x64" ? "x86_64" : process.arch;
+  const target = `${architecture}-apple-macosx11.0`;
+  // Launch Services excludes apps whose executable requires a newer macOS.
+  const fingerprint = createHash("sha256")
+    .update(`${target}\0`)
+    .update(fs.readFileSync(source))
+    .digest("hex");
   const prepared = path.join(paths.directory, `build-${fingerprint}`);
   const binary = path.join(prepared, "launcher");
   const receipt = path.join(prepared, "sha256");
@@ -100,7 +106,9 @@ export async function prepareRuntimeProcess(
     fs.readFileSync(receipt, "utf8") !== hash(fs.readFileSync(binary))
   ) {
     privateDirectory(prepared);
-    await exec("xcrun", ["swiftc", source, "-o", binary], { timeout: 60_000 });
+    await exec("xcrun", ["swiftc", "-target", target, source, "-o", binary], {
+      timeout: 60_000,
+    });
     fs.writeFileSync(receipt, hash(fs.readFileSync(binary)), { mode: 0o600 });
   }
   return { ...paths, binary, fingerprint };
@@ -122,7 +130,6 @@ async function installLauncher(prepared) {
     await exec("codesign", ["--verify", "--strict", prepared.app], {
       timeout: 10_000,
     });
-    await exec(lsregister, ["-f", prepared.app], { timeout: 10_000 });
     return;
   }
   if (fs.existsSync(prepared.record))
@@ -167,7 +174,6 @@ async function installLauncher(prepared) {
       }),
       { mode: 0o600 },
     );
-    await exec(lsregister, ["-f", prepared.app], { timeout: 10_000 });
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
@@ -255,6 +261,16 @@ export async function startRuntimeProcess(
   const job = runtimeLaunchdJob(prepared, operationId, requestFile, logFile);
   const service = `gui/${process.getuid()}/${job.Label}`;
   await installLauncher(prepared);
+  try {
+    await exec(lsregister, ["-f", prepared.app], { timeout: 10_000 });
+    await exec(job.ProgramArguments[0], ["--check-registration"], {
+      timeout: 10_000,
+    });
+  } catch (error) {
+    throw new Error("macOS 无法按应用标识找到本工作区的 ERP 启动器", {
+      cause: error,
+    });
+  }
   fs.writeFileSync(
     requestFile,
     JSON.stringify({

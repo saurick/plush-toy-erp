@@ -70,15 +70,15 @@ export default function DevRoleResponsibilityGraph({
                   ))}
                 </div>
               ) : null}
-              <details className="erp-dev-role-responsibilities__core">
-                <summary>预设功能与当前可用情况</summary>
+              <section className="erp-dev-role-responsibilities__core">
+                <h3>预设功能与当前可用情况</h3>
                 {role.defaults.map((item) => (
                   <div key={item.key}>
                     <span>{item.label}</span>
                     <Tag color={statusColor(item.status)}>{item.status}</Tag>
                   </div>
                 ))}
-              </details>
+              </section>
               <Space wrap>
                 <Button type="link" onClick={() => onViewRole(role.key)}>
                   查看岗位功能

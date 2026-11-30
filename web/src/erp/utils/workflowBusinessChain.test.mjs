@@ -39,7 +39,7 @@ test('overview preserves every catalog stage and keeps unknown stages discoverab
   assert.equal(empty.overview.length, 7)
   assert.deepEqual(empty.overview.flatMap((stage) => stage.groups.map((group) => group.key)), empty.main.map((group) => group.key))
   const result = buildWorkflowBusinessChain({ items: [{ id: 1, task_name: '待核对记录', discovery: { stage_key: 'unknown_stage' }, task_status_key: 'ready' }], truncated: false }, 1)
-  assert.equal(result.overview.at(-1).label, '环节待核对')
+  assert.equal(result.overview.at(-1).label, '其他订单任务')
   assert.equal(result.overview.at(-1).current, true)
 })
 

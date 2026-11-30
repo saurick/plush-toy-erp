@@ -411,15 +411,14 @@ export default function BOMMaterialGroupsForm({
   }
 
   return (
-    <section className="erp-bom-material-groups" data-table-scroll-scope aria-label="材料分析明细表" ref={disclosure.rootRef} onFocusCapture={disclosure.onFocusCapture}>
+    <section className="erp-bom-material-groups" data-table-scroll-scope aria-label="材料分析明细表" ref={disclosure.rootRef}>
       <Form.List name="items">
         {(fields, { add, remove }) => (
           <BOMSelectionScope>{({ selection, setSelection }) => {
           lineKeys.current = fields.map((field) => field.key)
           const selectedIndex = fields.findIndex((field) => field.key === selection?.key)
           const selectedGroup = groups.find((group) => group.indexes.includes(selectedIndex))
-          const selectedVisible = selectedGroup && !(groups.length > 1 && disclosure.isCollapsed(selectedGroup.key))
-          const target = selection && selectedVisible ? {
+          const target = selection && selectedGroup ? {
             ...selection,
             index: selectedIndex,
             group: selectedGroup,
@@ -538,16 +537,12 @@ export default function BOMMaterialGroupsForm({
                       '单位'
                     )
                     const rowSpan = group.indexes.length + 1
-                    const collapsed = groups.length > 1 && disclosure.isCollapsed(group.key)
                     const materialName = material?.name || importSource?.materialName || '待选物料'
                     return (
                       <React.Fragment key={field.key}>
                         {groups.length > 1 ? (
                           <BusinessLineItemGroupHeading
                             columnCount={12}
-                            collapsed={collapsed}
-                            onToggle={() => disclosure.toggle(group.key)}
-                            label={materialName}
                             count={group.indexes.length}
                             countLabel="个部位"
                             controller={disclosure}
@@ -558,8 +553,6 @@ export default function BOMMaterialGroupsForm({
                       ) : null}
                         <tbody
                           key="parts"
-                          hidden={collapsed}
-                          data-line-item-collapsed={collapsed ? 'true' : undefined}
                           className="erp-bom-material-group erp-editable-line-group"
                           data-bom-material-selected={target?.type === 'material' && target.group.key === group.key ? 'true' : undefined}
                           aria-label={`${material?.name || importSource?.materialName || '待选物料'}的部位`}

@@ -156,6 +156,7 @@ export async function runIsolatedTransactionBrowser({
   };
   const runID = randomBytes(6).toString("hex"),
     operationId = randomUUID();
+  report.runID = runID;
   const secrets = {
     database: randomBytes(24).toString("hex"),
     admin: randomBytes(10).toString("hex"),
@@ -569,19 +570,25 @@ export async function runIsolatedTransactionBrowser({
         }),
         { mode: 0o600 },
       );
-      await command(
+      let browserCommandFailure;
+      try {
+        await command(
         process.execPath,
         [
           path.join(source, fulfillmentOnly ? "scripts/qa/transaction-fulfillment-chains.mjs" : productionRecoveryOnly ? "scripts/qa/transaction-production-recovery-browser.mjs" : purchaseChainOnly ? "scripts/qa/purchase-chain-browser.mjs" : desktopVariantsOnly ? "scripts/qa/transaction-desktop-variants-browser.mjs" : receivingOnly ? "scripts/qa/transaction-arrival-return-quality-browser.mjs" : sourceOrdersOnly ? "scripts/qa/transaction-source-orders-browser.mjs" : "scripts/qa/transaction-real-backend-browser.mjs"),
           "--environment",
           environmentPath,
         ],
-        { timeout: budget.browserTimeoutMS },
-      );
+          { timeout: budget.browserTimeoutMS },
+        );
+      } catch (error) {
+        if (!fulfillmentBranchesOnly) throw error;
+        browserCommandFailure = error;
+      }
       const browser = JSON.parse(
         await fs.readFile(path.join(out, fulfillmentOnly ? "browser/fulfillment-chains/report.json" : productionRecoveryOnly ? "browser/production-recovery/report.json" : purchaseChainOnly ? "browser/purchase-chain/report.json" : desktopVariantsOnly ? "browser/desktop-variants/report.json" : receivingOnly ? "browser/receiving/report.json" : sourceOrdersOnly ? "browser/source-orders/report.json" : "browser/report.json"), "utf8"),
       );
-      assert.equal(browser.status, "passed");
+      if (!fulfillmentBranchesOnly) assert.equal(browser.status, "passed");
       report.flows = browser.flows.map(({ key, passed }) => ({ key, passed }));
       if (browser.partialReceiving) report.partialReceiving = browser.partialReceiving.map(({ key, passed }) => ({ key, passed }));
       report.requestLogs = verifyTransactionRequestLogs(
@@ -603,9 +610,13 @@ export async function runIsolatedTransactionBrowser({
           requestDigest: createHash("sha256").update(requests).digest("hex"),
         };
       }
+      if (browserCommandFailure || browser.status !== "passed") {
+        throw new Error(browser.error || browserCommandFailure?.message || "业务链路实测含失败");
+      }
     });
     } catch (error) {
-      if (!sourceOrdersOnly && !receivingOnly && !desktopVariantsOnly && !purchaseChainOnly) throw error;
+      if (!sourceOrdersOnly && !receivingOnly && !desktopVariantsOnly && !purchaseChainOnly &&
+        !(fulfillmentBranchesOnly && report.fulfillmentEvidence)) throw error;
       sourceOrderBrowserFailure = error;
       report.browserError = redact(error.stack);
       report.steps.push({ key: "browser-real-backend-postgres", passed: false });
@@ -745,7 +756,14 @@ export async function runIsolatedTransactionBrowser({
         "disposable PostgreSQL gate must remove its database",
       );
     });
-    if (sourceOrderBrowserFailure) throw sourceOrderBrowserFailure;
+    if (sourceOrderBrowserFailure) {
+      if (fulfillmentBranchesOnly && report.fulfillmentEvidence) {
+        assertRepositoryIdentityEqual(report.source, await readRepositoryIdentity(source));
+        report.currentSource = await readRepositoryIdentity(root);
+        report.currentSourceMatches = report.currentSource.fingerprint === report.source.fingerprint;
+      }
+      throw sourceOrderBrowserFailure;
+    }
     if (!sourceOrdersOnly && !receivingOnly && !desktopVariantsOnly && !purchaseChainOnly && !productionRecoveryOnly && !fulfillmentOnly) await stage("shared-list-filter-print", async () => {
       await command(
         process.execPath,
@@ -848,6 +866,21 @@ export async function runIsolatedTransactionBrowser({
       }
     }
     for (const log of logs) log.end();
+    let purchaseReplayLogText;
+    if (purchaseChainOnly && report.source) {
+      try {
+        if (report.status !== "passed") {
+          assertRepositoryIdentityEqual(report.source, await readRepositoryIdentity(source));
+        }
+        purchaseReplayLogText = await fs.readFile(path.join(directory, "backend.log"), "utf8").catch((error) => {
+          if (error.code === "ENOENT") return "";
+          throw error;
+        });
+      } catch (error) {
+        report.status = "failed";
+        report.evidenceError = redact(error.stack);
+      }
+    }
     for (const name of ownedNames.reverse()) {
       try {
         let info;
@@ -917,13 +950,19 @@ export async function runIsolatedTransactionBrowser({
       path.join(out, "lifecycle.json"),
       JSON.stringify(report, null, 2) + "\n",
     );
-    if ((purchaseChainOnly || fulfillmentOnly) && report.status === "passed") {
+    const catalogEvidenceComplete = fulfillmentBranchesOnly && report.cleanup.passed &&
+      typeof report.currentSourceMatches === "boolean" && report.fulfillmentEvidence?.observabilityDigest &&
+      report.fulfillmentEvidence?.postgresDigest;
+    if (purchaseReplayLogText !== undefined || (fulfillmentOnly && report.status === "passed") || catalogEvidenceComplete) {
       try {
         const { publishPurchaseChainExecutionEvidence } = await import("./purchase-chain-evidence.mjs");
         if (fulfillmentOnly) {
           const { publishFulfillmentChainEvidence } = await import("./fulfillment-chain-evidence.mjs");
           report.workbench = await publishFulfillmentChainEvidence({ root, directory: out });
-        } else report.workbench = await publishPurchaseChainExecutionEvidence({ root, directory: out });
+        } else {
+          const published = await publishPurchaseChainExecutionEvidence({ root, directory: out, replayLogText: purchaseReplayLogText });
+          if (published) report.workbench = published;
+        }
       } catch (error) {
         report.status = "failed";
         report.evidenceError = redact(error.stack);
@@ -944,7 +983,7 @@ if (
   const args = process.argv.slice(2);
   if (!args.length || args[0] === "--help") {
     process.stdout.write(
-      "Usage: node scripts/qa/transaction-browser-isolated.mjs --run [--source-orders | --receiving | --desktop-variants | --purchase-chain | --production-recovery | --fulfillment-chains | --fulfillment-branches] [--desktop-case all|advance|outsourcing|shell] [--out output/qa/transaction-browser/<run>]\nCreates and removes an isolated source copy, PostgreSQL, storage, backend and browser. --source-orders selects sales, purchase and outsourcing browser flows with the same real PostgreSQL and logging gates; it does not attest the other browser or print flows. --receiving selects arrival counts, purchase returns and outsourcing return quality with the same PostgreSQL and logging gates; it excludes other browser and print flows. --desktop-variants selects desktop supplier advance payments and production exception variants, including mobile outsourcing task entry, with the same PostgreSQL and logging gates. --fulfillment-branches adds the 28 conditional handoffs to the same run, keeping the two continuous cases and all database, logging and cleanup gates. --fulfillment-chains verifies two continuous synthetic orders through production, shipment and AR/AP settlement, including in-house quality rework, via role APIs, PostgreSQL readback and desktop browser readback. --production-recovery checks shared material allowance and short-close supplemental planning with warehouse and PMC browser actions. --purchase-chain follows one purchase order through desktop role approval, arrival, IQC, inbound and payable posting, and publishes the existing PostgreSQL evidence. Requires pinned Node, Go, Atlas, psql, installed web dependencies, Chromium, postgres:18.6 and chrislusf/seaweedfs:4.46. The default print scope also requires pdfinfo, pdffonts and pdftotext.\n",
+      "Usage: node scripts/qa/transaction-browser-isolated.mjs --run [--source-orders | --receiving | --desktop-variants | --purchase-chain | --production-recovery | --fulfillment-chains | --fulfillment-branches] [--desktop-case all|advance|outsourcing|shell] [--out output/qa/transaction-browser/<run>]\nCreates and removes an isolated source copy, PostgreSQL, storage, backend and browser. --source-orders selects sales, purchase and outsourcing browser flows with the same real PostgreSQL and logging gates; it does not attest the other browser or print flows. --receiving selects arrival counts, purchase returns and outsourcing return quality with the same PostgreSQL and logging gates; it excludes other browser and print flows. --desktop-variants selects desktop supplier advance payments and production exception variants, including mobile outsourcing task entry, with the same PostgreSQL and logging gates. --fulfillment-branches verifies the current registered business chains in one simulated batch, retaining the two continuous cases and all database, logging and cleanup gates. --fulfillment-chains verifies two continuous synthetic orders through production, shipment and AR/AP settlement, including in-house quality rework, via role APIs, PostgreSQL readback and desktop browser readback. --production-recovery checks shared material allowance and short-close supplemental planning with warehouse and PMC browser actions. --purchase-chain follows one purchase order through desktop role approval, arrival, IQC, inbound and payable posting, and publishes the existing PostgreSQL evidence. Requires pinned Node, Go, Atlas, psql, installed web dependencies, Chromium, postgres:18.6 and chrislusf/seaweedfs:4.46. The default print scope also requires pdfinfo, pdffonts and pdftotext.\n",
     );
   } else {
     const caseIndex = args.indexOf("--desktop-case");

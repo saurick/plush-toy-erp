@@ -359,6 +359,55 @@ test("local acceptance lifecycle runs read-only evidence before cloned real writ
   assert.doesNotMatch(JSON.stringify(report), /password|postgres:\/\//iu);
 });
 
+test("task information scope runs all dataset stages and only its browser proof in one isolated database", async () => {
+  const runtime = fakeRuntime();
+  const runID = "task-information-volume";
+  const identity = buildLocalAcceptanceLifecycleIdentity({ commit: COMMIT, runID, taskInformationOnly: true });
+  assert.equal(identity.browserActionsDatabase, null);
+  assert.equal(identity.confirmation, `RUN_LOCAL_ACCEPTANCE_LIFECYCLE:${identity.acceptanceDatabase}:task-information:${COMMIT}`);
+  const apply = runtime.applyManualDataset;
+  runtime.applyManualDataset = (name, profile) => {
+    assert.equal(name, identity.acceptanceDatabase);
+    assert.equal(profile, "volume");
+    return apply(name);
+  };
+  runtime.runManualBrowser = async (dataset, options) => {
+    assert.equal(dataset.completedStages, 9);
+    assert.equal(options.taskInformationOnly, true);
+    runtime.events.push("browser:task-information");
+    return {
+      scope: "task-information", passed: true, accounts: 11,
+      taskInformationChecks: 22, shipments: 61, report: "output/task-information-report.json",
+    };
+  };
+  const report = await runLocalAcceptanceLifecycle({
+    commit: COMMIT, runID, runtime, sourceScaleProfile: "volume", taskInformationOnly: true,
+  });
+  assert.equal(report.status, "passed");
+  assert.equal(report.scope, "task-information");
+  assert.equal(report.sourceScaleProfile, "volume");
+  assert.equal(report.databases.browserActions, null);
+  assert.equal(report.boundary.exceptionBrowserBusinessWrites, false);
+  assert.deepEqual(report.stages.find(({ stage }) => stage === "manual-browser-task-information"), {
+    stage: "manual-browser-task-information", status: "passed", passed: true, accounts: 11,
+    taskInformationChecks: 22, shipments: 61, report: "output/task-information-report.json",
+  });
+  assert.equal(runtime.events.some((event) => /clone:|browser_actions|browser:exception:/u.test(event)), false);
+  assert.ok(runtime.events.indexOf("browser:task-information") < runtime.events.indexOf("backend:stop"));
+  assert.equal(report.evidence.exceptionBrowser, null);
+  assert.equal(report.cleanup.complete, true);
+  assert.deepEqual(runtime.state(), { backend: false, web: false, existing: [] });
+});
+
+test("task information scope requires volume before starting any runtime operation", async () => {
+  const runtime = fakeRuntime();
+  await assert.rejects(
+    runLocalAcceptanceLifecycle({ commit: COMMIT, runID: "task-information-light", runtime, taskInformationOnly: true }),
+    /--task-information requires --source-scale-profile volume/u,
+  );
+  assert.deepEqual(runtime.events, []);
+});
+
 test("local acceptance lifecycle stops before the next stage and cleans children and databases after interruption", async () => {
   const controller = new AbortController();
   const runtime = fakeRuntime();

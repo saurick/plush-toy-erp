@@ -4,12 +4,12 @@ import { Button, Result } from 'antd'
 import { Loading } from '@/common/components/loading'
 import Select from '@/common/components/select/AppSelect'
 import DevUIDesignPreviewToolbar from '../components/DevUIDesignPreviewToolbar'
-import { getUIDesignStateOptions, prepareUIDesignSandboxSource, UI_DESIGN_PREVIEW_MODES, UI_DESIGN_PREVIEW_TIMEOUT_MS } from '../config/devUIDesign.mjs'
+import { getUIDesignStateOptions, prepareUIDesignSandboxSource, UI_DESIGN_DESKTOP_SCENES, UI_DESIGN_PREVIEW_MODES, UI_DESIGN_PREVIEW_TIMEOUT_MS } from '../config/devUIDesign.mjs'
 import designHTML from '../../../../docs/product/ui-design/index.html?raw'
 
-export default function DevUIDesignPreview({ active, page, onModeChange, fullscreen, setFullscreen }) {
-  const [previewRevision, setPreviewRevision] = useState(0)
-  const previewId = `${page}-${previewRevision}`
+export default function DevUIDesignPreview({ active, page, onModeChange, onPageChange, headerTools, fullscreen, setFullscreen }) {
+  const [frameSeed, setFrameSeed] = useState({ page, revision: 0 })
+  const previewId = `${frameSeed.page}-${frameSeed.revision}`
   const [previewState, setPreviewState] = useState(null)
   const [simulationState, setSimulationState] = useState(null)
   const [mobileScene, setMobileScene] = useState(null)
@@ -19,11 +19,15 @@ export default function DevUIDesignPreview({ active, page, onModeChange, fullscr
   const frameRef = useRef(null)
   const readerRef = useRef(null)
   const fullscreenButtonRef = useRef(null)
+  const fullscreenExitButtonRef = useRef(null)
   const modeChangeRef = useRef(onModeChange)
+  const pageInfo = useRef(null)
+  const reportedPage = useRef(null)
+  pageInfo.current = { active, page, onPageChange }
   useEffect(() => { modeChangeRef.current = onModeChange }, [onModeChange])
   const source = useMemo(
-    () => prepareUIDesignSandboxSource(designHTML, { page, revision: previewRevision }),
-    [page, previewRevision]
+    () => prepareUIDesignSandboxSource(designHTML, frameSeed),
+    [frameSeed]
   )
 
   useEffect(() => {
@@ -47,7 +51,16 @@ export default function DevUIDesignPreview({ active, page, onModeChange, fullscr
     }
     const onMessage = (event) => {
       if (event.source !== frame?.contentWindow || event.data?.previewId !== previewId) return
-      if (event.data.type === 'ui-design-mobile-scene' && page === 'mobile-tasks') {
+      const { current } = pageInfo
+      if (event.data.type === 'ui-design-desktop-scene') {
+        const { scene } = event.data
+        if (!UI_DESIGN_DESKTOP_SCENES.some(({ value }) => value === scene)) return
+        const firstReport = reportedPage.current?.id !== previewId
+        reportedPage.current = { id: previewId, scene }
+        if (current.active && current.page !== scene && !firstReport) current.onPageChange(scene, { replace: event.data.replace === true })
+        return
+      }
+      if (event.data.type === 'ui-design-mobile-scene' && current.page === 'mobile-tasks') {
         setMobileScene({ id: previewId, scene: event.data.scene })
         return
       }
@@ -58,7 +71,7 @@ export default function DevUIDesignPreview({ active, page, onModeChange, fullscr
         return
       }
       if (event.data.type === 'ui-design-data-state-change') {
-        if (!getUIDesignStateOptions(page).some(({ key }) => key === event.data.value)) return
+        if (!getUIDesignStateOptions(reportedPage.current?.scene ?? current.page).some(({ key }) => key === event.data.value)) return
         setSimulationState((current) => current?.id === previewId && current.value !== undefined && current.value !== event.data.value
           ? { id: previewId, value: event.data.value }
           : current)
@@ -83,7 +96,13 @@ export default function DevUIDesignPreview({ active, page, onModeChange, fullscr
       document.removeEventListener('visibilitychange', check)
       frame?.removeEventListener('load', check)
     }
-  }, [active, page, previewId])
+  }, [active, previewId])
+
+  useEffect(() => {
+    if (!active || previewStatus !== 'ready' || !UI_DESIGN_DESKTOP_SCENES.some(({ value }) => value === page)) return
+    if (reportedPage.current?.scene === page) return
+    frameRef.current?.contentWindow?.postMessage({ type: 'ui-design-change-desktop-scene', value: page, previewId }, '*')
+  }, [active, page, previewId, previewStatus])
 
   useEffect(() => {
     if (!fullscreen) return undefined
@@ -108,7 +127,7 @@ export default function DevUIDesignPreview({ active, page, onModeChange, fullscr
     })
     const { overflow } = document.body.style
     document.body.style.overflow = 'hidden'
-    fullscreenButtonRef.current?.focus()
+    fullscreenExitButtonRef.current?.focus()
     const onKey = (event) => {
       if (event.defaultPrevented) return
       if (event.key === 'Escape') {
@@ -163,6 +182,8 @@ export default function DevUIDesignPreview({ active, page, onModeChange, fullscr
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   const send = (message) => frameRef.current?.contentWindow?.postMessage({ ...message, previewId }, '*')
+  const reset = () => setFrameSeed((current) => ({ page, revision: current.revision + 1 }))
+  const desktop = UI_DESIGN_DESKTOP_SCENES.some(({ value }) => value === page)
 
   return (
     <section
@@ -179,12 +200,27 @@ export default function DevUIDesignPreview({ active, page, onModeChange, fullscr
           scene={mobileScene?.id === previewId ? mobileScene.scene : null}
           ready={previewStatus === 'ready'}
           onSceneChange={(field, value) => send({ type: 'ui-design-change-mobile-scene', field, value })}
+          headerTools={headerTools}
           fullscreen={fullscreen}
           fullscreenButtonRef={fullscreenButtonRef}
+          fullscreenExitButtonRef={fullscreenExitButtonRef}
           onFullscreen={() => setFullscreen((value) => !value)}
-          onReset={() => setPreviewRevision((value) => value + 1)}
+          onReset={reset}
           onDownload={download}
         >
+          {desktop ? (
+            <Select
+              label="桌面场景"
+              className="erp-dev-ui-design-scope-select"
+              value={page}
+              allowClear={false /* 不可清空：桌面场景必须对应一个预览页面。 */}
+              disabled={previewStatus !== 'ready'}
+              virtual={false}
+              options={UI_DESIGN_DESKTOP_SCENES}
+              getPopupContainer={(trigger) => trigger.parentElement}
+              onChange={(value) => send({ type: 'ui-design-change-desktop-scene', value })}
+            />
+          ) : null}
           {stateOptions.length ? (
             <Select
               label="状态模拟"
@@ -228,7 +264,7 @@ export default function DevUIDesignPreview({ active, page, onModeChange, fullscr
                 title="交互预览未能显示"
                 subTitle="请重新加载预览后继续查看。"
                 extra={(
-                  <Button icon={<ReloadOutlined />} onClick={() => setPreviewRevision((value) => value + 1)}>
+                  <Button icon={<ReloadOutlined />} onClick={reset}>
                     重新加载预览
                   </Button>
                 )}
@@ -243,7 +279,7 @@ export default function DevUIDesignPreview({ active, page, onModeChange, fullscr
           className="erp-dev-ui-design-focus-guard"
           data-design-focus-guard
           aria-label="返回全屏操作区"
-          onFocus={() => fullscreenButtonRef.current?.focus()}
+          onFocus={() => fullscreenExitButtonRef.current?.focus()}
         />
       ) : null}
     </section>

@@ -1,15 +1,13 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import {
-  DownOutlined,
-  MenuFoldOutlined,
-  MenuUnfoldOutlined,
   UpOutlined,
 } from '@ant-design/icons'
-import { Button, Tooltip } from 'antd'
+import { Button } from 'antd'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import { Markdown } from '@/common/components/markdown'
+import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
 import {
   buildDevDocsLocation,
   resolveDevDocsMarkdownHref,
@@ -17,12 +15,14 @@ import {
 import {
   readUIDesignChapters,
   getUIDesignTopics,
+  getUIDesignRuleKey,
   findUIDesignRule,
+  filterUIDesignRules,
   filterUIDesignTopics,
   resolveUIDesignReading,
 } from '../config/devUIDesignReading.mjs'
 import DevUIDesignIllustrations from './DevUIDesignIllustrations.jsx'
-import Directory, { DirectoryBranch, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
+import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 
 function documentHref(href) {
   const [path, anchor = ''] = href.split('#')
@@ -46,8 +46,6 @@ function decodeHash(value) {
     return ''
   }
 }
-
-const isNarrowReader = () => window.matchMedia('(max-width: 680px)').matches
 
 function revealRuleInPanel(panel, article, target) {
   let placedTop
@@ -75,11 +73,12 @@ function revealRuleInPanel(panel, article, target) {
   return stop
 }
 
-export default function DevUIDesignDocument({ source, specification, view }) {
-  const location = useLocation()
+export default function DevUIDesignDocument({ source, specification, view, active }) {
+  const currentLocation = useLocation()
+  const lastLocation = useRef(currentLocation)
+  if (active) lastLocation.current = currentLocation
+  const location = lastLocation.current
   const navigate = useNavigate()
-  const [directoryOpen, setDirectoryOpen] = useState(() => !isNarrowReader())
-  const directoryAction = directoryOpen ? '收起目录' : '展开目录'
   const contentRef = useRef(null)
   const directoryRef = useRef(null)
   const searchRef = useRef(null)
@@ -87,6 +86,9 @@ export default function DevUIDesignDocument({ source, specification, view }) {
   const ruleRef = useRef(null)
   const ruleTriggerRef = useRef(null)
   const ruleReturnRef = useRef(null)
+  const searchOrigin = useRef(null)
+  const restoreSearchOrigin = useRef(null)
+  const searchResultReturn = useRef(null)
   const previousSelection = useRef(null)
   const chapters = useMemo(() => readUIDesignChapters(source), [source])
   const diagramChapters = useMemo(
@@ -100,12 +102,20 @@ export default function DevUIDesignDocument({ source, specification, view }) {
   const params = new URLSearchParams(location.search)
   const hash = decodeHash(location.hash)
   const { topic, rule } = resolveUIDesignReading(chapters, topics, params, hash)
-  const topicKey = topic.key
-  const ruleId = rule?.id
-  const topicRuleOpen = Boolean(ruleId && ruleId === topic.rule?.id)
+  const topicKey = topic?.key
+  const ruleId = rule ? getUIDesignRuleKey(rule) : undefined
+  const topicRuleOpen = Boolean(rule && rule === topic?.rule)
   const query = params.get('q') || ''
+  const showSearchResults = query && params.get('read') === 'results'
+  const fromSearch = params.get('read') === 'search-rule'
   const filtered = filterUIDesignTopics(topics, query)
+  const matchingRules = filterUIDesignRules(chapters, query)
+  const formalEntries = rule && !topic && !showSearchResults && !matchingRules.some(({ key }) => key === ruleId)
+    ? [{ key: ruleId, rule, match: '章节' }, ...matchingRules]
+    : matchingRules
   const groups = [...new Set(filtered.map((entry) => entry.group))]
+  if (formalEntries.length) groups.push('正式规则')
+  const currentGroup = topic?.group ?? '正式规则'
 
   const updateLocation = useCallback((changes, { replace = false, fragment = location.hash } = {}) => {
     // Match Help Center: merge into the latest URL during rapid navigation.
@@ -121,19 +131,43 @@ export default function DevUIDesignDocument({ source, specification, view }) {
   }, [location.hash, location.pathname, navigate])
   const selectTopic = (entry) =>
     updateLocation({ topic: entry.key, read: '', chapter: '', point: '' }, { fragment: '' })
+  const selectRule = (entry) => {
+    const related = topics.find((item) => item.rule === entry.rule)
+    if (showSearchResults) {
+      searchResultReturn.current = { key: entry.key, top: directoryRef.current?.scrollTop }
+    }
+    updateLocation({ topic: related?.key, read: showSearchResults ? 'search-rule' : '', chapter: entry.key, point: '' }, { fragment: '' })
+  }
+  const selectChapter = (entry) => selectRule({ key: getUIDesignRuleKey(entry), rule: entry })
   const clearEmptySearch = () => {
     focusSearchAfterClear.current = true
-    updateLocation({ q: '' }, { replace: true })
+    if (searchOrigin.current) {
+      returnToReading('')
+      return
+    }
+    updateLocation({ q: '', read: '' }, { replace: true })
   }
-  const closeRule = () =>
-    updateLocation({ topic: topicKey, read: '', chapter: '' }, { fragment: '' })
+  const returnToReading = (keyword = query) => {
+    const { params: previous, hash: sourceHash, scrollTop } = searchOrigin.current
+    restoreSearchOrigin.current = { scrollTop }
+    searchOrigin.current = null
+    updateLocation({ q: keyword, topic: '', read: '', chapter: '', point: '', ...previous }, { fragment: sourceHash })
+  }
+  const closeRule = () => {
+    if (fromSearch) {
+      if (!searchResultReturn.current) searchResultReturn.current = { key: ruleId }
+      updateLocation({ topic: '', read: 'results', chapter: '', point: '' }, { fragment: '' })
+    } else {
+      updateLocation({ topic: topicKey, read: '', chapter: '' }, { fragment: '' })
+    }
+  }
   const toggleTopicRule = () => {
     if (topicRuleOpen) {
       closeRule()
       return
     }
     ruleReturnRef.current = { topicKey, scrollTop: contentRef.current.scrollTop }
-    updateLocation({ topic: topicKey, read: '', chapter: topic.rule.id }, { fragment: '' })
+    updateLocation({ topic: topicKey, read: '', chapter: getUIDesignRuleKey(topic.rule) }, { fragment: '' })
   }
 
   useEffect(() => {
@@ -143,8 +177,26 @@ export default function DevUIDesignDocument({ source, specification, view }) {
   }, [query])
 
   useLayoutEffect(() => {
+    if (!active) return undefined
     const panel = contentRef.current
     if (!panel) return undefined
+    if (restoreSearchOrigin.current) {
+      const { scrollTop } = restoreSearchOrigin.current
+      restoreSearchOrigin.current = null
+      panel.scrollTop = scrollTop ?? 0
+      searchRef.current?.focus({ preventScroll: true })
+      return undefined
+    }
+    if (showSearchResults && searchResultReturn.current) {
+      const { key, top } = searchResultReturn.current
+      searchResultReturn.current = null
+      const directory = directoryRef.current
+      const result = [...(directory?.querySelectorAll('[data-reading-result]') ?? [])].find((entry) => entry.dataset.readingResult === key)
+      if (directory && top !== undefined) directory.scrollTop = top
+      if (result) result.focus({ preventScroll: true })
+      else searchRef.current?.focus({ preventScroll: true })
+      return undefined
+    }
     const previous = previousSelection.current
     previousSelection.current = { topicKey, ruleId }
     const article = ruleRef.current
@@ -168,7 +220,7 @@ export default function DevUIDesignDocument({ source, specification, view }) {
     }
     panel.scrollTop = 0
     return undefined
-  }, [topicKey, ruleId, hash])
+  }, [topicKey, ruleId, hash, active, showSearchResults])
 
   useEffect(() => {
     const article = ruleRef.current
@@ -186,111 +238,131 @@ export default function DevUIDesignDocument({ source, specification, view }) {
 
   useLayoutEffect(() => {
     const directory = directoryRef.current
-    if (!directory || !directoryOpen) return
+    if (!active || !directory) return
     const revealCurrent = () => {
-      const selected = directory.querySelector('[aria-current="page"]')
-      if (!selected) return
-      const bounds = directory.getBoundingClientRect()
-      const item = selected.getBoundingClientRect()
-      if (item.top < bounds.top) directory.scrollTop -= bounds.top - item.top
-      else if (item.bottom > bounds.bottom) {
-        directory.scrollTop += item.bottom - bounds.bottom
-      }
+      const selected = directory.querySelector('[aria-current]')
+      if (selected) revealChildInScrollContainer(directory, selected)
     }
     revealCurrent()
     const observer = new ResizeObserver(revealCurrent)
     observer.observe(directory)
     return () => observer.disconnect()
-  }, [topicKey, query, directoryOpen])
+  }, [active, topicKey, ruleId, query])
 
   return (
     <section
       className="erp-dev-ui-design-document"
+      hidden={!active}
       aria-label={view === 'specification' ? '设计说明' : '设计依据'}
     >
       <div className="erp-design-reader-location">
         <div className="erp-design-reader-search" role="search" aria-label="查找图解主题">
           <SearchInput
             ref={searchRef}
-            aria-label="搜索设计图解"
-            aria-controls="design-reading-directory"
-            placeholder="搜索图解主题"
+            aria-label="搜索图解、章节或正文"
+            aria-controls={`design-reading-directory-${view}`}
+            placeholder="搜索图解、章节或正文"
             value={query}
             allowClear
-            onSearch={(value) => updateLocation({ q: value }, { replace: true })}
-            onSubmitted={() => setDirectoryOpen(true)}
+            onSearch={(value) => {
+              if (value && value !== query) {
+                if (!showSearchResults) {
+                  searchOrigin.current = {
+                    params: {
+                      topic: params.get('topic') || topicKey,
+                      chapter: params.get('chapter'),
+                      read: params.get('read'),
+                      point: params.get('point'),
+                    },
+                    hash: location.hash,
+                    scrollTop: contentRef.current?.scrollTop,
+                  }
+                }
+                updateLocation({ q: value, topic: '', chapter: '', read: 'results', point: '' }, { fragment: '' })
+              } else if (!value) clearEmptySearch()
+            }}
+            onSubmitted={() => {
+                    }}
           />
         </div>
         <div className="erp-design-reader-context">
           <span>
-            {topic.group === '工作中心' ? topic.group : <>{topic.group} / <strong>{topic.title}</strong></>}
+            {showSearchResults ? '搜索结果' : <>{currentGroup} / <strong>{topic?.title ?? rule?.title}</strong></>}
           </span>
-          <Tooltip title={directoryAction} trigger={['hover', 'focus']} placement="bottomRight">
-            <Button
-              className="erp-design-directory-toggle"
-              icon={
-                directoryOpen ? (
-                  <MenuFoldOutlined aria-hidden="true" />
-                ) : (
-                  <MenuUnfoldOutlined aria-hidden="true" />
-                )
-              }
-              aria-label={directoryAction}
-              aria-controls="design-reading-directory"
-              aria-expanded={directoryOpen}
-              onClick={() => setDirectoryOpen((open) => !open)}
-            />
-          </Tooltip>
         </div>
       </div>
-      <div
-        className="erp-design-document-shell"
-        data-directory-open={directoryOpen}
-      >
+      <div className="erp-design-document-shell">
         <aside
-          id="design-reading-directory"
+          id={`design-reading-directory-${view}`}
           className="erp-design-document-sidebar"
-          hidden={!directoryOpen}
         >
           <Directory
             ref={directoryRef}
             className="erp-directory-list erp-design-document-toc"
             aria-label="设计阅读目录"
-            title={<strong>图解目录</strong>}
+            title={<strong>阅读目录</strong>}
           >
             {groups.map((group) => (
-              <section key={group}>
-                <h3 className="erp-directory-group-title">{group}</h3>
-                <DirectoryBranch>
-                  {filtered
-                    .filter((entry) => entry.group === group)
-                    .map((entry) => (
-                      <DirectoryItem
-                        key={entry.key}
-                        aria-current={entry.key === topicKey ? 'page' : undefined}
-                        onClick={() => {
-                          selectTopic(entry)
-                          if (isNarrowReader()) {
-                            setDirectoryOpen(false)
-                            contentRef.current?.focus({ preventScroll: true })
-                          }
-                        }}
-                      >
-                        <span>{entry.title}</span>
-                      </DirectoryItem>
-                    ))}
-                </DirectoryBranch>
-              </section>
+              <DirectoryGroup
+                key={group}
+                label={<span>{group}</span>}
+              >
+                {group === '正式规则' ? formalEntries.map((entry) => (
+                  <DirectoryItem
+                    key={entry.key}
+                    data-reading-result={entry.key}
+                    aria-current={entry.key === ruleId ? 'location' : undefined}
+                    onClick={() => selectRule(entry)}
+                  >
+                    <span>{entry.rule.title}{entry.chapter ? ` · ${entry.chapter}` : ''}</span>
+                    <small className="erp-design-reading-match">{entry.match}</small>
+                  </DirectoryItem>
+                )) : filtered.filter((entry) => entry.group === group).map((entry) => (
+                  <DirectoryItem
+                    key={entry.key}
+                    aria-current={entry.key === topicKey ? 'page' : undefined}
+                    onClick={() => {
+                      selectTopic(entry)
+                      contentRef.current?.focus({ preventScroll: true })
+                    }}
+                  >
+                    <span>{entry.title}</span>
+                  </DirectoryItem>
+                ))}
+              </DirectoryGroup>
             ))}
-            {!filtered.length ? (
+            {!filtered.length && !formalEntries.length ? (
               <Empty
-                description="没有匹配的图解主题"
+                description="没有匹配的图解或规则"
               >
                 <Button onClick={clearEmptySearch}>
                   清除搜索
                 </Button>
               </Empty>
             ) : null}
+            {!query && (
+              <section className="erp-dev-reading-section">
+                <h3>完整章节目录</h3>
+                {chapters.map((chapter) => chapter.sections.length ? (
+                  <DirectoryGroup
+                    key={chapter.id}
+                    label={chapter.title}
+                    active={(rule?.chapterId ?? rule?.id) === chapter.id && !topic}
+                  >
+                    <DirectoryItem aria-current={rule === chapter && !topic ? 'location' : undefined} onClick={() => selectChapter(chapter)}>本章开头</DirectoryItem>
+                    {chapter.sections.map((section) => (
+                      <DirectoryItem key={section.id} aria-current={rule === section && !topic ? 'location' : undefined} onClick={() => selectChapter(section)}>
+                        {section.title}
+                      </DirectoryItem>
+                    ))}
+                  </DirectoryGroup>
+                ) : (
+                  <DirectoryItem key={chapter.id} aria-current={rule === chapter && !topic ? 'location' : undefined} onClick={() => selectChapter(chapter)}>
+                    {chapter.title}
+                  </DirectoryItem>
+                ))}
+              </section>
+            )}
           </Directory>
         </aside>
         <div className="erp-design-reader-pane">
@@ -300,29 +372,37 @@ export default function DevUIDesignDocument({ source, specification, view }) {
             className="erp-design-document-content"
             aria-label="当前设计内容"
           >
-            <DevUIDesignIllustrations
+            {showSearchResults && (
+              <>
+                <p role="status">
+                  {filtered.length || matchingRules.length
+                    ? `${filtered.length} 个图解 · ${matchingRules.length} 条正式规则。选择目录中的结果阅读。`
+                    : '没有匹配的图解、章节或正文。'}
+                </p>
+                {searchOrigin.current && <Button type="link" onClick={() => returnToReading()}>返回原阅读位置</Button>}
+              </>
+            )}
+            {!showSearchResults && topic && !rule && <DevUIDesignIllustrations
               key={topicKey}
               topic={topic}
               chapters={diagramChapters}
               view={view}
-            />
-            {topic.rule ? (
+              active={active}
+            />}
+            {!showSearchResults && topic?.rule && !rule ? (
               <div className="erp-design-related-rules" role="group" aria-label="当前图解的规范来源">
                 <span>查阅规则</span>
                 <Button
                   ref={ruleTriggerRef}
-                  aria-expanded={topicRuleOpen}
-                  aria-controls={topicRuleOpen ? 'design-related-rule' : undefined}
                   onClick={toggleTopicRule}
                 >
                   {topic.rule.title}
-                  {topicRuleOpen ? <UpOutlined aria-hidden="true" /> : <DownOutlined aria-hidden="true" />}
                 </Button>
               </div>
             ) : null}
             {rule ? (
               <article
-                id="design-related-rule"
+                id={`design-related-rule-${view}`}
                 aria-label={rule.title}
                 tabIndex={-1}
                 className="erp-design-prose"
@@ -338,7 +418,7 @@ export default function DevUIDesignDocument({ source, specification, view }) {
               >
                 <Markdown source={rule.content} />
                 <Button className="erp-design-rule-close" icon={<UpOutlined aria-hidden="true" />} onClick={closeRule}>
-                  收起规则
+                  {fromSearch ? '返回搜索结果' : '返回图解'}
                 </Button>
               </article>
             ) : null}

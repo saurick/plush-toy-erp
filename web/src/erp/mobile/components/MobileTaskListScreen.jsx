@@ -30,7 +30,7 @@ import FilterChipGroup from '@/common/components/navigation/FilterChipGroup'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import LinkedDocumentTasks from '../../components/workflow/LinkedDocumentTasks.jsx'
-import DocumentTaskPanel from '../../components/workflow/DocumentTaskPanel.jsx'
+import DocumentTaskPanel, { DocumentSummaryToggle } from '../../components/workflow/DocumentTaskPanel.jsx'
 import MobileProgressPanel from './MobileProgressPanel'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
 import MobileWorkflowTrackingPanel from './MobileWorkflowTrackingPanel.jsx'
@@ -65,7 +65,7 @@ import MobileNavigationIcon from './MobileNavigationIcon.jsx'
 import useMobileNavigationCounts from '../hooks/useMobileNavigationCounts'
 import { usePageLoadFeedback } from '../../components/PageLoadFeedback.jsx'
 import {
-  MOBILE_LIST_COLLAPSED_LIMITS,
+  MOBILE_LIST_BATCH_SIZES,
   MOBILE_LIST_KEYS,
   MOBILE_MAIN_TAB_KEYS,
   MOBILE_MESSAGE_TAB_KEYS,
@@ -117,6 +117,7 @@ export default function MobileTaskListScreen({
   activeFilterKey,
   progressAccess,
   canGroupTasks,
+  documentGrouped,
   documentState,
   onDocumentChange,
   onDocumentResultsReady,
@@ -205,7 +206,6 @@ export default function MobileTaskListScreen({
   const historyFilterSummary = workflowHistoryFilterSummary(taskHistoryOptions)
   const isTasks = trackingActive || [
     MOBILE_MAIN_TAB_KEYS.TODO,
-    MOBILE_MAIN_TAB_KEYS.DOCUMENTS,
     MOBILE_MAIN_TAB_KEYS.DONE,
   ].includes(activeMainTabKey)
   const canFilterTaskList = [
@@ -214,6 +214,11 @@ export default function MobileTaskListScreen({
   ].includes(activeMainTabKey)
   const taskFacets = useWorkflowTaskAssignees(adminProfile, activeRoleKey, canFilterTaskList || activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DONE)
   const activeCalendar = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO && calendarState.layout === 'calendar' ? calendarState : null
+  const canToggleDocumentSummary = canGroupTasks && !activeCalendar &&
+    [MOBILE_MAIN_TAB_KEYS.TODO, MOBILE_MAIN_TAB_KEYS.DONE].includes(activeMainTabKey)
+  const groupSwitch = canToggleDocumentSummary ? (
+    <DocumentSummaryToggle pressed={documentGrouped} onToggle={() => onDocumentChange({ grouped: !documentGrouped })} />
+  ) : null
   const calendarQuery = (options, keyword) => ({
     view_key: 'todo',
     role_key: activeRoleKey,
@@ -260,7 +265,7 @@ export default function MobileTaskListScreen({
   }
   const lastTaskTab = useRef(MOBILE_MAIN_TAB_KEYS.TODO)
   const lastTrackingView = useRef(MOBILE_MAIN_TAB_KEYS.TRACKING)
-  if (isTasks) lastTaskTab.current = activeMainTabKey
+  if (activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO || activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DONE) lastTaskTab.current = activeMainTabKey
   if (trackingActive) lastTrackingView.current = activeMainTabKey
   const navigationItems = progressAccess?.enabled
     ? [
@@ -272,7 +277,7 @@ export default function MobileTaskListScreen({
         ...MOBILE_MAIN_TAB_ITEMS,
       ]
     : MOBILE_MAIN_TAB_ITEMS
-  const activeNavigationKey = isTasks ? 'tasks' : activeMainTabKey
+  const activeNavigationKey = isTasks || linkedDocuments ? 'tasks' : activeMainTabKey
   const [passwordModalOpen, setPasswordModalOpen] = useState(false)
 
   const activeTodoListKey =
@@ -286,25 +291,25 @@ export default function MobileTaskListScreen({
     pending: !activeViewHasData && !loadError && (loading || !activeViewLoaded),
     initialLoading,
   }
-  const getCollapsedListLimit = (listKey) =>
-    MOBILE_LIST_COLLAPSED_LIMITS[listKey] || Number.POSITIVE_INFINITY
+  const getListBatchSize = (listKey) =>
+    MOBILE_LIST_BATCH_SIZES[listKey] || Number.POSITIVE_INFINITY
 
   const getVisibleListLimit = (items, listKey) => {
-    const collapsedLimit = getCollapsedListLimit(listKey)
+    const batchSize = getListBatchSize(listKey)
     const configuredLimit = Number(visibleListLimitsByKey[listKey] || 0)
-    const visibleLimit = configuredLimit > 0 ? configuredLimit : collapsedLimit
+    const visibleLimit = configuredLimit > 0 ? configuredLimit : batchSize
     return Math.min(items.length, visibleLimit)
   }
 
   const setNextVisibleListBatch = async (items, listKey) => {
-    const collapsedLimit = getCollapsedListLimit(listKey)
+    const batchSize = getListBatchSize(listKey)
     const currentLimit = getVisibleListLimit(items, listKey)
     const remainingLoadedCount = Math.max(0, items.length - currentLimit)
     const shouldLoadNextPage =
-      activeViewHasMore && remainingLoadedCount <= collapsedLimit
+      activeViewHasMore && remainingLoadedCount <= batchSize
     const nextLimit = shouldLoadNextPage
-      ? currentLimit + collapsedLimit
-      : Math.min(items.length, currentLimit + collapsedLimit)
+      ? currentLimit + batchSize
+      : Math.min(items.length, currentLimit + batchSize)
     setVisibleListLimitsByKey((current) => ({
       ...current,
       [listKey]: nextLimit,
@@ -326,21 +331,19 @@ export default function MobileTaskListScreen({
     items.slice(0, getVisibleListLimit(items, listKey))
 
   const renderListLimitControl = (items, listKey, noun = '条') => {
-    const collapsedLimit = getCollapsedListLimit(listKey)
-    if (items.length <= collapsedLimit && !activeViewHasMore) return null
+    const batchSize = getListBatchSize(listKey)
+    if (items.length <= batchSize && !activeViewHasMore) return null
     const visibleLimit = getVisibleListLimit(items, listKey)
     const remainingCount = items.length - visibleLimit
-    const nextCount = Math.min(collapsedLimit, remainingCount)
-    const fullyVisible = remainingCount <= 0 && !activeViewHasMore
-    const needsNextPage = activeViewHasMore && remainingCount <= collapsedLimit
+    const nextCount = Math.min(batchSize, remainingCount)
+    if (remainingCount <= 0 && !activeViewHasMore) return null
+    const needsNextPage = activeViewHasMore && remainingCount <= batchSize
     const nounLabel = String(noun).replace(/^条/u, '') || '内容'
     const actionLabel = loadingMore
       ? `正在加载更多${nounLabel}`
-      : fullyVisible
-        ? '收起'
-        : needsNextPage
-          ? `显示更多${nounLabel}`
-          : `再显示 ${nextCount} ${noun}`
+      : needsNextPage
+        ? `显示更多${nounLabel}`
+        : `再显示 ${nextCount} ${noun}`
     return (
       <div className="mobile-role-list-control">
         <button
@@ -350,11 +353,7 @@ export default function MobileTaskListScreen({
           data-visible-item-count={visibleLimit}
           data-has-more={activeViewHasMore ? 'true' : 'false'}
           className="mobile-role-list-control__button"
-          onClick={() =>
-            fullyVisible
-              ? resetVisibleListLimit(listKey)
-              : setNextVisibleListBatch(items, listKey)
-          }
+          onClick={() => setNextVisibleListBatch(items, listKey)}
           disabled={loadingMore}
           aria-busy={loadingMore ? 'true' : 'false'}
         >
@@ -866,26 +865,19 @@ export default function MobileTaskListScreen({
         onBack={() => window.history.back()}
       />
     }
-    if (isDocuments) { return <DocumentTaskPanel
-      key={accessScopeKey}
-      mobile
-      active
-      searchTarget={taskSearchTarget}
-      coveredByDetail={coveredByDetail}
-      refreshKey={searchRefreshKey}
-      adminProfile={adminProfile}
-      mobileRole={activeRoleKey}
-      state={documentState}
-      onStateChange={onDocumentChange}
-      onResultsReady={onDocumentResultsReady}
-      onOpenTask={(task) => onOpenLinkedTask(task.id)}
-    /> }
-
     if (isExceptions) {
       return <MobileWorkflowExceptionPanel key={accessScopeKey} accessScope={accessScopeKey} profile={adminProfile} onOpenTask={onOpenLinkedTask} scrollContainerRef={scrollContainerRef} searchTarget={taskSearchTarget} refreshKey={searchRefreshKey} />
     }
     if (isTracking) {
       return <MobileWorkflowTrackingPanel accessScope={accessScopeKey} recordType={isFollowups ? 'task' : 'flow'} scrollContainerRef={scrollContainerRef} onOpenTask={onOpenLinkedTask} searchTarget={taskSearchTarget} coveredByDetail={coveredByDetail} />
+    }
+    if (documentGrouped) {
+      return (
+        <>
+          {renderListFeedback()}
+          {renderDocumentSummary()}
+        </>
+      )
     }
     if (activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DONE) {
       return renderDonePanel()
@@ -970,6 +962,29 @@ export default function MobileTaskListScreen({
     '任务'
   const hasTaskSearch = canFilterTaskList || history
   const searchShortcuts = isRisk ? riskFilterItems : filterItems
+  const renderDocumentSummary = ({ keyword = '', filters = taskHistoryOptions, refreshKey = searchRefreshKey, searching = false } = {}) => {
+    const key = searching ? 'searchSummary' : 'summary'
+    const query = buildMobileRoleTaskQuery({
+      ...filters,
+      keyword,
+      roleKey: activeRoleKey,
+      viewKey: resolveMobileRoleTaskViewKey({ mainTabKey: activeMainTabKey, filterKey: filters.shortcut || currentShortcut }),
+      limit: 20,
+    })
+    return (
+      <DocumentTaskPanel
+        active
+        mobile
+        params={query}
+        scopeKey={accessScopeKey}
+        state={documentState[key]}
+        onStateChange={(summary) => onDocumentChange({ [key]: summary })}
+        onOpenTask={(task, opener) => onOpenLinkedTask(task.id, opener)}
+        onReady={searching ? undefined : onDocumentResultsReady}
+        refreshKey={refreshKey}
+      />
+    )
+  }
   const renderSearchShortcuts = (filters, onChange) => {
     if (history) return renderHistoryPeriods(filters.period, onChange)
     if (activeCalendar) {
@@ -1032,7 +1047,7 @@ export default function MobileTaskListScreen({
             ...(!hasOverdueShortcut ? { due: '' } : {}),
           }),
         })
-        return history ? (
+        const searchFilters = history ? (
           <MobileTaskHistoryOptions options={options} sourceTypes={taskFacets.sourceTypes} onChange={onChange} count={summary.length} summary={summary} onReset={onReset} />
         ) : (
           <MobileTaskListOptions
@@ -1051,7 +1066,9 @@ export default function MobileTaskListScreen({
             onReset={onReset}
           />
         )
+        return groupSwitch ? <div className="erp-document-summary-search-tools">{searchFilters}{groupSwitch}</div> : searchFilters
       }}
+      renderResults={documentGrouped ? (options) => renderDocumentSummary({ ...options, searching: true }) : undefined}
       loadPage={async ({ keyword, filters, cursor, previous, signal }) => {
         if (activeCalendar) {
           const offset = cursor?.offset || 0
@@ -1133,7 +1150,6 @@ export default function MobileTaskListScreen({
                   </>
                 ),
               },
-              ...(canGroupTasks ? [{ value: MOBILE_MAIN_TAB_KEYS.DOCUMENTS, label: '按单据' }] : []),
             ]}
             onChange={(key) =>
               openTaskBucket({
@@ -1227,6 +1243,7 @@ export default function MobileTaskListScreen({
               {isRisk && <div ref={setRiskSearchTarget} className="erp-mobile-list-search-slot" />}
             </div>
           )}
+          {groupSwitch && <div className="erp-document-summary-mobile-tools">{groupSwitch}</div>}
           {isRisk && taskSearch}
         </MobileTaskListToolbar>
         {renderActiveTabPanel()}

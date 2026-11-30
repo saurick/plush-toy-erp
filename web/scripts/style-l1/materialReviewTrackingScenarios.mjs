@@ -135,7 +135,11 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
         assert.equal(await steps.getByRole('tab', { name: /结果回执/u }).isEnabled(), false)
         const info = page.locator('.workflow-task-information:visible')
         const overview = info.getByRole('region', { name: '任务信息', exact: true })
+        const flow = info.getByRole('region', { name: '任务处理链', exact: true })
+        const records = info.getByRole('heading', { name: '本任务处理记录', exact: true })
         await overview.waitFor()
+        await flow.waitFor()
+        await records.waitFor()
         await waitForFiniteAnimations(page)
         assert.equal(await info.getByRole('navigation', { name: '任务信息目录', includeHidden: true }).count(), 0)
         const infoTop = (await info.boundingBox()).y
@@ -146,11 +150,11 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
         const informationScrollTop = () => info.evaluate((root) =>
           root.closest('.ant-drawer-body, .mobile-role-tasks-page__detail-main').scrollTop
         )
-        const lastRecord = info.getByTestId('workflow-task-event-trail').getByRole('listitem').last()
-        await lastRecord.scrollIntoViewIfNeeded()
+        await info.getByRole('list', { name: '本任务处理记录，最近在前，按时间倒序', exact: true })
+          .getByRole('listitem').last().scrollIntoViewIfNeeded()
         await waitForFiniteAnimations(page)
         const readingPosition = await informationScrollTop()
-        assert.ok(readingPosition > 0, '可以滚动查看处理记录')
+        assert.ok(readingPosition > 0, '长任务信息可滚动查看处理记录')
 
         const handling = () => steps.getByRole('tab', { name: /任务办理/u }).click()
         const backToInfo = () => steps.getByRole('tab', { name: /任务信息/u }).click()

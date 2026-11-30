@@ -138,6 +138,8 @@ export function RunView({
   const evidence = terminalEvidence(operation)
   const progress = operation ? stageProgress(stages) : 0
   const history = (summary?.operations || []).slice(0, 20)
+  const [selectedHistoryID, setSelectedHistoryID] = useState(null)
+  const selectedHistory = history.find(({ id }) => id === selectedHistoryID)
   const historyColumns = [
     {
       align: 'left',
@@ -146,7 +148,7 @@ export function RunView({
       key: 'profile',
       render: (rowProfile, row) => (
         <div className="erp-dev-quality-history__identity">
-          <Text>{rowProfile === 'strict' ? '严格诊断' : '完整诊断'}</Text>
+          <Button type="link" aria-haspopup="dialog" onClick={() => setSelectedHistoryID(row.id)}>{rowProfile === 'strict' ? '严格诊断' : '完整诊断'}</Button>
           <DevTimestamp value={row.finishedAt || row.updatedAt} missing="时间未证明" />
         </div>
       ),
@@ -231,17 +233,16 @@ export function RunView({
           dataSource={history}
           columns={historyColumns}
           locale={{ emptyText: '尚无运行记录' }}
-          expandable={{
-            columnWidth: 28,
-            expandedRowRender: renderHistoryEvidence,
-          }}
         />
+        <Drawer title="历史诊断回执" width={860} open={Boolean(selectedHistory)} onClose={() => setSelectedHistoryID(null)} destroyOnHidden>
+          {selectedHistory ? renderHistoryEvidence(selectedHistory) : null}
+        </Drawer>
         {history.length ? (
-          <details className="erp-dev-disclosure erp-dev-quality-history-analysis">
-            <summary>耗时分析</summary>
+          <section className="erp-dev-reading-section erp-dev-quality-history-analysis">
+            <h3>耗时分析</h3>
             <StageDurationComposition stages={stages} />
             <QualityGateHistoryTrend operations={summary?.operations || []} operation={operation} />
-          </details>
+          </section>
         ) : null}
       </WorkbenchSection>
       {actionProfile ? <Text className="erp-dev-quality-action-status">正在启动{getQualityGateProfileLabel(actionProfile, standalone)}</Text> : null}

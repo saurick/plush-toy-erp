@@ -55,7 +55,6 @@ function FinanceSteps({
   preview,
   edges,
   groups,
-  compactControls,
   legend,
 }) {
   const root = useRef(null)
@@ -138,7 +137,6 @@ function FinanceSteps({
       <BusinessFlowDiagram
         relationships
         flow={graph}
-        compactControls={compactControls}
         label={label}
         selectedKey={onSelect ? (nodes[selected]?.key ?? null) : preview.active}
         onInspect={inspect}
@@ -239,8 +237,8 @@ function PurchaseScenarioControls({ stage, change, scenario, onChange }) {
   )
 }
 
-function getTopicToggle(root, key) {
-  return root?.querySelector(`[data-finance-reading-toggle="${key}"]`)
+function getTopicDetails(root, key) {
+  return root?.querySelector(`[data-finance-detail="${key}"]`)
 }
 
 export default function FinanceRelationshipsView({ catalog }) {
@@ -251,11 +249,8 @@ export default function FinanceRelationshipsView({ catalog }) {
   const topicTab = FINANCE_TOPICS.find(({ key }) => key === topic)
   const activeTab = topicTab?.key ?? 'overview'
   const showOverview = printing || activeTab === 'overview'
-  const readingOpen = Boolean(
-    topic && (!topicTab || params.has(keys.financeStep))
-  )
+  const readingOpen = Boolean(topic)
   const root = useRef(null)
-  const opener = useRef(null)
   const pendingFocus = useRef(
     readingOpen && !locationState?.flowRestoreFrame ? topic : null
   )
@@ -292,7 +287,7 @@ export default function FinanceRelationshipsView({ catalog }) {
   useEffect(() => {
     if (!readingOpen || pendingFocus.current !== topic) return
     pendingFocus.current = null
-    getTopicToggle(root.current, topic)?.focus()
+    getTopicDetails(root.current, topic)?.focus()
   }, [readingOpen, topic])
 
   const update = (patch) =>
@@ -308,8 +303,7 @@ export default function FinanceRelationshipsView({ catalog }) {
     )
 
   const changeTab = (key) => {
-    if (key === activeTab) return
-    opener.current = null
+    if (key === activeTab && (key !== 'overview' || !topic)) return
     pendingFocus.current = null
     setActiveNode(null)
     setPanel('detail')
@@ -322,12 +316,10 @@ export default function FinanceRelationshipsView({ catalog }) {
   }
   const openReading = (key, initialStep = 0, trigger = null) => {
     if (!readingOpen || topic !== key) {
-      opener.current = trigger
       pendingFocus.current = trigger ? key : null
       setFactID(null)
     } else if (trigger) {
-      opener.current = trigger
-      getTopicToggle(root.current, key)?.focus()
+      getTopicDetails(root.current, key)?.focus()
     }
     setActiveNode(null)
     setPanel('detail')
@@ -335,26 +327,6 @@ export default function FinanceRelationshipsView({ catalog }) {
     update({
       [keys.financeTopic]: key,
       [keys.financeStep]: initialStep,
-    })
-  }
-  const closeReading = () => {
-    const overviewNode = model.lanes
-      .flatMap((lane) => lane.nodes)
-      .find((node) => node.topic === topic)
-    const focusTarget = opener.current?.isConnected
-      ? opener.current
-      : topicTab
-        ? getTopicToggle(root.current, topic)
-        : root.current?.querySelector(
-            `[data-finance-node="${overviewNode?.key}"]`
-          )
-    focusTarget?.focus()
-    opener.current = null
-    setActiveNode(null)
-    setFactID(null)
-    update({
-      [keys.financeTopic]: topicTab?.key ?? null,
-      [keys.financeStep]: null,
     })
   }
   const openRule = (key) => {
@@ -413,7 +385,6 @@ export default function FinanceRelationshipsView({ catalog }) {
           ) : (
             <FinanceSteps
               label="跨模块财务关系图"
-              compactControls
               nodes={lanes.flatMap((lane) =>
                 lane.nodes.map((node) => ({
                   ...node,
@@ -509,19 +480,10 @@ export default function FinanceRelationshipsView({ catalog }) {
                   : '点选步骤查看办理说明。'
               }
             />
-            <div className="erp-dev-finance__detail-actions">
-              <Button
-                aria-expanded={expanded}
-                aria-controls={expanded ? detailID : undefined}
-                data-finance-reading-toggle={key}
-                onClick={expanded ? closeReading : () => openReading(key)}
-              >
-                {expanded ? '收起说明与记录' : '查看说明与记录'}
-              </Button>
-            </div>
             {expanded ? (
               <div
                 className="erp-dev-finance__detail"
+                tabIndex={-1}
                 data-finance-detail={key}
                 id={detailID}
               >
@@ -549,7 +511,6 @@ export default function FinanceRelationshipsView({ catalog }) {
                       factID={factID}
                       onSelectFact={setFactID}
                       onOpenRules={() => setPanel('rules')}
-                      inlineDetails
                     />
                   ) : (
                     <>

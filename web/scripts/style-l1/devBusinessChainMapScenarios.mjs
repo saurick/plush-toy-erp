@@ -48,7 +48,7 @@ export function createDevBusinessChainMapScenarios({
         const downstream = action('往后展开一步')
         await expect(upstream).toHaveCount(0)
         await expect(downstream).toHaveCount(0)
-        const search = editor.getByRole('textbox', { name: '搜索链路或业务节点' })
+        const search = editor.getByRole('textbox', { name: '搜索节点库', exact: true })
         await search.fill('提交委外订单')
         await search.press('Enter')
         const source = editor.locator('.erp-chain-design__library-item').filter({ has: page.getByRole('button', { name: '加入：提交委外订单', exact: true }) })
@@ -109,10 +109,9 @@ export function createDevBusinessChainMapScenarios({
         await detail('链路概览')
         assert.deepEqual((await working()).map.visibleIds, local.map.visibleIds)
         await expect(editor.locator('[data-design-node]')).toHaveCount(1)
-        await action('查看节点：委外发料到回货应付').click()
-        await card
-          .getByRole('button', { name: '展开这条链路的步骤', exact: true })
-          .click()
+        await action('查看步骤：委外发料到回货应付').click()
+        await expect(canvas).toHaveAttribute('data-view-mode', 'mainline')
+        assert.deepEqual((await working()).map.visibleIds, local.map.visibleIds)
         assert((await editor.locator('[data-design-node]').count()) > 1)
         await chooseChainScope(page, '业务全流程地图')
         await expect(canvas).toHaveAttribute('data-view-mode', 'overview')
@@ -120,16 +119,14 @@ export function createDevBusinessChainMapScenarios({
           11
         )
         const overview = await working()
-        await action('收起步骤：委外发料到回货应付').click()
-        await expect(editor.locator('[data-design-node]')).toHaveCount(11)
+        await action('查看步骤：委外发料到回货应付').click()
+        await expect(canvas).toHaveAttribute('data-view-mode', 'mainline')
+        await expect(editor.locator('[data-design-node^="map:"]')).toHaveCount(0)
         assert.deepEqual(
           (await working()).map.summaries,
           overview.map.summaries,
-          '收起区域不移动其他概览节点'
+          '进入单链后保留概览节点位置'
         )
-        await action('展开步骤：委外发料到回货应付').click()
-        await chooseChainScope(page, '委外发料到回货应付')
-        await detail('业务步骤')
         await node.click()
         await card
           .getByRole('button', { name: '聚焦此处', exact: true })
@@ -137,6 +134,7 @@ export function createDevBusinessChainMapScenarios({
         await detail('链路概览')
         const saved = await working()
         await page.reload()
+        await editor.getByRole('tab', { name: '编辑视图', exact: true }).click()
         await expect(canvas).toHaveAttribute('data-view-mode', 'overview')
         assert.deepEqual(
           await working(),
@@ -155,11 +153,14 @@ export function createDevBusinessChainMapScenarios({
               .querySelector('.erp-chain-design__viewport')
               .getBoundingClientRect()
             const scope = element
-              .querySelector('.erp-chain-design__scope-bar')
+              .querySelector('[aria-label="当前探索范围"]')
+              .getBoundingClientRect()
+            const actions = element
+              .querySelector('[aria-label="显示内容与画布操作"]')
               .getBoundingClientRect()
             return {
               canvasHeight: canvas.height,
-              scopeBottom: scope.bottom,
+              scopeBottom: Math.max(scope.bottom, actions.bottom),
               canvasTop: canvas.top,
               overflow: document.documentElement.scrollWidth > innerWidth,
             }
@@ -186,7 +187,7 @@ export function createDevBusinessChainMapScenarios({
         await expect(canvas).toHaveAttribute('data-view-mode', 'overview')
         await action('适应画布全图').click()
         await chooseChainScope(page, '采购下单到入库应付')
-        await detail('链路概览')
+        await detail('业务步骤')
         const scope = editor.getByRole('group', { name: '画布操作', exact: true })
         const boundaryText = '已没有更多前后内容可展开'
         await expect(upstream).toBeEnabled()
@@ -221,8 +222,8 @@ export function createDevBusinessChainMapScenarios({
         await expect(downstream).toBeEnabled()
         await expect(scope).not.toContainText(boundaryText)
         await action('返回来处').click()
-        await action('查看节点：采购入库的退货、调整与冲正').click()
-        await action('只看这条链路').click()
+        await action('查看步骤：采购入库的退货、调整与冲正').click()
+        await expect(canvas).toHaveAttribute('data-view-mode', 'mainline')
         await detail('节点明细')
         await expect(canvas).toHaveAttribute('data-map-scope', 'whole')
         const overviewLayout = await drawn()

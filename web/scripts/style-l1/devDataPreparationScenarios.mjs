@@ -115,6 +115,7 @@ function createSummary() {
     generatedAt: CREATED_AT,
     repository: { ...REPOSITORY },
     acceptancePlan: projectDataPreparationAcceptancePlan(ACCEPTANCE_PLAN),
+    fullAcceptance: { currentStatus: 'missing', receipts: [], unreadableCount: 0 },
     datasetContract: {
       kind: 'plush.dev-data-environment-contract',
       datasetKey: 'yoyoosun-manual-acceptance',
@@ -192,6 +193,7 @@ function createSummary() {
 export function createDataPreparationBrowserFixture({ fullAcceptanceHistory = false } = {}) {
   const summary = createSummary()
   summary.repository.dirty = true
+  summary.fullAcceptance.currentStatus = 'workspace_dirty'
   summary.target.fullAcceptance.status = 'blocked'
   summary.target.scenarioDemo.status = 'blocked'
   summary.issues = [
@@ -223,6 +225,14 @@ export function createDataPreparationBrowserFixture({ fullAcceptanceHistory = fa
       updatedAt: UPDATED_AT,
       terminal: true,
       contract: { ...contract, classification: 'unresolved' },
+    }]
+    summary.fullAcceptance.receipts = [{
+      runId: 'historical_acceptance', commit: 'a'.repeat(40), operationId: null,
+      scope: 'full', status: 'passed', sourceVerified: true,
+      startedAt: CREATED_AT, completedAt: UPDATED_AT, environment: 'isolated-development-postgres',
+      dataset: { completedStages: 9, dataVersion: '2026.08.15-v6' },
+      browser: { pages: 51, formalAccounts: 10, mobileAccounts: 9 },
+      writes: { flows: 3 }, taskInformation: null, cleanup: 'complete', residualDatabaseCount: 0,
     }]
   }
   validateDevDataPreparationSummary(summary)
@@ -290,9 +300,6 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
       path: '/__dev/data-preparation?dataProfile=full-acceptance&view=confirm&customer=yoyoosun',
       viewport: { width: 1440, height: 1000 },
       deviceScaleFactor: 2,
-      expectedConsoleErrorPatterns: [
-        /console error.*status of 503.*\/__dev\/api\/data-preparation\/summary\?refresh=authoritative/u,
-      ],
       beforeNavigate: async (page) => {
         workflow = createDataPreparationBrowserFixture({ fullAcceptanceHistory: true })
         workflow.summary.target.scenarioDemo.status = 'available'
@@ -312,22 +319,20 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
         assert.equal(await page.getByRole('tab', { name: '当前批次' }).count(), 0)
         await detail.getByRole('heading', { name: firstChain.label, exact: true }).waitFor()
         assert.equal(await directory.getByRole('button').count(), workflow.summary.acceptancePlan.chainCount)
-        const branches = detail.getByRole('group', { name: '业务步骤分支图' })
-        assert.equal(await branches.getByRole('button').count(), firstChain.stepCount)
+        const branches = detail.getByRole('region', { name: '业务步骤分支图画布' })
+        await expect(branches.locator('g.edgeLabel')).toHaveCount(firstChain.stepCount)
         const rejected = firstChain.steps.find((step) => !step.scenarioKinds.includes('happy_path') && step.scenarioKinds.includes('interruption_recovery'))
-        const origin = branches.getByRole('group', { name: rejected.fromLabel, exact: true })
-        const choice = origin.getByRole('button', { name: rejected.label, exact: true })
-        await choice.press('Enter')
-        await expect(origin.locator('li[data-branch]').filter({ hasText: rejected.label })).toContainText(rejected.toLabel)
-        await expect(origin.getByText(rejected.responsibleRole, { exact: true })).toBeVisible()
-        await branches.getByRole('button', { name: firstChain.steps[0].label, exact: true }).click()
-        await expect(choice).toHaveAttribute('aria-expanded', 'false')
-        await detail.getByText('责任岗位', { exact: true }).waitFor()
+        const step = detail.getByRole('region', { name: '步骤核对', exact: true })
+        await step.getByRole('combobox', { name: '选择办理步骤' }).press('ArrowDown')
+        await page.getByRole('option', { name: rejected.label, exact: true }).click()
+        await expect(step).toContainText(`${rejected.fromLabel} → ${rejected.toLabel}`)
+        await expect(step.getByText(rejected.responsibleRole, { exact: true })).toBeVisible()
+        assert.equal(await detail.getByText('责任岗位', { exact: true }).count(), 1)
         const readsBeforeChainChange = workflow.reads.length
         await directory.getByRole('button', { name: nextChain.label, exact: true }).click()
         await detail.getByRole('heading', { name: nextChain.label, exact: true }).waitFor()
         assert.equal(new URL(page.url()).searchParams.get('planChain'), nextChain.key)
-        assert.equal(await detail.getByText('责任岗位', { exact: true }).isVisible(), false, '切链后不沿用上一条链的已展开步骤')
+        await expect(step).toContainText(`${nextChain.steps[0].fromLabel} → ${nextChain.steps[0].toLabel}`)
         assert.equal(workflow.reads.length, readsBeforeChainChange, '查看链路不重复预检')
         assert.deepEqual(workflow.actions, [], '查看范围和预选环境不得写入')
 
@@ -360,10 +365,13 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
         const reads = workflow.reads.length
         await page.getByRole('tab', { name: '执行记录', exact: true }).click()
         const records = page.getByRole('tabpanel', { name: '执行记录', exact: true })
-        const completed = records.locator('.ant-collapse-item').filter({ hasText: '已完成' })
-        await completed.locator('.ant-collapse-header').click()
-        assert.equal(await completed.getByText('内容指纹', { exact: true }).isVisible(), false, '列表和默认详情不铺开技术字段')
-        await completed.getByText('排查信息', { exact: true }).click()
+        const completed = records.locator('.erp-dev-data-operation-detail')
+        const recordPicker = records.getByRole('combobox', { name: '选择执行记录' })
+        if (await recordPicker.count()) {
+          await recordPicker.press('ArrowDown')
+          await page.getByRole('option', { name: new RegExp(OPERATION_IDS['local-development'], 'u') }).click()
+        }
+        await completed.getByRole('heading', { name: '排查信息', exact: true }).waitFor()
         await completed.getByText('本地工作区，包含未提交修改', { exact: true }).waitFor()
         await completed.getByText('已保存', { exact: true }).waitFor()
         await completed.getByText('6'.repeat(64), { exact: true }).waitFor()
@@ -371,9 +379,11 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
           await page.setViewportSize({ width, height: 900 })
           await assertNoHorizontalOverflow(page, `snapshot details ${width}px`)
         }
-        await completed.getByText('排查信息', { exact: true }).click()
-        await completed.locator('.ant-collapse-header').click()
-        await records.getByText('服务器 Demo', { exact: true }).waitFor()
+        const plan = records.locator('.erp-dev-reading-section').filter({ has: page.getByRole('heading', { name: '场景计划与范围', exact: true }) })
+        await plan.getByText(/本地开发和服务器 Demo 的模拟场景/u).waitFor()
+        const reading = plan.getByRole('region', { name: '业务链详情' })
+        await reading.getByRole('heading', { name: nextChain.label, exact: true }).waitFor()
+        assert.equal(await records.getByRole('button', { name: '补齐手测数据', exact: true }).count(), 0)
         await coverage.waitFor({ state: 'hidden' })
         await page.getByRole('tab', { name: '准备数据', exact: true }).click()
         await detail.getByRole('heading', { name: nextChain.label, exact: true }).waitFor()
@@ -381,128 +391,35 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
         assert.equal(workflow.reads.length, reads, '切换记录视图不得重复预检')
         await assertNoHorizontalOverflow(page, 'daily data preparation')
 
-        // Full regression stays in test execution, with its own environment and confirmation.
+        const actions = workflow.actions.length
         await page.goto(new URL('/__dev/testing?view=full-acceptance', page.url()).href)
-        const run = page.getByRole('region', { name: '运行条件', exact: true })
-        const full = run.getByRole('button', { name: '准备完整回归', exact: true })
-        const recheck = run.getByRole('button', { name: '重新检查', exact: true })
-        const scope = page.getByRole('region', { name: '回归范围', exact: true })
+        await expectHeading(page, '完整回归')
         const receipts = page.getByRole('region', { name: '执行记录', exact: true })
-        const fullCoverage = page.getByRole('region', { name: '业务链与步骤', exact: true })
-        const fullDirectory = fullCoverage.getByRole('navigation', { name: '业务链范围目录' })
-        const fullDetail = fullCoverage.getByRole('region', { name: '业务链详情' })
-        const blocked = run.getByRole('status').filter({ hasText: '暂不能运行' })
-        await blocked.getByRole('listitem').filter({ hasText: '有未提交改动' }).waitFor()
-        await blocked.getByRole('listitem').filter({ hasText: '隔离库未就绪' }).waitFor()
-        assert.equal(await full.isDisabled(), true, '完整回归受干净提交和临时库约束')
-        const { chainCount, scenarioCount, stepCount, dataStageCount, catalogTargetCount } = workflow.summary.acceptancePlan
-        assert.deepEqual(await scope.locator('dd').allTextContents(), [chainCount, scenarioCount, stepCount, dataStageCount, catalogTargetCount].map(String))
-        await fullDirectory.waitFor()
-        assert.equal(await fullDirectory.getByRole('button').count(), chainCount, '打开页面即可浏览完整链路目录')
-        await fullDetail.getByRole('heading', { name: firstChain.label, exact: true }).waitFor()
-        for (const width of [1920, 1280, 1024]) {
-          await page.setViewportSize({ width, height: 900 })
-          const [conditions, range, records, directory, action, refresh, shell, available] = await Promise.all(
-            [run, scope, receipts, fullDirectory, full, recheck, page.locator('.erp-dev-testing-reader'), page.locator('.erp-dev-testing-shell')].map((item) => item.boundingBox())
-          )
-          assert(conditions && range && records && directory && action && refresh && shell && available, `${width}px 下可直接读条件、范围、记录和链路`)
-          assert(Math.abs(shell.width - available.width) <= 1, '内容区用满可用宽度')
-          assert(action.y + action.height <= 900 && Math.min(directory.y + directory.height, 900) - directory.y >= 220, '首屏直接显示运行操作及多条业务链')
-          assert(Math.abs(action.y - refresh.y) <= 1 && refresh.x >= action.x + action.width, '重新检查紧邻准备操作')
-          assert(records.y >= range.y + range.height && directory.y >= records.y + records.height, '记录跟在范围下方，目录使用剩余纵向空间')
-          if (width >= 1280) {
-            assert(range.x >= conditions.x + conditions.width && Math.abs(range.y - conditions.y) <= 1, '宽屏摘要与运行条件并排、顶端对齐')
-          } else {
-            assert(range.y >= conditions.y + conditions.height && Math.abs(range.x - conditions.x) <= 1, '窄窗口先看条件再看范围')
-          }
-          await assertNoHorizontalOverflow(page, `full acceptance ${width}px`)
-        }
-
-        const lastChain = workflow.summary.acceptancePlan.chains.at(-1)
-        const chainReads = workflow.reads.length
-        const lastChainButton = fullDirectory.getByRole('button', { name: lastChain.label, exact: true })
-        await lastChainButton.focus()
-        await lastChainButton.scrollIntoViewIfNeeded()
-        const readSelection = (button) => {
-          const scroller = document.scrollingElement
-          return {
-            y: button.getBoundingClientRect().top,
-            scroll: scroller.scrollTop,
-            scrollMax: scroller.scrollHeight - scroller.clientHeight,
-            history: window.history.length,
-            focused: document.activeElement === button,
-          }
-        }
-        const beforeSelection = await lastChainButton.evaluate(readSelection)
-        await lastChainButton.press('Enter')
-        await fullDetail.getByRole('heading', { name: lastChain.label, exact: true }).waitFor()
-        const afterSelection = await lastChainButton.evaluate(readSelection)
-        const retainedScroll = Math.min(beforeSelection.scroll, afterSelection.scrollMax)
-        assert(Math.abs(afterSelection.scroll - retainedScroll) <= 1, `切换业务链只允许浏览器自然收束到较短页尾 ${JSON.stringify({ beforeSelection, afterSelection })}`)
-        assert(Math.abs(beforeSelection.y + beforeSelection.scroll - afterSelection.y - afterSelection.scroll) <= 1, '切换业务链不改变目录项在页面内的位置')
-        assert.equal(afterSelection.history, beforeSelection.history, '切换业务链不增加返回历史')
-        assert.equal(afterSelection.focused, true, '键盘切链后焦点留在原项')
-        assert.equal(new URL(page.url()).searchParams.get('planChain'), lastChain.key)
-        await fullDetail.getByRole('button', { name: lastChain.steps[0].label, exact: true }).click()
-        const roleLabel = fullDetail.getByText('责任岗位', { exact: true })
-        await roleLabel.waitFor()
-        const roleLabelLines = await roleLabel.evaluate((label) => {
-          const text = document.createRange()
-          text.selectNodeContents(label)
-          return new Set(Array.from(text.getClientRects(), (rect) => Math.round(rect.top))).size
-        })
-        assert.equal(roleLabelLines, 1, '窄窗口展开明细时短标签不拆行')
-        assert.equal(workflow.reads.length, chainReads, '查阅覆盖步骤不发起预检')
-        await assertNoHorizontalOverflow(page, 'expanded regression coverage at 1024px')
-
-        workflow.failReads = true
-        await recheck.click()
-        await page.getByRole('alert').getByText('无法检查回归条件', { exact: true }).waitFor()
-        await scope.getByText('显示上次读取的覆盖范围。', { exact: true }).waitFor()
-        await receipts.getByText('显示上次读取的记录。', { exact: true }).waitFor()
-        await fullDetail.getByRole('heading', { name: lastChain.label, exact: true }).waitFor()
-        assert.equal(await full.isDisabled(), true, '重新检查失败仍禁止执行')
-        workflow.failReads = false
-        workflow.summary.repository.dirty = false
-        workflow.summary.target.fullAcceptance.status = 'available'
-        await recheck.click()
-        await full.click()
-        await dialog.getByText('确认完整回归', { exact: true }).waitFor()
-        assert.equal(await dialog.getByRole('button', { name: '开始回归' }).isDisabled(), true)
-        assert.equal(workflow.actions.at(-1).payload.targetKey, 'isolated-local')
-        await dialog.getByRole('button', { name: '取消', exact: true }).click()
-        await dialog.waitFor({ state: 'hidden' })
-        await page.setViewportSize({ width: 1280, height: 900 })
-        const recordsLocation = page.url()
-        const recordsReads = workflow.reads.length
-        const recordHeader = receipts.locator('.ant-collapse-header').filter({ hasText: '计划待确认' })
-        await recordHeader.press('Enter')
-        await receipts.getByText('排查信息', { exact: true }).press('Enter')
-        await receipts.getByText('不可变计划', { exact: true }).waitFor()
-        await assertNoHorizontalOverflow(page, 'expanded regression record in the 1280px sidebar')
-        await recordHeader.press('Enter')
-        const moreRecords = receipts.locator('summary').filter({ hasText: /^更多记录/u })
-        await moreRecords.press('Enter')
-        assert.equal(await moreRecords.evaluate((summary) => document.activeElement === summary), true, '打开更多记录后焦点留在原处')
-        await receipts.locator('summary').filter({ hasText: '结果未证明' }).press('Enter')
-        await receipts.getByText('原记录', { exact: true }).waitFor()
-        await fullDetail.getByRole('heading', { name: lastChain.label, exact: true }).waitFor()
-        await roleLabel.waitFor()
-        assert.equal(await run.isVisible(), true, '展开执行记录不替换运行条件和覆盖内容')
-        assert.equal(page.url(), recordsLocation, '查阅执行记录不切换页面地址')
-        assert.equal(workflow.reads.length, recordsReads, '查阅执行记录不发起预检')
-        await assertNoHorizontalOverflow(page, 'full acceptance in testing')
-
-        workflow.summary.repository.dirty = true
-        workflow.summary.target.fullAcceptance.status = 'blocked'
-        workflow.summary.currentOperations = workflow.summary.currentOperations.filter((operation) => operation.profileKey !== 'full-acceptance')
-        workflow.summary.unresolvedOperations = []
-        await page.setViewportSize({ width: 1920, height: 1080 })
-        await page.reload()
-        await fullDetail.getByRole('heading', { name: lastChain.label, exact: true }).waitFor()
-        await blocked.waitFor()
-        await receipts.getByText('暂无执行记录', { exact: true }).waitFor()
-        assert.equal(await full.isDisabled(), true)
+        await expect(receipts.getByRole('status')).toContainText('当前工作区暂无完整回归回执')
+        const localReceipt = receipts.getByRole('region', { name: '本机执行回执', exact: true })
+        await expect(localReceipt.getByText('historical_acceptance', { exact: true })).toBeVisible()
+        await expect(localReceipt.getByText('a'.repeat(40), { exact: true })).toBeVisible()
+        await expect(localReceipt.getByText('通过', { exact: true })).toBeVisible()
+        await expect(localReceipt.getByText(/51 项页面检查/u)).toBeVisible()
+        await expect(localReceipt.getByText('3 条流程', { exact: true })).toBeVisible()
+        await expect(localReceipt.getByText('本机执行，使用登记开发 PostgreSQL 的隔离临时库', { exact: true })).toBeVisible()
+        await expect(localReceipt.getByText(/已清理.*0 个/u)).toBeVisible()
+        const history = receipts.getByRole('region', { name: '历史记录', exact: true })
+        await history.getByText('结果未证明', { exact: true }).waitFor()
+        assert.equal(await page.getByRole('button', { name: /准备完整回归|开始回归/u }).count(), 0)
+        const regressionViews = page.getByRole('tablist', { name: '完整回归视图', exact: true })
+        const regressionScope = regressionViews.getByRole('tab', { name: '验证范围', exact: true })
+        await regressionScope.click()
+        const regressionPlan = page.getByRole('region', { name: '验证范围', exact: true })
+        await regressionPlan.getByRole('navigation', { name: '业务链范围目录', exact: true }).getByRole('button', { name: nextChain.label, exact: true }).click()
+        await regressionPlan.getByRole('heading', { name: nextChain.label, exact: true }).waitFor()
+        assert.equal(new URL(page.url()).searchParams.get('planChain'), nextChain.key)
+        await regressionViews.getByRole('tab', { name: '执行记录', exact: true }).click()
+        await expect(localReceipt.getByText(/51 项页面检查/u)).toBeVisible()
+        await regressionScope.click()
+        await regressionPlan.getByRole('heading', { name: nextChain.label, exact: true }).waitFor()
+        await assertNoHorizontalOverflow(page, '只读完整回归记录')
+        assert.equal(workflow.actions.length, actions, '查看隔离回归历史不发起准备或执行')
       },
     },
     {
@@ -541,17 +458,17 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
         assert.equal(await page.getByText('历史记录', { exact: true }).count(), 0)
         const records = JSON.stringify(history.summary.unresolvedOperations)
         await page.getByRole('tab', { name: '执行记录', exact: true }).click()
-        const current = page.getByRole('tabpanel', { name: '执行记录', exact: true }).locator('.ant-collapse-item').filter({ hasText: '已完成' })
-        await current.locator('.ant-collapse-header').click()
+        assert.equal(await page.getByRole('button', { name: '返回准备数据', exact: true }).count(), 0)
+        const current = page.getByRole('tabpanel', { name: '执行记录', exact: true }).locator('.erp-dev-data-operation-detail')
+        await current.getByRole('list', { name: '执行状态事件', exact: true }).getByRole('button', { name: /已完成/u }).waitFor()
         await current.getByText('代码与参数快照未能核验，请检查原始存档；该快照不能作为复现依据。', { exact: true }).waitFor()
-        await current.getByText('排查信息', { exact: true }).click()
+        await current.getByRole('heading', { name: '排查信息', exact: true }).waitFor()
         await current.getByText('校验未通过', { exact: true }).waitFor()
         assert.equal(await current.getByText('已保存', { exact: true }).count(), 0)
-        await current.locator('.ant-collapse-header').click()
         const older = page.getByRole('region', { name: '历史记录' })
         await older.getByText('本地长期基础数据', { exact: true }).waitFor()
         await older.getByText('目标未确认', { exact: true }).waitFor()
-        await older.locator('summary').first().click()
+        await older.getByText('结果未证明', { exact: true }).waitFor()
         await older.getByText('44444444-4444-4444-8444-444444444444', { exact: true }).waitFor()
         assert.equal(JSON.stringify(history.summary.unresolvedOperations), records, '查看记录不得改写历史')
         await page.getByRole('tab', { name: '准备数据', exact: true }).click()

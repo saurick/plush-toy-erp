@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { buildManualAcceptanceProductAlbum } from "./manual-acceptance-product-images.mjs";
 
+export const MANUAL_ACCEPTANCE_BUSINESS_IMAGE_ATTACHMENT_COUNT = 7;
+
 function positive(id) {
   return Number.isSafeInteger(id) && id > 0;
 }
@@ -77,6 +79,7 @@ export function buildManualAcceptanceImageEvidence({
       "side",
     ],
   ];
+  assert.equal(candidates.length, MANUAL_ACCEPTANCE_BUSINESS_IMAGE_ATTACHMENT_COUNT);
   return candidates.map(
     ([owner_type, label, candidate, viewKey, attachmentType]) => {
       assert.ok(

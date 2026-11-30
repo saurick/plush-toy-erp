@@ -83,11 +83,6 @@
   gap: 8px;
 }
 
-.erp-help-center-page[data-directory-collapsed='true']
-  .erp-help-mobile-directory-button {
-  display: inline-flex;
-}
-
 .erp-help-center-search {
   width: 100%;
   max-width: none;
@@ -131,11 +126,6 @@
   gap: 0;
   overflow: hidden;
   background: var(--erp-surface-bg);
-}
-
-.erp-help-center-workspace[data-searching='true'],
-.erp-help-center-workspace[data-directory-collapsed='true'] {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .erp-help-sidebar {
@@ -1237,11 +1227,10 @@
   margin-top: 18px;
 }
 
-.erp-help-source-details > summary,
-.erp-help-role-context > summary {
+.erp-help-source-details > h3,
+.erp-help-role-context > h3 {
   padding: 12px 0;
   color: var(--erp-text-muted);
-  cursor: pointer;
 }
 
 .erp-help-source-details ol {
@@ -1270,9 +1259,7 @@
 
 .erp-help-flow__step:focus-visible,
 .erp-help-example__area > button:focus-visible,
-.erp-help-note:focus-visible,
-.erp-help-source-details > summary:focus-visible,
-.erp-help-role-context > summary:focus-visible {
+.erp-help-note:focus-visible {
   outline: 2px solid var(--erp-primary);
   outline-offset: 2px;
 }
@@ -1395,10 +1382,6 @@
 
 .erp-help-handbook-anchors {
   padding: 0 0 10px;
-}
-
-.erp-help-handbook-anchors__toggle {
-  width: fit-content;
 }
 
 .erp-help-handbook-anchors ol {

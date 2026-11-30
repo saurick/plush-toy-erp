@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   App,
@@ -17,6 +17,7 @@ import BusinessModal from '@/erp/components/business-list/BusinessModal'
 import AlertDialog from '@/common/components/modal/AlertDialog'
 import AppModal from '@/common/components/modal/AppModal'
 import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import { canRestoreOverlayFocus, useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import { showCopySuccess } from '@/common/components/feedback/copyFeedback.jsx'
 import {
   MESSAGE_CONFIG,
@@ -148,17 +149,18 @@ function EditorExample({ size = 'localAction', usageRules, usageId }) {
     setOpen(true)
   }
   const locateUsage = (part) => {
+    if (['failure', 'unknown', 'cancel'].includes(part) && !form.getFieldValue('subject')?.trim()) {
+      form.setFieldsValue({ subject: '确认里布交期' })
+    }
     if (part === 'failure' || part === 'unknown') {
       const failed = part === 'failure'
-      if (!form.getFieldValue('subject')?.trim()) {
-        form.setFieldsValue({ subject: '确认里布交期' })
-      }
       setScenario(part)
       setState(failed ? 'failed' : 'unknown')
       setFailure(failed ? DEMO_SAVE_FAILURE : '')
       failedOnce.current = failed
-    } else if (!scenario) {
-      setScenario('success')
+    } else if (part === 'cancel') {
+      setState('editing')
+      setDirty(true)
     }
     openEditor(part)
   }
@@ -219,7 +221,6 @@ function EditorExample({ size = 'localAction', usageRules, usageId }) {
         dirty={dirty && state !== 'unknown'}
         confirmLoading={busy}
         classNames={EDITOR_DIALOG_SECTIONS.includes(highlightedPart) ? { [highlightedPart]: PART_HIGHLIGHT } : undefined}
-        styles={highlightedPart === 'footer' ? { footer: { backgroundImage: 'var(--erp-control-usage-fill)' } } : undefined}
         cancelButtonProps={highlightedPart === 'cancel' ? { className: PART_HIGHLIGHT } : undefined}
         onCancel={() => {
           setOpen(false)
@@ -282,7 +283,7 @@ function EditorExample({ size = 'localAction', usageRules, usageId }) {
             />
           </Form.Item>
         </Form>
-        <p className="erp-feedback-note">
+        <p className={`erp-feedback-note ${highlightedPart === 'cancel' ? PART_HIGHLIGHT : ''}`.trim()}>
           {busy ? '正在处理，请稍候' : dirty ? '有未保存修改' : '尚未修改'}
           。本演示不写入业务数据。
         </p>
@@ -291,12 +292,17 @@ function EditorExample({ size = 'localAction', usageRules, usageId }) {
   )
 }
 
-function FeedbackExample() {
+function FeedbackExample({ usageExample }) {
   const { message, notification, key } = useDemoFeedback()
   const delay = useDemoDelay()
   const [failure, setFailure] = useState('')
   const [working, setWorking] = useState(false)
+  const [result, setResult] = useState('')
   const workingRef = useRef(false)
+  useLayoutEffect(() => {
+    if (usageExample === 'feedback-result') setResult('已应用本次样例条件。可继续查看结果。')
+    if (usageExample === 'feedback-error') setFailure('读取样例失败，当前条件已保留。')
+  }, [usageExample])
   const load = async () => {
     if (workingRef.current) return
     workingRef.current = true
@@ -305,6 +311,7 @@ function FeedbackExample() {
     try {
       await delay()
       message.success({ key, content: '演示文件已生成（未触发下载）' })
+      setResult('演示文件已生成，可继续操作。')
       setFailure('')
     } catch (error) {
       if (!isRpcAbortError(error))
@@ -319,9 +326,10 @@ function FeedbackExample() {
       <Space wrap>
         <Button
           data-feedback-part="message"
-          onClick={() =>
+          onClick={() => {
             message.success({ key, content: '已应用本次样例条件' })
-          }
+            setResult('已应用本次样例条件。可继续查看结果。')
+          }}
         >
           短暂成功 Toast
         </Button>
@@ -391,15 +399,18 @@ function FeedbackExample() {
             message.destroy()
             notification.destroy(key)
             setFailure('')
+            setResult('')
           }}
         >
           重置反馈
         </Button>
       </Space>
+      {result && <p data-sample-part="feedback-result" className="erp-feedback-note" role="status">{result}</p>}
       {failure ? (
         <Alert
           type="error"
           showIcon
+          data-sample-part="feedback-error"
           message={failure}
           action={
             <Button loading={working} onClick={load}>
@@ -415,7 +426,7 @@ function FeedbackExample() {
   )
 }
 
-function StandardModal({ open, close, classNames }) {
+function StandardModal({ open, close, classNames, part }) {
   return (
     <AppModal
       open={open}
@@ -423,23 +434,33 @@ function StandardModal({ open, close, classNames }) {
       width={560}
       classNames={classNames}
       onCancel={close}
-      footer={<Button onClick={close}>关闭</Button>}
+      footer={<Button className={part === 'footer' ? PART_HIGHLIGHT : undefined} onClick={close}>关闭</Button>}
     >
       <p>系统设置与只读信息使用标准弹窗，尺寸和内容按当前任务提供。</p>
     </AppModal>
   )
 }
 
-function ContextDrawer({ open, close, classNames, children }) {
+function ContextDrawer({ open, close, classNames, className, part, showAction, panelRef, afterOpenChange, children }) {
   return (
-    <AppDrawer title="采购单上下文摘要" open={open} onClose={close} width={420} classNames={classNames}>
-      <p>PO-DEMO · 草稿 · 采购说明待补齐</p>
+    <AppDrawer
+      title="采购单上下文摘要"
+      open={open}
+      onClose={close}
+      panelRef={panelRef}
+      afterOpenChange={afterOpenChange}
+      width={420}
+      className={className}
+      classNames={classNames}
+    >
+      <p data-sample-part="attachment-source" className={part === 'heading' ? PART_HIGHLIGHT : undefined}>PO-DEMO · 草稿 · 采购说明待补齐</p>
+      {showAction && <p data-sample-part="drawer-due-date" className={part === 'body' ? PART_HIGHLIGHT : undefined}>样例交期 2026-10-24</p>}
       {children}
     </AppDrawer>
   )
 }
 
-function RecordModal({ open, close, classNames, children }) {
+function RecordModal({ open, close, classNames, markClose, children }) {
   return (
     <BusinessModal
       title="附件预览样例"
@@ -447,7 +468,7 @@ function RecordModal({ open, close, classNames, children }) {
       size="recordDetails"
       classNames={classNames}
       onCancel={close}
-      footer={<Button onClick={close}>关闭预览</Button>}
+      footer={<Button data-sample-part={markClose ? 'attachment-return' : undefined} onClick={close}>关闭预览</Button>}
     >
       {children}
     </BusinessModal>
@@ -455,6 +476,11 @@ function RecordModal({ open, close, classNames, children }) {
 }
 
 function SessionAlertExample({ open, close, part }) {
+  const delay = useDemoDelay()
+  const firstAttempt = useRef(true)
+  useEffect(() => {
+    if (open) firstAttempt.current = true
+  }, [open])
   return (
     <AlertDialog
       open={open}
@@ -462,6 +488,13 @@ function SessionAlertExample({ open, close, part }) {
       message="请重新登录后继续使用。"
       confirmText="重新登录"
       className={part ? `erp-feedback-alert-part--${part}` : undefined}
+      onConfirm={part === 'action' ? async () => {
+        await delay()
+        if (firstAttempt.current) {
+          firstAttempt.current = false
+          throw new Error('Network error')
+        }
+      } : undefined}
       onClose={close}
     />
   )
@@ -477,29 +510,69 @@ const STANDALONE_OVERLAYS = {
 const OVERLAY_PARTS = {
   heading: ['header', 'body'],
   frame: ['content'],
-  footer: ['footer'],
+  footer: ['content'],
   body: ['body'],
+}
+
+function focusDrawerTarget(target) {
+  if (!target?.isConnected || target === document.activeElement || target.closest('[inert]') || !target.getClientRects().length) return
+  target.focus({ preventScroll: true })
 }
 
 function StandaloneOverlayExample({ type, usageId, usageRules, onEditorExample }) {
   const [open, setOpen] = useState(false)
   const [part, setPart] = useState(null)
+  const scope = useOverlayScope()
+  const drawerInvoker = useRef(null)
+  const drawerPanel = useRef(null)
+  const drawerWasOpen = useRef(false)
+  const drawerOpen = type === 'drawer' && open
   const { label, Component, content } = STANDALONE_OVERLAYS[type]
-  const openPart = (nextPart = null) => {
+  const openPart = (nextPart, button) => {
     if (nextPart === 'editor') {
       onEditorExample()
       return
     }
+    if (type === 'drawer') drawerInvoker.current = button
     setPart(nextPart)
     setOpen(true)
   }
-  const classNames = part && OVERLAY_PARTS[part]
-    ? Object.fromEntries(OVERLAY_PARTS[part].map((name) => [name, PART_HIGHLIGHT]))
+  const drawerCloseTarget = useCallback(() => {
+    const active = document.activeElement
+    const drawer = drawerPanel.current?.closest('.ant-drawer')
+    if (active && active !== document.body && !drawer?.contains(active)) return active
+    return canRestoreOverlayFocus(scope) ? drawerInvoker.current : null
+  }, [scope])
+  useLayoutEffect(() => {
+    const wasOpen = drawerWasOpen.current
+    drawerWasOpen.current = drawerOpen
+    // A close that interrupts the entrance can skip the drawer's motion callback.
+    if (wasOpen && !drawerOpen) focusDrawerTarget(drawerCloseTarget())
+  }, [drawerCloseTarget, drawerOpen])
+  const fields = type === 'drawer' && part === 'heading' ? ['header']
+    : type === 'drawer' && part === 'body' ? ['content'] : OVERLAY_PARTS[part]
+  const classNames = fields
+    ? Object.fromEntries(fields.map((name) => [name, PART_HIGHLIGHT]))
     : undefined
   return (
     <div className="erp-feedback-example">
-      <Button onClick={() => openPart()}>{label}</Button>
-      <Component open={open} close={() => setOpen(false)} part={part} classNames={classNames}>
+      <Button onClick={(event) => openPart(null, event.currentTarget)}>{label}</Button>
+      <Component
+        open={open}
+        close={() => setOpen(false)}
+        part={part}
+        classNames={classNames}
+        showAction={type === 'drawer'}
+        panelRef={type === 'drawer' ? drawerPanel : undefined}
+        afterOpenChange={type === 'drawer' ? (visible) => {
+          if (visible || drawerWasOpen.current) return
+          const target = drawerCloseTarget()
+          // rc-drawer tries its original trigger immediately after this callback.
+          queueMicrotask(() => {
+            if (!drawerWasOpen.current) focusDrawerTarget(target)
+          })
+        } : undefined}
+      >
         {content && <p>{content}</p>}
       </Component>
       {usageRules && (
@@ -516,26 +589,37 @@ function StandaloneOverlayExample({ type, usageId, usageRules, onEditorExample }
   )
 }
 
-function AttachmentDrawerExample() {
+function AttachmentDrawerExample({ usageExample }) {
   const [drawer, setDrawer] = useState(false)
-  const [preview, setPreview] = useState(false)
+  const [drawerReady, setDrawerReady] = useState(false)
+  const [previewRequested, setPreviewRequested] = useState(false)
+  const preview = drawerReady && previewRequested
   const [files, setFiles] = useState([])
   const attachmentName = files[0]?.name ?? '采购说明.txt'
+  const returning = usageExample === 'attachment-return'
+  useLayoutEffect(() => {
+    if (!usageExample?.startsWith('attachment-')) return
+    setDrawer(true)
+    setPreviewRequested(usageExample !== 'attachment-source')
+  }, [usageExample])
   return (
     <div className="erp-feedback-example" data-feedback-example="attachment-drawer">
       <Tooltip title="单击查看已有摘要，不离开当前页面">
-        <Button onClick={() => setDrawer(true)}>打开上下文抽屉</Button>
+        <Button data-sample-part={returning && !drawer ? 'attachment-return' : undefined} onClick={() => setDrawer(true)}>打开上下文抽屉</Button>
       </Tooltip>
       <ContextDrawer
         open={drawer}
+        className={returning && drawerReady && !preview ? 'erp-sample-attachment-return' : undefined}
+        afterOpenChange={(visible) => setDrawerReady(visible && drawer)}
         close={() => {
-          setPreview(false)
+          setPreviewRequested(false)
+          setDrawerReady(false)
           setDrawer(false)
         }}
       >
         <p>附件：{attachmentName}</p>
         <Space wrap>
-          <Button onClick={() => setPreview(true)}>打开附件预览</Button>
+          <Button onClick={() => setPreviewRequested(true)}>打开附件预览</Button>
           <Upload
             beforeUpload={() => false}
             fileList={files}
@@ -547,44 +631,62 @@ function AttachmentDrawerExample() {
           </Upload>
         </Space>
       </ContextDrawer>
-      <RecordModal open={preview} close={() => setPreview(false)}>
-        <p>{attachmentName}</p>
-        <p>示例展示附件名称，文件留在本地。</p>
+      <RecordModal open={preview} close={() => setPreviewRequested(false)} markClose={returning}>
+        <div data-sample-part="attachment-preview">
+          <p>{attachmentName}</p>
+          <p>示例展示附件名称，文件留在本地。</p>
+        </div>
       </RecordModal>
     </div>
   )
 }
 
-function DangerConfirmExample() {
-  const { modal } = App.useApp()
+function DangerConfirmExample({ usageExample, onDialogClose }) {
+  const { modal: appModal } = App.useApp()
+  const modal = useOverlayScope()?.modal ?? appModal
   const [voided, setVoided] = useState(false)
   const confirmation = useRef(null)
   useEffect(() => () => confirmation.current?.destroy(), [])
-  const confirmVoid = () => {
+  const confirmVoid = useCallback((part) => {
     if (confirmation.current) return
     confirmation.current = modal.confirm({
       maskClosable: true,
-      title: '作废样例草稿 PO-DEMO？',
-      content: '仅终止这份尚未生效的样例草稿，不改变库存。作废后不能恢复；可重新新建。',
+      title: <span data-sample-part="danger-title">作废样例草稿 PO-DEMO？</span>,
+      content: <span data-sample-part="danger-description">仅终止这份尚未生效的样例草稿，库存保持原值。作废后可重新新建。</span>,
       width: ERP_MODAL_WIDTHS.confirm,
       centered: true,
       autoFocusButton: 'cancel',
       okText: '作废草稿',
-      cancelText: '保留草稿',
+      cancelText: <span data-sample-part={part === 'danger-cancel' ? 'danger-cancel' : undefined}>保留草稿</span>,
       okButtonProps: { danger: true },
       onOk: () => setVoided(true),
       afterClose: () => {
         confirmation.current = null
+        if (part) onDialogClose?.()
       },
     })
-  }
+  }, [modal, onDialogClose])
+  useLayoutEffect(() => {
+    if (usageExample === 'danger-result') setVoided(true)
+    if (usageExample === 'danger-consequence' || usageExample === 'danger-cancel') confirmVoid(usageExample)
+  }, [confirmVoid, usageExample])
   return (
     <div className="erp-feedback-example" data-feedback-example="danger-confirm">
       <Space wrap>
-        <Button danger disabled={voided} onClick={confirmVoid}>危险操作确认</Button>
+        <Button
+          danger
+          disabled={voided}
+          data-sample-part="danger-trigger"
+          onClick={(event) => {
+            event.currentTarget.focus({ preventScroll: true })
+            confirmVoid()
+          }}
+        >
+          危险操作确认
+        </Button>
         <Button onClick={() => setVoided(false)}>重置草稿</Button>
       </Space>
-      <p role="status">样例草稿：{voided ? '已作废' : '未生效'}</p>
+      <p role="status" data-sample-part="danger-result">样例草稿：{voided ? '已作废' : '未生效'}</p>
     </div>
   )
 }
@@ -624,8 +726,10 @@ function Examples({ topic, size }) {
 
 export default function DevUIFeedbackExamples({ sample, ...props }) {
   const Sample = FEEDBACK_SCENES[sample]?.Component
+  const host = useOverlayScope()?.host
+  const getContainer = host ? () => host : undefined
   return (
-    <App message={MESSAGE_CONFIG} notification={NOTIFICATION_CONFIG}>
+    <App message={{ ...MESSAGE_CONFIG, getContainer }} notification={{ ...NOTIFICATION_CONFIG, getContainer }}>
       {Sample ? <Sample {...props} /> : sample ? <StandaloneOverlayExample type={sample} {...props} /> : <Examples {...props} />}
     </App>
   )

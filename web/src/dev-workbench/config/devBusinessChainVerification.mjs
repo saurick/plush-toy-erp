@@ -107,6 +107,19 @@ export function chainRuleTestingURL(ruleId) {
   return `${DEV_TESTING_ROUTE}?${new URLSearchParams({ view: 'coverage', coverage: 'rules', rule: ruleId })}`
 }
 
+export async function readChainVerificationBatches({ signal, fetchImpl = globalThis.fetch } = {}) {
+  const value = await requestWorkbenchJson(fetchImpl, DEV_CHAIN_AUDIT_API, {
+    signal, method: 'GET', headers: { Accept: 'application/json' },
+  })
+  if (!Array.isArray(value.batches) || value.batches.length > 200 ||
+    value.batches.some((batch) => !CHAIN_AUDIT_BATCH_PATTERN.test(batch.id) ||
+      !['ready', 'invalid'].includes(batch.status) ||
+      (batch.status === 'ready' && (!Array.isArray(batch.chainKeys) || !batch.chainKeys.every((key) => typeof key === 'string') || !Number.isFinite(Date.parse(batch.generatedAt)))))) {
+    throw new Error('invalid chain report index')
+  }
+  return value.batches
+}
+
 // Reports retain their existing identity and count checks. Reading a step
 // never runs a test or promotes a historical result to current evidence.
 export async function readChainVerificationEvidence({
@@ -130,18 +143,7 @@ export async function readChainVerificationEvidence({
     readIntegrationEvidence({ signal, fetchImpl }).then(
       normalizeBusinessRuleEvidence
     ),
-    (async () => {
-      const value = await requestWorkbenchJson(fetchImpl, DEV_CHAIN_AUDIT_API, {
-        signal, method: 'GET', headers: { Accept: 'application/json' },
-      })
-      if (!Array.isArray(value.batches) || value.batches.length > 200 ||
-        value.batches.some((batch) => !CHAIN_AUDIT_BATCH_PATTERN.test(batch.id) ||
-          !['ready', 'invalid'].includes(batch.status) ||
-          (batch.status === 'ready' && (!Array.isArray(batch.chainKeys) || !batch.chainKeys.every((key) => typeof key === 'string') || !Number.isFinite(Date.parse(batch.generatedAt)))))) {
-        throw new Error('invalid chain report index')
-      }
-      return value.batches
-    })(),
+    readChainVerificationBatches({ signal, fetchImpl }),
   ])
   return {
     report: coverage.status === 'fulfilled' ? coverage.value.report : null,
@@ -158,16 +160,26 @@ export async function readChainVerificationEvidence({
   }
 }
 
-export async function readChainVerificationBatch({
-  batch, chain, signal, fetchImpl = globalThis.fetch,
+export async function readChainAuditReport({
+  batch, signal, fetchImpl = globalThis.fetch,
 }) {
   if (!CHAIN_AUDIT_BATCH_PATTERN.test(batch)) throw new Error('链路批次无效')
   const value = await requestWorkbenchJson(fetchImpl, `${DEV_CHAIN_AUDIT_API}/report?${new URLSearchParams({ batch })}`, {
     signal, method: 'GET', headers: { Accept: 'application/json' },
   })
   validateBusinessChainReport(value.report)
-  if (value.batch !== batch || !value.report.chains.some((row) => row.key === chain.key) ||
+  if (value.batch !== batch ||
     !Array.isArray(value.files) || !['historical', 'unverified', 'unknown'].includes(value.freshness)) {
+    throw new Error('链路报告范围不匹配')
+  }
+  return value
+}
+
+export async function readChainVerificationBatch({
+  batch, chain, signal, fetchImpl = globalThis.fetch,
+}) {
+  const value = await readChainAuditReport({ batch, signal, fetchImpl })
+  if (!value.report.chains.some((row) => row.key === chain.key)) {
     throw new Error('链路报告范围不匹配')
   }
   const result = { audit: { ...value, chainKey: chain.key }, ruleResult: null, error: '' }

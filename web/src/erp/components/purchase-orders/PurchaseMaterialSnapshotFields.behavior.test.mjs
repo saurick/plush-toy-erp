@@ -4,7 +4,7 @@ import { act, createElement as h } from 'react'
 import { businessFormHarness } from '../../../../scripts/test/businessFormHarness.mjs'
 import { buildPurchaseOrderItemSourceValuesFromMaterial } from '../../utils/sourceOrderLineValues.mjs'
 
-test('采购下单名称复用行补充资料折叠，收起后完整保存，切换与清空材料不留旧值', async (t) => {
+test('采购下单名称直接显示并完整保存，切换与清空材料不留旧值', async (t) => {
   const ui = await businessFormHarness(t)
   const [{ Form }, { default: Fields }, { BusinessLineItemRow }, { default: BusinessLineTable }] =
     await Promise.all([
@@ -21,22 +21,16 @@ test('采购下单名称复用行补充资料折叠，收起后完整保存，�
       key: field.key,
       index: field.name,
       cells: [h('span', null, '材料')],
-      collapsibleDetails: true,
-      detailsToggleLabel: '下单材料信息',
     }, h(Fields, { fieldName: field.name }))))
     return h(Form, { form, initialValues: { items: [buildPurchaseOrderItemSourceValuesFromMaterial(materials[0])] } }, h(BusinessLineTable, {
       label: '采购明细',
       columns: [{ key: 'line', label: '序号' }, { key: 'material', label: '材料' }],
-      expandableDetails: true,
     }, rows))
   }
   await ui.render(h(Example))
-  assert.equal(Boolean(ui.field('下单材料名称').closest('[hidden]')), true)
-  const toggle = document.querySelector('button[aria-controls]')
-  await ui.click(toggle)
+  assert.equal(ui.field('下单材料名称').closest('[hidden]'), null)
   assert.equal(Boolean(ui.field('下单材料名称').closest('[hidden]')), false)
   await ui.fill('下单材料名称', '原单专用名称')
-  await ui.click(toggle)
   const saved = await form.validateFields()
   assert.equal(saved.items[0].material_name_snapshot, '原单专用名称')
   assert.equal(saved.items[0].material_code_snapshot, 'MAT-1')

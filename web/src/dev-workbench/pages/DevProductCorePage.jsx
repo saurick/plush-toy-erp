@@ -1,18 +1,20 @@
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef } from 'react'
 import { AppstoreOutlined, CloseOutlined } from '@ant-design/icons'
 import { Alert, Button, Tag, Typography } from 'antd'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
+import SlidingTabs from '@/common/components/navigation/SlidingTabs'
 import { DEV_PAGE_TITLE_BY_ROUTE, DEV_PRODUCT_CORE_ROUTE } from '../config/devRoutes.mjs'
 import SearchInput from '@/common/components/SearchInput'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import DevStaticGuidance from '../components/DevStaticGuidance.jsx'
-import { DirectoryHeader, DirectoryBranch, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
+import { DirectoryHeader, DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import { WorkbenchReading } from '../components/WorkbenchPattern.jsx'
 import DevProductCoreRelations from '../components/DevProductCoreRelations.jsx'
 import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
+import DevProductCoreChanges from './DevProductCoreChanges.jsx'
 import {
   DEV_PRODUCT_CORE_MEMBERSHIP_ALL,
   DEV_PRODUCT_CORE_MEMBERSHIP_ORDER,
@@ -60,7 +62,7 @@ function getProductCoreSource() {
   )
 }
 
-export default function DevProductCorePage() {
+function ProductCapabilityDirectory() {
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const source = useMemo(() => getProductCoreSource(), [])
@@ -161,10 +163,7 @@ export default function DevProductCorePage() {
     membership !== DEV_PRODUCT_CORE_MEMBERSHIP_ALL || Boolean(keyword.trim())
 
   return (
-    <div className="erp-dev-product-core-page erp-dev-workspace-page erp-dev-tool-page">
-      <DevPageNav />
-      <DevReadingReturn />
-
+    <div className="erp-dev-product-core-view-content">
       <DevPageHeader
         className="erp-dev-product-core-header"
         title={
@@ -240,23 +239,28 @@ export default function DevProductCorePage() {
             detailVisible={Boolean(selectedCapability)}
             catalog={filteredCapabilities.length > 0 ? (
               <div className="erp-directory-list erp-dev-product-core-groups">
-                <DirectoryHeader><strong>产品能力目录</strong></DirectoryHeader>
+                <DirectoryHeader>
+                  <strong>产品能力目录</strong>
+                </DirectoryHeader>
                 {capabilityGroups.map((group) => (
-                  <section className="erp-dev-product-core-group" key={group.key} data-membership={group.key}>
-                    <h2 className="erp-directory-group-title">{group.items[0].membership}</h2>
-                    <DirectoryBranch as="ul">
-                      {group.items.map((item) => (
-                        <li key={item.key}>
-                          <DirectoryItem
-                            aria-pressed={selectedCapability?.key === item.key}
-                            onClick={(event) => selectCapability(item, event)}
-                          >
-                            <span>{item.capability}</span>
-                          </DirectoryItem>
-                        </li>
-                      ))}
-                    </DirectoryBranch>
-                  </section>
+                  <DirectoryGroup
+                    key={group.key}
+                    className="erp-dev-product-core-group"
+                    data-membership={group.key}
+                    branchAs="ul"
+                    label={<span>{group.items[0].membership}</span>}
+                  >
+                    {group.items.map((item) => (
+                      <li key={item.key}>
+                        <DirectoryItem
+                          aria-pressed={selectedCapability?.key === item.key}
+                          onClick={(event) => selectCapability(item, event)}
+                        >
+                          <span>{item.capability}</span>
+                        </DirectoryItem>
+                      </li>
+                    ))}
+                  </DirectoryGroup>
                 ))}
               </div>
             ) : (
@@ -300,6 +304,43 @@ export default function DevProductCorePage() {
           <Text>{summary.boundary}</Text>
         </DevStaticGuidance>
       </main>
+    </div>
+  )
+}
+
+export default function DevProductCorePage() {
+  const location = useLocation()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const view = searchParams.get('view') === 'changes' ? 'changes' : 'catalog'
+
+  const changeView = useCallback((nextView) => {
+    const next = new URLSearchParams(searchParams)
+    if (nextView === 'changes') next.set('view', 'changes')
+    else next.delete('view')
+    setSearchParams(next, { state: location.state })
+  }, [searchParams, setSearchParams, location.state])
+
+  return (
+    <div className="erp-dev-product-core-page erp-dev-workspace-page erp-dev-tool-page">
+      <DevPageNav />
+      <DevReadingReturn />
+      <SlidingTabs
+        aria-label="产品能力视图"
+        activeKey={view}
+        onChange={changeView}
+        items={[
+          { key: 'catalog', label: '能力目录', children: <ProductCapabilityDirectory /> },
+          {
+            key: 'changes',
+            label: '需求变更',
+            children: (
+              <div className="erp-dev-product-core-view-content">
+                <DevProductCoreChanges active={view === 'changes'} />
+              </div>
+            ),
+          },
+        ]}
+      />
     </div>
   )
 }

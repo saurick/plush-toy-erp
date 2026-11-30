@@ -29,6 +29,7 @@ import {
   numeric20Scale6Units,
 } from '../../utils/numeric20Scale6.mjs'
 import { getWorkflowTaskActionOutcomeHint } from '../../utils/workflowTaskProcessingHint.mjs'
+import WorkflowFollowupDetails from '../../components/workflow/WorkflowFollowupDetails.jsx'
 import MobileTaskFlowHeader from './MobileTaskFlowHeader.jsx'
 import MobileTaskContextCard from './MobileTaskContextCard.jsx'
 import { taskDeviceNotice, taskNeedsDesktop, taskReadOnlyNotice } from '../../utils/taskHandlingPolicy.mjs'
@@ -82,6 +83,11 @@ function resolveAccessCopy(accessState, accessMessage) {
     return '当前任务仅供查看，您不能提交处理或催办。'
   }
   return ''
+}
+
+function MobileTaskHandlingRequirement({ task }) {
+  if (!task?.complete_condition || isTerminalWorkflowTask(task)) return null
+  return <p className="mobile-task-action-hint"><strong>办理要求</strong> {task.complete_condition}</p>
 }
 
 function validationErrorsFor({
@@ -556,6 +562,12 @@ function MobileWorkflowTaskActionScreen({
                 </div>
               )}
 
+              {effectiveAction === 'done' ? (
+                <>
+                  <WorkflowFollowupDetails task={task} />
+                  <MobileTaskHandlingRequirement task={task} />
+                </>
+              ) : null}
               {effectiveAction ? (
                 <div className="mobile-task-action-field">
                   <label htmlFor={`${fieldID}-reason`}>
@@ -712,6 +724,7 @@ export default function MobileTaskActionScreen(props) {
         <main className="mobile-role-tasks-page__detail-main mobile-detail-content">
           <MobileTaskContextCard task={task} />
           <p>{taskDeviceNotice(task) || '本次办理已结束，可回看任务资料和结果。'}</p>
+          <MobileTaskHandlingRequirement task={task} />
         </main>
         <div className="mobile-role-action-bar">
           <MobileTaskAttachments task={task} canManage={canManageAttachments} />
@@ -754,6 +767,7 @@ export default function MobileTaskActionScreen(props) {
         {!taskForm ? <MobileTaskContextCard task={task} /> : null}
         {taskDeviceNotice(task) && !sourceReadOnly && (!taskForm || !taskNeedsDesktop(task)) ? <p>{taskDeviceNotice(task)}</p> : null}
         <div className="erp-material-task-action erp-material-task-action--mobile">
+          {!sourceReadOnly || readOnlyNotice ? <MobileTaskHandlingRequirement task={task} /> : null}
           {content}
         </div>
         <MobileBackToTop enabled={!taskForm || !taskNeedsDesktop(task)} />

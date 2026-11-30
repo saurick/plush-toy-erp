@@ -5,7 +5,7 @@ import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { RpcErrorCode } from '@/common/consts/errorCodes'
-import { listProductImageReferences } from '../../api/attachmentApi.mjs'
+import { listProductImageReferences } from '@/common/api/attachmentReadApi.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
 import {
@@ -139,19 +139,22 @@ export default function ProductIdentity({
   className = '',
   thumbnail,
 }) {
+  const { taskOverviewProducts } = useBusinessPageContext() || {}
+  const overviewProduct = taskOverviewProducts?.get(Number(productId))
+  const showCode = code && !overviewProduct?.numbers.has(String(code).trim())
   return (
     <span
       className={`erp-product-identity${compact ? ' erp-product-identity--compact' : ''}${className ? ` ${className}` : ''}`}
     >
-      {thumbnail ?? <ProductThumbnail
+      {thumbnail ?? (overviewProduct?.hasImage ? null : <ProductThumbnail
         productId={productId}
         name={name}
         code={code}
         preview={preview}
-      />}
+      />)}
       <span className="erp-product-identity__text">
         <SearchMatch>{children || name || '产品'}</SearchMatch>
-        {code ? (
+        {showCode ? (
           <small>
             {copyCode ? (
               <BusinessCopyField label={copyCode.label} value={code} revealOnHover={copyCode.revealOnHover}><SearchMatch>{code}</SearchMatch></BusinessCopyField>

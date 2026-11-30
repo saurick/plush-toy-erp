@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { buildManualAcceptanceProductAlbum, MANUAL_ACCEPTANCE_PRODUCT_STYLES } from "./manual-acceptance-product-images.mjs";
+import { manualAcceptanceFollowupCode } from "./manual-acceptance-followup-identity.mjs";
+import { MANUAL_ACCEPTANCE_PRODUCT_STYLES, reconcileManualAcceptanceProductImages } from "./manual-acceptance-product-images.mjs";
 import { FORM_MEDIA_CASES, advanceOutsourcingOrderLifecycle, formMediaCodes } from "./manual-acceptance-source-data.mjs";
 import { applyFinishedGoodsDeliveryProcess } from "./manual-acceptance-source-driven-facts.mjs";
 
@@ -148,30 +149,6 @@ function attachmentHash(attachment) {
   return createHash("sha256").update(Buffer.from(attachment?.content_base64 ?? "", "base64")).digest("hex");
 }
 
-async function ensureMediaAlbum({ rpc, apply, product, photoCase }) {
-  const owner = { owner_type: "product", owner_id: product.id };
-  const list = async () => (await rpc({ actor: "admin", domain: "attachment", method: "list_attachments", params: owner })).attachments
-    .filter((item) => item.attachment_type === "product_image" && !item.withdrawn_at);
-  let images = await list();
-  if (photoCase === "none") {
-    assert.equal(images.length, 0, `${product.code} should be waiting for a photo`);
-    return null;
-  }
-  const fixture = buildManualAcceptanceProductAlbum(product).find((view) => view.slot === "secondary");
-  if (images.length === 0 && apply) {
-    await rpc({ actor: "admin", domain: "attachment", method: "upload_attachment", params: {
-      ...owner, attachment_type: "product_image", slot_key: fixture.slot, file_name: fixture.file_name,
-      mime_type: fixture.mime_type, content_base64: fixture.content.toString("base64"),
-    } });
-    images = await list();
-  }
-  assert.equal(images.length, 1, `${product.code} should have exactly one secondary image`);
-  const image = check(product.code, images[0], { ...owner, slot_key: fixture.slot, file_name: fixture.file_name, sha256: fixture.sha256 });
-  const { attachment } = await rpc({ actor: "admin", domain: "attachment", method: "download_attachment", params: { id: image.id } });
-  assert.equal(attachmentHash(attachment), fixture.sha256, `${product.code} photo download differs`);
-  return { id: image.id, sha256: fixture.sha256 };
-}
-
 export async function prepareFormCoverageMasterData({ plan, sourceReport, rpc, apply }) {
   const { prefix, materialWarehouse } = plan;
   const reference = sourceReport.referenceRecords;
@@ -220,58 +197,190 @@ export async function prepareFormCoverageMasterData({ plan, sourceReport, rpc, a
     assert.ok(material.code.startsWith(`${prefix}-WL-`), "default warehouse requires a current simulated material");
     materialFields.push(await fillOptionalMasterFields(rpc, apply, "material", material, "code", { default_warehouse_id: materialWarehouse.id }));
   }
-  const media = [];
-  const unit = reference.units.find((item) => item.key === "piece");
-  assert.ok(unit?.id, "photo case has no piece unit");
-  for (const entry of FORM_MEDIA_CASES) {
-    const { code, skuCode } = formMediaCodes(prefix, entry.key);
-    const product = await ensureMaster(rpc, apply, "product", {
-      code, name: entry.name, style_no: entry.style, default_unit_id: unit.id,
-      ...(entry.key === "secondary" ? { english_name: "Cloud Bear", hs_code: "9503002100", unit_net_weight_g: "168" } : {}),
-    });
-    const sku = await ensureMaster(rpc, apply, "product_sku", {
-      sku_code: skuCode, sku_name: entry.skuName, product_id: product.id, default_unit_id: unit.id,
-      color: "米白", size: "小号", barcode: `${skuCode}-01`,
-    }, { key: "sku_code", listKey: "product_skus" });
-    const image = await ensureMediaAlbum({ rpc, apply, product, photoCase: entry.key });
-    media.push({ ...entry, code, skuCode, productId: product.id, skuId: sku.id, image });
-  }
+  const media = await prepareFormCoverageMediaProducts({ prefix, units: reference.units, rpc, apply });
   const defaults = await prepareFormCoverageDefaults({ plan, reference, rpc, apply });
   return { customers, suppliers, productFields, skuFields, materialFields, media, defaults };
 }
 
+export async function prepareFormCoverageMediaProducts({ prefix, units, rpc, apply }) {
+  const unit = units.find((item) => item.key === "piece");
+  assert.ok(unit?.id, "photo case has no piece unit");
+  const mediaProducts = FORM_MEDIA_CASES.map((entry) => ({ ...entry, ...formMediaCodes(prefix, entry.key) }));
+  const imageReport = await reconcileManualAcceptanceProductImages({
+    products: mediaProducts,
+    apply,
+    rpc: (request) => rpc({ actor: "admin", ...request }),
+    ensureProduct: (entry) => ensureMaster(rpc, apply, "product", {
+      code: entry.code, name: entry.name, style_no: entry.style, default_unit_id: unit.id,
+      ...(entry.key === "secondary" ? { english_name: "Cloud Bear", hs_code: "9503002100", unit_net_weight_g: "168" } : {}),
+    }),
+  });
+  const media = [];
+  for (const entry of mediaProducts) {
+    const album = exact(imageReport.records, "productCode", entry.code);
+    assert.ok(album?.attachmentId, `${entry.code} has no verified primary image`);
+    const sku = await ensureMaster(rpc, apply, "product_sku", {
+      sku_code: entry.skuCode, sku_name: entry.skuName, product_id: album.productId, default_unit_id: unit.id,
+      color: "米白", size: "小号", barcode: `${entry.skuCode}-01`,
+    }, { key: "sku_code", listKey: "product_skus" });
+    media.push({
+      ...entry,
+      productId: album.productId,
+      skuId: sku.id,
+      image: { id: album.attachmentId, sha256: album.sha256 },
+      photos: album.photos,
+    });
+  }
+  return media;
+}
+
+const SALES_PHOTO_REVIEWS = [
+  {
+    status: "ready",
+    title: "核对外箱唛头与产品图",
+    description: "对照本单的产品照片、款号和装箱说明，确认外箱唛头可用于打样。",
+  },
+  {
+    status: "blocked",
+    title: "确认包装文字与交货要求",
+    description: "核对客户确认过的外箱文字与送货地址，确认后交给包装岗位。",
+    action: "block",
+    reason: "客户还未确认外箱侧面的收货标识，收到书面回复后继续。",
+  },
+  {
+    status: "done",
+    title: "复核订单款号与产品主图",
+    description: "将订单明细的款号、颜色和规格与相册正面图逐项核对。",
+    action: "complete",
+    reason: "已核对订单款号、米白颜色和小号规格，产品主图与订单一致。",
+  },
+];
+
+async function prepareSalesPhotoReviews({ plan, rpc, apply, orderNo, owner, photo, dueAt, creator }) {
+  const actor = "sales";
+  const workflow = (method, params) => rpc({ actor, domain: "workflow", method, params });
+  const profile = await rpc({ actor, domain: "auth", method: "me", params: {} });
+  assert.equal(profile.username, plan.roleUsers.sales);
+  assert.ok(Number.isSafeInteger(profile.id) && profile.id > 0);
+  const { attachment } = await rpc({
+    actor, domain: "attachment", method: "download_attachment", params: { id: photo.image.id },
+  });
+  assert.equal(attachmentHash(attachment), photo.image.sha256, `${orderNo} sales cannot download the product image`);
+  const evidence = [];
+  for (const spec of SALES_PHOTO_REVIEWS) {
+    const key = `manual-acceptance:${plan.runId}:form-task-information:${spec.status}`;
+    const taskCode = manualAcceptanceFollowupCode(creator.id, key);
+    const expected = {
+      ...owner, task_code: taskCode, task_group: "business_followup", created_by: creator.id,
+      source_no: orderNo, owner_role_key: actor, assignee_id: profile.id, task_name: spec.title,
+    };
+    const { tasks } = await workflow("list_tasks", { ...owner, task_group: "business_followup", keyword: taskCode, limit: 10, offset: 0 });
+    let row = exact(tasks, "task_code", taskCode);
+    if (!row && apply) {
+      const { task } = await rpc({
+        actor: "pmc", domain: "workflow", method: "create_followup_task",
+        params: {
+          ...owner, task_name: spec.title, description: spec.description, owner_role_key: actor,
+          assignee_id: profile.id, due_at: dueAt, priority: 0, idempotency_key: key,
+        },
+      });
+      row = task;
+    }
+    const assertReview = (task) => {
+      check(orderNo, task, expected);
+      assert.equal(task.payload?.description, spec.description, `${spec.title} task instructions differ`);
+    };
+    assertReview(row);
+    if (apply && spec.action && row.task_status_key === "ready" && row.version === 1) {
+      const { task } = await workflow(`${spec.action}_task_action`, {
+        task_id: row.id, expected_version: row.version, action_key: spec.action,
+        idempotency_key: `${key}:${spec.action}`, reason: spec.reason,
+        ...(spec.action === "complete" ? { payload: { feedback: spec.reason } } : {}),
+      });
+      assert.equal(task?.id, row.id);
+      assert.equal(task.task_status_key, spec.status);
+    }
+    const { task } = await workflow("get_task", { task_id: row.id });
+    assertReview(task);
+    assert.ok(task.task_no && task.due_at > task.created_at, `${spec.title} is missing its task number or due date`);
+    assert.ok(task.display_context?.available && task.display_context.items.some(
+      (item) => item.kind === "product" && item.product_id === photo.productId && item.image_attachment_id === photo.image.id,
+    ), `${spec.title} is missing its source product image`);
+    const { items } = await workflow("list_task_events", { task_id: task.id, limit: 20 });
+    assert.ok(items.some((event) => event.to_status_key === "ready"), `${spec.title} is missing its creation event`);
+    if (spec.action)
+      assert.ok(items.some((event) => event.to_status_key === spec.status && event.reason === spec.reason && event.actor_role_key === actor),
+        `${spec.title} is missing the recorded ${spec.action} action`);
+    evidence.push({
+      taskId: task.id, taskNo: task.task_no, taskCode: task.task_code, title: task.task_name, role: actor,
+      orderNo, status: task.task_status_key, productCode: photo.code, photo: photo.key,
+      imageId: photo.image.id, eventCount: items.length,
+    });
+  }
+  for (const sample of evidence) {
+    const chain = await workflow("get_task_handling_chain", { task_id: sample.taskId, view: "order" });
+    const visibleIDs = new Set(chain.items.map((item) => item.id));
+    assert.ok(evidence.every(({ taskId }) => visibleIDs.has(taskId)), `${sample.taskNo} order progress is missing one of its review tasks`);
+    sample.orderTaskCount = visibleIDs.size;
+  }
+  return evidence;
+}
+
 export async function prepareFormCoverageTaskPhotos({ plan, rpc, apply, sources, media }) {
   const evidence = [];
-  const dueAt = Date.parse(`${plan.anchorDate}T17:00:00+08:00`) / 1000 + 10 * 86400;
+  const creator = await rpc({ actor: "pmc", domain: "auth", method: "me", params: {} });
+  assert.equal(creator.username, plan.roleUsers.pmc);
+  assert.ok(Number.isSafeInteger(creator.id) && creator.id > 0);
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
+  const dueAt = Math.max(
+    Date.parse(`${plan.anchorDate}T17:00:00+08:00`) / 1000 + 10 * 86400,
+    Date.parse(`${today}T17:00:00+08:00`) / 1000 + 3 * 86400,
+  );
   for (const source of sources.filter((item) => item.mediaCase)) {
     const photo = exact(media, "key", source.mediaCase);
-    assert.ok(photo && source.lines.some((line) => line.productId === photo.productId), "photo task must have the exact sales order product");
+    assert.ok(photo?.image?.id && source.lines.some((line) => line.productId === photo.productId), "photo task must have the exact sales order product and its primary image");
     const orderNo = source.salesOrder.orderNo;
     const owner = { source_type: "sales_order", source_id: source.salesOrder.id };
+    const idempotencyKey = `manual-acceptance:${plan.runId}:form-photo:${photo.key}`;
+    const taskCode = manualAcceptanceFollowupCode(creator.id, idempotencyKey);
+    const description = "按订单上的产品资料办理。";
+    const view = exact(photo.photos, "slotKey", photo.key);
+    assert.ok(view?.attachmentId, `${orderNo} has no ${photo.key} photo`);
+    const { attachment } = await rpc({
+      actor: "engineering", domain: "attachment", method: "download_attachment", params: { id: view.attachmentId },
+    });
+    assert.equal(attachmentHash(attachment), view.sha256, `${orderNo} engineering cannot download its product photo`);
     const read = async () => {
-      const board = await rpc({ actor: "engineering", domain: "workflow", method: "get_task_board", params: { owner_role_key: "engineering", keyword: orderNo, limit: 30, offset: 0 } });
+      const board = await rpc({ actor: "engineering", domain: "workflow", method: "get_task_board", params: { owner_role_key: "engineering", keyword: taskCode, limit: 10, offset: 0 } });
       const tasks = board.lanes.flatMap((lane) => lane.tasks || []).filter((task) => task.source_id === owner.source_id && task.source_type === owner.source_type);
-      return exact(tasks, "task_name", photo.task);
+      return exact(tasks, "task_code", taskCode);
     };
     let task = await read();
     if (!task && apply) {
       await rpc({ actor: "pmc", domain: "workflow", method: "create_followup_task", params: {
-        ...owner, task_name: photo.task, description: "按订单上的产品资料办理。", owner_role_key: "engineering",
-        due_at: dueAt, priority: 0, idempotency_key: `manual-acceptance:${plan.runId}:form-photo:${photo.key}`,
+        ...owner, task_name: photo.task, description, owner_role_key: "engineering",
+        due_at: dueAt, priority: 0, idempotency_key: idempotencyKey,
       } });
       task = await read();
     }
-    check(orderNo, task, { source_no: orderNo, ...owner });
+    check(orderNo, task, {
+      ...owner, source_no: orderNo, owner_role_key: "engineering", created_by: creator.id,
+      task_group: "business_followup", task_code: taskCode, task_name: photo.task,
+    });
+    assert.equal(task.payload?.description, description);
+    assert.ok(task.task_no, `${orderNo} engineering task has no task number`);
     assert.equal(task.display_context?.available, true, `${orderNo} task has no display context`);
     const product = task.display_context.items.find((entry) => entry.kind === "product" && entry.product_id === photo.productId);
     assert.ok(product, `${orderNo} task has no product context`);
-    assert.equal(product.image_attachment_id || null, null, `${orderNo} should not have a primary image`);
-    assert.equal(product.has_product_images, Boolean(photo.image), `${orderNo} task photo availability does not match its actual album`);
-    if (photo.image) {
-      const { attachment } = await rpc({ actor: "engineering", domain: "attachment", method: "download_attachment", params: { id: photo.image.id } });
-      assert.equal(attachmentHash(attachment), photo.image.sha256, `${orderNo} engineering cannot download its side photo`);
+    assert.equal(product.image_attachment_id, photo.image.id, `${orderNo} task primary image differs`);
+    assert.equal(product.has_product_images, true, `${orderNo} task has no image gallery`);
+    evidence.push({
+      taskId: task.id, taskNo: task.task_no, taskCode: task.task_code, title: task.task_name, role: "engineering",
+      orderNo, status: task.task_status_key, productCode: photo.code, photo: photo.key, imageId: view.attachmentId,
+    });
+    if (photo.key === "primary") {
+      evidence.push(...await prepareSalesPhotoReviews({ plan, rpc, apply, orderNo, owner, photo, dueAt, creator }));
     }
-    evidence.push({ taskCode: task.task_code, orderNo, productCode: photo.code, photo: photo.key, imageId: photo.image?.id ?? null });
   }
   return evidence;
 }
@@ -606,6 +715,71 @@ export async function verifyFormCoveragePurchases({ engineering, materialPreview
     }
   }
   return { approvals, arrivals };
+}
+
+const PURCHASE_FOLLOWUPS = [
+  {
+    key: "delivery",
+    title: "核对材料交期与来源用料审批",
+    description: "按采购单核对物料、用量和交付日期，记录供应商确认结果。",
+    feedback: "已核对用料审批、交付日期和包装标签，采购单资料齐全。",
+  },
+  {
+    key: "receipt",
+    title: "核对材料到货验收资料",
+    description: "对照来源单的用料审批和产品图，核对到货标签、交付批次与检验要求。",
+  },
+];
+
+export async function prepareFormCoveragePurchaseFollowups({ plan, rpc, apply, purchases }) {
+  const source = purchases.arrivals[0];
+  assert.ok(source?.productIds?.length, "purchase follow-ups need an approved purchase with product images");
+  const actor = "purchase";
+  const scope = { source_type: "purchase_order", source_id: source.orderId };
+  const workflow = (method, params, caller = actor) => rpc({ actor: caller, domain: "workflow", method, params });
+  const [creator, profile] = await Promise.all(["admin", actor].map((account) =>
+    rpc({ actor: account, domain: "auth", method: "me", params: {} })));
+  assert.equal(creator.username, "admin");
+  assert.equal(profile.username, plan.roleUsers.purchase);
+  assert.ok(creator.id > 0 && profile.id > 0);
+  const dueAt = Math.floor(Date.now() / 1000) + 6 * 86400;
+  const samples = [];
+  for (const spec of PURCHASE_FOLLOWUPS) {
+    const key = `manual-acceptance:${plan.runId}:form-purchase-followup:${spec.key}`;
+    const taskCode = manualAcceptanceFollowupCode(creator.id, key);
+    const expected = {
+      ...scope, task_code: taskCode, task_group: "business_followup", created_by: creator.id,
+      source_no: source.orderNo, owner_role_key: actor, assignee_id: profile.id, task_name: spec.title,
+    };
+    const { tasks } = await workflow("list_tasks", { ...scope, task_group: "business_followup", keyword: taskCode, limit: 10, offset: 0 });
+    let task = exact(tasks, "task_code", taskCode);
+    if (!task && apply) {
+      ({ task } = await workflow("create_followup_task", {
+        ...scope, task_name: spec.title, description: spec.description, owner_role_key: actor,
+        assignee_id: profile.id, due_at: dueAt, priority: 0, idempotency_key: key,
+      }, "admin"));
+    }
+    check(source.orderNo, task, expected);
+    ({ task } = await workflow("get_task", { task_id: task.id }));
+    check(source.orderNo, task, expected);
+    assert.equal(task.payload?.description, spec.description);
+    assert.ok(task.display_context?.items.some((item) => item.kind === "product" &&
+      source.productIds.includes(item.product_id) && item.image_attachment_id > 0), `${taskCode} has no product from this approval`);
+    if (apply && spec.feedback && task.task_status_key === "ready" && task.version === 1) {
+      ({ task } = await workflow("complete_task_action", {
+        task_id: task.id, expected_version: task.version, action_key: "complete",
+        idempotency_key: `${key}:complete`, reason: spec.feedback, payload: { feedback: spec.feedback },
+      }));
+      check(source.orderNo, task, expected);
+    }
+    const { items } = await workflow("list_task_events", { task_id: task.id, limit: 20 });
+    assert.ok(items.some((event) => event.to_status_key === "ready"));
+    if (spec.feedback) {
+      assert.ok(items.some((event) => event.to_status_key === "done" && event.reason === spec.feedback && event.actor_role_key === actor));
+    }
+    samples.push({ id: task.id, taskCode, taskNo: task.task_no, sourceNo: task.source_no, status: task.task_status_key });
+  }
+  return samples;
 }
 
 export async function verifyFormCoverageWarehouseWork({ rpc, orders, sourceReport }) {

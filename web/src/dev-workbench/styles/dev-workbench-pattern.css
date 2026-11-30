@@ -24,7 +24,7 @@
 }
 
 .erp-workbench-reading--custom-catalog {
-  grid-template-columns: minmax(0, 1fr) minmax(300px, min(40%, 520px));
+  grid-template-columns: var(--erp-workbench-reading-columns, minmax(0, 1fr) minmax(300px, min(40%, 520px)));
 }
 
 .erp-workbench-reading--catalog-only {
@@ -54,7 +54,7 @@
     flex-wrap: wrap;
   }
 
-  .erp-workbench-reading__catalog > .erp-directory-list > button {
+  .erp-workbench-reading__catalog > .erp-directory-list > :is(button, a.erp-directory-item) {
     width: auto;
     max-width: 100%;
   }
@@ -158,6 +158,62 @@
   overflow-wrap: anywhere;
 }
 
+.erp-workbench-execution-track {
+  display: flex;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 4px;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.erp-workbench-execution-track > li {
+  position: relative;
+  display: flex;
+  flex: 1 0 132px;
+  min-width: 0;
+  max-width: 240px;
+}
+
+.erp-workbench-execution-track > li + li:not([data-disconnected])::before {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: -16px;
+  width: 16px;
+  border-block-start: 1px solid var(--erp-border-strong);
+  content: '';
+}
+
+.erp-workbench-execution-track .erp-directory-item {
+  display: grid;
+  align-content: start;
+  justify-content: stretch;
+  gap: 4px;
+  align-self: stretch;
+  min-height: 56px;
+  border: 1px solid var(--erp-border);
+  overflow-wrap: anywhere;
+}
+
+.erp-workbench-execution-track .erp-directory-item[aria-pressed='true'] {
+  border-color: var(--erp-primary);
+}
+
+.erp-workbench-evidence-meter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-workbench-evidence-meter > [aria-hidden='true'] {
+  flex: 1 0 100px;
+  max-width: 330px;
+}
+
 .erp-workbench-notice {
   --workbench-notice-color: var(--erp-text-muted);
 
@@ -227,9 +283,8 @@
   overflow-wrap: anywhere;
 }
 
-.erp-workbench-notice__details summary {
+.erp-workbench-notice__details > h3 {
   width: fit-content;
-  cursor: pointer;
 }
 
 .erp-workbench-notice__details > div {

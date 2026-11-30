@@ -1,55 +1,8 @@
+import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { WORKFLOW_TASK_BOARD_LANE_KEYS } from '../../src/erp/utils/workflowTaskBoardContract.mjs'
 
-async function assertOrderDirection(assert, chain) {
-  const geometry = await chain.evaluate((root) => {
-    const main = root.querySelector('.workflow-business-chain__main')
-    const groups = [...main.querySelectorAll(':scope > .workflow-business-chain__group')]
-    const markers = groups.map((group) => group.querySelector('.workflow-process-stage__marker').getBoundingClientRect())
-    const exception = root.querySelector('.workflow-business-chain__exceptions')
-    const headers = [...root.querySelectorAll('.workflow-business-chain__node')].map((node) => {
-      const marker = node.querySelector('.workflow-business-chain__marker').getBoundingClientRect()
-      const title = node.querySelector('strong').getBoundingClientRect()
-      const status = node.querySelector('.workflow-business-chain__stage-status').getBoundingClientRect()
-      const icon = node.querySelector('.workflow-business-chain__chevron svg').getBoundingClientRect()
-      const box = node.getBoundingClientRect()
-      const center = (rect) => rect.top + rect.height / 2
-      return { rightGap: box.right - icon.right, centerDelta: Math.max(...[marker, title, status].map((rect) => Math.abs(center(rect) - center(icon)))), width: icon.width, height: icon.height }
-    })
-    return {
-      headers,
-      numbers: groups.map((group) => group.querySelector('.workflow-process-stage__marker').textContent),
-      forward: markers.every((marker, index) => !index || (marker.top > markers[index - 1].bottom && Math.abs(marker.x - markers[index - 1].x) <= 1)),
-      continuous: groups.every((group, index) => {
-        const line = getComputedStyle(group, '::before')
-        if (getComputedStyle(group, '::after').content !== 'none') return false
-        if (index === groups.length - 1) return line.content === 'none'
-        const box = group.getBoundingClientRect()
-        const next = markers[index + 1]
-        return Math.abs(box.top + parseFloat(line.top) - (markers[index].top + markers[index].height / 2)) <= 1 &&
-          Math.abs(box.bottom - parseFloat(line.bottom) - (next.top + next.height / 2)) <= 1 &&
-          Math.abs(box.left + parseFloat(line.left) + parseFloat(line.width) / 2 - (markers[index].left + markers[index].width / 2)) <= 1 &&
-          parseFloat(line.width) === 1
-      }),
-      separated: !main.querySelector('.workflow-business-chain__exceptions, .workflow-business-chain__unclassified'),
-      compact: groups.every((group) => {
-        const header = group.querySelector('.workflow-business-chain__node')
-        return header.ariaExpanded !== 'false' || Math.abs(group.getBoundingClientRect().height - header.getBoundingClientRect().height) <= 1
-      }),
-      branch: !exception || (getComputedStyle(exception).borderTopStyle === 'dashed' && Boolean(exception.querySelector('[aria-label="branches"]')) && exception.querySelector('.workflow-business-chain__branch-label')?.textContent === '分支'),
-      overflow: root.scrollWidth - root.clientWidth,
-    }
-  })
-  assert.deepEqual(geometry.numbers, ['1', '2', '3', '4', '5', '6', '7'])
-  assert.equal(await chain.locator('.workflow-business-chain__order').count(), 0)
-  assert.doesNotMatch(await chain.innerText(), /阶段顺序/u)
-  assert.ok(geometry.headers.every((header) => header.centerDelta <= 1 && header.rightGap <= 1 && Math.abs(header.width - 12) <= 1 && Math.abs(header.height - 12) <= 1), `展开与收起图标均与阶段标题、状态和节点居中对齐: ${JSON.stringify(geometry.headers)}`)
-  assert.ok(geometry.forward && geometry.continuous && geometry.separated && geometry.branch && geometry.overflow <= 1, `阶段方向或异常分支不清晰: ${JSON.stringify(geometry)}`)
-  assert.ok(geometry.compact, '收起的阶段只占一行标题的高度')
-  return geometry
-}
-
 export function createTaskBusinessReturnScenarios({ assert, path, outputDir, customerRuntimeEffectiveSession, assertNoHorizontalOverflow }) {
-  const returnScenarios = [false, true].map((mobile) => {
+  const returnScenarios = [{ mobile: false }, { mobile: true }, { mobile: false, scopedOrder: true }, { mobile: true, scopedOrder: true }].map(({ mobile, scopedOrder }) => {
     const taskName = '确认包装版本'
     const task = {
       id: 98901,
@@ -71,9 +24,12 @@ priority: 0,
     const permissions = ['workflow.task.read', 'production.wip.read', 'production.packaging_material.confirm', 'mobile.sales.access']
     let saved = false
     let detailReads = 0
+    let orderReads = 0
     let failFocusedRead = false
+    let orderRefreshGate = null
+    const secondOrder = { key: 'orders:2', kind: 'sales_order', no: 'SO-STYLE-L1-SECOND' }
     return {
-      name: `task-business-return-${mobile ? 'mobile' : 'desktop'}`,
+      name: scopedOrder ? 'task-order-progress-return-'+(mobile?'mobile':'desktop') : `task-business-return-${mobile ? 'mobile' : 'desktop'}`,
       path: mobile ? '/m/sales/tasks' : '/erp/task-board',
       auth: 'admin',
 productionOrderReleased: true,
@@ -91,7 +47,9 @@ menus: [
       beforeNavigate: async (page) => {
         saved = false
         detailReads = 0
+        orderReads = 0
         failFocusedRead = false
+        orderRefreshGate = null
         await page.route('**/rpc/production_wip', async (route) => {
           const { method, params } = route.request().postDataJSON()
           if (method === 'execute_production_wip_action' && params.action === 'CONFIRM_PACKAGING_MATERIAL') {
@@ -106,11 +64,12 @@ menus: [
           const { id, method, params = {} } = route.request().postDataJSON()
           let data
           if (method === 'get_task_handling_chain' && params.task_id === task.id) {
+            if (params.view === 'order') orderReads++
             if (params.view === 'task' && failFocusedRead) {
               return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 500, message: '读取失败' } } })
             }
             const item = (id, task_name, patch = {}) => ({ id, task_name, task_group: '', task_status_key: 'ready', owner_role_key: 'sales', source_type: 'production_wip_batch', source_no: 'MO-STYLE-L1-20260713', discovery: { stage_key: 'packaging_version' }, operation_code: '', batch_no: '', exception_id: 0, ...patch })
-            data = { truncated: false,
+            data = { truncated: false, ...(params.view === 'order' ? workflowOrderScopeFixture() : {}),
 items: [
               item(98001, '成品正式入库', { task_group: 'handoff_production_completion', discovery: { stage_key: 'finished_inbound' }, task_status_key: 'done', owner_role_key: 'warehouse' }),
               item(task.id, taskName, { task_group: task.task_group }),
@@ -120,6 +79,16 @@ items: [
               item(98004, '换厂返工回货复检', { discovery: { stage_key: 'cutting_exception' }, exception_id: 7, exception_no: 'EX-007', exception_operation_code: 'FABRIC_PROCESSING', operation_code: 'SEWING', task_status_key: 'blocked', batch_no: '返工批次-尺寸颜色规格核对-'.repeat(4) }),
             ] }
             if (params.view === 'task') data.items = data.items.filter((item) => item.id === task.id)
+            if (params.view === 'order' && scopedOrder) {
+              data.sources = [...data.sources, secondOrder]
+              data.source_key = params.source_key || ''
+              if (!data.source_key) data.items = []
+              else if (data.source_key === secondOrder.key) data.items = data.items.filter((item) => [task.id, 98002].includes(item.id))
+            }
+            if (params.view === 'order' && orderRefreshGate) {
+              await orderRefreshGate
+              data.items = data.items.map((item) => item.id === task.id ? { ...item, task_name: '包装进度已更新' } : item)
+            }
           } else if (method === 'explain_action_access' && params.task_id === task.id) {
             data = {
               task_id: task.id,
@@ -134,6 +103,8 @@ items: [
                 reason: mobile ? '当前账号不属于任务责任角色，也不是该任务的指定处理人。' : '请通过生产工序办理。',
               }],
             }
+          } else if (scopedOrder && method === 'get_task' && params.task_id === 98002) {
+            data = { task: { ...task, id: 98002, task_code: 'workflow-progress-shipment', task_name: '业务发货', task_status_key: 'blocked', source_type: 'shipment', source_id: 98002, source_no: 'SHIP-PROGRESS-98002', payload: {} } }
           } else if (method === 'get_task' && params.task_id === task.id) {
             detailReads += 1
             data = { task: { ...task, ...(saved ? { task_status_key: 'done', version: 2, completed_at: 1791648100 } : {}) } }
@@ -153,78 +124,52 @@ items: [
         })
       },
       verify: async (page) => {
-        failFocusedRead = true
+        failFocusedRead = !scopedOrder
         if (mobile) await page.getByTestId('mobile-role-nav-tasks').click()
         await page.getByRole('button', { name: `查看${taskName}详情`, exact: true }).click()
-        const focus = page.getByLabel('本任务处理进度', { exact: true })
-        const retry = focus.getByRole('button', { name: '重新读取', exact: true })
-        await retry.waitFor()
-        failFocusedRead = false
-        await retry.click()
-        await focus.waitFor({ state: 'hidden' })
-        const orderAction = page.getByRole('button', { name: '查看整单进度', exact: true })
-        await orderAction.waitFor()
-        assert.equal(await focus.locator('li').count(), 0, '当前任务已在信息卡中展示，不重复绘制')
-        assert.equal(await focus.locator('details').count(), 0)
-        assert.equal(await page.getByLabel('订单任务链', { exact: true }).count(), 0)
-        await page.screenshot({ path: path.join(outputDir, `task-chain-focused-${mobile ? 'mobile' : 'desktop-4k'}.png`) })
-        await orderAction.click()
-        const chain = page.getByLabel('订单任务链', { exact: true })
-        await chain.getByText(taskName, { exact: true }).waitFor()
-        assert.equal(await chain.getByLabel('异常分支', { exact: true }).locator('.workflow-business-chain__group').count(), 1)
-        const labels = await chain.locator('.workflow-business-chain__main .workflow-business-chain__node > strong').allTextContents()
-        assert.deepEqual(labels, ['订单准备', '采购入库', '生产加工', '成品入库', '检验与包装', '放行与发货', '对账结清'])
-        await assertOrderDirection(assert, chain)
-        assert.equal(await chain.locator('.workflow-business-chain__main > details').count(), 0, '主链节点不折叠')
-        assert.equal(await chain.locator('.workflow-business-chain__stage-content').count(), 1, '默认只展开本任务阶段')
-        assert.equal(await chain.locator('.workflow-business-chain__stage-content > ul > li:visible').count(), 2)
-        assert.equal(await chain.getByText('换厂返工回货复检', { exact: true }).count(), 0, '异常入口保留受阻数量，明细按需读取')
-        const related = chain.locator('.workflow-business-chain__related')
-        assert.equal(await related.getAttribute('open'), null)
-        assert.ok((await related.locator('summary').boundingBox()).height >= 44, '关联任务展开入口保留触控尺寸')
-        assert.equal(await chain.getByText('MO-PARALLEL-2', { exact: true }).isVisible(), false)
-        const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
-        assert.equal(await steps.isVisible(), true, '任务详情保留三步引导')
-        await page.screenshot({ path: path.join(outputDir, `task-chain-compact-${mobile ? 'mobile' : 'desktop-4k'}.png`) })
-        await related.locator('summary').click()
-        await chain.getByText('MO-PARALLEL-2', { exact: true }).waitFor()
-        await related.locator('summary').click()
-        assert.equal(await chain.getByText('MO-PARALLEL-2', { exact: true }).isVisible(), false)
-        await chain.getByRole('button', { name: /成品入库/u }).click()
-        await chain.getByText('成品正式入库', { exact: true }).waitFor()
-        assert.equal(await chain.getByText(taskName, { exact: true }).count(), 0)
-        await chain.getByRole('button', { name: /放行与发货/u }).focus()
-        await page.keyboard.press('Enter')
-        await chain.getByText('业务发货', { exact: true }).waitFor()
-        await chain.getByRole('button', { name: /异常处理/u }).click()
-        await chain.getByText('换厂返工回货复检', { exact: true }).waitFor()
-        assert.equal(await chain.locator('.workflow-business-chain__stage-content').count(), 1)
-        await assertOrderDirection(assert, chain)
-        const chainGeometry = await chain.evaluate((node) => ({ width: node.clientWidth, scroll: node.scrollWidth }))
-        assert.ok(chainGeometry.scroll <= chainGeometry.width + 1, '任务链长批次号不能撑破办理区域')
-        await chain.getByRole('button', { name: /检验与包装/u }).click()
-        await chain.getByText(taskName, { exact: true }).waitFor()
-        assert.equal(await chain.locator('.workflow-business-chain__related').getAttribute('open'), null, '返回阶段收起其他明细')
-        await chain.locator('.workflow-business-chain__rules > summary').click()
-        await chain.getByText('成品检验及规定质量关口', { exact: true }).waitFor()
-        await chain.locator('.workflow-business-chain__rules > summary').click()
-        await assertOrderDirection(assert, chain)
-        if (mobile) {
-          await page.setViewportSize({ width: 320, height: 720 })
-          await assertOrderDirection(assert, chain)
-          await chain.getByRole('button', { name: /检验与包装/u }).press('Enter')
-          assert.equal(await chain.locator('.workflow-business-chain__stage-content').count(), 0)
-          await assertOrderDirection(assert, chain)
-          await chain.getByRole('button', { name: /检验与包装/u }).press('Space')
-          assert.equal(await chain.locator('.workflow-business-chain__stage-content').count(), 1)
-          await assertOrderDirection(assert, chain)
-          await page.setViewportSize({ width: 390, height: 844 })
+        const chain = page.getByRole('region', { name:'任务进度', exact:true })
+        if (scopedOrder) {
+          const handling=mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
+          await chain.getByRole('combobox', {name:'选择进度单据'}).click()
+          await page.locator('.ant-select-dropdown:visible').getByText(secondOrder.no,{exact:true}).click()
+          const group=chain.locator('[data-group-key="shipping"]')
+          const stage=group.locator('button').first()
+          if(await stage.getAttribute('aria-expanded')!=='true') await stage.click()
+          const taskRow=group.locator('[data-task-row="98002"]')
+          await taskRow.locator('button').first().click()
+          const linkedTask=taskRow.locator('[data-progress-task-id="98002"]')
+          await linkedTask.scrollIntoViewIfNeeded()
+          const scroll=await linkedTask.evaluate(node=>node.closest('.ant-drawer-body, .mobile-role-tasks-page__detail-main').scrollTop)
+          await linkedTask.click()
+          await handling.getByRole('heading',{name:'业务发货',exact:true}).waitFor()
+          await (mobile ? page : handling).getByRole('button',{name:'返回原任务进度',exact:true}).click()
+          await handling.getByRole('heading',{name:taskName,exact:true}).waitFor()
+          await linkedTask.waitFor()
+          await page.waitForFunction(()=>document.activeElement?.dataset.progressTaskId==='98002')
+          assert.equal(await stage.getAttribute('aria-expanded'),'true')
+          const after=await linkedTask.evaluate(node=>{
+            const scroll=node.closest('.ant-drawer-body, .mobile-role-tasks-page__detail-main');
+            const rect=n=>[n.getBoundingClientRect().y,n.getBoundingClientRect().bottom];
+            return { top:scroll.scrollTop, height:scroll.clientHeight, size:scroll.scrollHeight, row:rect(node), area:rect(scroll), };
+          })
+          assert.ok(Math.abs(after.top-scroll)<=1,JSON.stringify({scroll,after}))
+          return
         }
-        await chain.locator('..').screenshot({ path: path.join(outputDir, `order-flow-compact-${mobile ? 'mobile' : 'desktop'}.png`), animations: 'disabled' })
-        await page.getByRole('button', { name: '返回本任务', exact: true }).click()
-        await orderAction.waitFor()
-        assert.equal(await orderAction.evaluate((button) => document.activeElement === button), true)
-        assert.equal(await page.getByLabel('订单任务链', { exact: true }).count(), 0)
+        const retry=chain.getByRole('button',{name:'重试关联任务',exact:true})
+        await retry.waitFor()
+        failFocusedRead=false
+        await retry.click()
+        await chain.getByRole('button',{name:'定位本任务',exact:true}).waitFor()
+        await chain.locator('[data-progress-current="'+task.id+'"]').first().waitFor()
+        const flowSection=page.getByRole('region',{name:'本次流程',exact:true})
+        await flowSection.getByText('未关联正式流程', { exact: true }).waitFor()
+        assert.equal(await flowSection.getByRole('button',{name:'查看流程详情',exact:true}).count(),0)
+        const groups = chain.locator('[data-group-key] > .workflow-task-progress-tree__group-heading')
+        assert.ok(await groups.count() >= 2)
+        const renderedIDs=await chain.locator('[data-task-row]').evaluateAll(nodes=>nodes.map(n=>n.dataset.taskRow))
+        assert.equal(new Set(renderedIDs).size,renderedIDs.length)
+        await chain.screenshot({path:path.join(outputDir,`order-flow-compact-${mobile?'mobile':'desktop'}.png`),animations:'disabled'})
+        const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
         const originURL = page.url()
         const informationTab = steps.getByRole('tab', { name: /任务信息/u })
         const actionTab = steps.getByRole('tab', { name: /任务办理/u })
@@ -407,7 +352,7 @@ function createFocusedExceptionScenarios({
               result: {
                 code: 0,
                 message: '',
-                data: { items, truncated: false },
+                data: { items, truncated: false, ...(params.view === 'order' ? workflowOrderScopeFixture() : {}) },
               },
             },
           })
@@ -416,103 +361,21 @@ function createFocusedExceptionScenarios({
       verify: async (page) => {
         if (mobile) await page.getByTestId('mobile-role-nav-tasks').click()
         await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
-        const focus = page.getByLabel('本任务处理进度', { exact: true })
-        await focus.getByText('本次返工回货复检', { exact: true }).waitFor()
-        assert.deepEqual([...new Set(views)], ['task'])
-        assert.equal(await focus.locator('li').count(), 2)
-        assert.equal(await focus.locator('li[aria-current="step"]').count(), 0, '当前任务只在原信息卡展示')
-        const info = page.locator('.workflow-task-info-card')
-        assert.equal(await info.getByRole('heading', { name: task.task_name, exact: true }).count(), 1)
-        assert.match(await info.locator('.workflow-task-current').innerText(), /生产经理/u)
-        const relatedTasks = focus.getByLabel('关联待办', { exact: true })
-        assert.equal(await relatedTasks.locator('li').count(), 1)
-        await relatedTasks.getByText('品质 · 阻塞', { exact: true }).waitFor()
-        const history = focus.locator('.workflow-business-chain__history')
-        assert.notEqual(await history.getAttribute('open'), null, '已处理历史默认展开')
-        await focus.getByText('安排本次返工', { exact: true }).waitFor()
-        const record = history.locator('li')
-        assert.equal((await record.innerText()).split('RW-041-01').length - 1, 1, '同一来源和批次编号只出现一次')
-        assert.doesNotMatch(await record.innerText(), /待领取/u, '已结束记录不显示领取提示')
-        await history.locator('summary').click()
-        assert.equal(await focus.getByText('安排本次返工', { exact: true }).isVisible(), false)
-        assert.equal(
-          await page.getByText('同订单其他单据任务 1', { exact: true }).count(),
-          0,
-          '无关任务不能藏在本任务详情的折叠内'
-        )
-        const metrics = await focus.evaluate((node) => ({
-          width: node.clientWidth,
-          scroll: node.scrollWidth,
-          height: node.getBoundingClientRect().height,
-        }))
-        assert.ok(metrics.scroll <= metrics.width + 1)
-        assert.ok(metrics.height < 550, '本次异常进度无需翻阅整单业务环节')
-        const rows = await focus.locator('li:visible').evaluateAll((items) => items.map((item) => ({
-          width: item.clientWidth,
-          scroll: item.scrollWidth,
-          height: item.getBoundingClientRect().height,
-          background: getComputedStyle(item).backgroundColor,
-        })))
-        assert.ok(rows.every((row) => row.scroll <= row.width + 1), '长批次号与岗位文案不能横向溢出')
-        assert.equal(rows.length, 1, '手动收起历史后只保留关联待办')
-        assert.equal(rows[0].background, 'rgba(0, 0, 0, 0)', '关联待办使用紧凑行，当前任务保留上方原信息卡')
-        const toggle = page.getByRole('button', {
-          name: '查看整单进度',
-          exact: true,
-        })
-        assert.ok((await toggle.boundingBox()).height >= (mobile ? 44 : 32), '手机保留触控高度，桌面沿用紧凑按钮')
-        await focus.scrollIntoViewIfNeeded()
-        await page.screenshot({
-          animations: 'disabled',
-          path: path.join(
-            outputDir,
-            `task-exception-focus-${mobile ? (dark ? 'mobile-dark' : 'mobile') : 'desktop-4k'}.png`
-          ),
-        })
-        await focus
-          .locator('..')
-          .screenshot({
-            animations: 'disabled',
-            path: path.join(
-              outputDir,
-              `task-exception-focus-${mobile ? (dark ? 'mobile-dark' : 'mobile') : 'desktop'}-progress.png`
-            ),
-          })
-        await toggle.focus()
-        await page.keyboard.press('Enter')
-        const orderChain = page.getByLabel('订单任务链', { exact: true })
-        await orderChain.getByText('本次返工回货复检', { exact: true }).waitFor()
-        const exceptionTop = await orderChain.getByLabel('异常分支', { exact: true }).boundingBox()
-        const mainTop = await orderChain.getByLabel('订单阶段', { exact: true }).boundingBox()
-        assert.ok(exceptionTop.y < mainTop.y, '本任务属于异常时先显示异常进度，不翻过全部阶段再找本任务')
-        await assertOrderDirection(assert, orderChain)
-        assert.equal(await orderChain.locator('.workflow-business-chain__stage-content > ul > li:visible').count(), 2, '大量异常只展开当前任务与优先受阻任务')
-        const otherTasks = orderChain.locator('.workflow-business-chain__related')
-        assert.match(await otherTasks.locator('summary').innerText(), /65 项受阻/u)
-        assert.equal(await orderChain.getByText('同订单其他单据任务 1', { exact: true }).isVisible(), false)
-        await orderChain.locator('..').screenshot({ path: path.join(outputDir, `order-exception-compact-${mobile ? (dark ? 'mobile-dark' : 'mobile') : 'desktop'}.png`), animations: 'disabled' })
-        await otherTasks.locator('summary').click()
-        await orderChain.getByText('同订单其他单据任务 1', { exact: true }).waitFor()
-        await otherTasks.locator('summary').click()
-        assert.deepEqual([...new Set(views)], ['task', 'order'])
-        const back = page.getByRole('button', {
-          name: '返回本任务',
-          exact: true,
-        })
-        await back.focus()
-        await page.keyboard.press('Enter')
-        await focus.getByText('本次返工回货复检', { exact: true }).waitFor()
-        assert.equal(
-          await page.getByText('同订单其他单据任务 1', { exact: true }).count(),
-          0
-        )
-        assert.equal(
-          await page
-            .getByRole('button', { name: '查看整单进度', exact: true })
-            .evaluate((button) => button === document.activeElement),
-          true
-        )
-        assert.equal(await focus.locator('.workflow-business-chain__history').getAttribute('open'), null, '从全流程返回保留手动收起状态')
+        const chain=page.getByRole('region',{name:'任务进度',exact:true})
+        const locate=chain.getByRole('button',{name:'定位本任务',exact:true})
+        await locate.waitFor()
+        await locate.click()
+        const current=chain.locator('[data-progress-current="'+task.id+'"]')
+        assert.equal(await current.evaluate((node) => node === document.activeElement), true)
+        const branch=chain.locator('[data-group-key^="exception-"][data-current]')
+        await branch.waitFor()
+        const pending=branch.locator('[data-task-row]')
+        assert.ok(await pending.count()>=1)
+        assert.equal(await branch.locator('details').count(), 0)
+        assert.deepEqual([...new Set(views)].sort(),['order','task'])
+        const ids=await chain.locator('[data-task-row]').evaluateAll(rows=>rows.map(row=>row.dataset.taskRow))
+        assert.equal(new Set(ids).size,ids.length)
+        await chain.screenshot({path:path.join(outputDir,`order-exception-compact-${mobile?(dark?'mobile-dark':'mobile'):'desktop'}.png`),animations:'disabled'})
         await assertNoHorizontalOverflow(page, 'focused-exception-chain')
       },
     }

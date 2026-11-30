@@ -23,8 +23,7 @@ import {
 import { WORKFLOW_HISTORY_PERIOD_OPTIONS } from '../utils/workflowRoleTaskHistory.mjs'
 import { DateRangeFilter } from '../components/business-list/BusinessDateInputs.jsx'
 import LinkedDocumentTasks from '../components/workflow/LinkedDocumentTasks.jsx'
-import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
-import DocumentTaskPanel from '../components/workflow/DocumentTaskPanel.jsx'
+import DocumentTaskPanel, { DocumentSummaryToggle } from '../components/workflow/DocumentTaskPanel.jsx'
 import useBusinessPageState from '../hooks/useBusinessPageState.js'
 import { documentTaskAccess } from '../utils/progressBoardAccess.mjs'
 import WorkflowTaskLinkDrawer from '../components/workflow/WorkflowTaskLinkDrawer.jsx'
@@ -99,7 +98,7 @@ import {
   resolveWorkflowTaskBoardResponseState,
   writeWorkflowTaskBoardFiltersToSearch,
 } from '../utils/workflowTaskBoard.mjs'
-import { normalizeWorkCenterPageSize } from '../utils/workCenterPagination.mjs'
+import { normalizeWorkCenterPageSize, WORK_CENTER_PAGE_SIZE_OPTIONS } from '../utils/workCenterPagination.mjs'
 import { canOpenWorkflowTaskEntry } from '../utils/workflowTaskEntryAccess.mjs'
 import { workflowTaskEntryNavigation, readWorkflowTaskReturn } from '../utils/workflowTaskNavigation.mjs'
 import { hasActionPermission } from '../utils/masterDataOrderView.mjs'
@@ -259,7 +258,7 @@ export default function DashboardPage() {
   const sourceID = Number(searchParams.get('source_id'))
   const linkedSource = searchParams.get('view') === 'documents' && ['orders', 'production'].includes(sourceView) &&
     Number.isSafeInteger(sourceID) && sourceID > 0 && filters.mode === 'all' && !searchParams.has('tracking')
-  const groupByDocument = (canGroupTasks || linkedSource) && filters.mode === 'all' && searchParams.get('view') === 'documents' && !searchParams.has('tracking')
+  const groupByDocument = canGroupTasks && !linkedSource && filters.mode === 'all' && searchParams.get('view') === 'documents' && !searchParams.has('tracking')
   const exactTask = searchParams.get('task_id')
   const progressOrigin = location.state?.progressOrigin
   const fromProgress = !linkedSource && exactTask !== null && Boolean(adminProfile.id) && progressOrigin?.adminID === adminProfile.id
@@ -283,6 +282,7 @@ export default function DashboardPage() {
     () => buildWorkflowTaskBoardRequest(filters),
     [filters]
   )
+  const documentRequest = { ...taskBoardRequest, offset: 0 }
   const riskRequest = useMemo(() => riskView ? ({
     queue_key: 'risk',
     ...(['time_asc', 'time_desc'].includes(filters.sort) ? { sort: filters.sort } : {}),
@@ -314,18 +314,21 @@ export default function DashboardPage() {
     taskBoardRequestKey,
     taskBoardSummaryRequestKey,
     riskRequestKey,
-    reloadTaskData,
+    reloadTaskData: reloadBoardTaskData,
   } = useWorkflowDashboardData({
     scopeKey: workflowWorkbenchScopeKey,
     taskBoardRequest,
     riskRequest,
-    suspended: Boolean(trackingScope || exceptionsView || groupByDocument),
+    suspended: Boolean(trackingScope || exceptionsView || linkedSource),
     onBeforeTaskBoardLoad: preserveTaskBoardTransitionHeight,
   })
+  const reloadTaskData = useCallback(() => {
+    if (groupByDocument) setDocumentRefresh((key) => key + 1)
+    return reloadBoardTaskData()
+  }, [groupByDocument, reloadBoardTaskData])
 
   useEffect(() => {
     if (linkedSource) return outletContext?.registerPageRefresh?.(() => setDocumentRefresh((key) => key + 1))
-    if (groupByDocument) return undefined
     if (calendarView) return outletContext?.registerPageRefresh?.(null)
     return outletContext?.registerPageRefresh?.(() => {
       if (trackingScope || exceptionsView)
@@ -338,7 +341,7 @@ export default function DashboardPage() {
     trackingScope,
     exceptionsView,
     calendarView,
-    groupByDocument, linkedSource,
+    linkedSource,
   ])
 
   useEffect(() => {
@@ -991,14 +994,11 @@ export default function DashboardPage() {
 
   const allTasksActive = !linkedSource && filters.mode === 'all' && !trackingActive && !riskView
   const groupSwitch = allTasksActive && canGroupTasks ? (
-    <SlidingSegmented
-      hierarchy="secondary"
-      aria-label="全部任务查看方式"
-      value={groupByDocument ? 'documents' : 'tasks'}
-      options={[{ value: 'tasks', label: '按任务' }, { value: 'documents', label: '按单据' }]}
-      onChange={(value) => setSearchParams((current) => {
+    <DocumentSummaryToggle
+      pressed={groupByDocument}
+      onToggle={() => setSearchParams((current) => {
         const next = new URLSearchParams(current)
-        if (value === 'documents') next.set('view', value)
+        if (!groupByDocument) next.set('view', 'documents')
         else next.delete('view')
         return next
       })}
@@ -1022,7 +1022,6 @@ export default function DashboardPage() {
                 )}
               onChange={selectTaskView}
             />
-            {groupSwitch}
             {canViewTracking && (allTasksActive || trackingActive) ? (
               <Button size="small" type="link" onClick={() => selectTaskView(trackingActive ? 'all' : 'tracking', true)}>
                 {trackingActive ? '返回全部任务' : '查流程与异常'}
@@ -1052,15 +1051,7 @@ export default function DashboardPage() {
           onOpen={(id) => setSearchParams((current) => { const next = new URLSearchParams(current); next.set('task_id', id); return next }, { replace: true, state: location.state })}
           onBack={() => progressOrigin?.adminID === adminProfile.id ? navigate(-1) : navigate(`/erp/business-dashboard?view=${sourceView}`, { replace: true })}
         />
-        : groupByDocument ? <DocumentTaskPanel
-            active
-            adminProfile={adminProfile}
-            state={documentState}
-            onStateChange={changeDocumentState}
-            onOpenTask={openTaskDrawer}
-            registerRefresh={outletContext?.registerPageRefresh}
-            suspendDetails={Boolean(selectedTask)}
-        /> : riskView ? (
+        : riskView ? (
           <div className="erp-dashboard-block" ref={riskListRef}>
             <div data-page-table-toolbar>
               <BusinessOperationPanel
@@ -1104,7 +1095,7 @@ export default function DashboardPage() {
               />
             </Card>
           </div>
-            ) : !trackingScope && !exceptionsView && taskBoardInitialLoading ? (
+            ) : !trackingScope && !exceptionsView && !groupByDocument && taskBoardInitialLoading ? (
               <Card className="erp-business-data-table-card" loading />
             ) : exceptionsView || trackingScope ? (
               <div className={`erp-dashboard-block${exceptionsView ? '' : ' erp-workflow-tracking-workspace'}`}>
@@ -1163,6 +1154,7 @@ export default function DashboardPage() {
                     <BusinessOperationPanel
                       key={`${filters.mode}:${workflowWorkbenchScopeKey}`}
                       compact
+                      actions={groupSwitch}
                       viewSwitch={filters.mode === 'todo' ? (
                         <SlidingTabList
                           aria-label="待办显示方式"
@@ -1299,6 +1291,18 @@ export default function DashboardPage() {
                       keyword={filters.keyword}
                       onOpenTask={openTaskDrawer}
                     />
+                  ) : groupByDocument ? (
+                    <DocumentTaskPanel
+                      active
+                      params={documentRequest}
+                      scopeKey={workflowWorkbenchScopeKey}
+                      state={documentState.summary}
+                      onStateChange={(summary) => changeDocumentState({ summary })}
+                      onOpenTask={(task) => openTaskDrawer(task)}
+                      refreshKey={documentRefresh}
+                      onPageSize={(pageSize) => updateFilter('pageSize', pageSize)}
+                      pageSizeOptions={WORK_CENTER_PAGE_SIZE_OPTIONS}
+                    />
                   ) : taskBoardLoadError ? (
                     <Alert
                       type="error"
@@ -1331,7 +1335,7 @@ export default function DashboardPage() {
                       </div>
                     </div>
                   )}
-                  {!calendarView ? (
+                  {!calendarView && !groupByDocument ? (
                     <WorkflowTaskPagination
                       total={taskBoardVisibleCount}
                       current={
@@ -1369,7 +1373,7 @@ export default function DashboardPage() {
       <WorkflowTaskActionDrawer
         startHandling={sharedHandlingID === selectedTask?.id}
         closeLabel={
-          fromProgress ? progressBackLabel : groupByDocument ? '返回单据任务' : exceptionsView
+          fromProgress ? progressBackLabel : linkedSource ? '返回单据任务' : groupByDocument ? '返回单据汇总' : exceptionsView
             ? exceptionQueryRef.current?.query?.view === 'tasks'
               ? '返回关联待办'
               : '返回异常跟踪'

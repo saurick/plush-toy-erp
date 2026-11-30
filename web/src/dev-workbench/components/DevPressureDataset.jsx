@@ -108,8 +108,8 @@ export default function DevPressureDataset({ report, reports }) {
         历史背景已生成采购单 {format(data.history.purchaseOrders)} 张、采购明细{' '}
         {format(data.history.purchaseItems)} 条；计时流程只消耗当轮订单池。
       </p>
-      <details className="erp-dev-disclosure">
-        <summary>背景状态、查询数据与存储占用</summary>
+      <section className="erp-dev-reading-section">
+        <h3>背景状态、查询数据与存储占用</h3>
         <p>
           未提交 {format(data.history.states.PREVIEW)}，待老板审批{' '}
           {format(data.history.states.SUBMITTED)}，待财务审批{' '}
@@ -162,7 +162,7 @@ export default function DevPressureDataset({ report, reports }) {
           )}{' '}
           MiB。
         </p>
-      </details>
+      </section>
       <div className="erp-dev-pressure-report-select">
         <label htmlFor="dev-pressure-comparison">比较基准报告</label>
         <Select

@@ -63,10 +63,10 @@ test('customer preview shows the complete primary lists and opens the requested 
         assert(row.textContent.includes(value), `template summary retained: ${value}`)
       }
       await act(() => option.click())
-      const detail = prints.querySelector(`section[aria-label="${template.title}字段依据"]`)
+      const detail = document.querySelector(`section[aria-label="${template.title}字段依据"]`)
       assert(Boolean(detail))
-      assert.equal(option.getAttribute('aria-expanded'), 'true')
-      assert.equal(prints.querySelectorAll('section').length, 1)
+      assert.equal(option.getAttribute('aria-haspopup'), 'dialog')
+      assert.equal(prints.querySelectorAll('section').length, 0)
       assert(detail.parentElement.textContent.includes(template.templateKeyLabel))
       for (const value of template.fieldTruth) {
         assert(detail.textContent.includes(value), `template content retained: ${value}`)
@@ -88,13 +88,10 @@ test('customer preview shows the complete primary lists and opens the requested 
   })
 })
 
-test('guidance defaults stay closed and migration can opt into an initially open disclosure', async () => {
+test('configuration and migration guidance are directly readable', async () => {
   const { default: DevStaticGuidance } = await import('../../components/DevStaticGuidance.jsx')
   await render(async ({ container, update }) => {
     await update(h(DevStaticGuidance, { title: '原有说明' }, h('p', null, '原有内容')))
-    assert.equal(container.querySelector('details').open, false)
-    await update(h(DevStaticGuidance, { title: '原有说明', defaultOpen: true }, h('p', null, '原有内容')))
-    assert.equal(container.querySelector('details').open, true)
     assert.match(container.textContent, /原有内容/u)
   })
 })

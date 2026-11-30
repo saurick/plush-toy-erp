@@ -1,9 +1,10 @@
 import { DEV_DELIVERY_TARGETS, deliveryOperationRetryPolicy } from '../../src/dev-workbench/config/devDelivery.mjs'
-import { installSummaryRoute, operationIdempotency, waitForView } from './devVersionCenterScenarios.mjs'
+import { installSummaryRoute, operationIdempotency, selectDeploymentEnvironment, waitForView } from './devVersionCenterScenarios.mjs'
 
 export function createDevVersionCenterPlanLifecycleScenarios({ assert, assertNoHorizontalOverflow }) {
   let lifecycleSummary
   let lifecycleActionCount = 0
+  let retryResponse
   return [
     {
       name: 'dev-version-center-plan-lifecycle-desktop',
@@ -14,6 +15,7 @@ export function createDevVersionCenterPlanLifecycleScenarios({ assert, assertNoH
       mockAdminRpc: true,
       beforeNavigate: async (page) => {
         lifecycleActionCount = 0
+        retryResponse = Promise.withResolvers()
         lifecycleSummary = await installSummaryRoute(page)
         const ready = lifecycleSummary.operations.find(operation => operation.status === 'ready')
         ready.target = 'demo-133'
@@ -44,6 +46,7 @@ export function createDevVersionCenterPlanLifecycleScenarios({ assert, assertNoH
             operation = previous
           } else {
             assert.equal(request.action, 'retry-operation', 'browser regression must never execute a deployment')
+            await retryResponse.promise
             assert.equal(previous.status, 'abandoned')
             const id = 'f0000002-0000-4000-8000-000000000002'
             operation = { ...previous, id, status: 'ready', terminal: false, issues: [], events: [{ at: previous.updatedAt, status: 'ready', message: 'promotion plan is eligible; explicit confirmation is required' }], retry: deliveryOperationRetryPolicy({ ...previous, status: 'ready' }), idempotency: operationIdempotency(id, { attempt: 2, retryOfOperationId: previous.id }) }
@@ -137,8 +140,19 @@ export function createDevVersionCenterPlanLifecycleScenarios({ assert, assertNoH
         await waitForView(page, 'history')
         const abandoned = page.getByRole('row').filter({ hasText: '已放弃' })
         await page.getByLabel('当前筛选的操作统计').getByText('已放弃 1', { exact: true }).waitFor()
-        await abandoned.getByRole('button', { name: '重新准备', exact: true }).click()
+        const environment = page.getByRole('combobox', { name: '部署环境', exact: true })
+        const disabledEnvironment = page.locator('.erp-dev-version-target-select.ant-select-disabled')
+        try {
+          await abandoned.getByRole('button', { name: '重新准备', exact: true }).click()
+          await disabledEnvironment.waitFor()
+          assert(await environment.isDisabled(), '部署准备写请求进行中锁定环境选择')
+          assert.equal(new URL(page.url()).searchParams.get('target'), 'demo-133')
+        } finally {
+          retryResponse.resolve()
+        }
         await current.waitFor({ state: 'visible' })
+        await disabledEnvironment.waitFor({ state: 'detached' })
+        assert(await environment.isEnabled(), '请求结束后恢复环境选择')
         await current.getByRole('button', { name: '查看详情', exact: true }).click()
         await drawer.getByRole('button', { name: '确认部署', exact: true }).waitFor()
         await drawer.locator('.ant-drawer-close').click()
@@ -171,13 +185,11 @@ export function createDevVersionCenterPlanLifecycleScenarios({ assert, assertNoH
         await page.getByRole('button', { name: '刷新状态', exact: true }).click()
         await current.getByText('执行中', { exact: true }).waitFor()
         assert.equal(await current.getByRole('button', { name: '放弃计划', exact: true }).count(), 0)
-        const targetSelector = page.getByLabel('切换当前操作目标')
-        await targetSelector.getByText('test 甲方测试验收', { exact: true }).click()
-        await page.waitForURL(url => url.searchParams.get('target') === 'customer-test-133')
+        await selectDeploymentEnvironment(page, 'customer-test-133')
         await waitForView(page, 'versions')
         await current.waitFor({ state: 'detached' })
         assert.equal(await current.count(), 0)
-        await targetSelector.getByText('demo 项目演练造数', { exact: true }).click()
+        await selectDeploymentEnvironment(page, 'demo-133')
         await current.waitFor({ state: 'visible' })
         Object.assign(running, { status: 'not_proven', terminal: true })
         running.retry = deliveryOperationRetryPolicy(running)

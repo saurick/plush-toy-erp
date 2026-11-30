@@ -32,11 +32,12 @@
 
 .erp-dev-version-header-actions {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 6px 12px;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
 }
 
 .erp-dev-version-header-actions > .ant-typography {
@@ -530,6 +531,29 @@
   white-space: nowrap;
 }
 
+.erp-dev-operation-detail {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+
+.erp-dev-operation-detail__directory {
+  padding: 4px 8px;
+  border-block-end: 1px solid var(--erp-border);
+}
+
+.erp-dev-operation-detail__scroll {
+  min-width: 0;
+  padding: 16px;
+  overflow: auto;
+  scroll-padding-block-start: 16px;
+}
+
+.erp-dev-operation-detail__sections {
+  display: grid;
+  gap: 16px;
+}
+
 .erp-dev-operation-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -557,7 +581,7 @@
   border-radius: 8px;
 }
 
-.erp-dev-operation-technical-details > summary {
+.erp-dev-operation-technical-details > h3 {
   display: flex;
   align-items: center;
 }
@@ -708,9 +732,7 @@
   }
 
   .erp-dev-version-header-actions {
-    flex-shrink: 1;
     justify-content: flex-start;
-    min-width: 0;
   }
 
   .erp-dev-version-header-actions .ant-btn {

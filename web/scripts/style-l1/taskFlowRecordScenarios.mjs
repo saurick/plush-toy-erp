@@ -1,3 +1,4 @@
+import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
 export function createTaskFlowRecordScenarios({
@@ -143,7 +144,7 @@ export function createTaskFlowRecordScenarios({
                 },
               })
             if (body.method === 'get_task_handling_chain' && body.params.task_id === task.id)
-              return reply({ items: [task, prior], truncated: false })
+              return reply({ items: [task, prior], truncated: false, ...(body.params.view === 'order' ? workflowOrderScopeFixture() : {}) })
             if (body.method !== 'list_task_events') return route.fallback()
             if (body.params.scope !== 'flow')
               return reply({ items: own, truncated: false })
@@ -190,8 +191,7 @@ export function createTaskFlowRecordScenarios({
           )
           await assertRecordHeaderLayout(records, assert, mobile)
           const checkScopeHelp = async (kind, expectedIncluded) => {
-            const progress = kind === 'progress'
-            const label = progress ? '任务进度范围' : '处理记录范围'
+            const label = kind === 'order' ? '订单任务进度' : '处理记录范围'
             const trigger = detail.getByRole('button', { name: `查看${label}说明`, exact: true })
             await trigger.scrollIntoViewIfNeeded()
             if (mobile) await trigger.tap()
@@ -240,7 +240,7 @@ export function createTaskFlowRecordScenarios({
             await help.waitFor({ state: 'hidden' })
             assert.equal(await detail.isVisible(), true, '点击说明外的任务内容只关闭说明')
           }
-          await checkScopeHelp('progress', 2)
+          await checkScopeHelp('order', 0)
           await checkScopeHelp('records', 2)
           const scopeRoot = records.getByRole('group', { name: '处理记录范围', exact: true })
           const ownRecords = scopeRoot.getByRole('button', { name: '只看本任务', exact: true })
@@ -393,8 +393,17 @@ async function assertRecordHeaderLayout(records, assert, mobile) {
       return { x, y, width, height, right, bottom }
     }
     const head = node.querySelector('.workflow-task-event-trail__head')
+    const headBox = box(head)
+    const style = getComputedStyle(head)
+    const inset = (side) => parseFloat(style[`padding${side}`]) + parseFloat(style[`border${side}Width`])
     return {
-      head: box(head),
+      head: headBox,
+      headerContent: {
+        left: headBox.x + inset('Left'),
+        right: headBox.right - inset('Right'),
+        top: headBox.y + inset('Top'),
+        bottom: headBox.bottom - inset('Bottom'),
+      },
       label: box(node.querySelector('.workflow-task-event-trail__heading-label')),
       scope: box(node.querySelector('.workflow-task-event-trail__scope')),
       content: box(head.nextElementSibling),
@@ -402,14 +411,14 @@ async function assertRecordHeaderLayout(records, assert, mobile) {
       scrollWidth: node.scrollWidth,
     }
   })
-  const { head, label, scope, content } = geometry
+  const { head, headerContent, label, scope, content } = geometry
   const evidence = JSON.stringify(geometry)
   const sameRow = Math.abs(label.y + label.height / 2 - scope.y - scope.height / 2) <= 1
   if (!mobile) assert.ok(sameRow, `桌面记录标题与范围应同排：${evidence}`)
-  assert.ok(scope.x >= head.x - 1 && scope.right <= head.right + 1, evidence)
-  assert.ok(label.x >= head.x - 1 && label.right <= head.right + 1, evidence)
-  assert.ok(Math.abs(Math.min(label.y, scope.y) - head.y) <= 1, evidence)
-  assert.ok(Math.abs(Math.max(label.bottom, scope.bottom) - head.bottom) <= 1, evidence)
+  assert.ok(scope.x >= headerContent.left - 1 && scope.right <= headerContent.right + 1, evidence)
+  assert.ok(label.x >= headerContent.left - 1 && label.right <= headerContent.right + 1, evidence)
+  assert.ok(Math.abs(Math.min(label.y, scope.y) - headerContent.top) <= 1, evidence)
+  assert.ok(Math.abs(Math.max(label.bottom, scope.bottom) - headerContent.bottom) <= 1, evidence)
   if (sameRow) {
     assert.ok(scope.x - label.right >= 8, `标题和范围不能重叠：${evidence}`)
   } else {

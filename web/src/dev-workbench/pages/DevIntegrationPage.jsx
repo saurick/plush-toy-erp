@@ -59,6 +59,7 @@ const views = [
   ['inventory', '接口清单'],
   ['changes', '本轮变更'],
   ['guide', '接入指引'],
+  ['evidence', '接入验证'],
 ]
 const domainOptions = buildIntegrationDomainSelectOptions(entries)
 const contractLabel = (contract) =>
@@ -96,8 +97,6 @@ export default function DevIntegrationPage() {
     error: false,
   })
   const [evidenceReload, setEvidenceReload] = useState(0)
-  const [graphOpen, setGraphOpen] = useState(Boolean(query.node))
-  const [evidenceOpen, setEvidenceOpen] = useState(false)
   const gateClient = useMemo(() => createDevQualityGateClient(), [])
 
   useEffect(() => {
@@ -147,10 +146,6 @@ export default function DevIntegrationPage() {
       })
     return () => controller.abort()
   }, [gateClient, gateReload])
-
-  useEffect(() => {
-    if (query.node) setGraphOpen(true)
-  }, [query.node])
 
   useEffect(() => {
     if (!evidenceReload) return undefined
@@ -277,6 +272,9 @@ export default function DevIntegrationPage() {
     evidenceState.data?.scenarios.filter((row) =>
       row.methods.includes(selected?.key)
     ) || []
+  const evidenceActionLabel = evidenceState.error
+    ? '重试关联场景证据'
+    : evidenceState.data ? '刷新关联场景证据' : '读取关联场景证据'
   const permissionText = (entry) => {
     if (permissionState.loading) return '正在读取'
     if (permissionState.error) return '读取失败'
@@ -347,10 +345,7 @@ export default function DevIntegrationPage() {
                 id={`integration-tab-${key}`}
                 aria-controls={`integration-panel-${key}`}
                 aria-selected={query.view === key}
-                onClick={() => {
-                  if (query.view !== key)
-                    { updateQuery({ view: key, rpc: '', detail: '', section: '' }) }
-                }}
+                onClick={() => { if (query.view !== key) updateQuery({ view: key }) }}
               >
                 {label}
               </button>
@@ -549,15 +544,15 @@ export default function DevIntegrationPage() {
                                   </div>
                     ) : null}
                                 {selectedPermissions.some((permission) => permission.conditions.length) ? (
-                                  <details className="erp-dev-disclosure erp-dev-integration__permission-conditions">
-                                    <summary>权限登记的补充条件</summary>
+                                  <section className="erp-dev-reading-section erp-dev-integration__permission-conditions">
+                                    <h3>权限登记的补充条件</h3>
                                     {selectedPermissions.filter((permission) => permission.conditions.length).map((permission) => (
                                       <div key={permission.key}>
                                         <strong>{permission.name}</strong>
                                         {[...new Set(permission.conditions)].map((condition) => <p key={condition}>{condition}</p>)}
                                       </div>
                         ))}
-                                  </details>
+                                  </section>
                     ) : null}
                               </section>
                               <section data-integration-section="contract" tabIndex={-1} className={query.section === 'contract' ? 'erp-dev-integration__section--target' : ''}>
@@ -618,8 +613,8 @@ export default function DevIntegrationPage() {
                                     {evidenceState.data.run.finishedAt ? <DevTimestamp value={evidenceState.data.run.finishedAt} action=" · 运行完成于" /> : null}
                                   </p>
                               ) : null}
-                                <Button size="small" loading={evidenceState.loading} onClick={() => setEvidenceReload((value) => value + 1)}>
-                                  {evidenceState.error ? '重试关联场景证据' : evidenceState.data ? '刷新关联场景证据' : '读取关联场景证据'}
+                                <Button size="small" aria-label={evidenceActionLabel} loading={evidenceState.loading} onClick={() => setEvidenceReload((value) => value + 1)}>
+                                  {evidenceActionLabel}
                                 </Button>
                               </section>
                             </div>
@@ -649,6 +644,127 @@ export default function DevIntegrationPage() {
             </>
           ) : query.view === 'changes' ? (
             <DevRPCContractReview />
+          ) : query.view === 'evidence' ? (
+            <section
+              className="erp-dev-reading-section erp-dev-integration__table erp-dev-integration__evidence"
+            >
+              <h2>接入验证</h2>
+              <div className="erp-dev-integration__evidence-content">
+                <p className="erp-dev-integration__note">
+                  权限登记供核对，回归来源与整体门禁不能证明逐接口验证通过。
+                </p>
+                <section
+                  className="erp-dev-integration__source"
+                  aria-label="门禁整体证据"
+                >
+                  <strong>门禁整体证据</strong>
+                  {!gateState.data && !gateState.error ? (
+                    <span>{gateState.loading ? '正在读取' : '尚未读取'}</span>
+                    ) : null}
+                  {gateState.error ? (
+                    <span role="alert">门禁证据读取失败，结果未验证。</span>
+                    ) : null}
+                  {gateStatus ? (
+                    <span>
+                      {gateStatus.title} ·{' '}
+                      {gateState.data.serverEvidence.gitSha
+                          ? `证据提交 ${gateState.data.serverEvidence.gitSha.slice(0, 12)}`
+                          : '缺少证据提交'}
+                      {!gateState.data.serverEvidence.current
+                          ? ' · 未匹配当前提交'
+                          : ''}
+                      {!gateState.data.serverEvidence.coversWorkingTree
+                          ? ' · 未覆盖当前工作区'
+                          : ''}
+                      {gateState.data.repository.dirty ? ' · 工作区有未提交改动' : ''}
+                    </span>
+                    ) : null}
+                  {gateState.data ? (
+                    <DevTimestamp value={gateState.data.generatedAt} action="读取于" />
+                    ) : null}
+                  <Button
+                    size="small"
+                    loading={gateState.loading}
+                    onClick={() => setGateReload((value) => value + 1)}
+                  >
+                    {gateReload ? '刷新门禁证据' : '读取门禁证据'}
+                  </Button>
+                </section>
+                <section
+                  className="erp-dev-integration__table"
+                  aria-label="模拟接入运行证据"
+                >
+                  <div className="erp-dev-integration__source">
+                    <h3>模拟接入运行证据</h3>
+                    <Button
+                      size="small"
+                      loading={evidenceState.loading}
+                      onClick={() => setEvidenceReload((value) => value + 1)}
+                    >
+                      {evidenceReload ? '刷新场景证据' : '读取场景运行证据'}
+                    </Button>
+                  </div>
+                  {evidenceState.error ? (
+                    <p role="alert">场景运行证据读取失败，请核对原始报告后重试。</p>
+                    ) : null}
+                  {!evidenceReload ? (
+                    <p>按需读取现有隔离数据库门禁的原始用例结果。</p>
+                    ) : null}
+                  {evidenceState.data ? (
+                    <>
+                      <p>
+                        {evidenceState.data.run ? (
+                          <>
+                            {evidenceState.data.current
+                                ? '源码身份与当前工作区一致'
+                                : '历史证据，未覆盖当前工作区'}
+                            {evidenceState.data.run.repository
+                                ? ` · 提交 ${evidenceState.data.run.repository.commit.slice(0, 12)} · 指纹 ${evidenceState.data.run.repository.fingerprint.slice(0, 12)}`
+                                : ' · 缺少源码身份'}
+                            {` · ${evidenceState.data.run.scopeLabel || '数据库验证'}${evidenceState.data.run.status === 'passed' ? '通过' : '未通过'} · 清理${evidenceState.data.run.cleanupComplete ? '完成' : '未证明完成'}`}
+                          </>
+                          ) : (
+                            '尚无可关联的隔离数据库运行回执。'
+                          )}
+                      </p>
+                      {evidenceState.data.run?.finishedAt ? (
+                        <DevTimestamp
+                          value={evidenceState.data.run.finishedAt}
+                          action="运行完成于"
+                        />
+                        ) : null}
+                      <Table
+                        rowKey="test"
+                        size="small"
+                        pagination={false}
+                        dataSource={evidenceState.data.scenarios}
+                        columns={[
+                            { title: '模拟场景', dataIndex: 'label' },
+                            {
+                              title: '执行结果',
+                              dataIndex: 'status',
+                              render: scenarioStatus,
+                            },
+                            {
+                              title: '回归用例',
+                              dataIndex: 'test',
+                              render: (test) => <code>{test}</code>,
+                            },
+                          ]}
+                      />
+                      {evidenceState.data.run ? (
+                        <p>
+                          原始回执：<code>{evidenceState.data.run.receipt}</code>
+                        </p>
+                        ) : null}
+                      <p className="erp-dev-integration__note">
+                        结果只证明对应模拟场景；不代表全部接口、外部合作方授权或真实第三方验收通过。
+                      </p>
+                    </>
+                    ) : null}
+                </section>
+              </div>
+            </section>
           ) : (
             <>
               <section className="erp-dev-integration__table erp-dev-integration__guide" aria-label="接入方式选择" ref={guideSurface}>
@@ -657,10 +773,10 @@ export default function DevIntegrationPage() {
                   <>
                     <Markdown source={integrationGuide.selectionSource} />
                     {integrationGuide.boundarySource ? <div className="erp-dev-integration__note"><Markdown source={integrationGuide.boundarySource} /></div> : null}
-                    <details className="erp-dev-disclosure erp-dev-integration__guide-notes">
-                      <summary>登记与验收说明</summary>
+                    <section className="erp-dev-reading-section erp-dev-integration__guide-notes">
+                      <h3>登记与验收说明</h3>
                       <Markdown source={integrationGuide.detailsSource} />
-                    </details>
+                    </section>
                   </>
                 ) : (
                   <p role="status">接入方式选择指引缺失，请核对正式规范。</p>
@@ -672,147 +788,21 @@ export default function DevIntegrationPage() {
                 />
               </section>
               <DevIntegrationRelationshipExamples examples={relationshipExamples} value={query.example} onChange={(example) => updateQuery({ example })} />
-              <details
-                className="erp-dev-disclosure erp-dev-integration__graph"
-                open={graphOpen}
-                onToggle={(event) => setGraphOpen(event.currentTarget.open)}
+              <section
+                className="erp-dev-reading-section erp-dev-integration__graph"
               >
-                <summary>接入边界图</summary>
-                {graphOpen ? (
-                  <div className="erp-dev-project-relationships">
-                    <DevProjectGraphView
-                      graph={graph}
-                      selectedNodeId={query.node}
-                      onNodeSelect={selectNode}
-                    />
-                  </div>
-                ) : null}
-              </details>
+                <h3>接入边界图</h3>
+                <div className="erp-dev-project-relationships">
+                  <DevProjectGraphView
+                    graph={graph}
+                    selectedNodeId={query.node}
+                    onNodeSelect={selectNode}
+                  />
+                </div>
+              </section>
             </>
           )}
         </div>
-        <details
-          className="erp-dev-disclosure erp-dev-integration__table erp-dev-integration__evidence-disclosure"
-          open={evidenceOpen}
-          onToggle={(event) => setEvidenceOpen(event.currentTarget.open)}
-        >
-          <summary>正式文档与验证依据</summary>
-          <div className="erp-dev-integration__evidence-content">
-            <p className="erp-dev-integration__note">
-              权限登记供核对，回归来源与整体门禁不能证明逐接口验证通过。
-            </p>
-            <section
-              className="erp-dev-integration__source"
-              aria-label="门禁整体证据"
-            >
-              <strong>门禁整体证据</strong>
-              {!gateState.data && !gateState.error ? (
-                <span>{gateState.loading ? '正在读取' : '尚未读取'}</span>
-                ) : null}
-              {gateState.error ? (
-                <span role="alert">门禁证据读取失败，结果未验证。</span>
-                ) : null}
-              {gateStatus ? (
-                <span>
-                  {gateStatus.title} ·{' '}
-                  {gateState.data.serverEvidence.gitSha
-                      ? `证据提交 ${gateState.data.serverEvidence.gitSha.slice(0, 12)}`
-                      : '缺少证据提交'}
-                  {!gateState.data.serverEvidence.current
-                      ? ' · 未匹配当前提交'
-                      : ''}
-                  {!gateState.data.serverEvidence.coversWorkingTree
-                      ? ' · 未覆盖当前工作区'
-                      : ''}
-                  {gateState.data.repository.dirty ? ' · 工作区有未提交改动' : ''}
-                </span>
-                ) : null}
-              {gateState.data ? (
-                <DevTimestamp value={gateState.data.generatedAt} action="读取于" />
-                ) : null}
-              <Button
-                size="small"
-                loading={gateState.loading}
-                onClick={() => setGateReload((value) => value + 1)}
-              >
-                {gateReload ? '刷新门禁证据' : '读取门禁证据'}
-              </Button>
-            </section>
-            <section
-              className="erp-dev-integration__table"
-              aria-label="模拟接入运行证据"
-            >
-              <div className="erp-dev-integration__source">
-                <h2>模拟接入运行证据</h2>
-                <Button
-                  size="small"
-                  loading={evidenceState.loading}
-                  onClick={() => setEvidenceReload((value) => value + 1)}
-                >
-                  {evidenceReload ? '刷新场景证据' : '读取场景运行证据'}
-                </Button>
-              </div>
-              {evidenceState.error ? (
-                <p role="alert">场景运行证据读取失败，请核对原始报告后重试。</p>
-                ) : null}
-              {!evidenceReload ? (
-                <p>按需读取现有隔离数据库门禁的原始用例结果。</p>
-                ) : null}
-              {evidenceState.data ? (
-                <>
-                  <p>
-                    {evidenceState.data.run ? (
-                      <>
-                        {evidenceState.data.current
-                            ? '源码身份与当前工作区一致'
-                            : '历史证据，未覆盖当前工作区'}
-                        {evidenceState.data.run.repository
-                            ? ` · 提交 ${evidenceState.data.run.repository.commit.slice(0, 12)} · 指纹 ${evidenceState.data.run.repository.fingerprint.slice(0, 12)}`
-                            : ' · 缺少源码身份'}
-                        {` · ${evidenceState.data.run.scopeLabel || '数据库验证'}${evidenceState.data.run.status === 'passed' ? '通过' : '未通过'} · 清理${evidenceState.data.run.cleanupComplete ? '完成' : '未证明完成'}`}
-                      </>
-                      ) : (
-                        '尚无可关联的隔离数据库运行回执。'
-                      )}
-                  </p>
-                  {evidenceState.data.run?.finishedAt ? (
-                    <DevTimestamp
-                      value={evidenceState.data.run.finishedAt}
-                      action="运行完成于"
-                    />
-                    ) : null}
-                  <Table
-                    rowKey="test"
-                    size="small"
-                    pagination={false}
-                    dataSource={evidenceState.data.scenarios}
-                    columns={[
-                        { title: '模拟场景', dataIndex: 'label' },
-                        {
-                          title: '执行结果',
-                          dataIndex: 'status',
-                          render: scenarioStatus,
-                        },
-                        {
-                          title: '回归用例',
-                          dataIndex: 'test',
-                          render: (test) => <code>{test}</code>,
-                        },
-                      ]}
-                  />
-                  {evidenceState.data.run ? (
-                    <p>
-                      原始回执：<code>{evidenceState.data.run.receipt}</code>
-                    </p>
-                    ) : null}
-                  <p className="erp-dev-integration__note">
-                    结果只证明对应模拟场景；不代表全部接口、外部合作方授权或真实第三方验收通过。
-                  </p>
-                </>
-                ) : null}
-            </section>
-          </div>
-        </details>
       </main>
 
     </div>

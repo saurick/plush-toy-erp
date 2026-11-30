@@ -1,6 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, Navigate, redirectDocument, RouterProvider } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import { App as AntdApp, ConfigProvider } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
@@ -16,6 +16,9 @@ import { createERPAntdTheme } from '@/common/theme/erpAntdTheme.mjs'
 import { MESSAGE_CONFIG, NOTIFICATION_CONFIG } from '@/common/utils/feedbackConfig.mjs'
 import DevWorkbenchRoutes from './DevWorkbenchRoutes.jsx'
 import { WorkbenchIdentity } from './components/WorkbenchIdentity.jsx'
+import { DEV_ERP_PERMISSION_ROUTE, devERPFrontendURL } from './config/devRoutes.mjs'
+
+const WorkbenchAccess = import.meta.env.PLUSH_STANDALONE_WORKBENCH ? WorkbenchIdentity : React.Fragment
 
 function StandaloneWorkbenchTheme() {
   const { isDark, accent, appearance } = useERPTheme()
@@ -28,7 +31,7 @@ function StandaloneWorkbenchTheme() {
       <AntdApp message={MESSAGE_CONFIG} notification={NOTIFICATION_CONFIG}>
         <AntdAppBridge />
         <ScrollEdges />
-        <WorkbenchIdentity><DevWorkbenchRoutes /></WorkbenchIdentity>
+        <WorkbenchAccess><DevWorkbenchRoutes /></WorkbenchAccess>
       </AntdApp>
     </ConfigProvider>
   )
@@ -55,6 +58,10 @@ window.fetch = async (...args) => {
 
 const router = createBrowserRouter([
   { path: '/__dev/*', element: <StandaloneWorkbench /> },
+  ...(import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT ? [{
+    path: DEV_ERP_PERMISSION_ROUTE,
+    loader: ({ request }) => redirectDocument(devERPFrontendURL(request.url, import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT)),
+  }] : []),
   { path: '*', element: <Navigate to="/__dev" replace /> },
 ])
 

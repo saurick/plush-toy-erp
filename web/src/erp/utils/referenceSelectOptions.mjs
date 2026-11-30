@@ -86,13 +86,22 @@ export function productOption(product = {}) {
   if (!value) return null
   return {
     value,
-    identity: { name: compactParts([product.name]), code: product.code || '' },
+    identity: { name: compactParts([product.name]), code: product.code || '', styleNo: product.style_no || '' },
     label: compactParts([
       product.code || '产品已关联',
       product.name,
       product.style_no,
     ]),
   }
+}
+
+export function productReferenceLabel(options, value, { emptyText = '-', overviewNumbers } = {}) {
+  if (!overviewNumbers?.size) return referenceLabel(options, value, '产品', { emptyText })
+  const id = referenceOptionID(value)
+  const identity = (Array.isArray(options) ? options : []).find((option) => option.value === id)?.identity
+  if (!identity) return referenceLabel(options, value, '产品', { emptyText })
+  const extraNumber = (number) => overviewNumbers.has(String(number ?? '').trim()) ? '' : number
+  return compactParts([extraNumber(identity.code), identity.name, extraNumber(identity.styleNo)]) || '产品已关联'
 }
 
 export function productSKUOption(sku = {}) {

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Dispatch
 import Darwin
@@ -24,6 +25,15 @@ func saveState(_ value: [String: Int32], to file: String) throws {
 do {
     guard CommandLine.arguments.count == 2 else { throw CocoaError(.fileReadInvalidFileName) }
     let requestFile = CommandLine.arguments[1]
+    if requestFile == "--check-registration" {
+        let app = Bundle.main
+        guard let identifier = app.bundleIdentifier,
+              let registered = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier),
+              registered.resolvingSymlinksInPath().path == app.bundleURL.resolvingSymlinksInPath().path else {
+            exit(78)
+        }
+        exit(0)
+    }
     let request = try JSONDecoder().decode(Request.self, from: Data(contentsOf: URL(fileURLWithPath: requestFile)))
     // This is a single explicit launch. Never leave credentials for a later
     // launchd kickstart or an automatic retry to reuse.

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"math"
 	"os"
 	"path/filepath"
@@ -71,7 +70,7 @@ func rpcCallContracts(root string, methods map[string]map[string]string, index m
 	tests := map[string]rpcSourceRef{}
 	paths, _ := filepath.Glob(filepath.Join(root, "server/internal/service/*_test.go"))
 	for _, path := range paths {
-		file, err := parser.ParseFile(r.positions, path, nil, 0)
+		file, err := r.parseSourceFile(path)
 		if err != nil {
 			return nil, err
 		}

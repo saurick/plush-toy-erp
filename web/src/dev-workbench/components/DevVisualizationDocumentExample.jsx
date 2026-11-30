@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from 'antd'
 import DocumentGuide, { DocumentGuideAnnotations } from '@/erp/components/DocumentGuide.jsx'
 import { measureDocumentGuideRegion } from '@/erp/components/documentGuideGeometry.mjs'
+import useDevVisualizationInspection from '../hooks/useDevVisualizationInspection.js'
 import { WorkbenchSection } from './WorkbenchPattern.jsx'
 
 const PARTS = [
@@ -33,6 +34,8 @@ function ExamplePaper({ paperRef }) {
 function AnnotatedPaper({ activeIndex, onSelect }) {
   const paperRef = useRef(null)
   const [regions, setRegions] = useState([])
+  const { current, preview, readout } = useDevVisualizationInspection(null)
+  const previewIndex = current ?? activeIndex
   useLayoutEffect(() => {
     const paper = paperRef.current
     const targets = PARTS.map(({ selector }) => Array.from(paper.querySelectorAll(selector)))
@@ -54,8 +57,18 @@ function AnnotatedPaper({ activeIndex, onSelect }) {
     <div className="erp-document-guide__frame">
       <div className="erp-dev-visualization__paper-shell">
         <ExamplePaper paperRef={paperRef} />
-        <DocumentGuideAnnotations parts={PARTS} regions={regions} activeIndex={activeIndex} onSelect={onSelect} />
+        <DocumentGuideAnnotations
+          parts={PARTS}
+          regions={regions}
+          activeIndex={activeIndex}
+          onSelect={onSelect}
+          previewIndex={previewIndex}
+          previewMarker={preview}
+        />
       </div>
+      <p className="erp-dev-visualization__readout" role="status" {...readout}>
+        {PARTS[previewIndex].title}：{PARTS[previewIndex].description}
+      </p>
     </div>
   )
 }
@@ -64,8 +77,7 @@ export default function DevVisualizationDocumentExample() {
   const [plain, setPlain] = useState(false)
   return (
     <WorkbenchSection
-      title="采购合同：哪一块填什么？"
-      headingLevel={4}
+      flat
       description="区域标注 · 演示模板"
       actions={<Button size="small" onClick={() => setPlain((value) => !value)}>{plain ? '返回标注说明' : '看打印效果'}</Button>}
     >

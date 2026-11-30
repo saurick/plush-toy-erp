@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { Button, Progress, Switch } from 'antd'
+import React, { useEffect, useRef } from 'react'
+import { Button, Progress } from 'antd'
 import { FilterOutlined, InfoCircleOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Link, useLocation, useNavigationType } from 'react-router-dom'
 import SearchInput from '@/common/components/SearchInput'
@@ -18,7 +18,7 @@ const AREAS = [
   {
     key: 'navigation',
     title: '侧栏与账号',
-    description: '侧栏定位模块，当前采购模块保持选中。账号和外观设置固定在侧栏底部，换页也能在原位置找到。桌面侧栏展开为 206 px，收起为 64 px。',
+    description: '侧栏定位模块，当前采购模块保持选中。账号和外观设置固定在侧栏底部，换页也能在原位置找到。桌面侧栏为 206 px，窄屏从导航按钮进入。',
     example: sample('directory'),
     exampleLabel: '目录导航样例',
     rule: specification('page-shell-dimensions'),
@@ -109,7 +109,6 @@ const counts = new Map()
 for (const { statusLabel } of orders) counts.set(statusLabel, (counts.get(statusLabel) || 0) + 1)
 
 export default function DevUIPageLayoutGuide({ active = true }) {
-  const [collapsed, setCollapsed] = useState(false)
   const guide = useRef(null)
   const location = useLocation()
   const navigation = useNavigationType()
@@ -119,7 +118,7 @@ export default function DevUIPageLayoutGuide({ active = true }) {
     if (reader && (entry?.key ?? 'default') === location.key) {
       window.history.replaceState({
         ...entry,
-        layoutGuideReturn: { top: reader.scrollTop, link: event.currentTarget.dataset.layoutLink, collapsed },
+        layoutGuideReturn: { top: reader.scrollTop, link: event.currentTarget.dataset.layoutLink },
       }, '')
     }
   }
@@ -129,7 +128,6 @@ export default function DevUIPageLayoutGuide({ active = true }) {
     const entry = window.history.state
     const saved = (entry?.key ?? 'default') === location.key && entry?.layoutGuideReturn
     if (saved) {
-      setCollapsed(saved.collapsed)
       // Restore after the reader has laid out the illustration in the current viewport.
       const frame = requestAnimationFrame(() => {
         const reader = guide.current?.closest('.erp-design-document-content')
@@ -151,22 +149,18 @@ export default function DevUIPageLayoutGuide({ active = true }) {
   )
   return (
     <div className="erp-design-layout-guide" ref={guide}>
-      <label className="erp-design-guide-switch">
-        <Switch checked={collapsed} onChange={setCollapsed} aria-label="收起示意侧栏" />
-        收起示意侧栏
-      </label>
       <DevUIDesignCallouts points={AREAS} selectWholeRegion renderLinks={areaLinks}>
         {(point) => (
           <figure className="erp-design-layout-figure" aria-label="采购订单整页位置图">
-            <div className={`erp-design-layout${collapsed ? ' is-collapsed' : ''}`}>
+            <div className="erp-design-layout">
               <div className="erp-design-layout-sidebar">
                 {point('navigation', (
                   <div className="erp-design-layout-nav">
-                    <strong>{collapsed ? '导航' : '业务导航'}</strong>
-                    <span className="erp-design-layout-menu">{collapsed ? '销' : '销售管理'}</span>
-                    <b className="erp-design-layout-menu">{collapsed ? '采' : '采购管理'}</b>
-                    <span className="erp-design-layout-menu">{collapsed ? '仓' : '仓储管理'}</span>
-                    <span className="erp-design-layout-account">{collapsed ? '账号' : '账号 · 外观设置'}</span>
+                    <strong>业务导航</strong>
+                    <span className="erp-design-layout-menu">销售管理</span>
+                    <b className="erp-design-layout-menu">采购管理</b>
+                    <span className="erp-design-layout-menu">仓储管理</span>
+                    <span className="erp-design-layout-account">账号 · 外观设置</span>
                   </div>
                 ))}
               </div>

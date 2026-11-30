@@ -94,7 +94,7 @@ func (s *rpcInspector) parameterRule(name string, call *ast.CallExpr, env rpcIns
 	}
 	acceptedConditions := append([]rpcParameterCondition{}, field.RequiredWhen...)
 	field.Name, field.Type = fieldName, kind
-	field.Source, field.Expression = s.ref(call), s.expression(call)
+	field.Source, field.Expression = s.shapes.ref(call), s.expression(call)
 	field.Required = "按业务条件"
 	field.ruleDepth, field.hasRule = s.callDepth, true
 	field.Nullable = field.nullAccepted || name == "getString" || name == "getInt" || name == "getBool" || name == "getMap" || name == "getStringSlice" || name == "getWorkflowStringPtr" || name == "getWorkflowPayload"

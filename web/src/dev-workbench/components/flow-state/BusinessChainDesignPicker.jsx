@@ -10,7 +10,7 @@ const pickers = {
   role: { label: '岗位高亮', title: '选择高亮岗位', closeLabel: '关闭岗位面板' },
 }
 
-export default function BusinessChainDesignPicker({ kind, value, groups, onChange, hint }) {
+export default function BusinessChainDesignPicker({ kind, value, groups, onChange, hint, open, onOpenChange }) {
   const { label, title, closeLabel, first } = pickers[kind]
   const singleChoice = kind === 'scope'
   const options = groups.flatMap((group) => group.options)
@@ -56,6 +56,8 @@ export default function BusinessChainDesignPicker({ kind, value, groups, onChang
       current={current}
       closeLabel={closeLabel}
       singleChoice={singleChoice}
+      open={open}
+      onOpenChange={onOpenChange}
     >
       {(dismiss) => (
         <>

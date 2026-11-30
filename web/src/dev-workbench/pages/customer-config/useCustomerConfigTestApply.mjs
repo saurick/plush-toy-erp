@@ -9,13 +9,13 @@ import {
   publishCustomerConfig,
   rollbackCustomerConfig,
   validateCustomerConfig,
-} from '@/erp/api/customerConfigApi.mjs'
+} from '@/common/api/customerConfigAdminApi.mjs'
 import {
   assertEffectiveCustomerConfigIdentity,
   assertPublishedCustomerConfigIdentity,
   confirmCustomerConfigTransition,
   resolveCustomerConfigApplyTransitionAction,
-} from '@/erp/api/customerConfigTransition.mjs'
+} from '@/common/api/customerConfigTransition.mjs'
 import { createDevCustomerConfigIdempotencyKey } from '../../config/devCustomerConfig.mjs'
 
 const ACTIVE_REVISION_REQUIRED_REASON =

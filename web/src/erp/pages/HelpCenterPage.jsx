@@ -69,7 +69,6 @@ export default function HelpCenterPage() {
   const [directoryOpen, setDirectoryOpen] = useState(false)
   const directoryOpenRef = useRef(false)
   directoryOpenRef.current = directoryOpen
-  const [directoryCollapsed, setDirectoryCollapsed] = useState(false)
   const [narrowScreen, setNarrowScreen] = useState(() =>
     window.matchMedia('(max-width: 899px)').matches
   )
@@ -363,10 +362,6 @@ export default function HelpCenterPage() {
     setDirectoryOpen(false)
   }
   const toggleDirectory = () => {
-    if (!narrowScreen) {
-      setDirectoryCollapsed((value) => !value)
-      return
-    }
     if (!directoryOpen) {
       const outer = pageRef.current?.closest(
         '.erp-admin-content, .mobile-business-layout__content'
@@ -532,11 +527,11 @@ export default function HelpCenterPage() {
       </div>
     )
   }
-  const closeDirectory = (
+  const closeDirectory = narrowScreen ? (
     <Button className="erp-help-directory-close" type="text" size="small" onClick={toggleDirectory}>
-      {narrowScreen ? '返回正文' : '收起目录'}
+      返回正文
     </Button>
-  )
+  ) : null
   const directory =
     view === 'reference' ? (
       <HelpManualDirectory
@@ -568,7 +563,6 @@ export default function HelpCenterPage() {
       data-role-help-key={selectedGuide.key}
       data-help-view={view}
       data-help-shell={mobileShell ? 'mobile' : 'desktop'}
-      data-directory-collapsed={directoryCollapsed}
       data-directory-open={directoryOpen}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && directoryOpen) {
@@ -625,18 +619,20 @@ export default function HelpCenterPage() {
             allowClear
             onSearch={(value) => handleQueryChange(value)}
           />
-          <Button
-            ref={directoryTriggerRef}
-            className="erp-help-mobile-directory-button"
-            icon={<BookOutlined aria-hidden="true" />}
-            aria-label="目录"
-            aria-expanded={narrowScreen ? directoryOpen : !directoryCollapsed}
-            aria-controls="erp-help-directory"
-            onClick={toggleDirectory}
-            disabled={searching}
-          >
-            <span className="erp-help-directory-button-label">目录</span>
-          </Button>
+          {narrowScreen ? (
+            <Button
+              ref={directoryTriggerRef}
+              className="erp-help-mobile-directory-button"
+              icon={<BookOutlined aria-hidden="true" />}
+              aria-label="目录"
+              aria-expanded={directoryOpen}
+              aria-controls="erp-help-directory"
+              onClick={toggleDirectory}
+              disabled={searching}
+            >
+              <span className="erp-help-directory-button-label">目录</span>
+            </Button>
+          ) : null}
         </div>
         <nav className="erp-help-center-nav" aria-label="帮助内容">
           <SlidingTabList
@@ -680,14 +676,13 @@ export default function HelpCenterPage() {
       <div
         className="erp-help-center-workspace"
         data-searching={searching}
-        data-directory-collapsed={!narrowScreen && directoryCollapsed}
       >
         <aside
           ref={directoryRef}
           id="erp-help-directory"
           className="erp-help-sidebar"
           aria-label="帮助目录"
-          hidden={searching || (narrowScreen ? !directoryOpen : directoryCollapsed)}
+          hidden={searching || (narrowScreen && !directoryOpen)}
         >
           {directory}
         </aside>
@@ -988,11 +983,11 @@ export default function HelpCenterPage() {
                   </div>
                 </Directory>
               ) : null}
-              <details className="erp-help-role-context">
-                <summary>了解岗位交接与提醒</summary>
+              <section className="erp-help-role-context">
+                <h3>了解岗位交接与提醒</h3>
                 <p>{selectedGuide.handoff}</p>
                 <p>{selectedGuide.caution}</p>
-              </details>
+              </section>
             </article>
           ) : null}
         </div>

@@ -31,7 +31,7 @@ import {
   manualAcceptanceAccountProfilesMatch,
 } from "./manual-acceptance-account-identities.mjs";
 import { MANUAL_ACCEPTANCE_PRODUCT_STYLES } from "./manual-acceptance-product-images.mjs";
-import { buildAttachmentFixtures } from "./manual-acceptance-attachment-data.mjs";
+import { buildAttachmentFixtures, MANUAL_ACCEPTANCE_ATTACHMENT_SCALE } from "./manual-acceptance-attachment-data.mjs";
 import {
   MANUAL_ACCEPTANCE_BUSINESS_CHAIN_REUSE_STATUS,
   buildManualAcceptanceBusinessChainContract,
@@ -201,7 +201,6 @@ const ALLOWED_RUNNER_OPERATIONS = new Set([
   "reused",
   "verified",
 ]);
-const ATTACHMENT_OWNER_FILE_COUNTS = Object.freeze([5, 4, 4, 3, 3, 3, 5]);
 const ATTACHMENT_FIXTURE_METADATA = Object.freeze(
   buildAttachmentFixtures().map((item) =>
     Object.freeze({
@@ -1174,11 +1173,7 @@ function buildStages(identity, businessChainContract, sourceScaleProfile) {
         ),
       ],
       expected: {
-        owners: ATTACHMENT_OWNER_FILE_COUNTS.length,
-        attachments: ATTACHMENT_OWNER_FILE_COUNTS.reduce(
-          (sum, count) => sum + count,
-          0,
-        ),
+        ...MANUAL_ACCEPTANCE_ATTACHMENT_SCALE,
         fixtures: attachmentFixtures,
       },
       replay: "reuse-by-owner-and-versioned-file-name-with-download-readback",

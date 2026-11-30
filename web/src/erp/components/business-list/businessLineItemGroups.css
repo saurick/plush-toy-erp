@@ -83,12 +83,7 @@ tbody.erp-editable-line-group + tbody.erp-editable-line-group {
   width: 116px;
 }
 
-.erp-editable-line-group[data-line-item-collapsed='true'],
-.erp-line-item-disclosure-body[data-line-item-collapsed='true'] {
-  display: none;
-}
-
-.erp-line-item-disclosures {
+.erp-line-item-groups {
   min-width: 0;
 }
 
@@ -96,79 +91,33 @@ tbody.erp-editable-line-group + tbody.erp-editable-line-group {
   flex: none;
 }
 
-.erp-line-item-disclosure-heading {
-  position: relative;
-  background: var(--erp-surface-bg-muted);
-}
-
-.erp-line-item-identity-group > tr > .erp-line-item-disclosure-cell {
-  padding: 0;
-}
-
-.erp-line-item-disclosure-heading__toggle {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.erp-line-item-disclosure-heading__toggle:hover {
-  background: var(--erp-interactive-bg-hover);
-}
-
-.erp-line-item-disclosure-heading__toggle:focus-visible {
-  outline: 2px solid var(--erp-interactive-border-focus);
-  outline-offset: -2px;
-}
-
-.erp-line-item-disclosure-heading__summary {
-  position: relative;
+.erp-line-item-group-heading {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   min-height: 38px;
   padding: 6px 12px;
-  pointer-events: none;
+  background: var(--erp-surface-bg-muted);
 }
 
-.erp-line-item-disclosure-heading__summary--table {
+.erp-line-item-identity-group > tr > .erp-line-item-group-cell {
+  padding: 0;
+}
+
+.erp-line-item-group-cell > .erp-line-item-group-heading {
   position: sticky;
-  left: 0;
+  inset-inline-start: 0;
   width: 100cqi;
   max-width: 100%;
 }
 
-.erp-line-item-disclosure-heading__arrow {
-  flex: none;
-  font-size: 12px;
-}
-
-.erp-line-item-disclosure-heading__toggle[aria-expanded='true'] + .erp-line-item-disclosure-heading__summary .erp-line-item-disclosure-heading__arrow {
-  transform: rotate(90deg);
-}
-
-.erp-line-item-disclosure-heading__title {
+.erp-line-item-group-heading__title {
   flex: 1;
   min-width: 0;
 }
 
-.erp-line-item-disclosure-heading__title :is(button, a[href], [role='button']) {
-  position: relative;
-  pointer-events: auto;
-}
-
-.erp-line-item-disclosure-heading__errors {
+.erp-line-item-group-heading__errors {
   color: var(--erp-danger);
   font-size: var(--erp-font-caption);
-}
-
-@media (max-width: 767px), (pointer: coarse) {
-  .erp-line-item-disclosure-heading__summary {
-    min-height: 44px;
-  }
 }

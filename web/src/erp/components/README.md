@@ -95,7 +95,7 @@
 ### 来源资料、字段与打印
 
 - 领域组件可以隐藏未完成入口，但不能在前端本地补造后端事实、状态流转或权限结论。
-- 任务来源资料共用 `business-list/BusinessRecordDetails.jsx`。`taskDetailRole` 将单据身份、状态和图片分组，`taskDetailOrder` 排列其他字段。确认来源和显示单号都相同后，单号由任务摘要展示；`taskDetailValue` 用于提供任务内的补充资料，例如展开单据产品资料。容器宽度决定标签和值同行或上下排列，复制、图片预览和业务入口沿用原实现。普通选填空值省略，来源列的 `taskDetailEmptyValue(record)` 在真实缺值时返回提示、已有原因和 `tone`，有值时返回 `null`。缺值使用同字号、中等字重的原位文字，需补齐或确认用深橙色，暂未生成和历史未记录用灰色。详见[前端实现约定](../../../../docs/engineering/前端实现与交互约定.md)。
+- 任务来源资料共用 `business-list/BusinessRecordDetails.jsx`。`taskDetailRole` 将单据身份、状态和图片分组，`taskDetailOrder` 排列其他字段。确认来源和显示单号都相同后，单号由任务摘要展示。`taskDetailValue` 可提供概况未覆盖的单据产品资料，图集通过共享单据类型和单据 ID 核对来源。字段和内容左右对应，容器宽度决定每行显示几组。复制、图片预览和业务入口沿用原实现。普通选填空值省略，来源列的 `taskDetailEmptyValue(record)` 在真实缺值时返回提示、已有原因和 `tone`，有值时返回 `null`。缺值使用同字号、中等字重的原位文字，需补齐或确认用深橙色，暂未生成和历史未记录用灰色。详见[前端实现约定](../../../../docs/engineering/前端实现与交互约定.md)。
 - 列配置、表单默认值、来源选择、导出 / 打印字段涉及业务字段链路时，必须检查新建、编辑、切换来源、清空来源、列表、详情、打印 / 导出和旧数据回补路径。
 - 打印组件只负责预览和模板渲染；打印留档、合同事实、采购 / 委外 / 出货 / 财务状态仍由后端和正式文档定义。
 - 打印模板与 Excel 格式图示共用 [`DocumentGuide.jsx`](DocumentGuide.jsx) 的编号、范围线、短引线和点击联动；可选 `summary` 展示在说明列顶部。打印中心将模板名与缩放工具条合为一行，启用 `fill`，默认按可用宽高适合整页，提供 25%–150% 页内缩放、比例显示与自动适配恢复，放大后只滚动纸面区域，切换模板保留缩放模式；纸面上下留白各 16px，窄屏说明移到下方，其他图示保持自然布局与原有留白。几何测量与窄图编号避让由 [`documentGuideGeometry.mjs`](documentGuideGeometry.mjs) 维护，标注样式只在 `documentGuide.css` 定义。边界见[图示标注规则](../../../../docs/engineering/可视化表达规范.md#验证与维护--validation)。
@@ -106,7 +106,9 @@
 
 `BusinessHelpLabel` 优先读取原有岗位帮助条目，也可用 `description` 承载当前组件已有的补充说明；两者均通过共享 `SupplementalHelp` 提供 ⓘ、悬停 / 聚焦查看、点击固定及再次点按 / 外部点击 / Escape 收起；Escape 只关闭说明，不能触发外层表单返回。业务详情只有显式设置 `descriptionInHelp` 才将通用查看教程移到标题帮助，默认继续显示原说明，权限与业务后果不自动隐藏。
 
-图解说明通过 `renderContent(closeHelp)` 复用相同的 ⓘ、悬停、键盘和点按行为；关闭动作调用 `closeHelp` 并回到 ⓘ。任务详情的 [WorkflowTaskScopeHelp](workflow/WorkflowTaskScopeHelp.jsx) 负责解释相关任务、整单进度和两档处理记录的范围，图示只说明查询范围，不读取数据或授予权限。
+自定义说明通过 `renderContent(closeHelp)` 复用相同的 ⓘ、悬停、键盘和点按行为。关闭动作调用 `closeHelp` 并回到 ⓘ。任务详情的 [WorkflowTaskScopeHelp](workflow/WorkflowTaskScopeHelp.jsx) 分别说明本次流程、任务进度和处理记录的范围。整单说明用短文介绍阶段和可见范围，记录说明用范围图展示两档记录。进度区的 ⓘ 紧跟标题，流程和任务进度保持各自入口。
+
+[WorkflowTaskInformation](workflow/WorkflowTaskInformation.jsx) 在电脑抽屉和手机详情中从任务概况开始排布正文，缺值在对应分区反馈。两端共用 [WorkflowTaskHandlingChain](workflow/WorkflowTaskHandlingChain.jsx)。[WorkflowBusinessChain](workflow/WorkflowBusinessChain.jsx) 将关联任务和所选单据的任务按 ID 合成一份清单，保留各自读取状态。不同环节、任务及已处理明细可以独立展开。组件样例从[整页任务场景](../../../../docs/product/ui-design/README.md#task-fulfillment)进入。
 
 采购明细通过 `BusinessLineItemsSection.headerActions` 复用现有标题操作区；原手工添加、页脚统计和其他调用方的标题内容保持原合同。
 

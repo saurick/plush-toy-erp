@@ -34,6 +34,13 @@ export function withMermaidDirection(source, direction) {
   )
 }
 
+export function fitNativeDiagramZoom({ width, height, viewportWidth, viewportHeight = Infinity }) {
+  const fitted = Math.min(1, viewportWidth / width, viewportHeight / height)
+  if (!Number.isFinite(fitted) || fitted <= 0) return 1
+  // Round down to a displayed percentage without imposing a floor on the fit.
+  return Math.floor(fitted * 100) / 100 || fitted
+}
+
 export function fitMermaidZoom({
   width,
   height,
@@ -50,11 +57,8 @@ export function fitMermaidZoom({
   }
   const baseWidth = nativeSize ? width : Math.min(width, viewportWidth)
   const baseHeight = (height * baseWidth) / width
-  // Round down so the diagram still fits after the percentage is displayed.
   return Math.max(
     MERMAID_ZOOM.min,
-    Math.floor(
-      Math.min(1, viewportWidth / baseWidth, viewportHeight / baseHeight) * 100
-    ) / 100
+    fitNativeDiagramZoom({ width: baseWidth, height: baseHeight, viewportWidth, viewportHeight })
   )
 }

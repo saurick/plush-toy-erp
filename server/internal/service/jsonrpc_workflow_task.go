@@ -183,6 +183,7 @@ func (d *jsonrpcDispatcher) handleWorkflowTask(
 		}
 		return id, d.queryWorkflowRoleTaskView(
 			ctx,
+			method,
 			request,
 			visibilityScope,
 			approvalVisibilityScopes,
@@ -217,6 +218,7 @@ func (d *jsonrpcDispatcher) handleWorkflowTask(
 		}
 		return id, d.queryWorkflowRoleTaskView(
 			ctx,
+			method,
 			request,
 			visibilityScope,
 			approvalVisibilityScopes,
@@ -269,6 +271,7 @@ func (d *jsonrpcDispatcher) handleWorkflowTask(
 			pm,
 			method,
 			"progress_view", "progress_anchor",
+			"document_view", "document_anchor", "document_offset",
 			"keyword",
 			"status",
 			"owner_role_key",
@@ -398,11 +401,18 @@ func (d *jsonrpcDispatcher) handleWorkflowTask(
 		if res := d.RequireAdminRBACPermission(ctx, biz.PermissionWorkflowTaskRead); res != nil {
 			return id, res, nil
 		}
-		if res := rejectUnknownWorkflowTaskParams(pm, method, "task_id"); res != nil {
+		if res := rejectUnknownWorkflowTaskParams(pm, method, "task_id", "scope"); res != nil {
 			return id, res, nil
 		}
-		taskID := getInt(pm, "task_id", 0)
-		if taskID <= 0 {
+		scope, scopeRes := getOptionalWorkflowTaskBoardString(pm, "scope", 6)
+		if scopeRes != nil {
+			return id, scopeRes, nil
+		}
+		if _, provided := pm["scope"]; provided && scope != "source" {
+			return id, invalidParamResult(), nil
+		}
+		taskID, validID := getRequiredJSONRPCPositiveInt(pm, "task_id")
+		if !validID {
 			return id, &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "任务流程参数不完整"}, nil
 		}
 		admin, adminRes := d.CurrentAdmin(ctx)
@@ -419,6 +429,9 @@ func (d *jsonrpcDispatcher) handleWorkflowTask(
 		}
 		if !biz.WorkflowTaskVisibilityScopeIncludesTask(visibilityScope, task) {
 			return id, &v1.JsonrpcResult{Code: errcode.PermissionDenied.Code, Message: errcode.PermissionDenied.Message}, nil
+		}
+		if scope == "source" {
+			return id, d.workflowTaskSourceProcess(ctx, task), nil
 		}
 		if task.ProcessInstanceID == nil || task.ProcessNodeInstanceID == nil {
 			return id, &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "当前任务未关联正式流程"}, nil

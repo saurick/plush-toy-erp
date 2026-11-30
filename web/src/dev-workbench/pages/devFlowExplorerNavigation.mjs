@@ -1,13 +1,12 @@
-import { DEV_FLOW_EXPLORER_ROUTE } from '../config/devRoutes.mjs'
 import { businessChainBaseLayer } from '../config/devBusinessChainReading.mjs'
 import {
   addBusinessChainMapNode,
   expandBusinessChainMap,
   focusBusinessChainMap,
+  arrangeAutomaticBusinessChainMap,
   showBusinessChainWhole,
 } from '../config/devBusinessChainMap.mjs'
 
-export const DEV_FLOW_EXPLORER_BLANK_HREF = `${DEV_FLOW_EXPLORER_ROUTE}?new=blank`
 export const DEV_FLOW_EXPLORER_VERIFICATION_KEYS = Object.freeze({
   step: 'step',
   panel: 'panel',
@@ -43,14 +42,15 @@ export function resolveDevFlowExplorerEntry(params, catalog) {
 
 export function applyDevFlowExplorerEntry(draft, library, entry) {
   if (!entry.nodeKey) {
-    const next = showBusinessChainWhole(draft, library, entry.chainKey)
     const baseLayer = businessChainBaseLayer(library.chainDefinitions.get(entry.chainKey))
-    const { mode, layers = ['normal'] } = draft.presentation || {}
+    const { mode, layout = 'flow', layers = ['mainline'] } = draft.presentation || {}
+    const readingMode = !mode || mode === 'overview' ? 'mainline' : mode
+    const next = arrangeAutomaticBusinessChainMap(showBusinessChainWhole(draft, library, entry.chainKey), library, readingMode, layout)
     return {
       ...next,
       presentation: {
         ...draft.presentation,
-        mode: !mode || mode === 'overview' ? 'mainline' : mode,
+        mode: readingMode,
         layers: [...new Set([...layers, baseLayer])],
       },
     }

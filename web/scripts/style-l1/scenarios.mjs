@@ -13,7 +13,7 @@ import { createPageHeaderScenarios } from './pageHeaderScenarios.mjs'
 import { createFinanceWorkspaceScenarios } from './financeWorkspaceScenarios.mjs'
 import { createBusinessQuantitySortScenarios } from './businessQuantitySortScenarios.mjs'
 import { createTaskCalendarScenarios } from './taskCalendarScenarios.mjs'
-import { createTaskCurrentFocusScenarios } from './taskCurrentFocusScenarios.mjs'
+import { createTaskCurrentFocusScenarios, createTaskProgressHelpScenarios } from './taskCurrentFocusScenarios.mjs'
 import { createTaskFlowRecordScenarios } from './taskFlowRecordScenarios.mjs'
 import { createTaskFusedFlowScenarios } from './taskFusedFlowScenarios.mjs'
 import { createTaskDetailVariantScenarios } from './taskDetailVariantScenarios.mjs'
@@ -699,6 +699,7 @@ export function createStyleL1Scenarios(deps) {
     ...createProductGalleryScenarios({ outputDir, customerRuntimeEffectiveSession }),
     ...createTaskCalendarScenarios(deps),
     ...createTaskCurrentFocusScenarios({ ...deps, customerRuntimeEffectiveSession }),
+    ...createTaskProgressHelpScenarios({ ...deps, customerRuntimeEffectiveSession }),
     ...createTaskFlowRecordScenarios({ ...deps, customerRuntimeEffectiveSession }),
     ...createTaskDetailVariantScenarios({ ...deps, customerRuntimeEffectiveSession }),
     ...createTaskFusedFlowScenarios({ ...deps, customerRuntimeEffectiveSession }),

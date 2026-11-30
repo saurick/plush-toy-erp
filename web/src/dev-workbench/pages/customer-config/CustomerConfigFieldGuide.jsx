@@ -1,5 +1,5 @@
-import { Fragment, useId, useState } from 'react'
-import { Button, Typography } from 'antd'
+import { useState } from 'react'
+import { Typography } from 'antd'
 import FilterSelect from '@/common/components/select/FilterSelect'
 import { customerPackageFieldGuide } from '../../../../../config/schemas/customerPackageFieldGuide.mjs'
 import { WorkbenchToolbar } from '../../components/WorkbenchPattern.jsx'
@@ -10,8 +10,6 @@ const groups = customerPackageFieldGuide.map(({ key, label }) => ({ value: key, 
 
 export function CustomerConfigFieldGuide({ packageSourcePath, menuSourcePath }) {
   const [groupKey, setGroupKey] = useState(groups[0].value)
-  const [selectedPath, setSelectedPath] = useState('')
-  const traceId = useId()
   const group = customerPackageFieldGuide.find(({ key }) => key === groupKey)
   const example = group.example ? JSON.stringify(group.example) : ''
   const sourcePath = group.source === 'frontend' ? menuSourcePath : packageSourcePath
@@ -26,7 +24,7 @@ export function CustomerConfigFieldGuide({ packageSourcePath, menuSourcePath }) 
           virtual={false}
           value={groupKey}
           options={groups}
-          onChange={(key) => { setGroupKey(key); setSelectedPath('') }}
+          onChange={setGroupKey}
         />
       </WorkbenchToolbar>
       <Text type="secondary">{group.description}</Text>
@@ -40,40 +38,19 @@ export function CustomerConfigFieldGuide({ packageSourcePath, menuSourcePath }) 
             </tr>
           </thead>
           <tbody>
-            {group.fields.map((field) => {
-              const expanded = selectedPath === field.path
-              return (
-                <Fragment key={field.path}>
-                  <tr>
-                    <th scope="row">
-                      <Text strong>{field.label}</Text><br />
-                      <Text code>{field.path}</Text>
-                    </th>
-                    <td>{field.type}{field.required ? ' · 必填' : ''}</td>
-                    <td>
-                      {field.description}
-                      <Button
-                        type="link"
-                        size="small"
-                        aria-label={`${field.label}的来源与清单`}
-                        aria-expanded={expanded}
-                        aria-controls={expanded ? traceId : undefined}
-                        onClick={() => setSelectedPath(expanded ? '' : field.path)}
-                      >
-                        {expanded ? '收起追溯' : '追溯'}
-                      </Button>
-                    </td>
-                  </tr>
-                  {expanded ? (
-                    <tr id={traceId}>
-                      <td colSpan={3}>
-                        <CustomerConfigTrace sourcePath={sourcePath} fieldPath={field.path} trace={field.trace} />
-                      </td>
-                    </tr>
-                  ) : null}
-                </Fragment>
-              )
-            })}
+            {group.fields.map((field) => (
+              <tr key={field.path}>
+                <th scope="row">
+                  <Text strong>{field.label}</Text><br />
+                  <Text code>{field.path}</Text>
+                </th>
+                <td>{field.type}{field.required ? ' · 必填' : ''}</td>
+                <td>
+                  {field.description}
+                  <CustomerConfigTrace sourcePath={sourcePath} fieldPath={field.path} trace={field.trace} />
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>

@@ -19,7 +19,7 @@ const ROOT_DIR = fileURLToPath(new URL('.', import.meta.url))
 const PROJECT_ROOT = resolve(ROOT_DIR, '..')
 const devPorts = loadDevPorts(PROJECT_ROOT)
 const DEV_HOST = '127.0.0.1'
-const DEV_WORKBENCH_PLUGIN_MODULE = new URL(
+export const DEV_WORKBENCH_PLUGIN_MODULE = new URL(
   './dev-server/devWorkbenchPlugins.mjs',
   import.meta.url
 ).href
@@ -59,7 +59,7 @@ const normalizeDevLocalUrl = (url, port) => {
   )
 }
 
-const createDevLocalhostOriginNormalizer = (port) => ({
+export const createDevLocalhostOriginNormalizer = (port) => ({
   name: 'plush-dev-localhost-origin-normalizer',
   apply: 'serve',
   configureServer(server) {
@@ -91,7 +91,7 @@ const createDevLocalhostOriginNormalizer = (port) => ({
   },
 })
 
-const createDevResolvedPortGuard = (serverPort) => ({
+export const createDevResolvedPortGuard = (serverPort) => ({
   name: 'plush-dev-resolved-port-guard',
   apply: 'serve',
   configResolved(config) {
@@ -113,7 +113,7 @@ const createDevResolvedPortGuard = (serverPort) => ({
   },
 })
 
-const createDevBrowserPolicy = (suppressBrowserOpen) => ({
+export const createDevBrowserPolicy = (suppressBrowserOpen) => ({
   name: 'plush-dev-browser-policy',
   apply: 'serve',
   configResolved(config) {
@@ -124,7 +124,7 @@ const createDevBrowserPolicy = (suppressBrowserOpen) => ({
   },
 })
 
-const createDevLinkedDependencyAssets = () => ({
+export const createDevLinkedDependencyAssets = () => ({
   name: 'plush-dev-linked-dependency-assets',
   apply: 'serve',
   configResolved(config) {
@@ -140,7 +140,7 @@ const createDevLinkedDependencyAssets = () => ({
   },
 })
 
-const createDevArchiveMarkdownAssets = () => ({
+export const createDevArchiveMarkdownAssets = () => ({
   name: 'plush-dev-archive-markdown-assets',
   apply: 'serve',
   configResolved(config) {

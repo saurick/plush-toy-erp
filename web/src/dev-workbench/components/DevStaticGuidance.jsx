@@ -1,13 +1,13 @@
 import React from 'react'
 
-export default function DevStaticGuidance({ title, hint, children, defaultOpen = false }) {
+export default function DevStaticGuidance({ title, hint, children }) {
   return (
-    <details className="erp-dev-disclosure erp-dev-static-guidance" open={defaultOpen}>
-      <summary>
+    <section className="erp-dev-reading-section erp-dev-static-guidance">
+      <h3>
         <span>{title}</span>
         {hint ? <small>{hint}</small> : null}
-      </summary>
+      </h3>
       <div className="erp-dev-static-guidance__content">{children}</div>
-    </details>
+    </section>
   )
 }

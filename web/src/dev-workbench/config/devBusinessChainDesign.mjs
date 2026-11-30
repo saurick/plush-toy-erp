@@ -27,6 +27,8 @@ import { CHAIN_READING_LAYERS, businessChainSourceEdgeKind } from './devBusiness
 
 export { CHAIN_DESIGN_NODE_SIZE } from './devBusinessChainDesignView.mjs'
 
+export const CHAIN_CONNECTION_HINT = '从节点圆点拖到目标，或先点圆点再点目标，查看衔接规则。'
+
 export const CHAIN_CONNECTION_LABELS = Object.freeze({
   source: '当前起点',
   known: '此方向有衔接规则',
@@ -214,6 +216,8 @@ export function buildBusinessChainDesignLibrary(catalog) {
           to: id,
           kind,
           dependency: edge.kind === 'requires',
+          ...(edge.readingLabel && { readingLabel: edge.readingLabel }),
+          ...(edge.loopLabel && { loopLabel: edge.loopLabel }),
           evidence,
         },
         {
@@ -514,6 +518,7 @@ export function parseBusinessChainDraft(raw, library) {
   const highlightedRoles = savedRoles === undefined && typeof legacyRole === 'string'
     ? legacyRole ? [legacyRole] : []
     : savedRoles
+  const savedLayers = draft.presentation?.layers
   if (
     draft.presentation &&
     (!['overview', 'mainline', 'all'].includes(draft.presentation.mode) ||
@@ -525,9 +530,9 @@ export function parseBusinessChainDraft(raw, library) {
       (draft.presentation.salesAcceptanceVariant !== undefined &&
         !library.salesAcceptanceVariants.some(({ key }) => key === draft.presentation.salesAcceptanceVariant)) ||
       (draft.presentation.showBranches !== undefined && typeof draft.presentation.showBranches !== 'boolean') ||
-      (draft.presentation.layers !== undefined && (!Array.isArray(draft.presentation.layers) ||
-        new Set(draft.presentation.layers).size !== draft.presentation.layers.length ||
-        draft.presentation.layers.some((key) => !CHAIN_READING_LAYERS.some((layer) => layer.value === key)))))
+      (savedLayers !== undefined && (!Array.isArray(savedLayers) ||
+        new Set(savedLayers).size !== savedLayers.length ||
+        savedLayers.some((key) => key !== 'normal' && !CHAIN_READING_LAYERS.some((layer) => layer.value === key)))))
   ) {
     throw new Error('Invalid exploration presentation')
   }
@@ -552,7 +557,8 @@ export function parseBusinessChainDraft(raw, library) {
             ...(draft.presentation.salesAcceptanceVariant ? { salesAcceptanceVariant: draft.presentation.salesAcceptanceVariant } : {}),
             ...(draft.presentation.direction ? { direction: draft.presentation.direction } : {}),
             ...(draft.presentation.showBranches ? { layers: CHAIN_READING_LAYERS.map(({ value }) => value) } :
-              draft.presentation.layers ? { layers: [...draft.presentation.layers] } : {}),
+              // The previously saved combined layer enabled both registered categories.
+              savedLayers ? { layers: [...new Set(savedLayers.flatMap((key) => key === 'normal' ? ['mainline', 'supply'] : [key]))] } : {}),
           },
         }
       : {}),

@@ -59,10 +59,13 @@
   min-width: 0;
 }
 
-.erp-dev-quality-server-evidence {
+:is(.erp-dev-quality-server-evidence, .erp-dev-testing-ci-evidence) {
   display: grid;
-  gap: 10px;
+  gap: var(--dev-workbench-section-gap);
   min-width: 0;
+}
+
+.erp-dev-quality-server-evidence {
   padding: 14px 16px;
   border: 1px solid var(--erp-border);
   border-radius: 10px;
@@ -73,7 +76,7 @@
   justify-self: start;
 }
 
-.erp-dev-quality-server-evidence .ant-typography {
+:is(.erp-dev-quality-server-evidence, .erp-dev-testing-ci-evidence) .ant-typography {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -92,10 +95,6 @@
 .erp-dev-quality-job-guide-drawer__detail,
 .erp-dev-quality-job-guide-drawer__catalog {
   gap: 16px;
-}
-
-.erp-dev-quality-job-guide-drawer__group {
-  min-width: 0;
 }
 
 .erp-dev-quality-job-guide-drawer__stack {
@@ -387,11 +386,6 @@
   margin-inline-start: 6px;
 }
 
-.erp-dev-quality-flow__expanded > td {
-  padding: 12px;
-  background: var(--erp-surface-bg-soft);
-}
-
 .erp-dev-quality-flow__details {
   display: grid;
   gap: 8px;
@@ -494,7 +488,7 @@
   overflow-wrap: anywhere;
 }
 
-.erp-dev-quality-history-analysis[open] {
+.erp-dev-quality-history-analysis {
   display: grid;
   gap: 8px;
 }

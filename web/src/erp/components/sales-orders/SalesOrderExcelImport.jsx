@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { UploadOutlined } from '@ant-design/icons'
-import { Space, Typography } from 'antd'
+import { Button, Space, Typography } from 'antd'
 import Select from '@/common/components/select/AppSelect'
 import { customerOption } from '../../utils/referenceSelectOptions.mjs'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
@@ -11,6 +11,7 @@ import { SalesOrderSourcePaymentRecords } from './SalesOrderSourcePaymentSection
 import { BUSINESS_CURRENCY_OPTIONS } from '../../utils/masterDataOrderView.mjs'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
+import BusinessModal from '../business-list/BusinessModal.jsx'
 import SourceImportPickerModal from '../business-list/SourceImportPickerModal.jsx'
 import { ToolbarButton } from '../business-list/BusinessListLayout.jsx'
 import {
@@ -117,6 +118,7 @@ export default function SalesOrderExcelImport({
   const referenceRequest = useRef(null)
   const readingRef = useRef(false)
   const [reading, setReading] = useState(false)
+  const [previewOrderNo, setPreviewOrderNo] = useState(null)
   const [workbook, setWorkbook] = useState(null)
   const [defaultUnitID, setDefaultUnitID] = useState(undefined)
   const [defaultCurrency, setDefaultCurrency] = useState(undefined)
@@ -210,6 +212,7 @@ export default function SalesOrderExcelImport({
     )
     setWorkbook(null)
   }
+  const previewOrder = previewOrders.find((order) => order.order_no === previewOrderNo)
   const previewColumns = [
     ...columns,
     {
@@ -244,6 +247,12 @@ export default function SalesOrderExcelImport({
         )
       },
     },
+    { title: '明细',
+key: 'detail',
+width: 120,
+render: (_, order) => (
+  <Button type="link" aria-label={`查看订单 ${order.order_no} 的明细`} aria-haspopup="dialog" onClick={() => setPreviewOrderNo(order.order_no)}>查看明细</Button>
+    ) },
     { title: '核对提示', key: 'review', width: 180, render: (_, order) => order.reviewIssues.join('；') || '已补全，仍需核对明细' },
   ]
 
@@ -277,7 +286,7 @@ export default function SalesOrderExcelImport({
             <Typography.Text>
               已识别 {workbook?.orders.length || 0} 张订单、
               {workbook?.lineCount || 0}{' '}
-              条明细。可多选或全选，展开订单核对明细，再批量保存草稿。
+              条明细。可多选或全选，进入所选订单核对明细，再批量保存草稿。
             </Typography.Text>
             <Typography.Text type="secondary">
               同一订单编号的行归入同一张订单；缺失资料在下一步补齐后才能保存。图片随单保存为附件；原表资料保留供核对。
@@ -347,10 +356,6 @@ export default function SalesOrderExcelImport({
         rowKey="order_no"
         multiple
         allowSelectAll
-        expandable={{
-          expandedRowRender: renderOrderLines,
-          columnTitle: '明细',
-        }}
         selectedNoun="订单"
         getSelectedLabel={(order) => order.order_no}
         getSearchText={(order) =>
@@ -364,8 +369,13 @@ export default function SalesOrderExcelImport({
         importDisabled={disabled}
         importDisabledReason={disabledReason}
         onImport={importOrders}
-        onCancel={() => setWorkbook(null)}
+        onCancel={() => { setPreviewOrderNo(null); setWorkbook(null) }}
       />
+      {previewOrder ? (
+        <BusinessModal title={`订单 ${previewOrder.order_no} · 原表明细`} open onCancel={() => setPreviewOrderNo(null)} footer={null} size="recordDetails" destroyOnHidden>
+          {renderOrderLines(previewOrder)}
+        </BusinessModal>
+      ) : null}
       {drafts ? (
         <SalesOrderBatchImportEditor
           container={inputRef.current?.closest('.erp-business-page-layout')}

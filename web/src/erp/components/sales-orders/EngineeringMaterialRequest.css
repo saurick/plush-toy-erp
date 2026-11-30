@@ -13,29 +13,6 @@
   list-style: none;
 }
 
-.erp-material-notes__preview {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
-.erp-material-notes__closed,
-.erp-material-notes__opened {
-  color: var(--erp-primary-color, #1677ff);
-  font-size: var(--erp-font-caption);
-}
-
-.erp-material-notes .erp-material-notes__opened,
-.erp-material-notes[open] .erp-material-notes__closed,
-.erp-material-notes[open] .erp-material-notes__preview {
-  display: none;
-}
-
-.erp-material-notes[open] .erp-material-notes__opened {
-  display: inline;
-}
-
 .erp-material-notes p {
   margin: 8px 0;
 }

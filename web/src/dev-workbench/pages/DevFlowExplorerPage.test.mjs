@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createElement as h } from 'react'
+import { Simulate } from 'react-dom/test-utils'
 import {
   MemoryRouter,
   Route,
@@ -11,7 +12,7 @@ import {
 import { createReactTestHarness } from '../../../scripts/test/reactRuntime.mjs'
 import { registerMermaidTestRenderer } from '../../../scripts/test/mermaidRuntime.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../config/devFlowStateCatalog.mjs'
-import { CHAIN_DESIGN_WORKING_KEY as workingKey } from '../components/flow-state/useBusinessChainDraft.mjs'
+import { CHAIN_DESIGN_WORKING_KEY as workingKey, CHAIN_EXPLORER_READING_KEY as readingKey } from '../components/flow-state/useBusinessChainDraft.mjs'
 
 registerMermaidTestRenderer()
 
@@ -65,15 +66,11 @@ async function setup(t) {
     await ui.act(async () => { element.click() })
     await ui.flush()
   }
-  const menu = async (name) => {
-    await click('更多视图操作')
-    await click(name)
-  }
   const back = async () => {
     await ui.act(() => navigate(-1))
     await ui.flush()
   }
-  return { ui, render, click, menu, back, location: () => location }
+  return { ui, render, click, back, location: () => location }
 }
 
 const previousDraft = {
@@ -83,11 +80,42 @@ const previousDraft = {
 }
 const recent = JSON.stringify({ draft: previousDraft })
 
-test('独立菜单恢复最近探索，页面往返和刷新保留本页草稿', async (t) => {
+test('生产备料在流程图内查看主步骤和调整回接，无独立查询入口', async (t) => {
+  const app = await setup(t)
+  const { container } = app.ui
+  const hasPreparationButton = () => [...container.querySelectorAll('button')].some(
+    (button) => !button.closest('[data-design-node]') && button.textContent.trim() === '备料核对'
+  )
+
+  await app.render()
+  assert.equal(hasPreparationButton(), false)
+
+  await app.render('/__dev/flow-explorer?chain=production_to_inventory')
+  assert.ok(container.querySelector('[data-design-node] [aria-label="查看节点：备料核对"]'))
+  assert.equal(hasPreparationButton(), false)
+
+  const exception = container.querySelector('input[aria-label="异常与回接"]')
+  assert.ok(exception)
+  await app.ui.act(async () => { exception.click() })
+  await app.ui.flush()
+  assert.equal(exception.checked, true)
+
+  const recheck = container.querySelector('[aria-label="查看连线：调整数量或换料 → 重新核对备料"]')
+  assert.ok(recheck)
+  assert.ok(container.querySelector('[aria-label="查看连线：重新核对备料 → 调整数量或换料"]'))
+  await app.ui.act(async () => { Simulate.keyDown(recheck, { key: 'Enter' }) })
+  await app.ui.flush()
+  assert.match(container.textContent, /调整成功后按当前生产单版本重读有效材料与可见库存/u)
+  assert.equal(document.querySelector('[role="dialog"][aria-label="备料核对"]') === null, true)
+})
+
+test('独立菜单默认浏览，打开编辑恢复草稿，页面往返和刷新保留本页草稿', async (t) => {
   const app = await setup(t)
   window.localStorage.setItem(workingKey, recent)
   await app.render()
-  assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)).draft, previousDraft)
+  assert.equal(window.sessionStorage.getItem(workingKey), null)
+  assert.equal(app.ui.container.querySelectorAll('[data-design-node^="map:"]').length, 11)
+  assert.equal(app.ui.container.querySelector('[role="tab"][aria-selected="true"]').textContent, '浏览流程')
   assert.equal(app.ui.container.querySelector('h1').textContent, '流程探索')
   assert.equal(
     app.ui.container.querySelectorAll('[aria-label="专项链路内容"]').length,
@@ -97,6 +125,8 @@ test('独立菜单恢复最近探索，页面往返和刷新保留本页草稿',
     ...app.ui.container.querySelectorAll('[aria-label="产品与业务工作入口"] a'),
   ].map((el) => el.textContent)
   assert.equal(links[links.indexOf('业务链路') + 1], '流程探索')
+  await app.click('编辑视图')
+  assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)).draft, previousDraft)
   await app.click('加入：预留现有成品')
   await app.click('关闭画布说明')
   const working = window.sessionStorage.getItem(workingKey)
@@ -115,6 +145,7 @@ test('独立菜单恢复最近探索，页面往返和刷新保留本页草稿',
   assert.equal(app.ui.container.querySelector('[aria-label="视图保存状态"]'), null)
   assert.deepEqual(JSON.parse(window.localStorage.getItem(workingKey)), JSON.parse(working))
   await app.render(app.location())
+  await app.click('编辑视图')
   assert.equal(
     app.ui.container.querySelectorAll('[data-design-node]').length,
     nodeCount
@@ -122,7 +153,7 @@ test('独立菜单恢复最近探索，页面往返和刷新保留本页草稿',
   assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)), JSON.parse(working))
 })
 
-test('新建空白入口优先于原标签页复制的草稿，消费入口后刷新恢复本页编辑', async (t) => {
+test('空白入口增加本页草稿，刷新保持各草稿，首次编辑才更新最近草稿', async (t) => {
   const app = await setup(t)
   window.localStorage.setItem(workingKey, recent)
   window.sessionStorage.setItem(workingKey, recent)
@@ -130,18 +161,26 @@ test('新建空白入口优先于原标签页复制的草稿，消费入口后�
   assert.equal(app.location().search, '')
   assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, 0)
   assert.match(app.ui.container.querySelector('[aria-label="当前探索范围"]').textContent, /尚未加载链路/u)
-  assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)), { draft: { nodes: [], edges: [], presentation: { mode: 'mainline', highlightedRoles: [], layout: 'lanes', layers: ['normal'] } } })
-  await app.click('更多视图操作')
-  const link = document.querySelector('a[href="/__dev/flow-explorer?new=blank"]')
-  assert(link)
-  assert.equal(link.textContent, '在新标签页新建')
-  assert.equal(link.getAttribute('target'), '_blank')
-  assert.equal(link.getAttribute('rel'), 'noopener noreferrer')
-  await app.click('更多视图操作')
+  const blank = window.sessionStorage.getItem(workingKey)
+  assert.deepEqual(JSON.parse(blank), {
+    draft: { nodes: [], edges: [], presentation: { mode: 'mainline', highlightedRoles: [], layout: 'lanes', layers: ['mainline'] } },
+    sessionOnly: true,
+    activeId: 2,
+    otherDrafts: [{ id: 1, draft: previousDraft }],
+  })
+  assert.equal(window.localStorage.getItem(workingKey), recent)
+  await app.render()
+  await app.click('编辑视图')
+  assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, 0)
+  assert.equal(window.sessionStorage.getItem(workingKey), blank)
+  assert.equal(window.localStorage.getItem(workingKey), recent)
   await app.click('加入：老板批准用料')
   await app.click('关闭画布说明')
   const edited = window.sessionStorage.getItem(workingKey)
+  assert.deepEqual(JSON.parse(window.localStorage.getItem(workingKey)), { draft: JSON.parse(edited).draft })
+  assert.equal(Object.hasOwn(JSON.parse(edited), 'sessionOnly'), false)
   await app.render('/__dev/flow-explorer')
+  await app.click('编辑视图')
   assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, 1)
   assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)), JSON.parse(edited))
 })
@@ -161,11 +200,14 @@ test('空白初始化暂存失败时保留显式入口，刷新不会误恢复�
   assert.equal(app.location().search, '?new=blank')
   assert.match(app.ui.container.textContent, /自动保留失败/u)
   assert.equal(storage.getItem(workingKey), copied)
-  restore()
   await app.render('/__dev/flow-explorer?new=blank')
+  assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, 0)
+  restore()
+  await app.click('重试自动保留')
   assert.equal(app.location().search, '')
   assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, 0)
   assert.deepEqual(JSON.parse(storage.getItem(workingKey)).draft.nodes, [])
+  assert.equal(window.localStorage.getItem(workingKey), recent)
 })
 
 test('订单环节直达对应链路，返回来源时恢复环节和筛选', async (t) => {
@@ -176,10 +218,11 @@ test('订单环节直达对应链路，返回来源时恢复环节和筛选', as
   await app.click('在流程探索中查看链路')
   assert.equal(app.location().pathname, '/__dev/flow-explorer')
   assert.equal(app.location().search, '')
-  const working = JSON.parse(window.sessionStorage.getItem(workingKey))
-  assert.equal(working.draft.map.scope, 'whole')
-  assert.equal(working.draft.map.chainKey, 'purchase_to_inventory')
-  assert.deepEqual(working.draft.nodes.find((node) => node.id === 'node:sales_order'), previousDraft.nodes[0])
+  const reading = JSON.parse(window.sessionStorage.getItem(readingKey))
+  assert.equal(reading.map.scope, 'whole')
+  assert.equal(reading.map.chainKey, 'purchase_to_inventory')
+  assert.equal(window.sessionStorage.getItem(workingKey), null)
+  assert.equal(window.localStorage.getItem(workingKey), recent)
   await app.back()
   assert.equal(app.location().pathname, '/__dev/status-flows')
   assert.equal(app.location().search, search)
@@ -196,6 +239,7 @@ test('无效入口不改写本地视图，可继续上次探索', async (t) => {
   assert.equal(window.sessionStorage.getItem(workingKey), null)
   assert.equal(window.localStorage.getItem(workingKey), recent)
   await app.click('继续上次探索')
+  await app.click('编辑视图')
   assert.equal(
     app.ui.container.querySelectorAll('[data-design-node]').length,
     1
@@ -203,10 +247,11 @@ test('无效入口不改写本地视图，可继续上次探索', async (t) => {
   assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)).draft, previousDraft)
 })
 
-test('普通探索自动持久化且没有保存按钮或状态，关闭标签页后重新进入可恢复', async (t) => {
+test('编辑自动持久化且没有保存按钮或状态，关闭标签页后重新进入可恢复', async (t) => {
   const app = await setup(t)
   window.localStorage.setItem(workingKey, recent)
   await app.render()
+  await app.click('编辑视图')
   assert.equal([...app.ui.container.querySelectorAll('button')].some((button) => /保存视图|另存一份/u.test(button.textContent)), false)
   assert.equal(app.ui.container.querySelector('[aria-label="视图保存状态"]'), null)
   await app.click('加入：预留现有成品')
@@ -215,41 +260,46 @@ test('普通探索自动持久化且没有保存按钮或状态，关闭标签�
   assert.deepEqual(JSON.parse(window.localStorage.getItem(workingKey)), JSON.parse(working))
   window.sessionStorage.clear()
   await app.render()
+  await app.click('编辑视图')
   assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)), JSON.parse(working))
   assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, JSON.parse(working).draft.nodes.length)
 })
 
-test('新建可取消，确认后清空历史并恢复同一页的空态', async (t) => {
+test('编辑页新建和关闭空白页签，原草稿和撤销仍可使用', async (t) => {
   const app = await setup(t)
   window.localStorage.setItem(workingKey, recent)
   await app.render()
+  const header = () => app.ui.container.querySelector('.erp-chain-design__header')
+  const newButton = () => [...header().querySelectorAll('button')].find((item) => item.textContent === '新建空白视图')
+  assert.equal(Boolean(newButton()), false)
+  await app.click('编辑视图')
+  assert.ok(newButton())
   await app.click('加入：预留现有成品')
   await app.click('关闭画布说明')
   const working = window.sessionStorage.getItem(workingKey)
   const locationKey = app.location().key
-  await app.menu('新建空白视图')
-  await app.click('取消')
-  assert.deepEqual(JSON.parse(window.localStorage.getItem(workingKey)), JSON.parse(working))
-  await app.menu('新建空白视图')
-  await app.click('直接新建')
-  assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, 0)
-  await app.click('更多视图操作')
-  const historyActions = [...document.querySelectorAll('[role="menuitem"][aria-disabled="true"]')].map((item) => item.textContent)
-  assert(historyActions.includes('撤销'))
-  assert(historyActions.includes('重做'))
-  await app.click('更多视图操作')
+  assert.equal(header().querySelector('button[aria-label="导出当前范围"]')?.disabled, false)
+  assert.equal(header().querySelector('button[aria-label="更多视图操作"]'), null)
+  assert.equal(document.querySelector('a[href="/__dev/flow-explorer?new=blank"]'), null)
+  await app.click('新建空白视图')
   assert.equal(app.location().key, locationKey)
-  await app.menu('新建空白视图')
-  assert.equal(document.querySelectorAll('[role="dialog"]').length, 0)
-  window.sessionStorage.clear()
-  await app.render()
+  const tabs = app.ui.container.querySelector('[aria-label="草稿页签"]')
+  assert.equal(tabs.querySelector('[aria-selected="true"]').textContent.trim(), '草稿 2')
   assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, 0)
+  assert.equal(header().querySelector('button[aria-label="导出当前范围"]')?.disabled, true)
+  assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)).otherDrafts, [{ id: 1, ...JSON.parse(working) }])
+  await app.click('关闭当前草稿页签')
+  assert.equal(app.ui.container.querySelector('[aria-label="草稿页签"]'), null)
+  assert.equal(window.sessionStorage.getItem(workingKey), working)
+  assert.equal(window.localStorage.getItem(workingKey), working)
+  assert.equal([...app.ui.container.querySelectorAll('button')].find((item) => item.textContent === '撤销')?.disabled, false)
 })
 
 test('自动保留失败保留页面内容和原存储，显式重试成功后可重新进入恢复', async (t) => {
   const app = await setup(t)
   window.localStorage.setItem(workingKey, recent)
   await app.render()
+  await app.click('编辑视图')
   const before = window.localStorage.getItem(workingKey)
   const storage = window.localStorage
   const original = storage.setItem
@@ -262,30 +312,74 @@ test('自动保留失败保留页面内容和原存储，显式重试成功后�
   assert.equal(window.localStorage.getItem(workingKey), before)
   assert.equal(window.sessionStorage.getItem(workingKey), before)
   assert.ok(app.ui.container.querySelectorAll('[data-design-node]').length > 1)
-  await app.menu('新建空白视图')
-  await app.click('直接新建')
-  assert.match(document.querySelector('[role="dialog"]').textContent, /自动保留失败/u)
-  await app.click('取消')
   restore()
   await app.click('重试自动保留')
   const latest = window.localStorage.getItem(workingKey)
   assert.notEqual(latest, before)
   window.sessionStorage.clear()
   await app.render()
+  await app.click('编辑视图')
   assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)), JSON.parse(latest))
   assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, JSON.parse(latest).draft.nodes.length)
 })
 
-test('仅有历史收藏时直接进入全流程地图，页头和菜单仅提供当前探索的操作', async (t) => {
+test('仅有历史收藏时直接进入全流程地图，浏览页头可直接导出', async (t) => {
   const app = await setup(t)
   const key = 'plush-workbench:business-chain-design'
   const original = JSON.stringify([{ id: 'old-view', name: '11', draft: previousDraft }])
   window.localStorage.setItem(key, original)
   await app.render()
-  assert.equal(JSON.parse(window.sessionStorage.getItem(workingKey)).draft.map.chainKey, 'all')
+  assert.equal(JSON.parse(window.sessionStorage.getItem(readingKey)).map.chainKey, 'all')
+  assert.equal(window.sessionStorage.getItem(workingKey), null)
   assert.equal(!!app.ui.container.querySelector('[aria-label="选择收藏视图"]'), false)
-  await app.click('更多视图操作')
-  const menu = [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)
-  assert.deepEqual(menu, ['撤销', '重做', '新建空白视图', '导出当前范围', '在新标签页新建'])
+  const header = app.ui.container.querySelector('.erp-chain-design__header')
+  assert.equal(header.querySelector('button[aria-label="导出当前范围"]')?.disabled, false)
+  assert.equal(header.querySelector('button[aria-label="更多视图操作"]'), null)
   assert.equal(window.localStorage.getItem(key), original)
+})
+
+test('首次编辑继承浏览范围，草稿编辑与浏览范围分别保留', async (t) => {
+  const app = await setup(t)
+  await app.render()
+  const root = app.ui.container
+  const modeTabs = root.querySelector('[aria-label="流程探索模式"]')
+  await app.click('查看步骤：销售受理到生产准备')
+  const browsing = window.sessionStorage.getItem(readingKey)
+  assert.equal(JSON.parse(browsing).map.chainKey, 'sales_to_production')
+  await app.click('编辑视图')
+  assert.equal(root.querySelector('[aria-label="流程探索模式"]') === modeTabs, true)
+  const inherited = window.sessionStorage.getItem(workingKey)
+  assert.equal(JSON.parse(inherited).draft.map.chainKey, 'sales_to_production')
+  await app.click('查看节点：完成订单工程资料')
+  await app.click('移出画布')
+  const working = window.sessionStorage.getItem(workingKey)
+  await app.click('浏览流程')
+  assert.equal(window.sessionStorage.getItem(readingKey), browsing)
+  assert.equal(window.sessionStorage.getItem(workingKey), working)
+  assert.equal([...root.querySelectorAll('button')].some((item) => item.textContent === '撤销'), false)
+  await app.click('编辑视图')
+  assert.equal(window.sessionStorage.getItem(workingKey), working)
+  await app.click('撤销')
+  assert.equal(window.sessionStorage.getItem(workingKey), inherited)
+  assert.equal(window.sessionStorage.getItem(readingKey), browsing)
+})
+
+test('从编辑切回浏览后关闭节点详情，焦点返回重新渲染的查找行', async (t) => {
+  const app = await setup(t)
+  await app.render()
+  const search = app.ui.container.querySelector('input[aria-label="搜索链路或业务节点"]')
+  await app.ui.act(() => {
+    search.value = '销售订单'
+    Simulate.change(search)
+  })
+  await app.click('搜索')
+  const original = app.ui.container.querySelector('[aria-label="查看：销售订单"]')
+  assert.ok(original)
+  await app.click('查看：销售订单')
+  await app.click('编辑视图')
+  await app.click('浏览流程')
+  const restored = app.ui.container.querySelector('[aria-label="查看：销售订单"]')
+  assert.equal(Boolean(restored && restored !== original), true)
+  await app.click('关闭画布说明')
+  assert.equal(document.activeElement === restored, true)
 })

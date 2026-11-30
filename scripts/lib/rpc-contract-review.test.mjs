@@ -5,9 +5,9 @@ import { assertRPCDocumentation, compareRPCContracts, inspectRPCDocumentation, n
 const rpc = { orders: { LIST: 'list' } }
 const table = '### 订单 `orders`\n\n| 方法 | 中文名称 | 用途 |\n| --- | --- | --- |\n| `list` | 查询订单 | 查询当前范围订单 |\n'
 const sample = () => ({ rpc, rpcCalls: { orders: { list: {
-  dataType: 'object', parameters: [{ name: 'note', type: 'string', required: '可选', nullable: true, description: '缺省值：空', source: { path: 'a.go', line: 1 } }],
-  response: [{ name: 'result.data.total', type: 'integer', source: { path: 'a.go', line: 2 } }], example: { basis: 'backend-wire-shape' },
-} } }, rpcInspection: { orders: { list: { entry: { path: 'a.go', line: 1 } } } } })
+  dataType: 'object', parameters: [{ name: 'note', type: 'string', required: '可选', nullable: true, description: '缺省值：空', source: { path: 'a.go', symbol: 'readOrders' } }],
+  response: [{ name: 'result.data.total', type: 'integer', source: { path: 'a.go', symbol: 'ordersResult' } }], example: { basis: 'backend-wire-shape' },
+} } }, rpcInspection: { orders: { list: { entry: { path: 'a.go', symbol: 'Dispatcher.handleOrders' } } } } })
 
 test('RPC directory rejects missing, duplicate, removed and unknown-domain entries', () => {
   assert.equal(assertRPCDocumentation(rpc, table).names.size, 1)
@@ -26,9 +26,9 @@ test('RPC directory ignores tables in fences and lets the generator replace old 
 test('RPC comparison ignores source movement and reports type, required, null, default and conditional changes', () => {
   const before = sample()
   const after = structuredClone(before)
-  after.rpcCalls.orders.list.parameters[0].source.line = 99
+  after.rpcCalls.orders.list.parameters[0].source.symbol = 'readOrderFilters'
   after.rpcCalls.orders.list.response[0].source.path = 'moved.go'
-  after.rpcInspection.orders.list.entry.line = 100
+  after.rpcInspection.orders.list.entry.symbol = 'Dispatcher.handleOrdersList'
   assert.deepEqual(compareRPCContracts(normalizeRPCCatalog(before, table), normalizeRPCCatalog(after, table)), [])
   Object.assign(after.rpcCalls.orders.list.parameters[0], { nullable: false, required: '条件必填', requiredWhen: [{ field: 'mode', equals: 'edit' }], description: '缺省值：draft' })
   after.rpcCalls.orders.list.response[0].type = 'string'

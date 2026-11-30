@@ -183,9 +183,7 @@
 }
 
 .erp-dev-testing-process-map__context,
-.erp-dev-testing-process-map__references,
-.erp-dev-testing-source-catalog__excerpt-header,
-.erp-dev-testing-source-catalog__range {
+.erp-dev-testing-process-map__references {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -214,8 +212,7 @@
 }
 
 .erp-dev-testing-process-map__context > p,
-.erp-dev-testing-process-map__step :is(h4, p, dl, dd),
-.erp-dev-testing-source-catalog__excerpt-header h3 {
+.erp-dev-testing-process-map__step :is(h4, p, dl, dd) {
   margin: 0;
 }
 
@@ -236,8 +233,7 @@
 }
 
 .erp-dev-testing-process-map__references .ant-btn,
-.erp-dev-testing-process-map__matches .ant-btn,
-.erp-dev-testing-source-catalog__list .ant-btn {
+.erp-dev-testing-process-map__matches .ant-btn {
   height: auto;
   min-height: 32px;
   max-width: 100%;
@@ -247,68 +243,12 @@
   overflow-wrap: anywhere;
 }
 
-.erp-dev-testing-process-map__matches > ul,
-.erp-dev-testing-source-catalog__list {
+.erp-dev-testing-process-map__matches > ul {
   display: grid;
   gap: 2px 8px;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.erp-dev-testing-source-catalog__list > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 10px;
-  min-width: 0;
-  padding-block: 2px;
-  border-block-end: 1px solid var(--erp-border);
-  overflow-wrap: anywhere;
-}
-
-.erp-dev-testing-source-catalog__excerpt {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.erp-dev-testing-source-catalog__excerpt-header {
-  justify-content: space-between;
-}
-
-.erp-dev-testing-source-catalog__code {
-  flex: 1;
-  min-width: 0;
-  max-width: 100%;
-  max-height: min(60vh, 540px);
-  overflow: auto;
-  margin: 0;
-  border: 1px solid var(--erp-border);
-  border-radius: 8px;
-  background: var(--erp-surface-bg);
-}
-
-.erp-dev-testing-source-catalog__code > span {
-  display: flex;
-  width: max-content;
-  min-width: 100%;
-  gap: 10px;
-  padding-inline-end: 10px;
-}
-
-.erp-dev-testing-source-catalog__code > span[data-selected='true'] {
-  background: color-mix(in srgb, var(--erp-primary) 13%, var(--erp-surface-bg));
-}
-
-.erp-dev-testing-source-catalog__code > span > span {
-  position: sticky;
-  inset-inline-start: 0;
-  display: inline-block;
-  min-width: 44px;
-  padding-inline: 4px;
-  text-align: end;
-  color: var(--erp-text-muted);
-  background: var(--erp-surface-bg);
 }
 
 @container testing-process-map (width < 640px) {

@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
 import { buildBusinessChainDesignLibrary, emptyBusinessChainDraft, parseBusinessChainDraft } from './devBusinessChainDesign.mjs'
-import { arrangeBusinessChainMap, showBusinessChainWhole, projectBusinessChainMap, toggleBusinessChainMapRegion } from './devBusinessChainMap.mjs'
-import { CHAIN_DESIGN_NODE_SIZE, routeBusinessChainEdges } from './devBusinessChainDesignView.mjs'
+import { arrangeBusinessChainMap, showBusinessChainWhole, projectBusinessChainMap } from './devBusinessChainMap.mjs'
+import { CHAIN_DESIGN_NODE_SIZE, businessChainEdgeLabel, orientBusinessChainPoint, placeBusinessChainLabel, routeBusinessChainEdges } from './devBusinessChainDesignView.mjs'
 import {
   CHAIN_READING_LAYERS,
   businessChainStepLayer,
@@ -12,11 +12,142 @@ import {
   businessChainApprovalChoices,
   businessChainApprovalReading,
   arrangeBusinessChainReading,
+  arrangeBusinessChainOverview,
   businessChainLaneBands,
+  businessChainHandoffView,
+  businessChainHandoffs,
+  businessChainHandoffPeer,
+  businessChainOverviewBands,
+  businessChainOverviewMainRelations,
+  groupBusinessChainHandoffs,
   projectBusinessChainReading,
 } from './devBusinessChainReading.mjs'
 
 const library = buildBusinessChainDesignLibrary(catalog)
+
+test('全图按视口换行，分区次序、链内节点坐标和关系保持一致', () => {
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'all')
+  const projected = projectBusinessChainMap(draft, library, 'all')
+  const options = { scope: 'whole', mode: 'all', layout: 'lanes', layers: CHAIN_READING_LAYERS.map(({ value }) => value) }
+  const wide = projectBusinessChainReading(projected, library, { ...options, viewportSize: { width: 1686, height: 689 }, direction: 'LR' })
+  const narrow = projectBusinessChainReading(projected, library, { ...options, viewportSize: { width: 480, height: 680 }, direction: 'LR' })
+  const rotated = projectBusinessChainReading(projected, library, { ...options, viewportSize: { width: 1686, height: 689 }, direction: 'TB' })
+  const lineCount = (graph) => new Set(graph.sections.map(({ frame }) => frame.y)).size
+  const coordinates = ({ sections }) => sections.map(({ key, nodes }) => {
+    const origin = nodes[0]
+    return { key, nodes: nodes.map(({ id, x, y }) => [id, x - origin.x, y - origin.y]) }
+  })
+  assert(lineCount(wide) < lineCount(narrow))
+  assert.deepEqual(coordinates(wide), coordinates(narrow))
+  assert.deepEqual(coordinates(wide), coordinates(rotated))
+  assert.deepEqual(wide.edges, rotated.edges)
+})
+
+test('全 11 链与全图的两粒度、两布局和两方向保留登记路径与标签语义', () => {
+  const layers = CHAIN_READING_LAYERS.map(({ value }) => value)
+  let views = 0
+  let relationships = 0
+  for (const key of [...library.chains.map(({ value }) => value), 'all']) {
+    for (const mode of ['mainline', 'all']) {
+      for (const layout of ['lanes', 'flow']) {
+        const draft = arrangeBusinessChainMap(showBusinessChainWhole(emptyBusinessChainDraft(), library, key), library, mode, layout)
+        const projected = projectBusinessChainMap(draft, library, mode)
+        const graph = projectBusinessChainReading(projected, library, { scope: 'whole', mode, layout, layers })
+        assert.deepEqual(graph.edges, projected.edges, `${key}/${mode}/${layout}`)
+        for (const direction of ['LR', 'TB']) {
+          for (const edge of routeBusinessChainEdges(graph, direction)) {
+            const label = businessChainEdgeLabel(edge)
+            assert.notEqual(label, '前置条件', edge.key)
+            if (edge.branchLabel) assert.equal(label, edge.branchLabel, edge.key)
+            assert.doesNotMatch(edge.d, /NaN|Infinity/u, edge.key)
+            assert(edge.segments.every(({ start, end }) => start.x === end.x || start.y === end.y), edge.key)
+            relationships++
+          }
+          views++
+        }
+      }
+    }
+  }
+  assert.equal(views, 96)
+  console.log(`[approval-capsule-matrix] views=${views} relationships=${relationships}`)
+})
+
+test('审批出口在两种自动排布中留出标签和箭头的直段，保留人工坐标', () => {
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'inventory_adjustment')
+  for (const layout of ['lanes', 'flow']) {
+    const arranged = arrangeBusinessChainMap(draft, library, 'all', layout)
+    const full = projectBusinessChainMap(arranged, library, 'all')
+    const before = structuredClone(full)
+    const options = { scope: 'whole', mode: 'all', layout, layers: ['mainline'] }
+    const view = projectBusinessChainReading(full, library, options)
+    assert.deepEqual(full, before)
+    for (const direction of ['LR', 'TB']) {
+      const approval = routeBusinessChainEdges(view, direction).find(({ branchLabel }) => branchLabel === '通过')
+      assert.equal(approval.segments.length, 1, `${layout} ${direction}`)
+      assert(placeBusinessChainLabel(approval.segments, 44, 28, []), `${layout} ${direction}`)
+    }
+    const approval = view.edges.find(({ branchLabel }) => branchLabel === '通过')
+    const { from, to } = approval
+    const manual = { ...full, nodes: full.nodes.map((node) => node.id === from ? { ...node, manual: true } : node) }
+    const manualView = projectBusinessChainReading(manual, library, options)
+    for (const id of [from, to]) assert.deepEqual(manualView.nodes.find((node) => node.id === id), manual.nodes.find((node) => node.id === id))
+  }
+})
+
+test('全图分组保留两条主干并按有向关系分别统计异常去程与回接', () => {
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library)
+  const reading = projectBusinessChainMap(draft, library, 'overview')
+  const bands = businessChainOverviewBands(reading.nodes, library.overview)
+  assert.deepEqual(bands.map(({ key }) => key), ['primary', 'supply', 'exception', 'correction'])
+  assert(bands.every((band, index) => !index || bands[index - 1].y + bands[index - 1].height < band.y))
+  assert.deepEqual(businessChainOverviewMainRelations(library.overview).map(({ fromChainKey, toChainKey }) => [fromChainKey, toChainKey]), [
+    ['sales_to_production', 'production_to_inventory'],
+    ['production_to_inventory', 'delivery_to_settlement'],
+  ])
+  for (const [key, peer, countUp, countDown] of [
+    ['production_to_inventory', 'production_exception', 4, 1],
+    ['purchase_to_inventory', 'purchase_quality_disposition', 2, 3],
+  ]) {
+    const relations = businessChainHandoffs(catalog, key)
+    const { upstream, downstream, branches } = groupBusinessChainHandoffs(relations, key)
+    assert.equal(relations.length, 7)
+    assert.equal(upstream.length, countUp)
+    assert.equal(downstream.length, countDown)
+    assert.deepEqual(branches.get(peer).map(({ fromChainKey, toChainKey, kind }) => [fromChainKey, toChainKey, kind]), [
+      [key, peer, 'branches_to'],
+      [peer, key, 'returns_to'],
+    ])
+    for (const relation of branches.get(peer)) {
+      assert.equal(businessChainHandoffPeer(relation, key), peer)
+      assert.equal(businessChainHandoffPeer(relation, peer), key)
+      assert.equal(businessChainHandoffPeer(relation, 'all'), undefined)
+    }
+  }
+})
+
+test('概览卡片调整列数和方向后，主干箭头接到完整卡片的边框', () => {
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library)
+  const overview = projectBusinessChainMap(draft, library, 'overview')
+  for (const [viewportWidth, direction, columns] of [[1280, 'LR', 3], [705, 'LR', 2], [390, 'LR', 1], [1280, 'TB', 3]]) {
+    const graph = arrangeBusinessChainOverview(overview, library.overview, { viewportWidth, direction })
+    const { width, height } = graph.nodeSize
+    const nodes = new Map(graph.nodes.map((node) => [node.id, orientBusinessChainPoint(node, direction, graph.nodeSize)]))
+    const primary = library.overview.lanes[0].chainKeys.map((key) => nodes.get(`map:${key}`))
+    assert.equal(new Set(primary.map((point) => direction === 'TB' ? point.y : point.x)).size, columns)
+    const atBorder = ({ x, y }, card) => {
+      const localX = x - card.x
+      const localY = y - card.y
+      const tolerance = 0.01
+      return localX >= -tolerance && localX <= width + tolerance &&
+        localY >= -tolerance && localY <= height + tolerance &&
+        [localX, width - localX, localY, height - localY].some((distance) => Math.abs(distance) <= tolerance)
+    }
+    for (const { from, to, segments } of routeBusinessChainEdges(graph, direction)) {
+      assert(atBorder(segments[0].start, nodes.get(from)), `${direction} ${from}`)
+      assert(atBorder(segments.at(-1).end, nodes.get(to)), `${direction} ${to}`)
+    }
+  }
+})
 
 test('全流程用途、入口、结果和跨链接点均引用当前目录，不补造步骤锚点', () => {
   for (const chain of catalog.businessChains) {
@@ -29,7 +160,11 @@ test('全流程用途、入口、结果和跨链接点均引用当前目录，�
   }
   const grouped = new Map(CHAIN_READING_LAYERS.map((layer) => [layer.value, []]))
   for (const edge of catalog.businessChainOverview.relations) grouped.get(businessChainRelationLayer(edge)).push(edge)
-  assert.equal(grouped.get('normal').length, 8)
+  assert.equal(grouped.get('mainline').length, 6)
+  assert.deepEqual(grouped.get('supply').map(({ fromChainKey, toChainKey }) => [fromChainKey, toChainKey]), [
+    ['purchase_to_inventory', 'production_to_inventory'],
+    ['outsourcing_to_inventory', 'production_to_inventory'],
+  ])
   assert.equal([...grouped.values()].flat().length, catalog.businessChainOverview.relations.length)
   assert(grouped.get('exception').some((edge) => edge.kind === 'returns_to'))
 })
@@ -74,13 +209,13 @@ test('阶段排布和泳道保留全部节点与原始关系，默认位置不�
   assert.equal(cases, 44)
 })
 
-test('单链泳道按可见内容收紧间距，保留列的顺序与对齐、泳道内行距和草稿坐标', () => {
+test('单链泳道收紧空隙，只在登记的连线标签增加行距，保留列对齐和草稿坐标', () => {
   const sortedColumns = (nodes) => [...new Set(nodes.map(({ x }) => x))].sort((a, b) => a - b)
   const allLayers = CHAIN_READING_LAYERS.map(({ value }) => value)
   for (const chain of catalog.businessChains) {
     const draft = arrangeBusinessChainMap(showBusinessChainWhole(emptyBusinessChainDraft(), library, chain.key), library, 'mainline', 'lanes')
     const projected = projectBusinessChainMap(draft, library, 'mainline')
-    for (const layers of [['normal'], allLayers]) {
+    for (const layers of [['mainline'], allLayers]) {
       const reading = projectBusinessChainReading(projected, library, { scope: 'whole', mode: 'mainline', layers })
       const original = structuredClone(reading.nodes)
       const compact = projectBusinessChainReading(projected, library, { scope: 'whole', mode: 'mainline', layout: 'lanes', layers })
@@ -91,14 +226,36 @@ test('单链泳道按可见内容收紧间距，保留列的顺序与对齐、�
       for (const [i, band] of bands.entries()) {
         if (i) assert.equal(band.y - bands[i - 1].y - bands[i - 1].height, 32, chain.key)
       }
-      const offsets = new Map()
+      const byId = new Map(original.map((node) => [node.id, node]))
+      const outletRows = new Map()
+      for (const edge of reading.edges) {
+        if (!businessChainEdgeLabel(edge)) continue
+        const { from, to } = edge
+        const a = byId.get(from)
+        const b = byId.get(to)
+        if (a.x !== b.x || library.byId.get(from).domain !== library.byId.get(to).domain) continue
+        const row = Math.max(a.y, b.y)
+        const extra = CHAIN_DESIGN_NODE_SIZE.height + 84 - Math.abs(a.y - b.y)
+        outletRows.set(row, Math.max(0, extra, outletRows.get(row) || 0))
+      }
+      const lanes = new Map()
       for (const [i, node] of compact.nodes.entries()) {
         const { domain } = library.byId.get(node.id)
-        const offset = original[i].y - node.y
+        const row = original[i].y
         assert.equal(node.id, original[i].id)
         assert.equal(node.x, compactColumns[beforeColumns.indexOf(original[i].x)])
-        if (offsets.has(domain)) assert.equal(offset, offsets.get(domain), domain)
-        offsets.set(domain, offset)
+        if (!lanes.has(domain)) lanes.set(domain, new Map())
+        const rows = lanes.get(domain)
+        if (rows.has(row)) assert.equal(rows.get(row), node.y, domain)
+        rows.set(row, node.y)
+      }
+      for (const [domain, rows] of lanes) {
+        const sorted = [...rows].sort(([a], [b]) => a - b)
+        for (let i = 1; i < sorted.length; i++) {
+          const [a, placedA] = sorted[i - 1]
+          const [b, placedB] = sorted[i]
+          assert.equal(placedB - placedA, b - a + (outletRows.get(b) || 0), domain)
+        }
       }
       assert.deepEqual(reading.nodes, original)
       const manual = { ...reading, nodes: reading.nodes.map((node, i) => i ? node : { ...node, manual: true }) }
@@ -137,7 +294,7 @@ test('查看节点的上下游时已有步骤原位保留，临时出现的节�
     const draft = arrangeBusinessChainMap(showBusinessChainWhole(emptyBusinessChainDraft(), library, chain.key), library, 'mainline', 'lanes')
     for (const mode of ['mainline', 'all']) {
       const projected = projectBusinessChainMap(draft, library, mode)
-      for (const layer of ['normal', 'exception']) {
+      for (const layer of ['mainline', 'exception']) {
         const options = { scope: 'whole', mode, layout: 'lanes', layers: [layer] }
         const original = projectBusinessChainReading(projected, library, options)
         for (const selected of original.nodes) {
@@ -169,7 +326,7 @@ test('主路径保留拆分动作，异常专题完整显示，点选与明确�
     const normal = chain.acceptanceScenarios.find((item) => item.kind === 'happy_path')
     for (const node of graph.nodes) {
       const item = library.byId.get(node.id)
-      if (businessChainStepLayer(item, library) === 'normal' && item.steps.some((step) => step.scenarioKeys?.includes(normal.key)) && ['business_action', 'system', 'task'].includes(item.type)) {
+      if (businessChainStepLayer(item, library) === 'mainline' && item.steps.some((step) => step.scenarioKeys?.includes(normal.key)) && ['business_action', 'system', 'task'].includes(item.type)) {
         assert(shown.nodes.some((entry) => entry.id === node.id), item.label)
       }
     }
@@ -207,7 +364,7 @@ test('最细颗粒度按可见关系保留单据、记录及终点，切换分�
   const before = structuredClone(graph)
   for (const scope of ['local', 'whole']) {
     const read = (layers) => projectBusinessChainReading(graph, library, { scope, mode: 'all', layers })
-    const main = read(['normal'])
+    const main = read(['mainline'])
     assert(main.nodes.some(({ id }) => id === 'node:sales_order'))
     assert(!main.nodes.some(({ id }) => id.endsWith(':sales_order_rejected_end')))
     const rejected = read(['exception'])
@@ -215,40 +372,49 @@ test('最细颗粒度按可见关系保留单据、记录及终点，切换分�
     assert(!rejected.nodes.some(({ id }) => id.endsWith(':activate_sales_order')))
     assert.deepEqual(read([]).nodes, [])
     assert.deepEqual(read([]).edges, [])
-    assert.deepEqual(read(['normal', 'exception']), graph)
+    assert.deepEqual(read(['mainline', 'exception']), graph)
   }
   assert.deepEqual(graph, before)
 })
 
-test('单链概览展开为步骤后复用主线与分支阅读，卡片和总图不受影响', () => {
-  const chainKey = 'purchase_to_inventory'
-  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, chainKey)
-  const overview = { scope: 'whole', mode: 'overview' }
-  const read = (graph, options) => projectBusinessChainReading(graph, library, { ...overview, ...options })
-  const card = projectBusinessChainMap(draft, library, 'overview')
-  assert.equal(read(card), card)
+test('保存的关系图层只影响链内阅读，概览仍原样显示分组与主干', () => {
+  const layers = CHAIN_READING_LAYERS.map(({ value }) => value)
+  for (const [key, cards, lines] of [['all', 11, 2], ['purchase_to_inventory', 1, 0]]) {
+    const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, key)
+    const overview = projectBusinessChainMap(draft, library, 'overview')
+    for (const savedLayers of [layers, []]) {
+      const result = projectBusinessChainReading(overview, library, { scope: 'whole', mode: 'overview', layers: savedLayers })
+      assert.equal(result, overview)
+      assert.equal(result.nodes.length, cards)
+      assert.equal(result.edges.length, lines)
+    }
+  }
+})
 
-  const expanded = toggleBusinessChainMapRegion(draft, library, chainKey)
-  const steps = projectBusinessChainMap(expanded, library, 'overview')
-  const mainline = read(steps)
-  assert(steps.nodes.length > mainline.nodes.length)
-  assert.deepEqual(mainline.nodes, read(steps, { mode: 'mainline' }).nodes)
-  assert.deepEqual(mainline.edges, read(steps, { mode: 'mainline' }).edges)
-  assert.equal(read(steps, { layers: CHAIN_READING_LAYERS.map((item) => item.value) }), steps)
-  assert.equal(read(steps, { scope: 'local' }), steps)
-
-  const map = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'all')
-  const expandedMap = projectBusinessChainMap(toggleBusinessChainMapRegion(map, library, chainKey), library, 'overview')
-  assert(expandedMap.edges.some((edge) => edge.overview))
-  assert.equal(read(expandedMap), expandedMap)
+test('供给单独筛选已登记的链路交接，查看所有关系与导出使用同一清单', () => {
+  const map = { scope: 'whole', chainKey: 'all' }
+  const view = (layers) => businessChainHandoffView(catalog, library, map, 'all', layers)
+  const main = view(['mainline'])
+  assert(main.listedHandoffs.every(({ kind }) => kind === 'continues'))
+  assert.equal(main.listedHandoffs.length, 6)
+  const supply = view(['supply'])
+  assert.equal(supply.listedHandoffs.length, 2)
+  assert(supply.listedHandoffs.every(({ kind }) => kind === 'supplies'))
+  const full = view(CHAIN_READING_LAYERS.map(({ value }) => value))
+  assert.deepEqual(full.listedHandoffs, catalog.businessChainOverview.relations)
+  assert.deepEqual(full.related.rows.map(({ key }) => key), full.listedHandoffs.map(({ key }) => key))
 })
 
 test('恢复已有草稿的阅读布局与图层，忽略旧缩放和偏移', () => {
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'purchase_to_inventory')
   draft.presentation = { mode: 'mainline', role: 'quality', layout: 'lanes', layers: ['normal', 'exception'], viewport: { x: -37, y: 92, scale: 1.25, mode: 'manual', chainKey: null } }
   const restored = parseBusinessChainDraft(JSON.stringify(draft), library)
-  assert.deepEqual(restored.presentation, { mode: 'mainline', highlightedRoles: ['quality'], layout: 'lanes', layers: ['normal', 'exception'] })
+  assert.deepEqual(restored.presentation, { mode: 'mainline', highlightedRoles: ['quality'], layout: 'lanes', layers: ['mainline', 'supply', 'exception'] })
   assert.deepEqual(restored.nodes, draft.nodes)
+  for (const layers of [['mainline'], ['supply'], []]) {
+    const view = { ...restored, presentation: { ...restored.presentation, layers } }
+    assert.deepEqual(parseBusinessChainDraft(JSON.stringify(view), library), view)
+  }
 })
 
 test('销售受理合并共同节点并保留每条来源，按流程查看只显示登记的出口', () => {

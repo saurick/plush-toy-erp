@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Tag } from 'antd'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import SlidingTabs from '@/common/components/navigation/SlidingTabs'
 import AppSelect from '@/common/components/select/AppSelect'
 import {
@@ -20,6 +20,7 @@ import {
 import { businessChainRuleBatch } from '../../../../../scripts/qa/lib/business-chain-rule-contract.mjs'
 import { CHAIN_AUDIT_BATCH_PATTERN } from '../../config/devBusinessChainAudit.mjs'
 import { DEV_FLOW_EXPLORER_VERIFICATION_KEYS as queryKeys } from '../../pages/devFlowExplorerNavigation.mjs'
+import { buildDevDocsLocation } from '../../pages/devDocsNavigation.mjs'
 import {
   describeDevBusinessChainResponsibility,
   describeDevBusinessChainStep,
@@ -44,6 +45,19 @@ const panelTabs = [
   { key: 'evidence', label: '验证证据' },
 ]
 const emptyBatch = { audit: null, ruleResult: null, error: '' }
+const workflowRuleHeadings = {
+  sales_to_production: '订单受理与工程齐套',
+  purchase_to_inventory: '采购到货质检与入库',
+  production_to_inventory: '生产排程异常成品质检与入库',
+  outsourcing_to_inventory: '加工合同与回货',
+  delivery_to_settlement: '出货与业务结算',
+  finance_payment_and_reversal: '出货与业务结算',
+  inventory_adjustment: '盘点调拨与库存调整',
+  production_exception: '生产排程异常成品质检与入库',
+  purchase_quality_disposition: '采购到货质检与入库',
+  outsourcing_quality_disposition: '加工合同与回货',
+  purchase_posting_corrections: '采购到货质检与入库',
+}
 
 export default function BusinessChainStepVerification({
   catalog,
@@ -71,7 +85,6 @@ export default function BusinessChainStepVerification({
   const [batchData, setBatchData] = useState(emptyBatch)
   const [batchLoading, setBatchLoading] = useState(false)
   const [batchError, setBatchError] = useState('')
-  const [checksOpen, setChecksOpen] = useState(false)
   const completed = useRef('')
   const running = useRef('')
   const operations = useDevTestingOperations({ client: testingClient })
@@ -89,6 +102,8 @@ export default function BusinessChainStepVerification({
     ? batchData : emptyBatch
   const visibleEvidence = { ...evidence, ruleResult: currentBatch.ruleResult }
   const description = describeDevBusinessChainStep(catalog, step)
+  const involvesBom = [step.preconditionStateRefs, step.resultStateRefs]
+    .some((refs) => refs?.some(({ machineKey }) => machineKey === 'master.bom'))
   const rules = chainStepRuleRows(step, visibleEvidence)
   const layers = chainStepEvidenceLayers(step, visibleEvidence, currentBatch.audit)
   const from = chain.nodes.find((node) => node.key === step.fromNodeKey)
@@ -191,20 +206,31 @@ export default function BusinessChainStepVerification({
           ]}
           />
           {access.length ? (
-            <details className="erp-dev-disclosure">
-              <summary>来源读取与权限</summary>
+            <section className="erp-dev-reading-section">
+              <h3>来源读取与权限</h3>
               <WorkbenchFacts items={access} />
-            </details>
+            </section>
           ) : null}
           <ul className="erp-dev-chain-step-verification__rules">
             {rules.map((rule) => <li key={rule.id}><strong>{rule.label}</strong><p>{rule.standard}</p></li>)}
           </ul>
-          <details className="erp-dev-disclosure">
-            <summary>规则依据</summary>
+          <section className="erp-dev-reading-section">
+            <h3>规则依据</h3>
             <ul className="erp-dev-chain-step-verification__sources">
-              {step.sourceRefs.map((source) => <li key={source}><code>{source}</code></li>)}
+              <li>
+                <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/workflow/业务与协同流程地图.md', headingId: workflowRuleHeadings[chain.key] || '总图' })}>
+                  查看本链业务流程与岗位规则
+                </Link>
+              </li>
+              {involvesBom ? (
+                <li>
+                  <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/product/ui-design/交互设计说明.md', headingId: 'bom-material-selection' })}>
+                    查看 BOM 材料选择规则
+                  </Link>
+                </li>
+              ) : null}
             </ul>
-          </details>
+          </section>
         </>
       ) : (
         <>
@@ -247,33 +273,31 @@ export default function BusinessChainStepVerification({
             />
           ) : null}
           {layers.find((layer) => layer.observed)?.observed ? (
-            <details className="erp-dev-disclosure">
-              <summary>本批次的实际观察与边界</summary>
+            <section className="erp-dev-reading-section">
+              <h3>本批次的实际观察与边界</h3>
               <p>{layers.at(-1).observed.level}</p>
               <p>{layers.at(-1).observed.observed}</p>
-            </details>
+            </section>
           ) : null}
-          <details className="erp-dev-disclosure" open={checksOpen} onToggle={(event) => setChecksOpen(event.currentTarget.open)}>
-            <summary>具名检查项与执行结果</summary>
-            {checksOpen ? (
-              <ul className="erp-dev-chain-step-verification__checks">
-                {rules.map((rule) => (
-                  <li key={rule.id} data-step-rule={rule.id}>
-                    <strong>{rule.label}</strong>
-                    <ul>
-                      {rule.tests.map((test) => (
-                        <li key={test.id}>
-                          <span>{gateLabels[test.gate]}</span>
-                          <Tag color={BUSINESS_RULE_STATUS[test.status][1]}>{BUSINESS_RULE_STATUS[test.status][0]}</Tag>
-                          <code>{test.name}</code>
-                        </li>
-                      ))}
-                    </ul>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </details>
+          <section className="erp-dev-reading-section">
+            <h3>具名检查项与执行结果</h3>
+            <ul className="erp-dev-chain-step-verification__checks">
+              {rules.map((rule) => (
+                <li key={rule.id} data-step-rule={rule.id}>
+                  <strong>{rule.label}</strong>
+                  <ul>
+                    {rule.tests.map((test) => (
+                      <li key={test.id}>
+                        <span>{gateLabels[test.gate]}</span>
+                        <Tag color={BUSINESS_RULE_STATUS[test.status][1]}>{BUSINESS_RULE_STATUS[test.status][0]}</Tag>
+                        <code>{test.name}</code>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </section>
           <DevReadingLink to={chainStepAuditURL(chain.key, step.key, selectedBatch)} fromLabel={step.label}>查看所选动作的链路实测报告</DevReadingLink>
         </>
       )}

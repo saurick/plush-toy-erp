@@ -1,6 +1,5 @@
-import React, { useId, useMemo, useRef } from 'react'
-import Directory, { DirectoryBranch, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
-import useDirectoryExpansion from '@/common/components/navigation/useDirectoryExpansion.js'
+import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import useDirectoryReading from '../hooks/useDirectoryReading.js'
 
 const introduction = { key: 'overview', title: '交接总览', text: '先确认采购单范围和接手人，再核对随单资料与待办。' }
@@ -17,35 +16,42 @@ const subsections = [
   { key: 'archive', title: '留档记录', text: '把采购单、随单资料、核对记录和交接确认归到同一份交接记录。' },
 ]
 const sections = [introduction, ...preparation, ...review, submission, ...subsections]
+const groups = [
+  { key: 'prepare', title: '交接准备', entries: [introduction, ...preparation], anchor: { 'data-sample-part': 'directory-prepare' } },
+  { key: 'review', title: '交接核对', entries: review },
+  { key: submission.key, title: submission.title, entries: [{ ...submission, chapterStart: true }, ...subsections], anchor: { 'data-directory-example-chapter': submission.key } },
+]
 
-export default function DevUIDirectoryExample({ variant }) {
+export default function DevUIDirectoryExample({ variant, usageExample }) {
   const hierarchical = variant !== 'flat'
   const prefix = useId()
   const scrollRef = useRef(null)
   const contentRef = useRef(null)
+  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
   const ids = useMemo(() => sections.map(({ key }) => `${prefix}-${key}`), [prefix])
   const { currentId, jumpTo } = useDirectoryReading(ids, contentRef, scrollRef)
-  const expansion = useDirectoryExpansion(['review', 'submit'])
-  const reviewExpanded = expansion.isExpanded('review')
-  const submissionExpanded = expansion.isExpanded('submit')
-  const reviewCurrent = hierarchical && !reviewExpanded && review.some(({ key }) => `${prefix}-${key}` === currentId)
-  const visibleId = hierarchical && !submissionExpanded && subsections.some(({ key }) => `${prefix}-${key}` === currentId)
-    ? `${prefix}-${submission.key}` : currentId
+  useLayoutEffect(() => {
+    if (usageExample !== 'directory-submit') return
+    setCollapsedGroups((current) => current.has(submission.key)
+      ? new Set([...current].filter((key) => key !== submission.key)) : current)
+    jumpTo(`${prefix}-submit`)
+  }, [jumpTo, prefix, usageExample])
 
-  const renderLink = ({ key, title }) => {
+  const renderLink = ({ key, title, chapterStart }) => {
     const id = `${prefix}-${key}`
     return (
       <DirectoryItem
         key={key}
         href={`#${id}`}
         data-directory-example-item={key}
-        aria-current={!reviewCurrent && visibleId === id ? 'location' : undefined}
+        aria-current={currentId === id ? 'location' : undefined}
+        aria-label={chapterStart ? `本章开头 · ${title}` : undefined}
         onClick={(event) => {
           event.preventDefault()
           jumpTo(id)
         }}
       >
-        <span>{title}</span>
+        <span>{chapterStart ? '本章开头' : title}</span>
       </DirectoryItem>
     )
   }
@@ -56,39 +62,38 @@ export default function DevUIDirectoryExample({ variant }) {
         className="erp-directory-list"
         aria-label="目录导航样例"
         title={<strong>目录</strong>}
-        allExpanded={expansion.allExpanded}
-        onToggleAll={hierarchical ? expansion.toggleAll : undefined}
       >
-        {hierarchical ? (
-          <>
-            {renderLink(introduction)}
-            <section>
-              <h3 className="erp-directory-group-title">交接准备</h3>
-              <DirectoryBranch>{preparation.map(renderLink)}</DirectoryBranch>
-            </section>
-            <section>
-              <DirectoryItem
-                expanded={reviewExpanded}
-                aria-controls={`${prefix}-review`}
-                aria-current={reviewCurrent ? 'location' : undefined}
-                onClick={() => expansion.toggle('review')}
-              >
-                <span>交接核对</span>
-              </DirectoryItem>
-              <DirectoryBranch id={`${prefix}-review`} hidden={!reviewExpanded}>{review.map(renderLink)}</DirectoryBranch>
-            </section>
-            <section>
-              {renderLink(submission)}
-              <DirectoryBranch hidden={!submissionExpanded}>{subsections.map(renderLink)}</DirectoryBranch>
-            </section>
-          </>
-        ) : sections.map(renderLink)}
+        {hierarchical ? groups.map(({ key, title, entries, anchor }) => {
+          const collapsed = collapsedGroups.has(key)
+          return (
+            <DirectoryGroup
+              key={key}
+              label={<span>{title}</span>}
+              expanded={!collapsed}
+              onToggle={() => setCollapsedGroups((current) => {
+                const next = new Set(current)
+                if (!next.delete(key)) next.add(key)
+                return next
+              })}
+              itemProps={{
+                ...anchor,
+                'aria-current': collapsed && entries.some((entry) => currentId === `${prefix}-${entry.key}`) ? 'location' : undefined,
+              }}
+            >
+              {entries.map(renderLink)}
+            </DirectoryGroup>
+          )
+        }) : sections.map(renderLink)}
       </Directory>
       <section className="erp-control-directory-reader erp-control-example-result" aria-label="当前目录内容" ref={scrollRef}>
         <article ref={contentRef}>
           {sections.map(({ key, title, text }) => (
-            <section key={key} className="erp-control-directory-reader__section">
-              <h4 id={`${prefix}-${key}`}>{title}</h4>
+            <section
+              key={key}
+              className="erp-control-directory-reader__section"
+              data-sample-part={key === submission.key ? 'directory-submit-content' : undefined}
+            >
+              <h4 id={`${prefix}-${key}`} data-sample-part={key === 'submit' ? 'directory-submit-content' : undefined}>{title}</h4>
               <p>{text}</p>
             </section>
           ))}

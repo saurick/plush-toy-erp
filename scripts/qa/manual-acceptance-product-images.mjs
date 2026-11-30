@@ -27,8 +27,9 @@ export const MANUAL_ACCEPTANCE_PRODUCT_IMAGE_FILES = Object.freeze([
 ]);
 
 function styleFor(product) {
-  const style = catalog.products.find(({ name }) => name === product?.name);
-  assert.ok(style, `product image is not registered for ${product?.name}`);
+  const styleName = product?.imageStyleName ?? product?.name;
+  const style = catalog.products.find(({ name }) => name === styleName);
+  assert.ok(style, `product image is not registered for ${styleName}`);
   return style;
 }
 
@@ -157,6 +158,7 @@ export async function reconcileManualAcceptanceProductImages({
   rpc,
   apply = false,
   placeholderReplacementIDs = [],
+  ensureProduct,
 }) {
   const replacements = new Set(placeholderReplacementIDs);
   assert.ok(
@@ -167,8 +169,16 @@ export async function reconcileManualAcceptanceProductImages({
     ),
     "placeholder replacement scope must be explicit persisted products",
   );
-  const records = [];
   const albumsByStyle = new Map();
+  const entries = products.map((product) => {
+    if (replacements.has(product.id))
+      return { product, album: [buildManualAcceptanceProductImage(product)] };
+    const styleName = product.imageStyleName ?? product.name;
+    if (!albumsByStyle.has(styleName))
+      albumsByStyle.set(styleName, buildManualAcceptanceProductAlbum(product));
+    return { product, album: albumsByStyle.get(styleName) };
+  });
+  const records = [];
   const activeImages = (listed, productCode) => {
     assert.ok(
       Array.isArray(listed.attachments),
@@ -178,21 +188,14 @@ export async function reconcileManualAcceptanceProductImages({
       (item) => item.attachment_type === "product_image" && !item.withdrawn_at,
     );
   };
-  for (const product of products) {
-    const ownerID = Number(product.id);
+  for (const { product, album } of entries) {
+    const persisted = ensureProduct ? await ensureProduct(product) : product;
+    const ownerID = Number(persisted?.id);
     assert.ok(
       Number.isSafeInteger(ownerID) && ownerID > 0,
       `${product.code} has no persisted product`,
     );
-    if (!replacements.has(ownerID) && !albumsByStyle.has(product.name)) {
-      albumsByStyle.set(
-        product.name,
-        buildManualAcceptanceProductAlbum(product),
-      );
-    }
-    const album = replacements.has(ownerID)
-      ? [buildManualAcceptanceProductImage(product)]
-      : albumsByStyle.get(product.name);
+    assert.equal(persisted.code, product.code, `${product.code} image owner differs`);
     const params = { owner_type: "product", owner_id: ownerID };
     const list = () =>
       rpc({ domain: "attachment", method: "list_attachments", params });

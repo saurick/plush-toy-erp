@@ -2,8 +2,7 @@ import React from 'react'
 import { CopyOutlined, EllipsisOutlined, ExportOutlined, LinkOutlined } from '@ant-design/icons'
 import { Button, Dropdown } from 'antd'
 import SearchMatch from '@/common/components/SearchMatch'
-import { showCopyFailure, showCopySuccess } from '@/common/components/feedback/copyFeedback.jsx'
-import { copyTextToClipboard } from '@/common/utils/clipboard.mjs'
+import ClipboardCopyButton, { copyWithFeedback } from '@/common/components/feedback/ClipboardCopyButton.jsx'
 import {
   formatWorkflowTaskSource,
   getWorkflowTaskSourceNo,
@@ -14,37 +13,18 @@ import { getWorkflowTaskIdentity } from '../../utils/workflowTaskIdentity.mjs'
 import { workflowTaskLinkPath } from '../../utils/workflowTaskLink.mjs'
 import './workflowTaskCopy.css'
 
-async function copyTaskText(text, label, trigger, failureMessage = '复制失败，请在任务详情中选中文字复制') {
-  try {
-    await copyTextToClipboard(text)
-    showCopySuccess(label, trigger)
-  } catch {
-    showCopyFailure(failureMessage)
-  } finally {
-    if (trigger?.isConnected && document.activeElement === document.body) {
-      trigger.focus({ preventScroll: true })
-    }
-  }
-}
+const TASK_COPY_FAILURE = '复制失败，请在任务详情中选中文字复制'
 
-export function TaskCopyButton({ text, label, showLabel = false, failureMessage }) {
+export function TaskCopyButton({ text, label, showLabel = false, failureMessage = TASK_COPY_FAILURE }) {
   if (!text?.trim()) return null
   return (
-    <Button
-      type="text"
-      size="small"
+    <ClipboardCopyButton
+      text={text}
+      label={label}
+      showLabel={showLabel}
+      failureMessage={failureMessage}
       className={`erp-task-copy${showLabel ? ' erp-task-copy--label' : ''}`}
-      icon={<CopyOutlined aria-hidden="true" />}
-      aria-label={`复制${label}`}
-      title={`复制${label}`}
-      onClick={(event) => {
-        event.stopPropagation()
-        copyTaskText(text, label, event.currentTarget, failureMessage)
-      }}
-      onDoubleClick={(event) => event.stopPropagation()}
-    >
-      {showLabel ? `复制${label}` : null}
-    </Button>
+    />
   )
 }
 
@@ -106,7 +86,7 @@ function WorkflowTaskCopyMenu({ task, assigneeLabel, includeTask, includeLink, d
           domEvent.preventDefault()
           domEvent.stopPropagation()
           setOpen(false)
-          if (entry) await copyTaskText(entry.text, entry.label, trigger)
+          if (entry) await copyWithFeedback(entry.text, entry.label, trigger, { failureMessage: TASK_COPY_FAILURE })
           if (trigger?.isConnected) trigger.focus({ preventScroll: true })
         },
       }}

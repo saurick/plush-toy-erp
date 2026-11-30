@@ -20743,6 +20743,56 @@
       "id": 2
     }
   },
+  "purchase_order.get_material_preparation_check": {
+    "basis": "handler-fixture",
+    "data": {
+      "inspection_readable": true,
+      "inventory_scope": "ALL",
+      "items": [
+        {
+          "id": 71,
+          "inbound_quantity": "80",
+          "issuable_quantity": "72",
+          "material_code": "MAT-PREP-RPC",
+          "material_id": 81,
+          "material_name": "短毛绒面料",
+          "next_expected_arrival_date": "2026-12-01",
+          "not_received_quantity": "20",
+          "ordered_quantity": "120",
+          "pending_inspection_quantity": "20",
+          "purchase_orders": [
+            {
+              "id": 41,
+              "purchase_order_no": "PO-PREP-RPC",
+              "supplier_id": 42,
+              "supplier_name": "模拟材料厂"
+            }
+          ],
+          "required_quantity": "120",
+          "unit_id": 91,
+          "unit_name": "米"
+        }
+      ],
+      "limit": 20,
+      "offset": 0,
+      "order_no": "SO-PREP-RPC",
+      "receipts_readable": true,
+      "request_id": 7,
+      "sales_order_id": 31,
+      "total": 1
+    },
+    "message": "OK",
+    "params": {
+      "limit": 20,
+      "offset": 0,
+      "request_id": 7
+    },
+    "test": "TestRPCDocumentedMaterialPreparation",
+    "verification": {
+      "test": "TestRPCDocumentedMaterialPreparation",
+      "case": "purchase_order.get_material_preparation_check"
+    }
+  },
   "purchase_order.get_purchase_order_receipt_progress": {
     "basis": "handler-fixture",
     "data": {
@@ -22915,27 +22965,20 @@
     }
   },
   "workflow.get_task_board": {
-    "basis": "handler-fixture",
+    "basis": "backend-wire-shape",
     "data": {
-      "assignees": [],
-      "counts": {
-        "open": 0,
-        "due": 0,
-        "exception": 0,
-        "finished": 0,
-        "unassigned": 0
-      },
       "rows": [],
       "snapshot_at": 1792670400,
       "total": 0
     },
     "message": "OK",
     "params": {
-      "progress_view": "open",
+      "document_view": "groups",
+      "lane_key": "exception",
       "owner_role_key": "warehouse",
+      "keyword": "SO-DEMO-0001",
       "limit": 20
-    },
-    "test": "TestWorkflowProgressRoleScopeAndDocumentResponse"
+    }
   },
   "workflow.get_task_create_options": {
     "basis": "handler-fixture",
@@ -22989,11 +23032,21 @@
           "task_status_key": "ready"
         }
       ],
+      "source_key": "orders:7",
+      "sources": [
+        {
+          "key": "orders:7",
+          "kind": "sales_order",
+          "no": "SO-007"
+        }
+      ],
       "truncated": false
     },
     "message": "OK",
     "params": {
-      "task_id": 41
+      "source_key": "orders:7",
+      "task_id": 41,
+      "view": "order"
     },
     "test": "TestWorkflowHandlingChainEnforcesReadPermissionAndStrictIdentity"
   },
@@ -23031,85 +23084,26 @@
   "workflow.get_task_process_context": {
     "basis": "handler-fixture",
     "data": {
-      "process_context": {
-        "approval_form": null,
-        "completed_nodes": [
-          {
-            "action_set_key": null,
-            "attempt": 1,
-            "completed_at": null,
-            "form_profile_key": null,
-            "id": 19,
-            "node_key": "submit_sales_order",
-            "node_type": "domain_command",
-            "outcome": null,
-            "owner_pool_key": null,
-            "process_instance_id": 10,
-            "required_capability_key": null,
-            "started_at": null,
-            "status": "completed",
-            "version": 2
-          }
-        ],
-        "current_nodes": [],
-        "current_responsibilities": [],
-        "linked_node": {
-          "action_set_key": null,
-          "attempt": 1,
-          "completed_at": null,
-          "form_profile_key": null,
-          "id": 20,
-          "node_key": "order_approval",
-          "node_type": "approval",
-          "outcome": null,
-          "owner_pool_key": null,
-          "process_instance_id": 10,
-          "required_capability_key": null,
-          "started_at": null,
-          "status": "withdrawn",
-          "version": 2
-        },
-        "nodes": [
-          {
-            "action_set_key": null,
-            "attempt": 1,
-            "completed_at": null,
-            "form_profile_key": null,
-            "id": 19,
-            "node_key": "submit_sales_order",
-            "node_type": "domain_command",
-            "outcome": null,
-            "owner_pool_key": null,
-            "process_instance_id": 10,
-            "required_capability_key": null,
-            "started_at": null,
-            "status": "completed",
-            "version": 2
-          }
-        ],
-        "process_instance": {
-          "completed_at": 1800000100,
-          "id": 10,
-          "process_key": "sales_order_acceptance",
-          "process_version": "v1",
-          "resolution_kind": "cancelled",
-          "resolution_reason": "终止来源流程并撤回后续任务",
-          "resolved_at": 1800000100,
-          "started_at": 1799996500,
-          "status": "completed"
+      "source_process": {
+        "material_review": {
+          "boss_reviewed_at": 1800002000,
+          "finance_reviewed_at": 1800003000,
+          "status": "APPROVED",
+          "submitted_at": 1800000000
         },
         "source": {
-          "id": 1001,
-          "no": null,
-          "type": "sales_order"
+          "id": 71,
+          "no": "PO-071",
+          "type": "purchase_order"
         }
       }
     },
     "message": "OK",
     "params": {
+      "scope": "source",
       "task_id": 42
     },
-    "test": "TestJsonrpcDispatcher_WorkflowGetWithdrawnTaskProcessContextUsesTaskVisibility"
+    "test": "TestWorkflowTaskSourceProcessChecksTaskAndPurchaseSourceVisibility"
   },
   "workflow.get_tracking": {
     "basis": "handler-fixture",
@@ -23331,31 +23325,21 @@
     "test": "TestWorkflowExceptionQueryPermissionValidationAndSerialization"
   },
   "workflow.list_role_tasks": {
-    "basis": "handler-fixture",
+    "basis": "backend-wire-shape",
     "data": {
-      "calendar": {
-        "days": {},
-        "items": [],
-        "limit": 30,
-        "month": "2026-10",
-        "offset": 0,
-        "overdue": 0,
-        "revision": "",
-        "selection": "undated",
-        "snapshot_at": 1792394186,
-        "total": 0,
-        "undated": 0
-      }
+      "rows": [],
+      "snapshot_at": 1792670400,
+      "total": 0
     },
     "message": "OK",
     "params": {
-      "calendar_month": "2026-10",
-      "calendar_selection": "undated",
-      "limit": 30,
+      "document_view": "history",
+      "document_anchor": 42,
+      "keyword": "SO-DEMO-0001",
+      "limit": 10,
       "role_key": "sales",
       "view_key": "todo"
-    },
-    "test": "TestWorkflowCalendarRPCMobileAccess"
+    }
   },
   "workflow.list_task_events": {
     "basis": "handler-fixture",

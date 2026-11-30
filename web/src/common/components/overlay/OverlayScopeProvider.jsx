@@ -5,7 +5,7 @@ import ScopedOverlayDialog from './ScopedOverlayDialog.jsx'
 import { createCenteredModalApi } from '../../utils/antdApp.js'
 import './overlay-scope.css'
 
-export default function OverlayScopeProvider({ enabled, visible, portalScoped = false, containerRef, layoutKey, scopeKey, onInteract, onGuardChange, children }) {
+export default function OverlayScopeProvider({ enabled, visible, portalScoped = false, portalContainer, inlinePopups = false, containerRef, layoutKey, scopeKey, onInteract, onGuardChange, children }) {
   const parent = useContext(ConfigProvider.ConfigContext)
   const inheritedPopup = parent.getPopupContainer
   const [host] = useState(() => document.createElement('div'))
@@ -55,14 +55,16 @@ export default function OverlayScopeProvider({ enabled, visible, portalScoped = 
     const [trigger] = args
     const pane = containerRef.current
     if (trigger && chromeHost.contains(trigger)) return chromeHost
+    if (inlinePopups && trigger && pane?.contains(trigger)) return inheritedPopup?.(trigger) ?? host
     if ((portalScoped || latest.current.enabled || !latest.current.visible) && (!trigger || pane?.contains(trigger) || host.contains(trigger))) return host
     return inheritedPopup?.(trigger) || document.body
-  }, [containerRef, host, chromeHost, inheritedPopup, portalScoped])
+  }, [containerRef, host, chromeHost, inheritedPopup, inlinePopups, portalScoped])
   useLayoutEffect(() => {
     host.className = 'app-overlay-scope'
     chromeHost.className = 'app-overlay-chrome'
     // 工作区收起控件独立于栏背景和浮层栈的隔离，不解除业务内容的 inert。
-    document.body.append(host, chromeHost)
+    const parentContainer = portalContainer ?? document.body
+    parentContainer.append(host, chromeHost)
     const interact = () => latest.current.onInteract?.()
     host.addEventListener('pointerdown', interact)
     host.addEventListener('focusin', interact)
@@ -76,7 +78,7 @@ export default function OverlayScopeProvider({ enabled, visible, portalScoped = 
       host.remove()
       chromeHost.remove()
     }
-  }, [host, chromeHost])
+  }, [host, chromeHost, portalContainer])
   useLayoutEffect(() => {
     const pane = containerRef.current
     const setGeometry = (name, value) => {
@@ -164,7 +166,14 @@ export default function OverlayScopeProvider({ enabled, visible, portalScoped = 
         },
         afterClose: () => {
           handles.current.delete(instance)
-          if (scoped && config.focusTriggerAfterClose !== false && canRestoreOverlayFocus(focusScope.current) && trigger?.isConnected) trigger.focus?.({ preventScroll: true })
+          if (scoped && config.focusTriggerAfterClose !== false) {
+            // The command dialog releases background isolation as its holder unmounts.
+            window.requestAnimationFrame(() => {
+              const focus = document.activeElement
+              if (focus !== document.body && focus !== trigger && !host.contains(focus)) return
+              if (canRestoreOverlayFocus(focusScope.current) && trigger?.isConnected) trigger.focus?.({ preventScroll: true })
+            })
+          }
           config.afterClose?.()
         },
       })

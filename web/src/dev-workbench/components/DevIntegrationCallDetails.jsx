@@ -93,8 +93,8 @@ export default function DevIntegrationCallDetails({ entry, view, format, onForma
                   <code>{field.type}</code>
                   {field.required ? <span className="erp-dev-integration__required">{field.required}</span> : null}
                 </td>
-                <td>{field.source ? (
-                  <Tooltip title={`${field.source.path}:${field.source.line}`}>
+                <td>{field.source?.path && field.source.symbol ? (
+                  <Tooltip title={`${field.source.path}#${field.source.symbol}`}>
                     <code>{field.expression}</code>
                   </Tooltip>
                 ) : <FieldDescription field={field} />}

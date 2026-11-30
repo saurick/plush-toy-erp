@@ -959,7 +959,7 @@ fetchImpl: (url, options) => {
 })
 
 test('quality rules subviews are URL-backed and reject unrelated or duplicate parameters', () => {
-  for (const guide of ['catalog', 'hooks', 'flows', 'tests']) {
+  for (const guide of ['catalog', 'hooks', 'flows']) {
     const search = buildQualityGateViewSearch('governance', { guide, filter: 'all', q: '权限' })
     const parsed = parseQualityGateSearch(search)
     assert.equal(parsed.valid, true)
@@ -967,6 +967,11 @@ test('quality rules subviews are URL-backed and reject unrelated or duplicate pa
     assert.equal(parsed.values.q, '权限')
   }
   assert.equal(parseQualityGateSearch('?view=governance').values.guide, 'catalog')
+  const retired = parseQualityGateSearch('?view=governance&guide=tests&filter=all')
+  assert.equal(retired.valid, true)
+  assert.equal(retired.values.guide, 'catalog')
+  assert.equal(retired.canonicalSearch, '?view=governance&guide=catalog&filter=all')
+  assert.equal(parseQualityGateSearch('?view=governance&guide=tests&guide=hooks').valid, false)
   assert.equal(parseQualityGateSearch('?view=governance&guide=unknown').valid, false)
   assert.equal(parseQualityGateSearch('?view=governance&guide=hooks&guide=flows').valid, false)
   assert.equal(parseQualityGateSearch('?view=run&guide=hooks').valid, false)

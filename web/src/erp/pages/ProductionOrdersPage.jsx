@@ -222,6 +222,7 @@ export default function ProductionOrdersPage() {
   const modal = useModal()
   const outletContext = useBusinessPageContext()
   const taskBusiness = outletContext?.taskBusiness
+  const { sourceOnly, reportSourceReadError } = taskBusiness || {}
   const taskStepVisible = useContext(TaskBusinessStepVisibleContext)
   const taskSource =
     outletContext?.taskCommand?.kind === 'production_plan'
@@ -530,7 +531,7 @@ export default function ProductionOrdersPage() {
     try {
       const routeSelectedID = Number(routeProductionOrderID || 0)
       const [data, routeAggregate] = await Promise.all([
-        listProductionOrders(
+        sourceOnly ? null : listProductionOrders(
           {
             ...productionOrderListParams,
             include_status_counts: true,
@@ -544,13 +545,14 @@ export default function ProductionOrdersPage() {
           : Promise.resolve(null),
       ])
       if (!request.isCurrent()) return
-      const listedOrders = data.production_orders
+      reportSourceReadError?.(null)
+      const listedOrders = sourceOnly ? [] : data.production_orders
       const routeOrder = routeAggregate?.order || null
       const exactPage = resolveExactRecordPage({
         records: listedOrders,
         exactRecord: routeOrder,
         hasExactContext: routeSelectedID > 0,
-        total: data.total,
+        total: sourceOnly ? 0 : data.total,
       })
       setListResult({
         orders: exactPage.records,
@@ -570,7 +572,8 @@ export default function ProductionOrdersPage() {
       }
     } catch (error) {
       if (!isRpcAbortError(error) && request.isCurrent()) {
-        showPageLoadError(error, '加载生产订单')
+        if (reportSourceReadError) reportSourceReadError(error)
+        else showPageLoadError(error, '加载生产订单')
       }
     } finally {
       if (request.isCurrent()) setLoading(false)
@@ -581,7 +584,9 @@ export default function ProductionOrdersPage() {
     canRead,
     productionOrderListParams,
     query,
+    reportSourceReadError,
     routeProductionOrderID,
+    sourceOnly,
   ])
 
   useEffect(() => {

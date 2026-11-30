@@ -73,6 +73,41 @@ test('图例和操作说明可独立关闭，图内容及坐标不变', () => {
   }
 })
 
+test('系统节点与图例使用四角浅切，异常系统节点沿切角保留虚线', () => {
+  const system = { ...node('system', 0, 0, 'purchase'), type: 'system' }
+  const exception = { ...node('rejected', 240, 0, 'purchase'), type: 'system', exception: true }
+  const input = { ...snapshot, nodes: [system, exception], edges: [], bounds: [system, exception] }
+  const doc = parse(renderBusinessChainExport(input, options, measure).svg)
+  const shape = doc.querySelector('[data-export-node="system"] > path')
+  const rejection = doc.querySelector('[data-export-node="rejected"] > path')
+  const legend = doc.querySelector('[data-export-legend-outline="shallow-cut"] > path')
+  const corners = (path) => path.match(/ L /gu).length + Number(path.endsWith(' Z'))
+  assert.equal(shape.getAttribute('d'), 'M 12.5 1.5 H 163.5 L 174.5 12.5 V 75.5 L 163.5 86.5 H 12.5 L 1.5 75.5 V 12.5 Z')
+  assert.equal(shape.hasAttribute('stroke-dasharray'), false)
+  assert.equal(corners(rejection.getAttribute('d')), 4)
+  assert.equal(rejection.getAttribute('stroke-dasharray'), '9 6')
+  assert.equal(corners(legend.getAttribute('d')), 4)
+  assert.equal(doc.querySelectorAll('[data-export-node] > rect').length, 0)
+})
+
+test('导出图例按四种轮廓归类，直角同组且只列出当前范围的节点类型', () => {
+  const examples = ['task', 'document', 'business_action', 'record', 'system'].map((type, index) => ({ ...node(type, index * 230, 0), type }))
+  const input = { ...snapshot, nodes: examples, edges: [], bounds: examples }
+  const doc = parse(renderBusinessChainExport(input, options, measure).svg)
+  const samples = [...doc.querySelectorAll('[data-export-legend-outline]')]
+  assert.deepEqual(samples.map((sample) => sample.getAttribute('data-export-legend-outline')), ['rectangular', 'rounded', 'double', 'shallow-cut'])
+  assert.deepEqual(samples.map((sample) => sample.nextElementSibling.textContent), [
+    '直角 · 协同任务、业务单据',
+    '圆角 · 业务动作',
+    '双边框 · 业务记录',
+    '四角浅切 · 系统处理',
+  ])
+  assert.equal(samples[0].querySelector('rect').getAttribute('rx'), '1')
+  assert.equal(samples[1].querySelector('rect').getAttribute('rx'), '5.25')
+  assert.equal(samples[2].querySelectorAll('rect').length, 2)
+  assert.equal(samples[3].querySelectorAll('path').length, 1)
+})
+
 test('终点结果用胶囊，终止记录同时保留异常虚框和记录内框', () => {
   const nodes = [
     { ...node('result', 0, 0), type: 'result' },

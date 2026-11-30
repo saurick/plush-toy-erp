@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useState } from 'react'
 import { Alert, Button, Spin, Tag } from 'antd'
+import BusinessModal from '../business-list/BusinessModal.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Table from '@/common/components/table/AppTable.jsx'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
@@ -111,7 +112,7 @@ function BatchDetails({ batch, id, quantityLabel, close }) {
     <section id={id} aria-label={`回货批次详情 ${fact.fact_no}`}>
       <BusinessRecordDetails columns={fields} record={record} />
       <div className="erp-outsourcing-return-progress__batch-actions">
-        <Button size="small" onClick={close}>收起批次</Button>
+        <Button size="small" onClick={close}>关闭批次详情</Button>
       </div>
     </section>
   )
@@ -119,7 +120,7 @@ function BatchDetails({ batch, id, quantityLabel, close }) {
 
 function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality, hasStageLines }) {
   const data = useReturnRecords(order.id, loadQuality, canReadQuality)
-  const [expanded, setExpanded] = useState(null)
+  const [selectedID, setSelectedID] = useState(null)
   const tableID = useId()
 
   if (data.status === 'loading') {
@@ -153,16 +154,14 @@ function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality,
       width: 165,
       render: (_, { fact }) => {
         const label = fact.lot_no || fact.fact_no
-        const isExpanded = expanded === fact.id
         return (
           <>
             <Button
               id={batchButtonID(fact.id)}
               type="link"
               size="small"
-              aria-expanded={isExpanded}
-              aria-controls={isExpanded ? batchDetailID(fact.id) : undefined}
-              onClick={() => setExpanded(isExpanded ? null : fact.id)}
+              aria-haspopup="dialog"
+              onClick={() => setSelectedID(fact.id)}
             >
               {label}
             </Button>
@@ -195,13 +194,14 @@ function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality,
   ]
   const hasLineDates = lines.some((line) => line.expected_return_date && line.expected_return_date !== order.expected_return_date)
   const { attention } = progress
-  const renderExpandedRow = (batch) => (
+  const selectedBatch = progress.batches.find(({ fact }) => fact.id === selectedID)
+  const renderBatch = (batch) => (
     <BatchDetails
       batch={batch}
       id={batchDetailID(batch.fact.id)}
       quantityLabel={quantityLabel}
       close={() => {
-        setExpanded(null)
+        setSelectedID(null)
         focusBatch(batch.fact.id)
       }}
     />
@@ -211,7 +211,7 @@ function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality,
       type="link"
       size="small"
       onClick={() => {
-        setExpanded(attention.fact.id)
+        setSelectedID(attention.fact.id)
         focusBatch(attention.fact.id)
       }}
     >
@@ -275,14 +275,14 @@ function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality,
             rowKey={(batch) => batch.fact.id}
             pagination={false}
             scroll={{ x: 495 }}
-            expandable={{
-              showExpandColumn: false,
-              expandedRowKeys: expanded === null ? [] : [expanded],
-              expandedRowRender: renderExpandedRow,
-            }}
           />
         </div>
       ) : <Empty description={data.fullWarehouseScope ? '暂无已确认回货批次' : '暂无可查看的回货批次'} />}
+      {selectedBatch ? (
+        <BusinessModal title="回货批次详情" open onCancel={() => { setSelectedID(null); focusBatch(selectedBatch.fact.id) }} footer={null} destroyOnHidden size="recordDetails">
+          {renderBatch(selectedBatch)}
+        </BusinessModal>
+      ) : null}
     </>
   )
 }

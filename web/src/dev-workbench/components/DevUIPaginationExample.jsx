@@ -1,8 +1,9 @@
-import React, { useState } from 'react'
+import React, { useLayoutEffect, useState } from 'react'
 import { Button } from 'antd'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import AppPagination from '@/common/components/pagination/AppPagination'
 import AppTable from '@/common/components/table/AppTable'
+import MobileTaskListContent from '@/erp/mobile/components/MobileTaskListContent.jsx'
 
 const RECORDS = Array.from({ length: 123 }, (_, index) => ({
   id: index + 1,
@@ -15,12 +16,25 @@ const COLUMNS = [
   { title: '分类', dataIndex: 'category', width: 112 },
 ]
 
-export default function DevUIPaginationExample() {
+export default function DevUIPaginationExample({ usageExample }) {
   const [placement, setPlacement] = useState('table')
   const [scope, setScope] = useState('all')
   const [state, setState] = useState('ready')
   const [current, setCurrent] = useState(1)
   const [pageSize, setPageSize] = useState(10)
+  const [mobileSize, setMobileSize] = useState(5)
+  useLayoutEffect(() => {
+    if (!usageExample?.startsWith('pagination-')) return
+    if (usageExample === 'pagination-mobile') {
+      setPlacement('mobile')
+    } else {
+      setPlacement((currentPlacement) => currentPlacement === 'mobile' ? 'table' : currentPlacement)
+      setState(usageExample === 'pagination-error' ? 'error' : 'ready')
+      setScope((currentScope) => currentScope === 'empty' ? 'all' : currentScope)
+    }
+  }, [usageExample])
+  const mobile = placement === 'mobile'
+  const showRangeContext = ['pagination-ready', 'pagination-placement'].includes(usageExample)
   const records = scope === 'empty' ? [] : scope === 'few' ? RECORDS.slice(0, 7) : RECORDS
   const rows = records.slice((current - 1) * pageSize, current * pageSize)
   const loading = state === 'loading'
@@ -49,9 +63,11 @@ export default function DevUIPaginationExample() {
           options={[
             { value: 'table', label: '表格内分页' },
             { value: 'standalone', label: '独立分页' },
+            { value: 'mobile', label: '手机续取' },
           ]}
         />
       </div>
+      {!mobile && (
       <div className="erp-control-example-row">
         <span>样例数据</span>
         <SlidingSegmented
@@ -70,6 +86,8 @@ export default function DevUIPaginationExample() {
           ]}
         />
       </div>
+      )}
+      {!mobile && (
       <div className="erp-control-example-row">
         <span>读取状态</span>
         <SlidingSegmented
@@ -83,30 +101,54 @@ export default function DevUIPaginationExample() {
           ]}
         />
       </div>
-      {state === 'error' && (
-        <div className="erp-control-example-row" role="alert">
+      )}
+      {!mobile && state === 'error' && (
+        <div className="erp-control-example-row erp-control-example-compact" role="alert" data-sample-part="pager-error">
           <span>读取失败，已保留当前页内容。</span>
           <Button onClick={() => setState('ready')}>重试</Button>
         </div>
       )}
-      <div aria-label="分页示例列表" aria-busy={loading}>
-        <AppTable
-          rowKey="id"
-          columns={COLUMNS}
-          dataSource={rows}
-          loading={loading}
-          scroll={{ y: 240 }}
-          locale={{ emptyText: '没有符合条件的记录' }}
-          pagination={placement === 'table' ? pagination : false}
-        />
-        {placement === 'standalone' && (
+      {mobile ? (
+        <section className="erp-page-state-phone" aria-label="手机分批续取样例">
+          <MobileTaskListContent>
+            <ol data-sample-part="mobile-records" className="erp-control-mobile-records">
+              {RECORDS.slice(0, mobileSize).map(({ id, name }) => <li key={id}>{name}</li>)}
+            </ol>
+            <div className="erp-control-example-row erp-control-example-compact">
+              <output>已读取 {mobileSize} / {RECORDS.length} 条</output>
+              {mobileSize < RECORDS.length && (
+                <Button data-sample-part="mobile-next" onClick={() => setMobileSize((size) => Math.min(size + 5, RECORDS.length))}>加载更多</Button>
+              )}
+            </div>
+          </MobileTaskListContent>
+        </section>
+      ) : (
+        <div aria-label="分页示例列表" aria-busy={loading} data-sample-part="pagination-list">
+          <AppTable
+            rowKey="id"
+            columns={COLUMNS}
+            dataSource={rows}
+            loading={loading}
+            scroll={{ y: 240 }}
+            locale={{ emptyText: '没有符合条件的记录' }}
+            pagination={placement === 'table' ? pagination : false}
+          />
+          {placement === 'standalone' && (
           <AppPagination {...pagination} aria-label="示例独立分页" />
         )}
-      </div>
+        </div>
+      )}
       <div className="erp-control-example-row">
-        <output aria-label="分页示例结果">
-          {loading ? '正在读取，保留当前内容' : rows.length ? `当前页首项：${rows[0].name}` : '当前没有记录'}
+        {!mobile && (
+        <output aria-label="分页示例结果" data-sample-part="pager-summary">
+            {loading ? '正在读取，保留当前内容' : (
+              <>
+                {rows.length && showRangeContext ? `第 ${current} 页 · 共 ${records.length} 条 · ` : ''}
+                {rows.length ? `当前页首项：${rows[0].name}` : '当前没有记录'}
+              </>
+            )}
         </output>
+        )}
         <Button
           onClick={() => {
             setPlacement('table')
@@ -114,6 +156,7 @@ export default function DevUIPaginationExample() {
             setState('ready')
             setCurrent(1)
             setPageSize(10)
+            setMobileSize(5)
           }}
         >
           恢复初始内容

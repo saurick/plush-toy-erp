@@ -1,4 +1,3 @@
-import { WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
 import { getWorkflowTaskIdentity } from './workflowTaskIdentity.mjs'
 import { formatWorkflowTaskSource } from './dashboardTaskDisplay.mjs'
 import {
@@ -47,7 +46,6 @@ export function formatWorkflowTaskCopy(task = {}, { assigneeLabel = '' } = {}) {
     identity.available && identity.items.length ? formatWorkflowProductCopy(identity.items) : `关联内容：${identity.available ? '未关联产品／物料' : '关联内容不可用'}`,
     `关联单据：${formatWorkflowTaskSource(task)}`,
     task.task_group === 'business_followup' && text(task.payload?.description) && `任务要求：${text(task.payload.description)}`,
-    task.task_group === 'business_followup' && task.task_status_key === WorkflowTaskStatus.DONE && text(task.payload?.feedback) && `处理结果：${text(task.payload.feedback)}`,
     task.task_status_key && `状态：${getWorkflowTaskStatusMeta(task).label}`,
     reason.value && `${reason.label}：${reason.value}`,
     responsibility && `负责：${responsibility}`,

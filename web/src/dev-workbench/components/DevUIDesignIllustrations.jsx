@@ -281,9 +281,9 @@ function SurfaceGuide() {
 }
 
 export default function DevUIDesignIllustrations({ topic, chapters, view, active }) {
-  if (WORK_CENTER_DESIGN_TOPICS.some((item) => item.key === topic.key)) return <DevWorkCenterDesign topic={topic} />
+  if (WORK_CENTER_DESIGN_TOPICS.some((item) => item.key === topic.key)) return <DevWorkCenterDesign topic={topic} active={active} />
   if (['forms', 'dialogs', 'feedback', 'submission', 'closing'].includes(topic.key)) {
-    return <DevUIFeedbackGuide topic={topic} chapters={chapters} view={view} />
+    return <DevUIFeedbackGuide topic={topic} chapters={chapters} view={view} active={active} />
   }
   if (topic.key === 'layout') return <LayoutGuide active={active} />
   if (topic.key === 'type') return <TypographyGuide />

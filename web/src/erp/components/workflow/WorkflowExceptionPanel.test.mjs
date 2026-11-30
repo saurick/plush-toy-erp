@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { registerJSXTestLoader, installTestDOM } from '../../../../scripts/test/reactRuntime.mjs'
 
-test('exception cards keep current work visible and collapse complete task records without deriving closure', async (t) => {
+test('exception cards keep current work visible and show related task records without deriving closure', async (t) => {
   const dom = installTestDOM()
   registerJSXTestLoader()
   const [{ createRoot }, { default: Panel }, { JsonRpc }] = await Promise.all([
@@ -35,20 +35,16 @@ test('exception cards keep current work visible and collapse complete task recor
   await act(async () => root.render(createElement(Panel, { compact: true, profile: { id: 1 }, onOpenTask() {} })))
   assert.deepEqual([...container.querySelectorAll('.erp-filter-chip__count')].map((node) => node.textContent), ['5', '4', '1', '2', '2'])
   const cards = [...container.querySelectorAll('.workflow-exceptions__item')]
-  assert.equal(cards[0].querySelector('details').open, false)
-  assert.equal(cards[0].querySelectorAll('.workflow-exceptions__pending button').length, 2)
+  assert.equal(container.querySelectorAll('details, summary').length, 0)
+  assert.equal(cards[0].querySelectorAll('.workflow-exceptions__pending button').length, 3)
   assert.match(cards[0].querySelector('.workflow-exceptions__pending').textContent, /品质负责人.*阻塞/su)
-  assert.doesNotMatch(cards[0].querySelector('.workflow-exceptions__pending').textContent, /处理事项 4/u)
-  assert.match(cards[0].querySelector('summary').textContent, /另有 1 项待办/u)
-  assert.equal(cards[0].querySelectorAll('details button').length, 4)
-  assert.equal(cards[1].querySelector('details').open, false)
+  assert.equal(cards[0].querySelectorAll('.workflow-exceptions__tasks button').length, 1)
   assert.equal(cards[1].querySelector('.workflow-exceptions__pending'), null)
-  assert.doesNotMatch(cards[1].querySelector('details').textContent, /岗位待领取/u)
+  assert.doesNotMatch(cards[1].querySelector('.workflow-exceptions__tasks').textContent, /岗位待领取/u)
   assert.match(cards[1].querySelector('.ant-tag').textContent, /执行与复检中/u)
-  assert.equal(cards[2].querySelector('details'), null)
-  assert.match(cards[3].querySelector('summary').textContent, /另有至少 1 项待办/u)
-  assert.match(cards[3].querySelector('details').textContent, /当前列出前 3 项/u)
-  assert.equal(cards[4].querySelector('details'), null, '已展示全部当前待办时不再重复折叠区')
+  assert.equal(cards[2].querySelector('.workflow-exceptions__tasks'), null)
+  assert.match(cards[3].querySelector('.workflow-exceptions__tasks').textContent, /当前列出前 3 项/u)
+  assert.equal(cards[4].querySelector('.workflow-exceptions__tasks'), null)
   assert.equal(cards[4].querySelectorAll('button').length, 1)
 })
 

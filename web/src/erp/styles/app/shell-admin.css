@@ -159,21 +159,13 @@
 }
 
 .erp-admin-sider__body {
-  display: flex;
   height: 100%;
-  min-height: 0;
-  flex-direction: column;
-  gap: 0;
-  padding: 0;
 }
 
 .erp-admin-brand {
-  display: flex;
   min-height: var(--erp-topbar-height);
-  align-items: center;
   gap: 8px;
   padding: 0 15px;
-  border-bottom: 1px solid var(--erp-border);
 }
 
 .erp-admin-sider .erp-admin-brand {
@@ -278,12 +270,9 @@
 }
 
 .erp-admin-menu.ant-menu {
-  flex: 1;
   border-inline-end: 0;
   background: transparent;
   padding: 10px 9px;
-  min-height: 0;
-  overflow-y: auto;
   scrollbar-width: thin;
 }
 
@@ -434,9 +423,7 @@
 }
 
 .erp-admin-sider__footer {
-  flex: none;
   padding: 8px 9px;
-  border-top: 1px solid var(--erp-border);
   background: var(--erp-surface-bg-muted);
 }
 

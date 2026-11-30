@@ -196,7 +196,7 @@
 .erp-dev-tool-table .erp-dev-testing-validation-row th {
   width: 38%;
 }
-.erp-dev-tool-table tbody th a {
+.erp-dev-tool-table tbody th a:where(:not(.erp-dev-reading-link)) {
   color: var(--erp-text);
 }
 

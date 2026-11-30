@@ -2,13 +2,13 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Form, Input, Space, Switch, Typography } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import Select from '@/common/components/select/AppSelect'
-import Table from '@/common/components/table/AppTable'
 import SearchInput from '@/common/components/SearchInput.jsx'
 import { message, useModal } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import BusinessFormModal from '../business-list/BusinessFormModal.jsx'
 import { BusinessActionTooltip } from '../business-list/BusinessListLayout.jsx'
 import MaintenanceSelectionBar from '../business-list/MaintenanceSelectionBar.jsx'
+import MaintenanceSelectionTable from '../business-list/MaintenanceSelectionTable.jsx'
 import {
   createWarehouse,
   updateWarehouse,
@@ -205,16 +205,15 @@ export default function WarehouseSettingsModal({ open, onCancel, onSaved }) {
           <Button disabled={selectionLocked || !selected} onClick={() => chooseWarehouse(selected)}>编辑</Button>
         </BusinessActionTooltip>
       </MaintenanceSelectionBar>
-      <Table
-        size="small"
-        rowKey="id"
+      <MaintenanceSelectionTable
         loading={loading}
         dataSource={matches}
         pagination={{ current: page, pageSize: 5, hideOnSinglePage: true, disabled: selectionLocked, onChange: (next) => { if (selectionLocked) return; setPage(next); setSelectedID(0) } }}
         scroll={{ x: 560 }}
-        rowSelection={{ type: 'radio', columnTitle: null, selectedRowKeys: selected ? [selected.id] : [], getCheckboxProps: (row) => ({ disabled: selectionLocked, 'aria-label': `选择仓库 ${row.code} · ${row.name}` }), onChange: (_keys, selectedRows) => { if (!selectionLocked) setSelectedID(selectedRows[0]?.id || 0) } }}
-        rowClassName={(row) => row.id === selectedID ? 'ant-table-row-selected' : ''}
-        onRow={selectionLocked ? undefined : (row) => ({ onClick: () => setSelectedID(row.id) })}
+        selected={selected}
+        onSelect={(row) => setSelectedID(row?.id ?? 0)}
+        selectionDisabled={selectionLocked}
+        getSelectionLabel={(row) => `选择仓库 ${row.code} · ${row.name}`}
         columns={[
           { title: '编号', dataIndex: 'code', width: 140 },
           { align: 'left', title: '仓库名称', dataIndex: 'name' },

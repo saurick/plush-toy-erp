@@ -551,8 +551,7 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
-.erp-progress-board button:focus-visible,
-.erp-progress-summary h2:focus-visible {
+.erp-progress-board button:focus-visible {
   outline: 2px solid var(--erp-primary);
   outline-offset: 2px;
 }

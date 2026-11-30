@@ -13,6 +13,7 @@ import {
   DEV_QUALITY_ROUTE,
   DEV_SECONDARY_NAV_ITEMS,
   DEV_STATUS_FLOWS_ROUTE,
+  DEV_TESTING_ROUTE,
   DEV_VERSION_CENTER_ROUTE,
   DEV_WORKSPACE_NAV_ITEMS,
 } from '../../src/dev-workbench/config/devRoutes.mjs'
@@ -42,7 +43,7 @@ test('ordinary DEV routes each expose one generated desktop smoke', () => {
 
   assert.deepEqual(
     scenarios.map((scenario) => scenario.path).sort(),
-    [...expectedRoutes, '/__dev/testing?view=coverage'].sort()
+    [...expectedRoutes, `${DEV_TESTING_ROUTE}?view=overview`, '/__dev/testing?view=coverage'].sort()
   )
   const ordinaryScenarios = scenarios.filter(({ path }) => expectedRoutes.includes(path))
   assert.equal(ordinaryScenarios.length, expectedRoutes.length)
@@ -68,6 +69,14 @@ test('ordinary DEV routes each expose one generated desktop smoke', () => {
         !Object.hasOwn(scenario, 'hasTouch')
     )
   )
+})
+
+test('CI result readback has one targeted desktop scenario', () => {
+  const scenarios = createDevWorkbenchDesktopScenarios({ assert })
+  const readback = scenarios.filter(({ path }) => path === `${DEV_TESTING_ROUTE}?view=overview`)
+  assert.equal(readback.length, 1)
+  assert.equal(readback[0].name, 'dev-testing-ci-results-desktop-light')
+  assert.equal(typeof readback[0].verify, 'function')
 })
 
 test('ordinary DEV desktop smokes have no visual-shape or mobile contract', () => {

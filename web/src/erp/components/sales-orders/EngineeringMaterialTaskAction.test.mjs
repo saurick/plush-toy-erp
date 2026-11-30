@@ -507,8 +507,8 @@ for (const purchaseRead of [false, true]) {
     )
     const calculationBasis = sheet.querySelector('.erp-material-sheet__help')
     assert.match(
-      calculationBasis.querySelector('summary').textContent,
-      /查看用料计算与采购生成依据/u
+      calculationBasis.querySelector('h3').textContent,
+      /用料计算与采购生成依据/u
     )
     assert.match(
       calculationBasis.textContent,

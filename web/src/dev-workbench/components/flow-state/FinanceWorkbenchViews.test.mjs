@@ -97,12 +97,12 @@ test('十二个财务步骤就近解释，点击与关闭均保留总览和当�
     assert.equal(panel.hidden, false)
     assert.equal(panel.querySelector('h2').textContent, titles[index])
     assert.equal(root.querySelectorAll('[data-business-flow]').length, 1)
-    assert(!root.querySelector('[data-finance-detail]'))
+    assert.equal(Boolean(root.querySelector('[data-finance-detail]')), index > 0)
     assert(root.querySelector('[role="tablist"]') === nav)
   }
 })
 
-test('采购页签保存情景，收起说明后继续显示采购图', async (t) => {
+test('采购页签保存情景，说明与采购图同时可见', async (t) => {
   const { harness, state } = await mountRelationships(t)
   const root = harness.container
   await harness.act(() => button(root, '采购差额').click())
@@ -115,7 +115,7 @@ test('采购页签保存情景，收起说明后继续显示采购图', async (t
   await harness.act(() => stage.click())
   await harness.act(() => sourceChoices[2].click())
   await harness.flush()
-  assert(!root.querySelector('[data-finance-detail]'))
+  assert(root.querySelector('[data-finance-detail="purchase"]'))
   assert.match(purchase.querySelector('[data-purchase-scenario-result]').textContent, /草稿 ＋ 移库或批次修正.*先取消应付草稿/)
   assert.equal(purchase.querySelector('[data-finance-node="purchase-1"]').getAttribute('aria-label'), '取消应付草稿')
   await harness.act(() =>
@@ -140,24 +140,11 @@ test('采购页签保存情景，收起说明后继续显示采购图', async (t
   assert.equal(detail.querySelectorAll('a[href]').length, 0)
   assert.equal(state.location.pathname, '/__dev/status-flows')
   assert.equal(new URLSearchParams(state.location.search).has('view'), false)
-  await harness.act(() => button(purchase, '收起说明与记录').click())
-  assert.equal(
-    new URLSearchParams(state.location.search).get('finance_topic'),
-    'purchase'
-  )
-  assert.equal(new URLSearchParams(state.location.search).get('finance_step'), null)
-  assert.equal(
-    new URLSearchParams(state.location.search).get('finance_stage'),
-    'draft'
-  )
-  assert.equal(state.navigation, 'REPLACE')
-  assert.equal(purchase.querySelector('[data-finance-node="purchase-2"]').getAttribute('aria-pressed'), 'false')
-  assert(purchase.querySelector('[data-business-flow]') === graph)
   await harness.act(() => button(root, '总览').click())
   await harness.act(() => button(root, '采购差额').click())
   assert.equal(root.querySelector('[aria-label="应付阶段"] label:has(input:checked)').textContent, '草稿')
   assert.equal(root.querySelector('[aria-label="来源变化"] label:has(input:checked)').textContent, '移库或批次修正')
-  assert(!root.querySelector('[data-finance-detail]'))
+  assert(root.querySelector('[data-finance-detail="purchase"]'))
 })
 
 test('专题深链接定位页内步骤，月结到期日与期间对账分别打开对应口径', async (t) => {
@@ -174,12 +161,11 @@ test('专题深链接定位页内步骤，月结到期日与期间对账分别�
     'true'
   )
   assert(payments.textContent.includes('恢复余额，不产生实际资金流'))
-  await harness.act(() => button(payments, '收起说明与记录').click())
+  await harness.act(() => button(root, '总览').click())
   assert(!root.querySelector('[data-finance-topic="payments"]'))
   assert(root.querySelector('[data-finance-overview]'))
   await harness.act(() => button(root, '月结对账').click())
   const terms = root.querySelector('[data-finance-topic="terms"]')
-  await harness.act(() => button(terms, '查看说明与记录').click())
   await harness.act(() => button(terms, '查看月结到期日规则').click())
   assert(
     terms
@@ -196,7 +182,7 @@ test('专题深链接定位页内步骤，月结到期日与期间对账分别�
   assert.equal(new URLSearchParams(state.location.search).has('view'), false)
 })
 
-test('真实账款在所选行下展开，切换财务页签取消未完成的只读请求', async (t) => {
+test('真实账款可进入所选记录详情，切换财务页签取消未完成的只读请求', async (t) => {
   const requests = []
   let pendingSignal
   const { harness, state } = await mountRelationships(t)
@@ -234,7 +220,6 @@ test('真实账款在所选行下展开，切换财务页签取消未完成的�
   })
   await harness.act(() => button(harness.container, '审批凭据').click())
   const permissions = harness.container.querySelector('[data-finance-topic="permissions"]')
-  await harness.act(() => button(permissions, '查看说明与记录').click())
   assert.deepEqual(requests, [])
   await harness.act(() => button(permissions, '真实记录').click())
   await harness.flush()
@@ -245,9 +230,14 @@ test('真实账款在所选行下展开，切换财务页签取消未完成的�
   })
   await harness.flush()
   const detail = permissions.querySelector('[data-finance-selected-record]')
-  assert(detail.closest('tr').previousElementSibling === rowButton.closest('tr'))
+  assert(detail && !detail.closest('tr'))
+  assert(document.activeElement === detail)
+  await harness.act(() => button(detail, '关闭详情').click())
   assert(document.activeElement === rowButton)
-  assert.deepEqual(requests, ['list_finance_facts', 'get_finance_fact'])
+  await harness.act(() => rowButton.click())
+  const refocused = permissions.querySelector('[data-finance-selected-record]')
+  assert(document.activeElement === refocused)
+  assert.deepEqual(requests, ['list_finance_facts', 'get_finance_fact', 'get_finance_fact'])
   assert.equal(state.location.pathname, '/__dev/status-flows')
   assert.equal(new URLSearchParams(state.location.search).has('view'), false)
   await harness.act(() => button(harness.container, '总览').click())

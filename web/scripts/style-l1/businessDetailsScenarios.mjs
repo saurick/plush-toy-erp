@@ -62,42 +62,13 @@ export function createBusinessDetailsScenarios(deps) {
     })
   }
 
-  async function assertCollapsedDetailGroups(modal) {
-    const metrics = await modal.locator('.erp-business-detail-group').evaluateAll((groups) => groups.map((group) => ({
-      height: group.getBoundingClientRect().height,
-      headingHeight: group.querySelector('.erp-business-detail-group__toggle').getBoundingClientRect().height,
-      visibleFields: [...group.querySelectorAll('dt, dd')].filter((field) => field.checkVisibility()).length,
-    })))
-    assert(metrics.length > 0)
-    assert(metrics.every((group) => group.visibleFields === 0 && Math.abs(group.height - group.headingHeight) <= 2.1), `收起后仅标题与条数占空间，普通字段全部隐藏: ${JSON.stringify(metrics)}`)
-  }
-
-  async function assertDetailGroupInteractions(modal, onCollapsed) {
-    const toggles = modal.locator('.erp-business-detail-group__toggle')
-    const count = await toggles.count()
-    assert(count > 0, '多条单据详情必须接入业务分组')
-    assert.equal(await toggles.first().getAttribute('aria-expanded'), 'true')
-    for (let index = 1; index < count; index += 1) {
-      assert.equal(await toggles.nth(index).getAttribute('aria-expanded'), 'false', '默认只展开首组')
-    }
-    const fields = modal.locator('.erp-business-row-item-card').first()
-    await fields.evaluate((node) => { node.dataset.detailGroupProbe = 'retained' })
-    await modal.getByRole('button', { name: '全部收起', exact: true }).click()
-    assert.equal(await modal.locator('.erp-business-detail-group__toggle[aria-expanded="true"]').count(), 0)
-    await assertCollapsedDetailGroups(modal)
-    await onCollapsed?.()
-    await toggles.first().focus()
-    await toggles.first().press('Enter')
-    assert.equal(await toggles.first().getAttribute('aria-expanded'), 'true')
-    if (count > 1) {
-      await toggles.nth(1).focus()
-      await toggles.nth(1).press('Space')
-      assert.equal(await toggles.nth(1).getAttribute('aria-expanded'), 'true')
-      assert.equal(await toggles.first().getAttribute('aria-expanded'), 'true', '允许同时展开多组核对')
-    }
-    await modal.getByRole('button', { name: '全部展开', exact: true }).click()
-    assert.equal(await modal.locator('.erp-business-detail-group__toggle[aria-expanded="true"]').count(), count)
-    assert.equal(await fields.getAttribute('data-detail-group-probe'), 'retained', '收起与展开不重建完整字段和图片入口')
+  async function assertDetailGroupInteractions(modal, onVisible) {
+    const groups = modal.locator('.erp-business-detail-group')
+    assert((await groups.count()) > 0, '多条单据详情保留业务分组')
+    assert.equal(await groups.locator('.erp-business-detail-group__heading').count(), await groups.count())
+    assert.equal(await groups.locator('.erp-business-row-item-card[hidden]').count(), 0)
+    assert.equal(await groups.locator('[aria-expanded]:not([aria-haspopup])').count(), 0)
+    await onVisible?.()
   }
 
   async function assertFixedDetailPagination(page, modal) {
@@ -324,47 +295,9 @@ export function createBusinessDetailsScenarios(deps) {
         await modal.getByRole('navigation', { name: '详情目录' }).getByRole('button', { name: '销售订单明细', exact: true }).click()
         const groups = modal.locator('[data-detail-line-group]')
         assert((await groups.count()) > 1, '正式交互稿的长明细提供分组示例')
-        assert.equal(await modal.locator('[data-detail-line-group][open]').count(), 1)
-        await modal.getByRole('button', { name: '全部展开', exact: true }).click()
-        assert.equal(await modal.locator('[data-detail-line-group][open]').count(), await groups.count())
-        await modal.getByRole('button', { name: '全部收起', exact: true }).click()
-        assert.equal(await modal.locator('[data-detail-line-group][open]').count(), 0)
-        assert.deepEqual(await groups.first().locator('summary span').allTextContents(), ['1 条'], '正式交互稿收起后同样只保留业务标题与条数')
-        await groups.first().locator('summary').focus()
-        await groups.first().locator('summary').press('Enter')
-        assert.equal(await modal.locator('[data-detail-line-group][open]').count(), 1)
-        await page.screenshot({ path: path.join(outputDir, 'business-details-design-html-4k.png') })
-        await modal.getByRole('button', { name: '返回原视图', exact: true }).click()
-        await frame.getByRole('button', { name: '采购管理', exact: true }).click()
-        await frame.locator('button[data-action="open-detail"]:visible').first().click()
-        const purchase = frame.getByRole('dialog', { name: '采购订单详情' })
-        const purchaseDirectory = purchase.getByRole('navigation', { name: '详情目录' })
-        await purchaseDirectory.getByText('目录', { exact: true }).waitFor()
-        assert.deepEqual(await purchaseDirectory.getByRole('button').allTextContents(), ['单据信息', '采购订单明细'])
-        await purchase.getByRole('button', { name: '返回原视图', exact: true }).click()
-        await frame.getByRole('button', { name: '委外管理', exact: true }).click()
-        await frame.locator('button[data-action="open-detail"]:visible').first().click()
-        const contract = frame.getByRole('dialog', { name: '加工合同详情' })
-        const directory = contract.getByRole('navigation', { name: '详情目录' })
-        await directory.waitFor()
-        assert.deepEqual(await directory.getByRole('button').allTextContents(), [
-          '单据信息', '回货进度', '加工合同明细', '加工合同附件',
-        ])
-        await directory.getByRole('button', { name: '加工合同附件' }).click()
-        const section = contract.locator('#record-detail-attachments')
-        assert.equal(await section.evaluate((node) => node === node.ownerDocument.activeElement), true)
-        assert.deepEqual(await directory.locator('[aria-current="location"]').allTextContents(), ['加工合同附件'])
-        const scroll = contract.locator('[data-record-detail-scroll]')
-        const readingPosition = await scroll.evaluate((node) => node.scrollTop)
-        await section.getByRole('button', { name: '查看附件', exact: true }).click()
-        await frame.getByRole('dialog', { name: '业务附件', exact: true }).getByRole('button', { name: '关闭', exact: true }).click()
-        assert.equal(await scroll.evaluate((node) => node.scrollTop), readingPosition)
-        assert.deepEqual(await directory.locator('[aria-current="location"]').allTextContents(), ['加工合同附件'])
-
-        await page.goto(new URL('/__dev/ui-design?page=controls&control=directory&example=flat', page.url()).href)
-        const checks = page.locator('.erp-control-library-checks')
-        await checks.getByText('委外订单', { exact: true }).waitFor()
-        await checks.getByText(/打开详情，核对目录跳转和滚动高亮/u).waitFor()
+        assert.equal(await groups.locator('h4').first().isVisible(), true)
+        assert.equal(await groups.locator('summary').count(), 0)
+        assert.equal(await groups.locator('[hidden]').count(), 0)
       },
     },
     ...[
@@ -868,11 +801,6 @@ export function createBusinessDetailsScenarios(deps) {
         )
         for (const width of [1920, 1440, 2560, 1000, 680, 390]) {
           await page.setViewportSize({ width, height: 1000 })
-          if (width < 768) {
-            await modal.getByRole('button', { name: '全部收起', exact: true }).click()
-            await assertCollapsedDetailGroups(modal)
-            await modal.getByRole('button', { name: '全部展开', exact: true }).click()
-          }
           const metrics = await assertWideDetailsModal(page, modal)
           if (width >= 1440) {
             assert(

@@ -2,8 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react'
 
 const SIDEBAR_WIDTH_KEY = 'plush_erp_dev_docs_sidebar_width'
 const SIDEBAR_MIN_WIDTH = 200
-const SIDEBAR_DEFAULT_MAX = 240
-const SIDEBAR_DEFAULT_PERCENT = 23
+const SIDEBAR_DEFAULT_WIDTH = 422
 const READER_MIN_WIDTH = 480
 const DIVIDER_WIDTH = 12
 const KEYBOARD_STEP = 20
@@ -22,7 +21,7 @@ export default function DevDocsLayout({ children }) {
   const shellRef = useRef(null)
   const dragRef = useRef(null)
   const [containerWidth, setContainerWidth] = useState(0)
-  const [preferredWidth, setPreferredWidth] = useState(readSidebarWidth)
+  const [preferredWidth, setPreferredWidth] = useState(() => readSidebarWidth() ?? SIDEBAR_DEFAULT_WIDTH)
   const [dragWidth, setDragWidth] = useState(null)
 
   useLayoutEffect(() => {
@@ -36,13 +35,12 @@ export default function DevDocsLayout({ children }) {
 
   const maxWidth = Math.max(SIDEBAR_MIN_WIDTH, containerWidth - DIVIDER_WIDTH - READER_MIN_WIDTH)
   const clampWidth = (width) => Math.min(maxWidth, Math.max(SIDEBAR_MIN_WIDTH, width))
-  const defaultWidth = Math.min(SIDEBAR_DEFAULT_MAX, containerWidth * SIDEBAR_DEFAULT_PERCENT / 100)
   const requestedWidth = dragWidth ?? preferredWidth
-  const sidebarWidth = clampWidth(requestedWidth ?? defaultWidth)
+  const sidebarWidth = clampWidth(requestedWidth)
 
   const commitWidth = (width) => {
     const nextWidth = clampWidth(width)
-    if (nextWidth === clampWidth(preferredWidth ?? defaultWidth)) return
+    if (nextWidth === clampWidth(preferredWidth)) return
     setPreferredWidth(nextWidth)
     try {
       window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(nextWidth))
@@ -114,9 +112,7 @@ export default function DevDocsLayout({ children }) {
         '--dev-docs-sidebar-min': `${SIDEBAR_MIN_WIDTH}px`,
         '--dev-docs-divider-width': `${DIVIDER_WIDTH}px`,
         '--dev-docs-reader-min': `${READER_MIN_WIDTH}px`,
-        '--dev-docs-sidebar-width': requestedWidth === null
-          ? `min(${SIDEBAR_DEFAULT_PERCENT}%, ${SIDEBAR_DEFAULT_MAX}px)`
-          : `${requestedWidth}px`,
+        '--dev-docs-sidebar-width': `${requestedWidth}px`,
       }}
     >
       {sidebar}

@@ -8,7 +8,7 @@ import FilterChip from '@/common/components/navigation/FilterChip'
 import {
   getWorkflowTask,
   getWorkflowTaskHandlingChain,
-} from '@/erp/api/workflowApi.mjs'
+} from '@/common/api/workflowReadApi.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { buildWorkflowBusinessChain } from '@/erp/utils/workflowBusinessChain.mjs'
 import { getWorkflowTaskDisplayName } from '@/erp/utils/processRuntimePresentation.mjs'

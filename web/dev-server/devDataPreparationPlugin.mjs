@@ -1,7 +1,5 @@
 import { execFile } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { constants } from 'node:fs'
-import { lstat, open } from 'node:fs/promises'
 import { isIPv4 } from 'node:net'
 import path from 'node:path'
 import process from 'node:process'
@@ -29,6 +27,7 @@ import {
 } from '../../scripts/qa/dev-data-preparation-operation-store.mjs'
 import { projectDataPreparationAcceptancePlan, supportsDataPreparationTarget } from '../src/dev-workbench/config/devDataPreparation.mjs'
 import { readRepositoryIdentity } from '../../scripts/qa/lib/repository-identity.mjs'
+import { LOCAL_ACCEPTANCE_LIFECYCLE_SCHEMA } from '../../scripts/qa/lib/local-acceptance-receipt.mjs'
 import { readScenarioGeneration } from '../../scripts/qa/scenario-generation-snapshot.mjs'
 import { createCustomerTrial133DataBackup } from '../../scripts/qa/customer-trial-133-data.mjs'
 import { buildManualAcceptanceBusinessChainReviewPlan } from '../../scripts/qa/manual-acceptance-business-chain-contract.mjs'
@@ -50,6 +49,7 @@ import {
   CURRENT_MANUAL_ACCEPTANCE_RUN_ID,
 } from '../../scripts/qa/manual-acceptance-target-policy.mjs'
 import { runTargetPreflightAsync } from '../../scripts/deploy/target-preflight.mjs'
+import { readFullAcceptanceReceipts, readLocalAcceptanceReceipt, validReceiptTimestamp } from './devFullAcceptanceReceipts.mjs'
 import {
   isSameOriginRequest,
   readJsonBody,
@@ -776,34 +776,6 @@ function isCurrentPublicOperation(operation) {
   }
 }
 
-async function readPrivateReceipt(file, maxBytes = 256 * 1024) {
-  const stats = await lstat(file)
-  if (!stats.isFile() || stats.isSymbolicLink() || stats.size > maxBytes) {
-    throw new Error('acceptance receipt is invalid')
-  }
-  const handle = await open(
-    file,
-    constants.O_RDONLY + (constants.O_NOFOLLOW || 0)
-  )
-  try {
-    const content = await handle.readFile()
-    if (content.byteLength > maxBytes) {
-      throw new Error('acceptance receipt is too large')
-    }
-    return JSON.parse(content.toString('utf8'))
-  } finally {
-    await handle.close()
-  }
-}
-
-function validReceiptTimestamp(value) {
-  return (
-    typeof value === 'string' &&
-    Number.isFinite(Date.parse(value)) &&
-    new Date(value).toISOString() === value
-  )
-}
-
 function validateDatasetTiming(dataset, receiptStatus) {
   if (!dataset) {
     if (receiptStatus === 'passed') {
@@ -860,7 +832,8 @@ function validateDatasetTiming(dataset, receiptStatus) {
 export function validateAcceptanceReceipt(receipt, operation) {
   if (
     !receipt ||
-    receipt.schemaVersion !== 'plush-local-acceptance-lifecycle/v1' ||
+    receipt.schemaVersion !== LOCAL_ACCEPTANCE_LIFECYCLE_SCHEMA ||
+    (Object.hasOwn(receipt, 'scope') && receipt.scope !== 'full') ||
     receipt.commit !== operation.repository.commit ||
     receipt.runID !== operation.runId ||
     !['passed', 'failed'].includes(receipt.status) ||
@@ -1478,6 +1451,10 @@ export function createDevDataPreparationService({
           : '存在重启后结果未知的数据操作，核对前禁止再次执行',
       })
     }
+    const current = currentOperations.slice(0, 50)
+    const historical = historicalOperations.slice(0, 50)
+    const unresolved = unresolvedContractOperations.slice(0, 50)
+    const fullAcceptance = await readFullAcceptanceReceipts(root, repositoryResult, [...current, ...unresolved, ...historical])
     return {
       kind: 'plush.dev-data-preparation-summary',
       status: issues.some((issue) => issue.severity === 'blocked')
@@ -1492,14 +1469,11 @@ export function createDevDataPreparationService({
       acceptancePlan: projectDataPreparationAcceptancePlan(
         MANUAL_ACCEPTANCE_REVIEW_PLAN
       ),
+      fullAcceptance,
       profiles: DEV_DATA_PREPARATION_PROFILES,
-      currentOperations: currentOperations.slice(0, 50).map((operation) => operationForPage(operation, executionHistory)),
-      historicalOperations: historicalOperations
-        .slice(0, 50)
-        .map(publicOperationReference),
-      unresolvedOperations: unresolvedContractOperations
-        .slice(0, 50)
-        .map(publicOperationReference),
+      currentOperations: current.map((operation) => operationForPage(operation, executionHistory)),
+      historicalOperations: historical.map(publicOperationReference),
+      unresolvedOperations: unresolved.map(publicOperationReference),
       issues,
       boundaries: {
         developmentOnly: true,
@@ -1763,18 +1737,10 @@ severity: 'blocked',
     } catch (error) {
       commandError = error
     }
-    const receiptPath = path.join(
-      root,
-      'output',
-      'qa',
-      'local-acceptance-lifecycle',
-      operation.runId,
-      'receipt.json'
-    )
     let readback
     try {
       readback = validateAcceptanceReceipt(
-        await readPrivateReceipt(receiptPath),
+        await readLocalAcceptanceReceipt(root, operation.runId),
         operation
       )
     } catch (receiptError) {

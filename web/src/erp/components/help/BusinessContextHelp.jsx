@@ -103,22 +103,22 @@ function PageGuideContent({ entry }) {
           </Title>
           <div>
             {entry.items.map((item) => (
-              <details className="erp-business-page-help__item" key={item.key}>
-                <summary>{item.title}</summary>
+              <section className="erp-business-page-help__item" key={item.key}>
+                <h3>{item.title}</h3>
                 <ExplanationDetails
                   item={item}
                   showHeading={false}
                 />
-              </details>
+              </section>
             ))}
           </div>
         </section>
       ) : null}
 
-      <details className="erp-business-page-help__boundary">
-        <summary>使用限制</summary>
+      <section className="erp-business-page-help__boundary">
+        <h3>使用限制</h3>
         <p>{entry.boundary}</p>
-      </details>
+      </section>
     </div>
   )
 }
@@ -167,7 +167,7 @@ export function BusinessPageHelpTrigger({ pageKey = '' }) {
   )
 }
 
-export function BusinessHelpLabel({ label, pageKey = '', itemKey = '', description = '', iconOnly = false, renderContent }) {
+export function BusinessHelpLabel({ label, pageKey = '', itemKey = '', description = '', iconOnly = false, renderContent, width = 420 }) {
   const item = getBusinessHelpItem(pageKey, itemKey)
   if (!item && !description && !renderContent) return iconOnly ? null : label
   return (
@@ -176,7 +176,7 @@ export function BusinessHelpLabel({ label, pageKey = '', itemKey = '', descripti
       <SupplementalHelp
         label={label}
         aria-label={`查看${label}说明`}
-        width={420}
+        width={width}
         className="erp-business-inline-help-trigger"
         popoverClassName="erp-business-inline-help-popover"
         renderContent={(closeHelp) => renderContent ? renderContent(closeHelp) : description ? <p>{description}</p> : <ExplanationDetails item={item} pageKey={pageKey} />}

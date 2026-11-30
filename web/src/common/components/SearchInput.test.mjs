@@ -74,7 +74,7 @@ test('search icons and connected search inputs only come from the shared compone
   assert.deepEqual(connectedSearchSources, [])
 })
 
-test('all standalone search consumers submit through onSearch and never query on input or Enter separately', () => {
+test('standalone search uses the shared submit handler or an explicit local filter', () => {
   const violations = []
   const visit = (node, filePath) => {
     if (!node || typeof node !== 'object') return
@@ -86,11 +86,12 @@ test('all standalone search consumers submit through onSearch and never query on
     }
     if (node.type === 'JSXOpeningElement' && ['SearchInput', 'MobileSearchInput', 'MobileListSearch', 'SearchControl'].includes(node.name.name)) {
       const attributes = node.attributes.map((item) => item.name?.name)
+      const local = node.name.name === 'SearchInput' && attributes.includes('onFilter')
       const entry = node.name.name === 'MobileListSearch'
         ? ['loadPage', 'renderResults'].some((name) => attributes.includes(name))
-        : attributes.includes('onSearch')
+        : attributes.includes('onSearch') || local
       const hasSearch = entry || node.attributes.some((item) => item.type === 'JSXSpreadAttribute')
-      if (!hasSearch || attributes.some((name) => ['onChange', 'onPressEnter'].includes(name))) {
+      if (!hasSearch || (attributes.includes('onFilter') && (!local || attributes.includes('onSearch'))) || attributes.some((name) => ['onChange', 'onPressEnter'].includes(name))) {
         violations.push(`${relative(srcRoot, filePath)}:${node.loc.start.line}`)
       }
     }
@@ -235,4 +236,36 @@ test('desktop and mobile search submit once, support clear and cancel, and colla
     await act(async () => container.querySelector('[aria-label="清除搜索"]').click())
     assert.deepEqual(queries, ['草稿', '回车提交', ''])
   }
+})
+
+test('local filtering keeps typed spaces, waits for IME, and clears without a submit action', async (t) => {
+  const dom = installTestDOM()
+  registerJSXTestLoader()
+  const [{ createRoot }, { Simulate }, { default: SearchInput }] = await Promise.all([
+    import('react-dom/client'), import('react-dom/test-utils'), import('./SearchInput.jsx'),
+  ])
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); dom.restore() })
+  const queries = []
+  const onFilter = (value) => queries.push(value)
+  await act(async () => root.render(createElement(SearchInput, { allowClear: true, value: '', onFilter })))
+  const input = container.querySelector('[role="searchbox"]')
+  const type = (value) => act(async () => { input.value = value; Simulate.change(input) })
+  assert.equal(container.querySelector('.erp-search-submit'), null)
+  await type('quality_browser ')
+  assert.deepEqual(queries, ['quality_browser '])
+  assert.equal(input.value, 'quality_browser ')
+  await act(async () => Simulate.compositionStart(input))
+  await type('失')
+  await act(async () => Simulate.keyDown(input, { key: 'Enter' }))
+  assert.deepEqual(queries, ['quality_browser '])
+  await act(async () => { input.value = '失败'; Simulate.compositionEnd(input) })
+  await type('失败')
+  assert.deepEqual(queries, ['quality_browser ', '失败'])
+  await act(async () => container.querySelector('[aria-label="清除搜索"]').click())
+  assert.deepEqual(queries, ['quality_browser ', '失败', ''])
+  await act(async () => root.render(createElement(SearchInput, { allowClear: true, value: '等待运行', onFilter })))
+  assert.equal(input.value, '等待运行')
 })

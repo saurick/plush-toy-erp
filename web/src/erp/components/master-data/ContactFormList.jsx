@@ -2,7 +2,6 @@ import React, { useId } from 'react'
 import { ConfigProvider, Form, Input, Radio, Space } from 'antd'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
 import BusinessLineTable, { useBusinessLineTable } from '../business-list/BusinessLineTable.jsx'
-import BusinessLineItemDetailsToggle, { useBusinessLineItemDetails } from '../business-list/BusinessLineItemDetails.jsx'
 import BusinessLineItemActionButton from '../business-list/BusinessLineItemActionButton.jsx'
 import BusinessTextArea from '../business-list/BusinessTextArea.jsx'
 import BusinessLineItemsFooter, {
@@ -48,7 +47,7 @@ function ContactTable({ multiple, label, children }) {
     ...(editor?.compact ? [{ key: 'actions', label: '操作', colClassName: 'erp-contact-editor__actions-column' }] : []),
   ]
   return (
-    <BusinessLineTable className="erp-master-contact-list__items" tableClassName="erp-contact-editor__table" label={label} columns={columns} expandableDetails={!editor?.compact} header={<BusinessLineItemsHeader title="联系人" scrollControls />} scrollControlsInToolbar>
+    <BusinessLineTable className="erp-master-contact-list__items" tableClassName="erp-contact-editor__table" label={label} columns={columns} header={<BusinessLineItemsHeader title="联系人" scrollControls />} scrollControlsInToolbar>
       {children}
     </BusinessLineTable>
   )
@@ -66,10 +65,7 @@ function ContactRow({
   onCopy,
   onRemove,
 }) {
-  const editor = useBusinessLineEditor()
   const table = useBusinessLineTable()
-  const details = useBusinessLineItemDetails({ index, collapsible: !editor?.compact })
-  const showNote = details.visible
   const actions = (
     <Space size={0}>
       <BusinessLineItemActionButton action="copy" aria-label={`复制联系人条目 ${index + 1}`} onClick={onCopy} />
@@ -85,14 +81,9 @@ function ContactRow({
       {...selection.rowProps}
     >
       <tr className="erp-contact-editor__fields">
-        {table?.expandableDetails ? (
-          <td className="erp-line-item-table__disclosure" rowSpan={showNote ? 2 : 1}>
-            <BusinessLineItemDetailsToggle index={index} label="备注" details={details} />
-          </td>
-        ) : null}
         <td
           className="erp-contact-editor__sequence erp-editable-line-group__sequence"
-          rowSpan={showNote ? 2 : 1}
+          rowSpan={2}
           aria-label={`第 ${index + 1} 位`}
         >
           <BusinessLineEditorRowControls selection={selection} index={index} identity={row?.name} actions={actions}>
@@ -133,8 +124,8 @@ function ContactRow({
         ) : null}
         <BusinessLineEditorInlineActions><td className="erp-contact-editor__actions">{actions}</td></BusinessLineEditorInlineActions>
       </tr>
-      <tr id={details.id} className="erp-contact-editor__note-editor" hidden={!showNote}>
-        <td colSpan={table.columnCount - 1 - Number(table.expandableDetails)}>
+      <tr className="erp-contact-editor__note-editor">
+        <td colSpan={table.columnCount - 1}>
           <Form.Item label="备注" name={[field.name, 'note']}>
             <BusinessTextArea
               allowClear

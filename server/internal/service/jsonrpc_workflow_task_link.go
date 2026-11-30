@@ -28,7 +28,7 @@ func (d *jsonrpcDispatcher) handleWorkflowTaskLink(ctx context.Context, id strin
 	if res != nil {
 		return id, res, nil
 	}
-	chain, err := d.workflowUC.GetHandlingChainPage(ctx, taskID, biz.WorkflowHandlingChainLinkView, scope, offset)
+	chain, err := d.workflowUC.GetHandlingChainPage(ctx, taskID, biz.WorkflowHandlingChainLinkView, scope, offset, "")
 	if err != nil {
 		return id, d.mapWorkflowError(ctx, err), nil
 	}

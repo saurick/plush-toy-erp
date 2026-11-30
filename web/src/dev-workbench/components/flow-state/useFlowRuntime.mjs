@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
-import { getWorkflowTaskProcessContext } from '@/erp/api/workflowApi.mjs'
+import { getWorkflowTaskProcessContext } from '@/common/api/workflowReadApi.mjs'
 import {
   DEV_FLOW_STATE_TASK_RUNTIME_ASSOCIATION,
   isDevFlowStateTaskUnlinkedRuntimeError,

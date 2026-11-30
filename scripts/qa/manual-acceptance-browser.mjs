@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import { MANUAL_ACCEPTANCE_DAILY_TASK_CONTRACT } from "./manual-acceptance-task-board-data.mjs";
+import { manualAcceptanceTaskInformationRoutes } from "./manual-acceptance-task-information.mjs";
+import { renderTaskInformationIndex } from "./manual-acceptance-test-index.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
@@ -21,6 +23,8 @@ import {
 } from "./manual-acceptance-page-data-contract.mjs";
 import { inspectFinanceFieldContract } from "./manual-acceptance-finance-field-contract.mjs";
 import { formatUnixDate } from "../../web/src/erp/utils/masterDataOrderView.mjs";
+import { ENTRY_TARGET, ENTRY_TARGET_LABELS } from "../../web/src/erp/config/entryConfig.mjs";
+import { formatWorkflowTaskSource } from "../../web/src/erp/utils/dashboardTaskDisplay.mjs";
 import { BUSINESS_SEARCH_SCOPES } from "../../web/src/erp/utils/businessSearchScopes.mjs";
 import {
   MANUAL_ACCEPTANCE_DATASET_APPLY_REPORT_CONTRACT,
@@ -881,6 +885,12 @@ export async function awaitLoginSubmission({
   return legalNoticeStatusResponse;
 }
 
+export async function requireDesktopEntry(page) {
+  await page.getByRole("heading", { name: COMPANY_NAME, exact: true }).waitFor({ timeout: PAGE_TIMEOUT_MS });
+  await page.getByRole("button", { name: ENTRY_TARGET_LABELS[ENTRY_TARGET.DESKTOP], exact: true }).waitFor({ timeout: PAGE_TIMEOUT_MS });
+  await page.getByRole("button", { name: "退出登录", exact: true }).waitFor({ timeout: PAGE_TIMEOUT_MS });
+}
+
 async function loginFormalAccountAttempt(
   browser,
   {
@@ -935,15 +945,7 @@ async function loginFormalAccountAttempt(
     );
     await waitForReadablePage(page);
     const visibleText = await page.locator("body").innerText();
-    if (
-      entryTarget === "desktop" &&
-      (!visibleText.includes(COMPANY_NAME) ||
-        !visibleText.includes(SYSTEM_NAME))
-    ) {
-      throw new BrowserAcceptanceError(
-        `${account.username} 登录后未显示甲方品牌`,
-      );
-    }
+    if (entryTarget === "desktop") await requireDesktopEntry(page);
     if (entryTarget === "mobile") {
       const expectedPath = new URL(fromPath, `${baseURL}/`).pathname;
       if (new URL(page.url()).pathname !== expectedPath) {
@@ -1033,6 +1035,149 @@ async function loginFormalAccount(browser, options) {
   return runFormalLoginWithRateLimitRetry(() =>
     loginFormalAccountAttempt(browser, options),
   );
+}
+
+async function readTaskInformationBrowserAccount(page) {
+  return page.evaluate(async () => {
+    const token = localStorage.getItem("admin_access_token");
+    if (!token) throw new Error("未找到当前浏览器会话");
+    const response = await fetch("/rpc/auth", {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: "manual-task-information-account", method: "me", params: {} }),
+    });
+    const payload = await response.json();
+    if (!response.ok || payload?.result?.code !== 0) throw new Error("当前浏览器会话核对失败");
+    const profile = payload.result.data;
+    return {
+      username: profile?.username,
+      roles: (profile?.roles || []).map((role) => role.role_key || role.key),
+    };
+  });
+}
+
+export async function runManualAcceptanceTaskInformationBrowser(browser, {
+  baseURL, password, taskInformation, desktopStorageStates = new Map(), mobileStorageStates = new Map(),
+}) {
+  const samples = taskInformation?.samples;
+  assert.equal(samples?.length, 11, "task information requires the current 11 local account samples");
+  const checks = [];
+  for (const sample of samples) {
+    for (const device of ["desktop", "mobile"]) {
+      const account = { username: sample.username, roleKey: sample.role };
+      const storage = device === "mobile" ? mobileStorageStates : desktopStorageStates;
+      if (!storage.has(account.username)) {
+        const login = await loginFormalAccount(browser, {
+          baseURL, account, password, entryTarget: device,
+          ...(device === "mobile" ? { fromPath: `/m/${sample.role}/tasks` } : {}),
+        });
+        storage.set(account.username, login.storageState);
+        await wait(AUTH_PACE_MS);
+      }
+      const context = await browser.newContext({
+        storageState: storage.get(account.username),
+        viewport: device === "mobile" ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      });
+      try {
+        const page = await context.newPage();
+        const runtimeEvents = attachRuntimeCollectors(page);
+        const writes = [];
+        page.on("request", (request) => {
+          if (!new URL(request.url()).pathname.startsWith("/rpc/") || request.method() !== "POST") return;
+          const method = request.postDataJSON()?.method;
+          if (/^(create|save|update|delete|complete|reject|block|resume|approve|withdraw|cancel|execute|post|upload)_/u.test(method || "")) writes.push(method);
+        });
+        const route = manualAcceptanceTaskInformationRoutes(sample.taskID, sample.role)[device];
+        assert.equal(sample.routes[device], route, "task information route differs from the current task");
+        await page.goto(new URL(route, baseURL).toString(), { waitUntil: "domcontentloaded" });
+        const info = page.locator(".workflow-task-information:visible");
+        const pick = page.locator(`[data-task-code="${sample.taskCode}"]:visible`);
+        const sharedChoice = page.locator(".workflow-business-chain__task:visible")
+          .filter({ has: page.getByText("分享的任务", { exact: true }) }).getByRole("button").first();
+        const infoTab = page.getByRole("tab", { name: /任务信息/u });
+        await info.or(pick).or(sharedChoice).or(infoTab).first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        if (!(await info.count())) {
+          if (await sharedChoice.count()) await sharedChoice.click();
+          else if (await pick.count()) await pick.first().click();
+          await info.or(infoTab).first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+          if (!(await info.count())) await infoTab.first().click();
+        }
+        await info.first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        const signedIn = await readTaskInformationBrowserAccount(page);
+        assert.equal(signedIn.username, sample.username);
+        assert.ok(signedIn.roles.includes(sample.role), `${signedIn.username} 未分配当前任务的岗位`);
+        const overview = info.getByRole("region", { name: "任务信息", exact: true });
+        const sourceLabel = formatWorkflowTaskSource({ source_type: sample.sourceType, source_no: sample.sourceNo });
+        await overview.getByText(sourceLabel, { exact: true }).first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        const taskNumber = overview.locator(".workflow-task-info-card__details");
+        if ((await taskNumber.getAttribute("open")) === null) await taskNumber.locator("summary").click();
+        await taskNumber.getByText(sample.taskNo, { exact: true }).first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        const imageSelector = ".workflow-task-information .workflow-task-info-card__identity .erp-business-image-thumbnail img";
+        await page.waitForFunction((selector) =>
+          [...document.querySelectorAll(selector)].some((img) => img.getClientRects().length && img.complete && img.naturalWidth > 0), imageSelector, { timeout: PAGE_TIMEOUT_MS });
+        const business = info.getByRole("region", { name: "业务资料", exact: true });
+        const values = business.locator("dd:visible, td:visible, .ant-descriptions-item-content:visible")
+          .filter({ hasText: /[\p{L}\p{N}]/u }).filter({ hasNotText: /^\s*(暂无.*|未记录|待确认)\s*$/u });
+        await values.first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        const businessFields = await values.count();
+
+        const progress = info.getByRole("region", { name: "任务进度", exact: true });
+        const current = progress.locator(`[data-task-row="${sample.taskID}"][aria-current="step"]`);
+        await current.waitFor({ timeout: PAGE_TIMEOUT_MS });
+        const source = sample.document.sources.find((entry) => entry.key === sample.document.key);
+        assert.ok(source?.no);
+        if (sample.document.sources.length > 1) {
+          await progress.getByRole("combobox", { name: "选择进度单据" }).click();
+          await page.getByRole("option", { name: source.no, exact: true }).click();
+        }
+        const documentScope = progress.locator(".workflow-task-progress-tree__scope");
+        await documentScope.getByText(source.no, { exact: false }).first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        await progress.getByRole("status").first().waitFor({ state: "hidden", timeout: PAGE_TIMEOUT_MS });
+        assert.equal((await progress.getByRole("alert").count()), 0);
+        const relatedSelector = sample.relatedTaskIDs.map((id) => `[data-progress-current="${id}"]`).join(",");
+        const related = progress.locator(relatedSelector).filter({ visible: true });
+        await related.first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        const relatedID = await related.first().getAttribute("data-progress-current");
+        const relatedScope = progress.locator(`[data-task-row="${relatedID}"] dd`).filter({ hasText: /^关联任务(?: · 同属所选单据)?$/u });
+        await relatedScope.waitFor({ timeout: PAGE_TIMEOUT_MS });
+
+        const records = info.getByTestId("workflow-task-event-trail");
+        const own = records.getByRole("button", { name: "只看本任务", exact: true });
+        if (await own.count()) await own.click();
+        await records.locator("ol li").first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        const visibleRecords = await records.locator("ol li").count();
+
+        await info.getByRole("button", { name: "查看流程详情", exact: true }).click();
+        const stages = page.getByRole("region", { name: "已发生的流程节点", exact: true });
+        await stages.locator(".workflow-process-stage__item").first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        assert.equal(await stages.locator(".workflow-process-stage__item").count(), sample.flow.steps);
+        await page.getByRole("button", { name: "返回任务信息", exact: true }).last().click();
+        await current.waitFor({ timeout: PAGE_TIMEOUT_MS });
+        assert.equal(await relatedScope.isVisible(), true);
+        await documentScope.getByText(source.no, { exact: false }).first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        await selected.click();
+        await selected.click();
+        await relatedScope.waitFor({ timeout: PAGE_TIMEOUT_MS });
+        await taskNumber.getByText(sample.taskNo, { exact: true }).first().waitFor({ timeout: PAGE_TIMEOUT_MS });
+        assert.equal(new URL(page.url()).pathname, new URL(route, baseURL).pathname);
+        assert.deepEqual(writes, []);
+        const errors = partitionTargetRuntimeEvents({ group: device }, runtimeEvents).blocking;
+        assert.deepEqual(errors, []);
+        checks.push({
+          username: signedIn.username, role: sample.role, device, taskID: sample.taskID, taskNo: sample.taskNo,
+          sourceNo: sample.sourceNo, businessFields, flowSteps: sample.flow.steps, document: source.no,
+          relatedTaskID: Number(relatedID), visibleRecords, imageDecoded: true, continuedAfterReturn: true, identityVerified: true,
+        });
+      } catch (error) {
+        throw new BrowserAcceptanceError(`${sample.username} ${device} 任务 ${sample.taskNo} 验收失败：${error.message}`);
+      } finally {
+        await context.close();
+      }
+    }
+  }
+  return { passed: true, checks };
 }
 
 async function readVisibleTextSummary(page) {
@@ -1291,6 +1436,9 @@ export function readListDOMSnapshot() {
           )
           ?.getAttribute("title") ||
         "",
+      shipmentNo: row
+        .querySelector('[data-copyable-column="shipment_no"] .erp-business-table-copyable-cell__content')
+        ?.getAttribute("title") || "",
       text: row.textContent?.replace(/\s+/gu, " ").trim() || "",
       cells: [...row.querySelectorAll("td")].map(
         (cell) => cell.textContent?.replace(/\s+/gu, " ").trim() || "",
@@ -2019,6 +2167,58 @@ function sourceQuantityProbe(currentBatch, unit) {
   );
 }
 
+function formShipmentRecords(facts) {
+  const form = facts?.formCoverage;
+  return [form?.shipment, ...(form?.shipments || [])].filter(Boolean);
+}
+
+export function buildManualAcceptanceShipmentEvidence(facts) {
+  const reference = facts?.referenceRecords?.shipments;
+  const forms = formShipmentRecords(facts);
+  const shipmentNo = (shipment) => shipment.shipment_no || shipment.shipmentNo;
+  if (!Array.isArray(reference) || reference.length !== MANUAL_ACCEPTANCE_SHIPMENT_FACT_COUNT)
+    throw new BrowserAcceptanceError(`dataset facts 必须精确包含 ${MANUAL_ACCEPTANCE_SHIPMENT_FACT_COUNT} 张出货链记录`);
+  const known = [...reference, ...forms];
+  if (forms.length !== 9 ||
+    known.some((shipment) => !Number.isSafeInteger(shipment?.id) || shipment.id <= 0 || !shipmentNo(shipment)) ||
+    new Set(known.map((shipment) => shipment.id)).size !== known.length ||
+    new Set(known.map(shipmentNo)).size !== known.length) {
+    throw new BrowserAcceptanceError("dataset facts 出货链与表单样本的单号和 ID 不完整或重复");
+  }
+  const knownNumbers = new Set(known.map(shipmentNo));
+  const coverage = new Map();
+  if (!Array.isArray(facts.shipmentCoverage) || !facts.shipmentCoverage.length)
+    throw new BrowserAcceptanceError("dataset facts 缺少现货与冻结出货样本的回执");
+  for (const order of facts.shipmentCoverage) {
+    if (!Number.isSafeInteger(order?.salesOrderId) || order.salesOrderId <= 0 || !Array.isArray(order.lines))
+      throw new BrowserAcceptanceError("dataset facts 的出货覆盖回执缺少精确来源订单");
+    for (const line of order.lines) {
+      if (line?.shipmentNo == null) continue;
+      const identifier = requiredText(line.shipmentNo, "出货覆盖单号");
+      if (knownNumbers.has(identifier)) continue;
+      const previous = coverage.get(identifier);
+      if (previous && previous.salesOrderID !== order.salesOrderId)
+        throw new BrowserAcceptanceError(`出货覆盖单号 ${identifier} 关联多个来源订单`);
+      coverage.set(identifier, { identifier, salesOrderID: order.salesOrderId });
+    }
+  }
+  const long = known.filter((shipment) =>
+    (shipment.items?.length ?? shipment.lineCount) === MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_LINE_COUNT);
+  if (long.length !== MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_COUNT)
+    throw new BrowserAcceptanceError(`dataset facts 必须恰好包含 ${MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_COUNT} 张 ${MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_LINE_COUNT} 行出货单`);
+  return {
+    records: known.map((shipment) => ({ key: String(shipment.id), identifier: shipmentNo(shipment) })),
+    coverageRecords: [...coverage.values()],
+    referenceCount: reference.length,
+    formCount: forms.length,
+    coverageCount: coverage.size,
+    registeredCount: known.length + coverage.size,
+    longShipmentID: long[0].id,
+    longShipmentNo: shipmentNo(long[0]),
+    longLineCount: MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_LINE_COUNT,
+  };
+}
+
 export function evaluateCurrentBatchListEvidence({
   currentBatch,
   currentBatchDOM,
@@ -2420,7 +2620,7 @@ export function buildCurrentBatchDOMRecords({
       "reservation_no",
       "reservationNo",
     ]),
-    shipments: entries(refs.shipments, ["shipment_no", "shipmentNo"]),
+    shipments: entries([...(refs.shipments || []), ...formShipmentRecords(facts)], ["shipment_no", "shipmentNo"]),
     "production-exceptions": entries(refs.productionExceptions, [
       "decision_no",
       "decisionNo",
@@ -2450,7 +2650,7 @@ export function buildCurrentBatchDOMRecords({
   };
 }
 
-async function prepareListQuantityScope(page, target) {
+export async function prepareListQuantityScope(page, target) {
   const hasLifecycle = [
     "customers",
     "suppliers",
@@ -2475,7 +2675,7 @@ async function prepareListQuantityScope(page, target) {
     if (hasLifecycle)
       await panel
         .getByRole("group", { name: "记录范围", exact: true })
-        .getByRole("button", { name: "全部记录", exact: true })
+        .getByRole("button", { name: "不限", exact: true })
         .click();
     if (target.key === "system-audit-logs")
       await page.waitForFunction(
@@ -2585,6 +2785,9 @@ export async function collectCanonicalQuantity(page, target, records, scope) {
     { timeout: PAGE_TIMEOUT_MS },
   );
   const matched = new Set();
+  const shipmentNumbers = target.key === "shipments"
+    ? new Map(records.map((record) => [record.key, record.identifier]))
+    : null;
   const pages = [];
   let snapshot;
   for (;;) {
@@ -2598,9 +2801,11 @@ export async function collectCanonicalQuantity(page, target, records, scope) {
       throw new BrowserAcceptanceError(
         `${target.title} 缺少明确、同范围且一致的页面总数`,
       );
-    matchCanonicalDOMRows(snapshot.rows, records).forEach((id) =>
-      matched.add(id),
-    );
+    const pageMatches = shipmentNumbers
+      ? snapshot.rows.filter((row) => row.shipmentNo && shipmentNumbers.get(row.key) === row.shipmentNo)
+          .map((row) => row.shipmentNo)
+      : matchCanonicalDOMRows(snapshot.rows, records);
+    pageMatches.forEach((identifier) => matched.add(identifier));
     const signature = snapshot.rows
       .map((row) => `${row.key}:${row.text}`)
       .join("|");
@@ -2870,6 +3075,116 @@ async function readTaskBoardQuantity(
   };
 }
 
+async function resolveShipmentCoverageDOMRecords(page, coverageRecords) {
+  const records = await page.evaluate(async (planned) => {
+    const token = localStorage.getItem("admin_access_token");
+    if (!token) throw new Error("出货覆盖读回缺少当前浏览器会话");
+    const accepted = [];
+    for (const { identifier, salesOrderID } of planned) {
+      const exact = [];
+      for (let offset = 0; ; ) {
+        const response = await fetch("/rpc/operational_fact", {
+          method: "POST", redirect: "error", signal: AbortSignal.timeout(5000),
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            jsonrpc: "2.0", id: "manual-shipment-coverage", method: "list_shipments",
+            params: { keyword: identifier, source_id: salesOrderID, limit: 100, offset },
+          }),
+        });
+        const payload = await response.json();
+        const data = payload?.result?.data;
+        if (!response.ok || payload?.result?.code !== 0 || !Array.isArray(data?.shipments) || !Number.isSafeInteger(data.total))
+          throw new Error(`出货覆盖单 ${identifier} 读取失败`);
+        exact.push(...data.shipments.filter((row) => row.shipment_no === identifier));
+        offset += data.shipments.length;
+        if (offset >= data.total) break;
+        if (!data.shipments.length || offset >= 10_000) throw new Error(`出货覆盖单 ${identifier} 分页不完整`);
+      }
+      if (exact.length !== 1 || exact[0].sales_order_id !== salesOrderID ||
+        !Number.isSafeInteger(exact[0].id) || exact[0].id <= 0 || !Array.isArray(exact[0].items)) {
+        throw new Error(`出货覆盖单 ${identifier} 的单号、来源或 ID 不一致`);
+      }
+      accepted.push({ key: String(exact[0].id), identifier, salesOrderID, lineCount: exact[0].items.length });
+    }
+    return accepted;
+  }, coverageRecords);
+  return records;
+}
+
+export async function readManualAcceptanceShipmentEvidence(page, expected) {
+  const coverageRecords = expected.coverageRecords.length
+    ? await resolveShipmentCoverageDOMRecords(page, expected.coverageRecords)
+    : [];
+  const records = [...expected.records, ...coverageRecords];
+  if (new Set(records.map((record) => record.key)).size !== expected.registeredCount)
+    throw new BrowserAcceptanceError("出货覆盖单的实际 ID 与本批其他出货单重复");
+  if (coverageRecords.some((record) => record.lineCount === expected.longLineCount))
+    throw new BrowserAcceptanceError(`出货覆盖样本含有新增的 ${expected.longLineCount} 行出货单`);
+
+  const target = { key: "shipments", title: "出货单", minimumRecords: expected.registeredCount };
+  const scope = await prepareListQuantityScope(page, target);
+  let prefix = records[0].identifier;
+  for (const { identifier } of records)
+    while (!identifier.startsWith(prefix)) prefix = prefix.slice(0, -1);
+  if (prefix.length < 12)
+    throw new BrowserAcceptanceError("出货报告缺少共同的业务编号前缀");
+  const search = page.getByPlaceholder(BUSINESS_SEARCH_SCOPES.shipment.placeholder, { exact: true });
+  const [candidate] = await Promise.all([
+    page.waitForResponse((response) => {
+      if (new URL(response.url()).pathname !== "/rpc/operational_fact" || response.request().method() !== "POST") return false;
+      const request = response.request().postDataJSON();
+      return request?.method === "list_shipments" && request.params?.keyword === prefix && (request.params.offset || 0) === 0;
+    }, { timeout: PAGE_TIMEOUT_MS }),
+    search.fill(prefix).then(() => search.press("Enter")),
+  ]);
+  const payload = await candidate.json();
+  const candidateTotal = payload?.result?.data?.total;
+  if (!candidate.ok() || payload?.result?.code !== 0 || !Number.isSafeInteger(candidateTotal) || candidateTotal <= 0)
+    throw new BrowserAcceptanceError("出货列表未返回候选数量");
+  await page.waitForFunction(shipmentListReady, candidateTotal, { timeout: PAGE_TIMEOUT_MS });
+  scope.search = prefix;
+  const quantityScope = await collectCanonicalQuantity(page, target, records, scope);
+  if (quantityScope.total !== candidateTotal || quantityScope.matchedIdentifiers.length !== expected.registeredCount) {
+    throw new BrowserAcceptanceError(
+      `出货页面登记 ${expected.registeredCount} 张，搜索候选 ${quantityScope.total} 张，精确匹配 ${quantityScope.matchedIdentifiers.length} 张`,
+    );
+  }
+
+  await search.fill(expected.longShipmentNo);
+  await search.press("Enter");
+  const long = page.locator(`.ant-table-tbody > tr[data-row-key="${expected.longShipmentID}"]`)
+    .filter({ has: page.getByText(expected.longShipmentNo, { exact: true }) });
+  await long.waitFor({ state: "visible", timeout: PAGE_TIMEOUT_MS });
+  await long.click();
+  await page.getByRole("button", { name: /查看明细/u }).click();
+  const modal = page.getByRole("region", { name: "查看出货明细", exact: true });
+  await modal.getByText(`${expected.longLineCount} 行`, { exact: true }).waitFor({ state: "visible", timeout: PAGE_TIMEOUT_MS });
+  await modal.getByRole("button", { name: "返回列表", exact: true }).click();
+  return {
+    quantityScope,
+    specializedEvidence: {
+      passed: true,
+      registeredCount: expected.registeredCount,
+      matchedCount: quantityScope.matchedIdentifiers.length,
+      pageCandidateTotal: candidateTotal,
+      referenceCount: expected.referenceCount,
+      formCount: expected.formCount,
+      coverageCount: expected.coverageCount,
+      coverageRecords,
+      longShipmentNo: expected.longShipmentNo,
+      longShipmentID: expected.longShipmentID,
+      longLineCount: expected.longLineCount,
+    },
+    currentBatchDOM: {
+      mode: "exact_business_number",
+      identifier: expected.longShipmentNo,
+      visibleItems: 1,
+      matchingCurrentBatchItems: 1,
+      currentBatchVisible: true,
+    },
+  };
+}
+
 async function readListEvidence(page, target, datasetBinding) {
   if (target.key === "quality-inspections") {
     await page.getByRole("combobox", { name: "记录范围", exact: true }).click();
@@ -2906,38 +3221,17 @@ async function readListEvidence(page, target, datasetBinding) {
       return readDailyTaskPageEvidence(page, target, currentBatch, daily);
     }
   }
-  const scope = await prepareListQuantityScope(page, target);
-  if (target.key === "shipments") {
-    if (expectedShipments?.exactCount !== MANUAL_ACCEPTANCE_SHIPMENT_FACT_COUNT)
-      throw new BrowserAcceptanceError("出货报告没有精确47张同批出货单");
-    const numbers = datasetBinding.dataset.currentBatchDOMRecords.shipments.map(
-      (record) => record.identifier,
-    );
-    let prefix = numbers[0] || "";
-    for (const number of numbers)
-      while (!number.startsWith(prefix)) prefix = prefix.slice(0, -1);
-    if (prefix.length < 12)
-      throw new BrowserAcceptanceError("出货报告缺少唯一的本批业务编号前缀");
-    const search = page.getByPlaceholder(
-      BUSINESS_SEARCH_SCOPES.shipment.placeholder,
-      { exact: true },
-    );
-    await search.fill(prefix);
-    await search.press("Enter");
-    await page.waitForFunction(
-      shipmentListReady,
-      expectedShipments.exactCount,
-      { timeout: PAGE_TIMEOUT_MS },
-    );
-    scope.search = prefix;
-  }
+  const scope = target.key === "shipments" ? null : await prepareListQuantityScope(page, target);
   let quantityScope;
-  const filter = resolveCurrentBatchListFilter(
+  const filter = target.key === "shipments" ? null : resolveCurrentBatchListFilter(
     target,
     currentBatch,
     datasetBinding,
   );
-  if (target.key === "print-center") {
+  if (target.key === "shipments") {
+    if (!expectedShipments) throw new BrowserAcceptanceError("出货报告缺少登记的出货单");
+    ({ quantityScope, specializedEvidence, currentBatchDOM } = await readManualAcceptanceShipmentEvidence(page, expectedShipments));
+  } else if (target.key === "print-center") {
     currentBatchDOM = filter;
   } else if (target.key === "system-audit-logs") {
     await page.waitForFunction(
@@ -3023,51 +3317,6 @@ async function readListEvidence(page, target, datasetBinding) {
       ? await page.locator(".erp-print-center-template-btn").count()
       : snapshot.rows.length;
   const pageReportedTotal = quantityScope?.total || 0;
-  if (target.key === "shipments") {
-    const expected = expectedShipments;
-    if (quantityScope.total !== expected.exactCount) {
-      throw new BrowserAcceptanceError(
-        `出货页面必须精确显示 ${MANUAL_ACCEPTANCE_SHIPMENT_FACT_COUNT} 张同批出货单，当前为 ${quantityScope.total}`,
-      );
-    }
-    const search = page.getByPlaceholder(
-      BUSINESS_SEARCH_SCOPES.shipment.placeholder,
-      { exact: true },
-    );
-    await search.fill(expected.longShipmentNo);
-    await page.keyboard.press("Enter");
-    const row = page
-      .locator(".ant-table-tbody > tr:not(.ant-table-placeholder)")
-      .filter({ hasText: expected.longShipmentNo })
-      .first();
-    await row.waitFor({ state: "visible", timeout: PAGE_TIMEOUT_MS });
-    await row.click();
-    await page.getByRole("button", { name: /查看明细/u }).click();
-    const modal = page.getByRole("region", {
-      name: "查看出货明细",
-      exact: true,
-    });
-    await modal.waitFor({ state: "visible", timeout: PAGE_TIMEOUT_MS });
-    const lineTag = modal.getByText(
-      `${MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_LINE_COUNT} 行`,
-      { exact: true },
-    );
-    await lineTag.waitFor({ state: "visible", timeout: PAGE_TIMEOUT_MS });
-    specializedEvidence = {
-      passed: true,
-      exactCount: quantityScope.total,
-      longShipmentNo: expected.longShipmentNo,
-      longLineCount: MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_LINE_COUNT,
-    };
-    currentBatchDOM = {
-      mode: "exact_business_number",
-      identifier: expected.longShipmentNo,
-      visibleItems: 1,
-      matchingCurrentBatchItems: 1,
-      currentBatchVisible: true,
-    };
-    await modal.getByRole("button", { name: "返回列表", exact: true }).click();
-  }
   if (FINANCE_BROWSER_PAGE_CONTRACT[target.key]) {
     specializedEvidence = evaluateFinanceFieldBrowserEvidence({
       targetKey: target.key,
@@ -3659,6 +3908,7 @@ async function loadBoundReadinessInput({ readinessReportPath, printInput }) {
   );
   return {
     ...binding,
+    ...(report.taskInformation ? { taskInformation: report.taskInformation } : {}),
     readinessReportPath: path.relative(REPO_ROOT, readinessReportPath),
     readinessReportSHA256: createHash("sha256").update(raw).digest("hex"),
   };
@@ -4412,30 +4662,7 @@ export async function verifyManualAcceptanceDatasetApplyReportBinding({
       "dataset 与 task component 没有绑定同一个任务时间锚点",
     );
   }
-  const shipments = components.facts.report?.referenceRecords?.shipments;
-  if (
-    !Array.isArray(shipments) ||
-    shipments.length !== MANUAL_ACCEPTANCE_SHIPMENT_FACT_COUNT
-  ) {
-    throw new BrowserAcceptanceError(
-      `dataset facts 必须精确包含 ${MANUAL_ACCEPTANCE_SHIPMENT_FACT_COUNT} 张出货单`,
-    );
-  }
-  const longShipments = shipments.filter(
-    (shipment) =>
-      Array.isArray(shipment?.items) &&
-      shipment.items.length ===
-        MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_LINE_COUNT,
-  );
-  if (longShipments.length !== MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_COUNT) {
-    throw new BrowserAcceptanceError(
-      `dataset facts 必须恰好包含 ${MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_COUNT} 张 ${MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_LINE_COUNT} 行出货单`,
-    );
-  }
-  const longShipmentNo = requiredText(
-    longShipments[0]?.shipmentNo || longShipments[0]?.shipment_no,
-    "25 行出货单号",
-  );
+  const shipments = buildManualAcceptanceShipmentEvidence(components.facts.report);
   return {
     applyReportPath: path.relative(REPO_ROOT, expectedDatasetPath),
     applyReportSHA256: createHash("sha256")
@@ -4443,6 +4670,7 @@ export async function verifyManualAcceptanceDatasetApplyReportBinding({
       .digest("hex"),
     datasetSemanticDigest,
     targetAlias,
+    sourceScaleProfile: dataset.sourceScaleProfile,
     baseline: persistentBaseline || {
       origin: freshBaseline.origin,
       operation: freshBaseline.operation,
@@ -4452,11 +4680,7 @@ export async function verifyManualAcceptanceDatasetApplyReportBinding({
     },
     componentDigests,
     taskSchedule: expectedTaskSchedule,
-    shipments: {
-      exactCount: shipments.length,
-      longShipmentNo,
-      longLineCount: MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_LINE_COUNT,
-    },
+    shipments,
     currentBatchIdentifiers: currentBatchFactIdentifiers(
       components.facts.report,
     ),
@@ -5328,19 +5552,15 @@ async function verifyTarget(
     // 数据页先等待当前批次的真实可见 DOM 证明，再读取通用页面摘要。
     // 页面 shell 会早于业务请求完成；若先按 shell 文本判定，会把仍在加载的
     // 正常页面误报为“缺少内容”，也无法证明列表中的当前批次数据已经可见。
+    if (target.key === "entry") await requireDesktopEntry(page);
     const visible = await readVisibleTextSummary(page);
-    if (!visible.heading && visible.textLength < 40) {
+    if (target.key !== "entry" && !visible.heading && visible.textLength < 40) {
       throw new BrowserAcceptanceError(`${target.title} 缺少可识别的页面内容`);
     }
-    if (["admin-login", "entry"].includes(target.key)) {
-      if (
-        !visible.companyVisible ||
-        (target.key === "entry" && !visible.systemNameVisible)
-      ) {
-        throw new BrowserAcceptanceError(
-          `${target.title} 未显示当前入口所需的客户品牌`,
-        );
-      }
+    if (target.key === "admin-login" && !visible.companyVisible) {
+      throw new BrowserAcceptanceError(
+        `${target.title} 未显示当前入口所需的客户品牌`,
+      );
     }
     await page.waitForTimeout(150);
     const runtimeEvents = partitionTargetRuntimeEvents(target, events);
@@ -5608,6 +5828,61 @@ async function writeReport(reportPath, report) {
   );
 }
 
+async function runTaskInformationAcceptance(browser, { plan, password, preflight, reportPath, datasetBinding }) {
+  const desktopStorageStates = new Map();
+  const mobileStorageStates = new Map();
+  let taskInformation = null;
+  let shipment = null;
+  let failure = "";
+  try {
+    taskInformation = await runManualAcceptanceTaskInformationBrowser(browser, {
+      baseURL: plan.baseURL, password, taskInformation: datasetBinding.readiness.taskInformation,
+      desktopStorageStates, mobileStorageStates,
+    });
+    const target = plan.targets.find((entry) => entry.key === "shipments");
+    if (!target || !desktopStorageStates.has(target.username))
+      throw new BrowserAcceptanceError("出货页缺少已经登录的正式岗位");
+    shipment = await runTargetWithRateLimitRetry(() => verifyTarget(browser, {
+      baseURL: plan.baseURL, target, desktopStorageStates, mobileStorageStates,
+      preflight, reportPath, datasetBinding,
+    }));
+    if (!shipment.passed || shipment.dataEvidence?.minimumSatisfied !== true)
+      throw new BrowserAcceptanceError(shipment.error || "出货页数据未通过本批精确核对");
+  } catch (error) {
+    failure = sanitizeDiagnostic(error?.message || error);
+  } finally {
+    desktopStorageStates.clear();
+    mobileStorageStates.clear();
+    await browser.close();
+  }
+  const checks = taskInformation?.checks || [];
+  const report = {
+    scope: "manual-acceptance-task-information-browser-report",
+    generatedAt: new Date().toISOString(),
+    customerKey: CUSTOMER_KEY,
+    target: plan.target,
+    baseURL: plan.baseURL,
+    backendURL: plan.backendURL,
+    ...MANUAL_ACCEPTANCE_BROWSER_BOUNDARY,
+    callsAuthLogin: true,
+    callsReadOnlyPageQueries: true,
+    datasetBinding,
+    preflight,
+    taskInformation,
+    shipment,
+    failure,
+    summary: {
+      passed: !failure,
+      accounts: new Set(checks.map(({ username }) => username)).size,
+      taskInformationChecks: checks.length,
+      shipments: shipment?.dataEvidence?.specializedEvidence?.matchedCount || 0,
+    },
+  };
+  await writeReport(reportPath, report);
+  if (failure) throw new BrowserAcceptanceError(`任务信息与出货浏览器验收失败：${failure}；报告 ${path.relative(REPO_ROOT, reportPath)}`);
+  return report;
+}
+
 export async function runManualAcceptanceBrowser(
   {
     baseURL,
@@ -5621,6 +5896,7 @@ export async function runManualAcceptanceBrowser(
     targetAttestation = "",
     headed = false,
     scenarioDemoSharedLocal = false,
+    taskInformationOnly = false,
   } = {},
   runtime = {},
 ) {
@@ -5721,6 +5997,9 @@ export async function runManualAcceptanceBrowser(
     scenarioDemoSharedLocal,
     runtime,
   });
+  if (taskInformationOnly &&
+    (datasetBinding.dataset.targetAlias !== "local" || datasetBinding.dataset.sourceScaleProfile !== "volume"))
+    throw new BrowserAcceptanceError("任务信息浏览器验收要求本地隔离 volume 批次");
   const preflight = await verifyRuntimePreflight({
     baseURL: normalizedBaseURL,
     backendURL: normalizedBackendURL,
@@ -5729,6 +6008,10 @@ export async function runManualAcceptanceBrowser(
   const chromium =
     runtime.chromium || (await (runtime.loadChromium || loadChromium)());
   const browser = await chromium.launch({ headless: !headed });
+  if (taskInformationOnly)
+    return runTaskInformationAcceptance(browser, {
+      plan, password: secret, preflight, reportPath: normalizedReportPath, datasetBinding,
+    });
   const formalAccounts = [];
   const formalMobileAccounts = [];
   const desktopStorageStates = new Map();
@@ -5736,6 +6019,7 @@ export async function runManualAcceptanceBrowser(
   const targets = [];
   let exceptionAccounts = [];
   let printEvidence = { ...printInput, templates: [], passed: false };
+  let taskInformation = null;
   try {
     if (scenarioDemoSharedLocal) {
       const account = plan.formalAccounts.find(
@@ -5787,6 +6071,12 @@ export async function runManualAcceptanceBrowser(
       mobileStorageStates.set(account.username, login.storageState);
       formalMobileAccounts.push(login.result);
       await wait(AUTH_PACE_MS);
+    }
+    if (datasetBinding.readiness.taskInformation) {
+      taskInformation = await runManualAcceptanceTaskInformationBrowser(browser, {
+        baseURL: normalizedBaseURL, password: secret, taskInformation: datasetBinding.readiness.taskInformation,
+        desktopStorageStates, mobileStorageStates,
+      });
     }
     for (const target of plan.targets) {
       if (target.group === "print-workspace") continue;
@@ -5923,6 +6213,7 @@ export async function runManualAcceptanceBrowser(
     formalMobileAccounts,
     exceptionAccounts,
     printEvidence,
+    ...(taskInformation ? { taskInformation } : {}),
     targets,
     summary: {
       passed: acceptance.passed,
@@ -5957,6 +6248,10 @@ export async function runManualAcceptanceBrowser(
     },
   };
   await writeReport(normalizedReportPath, report);
+  if (report.summary.passed && scenarioDemoSharedLocal && taskInformation?.passed) {
+    const indexPath = path.join(path.dirname(normalizedReportPath), "任务信息手测入口.md");
+    await fs.writeFile(indexPath, `# 本地任务信息手测入口\n\n${renderTaskInformationIndex(datasetBinding.readiness.taskInformation.samples, { webURL: normalizedBaseURL })}\n`);
+  }
   if (!report.summary.passed) {
     throw new BrowserAcceptanceError(
       `浏览器验收未通过：页面 ${failedTargets.length}，正式账号 ${failedAccounts.length}，异常账号 ${failedExceptions.length}，列表最低数量 ${failedDataMinimums.length}；报告 ${path.relative(REPO_ROOT, normalizedReportPath)}`,

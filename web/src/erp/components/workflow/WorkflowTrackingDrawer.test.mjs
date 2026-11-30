@@ -21,6 +21,7 @@ test('多任务选择清空后保留入口，禁用办理且不读取或打开�
   const calls = []
   const harness = await businessFormHarness(t, { rpc: async (method) => {
     calls.push(method)
+    if (method === 'list_exceptions') return { data: { items: [], total: 0, view_total: 0 } }
     return { data: { tracking: { ...detail, summary: { ...detail.summary, current_tasks: tasks }, tasks, current_task_access: tasks.map(({ task_id }) => ({ task_id, can_read: true, can_handle: true })) } } }
   } })
   const { default: Drawer } = await import('./WorkflowTrackingDrawer.jsx')
@@ -36,7 +37,7 @@ test('多任务选择清空后保留入口，禁用办理且不读取或打开�
   assert.equal(button().disabled, true)
   assert.match(button().textContent, /选择任务后继续/u)
   assert.ok(input.closest('.ant-select').querySelector('.ant-select-selection-placeholder'))
-  assert.deepEqual(calls, ['get_tracking'])
+  assert.deepEqual(calls, ['get_tracking', 'list_exceptions'])
 })
 
 test('tracking hides unauthorized entries, keeps footer actions separate and cancels stale opens', async (t) => {
@@ -48,12 +49,17 @@ test('tracking hides unauthorized entries, keeps footer actions separate and can
   const original = JsonRpc.prototype.call
   const calls = []
   const opened = []
+  const exceptionReads = []
   let closed = 0
   let outcome = 'denied'
   let pending
   JsonRpc.prototype.call = async (method, params, options) => {
     calls.push(method)
     if (method === 'get_tracking') return { data: { tracking: detail } }
+    if (method === 'list_exceptions') {
+      exceptionReads.push({ params, signal: options.signal })
+      return { data: { items: [], total: 0, view_total: 0 } }
+    }
     assert.equal(method, 'get_task')
     assert.deepEqual(params, { task_id: 30 })
     if (outcome === 'denied') throw Object.assign(new Error('没有查看该任务的权限'), { code: 40304 })
@@ -84,12 +90,12 @@ test('tracking hides unauthorized entries, keeps footer actions separate and can
   assert.doesNotMatch(document.querySelector('.ant-drawer-header').textContent, /刷新进度/)
   assert.ok(refreshButton(), 'tracking refresh remains in the fixed footer even without task access')
   assert.match(document.querySelector('[aria-label="流程概况"] [aria-label="当前进度"]').textContent, /订单审批.*岗位：老板.*待审批.*下一步.*核对单据并给出审批结果/u)
-  assert.equal(document.querySelector('.erp-workflow-tracking-history').open, false)
+  assert.equal(document.querySelector('.erp-workflow-tracking-history').tagName, 'SECTION')
   assert.equal(document.querySelector('[aria-label="已发生的流程节点"] button')?.getAttribute('aria-pressed'), 'true')
   assert.equal(document.querySelector('[aria-label="当前进度"] button'), null)
-  assert.deepEqual(calls, ['get_tracking'], 'summary-only access must not probe the task endpoint')
+  assert.deepEqual(calls, ['get_tracking', 'list_exceptions'], '可读取流程内异常，任务详情仍由单独动作读取')
   await act(async () => refreshButton().click())
-  assert.deepEqual(calls, ['get_tracking', 'get_tracking'], 'footer refresh rereads the current tracking record')
+  assert.deepEqual(calls.filter((method) => method === 'get_tracking'), ['get_tracking', 'get_tracking'], '刷新继续读取当前流程')
   detail.current_task_access[0].can_read = true
   await render(ref, 'read-only')
   assert.equal(taskButton().textContent, '查看任务')
@@ -122,10 +128,15 @@ test('tracking hides unauthorized entries, keeps footer actions separate and can
   assert.equal(document.querySelector('.ant-drawer-header button').getAttribute('aria-label'), '返回任务')
   assert.equal(taskButton(), null, 'permission refresh must remove an earlier task action')
   assert.equal(document.querySelector('.erp-workflow-tracking-footer [role="alert"]'), null)
-  assert.ok(calls.every((method) => ['get_tracking', 'get_task'].includes(method)))
+  assert.ok(exceptionReads.length >= 2)
+  for (const read of exceptionReads) {
+    assert.deepEqual(read.params, { tracking_kind: 'process', tracking_id: 10, limit: 20, offset: 0 })
+    assert.ok(read.signal)
+  }
+  assert.equal(calls.filter((method) => method === 'list_exceptions').length, exceptionReads.length)
 })
 
-test('tracking exceptions load only when expanded, keep exact scope and cancel stale reads', async (t) => {
+test('tracking exceptions read the current process and cancel stale requests', async (t) => {
   const dom = installTestDOM()
   registerJSXTestLoader()
   const [{ createRoot }, { default: Drawer }, { JsonRpc }] = await Promise.all([
@@ -149,16 +160,8 @@ test('tracking exceptions load only when expanded, keep exact scope and cancel s
   const root = createRoot(node)
   t.after(async () => { await act(async () => root.unmount()); node.remove(); JsonRpc.prototype.call = original; dom.restore() })
   const render = (ref) => act(async () => root.render(createElement(Drawer, { trackingRef: ref, onClose() {} })))
-  const expand = async () => act(async () => {
-    const details = document.querySelector('.erp-workflow-tracking-exceptions')
-    details.open = true
-    details.dispatchEvent(new Event('toggle'))
-  })
   const ref = { kind: 'process', id: 10 }
   await render(ref)
-  assert.equal(document.querySelector('.erp-workflow-tracking-exceptions').open, false)
-  assert.equal(calls.filter(({ method }) => method === 'list_exceptions').length, 0)
-  await expand()
   const panel = () => document.querySelector('.erp-workflow-tracking-exceptions .workflow-exceptions')
   assert.ok(panel().querySelector('[role="alert"]'), 'load failure must not look like no incidents')
   assert.deepEqual(calls.at(-1).params, { tracking_kind: 'process', tracking_id: 10, limit: 20, offset: 0 })
@@ -168,19 +171,18 @@ test('tracking exceptions load only when expanded, keep exact scope and cancel s
   mode = 'success'
   await act(async () => [...panel().querySelectorAll('button')].find((button) => /重\s*试/u.test(button.textContent)).click())
   assert.match(panel().textContent, /EX-CONTEXT/u)
-  await render({ kind: 'process', id: 11 })
-  assert.equal(document.querySelector('.erp-workflow-tracking-exceptions').open, false)
-  assert.doesNotMatch(document.querySelector('.erp-workflow-tracking-detail').textContent, /EX-CONTEXT/u)
   mode = 'empty'
-  await expand()
+  await render({ kind: 'process', id: 11 })
+  assert.doesNotMatch(document.querySelector('.erp-workflow-tracking-detail').textContent, /EX-CONTEXT/u)
   assert.equal(calls.at(-1).params.tracking_id, 11)
   assert.match(panel().textContent, /本流程暂无可见异常/u)
-  await render(ref)
   mode = 'pending'
-  await expand()
+  await render(ref)
   await render(null)
   assert.equal(pending.signal.aborted, true)
   await act(async () => pending.resolve())
-  await render(ref)
   assert.equal(panel(), null)
+  mode = 'empty'
+  await render(ref)
+  assert.match(panel().textContent, /本流程暂无可见异常/u)
 })

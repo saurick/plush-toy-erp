@@ -5,6 +5,7 @@ import {
   TableOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons'
+import BusinessModal from '../business-list/BusinessModal.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Table from '@/common/components/table/AppTable'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
@@ -101,45 +102,9 @@ function MaterialParts({ parts }) {
   )
 }
 
-const renderMaterialParts = (item) => <MaterialParts parts={item.parts} />
-
-const renderMaterialExpandIcon = ({
-  expanded,
-  onExpand,
-  record,
-  expandable,
-}) =>
-  expandable ? (
-    <button
-      type="button"
-      className={`ant-table-row-expand-icon ant-table-row-expand-icon-${expanded ? 'expanded' : 'collapsed'}`}
-      aria-label={`${expanded ? '收起' : '查看'}${record.material_name}部位用量`}
-      aria-expanded={expanded}
-      onClick={(event) => onExpand(record, event)}
-    />
-  ) : null
-
-function MaterialNotes({ notes, compact = false }) {
+function MaterialNotes({ notes }) {
   if (!notes.length) return '—'
-  if (!compact || (notes.length === 1 && notes[0].length <= 50)) {
-    return notes.map((note) => <div key={note}>{note}</div>)
-  }
-  return (
-    <details className="erp-material-notes">
-      <summary>
-        <span className="erp-material-notes__preview">{notes[0]}</span>
-        <span className="erp-material-notes__closed">
-          查看完整备注{notes.length > 1 ? `（${notes.length} 条）` : ''}
-        </span>
-        <span className="erp-material-notes__opened">收起备注</span>
-      </summary>
-      <div>
-        {notes.map((note) => (
-          <p key={note}>{note}</p>
-        ))}
-      </div>
-    </details>
-  )
+  return notes.map((note) => <div key={note}>{note}</div>)
 }
 
 export default function EngineeringMaterialSummarySheet({
@@ -149,8 +114,9 @@ export default function EngineeringMaterialSummarySheet({
   onReload,
 }) {
   const [mobileView, setMobileView] = useState('cards')
-  const [expanded, setExpanded] = useState([])
+  const [selectedMaterial, setSelectedMaterial] = useState(null)
   const rows = useMemo(() => materialSummaryRows(request), [request])
+  const material = rows.find((item) => materialRowKey(item) === selectedMaterial)
   const products = useMemo(
     () => materialSummaryProducts(request.sources),
     [request.sources]
@@ -165,13 +131,6 @@ export default function EngineeringMaterialSummarySheet({
       {quantity(value)}
     </span>
   )
-  const toggle = (key) =>
-    setExpanded((previous) =>
-      previous.includes(key)
-        ? previous.filter((value) => value !== key)
-        : [...previous, key]
-    )
-
   const stock = (item) => {
     if (inventory?.status === 'FORBIDDEN') {
       return <span className="erp-material-summary-hint">未开放查看</span>
@@ -182,10 +141,14 @@ export default function EngineeringMaterialSummarySheet({
     const value = materialStockQuantity(inventory, item)
     return value === null ? '单位待核对' : displayQuantity(value)
   }
-  const notes = (item, compact = false) => (
-    <MaterialNotes notes={item.material_notes} compact={compact} />
-  )
+  const notes = (item) => <MaterialNotes notes={item.material_notes} />
+  const materialPartsAction = (item) => item.parts.length ? (
+    <Button type="link" aria-label={`查看${item.material_name}部位用量`} aria-haspopup="dialog" onClick={() => setSelectedMaterial(materialRowKey(item))}>
+      部位用量（{item.parts.length}）
+    </Button>
+  ) : '—'
   const columns = [
+    { title: '部位', key: 'parts', width: 135, render: (_, item) => materialPartsAction(item) },
     {
       title: '序号',
       key: 'sequence',
@@ -260,7 +223,7 @@ export default function EngineeringMaterialSummarySheet({
       title: '材料备注',
       key: 'material_note',
       width: 280,
-      render: (_, item) => notes(item, true),
+      render: (_, item) => notes(item),
     },
   ]
 
@@ -311,16 +274,10 @@ export default function EngineeringMaterialSummarySheet({
               ) : null}
             </div>
             {product.process_requirement ? (
-              mobile ? (
-                <details className="erp-material-product__note">
-                  <summary>订单说明</summary>
-                  <p>{product.process_requirement}</p>
-                </details>
-              ) : (
-                <p className="erp-material-product__note">
-                  {product.process_requirement}
-                </p>
-              )
+              <section className="erp-material-product__note">
+                <h4>订单说明</h4>
+                <p>{product.process_requirement}</p>
+              </section>
             ) : null}
           </article>
         ))}
@@ -413,13 +370,7 @@ export default function EngineeringMaterialSummarySheet({
                   {notes(item)}
                 </div>
               ) : null}
-              <Button type="link" onClick={() => toggle(materialRowKey(item))}>
-                {expanded.includes(materialRowKey(item)) ? '收起' : '查看'}
-                部位用量（{item.parts.length}）
-              </Button>
-              {expanded.includes(materialRowKey(item)) ? (
-                <MaterialParts parts={item.parts} />
-              ) : null}
+              {materialPartsAction(item)}
             </article>
           ))}
         </div>
@@ -436,18 +387,8 @@ export default function EngineeringMaterialSummarySheet({
               emptyText: '暂无材料明细，请先补齐订单工程资料与 BOM',
             }}
             scroll={{
-              x: columns.reduce((sum, column) => sum + column.width, 48),
+              x: columns.reduce((sum, column) => sum + column.width, 0),
               y: mobile ? '58dvh' : '52dvh',
-            }}
-            expandable={{
-              fixed: 'left',
-              columnTitle: '明细',
-              columnWidth: 48,
-              rowExpandable: (item) => item.parts.length > 0,
-              expandIcon: renderMaterialExpandIcon,
-              expandedRowKeys: expanded,
-              onExpandedRowsChange: setExpanded,
-              expandedRowRender: renderMaterialParts,
             }}
           />
         </div>
@@ -464,13 +405,18 @@ export default function EngineeringMaterialSummarySheet({
           </Space>
         </div>
       </div>
-      <details className="erp-material-sheet__help">
-        <summary>
-          查看用料计算与采购生成依据
+      {material ? (
+        <BusinessModal title={`${material.material_name} · 部位用量`} open onCancel={() => setSelectedMaterial(null)} footer={null} size="recordDetails" destroyOnHidden>
+          <MaterialParts parts={material.parts} />
+        </BusinessModal>
+      ) : null}
+      <section className="erp-material-sheet__help">
+        <h3>
+          用料计算与采购生成依据
           {inventory?.status === 'UNAVAILABLE'
             ? ' · 库存读取失败，可重新读取'
             : ''}
-        </summary>
+        </h3>
         <ol>
           <li>
             <strong>生产数量：</strong>订单数量加船头样数量。
@@ -481,7 +427,7 @@ export default function EngineeringMaterialSummarySheet({
           </li>
           <li>
             <strong>材料汇总：</strong>
-            相同材料和单位的部位用量合并，不同单位分开合计；数量按标准单位精度显示，展开明细可查看各部位用量。
+            相同材料和单位的部位用量合并，不同单位分开合计；数量按标准单位精度显示，点材料的「部位用量」可查看明细。
           </li>
           <li>
             <strong>采购生成：</strong>
@@ -500,7 +446,7 @@ export default function EngineeringMaterialSummarySheet({
               : '当前库存暂不可用，可重新读取。'}
           库存仅作参考，不代表已为此订单预留，不自动抵扣采购数量。
         </p>
-      </details>
+      </section>
     </section>
   )
 }

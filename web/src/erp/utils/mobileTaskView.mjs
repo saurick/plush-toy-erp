@@ -23,6 +23,7 @@ import {
   normalizeRolePayload,
 } from './roleKeys.mjs'
 import { formatWorkflowTaskSource } from './dashboardTaskDisplay.mjs'
+import { isFulfillmentTask } from './fulfillmentTask.mjs'
 import { getWorkflowTaskGroupLabel } from './workflowTaskLabels.mjs'
 
 const DUE_STATUS_LABELS = Object.freeze({
@@ -207,6 +208,7 @@ export function buildMobileTaskActionPayload({ feedback = '' } = {}) {
 export function buildMobileTaskView(task = {}, options = {}) {
   const nowMs = Number(options.nowMs || Date.now())
   const payload = normalizeRolePayload(workflowTaskPayload(task))
+  const completeCondition = payload.complete_condition
   const mobileAction =
     payload.mobile_action && typeof payload.mobile_action === 'object'
       ? {
@@ -255,7 +257,9 @@ export function buildMobileTaskView(task = {}, options = {}) {
     last_urge_action_label: mobileTaskActionLabel(payload.last_urge_action),
     is_escalated: isEscalatedWorkflowTask(task),
     escalate_target_role_key: task.escalate_target_role_key || '',
-    complete_condition: payload.complete_condition || '',
+    complete_condition: !isFulfillmentTask(task) && typeof completeCondition === 'string'
+      ? completeCondition.trim()
+      : '',
     related_documents: normalizeRelatedDocuments(payload.related_documents),
     mobile_action: mobileAction,
     mobile_action_evidence_refs: mobileActionEvidenceRefs,

@@ -1,9 +1,13 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react'
 import { Alert, Typography } from 'antd'
+import { Link } from 'react-router-dom'
 import { useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import {
+  DEV_TESTING_STRATEGY_SOURCE_PATH,
   parseDevTestingStrategyGuide,
 } from '../config/devTesting.mjs'
+import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
+import { WorkbenchSection } from './WorkbenchPattern.jsx'
 import '../styles/dev-testing-strategy-guide.css'
 
 function StrategyTable({ table, label, topic }) {
@@ -52,21 +56,25 @@ function StrategyTable({ table, label, topic }) {
   )
 }
 
-export default function DevTestingStrategyGuide({ source, evidence = false, topic = 'methods' }) {
+export default function DevTestingStrategyGuide({ source, evidence = false, topic = 'methods', title }) {
   const tables = useMemo(() => parseDevTestingStrategyGuide(source), [source])
   const topics = {
     methods: { label: '自动化测试方式', anchor: 'test-methods', note: '按改动选择测试方式；入口说明不代表执行结果。' },
-    tools: { label: '工具与证据对照', note: '按验证用途查看工具和证据。实际执行结果见对应回执。' },
+    tools: { label: '工具与证据对照', anchor: 'test-tools', note: '按验证用途查看工具和证据。实际执行结果见对应回执。' },
     devices: { label: '真机回归场景范围', anchor: 'real-device-regression', note: '手机视口与 WebKit 检查不能代替真实设备结果。' },
     growth: { label: '增长、并发与事务验证', anchor: 'growth-and-correctness', note: '按影响选择验证；容量结论绑定实际数据、负载、资源和源码。' },
   }
   if (!evidence) {
     const selected = topics[topic]
     return (
-      <section className="erp-dev-testing-strategy-guide erp-dev-testing-strategy-guide--topic">
-        <Typography.Paragraph type="secondary">{selected.note}</Typography.Paragraph>
+      <WorkbenchSection
+        className="erp-dev-testing-strategy-guide erp-dev-testing-strategy-guide--topic"
+        title={title || selected.label}
+        description={selected.note}
+        tools={<Link to={buildDevDocsLocation({ path: DEV_TESTING_STRATEGY_SOURCE_PATH, headingId: selected.anchor })}>查看正式测试策略</Link>}
+      >
         <StrategyTable table={tables[topic]} label={selected.label} topic={topic} />
-      </section>
+      </WorkbenchSection>
     )
   }
 

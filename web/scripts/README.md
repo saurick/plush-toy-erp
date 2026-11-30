@@ -90,7 +90,7 @@ pnpm preview:yoyoosun
 
 受管前端脚本的默认辅助端口按用途分开：共享真实登录 `15210`、采购合同 `15211`、委外合同 `15212`、采购入库 E2E `15213`、移动认证 `15220`、试用浏览器 `15230`、移动 Workflow `15240`，CI Browser 三条隔离 lane 使用 `15250`、`15251`、`15252`。
 
-`start:yoyoosun` 固定使用 `15200`，可用 `--port` 指定辅助块内其他固定端口；`preview:yoyoosun` 从 `15200` 起探测，但不会越过 `15299`。所有 Vite 入口的统一配置会拒绝主前端 `5175`、样式 `6175` 和本项目辅助块之外的受管监听端口。
+`start:workbench` 默认使用 `15202`。`start:yoyoosun` 默认使用 `15200`，可用 `--port` 指定辅助块内其他固定端口。`preview:yoyoosun` 从 `15200` 起探测并跳过工作台端口，最多到 `15299`。受管监听端口由统一配置核对。
 
 ## 写入和输出边界
 
@@ -132,7 +132,7 @@ Workflow 计划还核对老板阻塞 / 完成 / 退回、跨角色催办、reaso
 
 ### 客户入口与只读审计
 
-- `start:yoyoosun` 默认固定使用 `15200`；同配置进程已占用时复用，旧配置、旧代码或没有实例摘要的本工作区 Vite 在归属核验后自动停止并重新启动，其他程序或工作区的占用明确报错。同配置也需要重新启动时使用 `pnpm restart:yoyoosun`。
+- `start:yoyoosun` 默认固定使用 `15200`；同配置进程已占用时复用，旧配置、旧代码或没有实例摘要的本工作区 ERP Vite 在归属核验后自动停止并重新启动，其他程序或工作区的占用明确报错。同配置也需要重新启动时使用 `pnpm restart:yoyoosun`。
 
   它复用同一 runtime preflight，再检查 `config/customers/yoyoosun/customer-config.example.js` 和 `public-assets/`，通过 dev-only middleware 提供 `/customer-config.js`、`/customer-assets/yoyoosun/*`；客户工程图和来源资料不会公开提供。
 
@@ -175,7 +175,7 @@ Workflow 计划还核对老板阻塞 / 完成 / 退回、跨角色催办、reaso
 
 `dev-ui-toolbar-composition`、`dev-ui-toolbar-category-growth`、`dev-ui-toolbar-data-growth` 对工作台真实组件组合样例做浅色桌面回归，分别在 Chromium / WebKit 核对四业务往返、未提交搜索、筛选 / 分页 / 选择、职责标注开关、真实详情和列设置、本地 CSV、假设分类与 30 项数据名单，以及 1920 / 1366px 下的工具栏边界。业务请求从初始导航起记录并要求为零；高权限与任务上下文隔离另由 `DevUIBusinessToolbarExample.test.mjs` 守住，不以该样例代替业务页面权限或事实写入验收。
 
-`dev-ui-shared-component-catalog` 核对组件目录中的样例链接、真实消费者名称和核对任务、规范文档读取及查询返回恢复；目录与控件说明按工作台规范保留上下文，不附加业务快捷跳转。`dev-ui-shared-consumer-entry` 通过 `getBusinessPagePresentation` 取得采购正式路由，独立验证新建页的来源选择与取消，不依赖设计目录中的业务链接，也不提交业务数据。共享明细表、补充资料、联系人及行操作的依赖精确登记到样例闭包，并覆盖非法导入、业务 I/O 与存储注入。
+`dev-ui-component-directory-search` 核对组件样例默认进入目录、中文用途直达样例或规则，以及返回时的关键词、位置和焦点。`dev-ui-shared-component-catalog` 核对组件目录中的样例链接、真实消费者名称和核对任务、规范文档读取及查询返回恢复；目录与控件说明按工作台规范保留上下文，不附加业务快捷跳转。`dev-ui-shared-consumer-entry` 通过 `getBusinessPagePresentation` 取得采购正式路由，独立验证新建页的来源选择与取消，不依赖设计目录中的业务链接，也不提交业务数据。共享明细表、补充资料、联系人及行操作的依赖精确登记到样例闭包，并覆盖非法导入、业务 I/O 与存储注入。
 
 `help-manual-design-prototype` 同时核对客户、供应商、销售和采购的付款帮助，确认共用目录选择规则实际可读，并与 `project-manuals.mjs --check` 和完整帮助快照合同一起防止过期说明回到原型。缩窄窗口时保持阅读及目录返回可用，严格检查 WebKit 的 ResizeObserver 错误；目录重绘由下一帧合并执行，单元检查同时覆盖通知合并、隐藏与移除。
 
@@ -246,6 +246,7 @@ pnpm start
 | 启动主前端 | `pnpm start` | 固定 5175。预检通过且已有同工作区、后端、客户配置、参数、开发服务代码及恢复状态的实例时复用。占用不符时提示处理。 |
 | 显式重启主前端 | `pnpm restart` 或 `pnpm start:restart` | 等价于 `pnpm start --local --restart`，用于加载新配置或接管本工作区的旧 Vite。pnpm 的前后生命周期阶段直接返回，重启只执行一次。 |
 | 启动或重启客户前端 | `pnpm start:yoyoosun`。重启用 `pnpm restart:yoyoosun` 或 `pnpm start:yoyoosun --restart` | 默认 15200，可显式指定端口。启动会替换已核实的过期实例，显式重启也可替换同配置实例。固定端口均用 `strictPort`。 |
+| 启动独立工作台 | 在 `server/` 执行 `make workbench` | 默认 15202，用独立 Vite 实例加载工作台，和专用库日志显示在同一终端。 |
 | 停止前端 | `pnpm stop`、`pnpm stop:yoyoosun` | 指定辅助端口可用 `pnpm start:yoyoosun --stop --port 15201`。只核对进程归属，数据库故障时也可停前端。后端由自己的入口管理。[服务端入口](../../server/README.md#快速开始) |
 
 实例摘要覆盖 `web/dev-server`、Vite 启动入口与迁移服务加载的共享脚本。文档、页面及测试的变化不影响实例复用，页面和文档继续热更新。竞争失败时只允许复用同配置胜出的实例。
@@ -264,7 +265,7 @@ pnpm start
 
 ### 辅助端口与 HMR
 
-Codex 会话通过 `CODEX_THREAD_ID` / `CODEX_CI` 自动选择辅助端口；人工临时验证可用 `pnpm start:isolated`。辅助端口只从 `15200-15299` 中选取，终端输出实际 URL，HMR 与监听端口同步；耗尽时阻断。
+Codex 会话通过 `CODEX_THREAD_ID` / `CODEX_CI` 自动选择辅助端口；人工临时验证可用 `pnpm start:isolated`。自动选择范围是 `15201-15299`，会跳过独立工作台的 `15202`。终端输出实际 URL，HMR 与监听端口同步，耗尽时阻断。
 
 启动器直接管理 Vite 子进程，通过信号和 IPC 在中断、终端关闭或启动器被强制结束后释放其监听端口；不会清理其他会话的服务。直接运行 Vite 时也会按 Codex 环境选择并固定辅助端口，生命周期由调用方管理。
 
@@ -292,7 +293,7 @@ Windows / WSL 保留已有 Chrome、Edge、Brave 的受管复用方式：仅检�
 
 预检只读，不会 apply migration。本地预检最多等待 15 秒；pending、数据库配置或连接、db-guard、Atlas、安全检查及后端异常或超时时，启动器保留 Vite，业务入口在原地址显示服务不可用提示，业务组件和 `/rpc`、`/templates` 保持关闭。
 
-受限模式保留工作台全部页面路由，侧栏菜单与深链正常切换，文档、设计等本地资料仍可查阅，不将其他菜单重定向回 `/__dev/database-migration`。固定恢复 API、只读实例摘要与同源 GET `/__dev/api/runtime-status` 保持可用；其它 DEV API 继续阻断，相关页面按实际读取结果提示不可用。等待页每次检查结束后等待 3 秒再读取状态，并发读取共用同一检查；健康恢复后重新通过完整启动检查和同目标 health / ready，才能自动继续打开原业务页面。
+受限模式保留工作台全部页面路由，侧栏菜单与深链正常切换，文档、设计等本地资料仍可查阅。固定恢复 API、只读实例摘要与同源 GET `/__dev/api/runtime-status` 保持可用，需求变更 API 继续经工作台访问控制读写专用数据库。其余 DEV API 保持阻断，相关页面按实际读取结果提示不可用。等待页每次检查结束后等待 3 秒再读取状态，并发读取共用同一检查。健康恢复后重新通过完整启动检查和同目标 health / ready，才能自动继续打开原业务页面。
 
 恢复操作仍须显式执行，不自动迁移、启动后端或重放业务请求。仅做不登录、不调 RPC 的前端布局调试时，可显式使用 `pnpm start:frontend-only`；该模式会标记为降级、非绿色证据，不能用来验证登录或业务页。
 
@@ -326,10 +327,10 @@ pnpm preview:yoyoosun --print-plan
 pnpm preview:yoyoosun
 ```
 
-默认从 `15200` 起探测可用端口，实际地址以终端输出的 `url=http://localhost:<port>/erp` 为准。如需指定起始端口或后端地址：
+默认从 `15200` 起探测可用端口并跳过工作台的 `15202`，实际地址以终端输出的 `url=http://localhost:<port>/erp` 为准。如需指定起始端口或后端地址：
 
 ```bash
-PORT=15202 API_ORIGIN=http://127.0.0.1:8300 pnpm preview:yoyoosun
+PORT=15203 API_ORIGIN=http://127.0.0.1:8300 pnpm preview:yoyoosun
 ```
 
 `preview:yoyoosun --print-plan` 会按实际可用端口输出 `verify customer config` 和 `verify customer asset` 两条 `curl` 命令。
@@ -368,7 +369,7 @@ pnpm start:yoyoosun
 
 确需 demo 时使用 `ERP_CUSTOMER_KEY=demo make dev_restart` 显式覆盖。
 
-`start:yoyoosun` 固定使用 `15200`（或显式 `--port`），不会因重复启动而顺延端口；同配置服务会被复用，过期的本工作区 Vite 会经核验自动替换，其他程序或工作区占用时会报错。它保留 HMR，并复用 `pnpm start` 的 schema / migration / health / ready 预检，再检查 yoyoosun 静态配置和公开资源存在。
+`start:yoyoosun` 默认使用 `15200`（或显式 `--port`），不会因重复启动而顺延端口；同配置服务会被复用，过期的本工作区 ERP Vite 会经核验自动替换，其他程序或工作区占用时会报错。它保留 HMR，并复用 `pnpm start` 的 schema / migration / health / ready 预检，再检查 yoyoosun 静态配置和公开资源存在。
 
 启动命令只注入前端静态客户配置，不自动写库或切换后端 revision。
 

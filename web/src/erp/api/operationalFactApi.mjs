@@ -51,6 +51,20 @@ import {
   validateOperationalFactDraftSaveResult,
 } from '../utils/operationalFactDraftEdit.mjs'
 
+import {
+  listFinanceCreditNotes,
+  listFinanceFacts,
+  listFinancePayments,
+} from '../../common/api/financeReadApi.mjs'
+
+export {
+  getFinanceFact,
+  listFinanceCreditNotes,
+  listFinanceFacts,
+  listFinancePayments,
+  listFinanceSourceAdjustments,
+} from '../../common/api/financeReadApi.mjs'
+
 const operationalFactRpc = new JsonRpc({
   url: RpcDomain.OPERATIONAL_FACT,
   basePath: ADMIN_BASE_PATH,
@@ -529,24 +543,6 @@ export async function releaseStockReservation(params = {}) {
   return dataOf(result)?.stock_reservation || null
 }
 
-export async function listFinanceFacts(params = {}, options = {}) {
-  const result = await operationalFactRpc.call(
-    RpcMethod.operational_fact.LIST_FINANCE_FACTS,
-    params,
-    options
-  )
-  return dataOf(result)
-}
-
-export async function getFinanceFact(params = {}, options = {}) {
-  const result = await operationalFactRpc.call(
-    RpcMethod.operational_fact.GET_FINANCE_FACT,
-    params,
-    options
-  )
-  return dataOf(result)?.finance_fact || null
-}
-
 export async function listAllFinanceFacts(params = {}, options = {}) {
   return listAllPaginatedRecords(
     listFinanceFacts,
@@ -693,15 +689,6 @@ export async function getFinancePayment(params = {}, options = {}) {
   return dataOf(result)?.payment || null
 }
 
-export async function listFinancePayments(params = {}, options = {}) {
-  const result = await operationalFactRpc.call(
-    RpcMethod.operational_fact.LIST_FINANCE_PAYMENTS,
-    params,
-    options
-  )
-  return dataOf(result)
-}
-
 export async function listAllFinancePayments(params = {}, options = {}) {
   return listAllPaginatedRecords(
     listFinancePayments,
@@ -729,15 +716,6 @@ export async function getFinanceCreditNote(params = {}, options = {}) {
     options
   )
   return dataOf(result)?.credit_note || null
-}
-
-export async function listFinanceCreditNotes(params = {}, options = {}) {
-  const result = await operationalFactRpc.call(
-    RpcMethod.operational_fact.LIST_FINANCE_CREDIT_NOTES,
-    params,
-    options
-  )
-  return dataOf(result)
 }
 
 export async function listAllFinanceCreditNotes(params = {}, options = {}) {
@@ -802,11 +780,6 @@ async function runOperationalFactLifecycle({
 export async function getFinanceStatement(params = {}, options = {}) {
   const result = await operationalFactRpc.call(RpcMethod.operational_fact.GET_FINANCE_STATEMENT, params, options)
   return dataOf(result)?.statement || null
-}
-
-export async function listFinanceSourceAdjustments(params = {}, options = {}) {
-  const result = await operationalFactRpc.call(RpcMethod.operational_fact.LIST_FINANCE_SOURCE_ADJUSTMENTS, params, options)
-  return dataOf(result)
 }
 
 export async function createFinanceSourceAdjustment(params = {}) {

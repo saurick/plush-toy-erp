@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 
-const normalize = (value) => String(value ?? '').trim()
+const searchText = (value) => String(value ?? '')
+const submittedText = (value) => searchText(value).trim()
 
 // Acknowledging a submitted query must not overwrite newer, unsubmitted typing.
-export default function useSubmittedSearch({ value = '', initialDraft, onSearch, resetKey }) {
+export default function useSubmittedSearch({ value = '', initialDraft, onSearch, onFilter, resetKey }) {
+  const normalize = onFilter ? searchText : submittedText
   const [draft, setDraft] = useState(() => String(initialDraft ?? value ?? ''))
   const composing = useRef(false)
   const submitted = useRef(normalize(value))
@@ -33,7 +35,7 @@ export default function useSubmittedSearch({ value = '', initialDraft, onSearch,
     submitted.current = normalized
     composing.current = false
     setDraft(next)
-  }, [value, resetKey])
+  }, [value, resetKey, normalize])
 
   const commit = (next) => {
     const normalized = normalize(next)
@@ -41,7 +43,8 @@ export default function useSubmittedSearch({ value = '', initialDraft, onSearch,
     if (normalized !== submitted.current) {
       submitted.current = normalized
       pending.current = normalized
-      onSearch?.(normalized)
+      const notify = onFilter || onSearch
+      notify?.(normalized)
     }
   }
 
@@ -51,14 +54,23 @@ export default function useSubmittedSearch({ value = '', initialDraft, onSearch,
     onChange: (event) => {
       // Native search cancellation can omit compositionend; the next ordinary input ends it.
       if (event.nativeEvent?.isComposing === false) composing.current = false
-      setDraft(event.currentTarget.value)
+      const next = event.currentTarget.value
+      if (onFilter && !composing.current && !event.nativeEvent?.isComposing) {
+        commit(next)
+      } else {
+        setDraft(next)
+      }
     },
     onCompositionStart: () => {
       composing.current = true
     },
     onCompositionEnd: (event) => {
       composing.current = false
-      setDraft(event.currentTarget.value)
+      if (onFilter) {
+        commit(event.currentTarget.value)
+      } else {
+        setDraft(event.currentTarget.value)
+      }
     },
     cancel: () => {
       const changed = draft !== submitted.current

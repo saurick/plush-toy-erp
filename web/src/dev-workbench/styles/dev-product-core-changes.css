@@ -1,0 +1,286 @@
+.erp-dev-product-changes-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.erp-dev-product-changes-toolbar {
+  flex: 1 1 620px;
+  min-width: 0;
+}
+
+.erp-dev-product-changes-toolbar .erp-search-input {
+  flex: 1 1 215px;
+  min-width: 0;
+}
+
+.erp-dev-product-changes-toolbar .erp-dev-product-changes-filter {
+  width: 112px;
+}
+
+.erp-dev-product-changes-count {
+  min-width: 5ch;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.erp-dev-product-changes-filter-group,
+.erp-dev-product-changes-date-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.erp-dev-product-changes-date-filter {
+  width: min(140px, 100%);
+}
+
+.erp-dev-product-changes-reference-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-inline-start: 16px;
+}
+
+@media (max-width: 1180px) {
+  .erp-dev-product-changes-header {
+    display: grid;
+    grid-template: 'title tools' 'filters filters' / minmax(0, 1fr) auto;
+  }
+
+  .erp-dev-product-changes-header .erp-dev-page-header__title {
+    grid-area: title;
+  }
+
+  .erp-dev-product-changes-header .erp-dev-page-header__tools {
+    grid-area: tools;
+  }
+
+  .erp-dev-product-changes-toolbar {
+    grid-area: filters;
+  }
+}
+
+.erp-dev-product-changes-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.erp-dev-product-changes-layout[data-layout='split'][data-detail-open='true'] {
+  grid-template-columns: minmax(560px, 1fr) minmax(0, 1.04fr);
+}
+
+.erp-dev-product-changes-results {
+  display: grid;
+  container-type: inline-size;
+  gap: 8px;
+  min-width: 0;
+}
+
+.erp-dev-product-changes-record-link {
+  max-width: 100%;
+  height: auto;
+  padding-inline: 0;
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-product-changes-row-action {
+  width: 100%;
+  padding-inline: 0;
+}
+
+.erp-dev-product-changes-record-content {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.erp-dev-product-changes-record-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-width: 0;
+}
+
+.erp-dev-product-changes-record-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.erp-dev-product-changes-results .ant-table-cell {
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-product-changes-selected > td {
+  background: var(--erp-primary-softer);
+}
+
+.erp-dev-product-changes-detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-product-changes-detail > .erp-workbench-section__heading {
+  justify-content: space-between;
+  align-items: start;
+  flex-wrap: nowrap;
+}
+
+.erp-dev-product-changes-detail .erp-workbench-section__title {
+  display: grid;
+  gap: 2px;
+}
+
+.erp-dev-product-changes-detail .erp-workbench-section__actions {
+  flex-shrink: 0;
+}
+
+.erp-dev-product-changes-detail-summary {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.erp-dev-product-changes-detail-navigation,
+.erp-dev-product-changes-detail-actions,
+.erp-dev-product-changes-history-heading,
+.erp-dev-product-changes-version-tools,
+.erp-dev-product-changes-viewed,
+.erp-dev-product-changes-compare-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.erp-dev-product-changes-detail-navigation,
+.erp-dev-product-changes-version-tools {
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.erp-dev-product-changes-detail-navigation {
+  border-block-end: 1px solid var(--erp-border);
+  padding-block-end: 6px;
+}
+
+.erp-dev-product-changes-correction,
+.erp-dev-product-changes-correction > div {
+  display: grid;
+  gap: 4px 8px;
+}
+
+.erp-dev-product-changes-correction > div {
+  grid-template-columns: 3em minmax(0, 1fr);
+}
+
+.erp-dev-product-changes-detail .erp-workbench-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.erp-dev-product-changes-detail .erp-workbench-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 108px) minmax(0, 1fr);
+  align-items: start;
+  gap: 2px 8px;
+}
+
+.erp-dev-product-changes-detail .erp-workbench-facts dd {
+  white-space: pre-wrap;
+}
+
+.erp-dev-product-changes-history {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.erp-dev-product-changes-history > li {
+  display: grid;
+  gap: 6px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--erp-border);
+}
+
+.erp-dev-product-changes-versions {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.erp-dev-product-changes-version-select {
+  width: 150px;
+  max-width: 100%;
+}
+
+.erp-dev-product-changes-version-heading {
+  display: grid;
+  gap: 4px;
+}
+
+.erp-dev-product-changes-version-diff {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.erp-dev-product-changes-version-diff th,
+.erp-dev-product-changes-version-diff td {
+  padding: 6px 8px;
+  border-block-end: 1px solid var(--erp-border);
+  text-align: start;
+  vertical-align: top;
+  white-space: pre-wrap;
+}
+
+.erp-dev-product-changes-diff-label {
+  width: 16%;
+}
+
+.erp-dev-product-changes-version-diff thead {
+  background: var(--erp-surface-bg-soft);
+}
+
+.erp-dev-product-changes-version-diff td[data-difference='removed'] {
+  background: color-mix(in srgb, var(--erp-visual-danger-text) 9%, var(--erp-surface-bg));
+}
+
+.erp-dev-product-changes-version-diff td[data-difference='added'] {
+  background: color-mix(in srgb, var(--erp-visual-success-text) 9%, var(--erp-surface-bg));
+}
+
+.erp-dev-product-changes-version-diff mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--erp-warning-text) 23%, transparent);
+  font-weight: 600;
+}
+
+.erp-dev-product-changes-layout[data-layout='compact'] .erp-workbench-facts > div {
+  grid-template-columns: minmax(0, 84px) minmax(0, 1fr);
+}
+
+.erp-dev-product-changes-form-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 520px) {
+  .erp-dev-product-changes-form-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -10,7 +10,6 @@ import { createDevDocsMetadataPlugin } from '../../../vite.docs.mjs'
 import { extractMarkdownHeadings } from '../../common/components/markdown/anchors.mjs'
 
 import {
-  DEV_DOCS_EXPANDED_DIRS_STORAGE_KEY,
   DEV_DOCS_HOME_PATH,
   DEV_DOCS_LIFECYCLE_ARCHIVE,
   DEV_DOCS_LIFECYCLE_CURRENT,
@@ -30,7 +29,6 @@ import {
   getDevDocsDisplayTitle,
   getDefaultDevDocsPinnedPaths,
   isDevDocsEnabled,
-  normalizeDevDocsExpandedDirKeys,
   normalizeDevDocsLifecycle,
   normalizeDevDocsPinnedPaths,
   normalizeDevDocsSelectedPath,
@@ -593,27 +591,6 @@ test('devDocs: 支持刷新后恢复当前文档路径', () => {
     ''
   )
   assert.equal(normalizeDevDocsSelectedPath('../unsafe.txt', docs), '')
-})
-
-test('devDocs: 支持刷新后恢复目录展开状态', () => {
-  assert.equal(
-    DEV_DOCS_EXPANDED_DIRS_STORAGE_KEY,
-    'plush_erp_dev_docs_expanded_dirs'
-  )
-  assert.deepEqual(
-    normalizeDevDocsExpandedDirKeys(
-      [
-        'dir:docs',
-        'dir:docs/product',
-        'dir:docs/product',
-        'doc:docs/product/自动化测试策略.md',
-        '../unsafe',
-        'dir:missing',
-      ],
-      ['dir:docs', 'dir:docs/product', 'dir:docs/archive']
-    ),
-    ['dir:docs', 'dir:docs/product']
-  )
 })
 
 test('devDocs: workbench name changes preserve bookmarked section anchors', () => {

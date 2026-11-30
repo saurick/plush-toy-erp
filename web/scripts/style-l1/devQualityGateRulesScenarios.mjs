@@ -12,36 +12,8 @@ export function createDevQualityGateRulesScenarios({
       name: 'dev-quality-gates-rules-desktop-light',
       path: '/__dev/quality-gates?view=governance&guide=hooks',
       viewport: { width: 1280, height: 800 },
-      expectedConsoleErrorPatterns: [
-        /console error.*status of 503.*\/__dev\/api\/qa\/quality-gates\/test-directory:0:0$/u,
-      ],
       beforeNavigate: async (page) => {
-        const state = {
-          writes: 0,
-          fail: false,
-          files: [
-            ...['pre-commit', 'commit-msg', 'pre-push'].map((name) => ({
-              path: `scripts/git-hooks/${name}.test.mjs`,
-              group: 'fast',
-              present: true,
-            })),
-            ...Array.from({ length: 24 }, (_, index) => ({
-              path: `web/src/directory-${index}.test.mjs`,
-              group: 'web',
-              present: true,
-            })),
-            {
-              path: 'scripts/qa/unregistered.test.mjs',
-              group: 'unregistered',
-              present: true,
-            },
-            {
-              path: 'scripts/qa/missing.test.mjs',
-              group: 'fast',
-              present: false,
-            },
-          ],
-        }
+        const state = { writes: 0, retiredRequests: 0 }
         states.set(page, state)
         await page.route('**/__dev/api/qa/quality-gates**', async (route) => {
           const request = route.request()
@@ -50,22 +22,7 @@ export function createDevQualityGateRulesScenarios({
             return route.fulfill({ status: 405, body: '{}' })
           }
           const url = new URL(request.url())
-          if (url.pathname.endsWith('/test-directory')) {
-            return route.fulfill({
-              status: state.fail ? 503 : 200,
-              contentType: 'application/json',
-              body: JSON.stringify(
-                state.fail
-                  ? {}
-                  : {
-                      kind: 'plush.quality-gate-test-directory',
-                      readAt: '2026-11-18T00:00:00Z',
-                      missingRoots: [],
-                      files: state.files,
-                    }
-              ),
-            })
-          }
+          if (url.pathname.endsWith('/test-directory')) state.retiredRequests += 1
           const summary = createQualityGateStyleSummary('failed')
           const payload = url.pathname.endsWith('/governance')
             ? buildQualityGateGovernance({
@@ -124,8 +81,9 @@ export function createDevQualityGateRulesScenarios({
           .getByRole('region', { name: '门禁节点说明', exact: true })
           .getByText('修复并重新暂存', { exact: true })
           .waitFor()
+        assert.equal(await rules.getByRole('button', { name: '返回 Hook 入口', exact: true }).count(), 0)
         await rules
-          .getByRole('button', { name: '返回 Hook 入口', exact: true })
+          .getByRole('tab', { name: 'Hook 入口', exact: true })
           .click()
         assert.equal(
           await rules
@@ -135,60 +93,13 @@ export function createDevQualityGateRulesScenarios({
             .getAttribute('aria-pressed'),
           'true'
         )
-        state.fail = true
-        await rules
-          .getByRole('button', {
-            name: 'scripts/git-hooks/commit-msg.test.mjs · 定位',
-            exact: true,
-          })
-          .click()
-        await rules
-          .getByText('测试目录读取失败，暂不能核对该文件。', { exact: true })
-          .waitFor()
-        state.fail = false
-        await rules
-          .getByRole('button', { name: '刷新测试目录', exact: true })
-          .click()
-        await rules
-          .getByRole('button', {
-            name: 'scripts/git-hooks/commit-msg.test.mjs',
-            exact: true,
-          })
-          .waitFor()
-        const search = rules.getByRole('textbox', {
-          name: '搜索测试名称或路径',
-          exact: true,
-        })
-        await search.fill('没有这样的测试')
-        await search.press('Enter')
-        await rules
-          .getByText('当前范围没有匹配的测试文件', { exact: true })
-          .waitFor()
-        await rules
-          .getByRole('button', { name: '清除筛选', exact: true })
-          .click()
-        await rules.getByRole('button', { name: '下一页', exact: true }).click()
-        await rules
-          .getByText('第 11-20 条 / 共 29 条', { exact: true })
-          .waitFor()
-        await page.getByRole('tab', { name: 'Hook 入口', exact: true }).click()
-        await page.getByRole('tab', { name: '测试结构', exact: true }).click()
-        await rules
-          .getByText('第 11-20 条 / 共 29 条', { exact: true })
-          .waitFor()
-        await rules.getByText('已发现文件', { exact: true }).first().waitFor()
-        state.fail = true
-        await rules
-          .getByRole('button', { name: '刷新测试目录', exact: true })
-          .click()
-        await rules.getByText('测试目录读取失败', { exact: true }).waitFor()
-        assert((await rules.getByText('上次读取', { exact: true }).count()) > 0)
-        state.fail = false
-        state.files = state.files.slice(0, 2)
-        await rules
-          .getByRole('button', { name: '刷新测试目录', exact: true })
-          .click()
-        await rules.getByText('第 1-2 条 / 共 2 条', { exact: true }).waitFor()
+        const selectedHook = rules.locator('[data-quality-hook-file="scripts/git-hooks/commit-msg.sh"]')
+        await page.waitForFunction(() => document.activeElement?.getAttribute('data-quality-hook-file') === 'scripts/git-hooks/commit-msg.sh')
+        assert.equal(await selectedHook.getAttribute('aria-pressed'), 'true')
+        const hookRules = rules.getByRole('link', { name: '查看 Git Hook 规则', exact: true })
+        assert.equal(new URL(await hookRules.getAttribute('href'), page.url()).searchParams.get('path'), 'scripts/README.md')
+        assert.equal(await hookRules.getAttribute('target'), '_blank')
+        assert.equal(await rules.getByRole('tab', { name: '测试结构', exact: true }).count(), 0)
         assert.equal(
           await page.evaluate(
             () =>
@@ -197,12 +108,14 @@ export function createDevQualityGateRulesScenarios({
           ),
           true
         )
-        await page.reload()
-        await page
-          .getByRole('heading', { name: '测试结构与文件目录', exact: true })
-          .waitFor()
-        assert.equal(new URL(page.url()).searchParams.get('guide'), 'tests')
-        await assertNoHorizontalOverflow(page, 'quality gate rules directory')
+        const retired = new URL('/__dev/api/qa/quality-gates/test-directory', page.url())
+        assert.equal((await page.request.get(retired.href)).status(), 405)
+        await page.goto(new URL('/__dev/quality-gates?view=governance&guide=tests&filter=all', page.url()).href)
+        await page.waitForURL((url) => url.searchParams.get('guide') === 'catalog')
+        assert.equal(new URL(page.url()).searchParams.get('filter'), 'all')
+        await rules.getByRole('tab', { name: '门禁目录', exact: true, selected: true }).waitFor()
+        assert.equal(await rules.getByRole('heading', { name: '测试结构与文件目录' }).count(), 0)
+        await assertNoHorizontalOverflow(page, 'quality gate catalog')
         await page.getByRole('tab', { name: '执行流程', exact: true }).click()
         for (const flow of Object.values(QUALITY_GATE_FLOWS)) {
           const { title } = flow
@@ -216,6 +129,11 @@ export function createDevQualityGateRulesScenarios({
             )
             .nth((flow.charts?.length || 1) - 1)
             .waitFor()
+          const rulesLink = rules.getByRole('link', { name: flow.document.label, exact: true })
+          const docsURL = new URL(await rulesLink.getAttribute('href'), page.url())
+          assert.equal(docsURL.searchParams.get('path'), flow.document.path)
+          assert.equal(decodeURIComponent(docsURL.hash), `#${flow.document.headingId}`)
+          assert.equal(await rules.getByRole('heading', { name: '代码依据' }).count(), 0)
           const textSizes = await rules
             .locator('.erp-dev-quality-guide__diagram svg')
             .evaluateAll((elements) =>
@@ -239,6 +157,7 @@ export function createDevQualityGateRulesScenarios({
           await assertNoHorizontalOverflow(page, title)
         }
         assert.equal(state.writes, 0)
+        assert.equal(state.retiredRequests, 0)
       },
     },
   ]

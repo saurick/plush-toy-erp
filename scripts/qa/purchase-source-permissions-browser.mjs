@@ -17,7 +17,7 @@ export function assertPurchaseSourcePricesOmitted(value) {
 
 // This runs only inside the disposable transaction runner. All permission
 // changes use the normal admin command and retain scopes/navigation settings.
-export async function verifyPurchaseSourceRevocation({ client, page, role, action, permission, button, title, formPage = false, selectionID, params, failed, outputDir, proofKey = role, fieldLabel = '备注', initialValue = '', closeText = '取消', verifyOwnPermission = false, exercise }) {
+export async function verifyPurchaseSourceRevocation({ client, page, role, action, permission, button, title, formPage = false, fromMore = false, selectionID, params, failed, outputDir, proofKey = role, fieldLabel = '备注', initialValue = '', closeText = '取消', verifyOwnPermission = false, exercise }) {
   const readRole = async () => {
     const { roles } = await client.rpc('admin', 'admin', 'rbac_options')
     const current = roles.find((entry) => entry.role_key === role)
@@ -41,9 +41,22 @@ export async function verifyPurchaseSourceRevocation({ client, page, role, actio
   const refreshProfile = () => clickRPC(page, 'get_effective_session', () =>
     page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))))
   const actionButton = page.locator('button').filter({ hasText: new RegExp(`^${button}$`, 'u') })
-  await pageAction(page, button)
-  const editor = formPage ? page.getByRole('region', { name: title, exact: true }) : await modal(page, title)
-  await expect(editor).toBeVisible()
+  const openEditor = async () => {
+    if (selectionID) await selectRow(page, selectionID)
+    if (fromMore) {
+      const more = page.getByRole('button', { name: /^更多操作，共 \d+ 项$/u })
+      await expect(more).toBeVisible()
+      if (await more.getAttribute('aria-expanded') !== 'true') await more.click()
+      await expect(more).toHaveAttribute('aria-expanded', 'true')
+      const menuID = await more.getAttribute('aria-controls')
+      assert.ok(menuID, 'the more-actions button must identify its own menu')
+      await page.locator(`[id=${JSON.stringify(menuID)}]`).getByRole('button', { name: button, exact: true }).click()
+    } else await pageAction(page, button)
+    const editor = formPage ? page.getByRole('region', { name: title, exact: true }) : await modal(page, title)
+    await expect(editor).toBeVisible()
+    return editor
+  }
+  const editor = await openEditor()
   await editor.getByLabel(fieldLabel, { exact: true }).fill('撤权前的临时填写')
   await settleRPCPage(page)
   try {
@@ -66,20 +79,14 @@ export async function verifyPurchaseSourceRevocation({ client, page, role, actio
     await refreshProfile()
   }
   await expect(page.getByRole('status').filter({ hasText: `${action.label}还需` })).toHaveCount(0)
-  await expect(actionButton).toBeVisible()
   await settleRPCPage(page)
-  if (selectionID) await selectRow(page, selectionID)
-  await pageAction(page, button)
-  const restored = formPage ? page.getByRole('region', { name: title, exact: true }) : await modal(page, title)
-  await expect(restored).toBeVisible()
+  const restored = await openEditor()
   await expect(restored.getByLabel(fieldLabel, { exact: true })).toHaveValue(initialValue)
   await restored.getByRole('button', { name: formPage ? '返回列表' : closeText, exact: true }).click()
   await expect(restored).toBeHidden()
   if (verifyOwnPermission) {
     try {
-      if (selectionID) await selectRow(page, selectionID)
-      await pageAction(page, button)
-      const ownEditor = await modal(page, title)
+      const ownEditor = await openEditor()
       await ownEditor.getByLabel(fieldLabel, { exact: true }).fill('本岗撤权前的临时填写')
       await settleRPCPage(page)
       await setPermissions(original.permissions.filter((key) => key !== action.permission))
@@ -95,9 +102,7 @@ export async function verifyPurchaseSourceRevocation({ client, page, role, actio
   if (verifyOwnPermission) {
     for (const required of action.preparationPermissions) {
       try {
-        if (selectionID) await selectRow(page, selectionID)
-        await pageAction(page, button)
-        const preparationEditor = await modal(page, title)
+        const preparationEditor = await openEditor()
         await preparationEditor.getByLabel(fieldLabel, { exact: true }).fill('准备资料撤权前的临时填写')
         await settleRPCPage(page)
         await setPermissions(original.permissions.filter((key) => key !== required))
@@ -111,6 +116,6 @@ export async function verifyPurchaseSourceRevocation({ client, page, role, actio
       }
     }
   }
-  const extra = exercise ? await exercise({ setPermissions, original, refreshProfile, actionButton }) : {}
+  const extra = exercise ? await exercise({ setPermissions, original, refreshProfile, openEditor }) : {}
   return { role, permission, modalClosed: true, actionHidden: true, reasonVisible: true, deniedWithoutWrite: true, restored: true, staleValuesCleared: true, ownPermissionRevoked: verifyOwnPermission, preparationPermissionRevoked: verifyOwnPermission && action.preparationPermissions.length > 0, screenshot: `source-permission-${proofKey}.png`, ...extra }
 }

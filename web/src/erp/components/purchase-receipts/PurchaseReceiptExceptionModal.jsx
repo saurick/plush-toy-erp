@@ -160,7 +160,6 @@ export default function PurchaseReceiptExceptionModal({
                   tableProps={{
                     label: detailTitle,
                     showSequence: true,
-                    expandableDetails: true,
                     columns: [
                     { label: '来源明细', required: true },
                     ...(!isReturn
@@ -184,7 +183,6 @@ export default function PurchaseReceiptExceptionModal({
                         className="erp-purchase-receipt-exception-row"
                         label={`${isReturn ? '退货' : '调整'}明细 ${index + 1}`}
                         sequence={index + 1}
-                        detailsToggleLabel="明细备注"
                         cells={[
                           <Form.Item
                             {...field}

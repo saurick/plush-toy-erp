@@ -23,7 +23,7 @@ func(d *jsonrpcDispatcher) Handle(url,method,id string,pm map[string]any)(string
 func(d *jsonrpcDispatcher) handleOrders(method,id string,pm map[string]any)(string,*v1.JsonrpcResult,error){
  if method=="empty"{return id,&v1.JsonrpcResult{Code:0},nil}
  if method=="get"{order,_:=d.uc.Get();return id,okData(map[string]any{"order":orderMap(order)}),nil}
- if method=="encoded"{value:=DTO{ID:1,Child:&Child{Label:"demo"}};raw,_:=json.Marshal(value);var data map[string]any;json.Unmarshal(raw,&data);return id,okData(data),nil}
+ if method=="encoded"{value:=DTO{ID:1,Child:&Child{}};raw,_:=json.Marshal(value);var data map[string]any;json.Unmarshal(raw,&data);return id,okData(data),nil}
  return id,okData(map[string]any{"unrelated":true}),nil
 }
 func okData(data map[string]any)*v1.JsonrpcResult{return &v1.JsonrpcResult{Code:0,Data:newDataStruct(data)}}
@@ -62,6 +62,9 @@ type DTO struct{ID int ` + "`json:\"id\"`" + `;Child *Child ` + "`json:\"child\"
 	if len(encoded.Fields) != 2 || encoded.Fields["Private"] != nil || encoded.Fields["child"] == nil || encoded.Fields["child"].Fields["label"] == nil || encoded.Fields["child"].Fields["label"].Type != "string" {
 		t.Fatalf("JSON tags/nested object: %#v", encoded)
 	}
+	if got := encoded.Fields["child"].Fields["label"].Source; got != (rpcSourceRef{Path: "server/internal/service/jsonrpc.go", Symbol: "Child.Label"}) {
+		t.Fatalf("wrong JSON field source: %+v", got)
+	}
 	fields := rpcShapeFields(&rpcWireShape{Type: "object", Fields: map[string]*rpcWireShape{"keys": {Type: "array", Item: &rpcWireShape{Type: "string"}}}}, "result.data")
 	if len(fields) != 2 || fields[1].Name != "result.data.keys[]" || fields[1].Type != "string" {
 		t.Fatalf("primitive array element type missing: %#v", fields)
@@ -87,7 +90,7 @@ func TestRPCResponseWireShapesCoverRegisteredMethods(t *testing.T) {
 			}
 			for _, field := range rpcShapeFields(shape, "result.data") {
 				if strings.HasPrefix(field.Type, "unresolved") {
-					missing = append(missing, domain+"."+method+":"+field.Name+" ("+field.Expression+fmt.Sprintf(" %s:%d", field.Source.Path, field.Source.Line)+")")
+					missing = append(missing, fmt.Sprintf("%s.%s:%s (%s %s#%s)", domain, method, field.Name, field.Expression, field.Source.Path, field.Source.Symbol))
 				}
 			}
 		}

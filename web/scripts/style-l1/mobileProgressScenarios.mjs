@@ -15,6 +15,8 @@ import {
 } from './controlAffordanceAssertions.mjs'
 import { progressFixtureData } from './businessProgressFixtures.mjs'
 import { statisticsFixtureData } from './businessStatisticsFixtures.mjs'
+import { dateFilterButton, openDateFilter } from './dateFilterActions.mjs'
+import { chooseSelectOption } from './selectControlActions.mjs'
 import { assertMobileFilterOutsideDismissal } from './mobileFilterPopoverAssertions.mjs'
 import { createMobileFilterScrollScenarios } from './mobileFilterScrollScenarios.mjs'
 import { assertMobileFilterClearControl } from './mobileFilterConsistencyAssertions.mjs'
@@ -476,8 +478,10 @@ data: {
         if (!allowed) {
           assert.equal(calls.length, 0)
           assert.equal(imageCalls.length, 0)
-          await page.getByRole('tab',{name:'按单据',exact:true}).click()
-          await page.getByRole('region', { name: '按单据查看任务', exact: true }).waitFor()
+          const summary = page.getByTestId('mobile-task-list-toolbar').getByRole('button', { name: '按单据汇总', exact: true })
+          await summary.click()
+          await page.getByRole('region', { name: '按单据汇总的任务列表', exact: true }).waitFor()
+          await summary.click()
           assert.equal(await page.getByRole('tab', { name: '经营统计', exact: true }).count(), 0)
           await page.getByTestId('mobile-role-nav-tasks').click()
           await page
@@ -501,7 +505,7 @@ data: {
         const searchPage = mobileSearchPage(page)
         const searchInput = searchPage.getByLabel('搜索进度')
         const prefix = role === 'pmc' ? 'MO' : 'SO'
-        assert.equal(await panel.getByRole('tab',{name:'按单据'}).count(),0)
+        assert.equal(await panel.getByRole('button', { name: '按单据汇总', exact: true }).count(), 0)
         await panel.getByRole('tab', { name: role === 'pmc' ? '生产执行' : '订单交付', exact: true }).click()
         await panel
           .getByRole('button', {
@@ -1645,6 +1649,8 @@ data: {
   })
   const boss = scenarios.find((scenario) => scenario.name === 'mobile-progress-boss')
   const managementPermissions = ['workflow.task.supervise', 'field.sales_commercial.read', 'finance.receivable.read', 'field.finance_settlement.read']
+  const statisticsCalls = []
+  let failStatisticsOnce = false
   const managerStatistics = {
     ...boss,
     name: 'mobile-management-progress-statistics',
@@ -1669,31 +1675,143 @@ owner_role_key: 'warehouse',
     }],
     beforeNavigate: async (page) => {
       await boss.beforeNavigate(page)
+      statisticsCalls.length = 0
+      failStatisticsOnce = false
       await page.route('**/rpc/business', (route) => {
         const { id, method, params = {} } = route.request().postDataJSON()
-        if (!['get_delivery_statistics', 'get_receivable_statistics'].includes(method)) return route.fallback()
-        const data = statisticsFixtureData(params, { ages: method === 'get_receivable_statistics' })
+        if (!['get_delivery_statistics', 'get_receivable_statistics', 'list_delivery_statistics_sources', 'list_receivable_statistics_sources'].includes(method)) return route.fallback()
+        statisticsCalls.push({ method, params })
+        if (failStatisticsOnce) {
+          failStatisticsOnce = false
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 99999, message: '查询失败' } } })
+        }
+        const data = statisticsFixtureData(params, { ages: method.includes('receivable'), sources: method.startsWith('list_') })
         return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, message: 'OK', data } } })
       })
     },
     verify: async (page) => {
       const panel = page.getByTestId('mobile-progress-panel')
       await page.getByTestId('mobile-role-nav-tasks').click()
-      await page.getByRole('tab',{name:'按单据',exact:true}).click()
-      const roleProgress = page.getByRole('region', { name: '按单据查看任务', exact: true })
-      await roleProgress.getByRole('button', { name: /受阻与异常/ }).click()
+      await page.getByTestId('mobile-task-list-toolbar').getByRole('button', { name: '按单据汇总', exact: true }).click()
+      const roleProgress = page.getByRole('region', { name: '按单据汇总的任务列表', exact: true })
       await roleProgress.getByText('确认面料交期', { exact: true }).waitFor()
-      const warehouseItem = roleProgress.getByRole('button', { name: '核对成品入库异常', exact: true })
+      const warehouseItem = roleProgress.getByRole('button', { name: /核对成品入库异常/u })
       assert.equal(await warehouseItem.count(), 0, '岗位首屏使用老板岗位范围')
-      await roleProgress.locator('.ant-select-selector').click()
-      await page.locator('.ant-select-dropdown:visible').getByText('全部可见岗位', { exact: true }).click()
-      await roleProgress.getByRole('button',{name:/SO-0001/}).first().click()
-      await warehouseItem.waitFor()
+      await roleProgress.getByRole('button', { name: 'SO-0001 关联事项', exact: true }).click()
+      const related = roleProgress.getByRole('region', { name: '本单待处理', exact: true })
+      await related.getByRole('button', { name: /确认面料交期/u }).waitFor()
+      assert.equal(await warehouseItem.count(), 0, '展开沿用当前岗位范围')
       await page.getByTestId('mobile-role-nav-progress').click()
       await panel.getByRole('tab', { name: '经营统计', exact: true }).click()
       await panel.getByRole('group', { name: '交付状态筛选', exact: true }).waitFor()
+      const stats = panel.locator('.erp-statistics-results')
+      const scroll = panel.locator('.mobile-progress-scroll')
+      const results = stats.getByRole('list', { name: '统计汇总', exact: true })
+      const sourceRows = stats.getByRole('list', { name: '来源记录', exact: true })
+      const overview = results.getByRole('button', { name: '晨星礼品', exact: true })
+      const filterTrigger = stats.getByRole('button', { name: /^筛选统计/u })
+      const filters = page.getByRole('dialog', { name: '筛选统计', exact: true })
+      const openFilters = async () => {
+        if (!(await filters.isVisible())) await filterTrigger.click()
+        await filters.waitFor()
+      }
+      const assertCardsFit = async (list) => {
+        const geometry = await list.evaluate((node) => ({
+          width: node.clientWidth,
+          scrollWidth: node.scrollWidth,
+          firstCardTop: node.firstElementChild.getBoundingClientRect().top,
+          scrollBottom: node.closest('.mobile-progress-scroll').getBoundingClientRect().bottom,
+        }))
+        assert(geometry.scrollWidth <= geometry.width + 1, JSON.stringify(geometry))
+        assert(geometry.firstCardTop + 90 < geometry.scrollBottom, '首屏应读到首张卡的主要结果')
+        assert.equal(await stats.getByRole('table').count(), 0)
+      }
+      await overview.waitFor()
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 })
+        await assertCardsFit(results)
+      }
+      await page.screenshot({ path: path.join(outputDir, 'mobile-statistics-delivery.png') })
+      await openFilters()
+      await dateFilterButton(await openDateFilter(page, filters), '不限').click()
+      await stats.getByText(/全部交期 · CNY/u).waitFor()
+      await openFilters()
+      await chooseSelectOption(filters.getByRole('combobox', { name: '统计排序', exact: true }), { label: '名称降序' })
+      await openFilters()
+      const search = filters.getByRole('searchbox', { name: '搜索客户', exact: true })
+      await search.fill('晨星')
+      await search.press('Enter')
+      await stats.getByText(/搜索 晨星/u).waitFor()
+      await overview.waitFor()
+      assert.equal(statisticsCalls.at(-1).params.period, 'all')
+      assert.equal(statisticsCalls.at(-1).params.direction, 'desc')
+      assert.equal(statisticsCalls.at(-1).params.sort, 'name')
+      assert.equal(statisticsCalls.at(-1).params.keyword, '晨星')
+      await openFilters()
+      const currencies = filters.getByRole('group', { name: '统计币种', exact: true })
+      await currencies.getByRole('button', { name: 'USD', exact: true }).click()
+      await stats.getByText('当前筛选暂无记录', { exact: true }).waitFor()
+      await currencies.getByRole('button', { name: 'CNY', exact: true }).click()
+      await overview.waitFor()
+      assert.equal(statisticsCalls.at(-1).params.keyword, '晨星')
+      await filters.getByRole('button', { name: '关闭筛选', exact: true }).click()
+      await stats.getByText('图表', { exact: true }).click()
+      await stats.locator('.erp-statistics-stack button').first().tap()
+      await page.getByRole('button', { name: '查看来源订单', exact: true }).tap()
+      await sourceRows.getByRole('button', { name: /^SO-/u }).first().waitFor()
+      await assertCardsFit(sourceRows)
+      assert.equal(statisticsCalls.at(-1).method, 'list_delivery_statistics_sources')
+      assert.equal(statisticsCalls.at(-1).params.keyword, '晨星')
+      await stats.getByRole('button', { name: '返回汇总', exact: true }).click()
+      await stats.locator('.erp-statistics-chart').waitFor()
+      await stats.getByText('列表', { exact: true }).click()
+      await openFilters()
+      await filters.getByRole('button', { name: '清除搜索', exact: true }).click()
+      await filters.getByRole('button', { name: '关闭筛选', exact: true }).click()
+      const pager = stats.getByRole('navigation', { name: '统计汇总分页' })
+      await pager.getByRole('button', { name: '下一页', exact: true }).click()
+      await pager.getByRole('status').filter({ hasText: '第 9-10 条' }).waitFor()
+      assert.equal(await results.getByRole('listitem').count(), 2)
+      await page.setViewportSize({ width: 320, height: 620 })
+      const lastFields = results.getByRole('listitem').last().locator('details')
+      await lastFields.locator('summary').click()
+      const nextPageGroup = results.locator('[data-statistics-group]').last()
+      await scroll.evaluate((node) => node.scrollTo(0, 100))
+      await nextPageGroup.scrollIntoViewIfNeeded()
+      await nextPageGroup.evaluate((button) => button.addEventListener('click', () => {
+        const container = button.closest('.mobile-progress-scroll')
+        container.dataset.statisticsDrillTop = String(container.scrollTop)
+      }, { capture: true, once: true }))
+      await nextPageGroup.click()
+      const savedTop = Number(await scroll.getAttribute('data-statistics-drill-top'))
+      assert(savedTop > 0, '需要实际滚动后再验证返回位置')
+      await sourceRows.waitFor()
+      await stats.getByRole('button', { name: '返回汇总', exact: true }).click()
+      await pager.getByRole('status').filter({ hasText: '第 9-10 条' }).waitFor()
+      const returnedTop = await scroll.evaluate((node) => node.scrollTop)
+      assert(Math.abs(returnedTop - savedTop) <= 2, `返回后应恢复滚动位置 ${returnedTop}/${savedTop}`)
+      assert(await nextPageGroup.evaluate((node) => document.activeElement === node))
+      assert(await lastFields.evaluate((node) => node.open))
+      await page.setViewportSize({ width: 320, height: 844 })
+      failStatisticsOnce = true
       await panel.getByRole('tab', { name: '应收账龄', exact: true }).click()
+      await stats.getByRole('button', { name: '重试', exact: true }).click()
       await panel.getByRole('group', { name: '账龄筛选', exact: true }).waitFor()
+      await results.getByText('未结金额 · CNY', { exact: true }).first().waitFor()
+      await assertCardsFit(results)
+      const moneyLines = await results.getByRole('listitem').first().locator(':scope > dl .erp-statistics-value').evaluateAll((buttons) =>
+        buttons.filter((button) => /\.\d{2}$/u.test(button.textContent)).map((button) => {
+          const range = document.createRange()
+          range.selectNodeContents(button.querySelector('span'))
+          return range.getClientRects().length
+        })
+      )
+      assert.deepEqual(moneyLines, [1, 1], '窄屏完整显示金额小数位')
+      await page.screenshot({ path: path.join(outputDir, 'mobile-statistics-receivables.png') })
+      await results.locator('[data-statistics-group]').first().click()
+      await sourceRows.getByText(/^AR-/u).first().waitFor()
+      await assertCardsFit(sourceRows)
+      assert.equal(statisticsCalls.at(-1).method, 'list_receivable_statistics_sources')
       assert.equal(new URL(page.url()).pathname, '/m/boss/tasks')
       await assertNoHorizontalOverflow(page, 'mobile-management-progress-statistics')
     },

@@ -238,6 +238,7 @@ function summaryFixture() {
       fingerprint: REPOSITORY_FINGERPRINT,
     },
     acceptancePlan: projectDataPreparationAcceptancePlan(ACCEPTANCE_PLAN),
+    fullAcceptance: { currentStatus: 'missing', receipts: [], unreadableCount: 0 },
     datasetContract: {
       kind: 'plush.dev-data-environment-contract',
       datasetKey: 'yoyoosun-manual-acceptance',

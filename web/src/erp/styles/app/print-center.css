@@ -913,45 +913,6 @@
   font-weight: 400;
 }
 
-.erp-print-shell__tool-section > details > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: max(32px, var(--erp-touch-target, 0px));
-  color: var(--erp-text);
-  font-size: var(--erp-font-body);
-  font-weight: 600;
-  line-height: 20px;
-  list-style: none;
-  cursor: pointer;
-}
-
-.erp-print-shell__tool-section > details > summary::-webkit-details-marker {
-  display: none;
-}
-
-.erp-print-shell__tool-section > details > summary::after {
-  content: '';
-  flex: 0 0 6px;
-  width: 6px;
-  height: 6px;
-  margin: 0 3px 3px auto;
-  border-right: 1.5px solid var(--erp-text-subtle);
-  border-bottom: 1.5px solid var(--erp-text-subtle);
-  transform: rotate(45deg);
-}
-
-.erp-print-shell__tool-section > details[open] > summary::after {
-  margin-bottom: -3px;
-  transform: rotate(225deg);
-}
-
-.erp-print-shell__tool-section
-  > details[open]
-  > .erp-print-shell__tool-content {
-  padding-top: 8px;
-}
-
 .erp-print-shell__tool-count {
   color: var(--erp-text-subtle);
   font-size: var(--erp-font-caption);
@@ -986,11 +947,6 @@
 
 .erp-print-shell__toolbar .erp-print-tool-icon {
   color: inherit;
-}
-
-.erp-print-shell__record-panel :is(button, summary):focus-visible {
-  outline: 2px solid var(--erp-primary);
-  outline-offset: 2px;
 }
 
 .erp-print-shell__selection {

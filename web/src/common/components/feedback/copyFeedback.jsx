@@ -38,6 +38,6 @@ export function showCopySuccess(label, trigger, messageApi = message) {
   })
 }
 
-export function showCopyFailure(content = '复制失败，请手动复制') {
-  message.error({ key: COPY_FAILURE_KEY, content })
+export function showCopyFailure(content = '复制失败，请手动复制', messageApi = message) {
+  messageApi.error({ key: COPY_FAILURE_KEY, content })
 }

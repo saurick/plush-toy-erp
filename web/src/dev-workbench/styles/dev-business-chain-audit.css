@@ -1,25 +1,11 @@
 .erp-dev-chain-audit {
   display: grid;
-  gap: 16px;
+  gap: var(--dev-workbench-section-gap, 8px);
   min-width: 0;
+}
+
+.erp-dev-chain-audit--reading {
   padding: var(--dev-workbench-panel-padding);
-}
-
-.erp-dev-chain-audit__header,
-.erp-dev-chain-audit__toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.erp-dev-chain-audit__header {
-  justify-content: space-between;
-}
-
-.erp-dev-chain-audit__header h2 {
-  margin: 0;
-  font-size: 16px;
 }
 
 .erp-dev-chain-audit__batch-select {
@@ -28,8 +14,8 @@
 }
 
 .erp-dev-chain-audit__toolbar .erp-search-input {
-  width: 310px;
-  max-width: 100%;
+  flex: 1 1 168px;
+  max-width: 310px;
 }
 
 .erp-dev-chain-audit__context {
@@ -44,6 +30,54 @@
 .erp-dev-chain-audit__context .ant-btn {
   height: auto;
   padding: 0;
+}
+
+.erp-dev-chain-audit__command {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.erp-dev-chain-audit__reading {
+  --erp-workbench-reading-columns: minmax(216px, 27%) minmax(0, 1fr);
+}
+
+.erp-dev-chain-audit__steps-content {
+  display: grid;
+  min-width: 0;
+  gap: var(--dev-workbench-section-gap);
+}
+
+.erp-dev-chain-audit__results {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.erp-dev-chain-audit__results .erp-search-input {
+  width: min(100%, 310px);
+}
+
+.erp-dev-chain-audit__chain-name {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.erp-dev-chain-audit__steps-heading h2 {
+  margin: 0;
+  font-size: var(--erp-font-emphasis);
+}
+
+.erp-dev-chain-audit__back-to-chains {
+  display: none;
+}
+
+@media (width <= 760px) {
+  .erp-dev-chain-audit__back-to-chains {
+    display: inline-flex;
+  }
 }
 
 .erp-dev-chain-audit__stack {
@@ -100,20 +134,26 @@
   padding-left: 20px;
 }
 
-:is(.erp-dev-chain-audit, .erp-dev-chain-audit-drawer) :is(code, td, dd, a) {
+.erp-dev-chain-audit :is(code, td, dd, a) {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
 
-.erp-dev-chain-audit__chain-link {
+.erp-dev-chain-audit__step-link {
   height: auto;
   padding: 0;
   white-space: normal;
   text-align: left;
 }
 
-.erp-dev-chain-audit__chain-link[aria-current='true'] {
+.erp-dev-chain-audit__overview > summary {
+  color: var(--erp-text);
   font-weight: 600;
+  cursor: pointer;
+}
+
+.erp-dev-chain-audit__overview > :is(.erp-dev-chain-audit__stack, .erp-workbench-facts) {
+  margin-block-start: 12px;
 }
 
 .erp-dev-chain-audit__limits li {
@@ -122,14 +162,6 @@
 
 .erp-dev-chain-audit__verdict {
   margin: 0;
-}
-
-.erp-dev-chain-audit-drawer .erp-dev-task-nav {
-  justify-self: start;
-}
-
-.erp-dev-chain-audit-drawer .erp-workbench-facts dd {
-  overflow-wrap: anywhere;
 }
 
 .erp-dev-chain-audit__replay-assertions {

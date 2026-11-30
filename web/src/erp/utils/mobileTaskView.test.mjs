@@ -182,6 +182,20 @@ test('mobileTaskView: 空 payload 不报错并提供安全默认值', () => {
   assert.deepEqual(view.related_documents, [])
 })
 
+test('mobileTaskView: 办理要求使用具体任务说明，来源单据待办和空说明不显示', () => {
+  const options = { nowMs: NOW_MS }
+  const wrapped = task({ payload: { complete_condition: '  核对本次实收数量。  ' } })
+  assert.equal(buildMobileTaskView(wrapped, options).complete_condition, '核对本次实收数量。')
+  assert.equal(buildMobileTaskView(task({ payload: { complete_condition: '  ' } }), options).complete_condition, '')
+  const fulfillment = task({
+    task_group: 'handoff_shipment_execute',
+    payload: { complete_condition: '办理来源单据后自动更新待办' },
+  })
+  const view = buildMobileTaskView(fulfillment, options)
+  assert.equal(view.complete_condition, '')
+  assert.equal(view.payload.complete_condition, fulfillment.payload.complete_condition)
+})
+
 test('mobileTaskView: 服务端授权的 todo history risk 只做映射和排序', () => {
   const todoViews = buildMobileTaskListForRole(
     [

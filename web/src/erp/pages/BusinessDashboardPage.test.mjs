@@ -87,10 +87,6 @@ const progressSummaryStyles = readFileSync(
   ),
   'utf8'
 )
-const mobileProgressStyles = readFileSync(
-  fileURLToPath(new URL('../mobile/mobileProgress.css', import.meta.url)),
-  'utf8'
-)
 const designTokens = readFileSync(
   fileURLToPath(new URL('../styles/app/design-tokens.css', import.meta.url)),
   'utf8'
@@ -219,12 +215,8 @@ test('progress details group records without navigation to source documents', as
   assert.doesNotMatch(drawer, /onNavigate|打开原单|跟踪本单|本单采购跟进/u)
   assert.match(
     drawer,
-    /mobile-progress-detail-group-trigger[\s\S]*?aria-expanded=\{expanded\}/u
+    /aria-label="生产执行记录分类"[\s\S]*?role="tabpanel"/u
   )
   assert.doesNotMatch(drawer, /查看业务明细|查看关联任务/u)
   assert.match(drawer, /erp-progress-detail-scroll/u)
-  assert.match(
-    mobileProgressStyles,
-    /\.mobile-progress-detail-group-trigger \{[\s\S]*?min-height: 52px;/u
-  )
 })

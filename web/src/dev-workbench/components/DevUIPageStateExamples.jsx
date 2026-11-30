@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useLayoutEffect, useState } from 'react'
 import { Alert, Button, Tag } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
@@ -111,7 +111,7 @@ function MobileExample({
             { key: 'done', label: '已办' },
           ]}
         />
-        <div className="erp-control-example-row" aria-label="样例查询条件">
+        <div className="erp-control-example-row" aria-label="样例查询条件" data-sample-part="page-conditions">
           <FilterChip
             selected={attentionOnly}
             onClick={() => {
@@ -131,7 +131,7 @@ function MobileExample({
           </Button>
         </div>
       </div>
-      <div className="erp-page-state-phone__scroll">
+      <div className="erp-page-state-phone__scroll" data-sample-part={pending ? 'page-loading' : undefined}>
         <div className="erp-page-state-phone__feedback" role="status">
           {state === 'refreshing'
             ? '正在刷新，保留当前内容'
@@ -146,10 +146,12 @@ function MobileExample({
           label={`正在加载${tab === 'done' ? '已办' : '待办'}任务`}
         >
           {['empty', 'filtered', 'error', 'refresh-error'].includes(state) && (
-            <EmptyOrError state={state} recover={recover} />
+            <div data-sample-part={state === 'refresh-error' ? 'page-refresh' : undefined}>
+              <EmptyOrError state={state} recover={recover} />
+            </div>
           )}
           {hasRows && (
-            <div className="mobile-task-card-list">
+            <div className="mobile-task-card-list" data-sample-part="page-visible-record">
               {TASKS.map((task) => (
                 <WorkflowTaskCard
                   key={task.id}
@@ -226,11 +228,21 @@ function DesktopExample({ state, setState }) {
   )
 }
 
-export default function DevUIPageStateExamples({ annotate } = {}) {
+export default function DevUIPageStateExamples({ annotate, usageExample } = {}) {
   const [device, setDevice] = useState('mobile')
   const [state, setState] = useState('loading')
   const [width, setWidth] = useState(390)
   const [attentionOnly, setAttentionOnly] = useState(false)
+  useLayoutEffect(() => {
+    if (!usageExample) return
+    setDevice(usageExample === 'page-specs' ? 'specifications' : 'mobile')
+    setState({
+      'page-refresh': 'refresh-error',
+      'page-empty': 'filtered',
+      'page-error': 'error',
+    }[usageExample] || 'loading')
+    setAttentionOnly(usageExample === 'page-empty')
+  }, [usageExample])
   const states = device === 'mobile' ? UI_DESIGN_MOBILE_STATES : DESKTOP_STATES
   const options = [
     { value: 'mobile', label: '手机任务' },
@@ -315,7 +327,7 @@ export default function DevUIPageStateExamples({ annotate } = {}) {
         {hint}
         {sample}
       </div>
-      <div hidden={showExample}><DevUIEmptyExamples /></div>
+      <div hidden={showExample}><DevUIEmptyExamples usageExample={usageExample === 'page-specs' ? 'empty-list' : undefined} /></div>
     </>
   )
 }

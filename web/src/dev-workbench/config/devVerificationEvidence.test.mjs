@@ -247,6 +247,30 @@ test('partial read failures preserve independently available evidence and expose
   assert.doesNotMatch(JSON.stringify(result), /private error|private token/u)
 })
 
+test('target-only reads verify receipts without requesting CI', async () => {
+  const input = fixture()
+  let ciRequests = 0
+  const result = await readDevVerificationEvidence({
+    includeCi: false,
+    qualityClient: {
+      summary: async () => {
+        ciRequests += 1
+        return input.quality
+      },
+    },
+    deliveryClient: {
+      summary: async () => input.delivery,
+      history: async ({ target }) => ({ operations: input.delivery.operations.filter((item) => item.target === target) }),
+      operation: async (id) => input.operations[id],
+    },
+  })
+  assert.equal(ciRequests, 0)
+  assert.deepEqual(result.ci, { passed: false, evidence: null })
+  assert.equal(result.pending.ci, false)
+  assert(result.targets.every(({ passed }) => passed))
+  assert.deepEqual(result.errors, [])
+})
+
 test('ready target receipts are published while CI is pending, and cancellation suppresses late publications', async () => {
   const input = fixture()
   let finishCI

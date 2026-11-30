@@ -11,7 +11,7 @@ func (d *jsonrpcDispatcher) handleWorkflowHandlingChain(ctx context.Context, id 
 	if res := d.RequireAdminRBACPermission(ctx, biz.PermissionWorkflowTaskRead); res != nil {
 		return id, res, nil
 	}
-	if res := rejectUnknownWorkflowTaskParams(pm, "get_task_handling_chain", "task_id", "view", "offset"); res != nil {
+	if res := rejectUnknownWorkflowTaskParams(pm, "get_task_handling_chain", "task_id", "view", "offset", "source_key"); res != nil {
 		return id, res, nil
 	}
 	taskID, valid := getRequiredJSONRPCPositiveInt(pm, "task_id")
@@ -38,12 +38,29 @@ func (d *jsonrpcDispatcher) handleWorkflowHandlingChain(ctx context.Context, id 
 	if !valid || offset > workflowTaskBoardMaxOffset {
 		return id, &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "任务链分页条件无效"}, nil
 	}
-	chain, err := d.workflowUC.GetHandlingChainPage(ctx, taskID, view, scope, offset)
+	sourceKey := ""
+	if raw, exists := pm["source_key"]; exists {
+		key, ok := raw.(string)
+		if !ok || key == "" || len(key) > 64 || view != biz.WorkflowHandlingChainOrderView {
+			return id, &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "任务链来源范围无效"}, nil
+		}
+		sourceKey = key
+	}
+	chain, err := d.workflowUC.GetHandlingChainPage(ctx, taskID, view, scope, offset, sourceKey)
 	if err != nil {
 		return id, d.mapWorkflowError(ctx, err), nil
 	}
 	items := workflowHandlingChainItems(chain)
-	return id, &v1.JsonrpcResult{Code: errcode.OK.Code, Message: errcode.OK.Message, Data: newDataStruct(map[string]any{"items": items, "truncated": chain.Truncated})}, nil
+	sources := make([]any, 0, len(chain.Sources))
+	for _, source := range chain.Sources {
+		sources = append(sources, map[string]any{"key": source.Key, "kind": source.Kind, "no": source.No})
+	}
+	data := map[string]any{"items": items, "truncated": chain.Truncated, "source_key": chain.SourceKey, "sources": sources}
+	if view != biz.WorkflowHandlingChainOrderView {
+		delete(data, "source_key")
+		delete(data, "sources")
+	}
+	return id, &v1.JsonrpcResult{Code: errcode.OK.Code, Message: errcode.OK.Message, Data: newDataStruct(data)}, nil
 }
 
 func workflowHandlingChainItems(chain *biz.WorkflowHandlingChain) []any {

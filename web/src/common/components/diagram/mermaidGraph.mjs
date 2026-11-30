@@ -1,5 +1,11 @@
 import { DIAGRAM_NODE_TYPES, DIAGRAM_DOMAINS, diagramIconLabel, diagramNodeType } from './diagramSemantics.mjs'
 
+export function mermaidFlowNode(id, content, shape) {
+  if (shape === 'cylinder') return `${id}[("${content}")]`
+  if (shape === 'terminal') return `${id}(["${content}"])`
+  return `${id}["${content}"]`
+}
+
 // IDs are generated locally; business keys and labels never become executable Mermaid syntax.
 export const escapeBusinessGraphLabel = (value) =>
   String(value ?? '').replace(
@@ -166,7 +172,7 @@ export function buildBusinessFlowMermaid(
       [node.label || node.key, subtitle].filter(Boolean).join('\n')
     )
     const content = diagramIconLabel(label, type)
-    return `  ${ids.get(node.key)}${node.terminal || node.kind === 'terminal' ? `(["${content}"])` : `["${content}"]`}`
+    return `  ${mermaidFlowNode(ids.get(node.key), content, node.terminal || node.kind === 'terminal' ? 'terminal' : node.shape)}`
   }
   const grouped = new Set()
   for (const [index, group] of groups.entries()) {

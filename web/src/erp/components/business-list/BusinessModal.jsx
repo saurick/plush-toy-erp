@@ -1,6 +1,5 @@
 import React from 'react'
 import { theme } from 'antd'
-import { revealBusinessLineItemErrors } from './businessLineItemDisclosure.mjs'
 import Modal from '@/common/components/modal/AppModal'
 import { resolveBusinessModalWidth } from '../../utils/modalSizes.mjs'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
@@ -80,7 +79,6 @@ export default function BusinessModal({
     setSubmitting(true)
     const focusErrors = (fields) => {
       if (!fields?.length) return
-      revealBusinessLineItemErrors(form, fields)
       form?.scrollToField(fields[0].name, { focus: true, block: 'nearest' })
     }
     try {

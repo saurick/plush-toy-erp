@@ -35,6 +35,23 @@ func loadWorkflowTaskBoard(ctx context.Context, client *ent.Client, query biz.Wo
 	if query.ProgressView != "" {
 		return loadWorkflowProgress(ctx, client, query)
 	}
+	if query.Document.View != "" {
+		visible := applyWorkflowTaskBoardVisibility(client.WorkflowTask.Query(), query)
+		candidates, err := applyWorkflowTaskBoardFilters(visible.Clone(), query)
+		if err != nil {
+			return nil, err
+		}
+		lane, err := workflowTaskBoardLanePredicate(query.LaneKey, query)
+		if err != nil {
+			return nil, err
+		}
+		order, err := workflowTaskBoardOrderExpressions(query.Sort, query.LaneKey)
+		if err != nil {
+			return nil, err
+		}
+		page, err := loadWorkflowTaskDocumentPage(ctx, client, candidates.Where(lane), visible, query.Document, query.Limit, query.SnapshotAt, order)
+		return &biz.WorkflowTaskBoard{Document: page}, err
+	}
 	if query.Calendar != nil {
 		base, err := applyWorkflowTaskBoardFilters(applyWorkflowTaskBoardVisibility(client.WorkflowTask.Query(), query), query)
 		if err != nil {
@@ -199,45 +216,45 @@ func loadWorkflowTaskBoardCounts(ctx context.Context, base *ent.WorkflowTaskQuer
 }
 
 func workflowTaskBoardOrder(sortKey, laneKey string) ([]workflowtask.OrderOption, error) {
+	order, err := workflowTaskBoardOrderExpressions(sortKey, laneKey)
+	if err != nil {
+		return nil, err
+	}
+	return []workflowtask.OrderOption{func(s *entsql.Selector) { s.OrderExpr(order...) }}, nil
+}
+
+func workflowTaskBoardOrderExpressions(sortKey, laneKey string) ([]entsql.Querier, error) {
+	last := entsql.Expr("id DESC")
 	switch sortKey {
 	case "", biz.WorkflowTaskBoardSortSmart:
 		if laneKey == biz.WorkflowTaskBoardLaneFinished {
-			return []workflowtask.OrderOption{
-				workflowtask.ByCompletedAt(entsql.OrderDesc(), entsql.OrderNullsLast()),
-				workflowtask.ByUpdatedAt(entsql.OrderDesc()),
-				ent.Desc(workflowtask.FieldID),
+			return []entsql.Querier{
+				entsql.Expr("completed_at DESC NULLS LAST"),
+				entsql.Expr("updated_at DESC"),
+				last,
 			}, nil
 		}
-		return []workflowtask.OrderOption{
-			workflowtask.ByCriticalPath(entsql.OrderDesc()),
-			workflowtask.ByPriority(entsql.OrderDesc()),
-			workflowtask.ByDueAt(entsql.OrderAsc(), entsql.OrderNullsLast()),
-			ent.Desc(workflowtask.FieldID),
+		return []entsql.Querier{
+			entsql.Expr("critical_path DESC"),
+			entsql.Expr("priority DESC"),
+			entsql.Expr("due_at ASC NULLS LAST"),
+			last,
 		}, nil
 	case biz.WorkflowTaskBoardSortDueSoon:
-		return []workflowtask.OrderOption{
-			workflowtask.ByDueAt(entsql.OrderAsc(), entsql.OrderNullsLast()),
-			workflowtask.ByPriority(entsql.OrderDesc()),
-			ent.Desc(workflowtask.FieldID),
+		return []entsql.Querier{
+			entsql.Expr("due_at ASC NULLS LAST"),
+			entsql.Expr("priority DESC"),
+			last,
 		}, nil
 	case biz.WorkflowTaskBoardSortNewest:
-		return []workflowtask.OrderOption{
-			workflowtask.ByCreatedAt(entsql.OrderDesc()),
-			ent.Desc(workflowtask.FieldID),
-		}, nil
+		return []entsql.Querier{entsql.Expr("created_at DESC"), last}, nil
 	case biz.WorkflowTaskBoardSortTimeAsc, biz.WorkflowTaskBoardSortTimeDesc:
 		// The list shows the deadline of an open task and the actual end time of a closed task.
-		return []workflowtask.OrderOption{func(s *entsql.Selector) {
-			s.OrderExprFunc(func(b *entsql.Builder) {
-				b.WriteString("CASE WHEN ").Ident(s.C(workflowtask.FieldTaskStatusKey)).
-					WriteString(" IN ('ready','blocked') THEN ").Ident(s.C(workflowtask.FieldDueAt)).
-					WriteString(" ELSE ").Ident(s.C(workflowtask.FieldCompletedAt)).WriteString(" END")
-				if sortKey == biz.WorkflowTaskBoardSortTimeDesc {
-					b.WriteString(" DESC")
-				}
-				b.WriteString(" NULLS LAST")
-			})
-		}, ent.Desc(workflowtask.FieldID)}, nil
+		timeExpr := "CASE WHEN task_status_key IN ('ready','blocked') THEN due_at ELSE completed_at END"
+		if sortKey == biz.WorkflowTaskBoardSortTimeDesc {
+			timeExpr += " DESC"
+		}
+		return []entsql.Querier{entsql.Expr(timeExpr + " NULLS LAST"), last}, nil
 	default:
 		return nil, biz.ErrBadParam
 	}

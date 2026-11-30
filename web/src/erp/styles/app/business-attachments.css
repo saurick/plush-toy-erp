@@ -184,37 +184,14 @@
 
 .business-attachment-panel__file-name {
   display: block;
-  width: 100%;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--erp-text);
-  font: inherit;
   font-weight: 600;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.business-attachment-panel__file-name:focus-visible {
-  outline: 2px solid var(--erp-primary);
-  outline-offset: 2px;
+  overflow-wrap: anywhere;
 }
 
 .business-attachment-panel__dropzone--active {
   border-color: var(--erp-primary);
   background: var(--erp-primary-softer);
-}
-
-.business-attachment-panel__file-name:hover {
-  color: var(--erp-primary-strong);
-}
-
-.business-attachment-panel__file-name--expanded {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .business-attachment-panel__file-meta {

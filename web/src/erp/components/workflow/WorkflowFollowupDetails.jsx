@@ -1,18 +1,12 @@
 import React from 'react'
-import { WorkflowTaskStatus } from '../../../common/consts/statuses.generated.mjs'
+import { getWorkflowFollowupFeedback } from '../../utils/workflowTaskReason.mjs'
 import './workflowFollowupDetails.css'
 
-export function hasWorkflowFollowupDetails(task) {
-  return task?.task_group === 'business_followup' && Boolean(
-    String(task.payload?.description || '').trim() ||
-    (task.task_status_key === WorkflowTaskStatus.DONE && String(task.payload?.feedback || '').trim())
-  )
-}
-
 export default function WorkflowFollowupDetails({ task }) {
-  if (!hasWorkflowFollowupDetails(task)) return null
+  if (task?.task_group !== 'business_followup') return null
   const description = String(task.payload?.description || '').trim()
-  const feedback = task.task_status_key === WorkflowTaskStatus.DONE ? String(task.payload?.feedback || '').trim() : ''
+  const feedback = getWorkflowFollowupFeedback(task)
+  if (!description && !feedback) return null
   return (
     <div className="erp-workflow-followup-details">
       {description ? <div><strong>任务要求</strong><p>{description}</p></div> : null}

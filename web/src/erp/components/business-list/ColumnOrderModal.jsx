@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
@@ -41,26 +41,53 @@ export function ColumnOrderModal({
   hiddenColumns = EMPTY_COLUMNS,
   saving = false,
   moduleTitle = '',
+  scopeLabel = '仅对当前账号生效',
   onChange,
   onClose,
+  focusTriggerAfterClose,
 }) {
   const [draftOrder, setDraftOrder] = useState([])
   const [draftHidden, setDraftHidden] = useState([])
   const [dropTarget, setDropTarget] = useState(null)
-  const contentRef = useRef(null)
-  const wasOpenRef = useRef(false)
+  const [draftReady, setDraftReady] = useState(false)
+  const [content, setContent] = useState(null)
   const draggedColumnRef = useRef(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // 同一次打开只初始化一次草稿，普通重绘和保存失败不覆盖用户调整。
-    if (open && !wasOpenRef.current) {
+    if (open && !draftReady) {
       setDraftOrder(completeModuleColumnOrder(order, columns))
       setDraftHidden(resolveModuleHiddenColumns(order, hiddenColumns, columns))
       setDropTarget(null)
       draggedColumnRef.current = null
+      setDraftReady(true)
+    } else if (!open && draftReady) {
+      setDraftReady(false)
     }
-    wasOpenRef.current = open
-  }, [columns, hiddenColumns, open, order])
+  }, [columns, draftReady, hiddenColumns, open, order])
+
+  useLayoutEffect(() => {
+    if (!open || !draftReady || !content) return undefined
+    const wrapper = content.closest('.ant-modal-wrap')
+    if (!wrapper) return undefined
+    const focusColumns = () => {
+      if (!content.getClientRects().length || getComputedStyle(content).visibility !== 'visible') return false
+      if (!wrapper.contains(document.activeElement)) {
+        const firstControl = content.querySelector('input:not(:disabled)') ||
+          content.querySelector('button:not(:disabled):not([tabindex="-1"])') || content
+        firstControl.focus({ preventScroll: true })
+      }
+      return wrapper.contains(document.activeElement)
+    }
+    if (focusColumns()) return undefined
+
+    // The portal can retain its children under a hidden wrapper until it begins opening.
+    const visibility = new MutationObserver(() => {
+      if (focusColumns()) visibility.disconnect()
+    })
+    visibility.observe(wrapper, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] })
+    return () => visibility.disconnect()
+  }, [content, draftReady, open])
 
   const normalizedOrder = useMemo(() => {
     return completeModuleColumnOrder(draftOrder, columns)
@@ -127,24 +154,16 @@ export function ColumnOrderModal({
       title={
         <div className="erp-business-action-modal__title">
           <span>列设置</span>
-          <small>{moduleTitle || '当前列表'} · 仅对当前账号生效</small>
+          <small>{moduleTitle || '当前列表'} · {scopeLabel}</small>
         </div>
       }
       open={open}
       size="columnOrder"
-      afterOpenChange={(visible) => {
-        if (!visible) return
-        window.requestAnimationFrame(() => {
-          const firstControl =
-            contentRef.current?.querySelector('input:not(:disabled)') ||
-            contentRef.current?.querySelector('button:not(:disabled)')
-          firstControl?.focus({ preventScroll: true })
-        })
-      }}
       onCancel={saving ? undefined : onClose}
       closable={!saving}
       maskClosable={!saving}
       keyboard={!saving}
+      focusTriggerAfterClose={focusTriggerAfterClose}
       destroyOnHidden={false}
       footer={
         <div className="erp-business-column-order-modal__footer">
@@ -197,10 +216,11 @@ export function ColumnOrderModal({
         </Space>
       </div>
       <div
-        ref={contentRef}
+        ref={setContent}
         className="erp-business-column-order-modal"
         role="list"
         aria-label={`${moduleTitle || '列表'}列设置`}
+        tabIndex={-1}
       >
         {orderedColumns.map((column, index) => {
           const key = resolveModuleColumnKey(column, columns)

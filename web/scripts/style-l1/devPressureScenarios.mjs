@@ -3,9 +3,7 @@ import {
   DEV_PRESSURE_CHECKS,
   DEV_PRESSURE_FINGERPRINTS,
 } from '../../src/dev-workbench/config/devPressure.mjs'
-import { DEV_TESTING_AVAILABLE_ACTIONS, DEV_TESTING_GIT_HOOK_CHECKS } from '../../src/dev-workbench/config/devTestingOperation.mjs'
 
-const ID = '123e4567-e89b-42d3-a456-426614174000'
 function pressureFixture() {
   const metrics = {
     requests: 100,
@@ -122,7 +120,11 @@ function pressureFixture() {
     engineering: { passed: true, levels },
     reads: { passed: true, levels },
     failureStage: null,
-    steps: [],
+    steps: [
+      { key: 'build', passed: true, durationMs: 2000 },
+      { key: 'engineering-pressure', passed: true, durationMs: 580000 },
+      { key: 'cleanup', passed: true, durationMs: 18.6 },
+    ],
     checks: {
       ...Object.fromEntries(
         Object.keys(DEV_PRESSURE_CHECKS).map((key) => [key, true])
@@ -146,11 +148,7 @@ export function createDevPressureScenarios({
   assertNoHorizontalOverflow,
 }) {
   let mode = 'history'
-  let operation = null
-  let actionRequests = []
-  let reportReads = 0
-  let deferredRead = null
-  let releaseDeferred = null
+  const writes = []
   const report = pressureFixture()
   const baseline = {
     ...report,
@@ -164,35 +162,24 @@ export function createDevPressureScenarios({
     id: 'different-host',
     comparisonKey: 'e'.repeat(64),
   }
-  const envelope = () => ({
+  const envelope = (id) => ({
     kind: 'plush.dev-pressure-reports',
-    reports: mode === 'empty' ? [] : [report, baseline, different],
-    report:
-      mode === 'empty' || mode === 'running'
-        ? null
-        : mode === 'failed'
-          ? {
-              ...report,
-              status: 'failed',
-              failureStage: 'engineering-pressure',
-              checks: { ...report.checks, databaseConsistency: false },
-            }
-          : mode === 'no-pagination'
-            ? { ...report, engineering: { ...report.engineering, levels: report.engineering.levels.map((level) => ({ ...level, pagination: null })) } }
-            : report,
-    progress:
-      mode === 'running'
-        ? {
-            phase: 'engineering-data',
-            status: 'running',
-            updatedAt: '2026-10-02T10:05:00Z',
-            stage: 'orders',
-            completedSteps: ['build', 'containers'],
-            completed: 20,
-            total: 42,
-            targetDurationMs: null,
-          }
-        : null,
+    reports: mode === 'empty' ? [] : mode === 'unlisted' ? [baseline, different] : [report, baseline, different],
+    report: mode === 'empty' ? null : id === baseline.id ? baseline : mode === 'failed' ? {
+      ...report,
+      status: 'failed',
+      failureStage: 'engineering-pressure',
+      steps: report.steps.map((step) => step.key === 'engineering-pressure' ? { ...step, passed: false } : step),
+      checks: { ...report.checks, databaseConsistency: false },
+    } : mode === 'build-failure' ? {
+      ...report,
+      status: 'failed',
+      failureStage: 'build',
+      steps: report.steps.filter(({ key }) => key === 'cleanup'),
+      engineering: null,
+      reads: null,
+    } : report,
+    progress: null,
     invalidCount: 0,
   })
   const reply = (route, value, status = 200) =>
@@ -206,97 +193,19 @@ export function createDevPressureScenarios({
       name: 'dev-pressure-desktop',
       path: '/__dev/testing?view=pressure',
       viewport: { width: 1440, height: 900 },
+      expectedConsoleErrorPatterns: [/console error.*status of 409.*pressure-reports/u],
       beforeNavigate: async (page) => {
         mode = 'history'
-        operation = null
-        actionRequests = []
-        reportReads = 0
-        await page.route('**/__dev/api/qa/coverage{,/snapshot}', (route) =>
-          reply(route, { status: 'missing', report: null })
-        )
-        await page.route(
-          '**/__dev/api/qa/testing/pressure-reports*',
-          async (route) => {
-            reportReads++
-            if (mode === 'deferred') {
-              deferredRead = route
-              return new Promise((resolve) => {
-                releaseDeferred = resolve
-              })
-            }
-            await reply(
-              route,
-              mode === 'read-error' ? { schemaVersion: 'invalid' } : envelope()
-            )
-          }
-        )
-        await page.route('**/__dev/api/qa/testing', (route) =>
-          reply(route, {
-            kind: 'plush.dev-qa-testing-summary',
-            busy: {
-              active: Boolean(operation),
-              kind: operation ? 'testing' : '',
-              profile: operation ? 'pressure-quick' : '',
-            },
-            hooks: {
-              status: 'ready',
-              expectedHooksPath: '.githooks',
-              configuredHooksPath: '.githooks',
-              checks: DEV_TESTING_GIT_HOOK_CHECKS.map(({ key }) => ({
-                key,
-                status: 'ready',
-              })),
-            },
-            operations: {
-              ...Object.fromEntries(DEV_TESTING_AVAILABLE_ACTIONS.map(({ key }) => [key, null])),
-              'pressure-quick': operation,
-              'pressure-capacity': null,
-            },
-          })
-        )
-        await page.route('**/__dev/api/qa/testing/session', (route) =>
-          reply(route, {
-            kind: 'plush.dev-qa-testing-session',
-            apiPath: '/__dev/api/qa/testing',
-            csrfToken: 'c'.repeat(48),
-          })
-        )
-        await page.route('**/__dev/api/qa/testing/actions', (route) => {
-          actionRequests.push(route.request().postDataJSON())
-          mode = 'running'
-          operation = {
-            kind: 'plush.dev-qa-testing-operation-public',
-            id: ID,
-            action: 'pressure-quick',
-            dataScale: 'growth',
-            repository: {
-              commit: 'a'.repeat(40),
-              dirty: true,
-              fingerprint: 'b'.repeat(64),
-            },
-            status: 'running',
-            stage: 'running',
-            outcome: null,
-            exitCode: null,
-            revision: 2,
-            createdAt: '2026-10-02T10:00:00Z',
-            updatedAt: '2026-10-02T10:00:01Z',
-            finishedAt: null,
-            message: '正在运行短档压力测试',
-          }
-          return reply(route, {
-            kind: 'plush.dev-qa-testing-action-result',
-            action: 'pressure-quick',
-            reused: false,
-            operation,
-          })
+        writes.length = 0
+        await page.route('**/__dev/api/**', (route) => {
+          if (route.request().method() === 'GET') return route.fallback()
+          writes.push(route.request().url())
+          return reply(route, {}, 405)
         })
-        await page.route('**/__dev/api/qa/testing/operations/*', (route) =>
-          reply(route, {
-            kind: 'plush.dev-qa-testing-operation-result',
-            operation,
-          })
-        )
+        await page.route('**/__dev/api/qa/testing/pressure-reports*', (route) => {
+          const id = new URL(route.request().url()).searchParams.get('id')
+          return mode === 'read-error' || (mode === 'selected-read-error' && id === baseline.id) ? reply(route, {}, 409) : reply(route, envelope(id))
+        })
       },
       verify: async (page) => {
         const panel = page.locator('.erp-dev-pressure-panel')
@@ -304,13 +213,24 @@ export function createDevPressureScenarios({
           .getByText('历史候选 · 源码已变化', { exact: true })
           .waitFor()
         const originalViewport = page.viewportSize()
-        for (const width of [1024, 1920, 3840]) {
+        const toolbar = panel.locator('.erp-dev-pressure-report-select')
+        for (const width of [1024, 1280, 1920, 3840]) {
           await page.setViewportSize({ ...originalViewport, width })
           const selectors = panel.locator('.erp-dev-pressure-report-select .ant-select')
           assert.equal(await selectors.count(), 1)
           for (const selector of await selectors.all()) {
             const bounds = await selector.boundingBox()
             assert(bounds.width >= 240 && bounds.width <= 560, `报告选择框在 ${width}px 视口应有合理上限：${bounds.width}`)
+          }
+          if (width === 1280 || width === 1024) {
+            await toolbar.getByLabel('执行与报告来源').waitFor()
+            const [layout, firstResult, track] = await Promise.all([
+              toolbar.boundingBox(),
+              panel.getByRole('region', { name: '关键读数', exact: true }).boundingBox(),
+              panel.getByRole('region', { name: '执行轨迹', exact: true }).boundingBox(),
+            ])
+            assert(firstResult.y - layout.y - layout.height <= 22, `压力关键结果紧随 ${width}px 工具栏`)
+            assert(firstResult.y + firstResult.height <= track.y, '执行轨迹在本批关键读数之后')
           }
           await assertNoHorizontalOverflow(page, `压力报告 ${width}px`)
         }
@@ -325,9 +245,27 @@ export function createDevPressureScenarios({
         await page.locator('.ant-select-dropdown:visible .ant-select-item-option').first().click()
         await panel.getByText('历史候选 · 源码已变化', { exact: true }).waitFor()
         assert.equal(await panel.getByRole('table', { name: '压力测试关键结果', exact: true }).locator('tbody tr').count(), 4)
-        const reportDetails = await openTestingDetails(page, panel.getByRole('button', { name: '报告详情', exact: true }), '压力测试报告详情')
-        assert.equal(await reportDetails.locator('.erp-dev-pressure-metric').count(), 4)
-        await reportDetails.getByRole('table', { name: '每方法延迟与样本' }).waitFor()
+        const tabs = page.getByRole('tablist', { name: '压力报告视图', exact: true })
+        const track = panel.getByRole('list', { name: '本次压力测试已记录的阶段', exact: true })
+        const build = track.getByRole('button', { name: /^构建候选/u })
+        await build.press('Enter')
+        assert.equal(new URL(page.url()).searchParams.get('pressurePhase'), 'build')
+        assert.equal(await track.getByRole('button', { name: /资源清理/u }).count(), 0)
+        await panel.getByText('18.6 毫秒', { exact: true }).waitFor()
+        await tabs.evaluate((node) => { node.dataset.qaOriginalTabs = 'true' })
+        const reportId = new URL(page.url()).searchParams.get('report')
+        await tabs.getByRole('tab', { name: '性能读数', exact: true }).click()
+        await panel.getByRole('table', { name: '每方法延迟与样本' }).waitFor()
+        assert.equal(await panel.locator('.erp-dev-pressure-metric').count(), 4)
+        await tabs.getByRole('tab', { name: '对账与恢复', exact: true }).click()
+        await panel.getByRole('table', { name: '数据库前后对账' }).waitFor()
+        assert.equal(await panel.getByRole('table', { name: '每方法延迟与样本' }).count(), 0)
+        assert.equal(new URL(page.url()).searchParams.get('report'), reportId)
+        assert.equal(await tabs.getAttribute('data-qa-original-tabs'), 'true')
+        await tabs.getByRole('tab', { name: '关键结果', exact: true }).click()
+        await build.waitFor()
+        assert.equal(await build.getAttribute('aria-pressed'), 'true')
+        const reportDetails = await openTestingDetails(page, panel.getByRole('button', { name: '报告环境与数据集', exact: true }), '压力测试报告详情')
         await reportDetails.getByText(/本次完整订单导出每次核对 762 张/u).waitFor()
         const paginationTable = reportDetails.getByRole('table', { name: '销售订单分页容量' })
         await paginationTable.getByRole('rowheader', { name: '整页（500 行）', exact: true }).waitFor()
@@ -366,123 +304,45 @@ export function createDevPressureScenarios({
           0
         )
         await assertNoHorizontalOverflow(page, '压力报告长方法与摘要')
-        const reload = async (showDetails = true) => {
-          if (await page.getByRole('dialog', { name: '压力测试报告详情', exact: true }).isVisible()) await closeTestingDetails(page)
-          await panel.getByRole('button', { name: '重新读取报告', exact: true }).click()
-          if (mode === 'deferred') return
-          await page.waitForFunction(() => {
-            const button = [...document.querySelectorAll('.erp-dev-pressure-actions button')].find((node) => node.textContent.includes('重新读取报告'))
-            return button && !button.classList.contains('ant-btn-loading')
-          })
-          if (showDetails && mode !== 'empty') await openTestingDetails(page, panel.getByRole('button', { name: '报告详情', exact: true }), '压力测试报告详情')
-        }
-        mode = 'no-pagination'
-        await reload()
-        await reportDetails.getByText('该报告未记录分页样本，不能用于证明 500 行满页容量。', { exact: true }).waitFor()
-        assert.equal(await paginationTable.count(), 0)
+        await closeTestingDetails(page)
+        assert.equal(await panel.getByRole('button', { name: /^运行/u }).count(), 0)
+        mode = 'selected-read-error'
+        const reportPicker = panel.getByRole('combobox', { name: '选择运行报告' })
+        const selectTrigger = toolbar.locator('.ant-select-selector')
+        await selectTrigger.click()
+        await page.locator('.ant-select-dropdown:visible .ant-select-item-option').nth(1).click()
+        await panel.getByText('压力报告读取失败', { exact: true }).waitFor()
+        assert.equal(await reportPicker.isVisible(), true)
+        assert.equal(await panel.getByRole('table', { name: '压力测试关键结果' }).count(), 0)
+        assert.equal(new URL(page.url()).searchParams.get('report'), baseline.id)
+        await selectTrigger.click()
+        await page.locator('.ant-select-dropdown:visible .ant-select-item-option').first().click()
+        await panel.getByRole('table', { name: '压力测试关键结果' }).waitFor()
         mode = 'failed'
-        await reload(false)
-        await panel
-          .getByText('该次压力测试未形成完整通过证据', { exact: true })
-          .waitFor()
-        await panel
-          .getByText('停止于：业务负载与对账。', { exact: false })
-          .waitFor()
+        await page.reload()
+        await panel.getByText('该次压力测试未形成完整通过证据', { exact: true }).waitFor()
+        await track.getByRole('button', { name: /业务负载与对账.*未通过/u }).waitFor()
+        mode = 'build-failure'
+        await page.reload()
+        await track.getByRole('button', { name: /构建候选.*未通过/u }).waitFor()
+        assert.equal(await track.getByRole('button').count(), 1)
+        await panel.getByText('所选报告没有业务负载主段读数。', { exact: true }).waitFor()
+        assert.equal(await panel.getByRole('table', { name: '压力测试关键结果' }).getByRole('cell', { name: /^—/u }).count(), 4)
         mode = 'read-error'
-        await reload(false)
-        await panel
-          .getByText('压力测试报告读取失败，请重新读取或检查当前工作台服务。', {
-            exact: true,
-          })
-          .waitFor()
-        assert.equal(
-          await panel.getByRole('table', { name: '压力测试关键结果', exact: true }).locator('tbody tr').count(),
-          4,
-          '读失败应保留已读历史结果'
-        )
-        mode = 'empty'
-        await reload()
-        await panel
-          .getByText('暂无报告，可先运行短档回归。', {
-            exact: true,
-          })
-          .waitFor()
-        assert.equal(actionRequests.length, 0, '读报告和重新读取不得发起运行')
-        const loadPicker = panel.getByRole('combobox', { name: '负载档位', exact: true })
-        await loadPicker.press('ArrowDown')
-        await page.locator('.ant-select-dropdown:visible').getByText('10 分钟容量', { exact: true }).click()
-        await panel.getByRole('button', { name: '运行 10 分钟容量', exact: true }).waitFor()
-        assert.equal(await panel.getByRole('button', { name: '运行短档回归', exact: true }).count(), 0)
         await page.reload()
-        await panel.getByRole('button', { name: '运行 10 分钟容量', exact: true }).waitFor()
-        assert.equal(new URL(page.url()).searchParams.get('load'), 'capacity')
-        assert.equal(actionRequests.length, 0, '切换档位与刷新只恢复选择，不启动测试')
-        const pressureContext = new URL(page.url()).searchParams.toString()
-        await page.goto(new URL('/__dev/testing?view=guide', page.url()).href)
-        await page.getByRole('navigation', { name: '测试指引目录', exact: true }).waitFor()
-        await page.goBack()
-        await panel.getByRole('button', { name: '运行 10 分钟容量', exact: true }).waitFor()
-        assert.equal(new URL(page.url()).searchParams.toString(), pressureContext)
-        assert.equal(actionRequests.length, 0, '查看指引再返回只恢复压力档位，不发起运行')
-        await loadPicker.press('ArrowDown')
-        await page.locator('.ant-select-dropdown:visible').getByText('短档回归', { exact: true }).click()
+        await panel.getByText('压力报告读取失败', { exact: true }).waitFor()
         mode = 'history'
-        await reload(false)
-        await panel
-          .getByText('历史候选 · 源码已变化', { exact: true })
-          .waitFor()
-        await panel
-          .getByRole('combobox', { name: '数据规模', exact: true })
-          .press('ArrowDown')
-        await page
-          .locator('.ant-select-dropdown:visible')
-          .getByText('增长 · 100 张历史单', { exact: true })
-          .click()
-        await panel
-          .getByRole('button', { name: '运行短档回归', exact: true })
-          .click()
-        await panel.getByText('业务造数 · 20 / 42', { exact: true }).waitFor()
-        assert.equal(actionRequests.length, 1)
-        assert.equal(actionRequests[0].action, 'pressure-quick')
-        assert.deepEqual(Object.keys(actionRequests[0].payload), [
-          'idempotencyKey',
-          'dataScale',
-        ])
-        assert.equal(actionRequests[0].payload.dataScale, 'growth')
-        assert.equal(await panel.getByRole('combobox', { name: '负载档位', exact: true }).isDisabled(), true)
-        assert.equal(await panel.getByRole('button', { name: '运行 10 分钟容量', exact: true }).count(), 0)
-        await page.reload()
-        await panel.getByText('业务造数 · 20 / 42', { exact: true }).waitFor()
-        assert.equal(actionRequests.length, 1, '刷新恢复运行状态不得重新启动')
-        const requestsBeforeSwitch = reportReads
-        await page.goto(new URL('/__dev/testing?view=tiers', page.url()).href)
-        await page.getByRole('table', { name: '固定检查与独立证据' }).waitFor()
-        assert.equal(await page.locator('.erp-dev-pressure-panel').count(), 0)
-        assert(reportReads >= requestsBeforeSwitch)
-        await page.goBack()
-        await panel.getByText('业务造数 · 20 / 42', { exact: true }).waitFor()
-        assert.equal(actionRequests.length, 1, '往返验证计划应恢复压测状态')
-        operation = null
-        mode = 'deferred'
-        await reload()
-        const deferredDeadline = Date.now() + 10_000
-        while (!deferredRead && Date.now() < deferredDeadline)
-          { await page.waitForTimeout(20) }
-        assert(deferredRead, '压力报告请求在 10 秒内未发出')
-        await page.goto(new URL('/__dev/testing?view=tiers', page.url()).href)
-        await page.getByRole('heading', { name: '本轮验证', exact: true }).waitFor()
-        await reply(deferredRead, { schemaVersion: 'invalid' }).catch(() => {})
-        releaseDeferred()
-        assert.equal(
-          await page
-            .getByText('压力测试报告读取失败，请重新读取或检查当前工作台服务。', {
-              exact: true,
-            })
-            .count(),
-          0,
-          '离开后旧响应不能污染新视图'
-        )
-        await assertNoHorizontalOverflow(page, '压测返回本轮验证')
+        await panel.getByRole('button', { name: '重新读取', exact: true }).click()
+        await panel.getByText('历史候选 · 源码已变化', { exact: true }).waitFor()
+        mode = 'unlisted'
+        await page.goto(new URL(`/__dev/testing?view=pressure&report=${report.id}`, page.url()).href)
+        await toolbar.getByText('10 分钟容量', { exact: true }).waitFor()
+        await toolbar.getByText('历史候选 · 源码已变化', { exact: true }).waitFor()
+        mode = 'empty'
+        await page.goto(new URL('/__dev/testing?view=pressure', page.url()).href)
+        await panel.getByText('暂无压力报告', { exact: true }).waitFor()
+        assert.equal(await panel.getByRole('combobox', { name: '选择运行报告' }).count(), 0)
+        assert.deepEqual(writes, [], '压力报告只读')
       },
     },
   ]

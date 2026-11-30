@@ -14,8 +14,9 @@ test('mobile keeps decisions in the form and authorized coordination in the bott
   const root = createRoot(host)
   const submissions = []
   const opened = []
+  const requirement = '核对源单与本次数量后提交处理结果。'
   let props = {
-    task: { id: 42, task_name: '核对资料', task_status_key: 'ready' },
+    task: { id: 42, task_name: '核对资料', task_status_key: 'ready', complete_condition: requirement },
     accessState: 'actionable',
     availableActions: ['done', 'blocked', 'rejected', 'urge'],
     collaborationActions: [{ key: 'block', label: '标记任务受阻', onClick: () => opened.push('block') }],
@@ -38,6 +39,7 @@ test('mobile keeps decisions in the form and authorized coordination in the bott
   assert.deepEqual(opened, ['block'])
   assert.deepEqual(submissions, [])
   await act(async () => host.querySelector('input[value="rejected"]').click())
+  assert.equal(host.textContent.includes(requirement), false)
   await act(async () => host.querySelector('form').dispatchEvent(new dom.runtimeWindow.Event('submit', { bubbles: true, cancelable: true })))
   assert.equal(submissions.length, 0)
   assert.match(host.textContent, /退回原因为必填项/)
@@ -48,12 +50,14 @@ test('mobile keeps decisions in the form and authorized coordination in the bott
   assert.deepEqual(visibleActions(), ['done', 'rejected'])
   assert.match(host.textContent, /审批通过.*审批退回/su)
   await update({ selectedAction: 'done' })
+  assert.ok(host.querySelector('.mobile-task-action-form').textContent.includes(requirement))
   assert.equal(host.querySelector('textarea').getAttribute('aria-label'), '审批意见（选填）')
   assert.equal(host.querySelector('textarea').required, false)
   await update({ reason: '' })
   await act(async () => host.querySelector('form').dispatchEvent(new dom.runtimeWindow.Event('submit', { bubbles: true, cancelable: true })))
   assert.deepEqual(submissions[1], { action: 'done', approvedQuantity: '', reason: '' })
   await update({ accessState: 'urge-only', availableActions: ['urge'], collaborationActions: [{ key: 'urge', label: '催办任务', onClick: () => opened.push('urge') }] })
+  assert.equal(host.textContent.includes(requirement), false)
   assert.equal(host.querySelector('input[type="radio"]'), null)
   assert.equal(host.querySelector('textarea'), null)
   assert.equal(host.querySelector('button[type="submit"]'), null)

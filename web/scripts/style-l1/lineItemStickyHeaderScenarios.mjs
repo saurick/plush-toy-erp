@@ -25,7 +25,7 @@ async function scrollWithin(region, target) {
     while (scroller && !/(auto|scroll)/u.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
     const source = node.querySelector(':scope > [data-table-scroll-id]')
     const row = destination === 'next-group'
-      ? source.querySelectorAll('.erp-line-item-disclosure-heading')[1]
+      ? source.querySelectorAll('.erp-line-item-group-heading')[1]
       : null
     const top = row ? row.getBoundingClientRect().top : node.getBoundingClientRect().top
     scroller.scrollTop = destination === 'end' ? scroller.scrollHeight : top - scroller.getBoundingClientRect().top + scroller.scrollTop + (row ? -120 : 240)
@@ -53,7 +53,6 @@ export function createLineItemStickyHeaderScenarios(deps) {
         await editor.getByRole('tab', { name: '材料分析明细表', exact: true }).click()
       }
       await editor.getByLabel('部位 1', { exact: true }).waitFor()
-      await editor.getByRole('button', { name: '全部展开', exact: true }).click()
       await editor.getByLabel('部位 1', { exact: true }).evaluate((input) => {
         const data = new DataTransfer()
         data.setData('text/plain', Array.from({ length: 80 }, (_, index) => `部位${index + 1}\t1\t0.1\t5\t裁片\t激光\t备注`).join('\n'))
@@ -110,7 +109,6 @@ export function createLineItemStickyHeaderScenarios(deps) {
       const quantity = editor.getByLabel('单位用量 25', { exact: true })
       const originalQuantity = await quantity.inputValue()
       await quantity.fill('')
-      await editor.getByRole('button', { name: '全部收起', exact: true }).click()
       await editor.getByRole('button', { name: '保存草稿', exact: true }).click()
       await expect.poll(() => quantity.evaluate((node) => document.activeElement === node)).toBe(true)
       const errorPosition = await quantity.evaluate((node) => {
@@ -118,9 +116,8 @@ export function createLineItemStickyHeaderScenarios(deps) {
         const header = node.closest('.app-table-sticky-region').querySelector('[data-table-sticky-header]').getBoundingClientRect()
         return { top: box.top, height: box.height, headerBottom: header.bottom }
       })
-      assert.ok(errorPosition.height > 0 && errorPosition.top >= errorPosition.headerBottom - 1, `展开错误分组后定位不被吸顶区遮住：${JSON.stringify(errorPosition)}`)
+      assert.ok(errorPosition.height > 0 && errorPosition.top >= errorPosition.headerBottom - 1, `定位错误字段不被吸顶区遮住：${JSON.stringify(errorPosition)}`)
       await quantity.fill(originalQuantity)
-      await editor.getByRole('button', { name: '全部展开', exact: true }).click()
       await scrollWithin(region, 'next-group')
       const next = await region.evaluate(geometry)
       if (headerEnabled) assert.ok(Math.abs(next.header.top - (toolbarSticks ? next.toolbar.bottom : next.readingTop)) <= 1, `跨材料分组继续吸顶：${JSON.stringify(next)}`)

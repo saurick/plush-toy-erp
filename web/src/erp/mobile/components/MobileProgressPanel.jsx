@@ -17,6 +17,7 @@ import {
   RpcErrorCode,
 } from '@/common/consts/errorCodes'
 import { listBusinessProgress } from '../../api/businessProgressApi.mjs'
+import { loadDocumentGalleryProducts } from '../../api/documentProductGalleryApi.mjs'
 import useLatestRequestCoordinator from '../../hooks/useLatestRequestCoordinator'
 import BusinessProgressFilterFields, { ProgressDueFilters, ProgressBlockedFilter, ProgressDeliveryFilters, ProgressDeliverySwitch } from '../../components/business-visualizations/BusinessProgressFilters.jsx'
 import BusinessProgressDrawer from '../../components/business-visualizations/BusinessProgressDrawer'
@@ -407,6 +408,7 @@ export default function MobileProgressPanel({
     onOpenOrder: open,
     canOpen: canReadStatisticsSource,
     allowDocumentNavigation: false,
+    mobileScrollRef: scrollRef,
   })
   const options = views.map((option) => ({
     ...option,
@@ -480,7 +482,7 @@ export default function MobileProgressPanel({
           onOpen={() => open(row)}
         >
           <span className="mobile-progress-card-identity">
-            <ProgressIdentity row={row} />
+            <ProgressIdentity row={row} loadGalleryProducts={loadDocumentGalleryProducts} />
             <ProgressDue row={row} snapshotAt={cardData.snapshot_at} />
           </span>
           {matchedOwner && <span>业务负责人：<SearchMatch>{row.sales_owner}</SearchMatch></span>}

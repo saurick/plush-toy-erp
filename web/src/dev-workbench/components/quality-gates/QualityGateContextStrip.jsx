@@ -1,5 +1,5 @@
 import React from 'react'
-import { Button, Tag } from 'antd'
+import { Tag } from 'antd'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection } from '../WorkbenchPattern.jsx'
 import DevTimestamp from '../DevTimestamp.jsx'
@@ -16,7 +16,6 @@ export function ContextStrip({
   status,
   summaryError,
   view,
-  onReturnLocal,
   standalone = false,
   flat = false,
 }) {
@@ -57,11 +56,6 @@ export function ContextStrip({
         />
         {flat && !blocked ? (
           <SupplementalHelp label="工作区判断依据" aria-label="工作区判断依据" width={620} content={notice} placement="bottomLeft" popoverClassName="erp-dev-quality-context-help" />
-        ) : null}
-        {view !== 'run' && summary?.currentOperation?.profile === 'strict' ? (
-          <Button type="link" onClick={onReturnLocal}>
-            {standalone ? '查看服务端诊断历史' : '查看本机运行'}
-          </Button>
         ) : null}
       </div>
     </WorkbenchSection>

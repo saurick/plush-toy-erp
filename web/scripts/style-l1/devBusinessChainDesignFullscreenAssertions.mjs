@@ -127,7 +127,7 @@ async function assertChainDesignFullscreen(page, editor, assert) {
   await page.mouse.down()
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 })
   await expect(
-    editor.locator('[data-candidate="known"][data-design-node]')
+    editor.locator('[data-connection-feedback="known"][data-design-node] .erp-chain-design__target-label')
   ).toHaveCount(1)
   await page.mouse.up()
   await expect(editor.locator('[data-connection-status]')).toHaveAttribute(
@@ -139,12 +139,9 @@ async function assertChainDesignFullscreen(page, editor, assert) {
     .press('Escape')
   await expect(editor.locator('.erp-chain-design__card')).toHaveCount(0)
   await expect(fullscreen).toBeVisible()
-  await chooseExplorerAction(editor, '新建空白视图')
-  const confirm = page.getByRole('dialog', { name: '替换当前探索？', exact: true })
-  await expect(confirm).toBeVisible()
-  await confirm.getByRole('button', { name: '取消', exact: true }).press('Escape')
-  await expect(confirm).toHaveCount(0)
-  await expect(fullscreen).toBeVisible()
+  const newView = editor.getByRole('button', { name: '新建空白视图', exact: true })
+  await expect(newView).toBeInViewport()
+  await expect(editor.getByRole('button', { name: '导出当前范围', exact: true })).toBeInViewport()
   await exit.click()
   await expect(fullscreen).toHaveCount(0)
   await expect(enter).toBeFocused()
@@ -179,7 +176,7 @@ async function assertChainDesignFullscreen(page, editor, assert) {
       '全屏铺满浏览器内容区'
     )
     await expect(
-      editor.getByRole('button', { name: '更多视图操作', exact: true })
+      editor.getByRole('button', { name: '导出当前范围', exact: true })
     ).toBeInViewport()
     await editor.getByRole('button', { name: '图例与操作说明', exact: true }).click()
     const legendPanel = editor.getByRole('dialog', { name: '画布图例', exact: true })
@@ -196,9 +193,16 @@ async function assertChainDesignFullscreen(page, editor, assert) {
       exact: true,
     })
     await expect(filterPanel).toBeVisible()
-    await expect(
-      filterPanel.getByRole('button', { name: '取消', exact: true })
-    ).toBeInViewport()
+    const closeFilter = filterPanel.getByRole('button', { name: '收起', exact: true })
+    await expect(closeFilter).toBeInViewport()
+    await filterPanel.getByRole('group', { name: '常用视角', exact: true })
+      .getByRole('button', { name: '单据资料', exact: true }).click()
+    await closeFilter.click()
+    await expect(filterPanel).toBeHidden()
+    await expect(filterTrigger).toBeFocused()
+    await expect(filterTrigger).toHaveAccessibleName('筛选业务节点 · 单据资料')
+    await expect(fullscreen).toBeVisible()
+    await filterTrigger.click()
     await filterPanel.press('Escape')
     await expect(filterPanel).toBeHidden()
     await expect(filterTrigger).toBeFocused()

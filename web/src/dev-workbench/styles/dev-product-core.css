@@ -21,9 +21,11 @@
   color: var(--erp-primary);
 }
 
+.erp-dev-product-core-view-content,
 .erp-dev-product-core-shell {
   display: grid;
   gap: 12px;
+  min-width: 0;
 }
 
 .erp-dev-product-core-toolbar__actions {
@@ -53,10 +55,6 @@
   border: 1px solid var(--erp-border);
   border-radius: 8px;
   background: var(--erp-surface-bg);
-}
-
-.erp-dev-product-core-group {
-  min-width: 0;
 }
 
 .erp-dev-product-core-group > .erp-directory-branch {

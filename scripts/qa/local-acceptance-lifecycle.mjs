@@ -20,6 +20,8 @@ import { createInterface } from "node:readline";
 import { setImmediate as yieldToSignals, setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
+import { LOCAL_ACCEPTANCE_LIFECYCLE_OUTPUT, LOCAL_ACCEPTANCE_LIFECYCLE_SCHEMA } from "./lib/local-acceptance-receipt.mjs";
+
 import { yoyoosunCustomerPackage } from "../../config/customers/yoyoosun/customerPackage.mjs";
 import { findAvailableDevAuxPort, loadDevPorts } from "../dev-ports.mjs";
 import { buildRuntimePreviewManifest } from "./customer-config-runtime-manifest.mjs";
@@ -43,6 +45,7 @@ import {
   runManualAcceptanceDatasetCli,
 } from "./manual-acceptance-dataset.mjs";
 import { manualAcceptanceDatasetStageReportPath } from "./manual-acceptance-dataset-runner.mjs";
+import { normalizeManualAcceptanceSourceScaleProfile } from "./manual-acceptance-source-data.mjs";
 import {
   bootstrapManualAcceptanceFormalAccounts,
   manualAcceptanceFormalAccountBootstrapConfirmation,
@@ -55,8 +58,7 @@ import {
   runExceptionFlowRealWriteBrowser,
 } from "./exception-flow-real-write-browser.mjs";
 
-export const LOCAL_ACCEPTANCE_LIFECYCLE_SCHEMA =
-  "plush-local-acceptance-lifecycle/v1";
+export { LOCAL_ACCEPTANCE_LIFECYCLE_SCHEMA };
 export const LOCAL_ACCEPTANCE_DATABASE_BASE_URL_ENV =
   "LOCAL_ACCEPTANCE_DATABASE_BASE_URL";
 
@@ -205,12 +207,12 @@ function databaseLifecycleConfirmation({
   return [
     "RUN_LOCAL_ACCEPTANCE_LIFECYCLE",
     acceptanceDatabase,
-    browserActionsDatabase,
+    browserActionsDatabase || "task-information",
     commit,
   ].join(":");
 }
 
-export function buildLocalAcceptanceLifecycleIdentity({ commit, runID }) {
+export function buildLocalAcceptanceLifecycleIdentity({ commit, runID, taskInformationOnly = false }) {
   if (!COMMIT_PATTERN.test(String(commit || ""))) {
     throw new Error(
       "local acceptance lifecycle requires an exact 40-character commit",
@@ -218,7 +220,7 @@ export function buildLocalAcceptanceLifecycleIdentity({ commit, runID }) {
   }
   const normalizedRunID = normalizeDatabaseRunID(runID);
   const acceptanceDatabase = databaseNameForRun("acceptance", normalizedRunID);
-  const browserActionsDatabase = databaseNameForRun(
+  const browserActionsDatabase = taskInformationOnly ? null : databaseNameForRun(
     "browser-actions",
     normalizedRunID,
   );
@@ -233,6 +235,11 @@ export function buildLocalAcceptanceLifecycleIdentity({ commit, runID }) {
       commit,
     }),
   });
+}
+
+function assertAcceptanceScope(taskInformationOnly, sourceScaleProfile) {
+  if (taskInformationOnly && sourceScaleProfile !== "volume")
+    throw new Error("--task-information requires --source-scale-profile volume");
 }
 
 export function localAcceptanceExceptionReportPath(datasetOutputRoot) {
@@ -255,8 +262,13 @@ export async function runLocalAcceptanceLifecycle({
   runID,
   runtime,
   signal,
+  sourceScaleProfile = "acceptance",
+  taskInformationOnly = false,
 }) {
-  const identity = buildLocalAcceptanceLifecycleIdentity({ commit, runID });
+  const identity = buildLocalAcceptanceLifecycleIdentity({ commit, runID, taskInformationOnly });
+  const scaleProfile = normalizeManualAcceptanceSourceScaleProfile(sourceScaleProfile);
+  assertAcceptanceScope(taskInformationOnly, scaleProfile);
+  const databaseNames = [identity.acceptanceDatabase, identity.browserActionsDatabase].filter(Boolean);
   if (!runtime)
     throw new Error("local acceptance lifecycle runtime is required");
   const stages = [];
@@ -298,10 +310,7 @@ export async function runLocalAcceptanceLifecycle({
         target: result?.target || "",
       }),
     );
-    for (const databaseName of [
-      identity.acceptanceDatabase,
-      identity.browserActionsDatabase,
-    ]) {
+    for (const databaseName of databaseNames) {
       if (await runtime.databaseExists(databaseName)) {
         throw new LocalAcceptanceLifecycleError(
           "preflight",
@@ -310,7 +319,7 @@ export async function runLocalAcceptanceLifecycle({
       }
     }
     recordStage(stages, "database-preflight", "passed", {
-      databaseCount: 2,
+      databaseCount: databaseNames.length,
     });
 
     await stage("acceptance-create", async () => {
@@ -365,7 +374,7 @@ export async function runLocalAcceptanceLifecycle({
     try {
       dataset = await stage(
         "manual-dataset-apply",
-        () => runtime.applyManualDataset(identity.acceptanceDatabase),
+        () => runtime.applyManualDataset(identity.acceptanceDatabase, scaleProfile),
         (result) => ({
           ok: result?.ok === true,
           completedStages: Number(result?.completedStages || 0),
@@ -382,18 +391,29 @@ export async function runLocalAcceptanceLifecycle({
     });
     await stage("web-verify", () => runtime.verifyWeb());
     manualBrowser = await stage(
-      "manual-browser-readonly",
-      () => runtime.runManualBrowser(dataset),
+      taskInformationOnly ? "manual-browser-task-information" : "manual-browser-readonly",
+      async () => {
+        const report = await runtime.runManualBrowser(dataset, { taskInformationOnly });
+        if (taskInformationOnly && report?.passed !== true)
+          throw new Error("task information and shipment browser report did not pass");
+        return report;
+      },
       (result) => ({
         passed: result?.passed === true,
-        formalAccounts: Number(result?.formalAccounts || 0),
-        mobileAccounts: Number(result?.mobileAccounts || 0),
-        pages: Number(result?.pages || 0),
+        ...(taskInformationOnly ? {
+          accounts: result.accounts,
+          taskInformationChecks: result.taskInformationChecks,
+          shipments: result.shipments,
+        } : {
+          formalAccounts: Number(result?.formalAccounts || 0),
+          mobileAccounts: Number(result?.mobileAccounts || 0),
+          pages: Number(result?.pages || 0),
+        }),
         report: result?.report || "",
       }),
     );
 
-    await stage("backend-stop-before-clone", async () => {
+    await stage(taskInformationOnly ? "backend-stop-acceptance" : "backend-stop-before-clone", async () => {
       await runtime.stopBackend();
       backendStarted = false;
     });
@@ -408,48 +428,50 @@ export async function runLocalAcceptanceLifecycle({
         ),
       }),
     );
-    await stage("browser-actions-clone", async () => {
-      created.add(identity.browserActionsDatabase);
-      await runtime.cloneDatabase(
-        identity.acceptanceDatabase,
-        identity.browserActionsDatabase,
+    if (!taskInformationOnly) {
+      await stage("browser-actions-clone", async () => {
+        created.add(identity.browserActionsDatabase);
+        await runtime.cloneDatabase(
+          identity.acceptanceDatabase,
+          identity.browserActionsDatabase,
+        );
+      });
+      await stage("backend-start-browser-actions", async () => {
+        await runtime.startBackend(identity.browserActionsDatabase);
+        backendStarted = true;
+      });
+      await stage(
+        "backend-verify-browser-actions",
+        () => runtime.verifyBackend(identity.browserActionsDatabase),
+        (result) => ({
+          runtimeIdentityProof: result?.runtimeIdentityProof || "",
+        }),
       );
-    });
-    await stage("backend-start-browser-actions", async () => {
-      await runtime.startBackend(identity.browserActionsDatabase);
-      backendStarted = true;
-    });
-    await stage(
-      "backend-verify-browser-actions",
-      () => runtime.verifyBackend(identity.browserActionsDatabase),
-      (result) => ({
-        runtimeIdentityProof: result?.runtimeIdentityProof || "",
-      }),
-    );
-    exceptionBrowser = await stage(
-      "exception-browser-real-write",
-      () => runtime.runExceptionBrowser(identity.browserActionsDatabase),
-      (result) => ({
-        passed: result?.passed === true,
-        flows: Number(result?.flows || 0),
-        report: result?.report || "",
-      }),
-    );
-    await stage("backend-stop-after-browser-actions", async () => {
-      await runtime.stopBackend();
-      backendStarted = false;
-    });
-    browserActionsBackendLog = await stage(
-      "backend-log-hygiene-browser-actions",
-      () => runtime.verifyBackendLogHygiene(identity.browserActionsDatabase),
-      (result) => ({
-        passed: result?.passed === true,
-        rateLimitCount: Number(result?.rateLimitCount || 0),
-        committedTransactionRollbackCount: Number(
-          result?.committedTransactionRollbackCount || 0,
-        ),
-      }),
-    );
+      exceptionBrowser = await stage(
+        "exception-browser-real-write",
+        () => runtime.runExceptionBrowser(identity.browserActionsDatabase),
+        (result) => ({
+          passed: result?.passed === true,
+          flows: Number(result?.flows || 0),
+          report: result?.report || "",
+        }),
+      );
+      await stage("backend-stop-after-browser-actions", async () => {
+        await runtime.stopBackend();
+        backendStarted = false;
+      });
+      browserActionsBackendLog = await stage(
+        "backend-log-hygiene-browser-actions",
+        () => runtime.verifyBackendLogHygiene(identity.browserActionsDatabase),
+        (result) => ({
+          passed: result?.passed === true,
+          rateLimitCount: Number(result?.rateLimitCount || 0),
+          committedTransactionRollbackCount: Number(
+            result?.committedTransactionRollbackCount || 0,
+          ),
+        }),
+      );
+    }
   } catch (error) {
     failure = safeError(error);
     recordStage(stages, error?.stage || "workflow", "failed", {
@@ -482,10 +504,7 @@ export async function runLocalAcceptanceLifecycle({
         });
       }
     }
-    for (const databaseName of [
-      identity.browserActionsDatabase,
-      identity.acceptanceDatabase,
-    ]) {
+    for (const databaseName of [...databaseNames].reverse()) {
       if (!created.has(databaseName)) continue;
       try {
         await runtime.dropDatabase(databaseName);
@@ -500,10 +519,7 @@ export async function runLocalAcceptanceLifecycle({
         });
       }
     }
-    for (const databaseName of [
-      identity.acceptanceDatabase,
-      identity.browserActionsDatabase,
-    ]) {
+    for (const databaseName of databaseNames) {
       try {
         if (await runtime.databaseExists(databaseName)) {
           created.add(databaseName);
@@ -543,6 +559,8 @@ export async function runLocalAcceptanceLifecycle({
   return Object.freeze({
     schemaVersion: LOCAL_ACCEPTANCE_LIFECYCLE_SCHEMA,
     status: passed ? "passed" : "failed",
+    scope: taskInformationOnly ? "task-information" : "full",
+    sourceScaleProfile: scaleProfile,
     generatedAt: new Date(generatedAt).toISOString(),
     completedAt: new Date().toISOString(),
     commit: identity.commit,
@@ -571,8 +589,8 @@ export async function runLocalAcceptanceLifecycle({
       realLocalBackend: true,
       realBrowser: true,
       manualBrowserBusinessWrites: false,
-      exceptionBrowserBusinessWrites: true,
-      sourceDatabaseClonedOnlyAfterBackendStop: true,
+      exceptionBrowserBusinessWrites: !taskInformationOnly,
+      ...(!taskInformationOnly ? { sourceDatabaseClonedOnlyAfterBackendStop: true } : {}),
       databasesDroppedAfterEvidence: residualDatabases.length === 0,
       targetDeploymentEvidence: false,
       customerUAT: false,
@@ -1110,7 +1128,7 @@ export function createDirectRuntime(context) {
       );
       return parseManualAcceptanceCoreReferenceSeedReadback(output);
     },
-    async applyManualDataset(databaseName) {
+    async applyManualDataset(databaseName, sourceScaleProfile) {
       const policy = resolveManualAcceptanceTarget({
         backendURL: context.backendURL,
         target: LOCAL_DEV_TARGET,
@@ -1129,6 +1147,8 @@ export function createDirectRuntime(context) {
           CURRENT_MANUAL_ACCEPTANCE_DATA_VERSION,
           "--run-id",
           CURRENT_MANUAL_ACCEPTANCE_RUN_ID,
+          "--source-scale-profile",
+          sourceScaleProfile,
           "--backend-url",
           context.backendURL,
           "--database-name",
@@ -1212,18 +1232,19 @@ export function createDirectRuntime(context) {
       await fetchOK(`${webURL}/customer-assets/yoyoosun/favicon-yoyoosun.svg`);
       return { customerAssets: "passed", webPort };
     },
-    async runManualBrowser() {
+    async runManualBrowser(_dataset, { taskInformationOnly = false } = {}) {
       const targetRoot = path.join(
         context.datasetOutputRoot,
         CURRENT_MANUAL_ACCEPTANCE_DATA_VERSION,
         "local",
       );
-      const reportPath = path.join(targetRoot, "browser", "report.json");
+      const reportPath = path.join(targetRoot, "browser", taskInformationOnly ? "task-information-report.json" : "report.json");
       const report = await runManualAcceptanceBrowser({
         baseURL: webURL,
         backendURL: context.backendURL,
         password: context.rolePassword,
         reportPath,
+        taskInformationOnly,
         sourceReportPath: manualAcceptanceDatasetStageReportPath({
           outputRoot: context.datasetOutputRoot,
           dataVersion: CURRENT_MANUAL_ACCEPTANCE_DATA_VERSION,
@@ -1248,6 +1269,16 @@ export function createDirectRuntime(context) {
           targetAlias: "local",
         }),
       });
+      if (taskInformationOnly) {
+        return {
+          scope: "task-information",
+          passed: report.summary.passed,
+          accounts: report.summary.accounts,
+          taskInformationChecks: report.summary.taskInformationChecks,
+          shipments: report.summary.shipments,
+          report: relativeRepoPath(context.repoRoot, reportPath),
+        };
+      }
       return {
         passed: report.summary?.passed === true,
         formalAccounts: report.summary?.formalAccountPassedCount || 0,
@@ -1349,7 +1380,7 @@ async function buildDirectContext({
   const outputDir = path.resolve(
     repoRoot,
     out ||
-      path.join("output", "qa", "local-acceptance-lifecycle", identity.runID),
+      path.join(LOCAL_ACCEPTANCE_LIFECYCLE_OUTPUT, identity.runID),
   );
   const relativeOutput = path.relative(repoRoot, outputDir);
   if (
@@ -1397,6 +1428,8 @@ function parseArgs(argv) {
     execute: false,
     out: "",
     runID: "",
+    sourceScaleProfile: "acceptance",
+    taskInformationOnly: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -1404,7 +1437,11 @@ function parseArgs(argv) {
       options.execute = true;
       continue;
     }
-    if (["--commit", "--confirm", "--out", "--run-id"].includes(arg)) {
+    if (arg === "--task-information") {
+      options.taskInformationOnly = true;
+      continue;
+    }
+    if (["--commit", "--confirm", "--out", "--run-id", "--source-scale-profile"].includes(arg)) {
       const value = argv[index + 1];
       if (!value || value.startsWith("--")) {
         throw new Error(`${arg} requires a value`);
@@ -1415,6 +1452,7 @@ function parseArgs(argv) {
           "--confirm": "confirm",
           "--out": "out",
           "--run-id": "runID",
+          "--source-scale-profile": "sourceScaleProfile",
         }[arg]
       ] = value;
       index += 1;
@@ -1424,6 +1462,8 @@ function parseArgs(argv) {
   }
   if (!options.commit) throw new Error("--commit is required");
   if (!options.runID) throw new Error("--run-id is required");
+  options.sourceScaleProfile = normalizeManualAcceptanceSourceScaleProfile(options.sourceScaleProfile);
+  assertAcceptanceScope(options.taskInformationOnly, options.sourceScaleProfile);
   return options;
 }
 
@@ -1447,6 +1487,8 @@ if (isDirectRun) {
             writesDatabase: false,
             startsServices: false,
             ...identity,
+            scope: options.taskInformationOnly ? "task-information" : "full",
+            sourceScaleProfile: options.sourceScaleProfile,
             boundary: {
               registeredDevelopmentPostgresOnly: true,
               isolatedPorts: true,
@@ -1483,13 +1525,16 @@ if (isDirectRun) {
         runID: options.runID,
         runtime: createDirectRuntime(context),
         signal: controller.signal,
+        sourceScaleProfile: options.sourceScaleProfile,
+        taskInformationOnly: options.taskInformationOnly,
       });
       const reportPath = writePrivateJSON(
         path.join(context.outputDir, "receipt.json"),
         report,
       );
+      const scopeLabel = options.taskInformationOnly ? " scope=task-information" : "";
       process.stdout.write(
-        `[local-acceptance-lifecycle] status=${report.status} run=${report.runID} cleanup=${report.cleanup.complete ? "complete" : "failed"} report=${relativeRepoPath(repoRoot, reportPath)}\n`,
+        `[local-acceptance-lifecycle] status=${report.status} run=${report.runID} cleanup=${report.cleanup.complete ? "complete" : "failed"} report=${relativeRepoPath(repoRoot, reportPath)}${scopeLabel}\n`,
       );
       if (report.status !== "passed") process.exitCode = 1;
     }

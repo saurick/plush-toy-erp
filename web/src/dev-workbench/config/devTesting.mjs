@@ -1,4 +1,4 @@
-import { DEV_TESTING_ROUTE } from './devRoutes.mjs'
+import { DEV_QUALITY_ROUTE, DEV_TESTING_NAV_ITEMS, DEV_TESTING_ROUTE } from './devRoutes.mjs'
 
 export { DEV_TESTING_ROUTE }
 export const DEV_TESTING_STRATEGY_SOURCE_PATH = 'docs/product/自动化测试策略.md'
@@ -12,10 +12,10 @@ export const DEV_TESTING_COVERAGE_SECTION_QUERY_KEY = 'coverage'
 export const DEV_TESTING_FULL_ACCEPTANCE_VIEW = 'full-acceptance'
 
 const TESTING_REPORT_VIEWS = new Set([
-  'ci', 'tiers', 'coverage', 'pressure', 'server', 'guide', 'closeout', 'test-sources', DEV_TESTING_FULL_ACCEPTANCE_VIEW,
+  'archive', 'coverage', 'pressure', 'server', 'guide', 'closeout', DEV_TESTING_FULL_ACCEPTANCE_VIEW,
 ])
 
-export function isDevTestingBrowserCiResult(search, hash = '') {
+function isLegacyBrowserCiLink(search, hash) {
   const view = search.get('view')
   if (view === 'ci') return search.get('job') === 'browser'
   const coverage = search.get(DEV_TESTING_COVERAGE_SECTION_QUERY_KEY)
@@ -26,25 +26,39 @@ export function isDevTestingBrowserCiResult(search, hash = '') {
 
 export function resolveDevTestingView(search, hash = '') {
   const view = search.get('view')
-  if (isDevTestingBrowserCiResult(search, hash)) return 'ci'
-  if (view === 'commands') return 'guide'
+  if (view === 'ci' || isLegacyBrowserCiLink(search, hash)) return 'server'
+  if (view === 'round' || view === 'results' || (!view && search.has('round'))) return 'archive'
+  if (view === 'tiers' || view === 'commands') return 'guide'
   if (view === 'case-library') return 'coverage'
   return TESTING_REPORT_VIEWS.has(view) ? view : 'overview'
 }
 
+export function resolveDevTestingServerSection(search, hash = '') {
+  const section = search.get('section')
+  if (search.get('view') === 'server' && (section === 'browser' || section === 'targets')) return section
+  return isLegacyBrowserCiLink(search, hash) ? 'browser' : 'reports'
+}
+
+export function resolveDevTestingPage(search, hash = '') {
+  const view = resolveDevTestingView(search, hash)
+  const key = view === 'coverage' && parseDevTestingCoverageSection(search) === 'rules' ? 'rules' : view
+  const label = DEV_TESTING_NAV_ITEMS.find((item) => item.key === key)?.label || 'Git 收口检查'
+  return { view, key, label }
+}
+
+export function resolveDevTestingNavKey(pathname, search = '', hash = '') {
+  if (pathname === DEV_TESTING_ROUTE || pathname === DEV_QUALITY_ROUTE) {
+    return resolveDevTestingPage(new URLSearchParams(search), hash).key
+  }
+  return DEV_TESTING_NAV_ITEMS.find((item) => item.route === pathname)?.key
+}
+
 export function getDevTestingEnvironment(view, standalone = false) {
-  if (view === 'ci') {
+  if (view === 'server') {
     return {
       kind: 'server',
       label: '报告来源：GitLab CI',
       detail: '读取工作台当前提交对应的流水线、测试报告与作业。',
-    }
-  }
-  if (view === 'server') {
-    return {
-      kind: 'server',
-      label: '服务器',
-      detail: 'GitLab CI 与目标环境回执，分别核对测试和部署结果。',
     }
   }
   if (view === 'guide') {
@@ -76,7 +90,7 @@ export function getDevTestingEnvironment(view, standalone = false) {
       : view === 'closeout'
           ? `核对${standalone ? '服务器' : '本地'}工作区的 Git 接线；复制命令不会提交或推送。`
           : standalone
-            ? '本服务的项目专项与历史报告；CI 和部署结果见服务器验证。'
+            ? '本服务的项目专项与历史报告；CI 和目标环境回执见「CI 与服务器」。'
             : '本地执行入口与本机保存的历史报告；服务器结果单独核对。',
   }
 }
@@ -125,7 +139,8 @@ export function buildDevTestingCoverageSectionSummaries(report) {
   }
   return DEV_TESTING_COVERAGE_SECTIONS.map((section) => {
     if (section.value === 'rules') return { ...section, status: null, items: [] }
-    const statuses = groups[section.value]
+    const items = groups[section.value].filter(hasCoverageResult)
+    const statuses = items
       .map((item) => item?.status || 'not_collected')
       .filter((status) => status !== 'not_applicable')
     let status = 'not_collected'
@@ -134,18 +149,25 @@ export function buildDevTestingCoverageSectionSummaries(report) {
         ['failed', 'blocked', 'stale', 'skipped'].find((value) =>
           statuses.includes(value)
         ) ||
-        (statuses.every((value) => value === 'passed')
-          ? 'passed'
-          : statuses.every((value) => value === 'collected')
-            ? 'collected'
-            : statuses.every((value) => value === 'not_collected')
-              ? 'not_collected'
-              : 'partial')
-    } else if (groups[section.value].length > 0) {
+        (statuses.every((value) => value === statuses[0])
+          ? statuses[0]
+          : statuses.every((value) => value === 'passed' || value === 'collected')
+            ? 'collected' : 'partial')
+    } else if (items.length > 0) {
       status = 'not_applicable'
     }
-    return { ...section, status, items: groups[section.value].filter(Boolean) }
+    return { ...section, status, items }
   })
+}
+
+function hasCoverageResult(item) {
+  return Boolean(item && (
+    item.required === true ||
+    ['failed', 'blocked', 'skipped', 'stale'].includes(item.status) ||
+    Object.values(item.metrics || {}).some(({ collected }) => collected) ||
+    Object.entries(item.counts || {}).some(([key, value]) => key !== 'total' && value > 0) ||
+    item.scenarios?.some(({ status, matchedTests }) => matchedTests?.length || ['failed', 'blocked', 'skipped'].includes(status))
+  ))
 }
 
 const COVERAGE_STATUS_META = Object.freeze({
@@ -272,15 +294,6 @@ function parseMarkdownTable(source = '', heading = '') {
     isSeparatorRow(tableRows[1]) &&
     rows.length === tableRows.length - 2
   return { headers, rows, complete }
-}
-
-export function parseDevTestingTierLabels(source = '') {
-  const { headers, rows, complete } = parseMarkdownTable(source, '## 验证层级 T0-T8')
-  if (!complete || headers[0] !== '层级') return []
-  return rows.map(([label]) => {
-    const level = stripMarkdownInline(label)
-    return { key: level.split(/\s+/u)[0], level }
-  })
 }
 
 export function parseDevTestingStrategyGuide(source = '') {

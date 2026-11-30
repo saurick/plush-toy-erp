@@ -9,7 +9,7 @@ import {
   loadDevPorts,
   validateDevAuxPort,
 } from '../../scripts/dev-ports.mjs'
-import { resolveAvailablePort } from './localPort.mjs'
+import { resolveAvailablePort, resolveWorkbenchDevPort } from './localPort.mjs'
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const webRoot = path.resolve(scriptDir, '..')
@@ -199,7 +199,8 @@ async function main() {
   options.requestedPort = String(requestedPort)
   options.port = await resolveAvailablePort(
     requestedPort,
-    devPorts.auxStart + 100 - requestedPort
+    devPorts.auxStart + 100 - requestedPort,
+    { skipPort: resolveWorkbenchDevPort(devPorts) }
   )
 
   printPlan(options)

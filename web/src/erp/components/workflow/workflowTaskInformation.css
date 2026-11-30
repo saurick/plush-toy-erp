@@ -1,9 +1,47 @@
-.workflow-task-information {
+.workflow-task-information:not([hidden]) {
   display: grid;
   min-width: 0;
   gap: 10px;
 }
 
-.workflow-task-information > :empty {
+.workflow-task-information__source:not(:empty) + .workflow-task-information__business-empty {
   display: none;
+}
+
+.workflow-task-information__business {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.workflow-task-information__source:empty {
+  display: none;
+}
+
+.workflow-task-information .workflow-task-section-heading {
+  --workflow-task-section-tint: var(--erp-primary-soft);
+  --workflow-task-section-title-size: var(--erp-font-emphasis);
+  --workflow-task-section-title-weight: 600;
+  --workflow-task-section-title-color: var(--erp-text);
+  margin-block-start: calc(-1 * var(--workflow-task-section-inset, 0px));
+  margin-inline: calc(-1 * var(--workflow-task-section-inset, 0px));
+  padding: 7px var(--workflow-task-section-inset, 14px);
+  border-block-end: 1px solid var(--erp-border);
+  border-radius: 11px 11px 0 0;
+  background-color: var(--workflow-task-section-tint);
+}
+
+.workflow-task-information .workflow-task-section-heading[data-tone='progress'] {
+  --workflow-task-section-tint: color-mix(in srgb, var(--erp-primary-soft), var(--erp-primary) 8%);
+}
+
+.workflow-task-information .workflow-task-section-heading__icon,
+.workflow-task-progress__identity > .workflow-task-section-heading__icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 28px;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 6px;
+  background-color: color-mix(in srgb, var(--workflow-task-section-tint), var(--erp-primary) 10%);
 }

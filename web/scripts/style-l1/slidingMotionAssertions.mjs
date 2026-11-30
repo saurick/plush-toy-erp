@@ -54,20 +54,33 @@ export async function verifyMobileNavigationMotion(
     const start = read().x
     const frames = []
     target.click()
-    const began = performance.now()
+    let settledFrames = 0
     await new Promise((resolve) => {
-      const tick = () => {
-        frames.push(read())
-        if (performance.now() - began < 650) requestAnimationFrame(tick)
-        else resolve()
+      let animationFrame
+      const finish = () => {
+        clearTimeout(deadline)
+        cancelAnimationFrame(animationFrame)
+        resolve()
       }
-      requestAnimationFrame(tick)
+      const deadline = setTimeout(finish, 5000)
+      const tick = () => {
+        const previous = frames.at(-1)
+        const frame = read()
+        frames.push(frame)
+        const settled = frame.selected && Math.abs(frame.x - target.offsetLeft) < 1.5 &&
+          previous && Math.abs(frame.x - previous.x) < 0.1
+        settledFrames = settled ? settledFrames + 1 : 0
+        if (settledFrames >= 2) finish()
+        else animationFrame = requestAnimationFrame(tick)
+      }
+      animationFrame = requestAnimationFrame(tick)
     })
     const after = surface.getBoundingClientRect()
     return {
       start,
       target: target.offsetLeft,
       frames,
+      settled: settledFrames >= 2,
       mounted: root.isConnected && group.isConnected,
       widthDelta: after.width - before.width,
       heightDelta: after.height - before.height,
@@ -78,7 +91,7 @@ export async function verifyMobileNavigationMotion(
           : target.getAttribute('aria-selected') === 'true',
     }
   }, targetIndex)
-  assert(result.mounted && result.selected, JSON.stringify(result))
+  assert(result.mounted && result.selected && result.settled, JSON.stringify(result))
   const selectedFrame = result.frames.findIndex((frame) => frame.selected)
   assert(selectedFrame >= 0, '切换必须实际选中目标页签')
   assert(

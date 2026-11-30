@@ -6,12 +6,12 @@ export function bindMermaidNodeActions(
   nodes,
   onSelect,
   selectedId,
-  { edges = [], onInspect } = {}
+  { edges = [], inspectSequenceMessages = false, onInspect } = {}
 ) {
-  if (!canvas || !nodes?.length) {
+  if (!canvas || (!nodes?.length && !inspectSequenceMessages)) {
     return () => {}
   }
-  const allowed = new Map(nodes.map((node) => [node.id, node]))
+  const allowed = new Map((nodes ?? []).map((node) => [node.id, node]))
   const canSelect = typeof onSelect === 'function'
   const cleanups = []
   const bind = (element, node, selectId, pressed, interactive = true) => {
@@ -47,11 +47,16 @@ export function bindMermaidNodeActions(
     for (const [name, value] of Object.entries(attributes)) {
       element.setAttribute(name, value)
     }
-    const inspect = () => onInspect?.(node, element)
-    const click = () => {
-      inspect()
+    const inspect = (input) => onInspect?.(node, element, input)
+    const activate = (input) => {
+      inspect(input)
       if (selectId) onSelect(selectId)
     }
+    const click = (event) => activate(event.pointerType === 'touch' ? 'touch' : event.detail > 0 ? 'click' : 'focus')
+    const hover = (event) => {
+      if (event.pointerType !== 'touch') inspect('hover')
+    }
+    const focus = () => inspect('focus')
     const keydown = (event) => {
       if (event.key === 'Escape') {
         onInspect?.(null)
@@ -60,19 +65,19 @@ export function bindMermaidNodeActions(
       }
       if (event.key !== 'Enter' && event.key !== ' ') return
       event.preventDefault()
-      if (!event.repeat) click()
+      if (!event.repeat) activate('focus')
     }
     if (interactive) {
       element.addEventListener('click', click)
       element.addEventListener('keydown', keydown)
-      element.addEventListener('pointerenter', inspect)
-      element.addEventListener('focus', inspect)
+      element.addEventListener('pointerenter', hover)
+      element.addEventListener('focus', focus)
     }
     cleanups.push(() => {
       element.removeEventListener('click', click)
       element.removeEventListener('keydown', keydown)
-      element.removeEventListener('pointerenter', inspect)
-      element.removeEventListener('focus', inspect)
+      element.removeEventListener('pointerenter', hover)
+      element.removeEventListener('focus', focus)
       for (const [name, value] of previous) {
         // Removing the active SVG tab stop blurs it during React's cleanup/rebind.
         // Keep it until the next binding or until focus actually leaves the node.
@@ -96,7 +101,7 @@ export function bindMermaidNodeActions(
     })
   }
   for (const element of canvas.querySelectorAll('g.node[id]')) {
-    const id = /(?:^|-)flowchart-([A-Za-z][A-Za-z0-9_]*)-\d+$/u.exec(
+    const id = /(?:^|-)(?:flowchart|entity)-([A-Za-z][A-Za-z0-9_]*)-\d+$/u.exec(
       element.id
     )?.[1]
     const node = allowed.get(id)
@@ -150,7 +155,27 @@ export function bindMermaidNodeActions(
         element.getAttribute('data-id') === edge.id ||
         element.querySelector('[data-id]')?.getAttribute('data-id') === edge.id
     )
-    if (canSelect && label && edge.description) bind(label, edge, edge.selectId)
+    if (canSelect && label && edge.description) {
+      const pressed = edge.selectId === edge.id ? edge.id === selectedId : undefined
+      bind(label, edge, edge.selectId, pressed)
+    }
+  }
+  if (inspectSequenceMessages) {
+    const signals = [...canvas.querySelectorAll('[data-et="message"][data-from][data-to]')]
+    const labels = [...canvas.querySelectorAll('.messageText')]
+    const participants = new Map(
+      [...canvas.querySelectorAll('[data-et="participant"][data-id]')].map((element) =>
+        [element.dataset.id, element.querySelector('text')?.textContent.trim()]
+      )
+    )
+    if (signals.length === labels.length) {
+      labels.forEach((element, index) => {
+        const { id, from, to } = signals[index].dataset
+        const parties = [from, to].map((key) => participants.get(key) || key).join(' → ')
+        const label = `${parties}：${element.textContent.trim()}`
+        bind(element, { id, label, description: label })
+      })
+    }
   }
   return () => cleanups.forEach((cleanup) => cleanup())
 }

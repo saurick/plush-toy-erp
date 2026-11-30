@@ -1,11 +1,14 @@
-import React from 'react'
-import { Collapse, Typography } from 'antd'
+import React, { useState } from 'react'
+import { Typography } from 'antd'
+import { Link } from 'react-router-dom'
+import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
 
 import {
   CI_WORKFLOW_SECTIONS,
   formatCiWorkflowSection,
 } from '../config/devCiWorkflow.mjs'
+import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
 import './dev-ci-workflow.css'
 
 function CiWorkflowSectionContent({ section }) {
@@ -79,6 +82,7 @@ function CiWorkflowSectionContent({ section }) {
         </div>
       ) : null}
 
+      <p><Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation(section.document)}>{section.document.label}</Link></p>
       <Typography.Paragraph
         copyable={{ text: formatCiWorkflowSection(section) }}
       >
@@ -93,6 +97,8 @@ export default function DevCiWorkflowGuide({
   documentMode = false,
   sectionIdPrefix = '',
 }) {
+  const [selectedKey, selectChapter] = useState(initialSection)
+  const sections = documentMode ? CI_WORKFLOW_SECTIONS : CI_WORKFLOW_SECTIONS.filter(({ key }) => key === selectedKey)
   return (
     <section
       className={`erp-dev-ci-guide${documentMode ? ' erp-dev-ci-guide--document' : ''}`}
@@ -104,35 +110,22 @@ export default function DevCiWorkflowGuide({
       <Typography.Paragraph type="secondary">
         流程说明与配置规则，实际执行结果请查看本次流水线和目标回执。
       </Typography.Paragraph>
-      {documentMode ? (
-        <div className="erp-dev-ci-guide__chapters">
-          {CI_WORKFLOW_SECTIONS.map((section) => (
-            <section
-              key={section.key}
-              className="erp-dev-ci-guide__chapter"
-              aria-labelledby={`${sectionIdPrefix}${section.key}`}
-            >
-              <Typography.Title
-                level={3}
-                id={`${sectionIdPrefix}${section.key}`}
-              >
-                {section.label}
-              </Typography.Title>
-              <CiWorkflowSectionContent section={section} />
-            </section>
-          ))}
-        </div>
-      ) : (
-        <Collapse
-          defaultActiveKey={[initialSection]}
-          destroyOnHidden
-          items={CI_WORKFLOW_SECTIONS.map((section) => ({
-            key: section.key,
-            label: section.label,
-            children: <CiWorkflowSectionContent section={section} />,
-          }))}
+      {!documentMode && (
+        <SlidingTabList
+          aria-label="CI/CD 指引章节"
+          options={CI_WORKFLOW_SECTIONS.map(({ key, label }) => ({ value: key, label }))}
+          value={selectedKey}
+          onChange={selectChapter}
         />
       )}
+      <div className="erp-dev-ci-guide__chapters">
+        {sections.map((section) => (
+          <section key={section.key} className="erp-dev-ci-guide__chapter" aria-labelledby={`${sectionIdPrefix}${section.key}`}>
+            <Typography.Title level={documentMode ? 3 : 5} id={`${sectionIdPrefix}${section.key}`}>{section.label}</Typography.Title>
+            <CiWorkflowSectionContent section={section} />
+          </section>
+        ))}
+      </div>
     </section>
   )
 }

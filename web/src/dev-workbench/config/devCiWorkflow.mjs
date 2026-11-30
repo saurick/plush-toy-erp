@@ -3,6 +3,7 @@ import { QUALITY_GATE_FLOWS } from './devQualityGateGuide.mjs'
 export const CI_WORKFLOW_SECTIONS = Object.freeze([
   {
     key: 'overview',
+    document: QUALITY_GATE_FLOWS.overview.document,
     label: '从提交到部署',
     description:
       '主路径机制说明；实际通过状态、耗时和发布资格仍读取对应提交与目标的证据。',
@@ -24,6 +25,7 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
   },
   {
     key: 'commit',
+    document: QUALITY_GATE_FLOWS.commit.document,
     label: '提交前：快照与检查',
     description:
       '提交检查读取暂存快照；开发期 affected 读取所选改动范围。下表描述当前脚本职责，未读取本机 hooks 配置或执行回执，不能据此判定已启用、已执行或通过。',
@@ -31,7 +33,7 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
     nodes: QUALITY_GATE_FLOWS.commit.nodes,
     points: [
       '先读取 HEAD、index、index.lock 与 scoped diff，区分本轮改动、其他改动和未跟踪文件。活动或归属不明的锁保留现场。',
-      'core.hooksPath 应指向 .githooks，文件还必须存在且可执行。仓库有 hook 文件不等于当前 checkout 已启用；缺失时按 scripts/setup-git-hooks.sh 修复配置并重新核对。',
+      'core.hooksPath 应指向 .githooks，文件还必须存在且可执行。仓库有 hook 文件不等于当前 checkout 已启用；缺失时按 Git Hook 规则安装并重新核对。',
       '开发阶段按 affected 计划完成同名测试及 required follow-ups。计划只表示要检查什么，生成计划不代表已执行；full 推荐也不能用短检查绿色代替。',
       'pre-commit 在一次性 index 快照中检查，未暂存的修复不属于提交。失败后核对暂存内容，避免工作区通过而实际提交仍旧。',
       '提交 hook 对暂存 web/src JavaScript 与测试执行零 warning ESLint；Stylelint 仍由开发验证和完整门禁覆盖。',
@@ -52,10 +54,10 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       'GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff --cached --check',
       'GIT_OPTIONAL_LOCKS=0 bash scripts/qa/affected.sh --plan --staged',
     ],
-    sources: ['scripts/git-hooks/pre-commit.sh', 'scripts/git-hooks/commit-msg.sh', 'scripts/setup-git-hooks.sh', 'scripts/qa/affected.mjs'],
   },
   {
     key: 'coverage',
+    document: { path: 'scripts/qa/README.md', headingId: '门禁选择与完整检查', label: '查看门禁选择规则' },
     label: '提交前与 CI 覆盖对照',
     description:
       '配置职责对照，不是本次执行结果。默认推送目标为单一 origin/main；非标准目标和显式 --full 使用各自正式合同。实际清单来自 affected，实际结果来自同一快照或 SHA 的回执。',
@@ -80,10 +82,10 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
         ['资源 / 漏洞 / 最终证据', '不构成完整证据', '不运行高成本分组；只签短期回执', '资源隔离与清理、govulncheck、七领域汇总与 CI Gate'],
       ],
     },
-    sources: ['scripts/qa/README.md', 'scripts/qa/affected.mjs', 'scripts/qa/pre-push-receipt.mjs', '.gitlab-ci.yml'],
   },
   {
     key: 'push',
+    document: QUALITY_GATE_FLOWS.push.document,
     label: '推送前：短期回执与放行',
     description: 'prepare-push 在连接建立前做准备；pre-push 在 Git 建立连接后按真实 stdin 复核。准备回执只允许推送，不授予 CI 通过或发布资格。',
     chart: QUALITY_GATE_FLOWS.push.chart,
@@ -98,10 +100,10 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       '回执失败先记录 reason，再判断修复对象是代码、环境、远端变化或回执过期。不要把重新 prepare、重试失败 Job、修复后新提交混为一件事。',
     ],
     commands: ['bash scripts/qa/prepare-push.sh --help', 'bash scripts/qa/prepare-push.sh'],
-    sources: ['scripts/qa/prepare-push.sh', 'scripts/qa/pre-push-receipt.mjs', 'scripts/git-hooks/pre-push.sh'],
   },
   {
     key: 'ci-entry',
+    document: QUALITY_GATE_FLOWS.ci.document,
     label: '进入 CI：触发、准备与执行',
     description: 'protected main 按实际路径选择：普通 Markdown 只运行 3 个 Job；混合、代码、配置和数据库生成文档运行完整 CI。MR 使用 affected/full，release 与定时打印监测另走各自入口。',
     chart: QUALITY_GATE_FLOWS.ci.chart,
@@ -122,7 +124,7 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       headers: ['卡住的位置', '应看到的证据', '优先排查'],
       rows: [
         ['quality_docs', 'plan.effectiveMode=docs、affected 实际输出', '改名旧路径、混合改动、文档链接与登记；成功不表示完整 CI'],
-        ['未创建 / skipped', '准确的 source、ref、protected 资格及匹配 rules', '.gitlab-ci.yml 的 workflow 与 Job rules；是否误查 release / MR'],
+        ['未创建 / skipped', '准确的 source、ref、protected 资格及匹配 rules', '流水线与 Job 触发规则；是否误查 release / MR'],
         ['pending / 等待', 'Runner、排队时长、前置 needs、资源锁', 'Runner 标签、protected 限制、空槽；上游失败引起的下游未运行'],
         ['before_script', '工具版本检查逐项通过', '首次失败命令、PATH、工具版本、checkout；测试可能尚未开始'],
         ['plan', 'output/ci/plan.json、range.txt、trust.json', 'before/base SHA 可读、可信扫描配置、diff/log、secrets'],
@@ -131,10 +133,10 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
         ['CI Gate', '同 pipeline/job/SHA 的三个证据资产', 'aggregate 是否完整、Package 权限和上传响应；不可跳过证据上传'],
       ],
     },
-    sources: ['.gitlab-ci.yml', 'scripts/qa/ci-plan.mjs', 'scripts/qa/ci-quality-shard.mjs', 'scripts/qa/ci-quality-aggregate.mjs'],
   },
   {
     key: 'parallel',
+    document: { path: 'scripts/qa/README.md', headingId: '分片顺序与回执', label: '查看分片顺序与回执规则' },
     label: 'Job 并行、汇总与等待',
     description:
       '按领域展示完整 CI 的分组机制；文档 CI 不运行这些分片。具体 Job 和依赖展开本次流水线的真实 DAG 核对。',
@@ -165,6 +167,7 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
   },
   {
     key: 'diagnosis',
+    document: { path: 'scripts/qa/README.md', headingId: '固定提交失败重试与外部服务', label: '查看 CI 失败处理规则' },
     label: '失败排查与 AI 交接',
     description: '先定位真实失败，再修根因和回归检查。当前页只复制已读取的结构化信息；完整日志仍从 GitLab 对应 Job 获取，缺失信息明确保留。',
     chart: `flowchart TD
@@ -199,10 +202,10 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
         ['需要交给 Codex 或人工继续', '本机 HEAD/dirty、CI SHA、Pipeline / Job URL、attempt、来源与缺口', '复制本页排查信息，再补脱敏的完整错误上下文、已复现命令及其结果'],
       ],
     },
-    sources: ['scripts/qa/README.md', 'scripts/qa/ci-job-guide.mjs', 'scripts/qa/affected.mjs'],
   },
   {
     key: 'resources',
+    document: QUALITY_GATE_FLOWS.ci.document,
     label: '四层并发与共享资源',
     description:
       '配置规则说明；当前槽位、参数和资源锁须按对应 Runner 与 CI 配置核对。',
@@ -223,6 +226,7 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
   },
   {
     key: 'delivery',
+    document: { path: 'docs/部署约定.md', headingId: '固定版本交付路径--delivery-flow', label: '查看固定版本交付规则' },
     label: '制品发布、部署与恢复',
     description:
       '发布和部署的操作顺序说明；本图不表示任一目标已完成发布或运行核验。',
@@ -256,8 +260,12 @@ export function formatCiWorkflowSection(section) {
         ]
       : []),
     ...(section.commands || []),
-    `定义来源：${(section.sources || ['.gitlab-ci.yml', 'scripts/qa/README.md']).join('、')}`
   ].join('\n')
+}
+
+export function ciJobCommand(diagnostics) {
+  const entry = diagnostics?.entry || ''
+  return entry.startsWith('node ') ? entry : ''
 }
 
 // Only copy the normalized public projection; raw logs and credential-bearing data stay outside it.
@@ -279,17 +287,18 @@ export function buildCiDiagnosticText({ repository, evidence, job, stale = false
     '以下命令和说明来自当前工作区；历史 CI 按对应 SHA 的配置与完整日志核对。'
   ]
   for (const item of selectedJobs) {
-    const guide = guides.get(item.name)
+    const diagnostics = guides.get(item.name)?.diagnostics
+    const command = ciJobCommand(diagnostics)
     lines.push(
       '',
       `Job：${item.name} / ${item.id} / ${item.status} / ${item.conclusion || '无终态'}`,
       `日志 URL：${item.url || '未读取'}`,
-      ...(guide?.diagnostics
+      ...(diagnostics
         ? [
-            `定义入口：${guide.diagnostics.entry}`,
-            `环境要求：${guide.diagnostics.environment}`,
-            `证据路径：${guide.diagnostics.evidence.join('、')}`,
-            ...guide.diagnostics.triage.map(
+            ...(command ? [`执行命令：${command}`] : []),
+            `环境要求：${diagnostics.environment}`,
+            `证据路径：${diagnostics.evidence.join('、')}`,
+            ...diagnostics.triage.map(
               (step, index) => `排查 ${index + 1}：${step}`
             )
           ]

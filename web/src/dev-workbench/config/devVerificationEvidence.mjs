@@ -137,12 +137,13 @@ export function buildDevVerificationEvidence({
 export async function readDevVerificationEvidence({
   signal,
   onUpdate,
+  includeCi = true,
   deliveryClient = createDevDeliveryClient(),
   qualityClient = createDevQualityGateClient(),
 } = {}) {
   let delivery = null
   let quality = null
-  let ciPending = true
+  let ciPending = includeCi
   let ciFailed = false
   const pendingTargets = new Set(DEV_DELIVERY_TARGETS.map(({ key }) => key))
   const failedTargets = new Set()
@@ -233,7 +234,7 @@ export async function readDevVerificationEvidence({
       publish()
     }
   }
-  await Promise.all([readCI(), readTargets()])
+  await Promise.all([includeCi ? readCI() : undefined, readTargets()])
   signal?.throwIfAborted()
   return snapshot()
 }

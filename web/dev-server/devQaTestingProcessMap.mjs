@@ -81,14 +81,11 @@ const quality = { ...reference('查质量门禁流程', DEV_QUALITY_GATES_ROUTE,
 const hooks = { ...reference('查 Hook 登记', DEV_QUALITY_GATES_ROUTE, { view: 'governance', guide: 'hooks' }), basis: true }
 const data = reference('查测试数据回执', DEV_DATA_PREPARATION_ROUTE, { view: 'receipts' })
 const coverage = (label, item) => report(label, 'coverage', { coverage: 'acceptance', acceptanceItem: item })
-const ciReport = (job, label = '查当前版本 CI 结果') => report(label, 'ci', job ? { job } : {})
+const ciReport = (job, label = '查当前版本 CI 结果') => report(label, 'server', job === 'browser' ? { section: 'browser' } : job ? { job } : {})
 const pressure = report('查压力报告', 'pressure')
 const fullAcceptance = report('查隔离完整回归', 'full-acceptance')
-const server = report('查目标环境运行回执', 'server')
-const localGateEvidence = report('查本地门禁检查证据', 'coverage', { coverage: 'gates' })
-const sourceCatalog = (query = '', label = '查具名用例与源码', kind) => ({ ...report(label, 'test-sources', {
-  ...(query ? { q: query } : {}), ...(kind ? { kind } : {}),
-}), basis: true })
+const server = report('查目标环境运行回执', 'server', { section: 'targets' })
+const archive = { ...report('查历史验证记录', 'archive'), localOnly: true }
 
 function document(label, source, heading = '') {
   const to = `${DEV_DOCS_ROUTE}?${new URLSearchParams({ path: source })}${heading ? `#${encodeURIComponent(heading)}` : ''}`
@@ -127,7 +124,7 @@ function flowProcess(key) {
   const evidence = key === 'ci' ? ciReport() : key === 'recovery' ? server
     : key === 'full' || key === 'strict'
       ? reference(`查 ${key} 诊断回执`, DEV_QUALITY_GATES_ROUTE, { view: 'run', profile: key }, 'link')
-      : localGateEvidence
+      : archive
   return process(`flow-${key}`, flow.title, Object.entries(flow.nodes).map(([id, node]) => step(id, node.label, {
     before: [node.trigger], actions: node.checks, expected: [node.result], receipts: [evidence, path],
     note: node.failure, sources: [source],
@@ -139,7 +136,7 @@ function hookProcesses() {
     const ownerNode = QUALITY_GATE_FLOWS[entry.flow]?.nodes[entry.node]
     return entry.steps.map((action, index) => step(`${file}:${index + 1}`, action, {
       before: [entry.input], actions: [action], expected: ownerNode ? [ownerNode.result] : ['读回 Git 配置，确认 core.hooksPath 对应该仓库的 .githooks。'],
-      receipts: [localGateEvidence, hooks, quality], sources: [file],
+      receipts: [archive, hooks, quality], sources: [file],
       note: [entry.purpose, ownerNode ? '判定引用所在 Hook 节点的正式结果。' : '', entry.failure].filter(Boolean).join(' '),
     }))
   }))
@@ -147,7 +144,7 @@ function hookProcesses() {
 
 function gateProfile(profile, gates) {
   const runner = `scripts/qa/${profile}.sh`
-  const receipt = profile === 'fast' ? localGateEvidence
+  const receipt = profile === 'fast' ? archive
     : reference(`查 ${profile} 诊断回执`, DEV_QUALITY_GATES_ROUTE, { view: 'run', profile }, 'link')
   return process(`profile-${profile}`, `${profile} 检查清单`, gates.map((id) => step(id, id, {
     before: profile === 'fast' ? ['当前仓库及项目锁定的 Node.js、pnpm 和 Go 工具链可用。']
@@ -310,18 +307,18 @@ function namedRuleProcesses() {
   return BUSINESS_RULES.map((entry) => process(entry.id, entry.label, entry.tests.map((test, index) => step(String(index + 1), test.name, {
     before: [NAMED_TEST_ENVIRONMENTS[test.gate]].filter(Boolean),
     actions: [`执行登记的 ${test.gate === 'postgres' ? '隔离 PostgreSQL' : test.gate === 'web' ? 'Web' : 'Go'} 用例。`],
-    expected: [entry.standard], receipts: [ruleReport(entry, '查该用例的执行证据', test.name), sourceCatalog(test.name, '定位该具名用例')],
+    expected: [entry.standard], receipts: [ruleReport(entry, '查该用例的执行证据', test.name)],
     sources: [test.file], note: '预期列引用业务规则，单测内部断言在源码中核对。',
   }))))
 }
 
 function specialistProcesses(strategy) {
-  const browserResults = report('查浏览器回归结果', 'ci', { job: 'browser' })
+  const browserResults = ciReport('browser', '查浏览器回归结果')
   const postgres = coverage('查隔离数据库证据', 'postgres')
   const migration = reference('查迁移与读回回执', DEV_DATABASE_MIGRATION_ROUTE, undefined, 'link')
   const methods = process('methods', '专项验证方式', strategy.methods.rows.map(([label, condition, action, expected], index) => {
     const receipts = [document('查测试方式与选测依据', STRATEGY, 'test-methods')]
-    if (label.startsWith('浏览器')) receipts.push(browserResults, sourceCatalog('', '查具名浏览器场景', 'browser'))
+    if (label.startsWith('浏览器')) receipts.push(browserResults)
     if (label.includes('真实后端')) receipts.push(chainReport('all'))
     if (label === '真实数据库') receipts.push(postgres, migration)
     if (label.startsWith('压力')) receipts.push(pressure)
@@ -330,7 +327,7 @@ function specialistProcesses(strategy) {
   const consistency = process('consistency', '业务数据一致性检查', consistencyCommands().map((entry, index) => step(String(index + 1), entry.file || entry.package, {
     before: [NAMED_TEST_ENVIRONMENTS[entry.kind]],
     actions: [entry.args.join(' ')], expected: ['对应命令退出 0，已登记用例均通过；Web 同时核对完整 TAP 摘要。'],
-    receipts: [sourceCatalog(entry.file || entry.package), report('查一致性覆盖报告', 'coverage', { coverage: 'business' })],
+    receipts: [report('查一致性覆盖报告', 'coverage', { coverage: 'business' })],
     sources: ['scripts/qa/business-data-consistency.mjs'],
   })))
   return [methods, consistency]
@@ -409,7 +406,6 @@ export function buildDevQaTestingProcessMap(strategySource, catalog = DEV_FLOW_S
       group('manual', '手工验收与真机', manualProcesses(strategy.devices.rows)),
       group('target', '目标环境与证据', targetProcesses(strategy)),
     ],
-    sources: sourceCatalog('', '全项目测试源码'),
   }
 }
 
@@ -459,6 +455,5 @@ export async function selectDevQaTestingMap(projectRoot, params) {
       id, label, processCount: processes.length, stepCount: processes.reduce((count, entry) => count + entry.steps.length, 0),
       scenarioCount: processes.reduce((count, entry) => count + (entry.chain?.scenarioCount || 0), 0),
     })),
-    sources: map.sources,
   }
 }

@@ -1,14 +1,17 @@
 import {
   arrangeBusinessChainGraph,
+  businessChainEdgeLabel,
   businessChainNodeContext,
   businessChainRoutePoints,
   CHAIN_DESIGN_NODE_SIZE,
   isBusinessChainStep,
   orientBusinessChainPoint,
+  projectBusinessChainDraft,
 } from './devBusinessChainDesignView.mjs'
 
 export const CHAIN_READING_LAYERS = Object.freeze([
-  { value: 'normal', label: '主线与供给', shortLabel: '主线', kinds: ['continues', 'supplies'] },
+  { value: 'mainline', label: '主线', shortLabel: '主线', kinds: ['continues'] },
+  { value: 'supply', label: '供给', shortLabel: '供给', kinds: ['supplies'] },
   { value: 'exception', label: '异常与回接', shortLabel: '异常', kinds: ['branches_to', 'returns_to', 'reworks'] },
   { value: 'correction', label: '过账后纠正', shortLabel: '纠正', kinds: ['corrects'] },
   { value: 'impact', label: '横切影响', shortLabel: '横切', kinds: ['cross_cuts'] },
@@ -20,13 +23,116 @@ export function businessChainRelationLayer(relation) {
   return layer.value
 }
 
-export function businessChainHandoffKind(relation) {
-  const layer = businessChainRelationLayer(relation)
-  return layer === 'exception' || layer === 'correction' ? layer : 'known'
-}
-
 export function businessChainHandoffs(catalog, chainKey) {
   return catalog.businessChainOverview.relations.filter((edge) => edge.fromChainKey === chainKey || edge.toChainKey === chainKey)
+}
+
+export function businessChainHandoffPeer({ fromChainKey, toChainKey }, chainKey) {
+  if (fromChainKey === chainKey) return toChainKey
+  if (toChainKey === chainKey) return fromChainKey
+  return undefined
+}
+
+export function businessChainHandoffView(catalog, library, map, viewMode, layers) {
+  const { chainKey, scope } = map
+  const wholeMap = scope === 'whole' && chainKey === 'all'
+  const overview = viewMode === 'overview'
+  const globalOverview = wholeMap && overview
+  const detailLayers = viewMode === 'all' || (viewMode === 'mainline' && (chainKey !== 'all' || wholeMap))
+  const scopeRelations = wholeMap ? catalog.businessChainOverview.relations : businessChainHandoffs(catalog, chainKey)
+  const scopeHandoffs = detailLayers ? scopeRelations : []
+  const listedHandoffs = overview ? scopeRelations : scopeHandoffs.filter((edge) => layers.includes(businessChainRelationLayer(edge)))
+  const chainLabel = (key) => library.chainDefinitions.get(key).label
+  const rows = listedHandoffs.map(({ key, fromChainKey, toChainKey, label }) => {
+    const outgoing = fromChainKey === chainKey
+    const direction = wholeMap
+      ? `${chainLabel(fromChainKey)} → ${chainLabel(toChainKey)}`
+      : `${outgoing ? '下游' : '上游'} ${chainLabel(outgoing ? toChainKey : fromChainKey)}`
+    return { key, label, direction }
+  })
+  return {
+    globalOverview,
+    detailLayers,
+    wholeMapDetails: wholeMap && detailLayers,
+    scopeHandoffs,
+    listedHandoffs,
+    related: { title: wholeMap ? '全图上下游' : '本链上下游', rows },
+  }
+}
+
+export function groupBusinessChainHandoffs(handoffs, chainKey) {
+  const upstream = []
+  const downstream = []
+  const branches = new Map()
+  for (const relation of handoffs) {
+    const incoming = relation.toChainKey === chainKey
+    if (businessChainRelationLayer(relation) !== 'exception') {
+      (incoming ? upstream : downstream).push(relation)
+      continue
+    }
+    const peer = businessChainHandoffPeer(relation, chainKey)
+    if (!branches.has(peer)) branches.set(peer, [])
+    branches.get(peer).push(relation)
+  }
+  return { upstream, downstream, branches }
+}
+
+const overviewCardSize = Object.freeze({ width: 292, height: 60 })
+const overviewColumnGap = 36
+
+export function businessChainOverviewPositions(overview, { viewportWidth = 0, direction = 'LR' } = {}) {
+  const { width, height } = overviewCardSize
+  const vertical = direction === 'TB'
+  const columnStride = vertical ? height + 32 : width + overviewColumnGap
+  const rowStride = vertical ? width + 36 : height + 24
+  const columns = viewportWidth && !vertical
+    ? Math.max(1, Math.min(3, Math.floor((viewportWidth - 64 + overviewColumnGap) / columnStride)))
+    : 3
+  const positions = new Map()
+  let groupStart = 48
+  for (const { chainKeys } of overview?.lanes || []) {
+    const rows = Math.ceil(chainKeys.length / columns)
+    const lastColumn = chainKeys.length - 1
+    for (const [index, key] of chainKeys.entries()) {
+      const column = rows === 1 && lastColumn > 0 ? index * (columns - 1) / lastColumn : index % columns
+      const across = 40 + column * columnStride
+      const along = groupStart + Math.floor(index / columns) * rowStride
+      const point = vertical ? { x: along, y: across } : { x: across, y: along }
+      positions.set(`map:${key}`, orientBusinessChainPoint(point, direction, overviewCardSize))
+    }
+    groupStart += (rows - 1) * rowStride + (vertical ? width + 52 : height + 62)
+  }
+  return positions
+}
+
+export function arrangeBusinessChainOverview(graph, overview, options) {
+  const positions = businessChainOverviewPositions(overview, options)
+  return {
+    ...graph,
+    nodeSize: overviewCardSize,
+    nodes: graph.nodes.map((node) => ({ ...node, ...positions.get(node.id) })),
+  }
+}
+
+export function businessChainOverviewMainRelations(overview) {
+  const primary = new Set(overview.lanes.find(({ key }) => key === 'primary')?.chainKeys)
+  return overview.relations.filter(({ kind, fromChainKey, toChainKey }) =>
+    kind === 'continues' && primary.has(fromChainKey) && primary.has(toChainKey)
+  )
+}
+
+// Positions are already in the reading direction; group labels stay upright.
+export function businessChainOverviewBands(nodes, overview) {
+  const summaries = new Map(nodes.filter((node) => node.summary).map((node) => [node.chainKey, node]))
+  return overview.lanes.flatMap(({ key, label, chainKeys }) => {
+    const members = chainKeys.map((chainKey) => summaries.get(chainKey)).filter(Boolean)
+    if (!members.length) return []
+    const x = Math.min(...members.map((node) => node.x)) - 16
+    const y = Math.min(...members.map((node) => node.y)) - 30
+    const right = Math.max(...members.map((node) => node.x)) + overviewCardSize.width + 16
+    const bottom = Math.max(...members.map((node) => node.y)) + overviewCardSize.height + 12
+    return [{ key, label, chainKeys, domain: members[0].domain, x, y, width: right - x, height: bottom - y }]
+  })
 }
 
 export function describeBusinessChainReading(catalog, chainKey) {
@@ -116,7 +222,7 @@ function primarySteps(graph, library) {
 export function businessChainBaseLayer(chain) {
   if (chain.kind === 'exception' || chain.kind === 'rework') return 'exception'
   if (chain.key === 'purchase_posting_corrections') return 'correction'
-  return 'normal'
+  return 'mainline'
 }
 
 export function businessChainSourceEdgeKind(chain, edge) {
@@ -128,21 +234,20 @@ export function businessChainSourceEdgeKind(chain, edge) {
 export function businessChainStepLayer(node, library) {
   const chain = library.chainDefinitions.get(node.chainKey)
   const base = businessChainBaseLayer(chain)
-  if (base !== 'normal') return base
+  if (base !== 'mainline') return base
   if (node.processNode && node.exception) return 'exception'
   const { steps } = node
   if (steps.length && steps.every((step) => chain.edges.some((edge) =>
     edge.key === step.edgeKey && businessChainSourceEdgeKind(chain, edge) === 'correction'))) return 'correction'
   const normal = chain.acceptanceScenarios.find((scenario) => scenario.kind === 'happy_path')
   if (steps.length && normal && steps.every((step) => !step.scenarioKeys.includes(normal.key))) return 'exception'
-  return 'normal'
+  return 'mainline'
 }
 
-export function projectBusinessChainReading(graph, library, { scope, mode, layout, layers, expandedNodes = [], selection, pathIds = [] } = {}) {
-  const detailView = mode === 'all' || mode === 'mainline' || (mode === 'overview' && graph.scopeSummary)
-  if (!detailView || graph.nodes.some((node) => node.summary) || (scope !== 'whole' && !layers)) return graph
+export function projectBusinessChainReading(graph, library, { scope, mode, layout, layers, expandedNodes = [], selection, pathIds = [], viewportSize, direction } = {}) {
+  if ((mode !== 'all' && mode !== 'mainline') || (scope !== 'whole' && !layers)) return graph
   const nodeLayer = new Map(graph.nodes.map(({ id }) => [id, businessChainStepLayer(library.byId.get(id), library)]))
-  const enabled = new Set(layers || ['normal'])
+  const enabled = new Set(layers || ['mainline'])
   const context = new Set([...expandedNodes, ...pathIds])
   const selected = !selection?.detailsOnly && selection?.nodeId
   if (selected) context.add(selected)
@@ -157,8 +262,8 @@ export function projectBusinessChainReading(graph, library, { scope, mode, layou
   const visible = new Set([...layerNodes, ...context])
   const edges = graph.edges.filter((edge) => {
     const target = nodeLayer.get(edge.to)
-    const endpointLayer = target === 'normal' ? nodeLayer.get(edge.from) : target
-    const category = edge.kind === 'correction' || (mode === 'all' && endpointLayer === 'normal' && edge.kind === 'exception')
+    const endpointLayer = target === 'mainline' ? nodeLayer.get(edge.from) : target
+    const category = edge.kind === 'correction' || (mode === 'all' && endpointLayer === 'mainline' && edge.kind === 'exception')
       ? edge.kind : endpointLayer
     if (enabled.has(category) || edge.kind === 'unknown') {
       layerNodes.add(edge.from)
@@ -172,92 +277,242 @@ export function projectBusinessChainReading(graph, library, { scope, mode, layou
   })
   const nodes = graph.nodes.filter(({ id }) => visible.has(id))
   const result = nodes.length === graph.nodes.length && edges.length === graph.edges.length ? graph : { ...graph, nodes, edges }
-  if (graph.wholeDetail) return layoutWholeChainSections(result, library, layout)
-  if (layout !== 'lanes' || scope !== 'whole') return result
+  if (graph.wholeDetail) return layoutWholeChainSections(result, library, { layout, viewportSize, direction })
+  if (scope !== 'whole' || !layout) return result
   const stableNodes = nodes.filter(({ id }) => layerNodes.has(id))
-  return compactBusinessChainLanes(result, library, stableNodes, mode !== 'all')
+  const arranged = layout === 'lanes' ? compactBusinessChainLanes(result, library, stableNodes, mode !== 'all') : result
+  const spaced = spaceBusinessChainOutlets(arranged, layerNodes)
+  const stageCaptions = layout === 'flow' ? businessChainStageCaptions(spaced, library) : []
+  return stageCaptions.length ? { ...spaced, stageCaptions } : spaced
 }
 
 const lanePaddingTop = 30
 const lanePaddingBottom = 14
 const laneGap = 32
 const columnStride = CHAIN_DESIGN_NODE_SIZE.width + 54
+const sectionHeadingSpace = 208
+const sectionGap = 64
+
+// Leave room for a short 12px label and the arrowhead in either orientation.
+// Only the gap crossed by a registered exit grows; the saved coordinates stay intact.
+function spaceBusinessChainOutlets(graph, stableIds) {
+  if (graph.nodes.some(({ manual }) => manual)) return graph
+  const positions = new Map(graph.nodes.map((node) => [node.id, node]))
+  const gaps = { x: new Map(), y: new Map() }
+  for (const edge of graph.edges) {
+    const { from, to } = edge
+    if (!businessChainEdgeLabel(edge) || (stableIds && (!stableIds.has(from) || !stableIds.has(to)))) continue
+    const a = positions.get(from)
+    const b = positions.get(to)
+    const axis = a.y === b.y ? 'x' : a.x === b.x ? 'y' : null
+    if (!axis) continue
+    const high = Math.max(a[axis], b[axis])
+    const distance = Math.abs(a[axis] - b[axis])
+    const card = axis === 'x' ? CHAIN_DESIGN_NODE_SIZE.width : CHAIN_DESIGN_NODE_SIZE.height
+    const minimum = axis === 'x' ? 168 : 84
+    if (distance < card || distance >= card + minimum) continue
+    const extra = card + minimum - distance
+    gaps[axis].set(high, Math.max(extra, gaps[axis].get(high) || 0))
+  }
+  if (!gaps.x.size && !gaps.y.size) return graph
+  const shift = (axis, value) => [...gaps[axis]].reduce((offset, [start, extra]) => value >= start ? offset + extra : offset, 0)
+  return { ...graph, nodes: graph.nodes.map((node) => ({ ...node, x: node.x + shift('x', node.x), y: node.y + shift('y', node.y) })) }
+}
+
+function businessChainStageCaptions(graph, library) {
+  const loop = graph.edges.find(({ loopDirection }) => loopDirection === 'forward')
+  if (!loop || graph.nodes.some(({ manual }) => manual)) return []
+  const labels = library.chainDefinitions.get(library.byId.get(loop.from).chainKey)?.readingStages
+  if (!labels) return []
+  const side = graph.nodes.find(({ id }) => id === loop.from)
+  const other = graph.nodes.find(({ id }) => id === loop.to)
+  const mainY = Math.min(...graph.nodes.map(({ y }) => y).filter((y) => y > side.y))
+  if (side.y !== other.y || !Number.isFinite(mainY)) return []
+  const x = Math.min(...graph.nodes.map((node) => node.x))
+  return [
+    { key: 'side', label: labels.side, x, y: side.y - 62 },
+    { key: 'main', label: labels.main, x, y: mainY - 40 },
+  ]
+}
+
+// Consider row widths formed by consecutive sections and keep the arrangement
+// with the largest fit in the available aspect ratio.
+function arrangeReadingSections(regions, { width = 3, height = 2 } = {}, direction = 'LR') {
+  const screen = width > 0 && height > 0 ? { width, height } : { width: 3, height: 2 }
+  const available = orientBusinessChainPoint({ x: screen.width, y: screen.height }, direction)
+  const widest = Math.max(0, ...regions.map((region) => region.width))
+  const candidates = new Set()
+  for (let i = 0; i < regions.length; i++) {
+    let row = 0
+    for (let j = i; j < regions.length; j++) {
+      row += regions[j].width + (j === i ? 0 : sectionGap)
+      if (row >= widest) candidates.add(row)
+    }
+  }
+  let best = []
+  let bestScale = 0
+  for (const capacity of candidates) {
+    let left = 0
+    let top = 0
+    let rowHeight = 0
+    let totalWidth = 0
+    const frames = regions.map((region) => {
+      if (left && left + region.width > capacity) {
+        top += rowHeight + sectionGap
+        left = 0
+        rowHeight = 0
+      }
+      const frame = { x: left, y: top, width: region.width, height: region.height }
+      totalWidth = Math.max(totalWidth, left + region.width)
+      left += region.width + sectionGap
+      rowHeight = Math.max(rowHeight, region.height)
+      return frame
+    })
+    // Turning the view exchanges both axes with the reciprocal node-size ratios.
+    const scale = Math.min(available.x / totalWidth, available.y / (top + rowHeight))
+    if (scale > bestScale) {
+      best = frames
+      bestScale = scale
+    }
+  }
+  return best
+}
 
 // Whole-map detail has its own reading coordinates. Saved local and manual layouts remain in the draft.
-function layoutWholeChainSections(graph, library, layout = 'flow') {
+function layoutWholeChainSections(graph, library, { layout = 'flow', viewportSize, direction }) {
   const chainOf = (id) => library.byId.get(id).chainKey
+  // Reserve a heading band on the displayed vertical axis in both orientations.
+  const heading = orientBusinessChainPoint({ x: 0, y: sectionHeadingSpace }, direction)
   const regions = []
   for (const { value, label } of library.chains) {
     const members = graph.nodes.filter(({ id }) => chainOf(id) === value)
     if (!members.length) continue
     const edges = graph.edges.filter(({ from, to }) => chainOf(from) === value && chainOf(to) === value)
     const positions = arrangeBusinessChainReading({ nodes: members, edges, salesAcceptance: value === 'sales_to_production' }, library, layout)
-    const nodes = members.map((node) => ({ ...node, ...positions.get(node.id) }))
+    const arranged = members.map((node) => ({ ...node, ...positions.get(node.id) }))
+    const { nodes } = spaceBusinessChainOutlets({ nodes: arranged, edges })
     const routes = businessChainRoutePoints({ nodes, edges })
     const points = [...routes.values()].flat()
     const minX = Math.min(0, ...points.map(({ x }) => x - 16))
     const minY = Math.min(0, ...points.map(({ y }) => y - 48))
-    const width = Math.max(...nodes.map(({ x }) => x + columnStride), ...points.map(({ x }) => x + 32)) - minX
-    const height = Math.max(...nodes.map(({ y }) => y + CHAIN_DESIGN_NODE_SIZE.height + 100), ...points.map(({ y }) => y + 60)) - minY
+    const width = Math.max(...nodes.map(({ x }) => x + columnStride), ...points.map(({ x }) => x + 32)) - minX + heading.x
+    const height = Math.max(...nodes.map(({ y }) => y + CHAIN_DESIGN_NODE_SIZE.height + 100), ...points.map(({ y }) => y + 60)) - minY + heading.y
     regions.push({ key: value, label, nodes, routes, minX, minY, width, height })
   }
-  // Wrap whole chains together, leaving room for their headings in either orientation.
-  const targetWidth = Math.sqrt(2 * regions.reduce((area, region) => area + region.width * region.height, 0))
-  let left = 0
-  let top = 0
-  let rowHeight = 0
+  const frames = arrangeReadingSections(regions, viewportSize, direction)
   const routePoints = new Map()
-  const sections = regions.map((region) => {
-    if (left && left + region.width > targetWidth) {
-      top += rowHeight
-      left = 0
-      rowHeight = 0
-    }
-    const offset = (point) => ({ ...point, x: left + point.x - region.minX, y: top + point.y - region.minY })
+  const sections = regions.map((region, index) => {
+    const frame = frames[index]
+    const offset = (point) => ({ ...point, x: frame.x + point.x - region.minX + heading.x, y: frame.y + point.y - region.minY + heading.y })
     for (const [key, points] of region.routes) routePoints.set(key, points.map(offset))
     const nodes = region.nodes.map(offset)
-    const routeOrigin = { x: left + 16, y: top + 18 }
-    left += region.width
-    rowHeight = Math.max(rowHeight, region.height)
-    return { key: region.key, label: region.label, nodes, routeOrigin }
+    return { key: region.key, label: region.label, nodes, frame }
   })
   return { ...graph, nodes: sections.flatMap((section) => section.nodes), sections, routePoints }
+}
+
+function arrangeStagePaths(graph, library, primary) {
+  if (!graph.edges.some(({ kind }) => kind === 'exception')) return null
+  const ids = new Set(graph.nodes.map(({ id }) => id))
+  const parts = new Map()
+  for (const part of graph.edges.flatMap(({ paths }) => paths || []).flat()) {
+    if (ids.has(part.from) && ids.has(part.to)) parts.set(JSON.stringify([part.from, part.to]), part)
+  }
+  const { edges } = projectBusinessChainDraft({ nodes: graph.nodes, edges: [...parts.values()] }, library)
+  const rank = new Map(primary.map(({ id }, index) => [id, index]))
+  // A closed side path has one normal entry and no link to another stage.
+  // Give it its own row so its return can approach the cards from the outside.
+  let sidePath
+  for (const { from, to, loopDirection } of edges) {
+    if (loopDirection !== 'forward' || rank.has(from) || rank.has(to)) continue
+    const entry = edges.find((edge) => edge.to === from && edge.kind === 'known' && rank.has(edge.from))
+    if (!entry) continue
+    const members = new Set([entry.from, from, to])
+    if (edges.every((edge) => members.has(edge.from) === members.has(edge.to))) {
+      sidePath = [...members]
+      break
+    }
+  }
+  if (!sidePath) return null
+
+  const ordered = primary.map(({ id }) => id).filter((id) => !sidePath.includes(id))
+  const next = new Map(ordered.map((id) => [id, []]))
+  for (const { from, to, kind } of edges) {
+    if (kind === 'known' && next.has(from) && next.has(to) && rank.get(from) < rank.get(to)) {
+      next.get(from).push(to)
+    }
+  }
+  const paths = new Map()
+  let mainPath = []
+  for (const id of ordered.toReversed()) {
+    const tail = next.get(id).reduce((longest, child) => {
+      const path = paths.get(child)
+      return path.length > longest.length ? path : longest
+    }, [])
+    const path = [id, ...tail]
+    paths.set(id, path)
+    if (path.length >= mainPath.length) mainPath = path
+  }
+  if (mainPath.length < 2) return null
+
+  const columns = 4
+  const columnStride = CHAIN_DESIGN_NODE_SIZE.width + 128
+  const rowStride = CHAIN_DESIGN_NODE_SIZE.height + 84
+  const at = (column, row) => ({ x: 32 + column * columnStride, y: 80 + row * rowStride })
+  const positions = new Map(sidePath.map((id, index) => [id, at(index * (columns - 1) / (sidePath.length - 1), 0)]))
+  const positionsInRow = [...Array(columns).keys()]
+  const cells = new Map()
+  const occupied = new Set()
+  const place = (id, column, row) => {
+    cells.set(id, { column, row })
+    occupied.add(row * columns + column)
+    positions.set(id, at(column, row))
+  }
+  mainPath.forEach((id, index) => {
+    if (index < columns) {
+      place(id, index, 1)
+      return
+    }
+    // Keep one step in the turn so the following row continues vertically and
+    // leaves the other side of that row available for outgoing branches.
+    const run = Math.floor((index - columns) / (columns + 1)) + 1
+    const offset = (index - columns) % (columns + 1)
+    const column = Math.max(0, offset - 1)
+    place(id, run % 2 ? columns - column - 1 : column, run * 2 + Number(offset > 0))
+  })
+  for (const id of ordered.filter((id) => !cells.has(id))) {
+    const parent = edges.find(({ from, to, kind }) => to === id && kind === 'known' && cells.has(from))
+    if (!parent) continue
+    const { column, row } = cells.get(parent.from)
+    const sideRow = row + (row % 2)
+    const first = row === sideRow ? column + 1 : column
+    const available = positionsInRow.slice(first).concat(positionsInRow.slice(0, first))
+      .find((candidate) => !occupied.has(sideRow * columns + candidate))
+    if (available !== undefined) place(id, available, sideRow)
+  }
+  return positions
 }
 
 // The existing graph determines order. Same-domain steps can share a column;
 // lanes preserve those columns and separate responsibility without inventing edges.
 export function arrangeBusinessChainReading(graph, library, layout = 'flow') {
   if (graph.nodes.length && graph.nodes.every((node) => node.summary)) {
-    const edges = graph.edges.filter((edge) => edge.overview && businessChainRelationLayer(edge.overview) === 'normal')
-    const active = new Set(edges.flatMap((edge) => [edge.from, edge.to]))
-    const main = graph.nodes.filter((node) => active.has(node.id))
-    const ranked = arrangeBusinessChainGraph({ nodes: main, edges })
-    const columns = [...new Set([...ranked.values()].map((position) => position.x))].sort((a, b) => a - b)
-    const rows = new Map()
-    const positions = new Map()
-    for (const node of main) {
-      const column = columns.indexOf(ranked.get(node.id).x)
-      const row = rows.get(column) || 0
-      rows.set(column, row + 1)
-      positions.set(node.id, { x: 32 + column * 230, y: 48 + row * 146 })
-    }
-    const bottomRow = Math.max(1, ...rows.values()) + 1
-    graph.nodes.filter((node) => !active.has(node.id)).forEach((node, index) => {
-      positions.set(node.id, { x: 32 + (index % 5) * 230, y: 48 + (bottomRow + Math.floor(index / 5)) * 146 })
-    })
-    return positions
+    const positions = businessChainOverviewPositions(library.overview)
+    return new Map(graph.nodes.map(({ id, x, y }) => [id, positions.get(id) || { x, y }]))
   }
   const primary = primarySteps(graph, library)
   if (primary?.length && layout === 'flow') {
-    const positions = new Map()
+    const positions = arrangeStagePaths(graph, library, primary) || new Map()
     let column = 0
     let row = 0
     let previousDomain = null
-    for (const node of primary) {
-      const { domain } = library.byId.get(node.id)
-      if (previousDomain !== null && (domain !== previousDomain || row === 3)) { column++; row = 0 }
-      positions.set(node.id, { x: 32 + column * 230, y: 48 + row++ * 130 })
-      previousDomain = domain
+    if (!positions.size) {
+      for (const node of primary) {
+        const { domain } = library.byId.get(node.id)
+        if (previousDomain !== null && (domain !== previousDomain || row === 3)) { column++; row = 0 }
+        positions.set(node.id, { x: 32 + column * 230, y: 48 + row++ * 130 })
+        previousDomain = domain
+      }
     }
     const bottom = Math.max(...[...positions.values()].map((point) => point.y))
     const right = Math.max(...[...positions.values()].map((point) => point.x))

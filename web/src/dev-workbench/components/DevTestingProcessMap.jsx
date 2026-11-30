@@ -262,9 +262,9 @@ function ProcessTree({ tree, groups, group, process, selection, busy, onGroup, o
   )
 }
 
-export default function DevTestingProcessMap({ onRead, initialContext, coverage, onCoverageReload }) {
-  const [requested, setSelection] = useState(initialContext?.selection ?? null)
-  const [query, setQuery] = useState(initialContext?.query || '')
+export default function DevTestingProcessMap({ onRead, context, onContextChange, coverage, onCoverageReload }) {
+  const requested = context?.selection ?? null
+  const query = context?.query || ''
   const [resultPage, setResultPage] = useState(1)
   const [searchReset, setSearchReset] = useState(0)
   const tree = useRef(null)
@@ -296,8 +296,9 @@ export default function DevTestingProcessMap({ onRead, initialContext, coverage,
     }
   }, [groupId, item, process])
 
+  const setSelection = (value) => onContextChange({ selection: value, query })
   const search = (value) => {
-    setQuery(value)
+    onContextChange({ selection: requested, query: value })
     setResultPage(1)
   }
   const clearSearch = () => {
@@ -305,9 +306,10 @@ export default function DevTestingProcessMap({ onRead, initialContext, coverage,
     setSearchReset((value) => value + 1)
   }
   const clearOverview = () => {
-    clearSearch()
     focusRequest.current = null
-    setSelection(null)
+    setResultPage(1)
+    setSearchReset((value) => value + 1)
+    onContextChange({ selection: null, query: '' })
     revealTreeNode(tree.current, TREE_ROOT, true)
   }
   const returnToStep = () => {
@@ -329,8 +331,6 @@ export default function DevTestingProcessMap({ onRead, initialContext, coverage,
     focusRequest.current = 'node'
     setSelection({ group: entry.group, process: entry.process, step: entry.step })
   }
-  const read = (to, label, element) => onRead(to, label, element, { selection, query })
-  const guide = { label: '测试指引', to: '/__dev/testing?view=guide' }
   const coverageLink = coverage.source ? {
     label: '本地覆盖报告',
     to: `/__dev/testing?view=coverage${coverage.source === 'snapshot' ? '&reportSource=snapshot' : ''}`,
@@ -338,10 +338,10 @@ export default function DevTestingProcessMap({ onRead, initialContext, coverage,
 
   return (
     <WorkbenchSection
-      title="全项目测试流程"
+      flat
+      aria-label="全项目测试流程"
       className="erp-dev-testing-process-map"
       aria-busy={overview.loading}
-      actions={overview.data ? <><MapReference link={guide} onRead={read} /><MapReference link={overview.data.sources} onRead={read} /></> : null}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.nativeEvent.isComposing || (!query && !requested?.group)) return
         event.stopPropagation()
@@ -418,7 +418,7 @@ export default function DevTestingProcessMap({ onRead, initialContext, coverage,
         <div className="erp-dev-testing-process-map__context" aria-live="polite">
           <Tag color={coverage.color}>{coverage.label}</Tag>
           {coverage.generatedAt ? <DevTimestamp value={coverage.generatedAt} /> : null}
-          {coverageLink ? <MapReference link={coverageLink} onRead={read} /> : null}
+          {coverageLink ? <MapReference link={coverageLink} onRead={onRead} /> : null}
           {coverage.color === 'error' ? <Button type="link" onClick={onCoverageReload}>重新读取本地报告</Button> : null}
         </div>
       ) : null}
@@ -436,7 +436,7 @@ export default function DevTestingProcessMap({ onRead, initialContext, coverage,
             aria-label="步骤详情"
             tools={<Button size="small" onClick={returnToStep}>返回选中步骤</Button>}
           >
-            <ProcessStep item={item} items={process.steps} heading={stepHeading} onRead={read} onRelatedStep={selectStep} />
+            <ProcessStep item={item} items={process.steps} heading={stepHeading} onRead={onRead} onRelatedStep={selectStep} />
           </WorkbenchSection>
         ) : null}
       </div>

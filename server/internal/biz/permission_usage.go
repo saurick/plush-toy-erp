@@ -386,7 +386,7 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	}
 	add(PermissionWorkflowTaskCreate, workflowTaskCreateSurfaces...)
 	workflowTaskReadSurfaces = append(workflowTaskReadSurfaces,
-		menuPermissionSurface("task-board", "document-tasks", "按单据", "document-task-read", "查看单据任务", permissionControlPage, "查看本岗临期、受阻、无人接手及处理结果", permissionMethods("workflow", "get_task_board", "get_tracking"), []string{"当前岗位及既有任务责任范围；菜单仍受客户启用范围限制"}))
+		menuPermissionSurface("task-board", "document-tasks", "任务列表工具", "document-task-read", "按单据汇总", permissionControlButton, "汇总当前筛选的单据，展开权限范围内的待处理事项和处理记录", permissionMethods("workflow", "get_task_board", "list_role_tasks", "get_task", "list_task_events"), workflowUsageConditions))
 	add(PermissionWorkflowTaskRead, workflowTaskReadSurfaces...)
 	add(PermissionWorkflowTaskSupervise,
 		menuPermissionSurface("task-board", "task-supervision", "协同任务", "cross-role-task-list", "跨岗位任务监督", permissionControlSection, "允许只读查看其他责任岗位任务", permissionMethods("workflow", "list_tasks", "get_task_board", "get_workbench"), workflowUsageConditions),
@@ -617,6 +617,17 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	for _, permission := range []string{PermissionSalesOrderRead, PermissionSalesOrderItemRead, PermissionPMCPlanRead, PermissionProductionWIPRead, PermissionWorkflowTaskRead} {
 		usage := out[permission]
 		usage.Surfaces = append(usage.Surfaces, menuPermissionSurface("business-dashboard", "progress-sources", "来源进度", "progress-source-read", "按来源权限查看进度", permissionControlSection, "允许查看对应来源环节", permissionMethods("business", "list_progress", "list_progress_owner_options", "get_progress", "list_progress_tasks"), []string{"订单交付明细同时要求销售订单与明细读取；整单、生产与关联任务聚合另需全局看板权限"}))
+		out[permission] = usage
+	}
+	for _, permission := range []string{PermissionEngineeringMaterialRead, PermissionSalesOrderRead, PermissionPurchaseOrderRead,
+		PermissionPurchaseReceiptRead, PermissionWarehouseInboundRead, PermissionQualityInspectionRead, PermissionWarehouseInventoryRead} {
+		usage := out[permission]
+		usage.Surfaces = append(usage.Surfaces, PermissionUsageSurface{
+			ControlKey: "material-preparation-check", ControlLabel: "备料核对", ControlType: permissionControlBackend,
+			Effect:         "按原业务权限读取对应备料来源",
+			BackendMethods: permissionMethods("purchase_order", "get_material_preparation_check"),
+			Conditions:     []string{"按批准用料申请查询，收货与质检量要求全仓读取范围，可领量按可见仓库统计"},
+		})
 		out[permission] = usage
 	}
 	applySourceActionReadPermissionUsages(out)

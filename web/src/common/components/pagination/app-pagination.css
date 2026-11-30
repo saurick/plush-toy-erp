@@ -19,6 +19,24 @@
   color: var(--erp-text-muted);
 }
 
+.app-pagination--touch.ant-pagination {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+}
+
+.app-pagination--touch.ant-pagination > :is(.ant-pagination-prev, .ant-pagination-next) {
+  width: 44px;
+  min-height: 44px;
+}
+
+.app-pagination--touch.ant-pagination > .ant-pagination-total-text {
+  flex-basis: 100%;
+  height: auto;
+  margin-inline-end: 0;
+  white-space: normal;
+}
+
 @media (max-width: 576px) {
   .app-pagination.ant-pagination > .ant-pagination-total-text {
     flex-basis: 100%;

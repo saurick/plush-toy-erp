@@ -7,6 +7,7 @@ import {
   DEV_RUNTIME_STATUS_KIND,
   normalizeDevRuntimeRecoveryMode,
 } from '../src/dev-workbench/config/devRuntimeRecovery.mjs'
+import { PRODUCT_CHANGE_API } from '../src/dev-workbench/config/devProductCoreChangeRecords.mjs'
 import {
   isLoopbackAPIOrigin,
   normalizeAPIOrigin,
@@ -183,6 +184,7 @@ export function createDevDatabaseMigrationRecoveryController({
             return
           }
           if (
+            pathname === PRODUCT_CHANGE_API ||
             pathname === '/__dev/api/database-migration' ||
             pathname.startsWith('/__dev/api/database-migration/')
           ) {

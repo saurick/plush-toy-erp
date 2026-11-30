@@ -12,6 +12,7 @@ description: 按改动选择最小充分验证（plush-toy-erp）。Use when val
 ## Truth Routing / 真源路由
 
 - 需要判断覆盖层级或证据边界时读 `docs/product/自动化测试策略.md`。
+- 用例的断言取决于多个参与方的调用先后时，按[测试用例时序](../../../docs/engineering/可视化表达规范.md#test-case-sequence)选择图示和证据来源。
 - 需要运行命令、解释当前 CI/push 证据或修改 QA 脚本时，才读 `scripts/qa/README.md`、相关脚本 `--help` 与测试。
 - 修改 CI 依赖、分片、缓存或 Runner 并发时，读 [CI 变更与提速](../../../scripts/qa/README.md#ci-变更与提速--ci-change-safety)，据此选择合同检查、真实 CI 证据和停止条件。
 - 代码行为：当前代码、schema/migration 和对应测试；历史报告或聊天不能覆盖当前树。

@@ -54,7 +54,10 @@ import {
   MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_COUNT,
   MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_LINE_COUNT,
 } from "./manual-acceptance-catalog.mjs";
-import { evaluateManualAcceptanceOutsourcingInventoryCoverage } from "./manual-acceptance-fact-report-contract.mjs";
+import {
+  evaluateManualAcceptanceOutsourcingInventoryCoverage,
+  MANUAL_ACCEPTANCE_QUALITY_CORRECTION_STATUSES as QUALITY_CORRECTION_STATUSES,
+} from "./manual-acceptance-fact-report-contract.mjs";
 import { inspectFinanceFieldContract } from "./manual-acceptance-finance-field-contract.mjs";
 import {
   prepareFormCoverageFinance,
@@ -64,6 +67,7 @@ import {
   prepareFormCoverageShipment,
   prepareFormCoverageShipmentDetails,
   prepareFormCoverageTaskPhotos,
+  prepareFormCoveragePurchaseFollowups,
   verifyFormCoveragePlanning,
   verifyFormCoveragePurchases,
   verifyFormCoverageWarehouseWork,
@@ -80,6 +84,7 @@ import {
 import {
   LOCAL_DEMO_ACCOUNT_SET,
   manualAcceptanceAccountSetForTarget,
+  manualAcceptanceLocalBusinessAccounts,
   resolveManualAcceptanceRoleCredential,
 } from "./manual-acceptance-account-identities.mjs";
 
@@ -89,9 +94,6 @@ const DEFAULT_OUT_DIR = "output/qa/manual-acceptance/fact-data";
 const APPLY_CONFIRMATION = "APPLY_SIMULATED_MANUAL_ACCEPTANCE_DATA";
 const FACT_REPORT_CONTRACT = "source-driven-operational-facts-v1";
 const RECEIPT_COUNT = 54;
-const QUALITY_CORRECTION_STATUSES = Object.freeze(
-  Array.from({ length: 3 }, () => ["SUBMITTED", "PASSED", "REJECTED"]).flat(),
-);
 const FACT_RUN_COUNT = MANUAL_ACCEPTANCE_PRODUCTION_RECIPE.runs;
 const PRODUCTION_PLANNED_QUANTITY =
   MANUAL_ACCEPTANCE_PRODUCTION_RECIPE.plannedQuantity;
@@ -5936,6 +5938,8 @@ async function prepareFormCoverage(plan, sourceReport, purchase, context, apply,
   const planning = await verifyFormCoveragePlanning({ rpc, orders });
   await verifyCoverageFabricProductImages(rpc, fabricLinks);
   const purchases = await verifyFormCoveragePurchases({ engineering, materialPreview, rpc });
+  if (manualAcceptanceLocalBusinessAccounts(sourceReport).length)
+    purchases.followups = await prepareFormCoveragePurchaseFollowups({ plan, rpc, apply, purchases });
   const warehouseWork = await verifyFormCoverageWarehouseWork({ rpc, orders, sourceReport });
   const outsourcingReturns = await prepareFormCoverageOutsourcingReturns({ plan, sourceReport, original: returned, orders, rpc, tokens, fetchImpl, apply, businessNo: shortBusinessNo });
   const inventoryCount = await prepareFormCoverageInventoryCount({ plan, purchase, orders, rpc, apply, businessNo: shortBusinessNo });

@@ -1,7 +1,8 @@
-import React, { Suspense, useEffect } from 'react'
+import React, { Suspense, useEffect, useRef } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Loading } from '@/common/components/loading'
+import { DevSidebarScrollContext } from './components/devSidebarScrollContext.mjs'
 import {
   DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
   DEV_BUSINESS_RULES_ROUTE,
@@ -22,6 +23,7 @@ import {
   DEV_PRODUCT_ENGINEERING_ROUTE,
   DEV_UI_DESIGN_ROUTE,
   DEV_QUALITY_GATES_ROUTE,
+  DEV_QUALITY_ROUTE,
   DEV_STATUS_FLOWS_ROUTE,
   DEV_FLOW_EXPLORER_ROUTE,
   DEV_TASK_HANDLING_ROUTE,
@@ -117,7 +119,8 @@ const DevCustomerConfigPage = createDevLazyRoute(
 )
 const DevTestingPage = createDevLazyRoute(
   DEV_TESTING_ROUTE,
-  () => import('./pages/DevTestingPage.jsx')
+  () => import('./pages/DevTestingPage.jsx'),
+  DEV_QUALITY_ROUTE
 )
 const DevQualityGatesPage = createDevLazyRoute(
   DEV_QUALITY_GATES_ROUTE,
@@ -170,6 +173,7 @@ function DevRouteLoadingFallback({ title = '正在加载研发效能工作台' }
 
 export default function DevWorkbenchRoutes() {
   const location = useLocation()
+  const desktopScrollTop = useRef(0)
   const appTitle = import.meta.env.VITE_APP_TITLE || '毛绒玩具管理系统'
   const documentTitle = resolveDevPageTitle(location.pathname, appTitle)
 
@@ -178,7 +182,7 @@ export default function DevWorkbenchRoutes() {
   }, [])
 
   return (
-    <>
+    <DevSidebarScrollContext.Provider value={desktopScrollTop}>
       <Helmet>
         <title>{documentTitle}</title>
       </Helmet>
@@ -242,6 +246,6 @@ export default function DevWorkbenchRoutes() {
           <Route path="*" element={<Navigate to="/__dev" replace />} />
         </Routes>
       </Suspense>
-    </>
+    </DevSidebarScrollContext.Provider>
   )
 }

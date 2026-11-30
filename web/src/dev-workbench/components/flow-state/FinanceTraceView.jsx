@@ -10,7 +10,7 @@ import {
   listFinancePayments,
   listFinanceCreditNotes,
   listFinanceSourceAdjustments,
-} from '@/erp/api/operationalFactApi.mjs'
+} from '@/common/api/financeReadApi.mjs'
 import { paymentStatusLabel } from '@/erp/components/finance/financePaymentPresentation.jsx'
 import {
   WorkbenchEmpty,
@@ -93,7 +93,6 @@ function RecordTable({
   rows,
   rowKey = (row) => row.id,
   selectedID,
-  renderExpanded,
 }) {
   return (
     <div className="erp-dev-finance__table">
@@ -115,11 +114,6 @@ function RecordTable({
                   <td key={column.key}>{column.render(row)}</td>
                 ))}
               </tr>
-              {renderExpanded && row.id === selectedID ? (
-                <tr>
-                  <td colSpan={columns.length}>{renderExpanded(row)}</td>
-                </tr>
-              ) : null}
             </React.Fragment>
           ))}
         </tbody>
@@ -145,7 +139,6 @@ function PagedRecords({
   rowKey,
   emptyText,
   selectedID,
-  renderExpanded,
   children,
 }) {
   const [page, setPage] = useState(1)
@@ -176,7 +169,6 @@ function PagedRecords({
               rows={data.rows}
               rowKey={rowKey}
               selectedID={selectedID}
-              renderExpanded={renderExpanded}
             />
           ) : (
             <WorkbenchEmpty title={page > 1 ? '当前页已无记录' : emptyText} />
@@ -274,7 +266,7 @@ function FactRelations({ fact }) {
       >
         {payment ? (
           <div className="erp-dev-finance__nested">
-            <Button onClick={() => setPayment(null)}>收起退款</Button>
+            <Button onClick={() => setPayment(null)}>关闭退款详情</Button>
             <PagedRecords
               key={payment.id}
               title={`${payment.payment_no || '所选款项'}的退款`}
@@ -408,7 +400,7 @@ function SelectedFact({ id, onClear, focusOnOpen = true }) {
             <Button onClick={read.retry} disabled={read.loading}>
               刷新详情
             </Button>
-            <Button onClick={onClear}>收起详情</Button>
+            <Button onClick={onClear}>关闭详情</Button>
           </Space>
         }
       >
@@ -433,7 +425,6 @@ export default function FinanceTraceView({
   factID,
   onSelectFact,
   onOpenRules,
-  inlineDetails = false,
 }) {
   const selectedButton = useRef(null)
   const clearFact = () => {
@@ -471,19 +462,6 @@ export default function FinanceTraceView({
         field="finance_facts"
         emptyText={keyword ? '没有匹配的账款' : '当前权限范围内没有账款'}
         selectedID={factID}
-        renderExpanded={
-          inlineDetails
-            ? (row) => (
-              <SelectedFact
-                key={row.id}
-                id={row.id}
-                onClear={clearFact}
-                onOpenRules={onOpenRules}
-                focusOnOpen={false}
-              />
-              )
-            : undefined
-        }
         columns={[
           {
             key: 'no',
@@ -491,12 +469,9 @@ export default function FinanceTraceView({
             render: (row) => (
               <Button
                 type="link"
-                aria-expanded={inlineDetails ? row.id === factID : undefined}
                 onClick={(event) => {
                   selectedButton.current = event.currentTarget
-                  onSelectFact(
-                    inlineDetails && row.id === factID ? null : row.id
-                  )
+                  onSelectFact(row.id)
                 }}
               >
                 {row.fact_no || `记录 ${row.id}`}
@@ -533,7 +508,7 @@ export default function FinanceTraceView({
           },
         ]}
       />
-      {!inlineDetails && factID ? (
+      {factID ? (
         <SelectedFact
           key={factID}
           id={factID}

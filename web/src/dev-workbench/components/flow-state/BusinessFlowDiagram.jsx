@@ -20,7 +20,6 @@ export default function BusinessFlowDiagram({
   runtimeKey,
   relationships = false,
   legend,
-  compactControls,
 }) {
   const [localKey, setLocalKey] = useState(null)
   const [status, setStatus] = useState('loading')
@@ -106,7 +105,6 @@ export default function BusinessFlowDiagram({
         <MermaidDiagram
           chart={graph.chart}
           label={label}
-          compactControls={compactControls}
           showSourceOnError={false}
           interactiveNodes={graph.nodes}
           interactiveEdges={graph.edges}

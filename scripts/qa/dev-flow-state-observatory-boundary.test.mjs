@@ -148,7 +148,7 @@ test("dev flow state observatory: the complete role flow is primary and technica
   assert.match(page, /buildBusinessChainSelectOptions\(catalog\)/u);
   assert.match(page, /data-selected-chain-node/u);
   assert.match(page, /data-business-chain-overview/u);
-  assert.match(page, /<summary>查看查询边界与开发者信息<\/summary>/u);
+  assert.match(page, /<h3>查询边界与开发者信息<\/h3>/u);
 });
 
 test("dev flow state observatory: business chains, facts, and states retain their registered groups", () => {
@@ -544,7 +544,7 @@ test("dev flow state observatory: state rules explain exceptional paths without 
   assert.match(renderer, /branch \? '-\.->' : '-->'/u);
 });
 
-test("dev flow state observatory: evidence is collapsed and no risky business write is imported", () => {
+test("dev flow state observatory: evidence is directly readable and no risky business write is imported", () => {
   const page = readObservatorySource();
   const helper = read("web/src/dev-workbench/pages/devFlowStateTaskLookup.mjs");
   const businessChains = read(
@@ -552,13 +552,13 @@ test("dev flow state observatory: evidence is collapsed and no risky business wr
   );
   const facts = read("web/src/dev-workbench/config/devFactLedgerCatalog.mjs");
 
-  assert.match(page, /function EvidenceDisclosure/u);
-  assert.match(page, /<details[^>]*data-evidence-disclosure/u);
-  const evidenceDisclosure = readFunctionSource(
+  assert.match(page, /function FlowEvidence/u);
+  assert.match(page, /<section[^>]*data-flow-evidence/u);
+  const flowEvidence = readFunctionSource(
     "web/src/dev-workbench/components/flow-state/FlowStateShared.jsx",
-    "EvidenceDisclosure",
+    "FlowEvidence",
   );
-  assert.doesNotMatch(evidenceDisclosure, /<details[^>]*\bopen(?:=|\s|>)/u);
+  assert.doesNotMatch(flowEvidence, /<(?:details|summary)\b/u);
 
   const forbiddenMutationBinding =
     /\b(?:create|update|delete|complete|approve|reject|post|reverse|cancel)(?:WorkflowTask|Fact|Ledger|Payment|Inventory|Shipment|Process)\b/u;

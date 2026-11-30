@@ -684,6 +684,40 @@ export function createDevUIDesignWorkflowScenarios({ assert, assertNoHorizontalO
       },
     },
     {
+      name: 'dev-ui-design-task-information',
+      path: '/__dev/ui-design?page=task-handling',
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => {
+        const frame = page.frameLocator(visibleUIDesignFrame)
+        await frame.locator('.task-handling-table button[data-id="H05"]').click()
+        const drawer = frame.getByRole('dialog', { name: '任务办理', exact: true })
+        assert.equal(await drawer.getByRole('navigation', { name: '任务信息目录', includeHidden: true }).count(), 0)
+        const headings = drawer.locator('.task-info-band-title h3, .task-progress-title h3')
+        assert.deepEqual(await headings.allTextContents(), ['任务概况', '业务资料', '本次流程', '任务进度', '本任务处理记录'])
+        const facts = drawer.locator('.task-source-facts__table')
+        const columns = await facts.locator('.task-source-facts__column-pair:visible').evaluateAll((pairs) => pairs.map((pair) => [...pair.children].map((cell) => cell.textContent)))
+        const factsBounds = await facts.boundingBox()
+        assert.deepEqual(columns, factsBounds.width >= 520 ? [['字段', '内容'], ['字段', '内容']] : [['字段', '内容']])
+        assert.equal(await drawer.getByText('未关联正式流程', { exact: true }).isVisible(), true)
+        const tree = drawer.getByRole('region',{name:'任务进度',exact:true})
+        const anchor=tree.locator('[data-group-key][aria-current="step"]')
+        const before=anchor.locator('button').first()
+        assert.equal(await before.getAttribute('aria-expanded'),'true')
+        const another=tree.locator('[data-group-key]:not([aria-current]) > button').first()
+        await another.click()
+        assert.equal(await before.getAttribute('aria-expanded'),'true')
+        const ids=await tree.locator('[data-task-row]').evaluateAll(nodes=>nodes.map(node=>node.dataset.taskRow))
+        assert.equal(new Set(ids).size,ids.length)
+        const helpTrigger=tree.getByRole('button',{name:'查看任务进度说明',exact:true}).or(tree.getByLabel('查看任务进度说明',{exact:true})).first()
+        await helpTrigger.click()
+        const help=frame.getByRole('region',{name:'任务进度说明',exact:true})
+        await help.getByRole('button',{name:'关闭任务进度说明',exact:true}).click()
+        await tree.getByRole('button',{name:'定位本任务',exact:true}).click()
+        assert.ok(await tree.locator('[data-task-row][aria-current="step"] > button').evaluate(node=>node===document.activeElement))
+
+      },
+    },
+    {
       name: 'dev-ui-design-task-handling',
       path: '/__dev/ui-design?page=task-handling',
       viewport: { width: 1920, height: 1080 },

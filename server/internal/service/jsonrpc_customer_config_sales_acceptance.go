@@ -20,7 +20,7 @@ func (d *jsonrpcDispatcher) handleCustomerConfigGetSalesOrderAcceptanceProcess(c
 	if salesOrderID <= 0 {
 		return id, invalidParamResult(), nil
 	}
-	businessRefNo, err := d.salesOrderProcessSourceRefNo(ctx, salesOrderID)
+	businessRefNo, err := d.salesOrderProcessReadbackRefNo(ctx, salesOrderID)
 	if err != nil {
 		return id, d.mapCustomerConfigError(ctx, err), nil
 	}
@@ -28,12 +28,7 @@ func (d *jsonrpcDispatcher) handleCustomerConfigGetSalesOrderAcceptanceProcess(c
 	if err != nil {
 		return id, d.mapCustomerConfigError(ctx, err), nil
 	}
-	instance, nodes, err := d.processRuntimeUC.GetProcessInstanceByBusinessRef(
-		ctx,
-		biz.ProcessKeySalesOrderAcceptance,
-		"sales_order",
-		salesOrderID,
-	)
+	instance, nodes, err := d.readSalesOrderAcceptanceProcess(ctx, salesOrderID, *businessRefNo, resolvedCustomerKey)
 	if errors.Is(err, biz.ErrProcessInstanceNotFound) {
 		return id, &v1.JsonrpcResult{
 			Code:    errcode.OK.Code,
@@ -50,10 +45,6 @@ func (d *jsonrpcDispatcher) handleCustomerConfigGetSalesOrderAcceptanceProcess(c
 	}
 	if err != nil {
 		return id, d.mapCustomerConfigError(ctx, err), nil
-	}
-	if !processInstanceCustomerKeyMatches(instance, resolvedCustomerKey) ||
-		instance.BusinessRefNo == nil || strings.TrimSpace(*instance.BusinessRefNo) != *businessRefNo {
-		return id, d.mapCustomerConfigError(ctx, biz.ErrForbidden), nil
 	}
 	return id, &v1.JsonrpcResult{
 		Code:    errcode.OK.Code,
@@ -73,6 +64,18 @@ func (d *jsonrpcDispatcher) handleCustomerConfigGetSalesOrderAcceptanceProcess(c
 			}),
 		}),
 	}, nil
+}
+
+func (d *jsonrpcDispatcher) readSalesOrderAcceptanceProcess(ctx context.Context, salesOrderID int, sourceNo, customerKey string) (*biz.ProcessInstance, []*biz.ProcessNodeInstance, error) {
+	instance, nodes, err := d.processRuntimeUC.GetProcessInstanceByBusinessRef(ctx, biz.ProcessKeySalesOrderAcceptance, "sales_order", salesOrderID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !processInstanceCustomerKeyMatches(instance, customerKey) || instance.BusinessRefType != "sales_order" ||
+		instance.BusinessRefID != salesOrderID || instance.BusinessRefNo == nil || strings.TrimSpace(*instance.BusinessRefNo) != sourceNo {
+		return nil, nil, biz.ErrForbidden
+	}
+	return instance, nodes, nil
 }
 
 func (d *jsonrpcDispatcher) handleCustomerConfigStartSalesOrderAcceptanceProcess(ctx context.Context, method, id string, pm map[string]any) (string, *v1.JsonrpcResult, error) {

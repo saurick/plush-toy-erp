@@ -13,6 +13,14 @@ DEV 工作台沿用 `docs/product/自动化测试策略.md` 的浅色桌面 smok
 3. 核对默认范围、结果 / 阻断、下一步是否容易找到，删除重复说明和空壳，再处理间距。详细尺度与状态规则只在正式设计维护，不复制到 Skill。
 4. 按改动运行实际使用页面的浏览器场景，新消费者同步 `scripts/qa/affected.mjs` 的定向映射。完成实际任务路径，并按正式设计核对延迟、刷新失败保留、范围切换、历史恢复、长文本与桌面收缩。涉及独立模式时按[制品浏览器验收](../../../../server/deploy/workbench/README.md#artifact-browser-acceptance)验证实际构建产物。静态检查和布局测量作为辅助证据，交付说明实际验证范围。
 
+<a id="flow-explorer-routing-review"></a>
+
+## 流程探索走线核对 / Flow Explorer Routing
+
+1. 打开实际流程探索，按[画布与恢复规则](../../../../docs/engineering/研发效能工作台设计.md#business-chain-design-draft)核对生效的目录、默认显示层和已保存偏好。链路级交接核对登记的两端与条件，步骤级走线核对原始路径。
+2. 按[走线与标注规范](../../../../docs/engineering/可视化表达规范.md#flow-explorer-routing)比较同一范围、粒度、布局和方向的原始路径及交叉。区分走线的几何改善和画面上的交叉断口，同时量走线长度并检查箭头、短条件和人工坐标。检查同侧接线时，分别核对两条原始路径的末段、箭头落点和交叉。
+3. 在全图和受影响的单链实测按需展开、一键显示全部、节点直接关系、返回与导出。回归复用 `dev-flow-explorer-*` 场景，按实际影响覆盖另一方向、紧凑视口、主题及编辑草稿。
+
 ## Implement with the existing design system.
    - 样式修改先按[共享控件样式边界](../../../../docs/engineering/前端实现与交互约定.md#共享控件样式边界--shared-control-style-boundary)定位全局基线、属性维护文件、模块布局和 portal 根。按属性检索所有写入位置，核对实际命中规则；删除竞争声明后修改唯一维护位置，不把“新增覆盖且截图正常”当作治理完成。
    - 修改共用控件时区分外框、真实输入、选中值、浮层选项与多行组件。只读/禁用、表格位置和导入长值属于状态组合，不能成为跳过高度/溢出断言的理由；模块尺寸差异使用已有组件规格或共享层消费的变量。全局治理才扩大到全仓扫描，普通修复按影响面处理。
@@ -45,6 +53,7 @@ DEV 工作台沿用 `docs/product/自动化测试策略.md` 的浅色桌面 smok
    - For visible layout or interaction changes, verify the exact changed state and relevant boundaries in the real browser. Use named screenshots or Playwright artifacts for visual review or failure diagnosis; fix and recheck affected states when they expose a product defect.
    - Select visual evidence by state and risk rather than screenshot count. Cover default, changed interaction, recovery, relevant boundary and affected adjacent geometry; add print/PDF, mobile/dark or editor states only when touched. Reuse unchanged evidence for the same candidate.
    - Check DOM/box metrics for layout-sensitive changes: bounding boxes, overflow, scrollWidth/clientWidth, offsetHeight/clientHeight/scrollHeight, wrapping, and neighboring overlap.
+   - 变更组件样例的[检查项标注](../../../../docs/product/ui-design/交互设计说明.md#sample-usage-annotation)时，同时核对裁剪祖先、相邻元素与浮层的实际绘制。用稳定画面的像素或仅隐藏标注笔画的截图差分证明各边可见，保留正常键盘焦点。长目标从可滚动的两端核对。至少保留一条 computed style 正常、实际笔画被裁或被盖时仍会失败的浏览器回归。
    - Include long text, many tags, and wide numbers when the changed area can receive variable data. Add mobile or dark cases only when the page supports them and the change affects them.
    - Treat anti-aliasing, subpixel, font-rendering, or screenshot compression differences as rendering noise unless readability, geometry, interaction, or print output changes. Treat overlap, clipping, wrong focus, wrong row/cell selection, stale artifacts, missing text, or misleading business UI as product defects.
    - For field chain changes, validate relevant stale/missing value paths: new value replaces old value, source switching clears or replaces old values, missing truth is not fabricated, snapshot gaps fall back only by documented rules, and historical records do not display incorrect values.

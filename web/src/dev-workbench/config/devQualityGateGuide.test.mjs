@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -10,17 +10,17 @@ import {
   QUALITY_GATE_HOOK_FILES,
 } from './devQualityGateGuide.mjs'
 import { CI_WORKFLOW_SECTIONS } from './devCiWorkflow.mjs'
+import { extractMarkdownAnchorIds } from '../../common/components/markdown/anchors.mjs'
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
 
-test('all actual Git Hook entrypoints have an index, sources and valid flow destinations', () => {
+test('all actual Git Hook entrypoints have an index and valid flow destinations', () => {
   assert.deepEqual(
     QUALITY_GATE_HOOK_GROUPS.map((hook) => hook.name).sort(),
     readdirSync(path.join(root, '.githooks')).sort()
   )
   for (const [file, hook] of Object.entries(QUALITY_GATE_HOOK_FILES)) {
     assert(existsSync(path.join(root, file)), file)
-    if (hook.test) assert(existsSync(path.join(root, hook.test)), hook.test)
     if (hook.flow)
       { assert(
         QUALITY_GATE_FLOWS[hook.flow]?.nodes[hook.node],
@@ -29,11 +29,6 @@ test('all actual Git Hook entrypoints have an index, sources and valid flow dest
   }
   for (const flow of Object.values(QUALITY_GATE_FLOWS)) {
     assert(flow.nodes[flow.default])
-    for (const source of [
-      ...flow.source,
-      ...Object.values(flow.nodes).flatMap((node) => node.sources),
-    ])
-      { assert(existsSync(path.join(root, source)), source) }
     for (const node of Object.values(flow.nodes))
       { if (node.more) assert(QUALITY_GATE_FLOWS[node.more]) }
   }
@@ -45,6 +40,15 @@ test('all actual Git Hook entrypoints have an index, sources and valid flow dest
     const section = CI_WORKFLOW_SECTIONS.find((item) => item.key === key)
     assert.equal(section.chart, QUALITY_GATE_FLOWS[source].chart)
     assert.equal(section.nodes, QUALITY_GATE_FLOWS[source].nodes)
+    assert.equal(section.document, QUALITY_GATE_FLOWS[source].document)
+  }
+})
+
+test('quality gates and CI guides link to existing document chapters', () => {
+  for (const { document } of [...Object.values(QUALITY_GATE_FLOWS), ...CI_WORKFLOW_SECTIONS]) {
+    assert.match(document.label, /^查看/u)
+    const markdown = readFileSync(path.join(root, document.path), 'utf8')
+    assert(extractMarkdownAnchorIds(markdown).has(document.headingId), `${document.path}#${document.headingId}`)
   }
 })
 

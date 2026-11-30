@@ -70,6 +70,7 @@ func WorkflowRoleTaskHistoryDateBounds(period, dateFrom, dateTo string, snapshot
 }
 
 type WorkflowRoleTaskViewQuery struct {
+	Document   WorkflowTaskDocumentQuery
 	Due        string
 	SourceType string
 	Calendar   *WorkflowTaskCalendarQuery
@@ -152,6 +153,7 @@ func (counts WorkflowRoleTaskViewCounts) ViewTotal(viewKey string) (int, bool) {
 }
 
 type WorkflowRoleTaskViewPage struct {
+	Document     *WorkflowTaskDocumentPage
 	Calendar     *WorkflowTaskCalendar
 	Items        []*WorkflowTask
 	NextID       int
@@ -167,6 +169,9 @@ type WorkflowRoleTaskViewRepo interface {
 }
 
 func (uc *WorkflowUsecase) ListRoleTaskView(ctx context.Context, query WorkflowRoleTaskViewQuery) (*WorkflowRoleTaskViewPage, error) {
+	if !query.Document.Valid() || (query.Document.View != "" && (query.Calendar != nil || query.BeforeID != 0)) {
+		return nil, ErrBadParam
+	}
 	if query.Calendar != nil {
 		if _, _, err := query.Calendar.Bounds(); err != nil || query.ViewKey != WorkflowRoleTaskViewTodo || query.BeforeID != 0 {
 			return nil, ErrBadParam

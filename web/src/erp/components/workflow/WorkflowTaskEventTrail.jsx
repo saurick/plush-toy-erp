@@ -141,9 +141,9 @@ export default function WorkflowTaskEventTrail({
       data-testid="workflow-task-event-trail"
     >
       <div key={task.id} className="workflow-task-event-trail__body">
-        <div className="workflow-task-event-trail__head">
+        <div className="workflow-task-event-trail__head workflow-task-section-heading">
           <div className="workflow-task-event-trail__heading-label">
-            {compact ? <HistoryOutlined aria-hidden="true" /> : null}
+            {compact ? <HistoryOutlined className="workflow-task-section-heading__icon" aria-hidden="true" /> : null}
             <h3 id={`workflow-task-event-trail-title-${task.id || 'current'}`}>
               {title}
             </h3>

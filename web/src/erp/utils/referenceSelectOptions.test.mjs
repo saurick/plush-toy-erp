@@ -5,6 +5,7 @@ import { purchaseMaterialOption } from './purchaseMaterialSupplier.mjs'
 
 import {
   productOption,
+  productReferenceLabel,
   processOption,
   productionReferenceIdentity,
   productSKUOption,
@@ -123,7 +124,10 @@ test('referenceSelectOptions: unit option keeps precision for quantity validatio
 })
 
 test('引用身份来自结构字段，名称含空格或编码不拆分，缺失内容不伪造', () => {
-  assert.deepEqual(productOption({ id: 1, code: 'CP 001', name: 'CP 001 小象', style_no: '27016-1' }).identity, { name: 'CP 001 小象', code: 'CP 001' })
+  const product = productOption({ id: 1, code: 'CP 001', name: 'CP 001 小象', style_no: '27016-1' })
+  assert.deepEqual(product.identity, { name: 'CP 001 小象', code: 'CP 001', styleNo: '27016-1' })
+  assert.equal(productReferenceLabel([product], 1, { overviewNumbers: new Set(['CP 001']) }), 'CP 001 小象 27016-1')
+  assert.equal(productReferenceLabel([product], 1, { overviewNumbers: new Set(['CP 001', '27016-1']) }), 'CP 001 小象')
   assert.deepEqual(productSKUOption({ id: 2, sku_code: 'GG-001', sku_name: '加大号', color: '白色', size: 'XL' }).identity, { name: '加大号', code: 'GG-001' })
   assert.deepEqual(materialOption({ id: 3, name: '短毛绒', spec: '2 mm', color: '白色' }).identity, { name: '短毛绒', code: '' })
   assert.deepEqual(warehouseOptionFromRecord({ id: 4, code: 'WH 04' }).identity, { name: '', code: 'WH 04' })

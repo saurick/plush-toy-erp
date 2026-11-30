@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/format"
-	"go/parser"
 	"go/token"
 	"path/filepath"
 	"sort"
@@ -16,10 +15,6 @@ import (
 // This is a source-reading index, not a schema or an authorization decision.
 // Only the selected method branches and local calls receiving its params are
 // followed. Unresolved constraints remain in the formal method contract.
-type rpcSourceRef struct {
-	Path string `json:"path"`
-	Line int    `json:"line"`
-}
 type rpcSourceField struct {
 	Name            string                  `json:"name"`
 	Type            string                  `json:"type"`
@@ -49,10 +44,6 @@ type rpcSourceInspection struct {
 	EmptyParameters bool             `json:"emptyParameters"`
 	EmptyData       bool             `json:"emptyData"`
 }
-type rpcInspectionFunction struct {
-	fn   *ast.FuncDecl
-	path string
-}
 type rpcInspectionEnv struct {
 	callbacks   map[string]string
 	strings     map[string]string
@@ -64,9 +55,7 @@ type rpcInspectionEnv struct {
 	presences   map[string]string
 }
 type rpcInspector struct {
-	root                string
-	positions           *token.FileSet
-	functions           map[string]rpcInspectionFunction
+	functions           map[string]rpcShapeFunction
 	seen                map[string]bool
 	parameters          map[string]rpcSourceField
 	allowed             map[string]bool
@@ -132,14 +121,9 @@ func rpcInspectionType(expr ast.Expr) string {
 	}
 	return "待核对"
 }
-func (s *rpcInspector) ref(node ast.Node) rpcSourceRef {
-	p := s.positions.Position(node.Pos())
-	path, _ := filepath.Rel(s.root, p.Filename)
-	return rpcSourceRef{Path: filepath.ToSlash(path), Line: p.Line}
-}
 func (s *rpcInspector) expression(node ast.Node) string {
 	var b bytes.Buffer
-	_ = format.Node(&b, s.positions, node)
+	_ = format.Node(&b, s.shapes.positions, node)
 	return b.String()
 }
 
@@ -368,7 +352,7 @@ func (s *rpcInspector) record(target map[string]rpcSourceField, name, kind strin
 	if ok && field.Type != "待核对" && field.Type != "" {
 		return
 	}
-	field.Name, field.Type, field.Source, field.Expression = name, kind, s.ref(node), s.expression(node)
+	field.Name, field.Type, field.Source, field.Expression = name, kind, s.shapes.ref(node), s.expression(node)
 	target[name] = field
 }
 func (s *rpcInspector) walk(node ast.Node, env rpcInspectionEnv) {
@@ -394,7 +378,7 @@ func (s *rpcInspector) walk(node ast.Node, env rpcInspectionEnv) {
 					for _, label := range clause.List {
 						if v, ok := s.value(label, env); ok && v == tag {
 							if s.result.Entry.Path == "" {
-								s.result.Entry = s.ref(clause)
+								s.result.Entry = s.shapes.ref(clause)
 							}
 							s.walkStatements(clause.Body, env)
 							return false
@@ -877,8 +861,7 @@ func rpcInspection(root string, methods map[string]map[string]string) (map[strin
 			constants[key] = value
 		}
 	}
-	positions := shapeReader.positions
-	functions := map[string]rpcInspectionFunction{}
+	functions := map[string]rpcShapeFunction{}
 	paths, err := filepath.Glob(filepath.Join(root, "server/internal/service/*.go"))
 	if err != nil {
 		return nil, err
@@ -887,7 +870,7 @@ func rpcInspection(root string, methods map[string]map[string]string) (map[strin
 		if strings.HasSuffix(path, "_test.go") {
 			continue
 		}
-		file, err := parser.ParseFile(positions, path, nil, 0)
+		file, err := shapeReader.parseSourceFile(path)
 		if err != nil {
 			return nil, err
 		}
@@ -909,14 +892,14 @@ func rpcInspection(root string, methods map[string]map[string]string) (map[strin
 					continue
 				}
 			}
-			functions[fn.Name.Name] = rpcInspectionFunction{fn: fn, path: path}
+			functions[fn.Name.Name] = rpcShapeFunction{fn: fn, pkg: "service"}
 		}
 	}
 	for qualified, fn := range shapeReader.functions {
 		if strings.HasPrefix(qualified, "biz.") && fn.fn.Recv == nil {
 			name := strings.TrimPrefix(qualified, "biz.")
 			if _, exists := functions[name]; !exists {
-				functions[name] = rpcInspectionFunction{fn: fn.fn}
+				functions[name] = fn
 			}
 		}
 	}
@@ -952,7 +935,7 @@ func rpcInspection(root string, methods map[string]map[string]string) (map[strin
 		}
 		result[domain] = map[string]rpcSourceInspection{}
 		for _, method := range names {
-			s := rpcInspector{root: root, positions: positions, functions: functions, seen: map[string]bool{}, parameters: map[string]rpcSourceField{}, response: map[string]rpcSourceField{}, allowed: map[string]bool{}, allowedByPrefix: map[string]map[string]bool{}, constants: constants, shapes: shapeReader, rejected: map[string]bool{}}
+			s := rpcInspector{functions: functions, seen: map[string]bool{}, parameters: map[string]rpcSourceField{}, response: map[string]rpcSourceField{}, allowed: map[string]bool{}, allowedByPrefix: map[string]map[string]bool{}, constants: constants, shapes: shapeReader, rejected: map[string]bool{}}
 			env := rpcInspectionEnv{strings: map[string]string{"method": method, "url": domain}, maps: map[string]string{}, lists: map[string][]string{}, origins: map[string]string{}, types: map[string]string{}, validations: map[string]string{}, presences: map[string]string{}}
 			for _, field := range handler.fn.Type.Params.List {
 				for _, name := range field.Names {
@@ -963,7 +946,7 @@ func rpcInspection(root string, methods map[string]map[string]string) (map[strin
 			}
 			s.follow(handler.fn.Name.Name, env)
 			if s.result.Entry.Path == "" {
-				s.result.Entry = s.ref(handler.fn)
+				s.result.Entry = s.shapes.ref(handler.fn)
 			}
 			s.result.Parameters = []rpcSourceField{}
 			for _, field := range s.parameters {

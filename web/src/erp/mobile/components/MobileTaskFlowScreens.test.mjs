@@ -79,11 +79,12 @@ const detailScreenSource = readFileSync(
   new URL('./MobileTaskDetailScreen.jsx', import.meta.url),
   'utf8'
 )
-const infoCardSource = readFileSync(
-  new URL('../../components/workflow/WorkflowTaskInfoCard.jsx', import.meta.url),
+const informationSource = readFileSync(
+  new URL('../../components/workflow/WorkflowTaskInformation.jsx', import.meta.url),
   'utf8'
 )
 const handlingChainSource = readFileSync(new URL('../../components/workflow/WorkflowTaskHandlingChain.jsx', import.meta.url), 'utf8')
+const taskProgressSource = readFileSync(new URL('../../components/workflow/WorkflowBusinessChain.jsx', import.meta.url), 'utf8')
 const listScreenSource = readFileSync(
   new URL('./MobileTaskListScreen.jsx', import.meta.url),
   'utf8'
@@ -373,19 +374,21 @@ test('mobile detail shares current responsibility and keeps feedback in the rece
   assert.doesNotMatch(detailScreenSource, /resolveMobileTaskCompletionFeedback/u)
   assert.doesNotMatch(detailScreenSource, />\s*完成反馈\s*</u)
   assert.match(detailScreenSource, /WorkflowTaskInfoCard/u)
-  assert.match(infoCardSource, /aria-label="业务信息"/u)
-  assert.match(infoCardSource, /\{businessInfo\}/u)
+  assert.match(informationSource, /aria-label="业务资料"/u)
+  assert.match(detailScreenSource, /business=\{sourcePreview \? <>\{sourcePreview\}\{business\}<\/> : business\}/u)
 })
 
 test('mobile task detail loads formal process position without QA-only banners', () => {
   assert.doesNotMatch(actionScreenSource, /WorkflowTaskIdentity/u)
   assert.match(detailScreenSource, /getWorkflowTaskProcessContext/u)
+  assert.match(handlingChainSource, /getWorkflowTaskSourceProcess/u)
   assert.match(handlingChainSource, /mobile-task-process-context/u)
-  assert.match(handlingChainSource, /相关任务进度/u)
-  assert.match(handlingChainSource, /查看整单进度/u)
-  assert.match(handlingChainSource, /业务流程/u)
-  assert.match(handlingChainSource, /查看此流程详情/u)
-  assert.match(detailScreenSource, /WorkflowTaskHandlingChain/u)
+  assert.match(handlingChainSource, /<WorkflowBusinessChain/u)
+  assert.match(taskProgressSource, /aria-label="任务进度"/u)
+  assert.match(taskProgressSource, /view: 'task'[\s\S]*view: 'order'/u)
+  assert.match(handlingChainSource, /aria-label="本次流程"/u)
+  assert.match(handlingChainSource, /aria-label="查看流程详情"/u)
+  assert.match(informationSource, /WorkflowTaskHandlingChain/u)
   assert.match(processStageSource, /data-testid="workflow-process-stage"/u)
   assert.match(processStageSource, /aria-current=\{item\.current \? 'step'/u)
   assert.match(processStageSource, /data-linked-task=/u)
@@ -411,16 +414,8 @@ test('mobile task detail loads current-task records for every task and keeps the
   )
   assert.doesNotMatch(detailScreenSource, /mobile-approval-trajectory/u)
 
-  const keyInformationIndex = detailScreenSource.indexOf('<WorkflowTaskInfoCard')
-  const businessTrajectoryIndex = detailScreenSource.indexOf('<WorkflowTaskHandlingChain')
-  const taskEventTrailIndex = detailScreenSource.indexOf(
-    '<WorkflowTaskEventTrail'
-  )
-  const relatedSourceIndex = detailScreenSource.indexOf('相关单据（')
-  assert.ok(keyInformationIndex >= 0)
-  assert.ok(businessTrajectoryIndex > keyInformationIndex)
-  assert.ok(taskEventTrailIndex > businessTrajectoryIndex)
-  assert.ok(relatedSourceIndex > taskEventTrailIndex)
+  assert.match(detailScreenSource, /<WorkflowTaskInformation[\s\S]*records=\{[\s\S]*<WorkflowTaskEventTrail/u)
+  assert.match(informationSource, /\{overview\}[\s\S]*\{business \|\|[\s\S]*<WorkflowTaskHandlingChain[\s\S]*\{records\}/u)
 })
 
 test('mobile task detail separates real attachments from historical text references', () => {
@@ -533,7 +528,7 @@ test('mobile task page isolates history drafts and deep restore targets by exact
   )
   assert.match(
     roleTaskPageSource,
-    /if \(!isMobileRoleTaskHistoryScope\(historyState, taskScopeKey\)\)/u
+    /const sameScope = isMobileRoleTaskHistoryScope\(historyState, taskScopeKey\)[\s\S]*if \(!sameScope\)/u
   )
 })
 

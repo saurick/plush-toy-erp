@@ -318,8 +318,8 @@ export default function HelpScenarioContent({
               )}
               {!compact ? (
                 <>
-                  <details className="erp-help-source-details">
-                    <summary>查看完整办理说明</summary>
+                  <section className="erp-help-source-details">
+                    <h3>办理说明</h3>
                     <ol>
                       {scenario.steps.map((step) => (
                         <li key={step.title}>
@@ -330,7 +330,7 @@ export default function HelpScenarioContent({
                         </li>
                       ))}
                     </ol>
-                  </details>
+                  </section>
                   <section
                     className="erp-help-step-checks"
                     aria-label="完成标准与常见问题"
@@ -339,13 +339,13 @@ export default function HelpScenarioContent({
                     <p>{scenario.completion}</p>
                     <h4>完成后交给谁</h4>
                     <p>{scenario.handoff}</p>
-                    <details>
-                      <summary className="erp-help-step-checks-toggle">
+                    <section>
+                      <h3 className="erp-help-step-checks-toggle">
                         卡住时看这里
-                      </summary>
+                      </h3>
                       <p>{scenario.exception.trigger}</p>
                       <p>{scenario.exception.action}</p>
-                    </details>
+                    </section>
                   </section>
                 </>
               ) : null}

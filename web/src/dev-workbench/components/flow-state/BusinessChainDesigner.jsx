@@ -1,40 +1,52 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Button, Popover, Typography } from 'antd'
-import { MenuFoldOutlined, MenuUnfoldOutlined } from '@ant-design/icons'
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Button, Popover, Tooltip, Typography } from 'antd'
+import { CloseOutlined } from '@ant-design/icons'
 import DevPageHeader from '../DevPageHeader.jsx'
 import {
   WorkbenchSection,
   WorkbenchNotice,
 } from '../WorkbenchPattern.jsx'
 import {
-  CHAIN_CONNECTION_LABELS,
+  CHAIN_CONNECTION_HINT,
   CHAIN_DESIGN_DOMAINS,
   CHAIN_DESIGN_TYPES,
   buildBusinessChainDesignLibrary,
 } from '../../config/devBusinessChainDesign.mjs'
 import {
   addBusinessChainMapNode,
+  focusBusinessChainMap,
   businessChainMapState,
   businessChainMapScope,
   projectBusinessChainMap,
   showBusinessChainWhole,
+  arrangeAutomaticBusinessChainMap,
   arrangeBusinessChainMap,
 } from '../../config/devBusinessChainMap.mjs'
-import { CHAIN_READING_LAYERS, businessChainBaseLayer } from '../../config/devBusinessChainReading.mjs'
-import useBusinessChainDraft from './useBusinessChainDraft.mjs'
+import { CHAIN_READING_LAYERS, businessChainBaseLayer, businessChainHandoffView } from '../../config/devBusinessChainReading.mjs'
+import useBusinessChainDraft, { useBusinessChainReadingDraft } from './useBusinessChainDraft.mjs'
 import BusinessChainDesignDrafts from './BusinessChainDesignDrafts.jsx'
 import { CHAIN_CANVAS_OPERATIONS, CHAIN_CANVAS_RELATIONS } from '../../config/devBusinessChainExport.mjs'
 import useBusinessChainDesignFullscreen from './useBusinessChainDesignFullscreen.mjs'
-import BusinessChainDesignCanvas from './BusinessChainDesignCanvas.jsx'
+import BusinessChainDesignCanvas, { BusinessChainSystemOutline } from './BusinessChainDesignCanvas.jsx'
 import { createBusinessChainViewport } from './BusinessChainDesignViewport.jsx'
-import { CHAIN_DISPLAY_OPTIONS, CHAIN_LAYOUT_OPTIONS, CHAIN_OUTLET_LEGEND, CHAIN_RECORD_END_LEGEND, CHAIN_TERMINAL_LEGEND } from '../../config/devBusinessChainDesignView.mjs'
+import { CHAIN_DISPLAY_OPTIONS, CHAIN_LAYOUT_OPTIONS, CHAIN_DESIGN_OUTLINE_GROUPS, CHAIN_OUTLET_LEGEND, CHAIN_RECORD_END_LEGEND, CHAIN_TERMINAL_LEGEND, businessChainNodeOutline } from '../../config/devBusinessChainDesignView.mjs'
 import BusinessChainDesignPicker from './BusinessChainDesignPicker.jsx'
 import BusinessChainNodeLibrary from './BusinessChainNodeLibrary.jsx'
 import DiagramNodeIcon from '@/common/components/diagram/DiagramNodeIcon.jsx'
 import { diagramDomainStyle } from '@/common/components/diagram/diagramSemantics.mjs'
+import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
+import Modal from '@/common/components/modal/AppModal.jsx'
 import { applyDevFlowExplorerEntry } from '../../pages/devFlowExplorerNavigation.mjs'
 import { DEV_FLOW_EXPLORER_ROUTE, DEV_PAGE_TITLE_BY_ROUTE } from '../../config/devRoutes.mjs'
 import './businessChainDesigner.css'
+
+const modes = [
+  { key: 'browse', label: '浏览流程' },
+  { key: 'edit', label: '编辑视图' },
+]
+
+const initialFilters = (editing) => ({ view: editing ? 'steps' : 'all', search: '', domain: '', type: '', role: '', chain: '' })
+const workspaceKey = (mode, draftId) => mode === 'edit' ? `draft-${draftId}` : mode
 
 export default function BusinessChainDesigner({
   catalog, entry, onEntryApplied, initialRange, startBlank = false, onOpenVerification, returnToSource, restoredPurpose,
@@ -46,117 +58,206 @@ export default function BusinessChainDesigner({
     () => buildBusinessChainDesignLibrary(catalog),
     [catalog]
   )
-  const draftModel = useBusinessChainDraft(library, initialRange, startBlank)
-  const { draft, change, undo, redo, past, future, issue } = draftModel
+  const draftModel = useBusinessChainDraft(library)
+  const { open: openDraft, openBlank, persisted, activeId, tabs } = draftModel
+  const [mode, setMode] = useState(startBlank ? 'edit' : 'browse')
+  const editingView = mode === 'edit'
+  const [readingDraft, setReadingDraft] = useBusinessChainReadingDraft(library, initialRange)
+  const draft = editingView ? draftModel.draft : readingDraft
+  const change = editingView ? draftModel.change : setReadingDraft
   const [connecting, setConnecting] = useState(null)
   const [selection, setSelection] = useState(() =>
     library.chainDefinitions.has(restoredPurpose?.chainKey) ? restoredPurpose : null
   )
   const [notice, setNotice] = useState('')
   const [libraryVisible, setLibraryVisible] = useState(false)
-  const resultTrigger = useRef(null)
-  const [filters, setFilters] = useState({ view: 'steps', search: '', domain: '', type: '', role: '', chain: '' })
+  const resultTriggerId = useRef(null)
+  const [filters, setFilters] = useState(() => initialFilters(startBlank))
   const [nodeScope, setNodeScope] = useState('current')
   const libraryList = useRef(null)
-  const libraryToggle = useRef(null)
+  const searchInput = useRef(null)
   const [history, setHistory] = useState([])
   const [camera] = useState(createBusinessChainViewport)
+  const savedWorkspaces = useRef({})
+  const [modeRestore, setModeRestore] = useState(null)
+  const [overviewNeighbors, setOverviewNeighbors] = useState(null)
+  const [overviewReturn, setOverviewReturn] = useState(null)
   const [legendOpen, setLegendOpen] = useState(false)
+  const [confirmClose, setConfirmClose] = useState(false)
   const legendTrigger = useRef(null)
   const legendPanel = useRef(null)
   const appliedEntry = useRef(null)
-  useEffect(() => {
-    if (startBlank) {
-      if (appliedEntry.current === 'blank') {
-        if (draftModel.persisted) onEntryApplied()
-      } else {
-        appliedEntry.current = 'blank'
-        // Keep the entry until this tab has persisted its blank state, even if opener storage was copied.
-        draftModel.startNew()
-      }
-      return
-    }
-    if (!entry || issue || appliedEntry.current === entry) return
-    appliedEntry.current = entry
-    // Opening a source changes only reading scope; existing coordinates are preserved.
-    change((previous) => applyDevFlowExplorerEntry(previous, library, entry))
-    onEntryApplied()
-  }, [startBlank, entry, issue, change, library, onEntryApplied, draftModel])
   const { mode: viewMode = 'mainline', highlightedRoles = [] } = draft.presentation || {}
   const selectedRoles = library.roles.filter(({ value }) => highlightedRoles.includes(value))
   const layout = draft.presentation?.layout || 'flow'
-  const layers = draft.presentation?.layers || ['normal']
-  const setPresentation = draftModel.changePresentation
-  const setViewMode = (mode) => setPresentation({ mode })
+  const layers = draft.presentation?.layers || ['mainline']
+  const setPresentation = editingView ? draftModel.changePresentation : (patch) => {
+    setReadingDraft((previous) => ({ ...previous, presentation: { ...previous.presentation, ...patch } }))
+  }
+  const setViewMode = (mode) => {
+    if (mode !== 'overview') setOverviewNeighbors(null)
+    setPresentation({ mode })
+  }
   const map = businessChainMapState(draft, library)
-  const globalOverview = map.scope === 'whole' && map.chainKey === 'all' && viewMode === 'overview'
-  const legendRelations = globalOverview || map.showHandoffs
-    ? Object.keys(CHAIN_CANVAS_RELATIONS)
-    : ['known', 'exception', 'correction', 'unknown']
+  const handoffView = businessChainHandoffView(catalog, library, map, viewMode, layers)
+  const { related } = handoffView
+  const legendRelations = viewMode === 'overview' ? ['known'] : ['known', 'exception', 'correction', 'unknown']
   const projected = useMemo(
-    () => projectBusinessChainMap(draft, library, viewMode),
-    [draft, library, viewMode]
+    () => projectBusinessChainMap(draft, library, viewMode, { automaticLayout: !editingView }),
+    [draft, library, viewMode, editingView]
   )
+  const visibleOverviewNeighbors = overviewNeighbors && projected.nodes.some((node) => node.summary && node.chainKey === overviewNeighbors.chainKey)
+    ? overviewNeighbors
+    : null
   const scope = businessChainMapScope(draft, library)
   const present = new Set(scope.nodes.map((node) => node.id))
   const restoreEdit = (restore) => () => {
     restore()
     setConnecting(null)
     setSelection(null)
+    setOverviewNeighbors(null)
     setNotice('')
   }
-  const onUndo = past.length ? restoreEdit(undo) : undefined
-  const onRedo = future.length ? restoreEdit(redo) : undefined
+  const onUndo = editingView && draftModel.past.length ? restoreEdit(draftModel.undo) : undefined
+  const onRedo = editingView && draftModel.future.length ? restoreEdit(draftModel.redo) : undefined
   const resetInteraction = () => {
     setConnecting(null)
     setSelection(null)
     setNotice('')
   }
-  const navigateReading = (next, selected = null, kind = 'focus') => {
-    setHistory((previous) => [...previous.slice(-15), {
+  const captureContext = useCallback(() => ({
+    selection,
+    filters,
+    nodeScope,
+    libraryVisible,
+    overviewNeighbors,
+    scrollTop: libraryList.current?.scrollTop || 0,
+    resultTriggerId: resultTriggerId.current,
+  }), [selection, filters, nodeScope, libraryVisible, overviewNeighbors])
+  const restoreContext = useCallback((frame, editing) => {
+    setSelection(frame?.selection ?? null)
+    setFilters(frame?.filters ?? initialFilters(editing))
+    setNodeScope(frame?.nodeScope ?? 'current')
+    setLibraryVisible(frame?.libraryVisible ?? false)
+    setOverviewNeighbors(frame?.overviewNeighbors ?? null)
+    resultTriggerId.current = frame?.resultTriggerId ?? null
+    setConnecting(null)
+    setNotice('')
+    requestAnimationFrame(() => {
+      if (libraryList.current) libraryList.current.scrollTop = frame?.scrollTop ?? 0
+    })
+  }, [])
+  const switchWorkspace = useCallback((next, draftId, closing = false) => {
+    const currentKey = workspaceKey(mode, activeId)
+    const nextKey = workspaceKey(next, draftId)
+    if (currentKey === nextKey) return
+    const frameSelection = connecting && selection?.from === connecting
+      ? (selection.anchorId ? { nodeId: selection.anchorId } : null)
+      : selection
+    if (closing) delete savedWorkspaces.current[currentKey]
+    else {
+      savedWorkspaces.current[currentKey] = {
+        ...captureContext(),
+        selection: frameSelection,
+        history,
+        view: camera.getView(),
+        searchDraft: searchInput.current?.input?.value,
+      }
+    }
+    const frame = savedWorkspaces.current[nextKey]
+    restoreContext(frame, next === 'edit')
+    setHistory(frame?.history ?? [])
+    setOverviewReturn(null)
+    setModeRestore(frame ?? null)
+    setLegendOpen(false)
+    setMode(next)
+  }, [mode, activeId, connecting, selection, captureContext, history, camera, restoreContext])
+  const switchMode = useCallback((next) => {
+    if (next === mode) return
+    const draftId = next === 'edit' && !startBlank ? openDraft(readingDraft) : activeId
+    switchWorkspace(next, draftId)
+  }, [mode, startBlank, openDraft, readingDraft, activeId, switchWorkspace])
+  const focusDraftTab = (id) => requestAnimationFrame(() => {
+    const document = workspaceRef.current?.ownerDocument
+    const tab = document?.getElementById(`${legendId}-draft-${id}`) || document?.getElementById(`${legendId}-edit`)
+    tab?.focus({ preventScroll: true })
+  })
+  const addDraftTab = () => {
+    const id = openBlank()
+    switchWorkspace('edit', id)
+    focusDraftTab(id)
+  }
+  const closeDraftTab = () => {
+    const id = draftModel.closeDraft()
+    setConfirmClose(false)
+    switchWorkspace('edit', id, true)
+    focusDraftTab(id)
+  }
+  useEffect(() => {
+    if (startBlank) {
+      if (appliedEntry.current === 'blank') {
+        if (persisted) onEntryApplied?.()
+      } else {
+        appliedEntry.current = 'blank'
+        // Keep the explicit entry until the blank draft is saved in this tab.
+        switchWorkspace('edit', openBlank())
+      }
+      return
+    }
+    if (!entry) {
+      appliedEntry.current = null
+      return
+    }
+    if (appliedEntry.current === entry) return
+    appliedEntry.current = entry
+    if (editingView) switchMode('browse')
+    setModeRestore(null)
+    setReadingDraft((previous) => applyDevFlowExplorerEntry(previous, library, entry))
+    onEntryApplied?.()
+  }, [startBlank, entry, library, onEntryApplied, persisted, openBlank, editingView, setReadingDraft, switchMode, switchWorkspace])
+  const navigateReading = (next, selected = null, kind = 'focus', opener = null) => {
+    const frame = {
+      ...captureContext(),
       draft,
-      selection,
-      filters,
-      nodeScope,
-      libraryVisible,
-      scrollTop: libraryList.current?.scrollTop || 0,
       kind,
-    }])
+      view: camera.getView(),
+      ...(viewMode === 'overview' || opener?.sectionKey ? { overviewReturn: { opener } } : {}),
+    }
+    setHistory((previous) => [...previous.slice(-15), frame])
     change(next)
     setSelection(selected)
+    setOverviewNeighbors(null)
     setConnecting(null)
     setNotice('')
   }
-  const navigateChain = (key, mode = key === 'all' ? 'overview' : globalOverview ? 'mainline' : viewMode) => {
-    let next = showBusinessChainWhole(draft, library, key)
-    if (!next.nodes.some((node) => node.manual && next.map.visibleIds.includes(node.id))) {
-      next = arrangeBusinessChainMap(next, library, mode, layout)
-    }
-    const defaultLayer = key === 'all' ? 'normal' : businessChainBaseLayer(library.chainDefinitions.get(key))
-    const nextLayers = defaultLayer !== 'normal' && layers.length && !layers.includes(defaultLayer) ? [...layers, defaultLayer] : layers
-    navigateReading({ ...next, presentation: { ...draft.presentation, mode, highlightedRoles, layout, layers: nextLayers } }, null, 'chain')
+  const navigateChain = (key, mode = key === 'all' ? 'overview' : viewMode === 'overview' ? 'mainline' : viewMode, opener = null) => {
+    const next = arrangeAutomaticBusinessChainMap(showBusinessChainWhole(draft, library, key), library, mode, layout)
+    const defaultLayer = key === 'all' ? 'mainline' : businessChainBaseLayer(library.chainDefinitions.get(key))
+    const nextLayers = defaultLayer !== 'mainline' && layers.length && !layers.includes(defaultLayer) ? [...layers, defaultLayer] : layers
+    navigateReading({ ...next, presentation: { ...draft.presentation, mode, highlightedRoles, layout, layers: nextLayers } }, null, 'chain', opener)
   }
   const returnReading = (preserveGranularity = false) => {
     const previous = history.at(-1)
     if (!previous) return
-    change(preserveGranularity === true ? { ...previous.draft, presentation: { ...previous.draft.presentation, mode: viewMode, highlightedRoles } } : previous.draft)
+    const keepGranularity = preserveGranularity === true && previous.draft.presentation?.mode !== 'overview'
+    change(keepGranularity ? { ...previous.draft, presentation: { ...previous.draft.presentation, mode: viewMode, highlightedRoles } } : previous.draft)
     setHistory((items) => items.slice(0, -1))
-    setSelection(previous.selection)
-    setFilters(previous.filters)
-    setNodeScope(previous.nodeScope)
-    setLibraryVisible(previous.libraryVisible)
-    setConnecting(null)
-    setNotice('')
-    requestAnimationFrame(() => {
-      if (libraryList.current) libraryList.current.scrollTop = previous.scrollTop
-    })
+    restoreContext(previous, editingView)
+    if (!previous.overviewReturn) setModeRestore(previous)
+    setOverviewReturn(previous.overviewReturn ? { ...previous.overviewReturn, view: previous.view } : null)
   }
   const addNode = (id, position) => {
     const item = library.byId.get(id)
-    if (present.has(id) && projected.salesAcceptance && library.salesAcceptanceVariants.some(({ key }) => key === item.processNode?.definitionKey)) {
+    const alreadyLoaded = present.has(id)
+    if (viewMode === 'overview') {
+      const withNode = alreadyLoaded ? draft : addBusinessChainMapNode(draft, library, id, position)
+      navigateReading(focusBusinessChainMap(withNode, library, id), { nodeId: id })
+      return
+    }
+    if (alreadyLoaded && projected.salesAcceptance && library.salesAcceptanceVariants.some(({ key }) => key === item.processNode?.definitionKey)) {
       setPresentation({ salesAcceptanceVariant: item.processNode.definitionKey })
     }
-    if (!present.has(id)) {
+    if (!alreadyLoaded) {
       change((previous) =>
         addBusinessChainMapNode(previous, library, id, position)
       )
@@ -179,15 +280,17 @@ export default function BusinessChainDesigner({
     />
   )
   const setLayout = (value) => {
-    // A collapsed chain card also needs positions for the steps it will reveal.
-    const arrangementMode = projected.scopeSummary ? 'all' : viewMode
-    const next = arrangeBusinessChainMap(draft, library, arrangementMode, value)
+    const next = arrangeBusinessChainMap(draft, library, viewMode, value)
     change({ ...next, presentation: { ...draft.presentation, mode: viewMode, highlightedRoles, layout: value, layers } })
+    setOverviewNeighbors(null)
     resetInteraction()
     setNotice(value === 'lanes' ? '已按业务领域划分泳道。' : '已按阶段排布。')
   }
-  const showLibrary = libraryVisible && !selection?.detailsOnly
-  const renderWorkspace = (searchTools, resultsPanel) => (
+  const showLibrary = editingView || (libraryVisible && !selection?.detailsOnly)
+  const showingOverview = map.chainKey === 'all' && map.scope === 'whole' && viewMode === 'overview'
+  const title = DEV_PAGE_TITLE_BY_ROUTE[DEV_FLOW_EXPLORER_ROUTE]
+  const overviewShortcutLabel = '返回业务全流程地图'
+  const renderWorkspace = (search, resultsPanel) => (
     <WorkbenchSection
       flat
       className="erp-chain-design"
@@ -195,30 +298,51 @@ export default function BusinessChainDesigner({
     >
       <DevPageHeader
         className="erp-chain-design__header"
-        title={<Typography.Title level={1}>{DEV_PAGE_TITLE_BY_ROUTE[DEV_FLOW_EXPLORER_ROUTE]}</Typography.Title>}
+        title={
+          <Typography.Title level={1} aria-label={title}>
+            <Tooltip
+              title={overviewShortcutLabel}
+              trigger={['hover', 'focus']}
+              placement="bottom"
+              getPopupContainer={() => workspaceRef.current}
+            >
+              <button
+                type="button"
+                className="erp-chain-design__overview-shortcut"
+                aria-label={`${title}，${overviewShortcutLabel}`}
+                onClick={(event) => {
+                  if (!showingOverview) navigateChain('all', 'overview', event.currentTarget)
+                }}
+              >
+                {title}
+              </button>
+            </Tooltip>
+          </Typography.Title>
+        }
+        navigation={
+          <SlidingTabList className="erp-navigation-tabs erp-navigation-tabs--options" aria-label="流程探索模式">
+            {modes.map(({ key, label }) => (
+              <button
+                key={key}
+                id={`${legendId}-${key}`}
+                type="button"
+                role="tab"
+                aria-selected={key === mode}
+                aria-controls={`${legendId}-workspace`}
+                onClick={() => switchMode(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </SlidingTabList>
+        }
         tools={
           <div className="erp-chain-design__file-actions">
             {returnToSource}
-            <Button
-              ref={libraryToggle}
-              icon={showLibrary ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
-              aria-label={showLibrary ? '收起节点库' : '展开节点库'}
-              aria-expanded={showLibrary}
-              aria-controls={`${legendId}-library`}
-              onClick={() => { if (selection?.detailsOnly) setSelection(null); setLibraryVisible(!showLibrary) }}
-            >
-              节点库
-            </Button>
+            {search}
             <BusinessChainDesignDrafts
-              confirmNew={draftModel.needsNewConfirmation}
-              onNew={() => {
-                const error = draftModel.startNew()
-                if (!error) {
-                  resetInteraction()
-                  setHistory([])
-                }
-                return error
-              }}
+              editingView={editingView}
+              onNew={addDraftTab}
               onUndo={onUndo}
               onRedo={onRedo}
               exportDisabled={!scope.nodes.length}
@@ -229,6 +353,7 @@ export default function BusinessChainDesigner({
                   surface: workspaceRef.current.querySelector('.erp-chain-design__surface'),
                   scale: camera.getSnapshot().scale,
                   title: chain,
+                  related,
                   context: [
                     `${map.scope === 'whole' ? '整体' : '局部'} · ${chain}`,
                     map.focusId ? library.byId.get(map.focusId)?.label : '',
@@ -243,23 +368,59 @@ export default function BusinessChainDesigner({
             />
           </div>
         }
-      >
-        <div className="erp-chain-design__query-slot">{searchTools}</div>
-      </DevPageHeader>
-      {issue ? <WorkbenchNotice tone="error" title={issue} action={!draftModel.restoreFailed ? <Button onClick={draftModel.retryPersistence}>重试自动保留</Button> : null} /> : null}
-      <div className="erp-chain-design__workspace" data-library-visible={showLibrary}>
+        context={editingView && tabs.length > 1 ? (
+          <>
+            <SlidingTabList className="erp-navigation-tabs erp-navigation-tabs--options erp-chain-design__draft-tabs" aria-label="草稿页签">
+              {tabs.map(({ id }) => (
+                <button
+                  key={id}
+                  id={`${legendId}-draft-${id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={id === activeId}
+                  aria-controls={`${legendId}-workspace`}
+                  onClick={() => {
+                    draftModel.selectDraft(id)
+                    switchWorkspace('edit', id)
+                  }}
+                >
+                  草稿 {id}
+                </button>
+              ))}
+            </SlidingTabList>
+            <Button
+              size="small"
+              type="text"
+              icon={<CloseOutlined aria-hidden="true" />}
+              aria-label="关闭当前草稿页签"
+              title="关闭当前草稿页签"
+              onClick={() => draft.nodes.length || draftModel.restoreFailed ? setConfirmClose(true) : closeDraftTab()}
+            />
+          </>
+        ) : null}
+      />
+      {confirmClose ? (
+        <Modal title="关闭草稿页签？" open okText="关闭页签" cancelText="继续编辑" okButtonProps={{ danger: true }} onOk={closeDraftTab} onCancel={() => setConfirmClose(false)}>
+          <p>关闭会移除这个页签及其编辑记录。浏览器保留最近成功保存的一份草稿。</p>
+        </Modal>
+      ) : null}
+      {editingView && draftModel.issue ? <WorkbenchNotice tone="error" title={draftModel.issue} action={!draftModel.restoreFailed ? <Button onClick={draftModel.retryPersistence}>重试自动保留</Button> : null} /> : null}
+      <div id={`${legendId}-workspace`} role="tabpanel" aria-labelledby={`${legendId}-${editingView && tabs.length > 1 ? workspaceKey(mode, activeId) : mode}`} className="erp-chain-design__workspace" data-library-visible={showLibrary}>
         <BusinessChainDesignCanvas
           libraryVisible={showLibrary}
           scopeField={scopeField}
           setLayout={setLayout}
           returnAction={history.length > 0 ? <Button type="text" onClick={returnReading}>返回来处</Button> : null}
-          resultTrigger={resultTrigger}
+          resultTriggerId={resultTriggerId}
           fullscreen={fullscreen}
           toggleFullscreen={toggleFullscreen}
           fullscreenButtonRef={buttonRef}
           map={map}
           projected={projected}
-          globalOverview={globalOverview}
+          handoffView={handoffView}
+          overviewNeighbors={visibleOverviewNeighbors}
+          setOverviewNeighbors={setOverviewNeighbors}
+          overviewReturn={overviewReturn}
           viewMode={viewMode}
           setViewMode={setViewMode}
           catalog={catalog}
@@ -268,8 +429,9 @@ export default function BusinessChainDesigner({
           change={change}
           onUndo={onUndo}
           onRedo={onRedo}
-          addNode={addNode}
+          addNode={editingView ? addNode : undefined}
           selectedRoles={selectedRoles}
+          editingView={editingView}
           connecting={connecting}
           setConnecting={setConnecting}
           selection={selection}
@@ -277,6 +439,7 @@ export default function BusinessChainDesigner({
           notice={notice}
           setNotice={setNotice}
           camera={camera}
+          cameraRestore={modeRestore}
           onNavigate={navigateReading}
           onNavigateChain={navigateChain}
           onOpenVerification={onOpenVerification}
@@ -288,7 +451,7 @@ export default function BusinessChainDesigner({
         {resultsPanel}
       </div>
       <footer className="erp-chain-design__footer">
-        <span>{projected.wholeDetail || projected.salesAcceptance ? '已载入的原始流程' : '当前范围已载入'}：{scope.nodes.length} 个节点 · {scope.edges.length} 条关系</span>
+        <span>{editingView ? '本地草稿 · ' : ''}{projected.wholeDetail || projected.salesAcceptance ? '已载入的原始流程' : '当前范围已载入'}：{scope.nodes.length} 个节点 · {scope.edges.length} 条关系</span>
         <Popover
           trigger="click"
           open={legendOpen}
@@ -333,17 +496,27 @@ export default function BusinessChainDesigner({
                 ))}
               </div>
               <div>
-                <strong>节点类型</strong>
-                {Object.entries(CHAIN_DESIGN_TYPES).map(([type, label]) => (
-                  <span
-                    className="erp-chain-design__legend-item"
-                    key={type}
-                    data-type={type}
-                  >
-                    <DiagramNodeIcon type={type} />
-                    {label}
-                  </span>
-                ))}
+                <strong>节点类型与轮廓</strong>
+                <ul className="erp-chain-design__legend-outline-groups">
+                  {CHAIN_DESIGN_OUTLINE_GROUPS.map(({ key, label }) => (
+                    <li className="erp-chain-design__legend-outline-group" key={key}>
+                      <span className="erp-chain-design__legend-node" data-node-outline={key} aria-hidden="true">
+                        {key === 'shallow-cut' && <BusinessChainSystemOutline width={48} height={24} />}
+                      </span>
+                      <span className="erp-chain-design__legend-outline-name">{label}</span>
+                      <span className="erp-chain-design__legend-outline-types">
+                        {Object.entries(CHAIN_DESIGN_TYPES)
+                          .filter(([type]) => businessChainNodeOutline(type) === key)
+                          .map(([type, name]) => (
+                            <span className="erp-chain-design__legend-item" key={type} data-type={type}>
+                              <DiagramNodeIcon type={type} />
+                              {name}
+                            </span>
+                          ))}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
                 <span className="erp-chain-design__legend-item">
                   <i className="erp-chain-design__legend-node" data-node-outline="capsule" aria-hidden="true" />
                   {CHAIN_TERMINAL_LEGEND}
@@ -398,26 +571,12 @@ export default function BusinessChainDesigner({
                   </span>
                 ))}
               </div>
-              <div>
-                <strong>拖线提示</strong>
-                {[
-                  ['known', '实际办理仍需满足对应条件。'],
-                  ['blocked', '查看连线说明，了解具体原因。'],
-                  ['unknown', '尚未登记这两个节点的衔接规则，可先保留一条无方向的参考线。'],
-                ].map(([status, description]) => (
-                  <span
-                    className="erp-chain-design__legend-item"
-                    key={status}
-                    data-legend-candidate={status}
-                  >
-                    <span
-                      className="erp-chain-design__legend-node"
-                      aria-hidden="true"
-                    />
-                    <span><strong>{CHAIN_CONNECTION_LABELS[status]}</strong><small>{description}</small></span>
-                  </span>
-                ))}
-              </div>
+              {editingView && (
+                <div>
+                  <strong>拖线提示</strong>
+                  <span>{CHAIN_CONNECTION_HINT}</span>
+                </div>
+              )}
               <div>
                 <strong>画布操作</strong>
                 <span>{CHAIN_CANVAS_OPERATIONS}</span>
@@ -441,21 +600,25 @@ export default function BusinessChainDesigner({
     >
       <BusinessChainNodeLibrary
         id={`${legendId}-library`}
+        editingView={editingView}
+        viewKey={workspaceKey(mode, activeId)}
+        searchRef={searchInput}
+        searchDraft={modeRestore?.searchDraft}
         hidden={!showLibrary}
         library={library}
         present={present}
         selectedNodeId={selection?.nodeId}
         connecting={connecting}
-        onAdd={addNode}
+        onAdd={editingView ? addNode : undefined}
         onOpenChain={(key) => {
           navigateChain(key)
           setLibraryVisible(false)
           setFilters((previous) => ({ ...previous, search: '' }))
         }}
-        onInspect={(nodeId, element) => { resultTrigger.current = element; setConnecting(null); setSelection({ nodeId, detailsOnly: true }) }}
+        onInspect={(nodeId, element) => { resultTriggerId.current = element.id; setConnecting(null); setSelection({ nodeId, detailsOnly: true }) }}
         onToggle={() => {
           setLibraryVisible(false)
-          libraryToggle.current?.focus({ preventScroll: true })
+          searchInput.current?.focus({ preventScroll: true })
         }}
         filters={filters}
         setFilters={setFilters}

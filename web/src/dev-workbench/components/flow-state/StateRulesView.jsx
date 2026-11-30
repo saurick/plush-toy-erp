@@ -29,10 +29,10 @@ function StateMeanings({ states, label }) {
     value: summary,
   }))
   return (
-    <details className="erp-dev-disclosure">
-      <summary>{label}</summary>
+    <section className="erp-dev-reading-section">
+      <h3>{label}</h3>
       <WorkbenchFacts items={items} />
-    </details>
+    </section>
   )
 }
 

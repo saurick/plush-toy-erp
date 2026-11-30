@@ -157,6 +157,7 @@ export function readUIDesignChapters(source = '') {
           aliases: heading.aliases,
           chapterId: part.id,
           title: heading.title.split(' / ')[0].replace(/^\d+\.\s+/u, ''),
+          searchContent: contentLines.slice(heading.start, headingsInChapter[index + 1]?.start).join('\n'),
           content: contentLines.slice(heading.start, end).join('\n').trim(),
         }]
       })
@@ -170,6 +171,7 @@ export function readUIDesignChapters(source = '') {
         title: part.title.split(' / ')[0],
         aliases: part.aliases,
         content,
+        searchContent: contentLines.slice(0, headingsInChapter.find(({ level }) => level > 2)?.start).join('\n'),
         anchors,
         sections,
         diagrams,
@@ -192,6 +194,11 @@ export function getUIDesignTopics(view, chapters) {
 }
 
 export function findUIDesignRule(chapters, value) {
+  if (!value) return undefined
+  if (value.includes('/')) {
+    const [chapterId, sectionId] = value.split('/')
+    return chapters.find(({ id }) => id === chapterId)?.sections.find(({ id }) => id === sectionId)
+  }
   const chapter = findUIDesignChapter(chapters, value)
   return chapter?.sections.find(({ id, aliases }) => id === value || aliases.includes(value)) || chapter
 }
@@ -200,20 +207,35 @@ export function resolveUIDesignReading(chapters, topics, params, hash) {
   const chapterParam = params.get('read') !== 'guide' ? params.get('chapter') : null
   const anchorRule = findUIDesignRule(chapters, hash)
   const linkedRule = anchorRule || findUIDesignRule(chapters, chapterParam)
-  const linkedChapterId = linkedRule?.chapterId || linkedRule?.id
   const requestedTopic = topics.find(({ key }) => key === params.get('topic'))
-  const topic = requestedTopic ||
-    topics.find(({ rule }) => rule && rule === linkedRule) ||
-    topics.find(({ rule }) => rule && (rule.chapterId || rule.id) === linkedChapterId) ||
-    topics.find(({ key }) => key === (params.get('page') === 'task-handling' ? 'task-handling' : 'task-cards')) ||
-    topics[0]
 
   // Bookmarks from the former chapter switch can still select the focused rule of that topic.
-  const scopedRule = linkedRule && !anchorRule && requestedTopic?.rule?.chapterId === linkedRule.id
+  const scopedRule = linkedRule && !anchorRule && !params.has('ruleOnly') && requestedTopic?.rule?.chapterId === linkedRule.id
     ? requestedTopic.rule
     : linkedRule
-  const defaultRule = params.get('read') === 'reference' && !chapterParam && !hash ? topic.rule : undefined
+  const topic = scopedRule
+    ? requestedTopic?.rule === scopedRule ? requestedTopic : topics.find(({ rule }) => rule === scopedRule)
+    : requestedTopic || topics.find(({ key }) => key === (params.get('page') === 'task-handling' ? 'task-handling' : 'task-cards')) || topics[0]
+  const defaultRule = params.get('read') === 'reference' && !chapterParam && !hash ? topic?.rule : undefined
   return { topic, rule: scopedRule || defaultRule }
+}
+
+export const getUIDesignRuleKey = (rule) => rule.chapterId ? `${rule.chapterId}/${rule.id}` : rule.id
+
+export function filterUIDesignRules(chapters, query) {
+  const terms = query.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean)
+  if (!terms.length) return []
+  return chapters.flatMap((chapter) => [chapter, ...chapter.sections].flatMap((rule) => {
+    const title = [rule.title, chapter.title, rule.id, ...rule.aliases].join(' ').toLocaleLowerCase()
+    const text = `${title} ${rule.searchContent.toLocaleLowerCase()}`
+    if (!terms.every((term) => text.includes(term))) return []
+    return [{
+      key: getUIDesignRuleKey(rule),
+      chapter: rule === chapter ? '' : chapter.title,
+      rule,
+      match: terms.every((term) => title.includes(term)) ? '章节' : '正文',
+    }]
+  })).sort((left, right) => Number(left.match === '正文') - Number(right.match === '正文'))
 }
 
 export function filterUIDesignTopics(topics, query) {

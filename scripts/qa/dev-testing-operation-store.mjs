@@ -20,6 +20,7 @@ import {
   requireBusinessChainRuleKey,
 } from "./lib/business-chain-rule-contract.mjs";
 import { assertExactKeys } from "./lib/dev-operation-record.mjs";
+import { NAMED_WEB_RULE_ACTION, requireNamedWebRule, validateNamedWebRuleId } from "./lib/named-web-rule-contract.mjs";
 
 export const DEV_TESTING_OPERATION_SCHEMA = "plush.dev-qa-testing-operation/v1";
 export const DEV_TESTING_ACTIONS = Object.freeze([
@@ -29,6 +30,7 @@ export const DEV_TESTING_ACTIONS = Object.freeze([
   "business-consistency",
   "rpc-examples",
   BUSINESS_CHAIN_RULE_ACTION,
+  NAMED_WEB_RULE_ACTION,
   "pressure-quick",
   "pressure-capacity",
 ]);
@@ -52,7 +54,7 @@ export const DEV_TESTING_OPERATION_STAGES = Object.freeze([
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const IDEMPOTENCY_PATTERN =
-  /^testing:(fast|role-access|field-linkage|business-consistency|rpc-examples|chain-rules|pressure-quick|pressure-capacity):([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/u;
+  /^testing:(fast|role-access|field-linkage|business-consistency|rpc-examples|chain-rules|named-web|pressure-quick|pressure-capacity):([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/u;
 const HASH_PATTERN = /^[0-9a-f]{64}$/u;
 const MAX_RECORD_BYTES = 64 * 1024;
 const STAGE_INDEX = new Map(
@@ -113,6 +115,7 @@ export function validateDevTestingOperation(operation) {
       "action",
       ...(Object.hasOwn(operation, "dataScale") ? ["dataScale"] : []),
       ...(Object.hasOwn(operation, "chainKey") ? ["chainKey"] : []),
+      ...(Object.hasOwn(operation, "testId") ? ["testId"] : []),
       "createdAt",
       "exitCode",
       "finishedAt",
@@ -155,6 +158,8 @@ export function validateDevTestingOperation(operation) {
   } else if (Object.hasOwn(operation, "chainKey")) {
     throw new Error("chain scope only applies to chain rules");
   }
+  if (operation.action === NAMED_WEB_RULE_ACTION) validateNamedWebRuleId(operation.testId);
+  else if (Object.hasOwn(operation, "testId")) throw new Error("test identifier only applies to named web checks");
   validateRepository(operation.repository);
   assertSafeText(operation.message, "testing operation message");
   const terminal = DEV_TESTING_OPERATION_TERMINAL_STATUSES.includes(
@@ -289,6 +294,7 @@ export function createOrReuseDevTestingOperation(
     idempotencyKey,
     dataScale,
     chainKey,
+    testId,
     repository,
     operationId = randomUUID(),
     now = new Date().toISOString(),
@@ -301,9 +307,11 @@ export function createOrReuseDevTestingOperation(
   else if (dataScale !== undefined) throw new Error("data scale only applies to pressure actions");
   if (action === BUSINESS_CHAIN_RULE_ACTION) requireBusinessChainRuleKey(chainKey);
   else if (chainKey !== undefined) throw new Error("chain scope only applies to chain rules");
+  if (action === NAMED_WEB_RULE_ACTION) requireNamedWebRule(testId);
+  else if (testId !== undefined) throw new Error("test identifier only applies to named web checks");
   const existing = readDevTestingOperationByIdempotencyKey(store, idempotencyKey);
   if (existing) {
-    if (existing.action !== action || existing.dataScale !== dataScale || existing.chainKey !== chainKey) throw new Error("testing idempotency intent mismatch");
+    if (existing.action !== action || existing.dataScale !== dataScale || existing.chainKey !== chainKey || existing.testId !== testId) throw new Error("testing idempotency intent mismatch");
     return { operation: existing, reused: true };
   }
   const operation = validateDevTestingOperation({
@@ -313,6 +321,7 @@ export function createOrReuseDevTestingOperation(
     action,
     ...(action.startsWith("pressure-") ? { dataScale } : {}),
     ...(action === BUSINESS_CHAIN_RULE_ACTION ? { chainKey } : {}),
+    ...(action === NAMED_WEB_RULE_ACTION ? { testId } : {}),
     repository,
     status: "queued",
     stage: "queued",

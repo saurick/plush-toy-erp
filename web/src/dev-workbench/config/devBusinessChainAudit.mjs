@@ -20,10 +20,16 @@ export function listPurchaseInboundEvidence(report, files) {
 
 export const CHAIN_AUDIT_BATCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/u
 export const CHAIN_AUDIT_TABS = Object.freeze([
-  { value: 'chains', label: '报告概况' },
+  { value: 'chains', label: '链路结果' },
   { value: 'findings', label: '问题与复验' },
   { value: 'evidence', label: '执行与证据' },
 ])
+
+export function resolveChainAuditView(search) {
+  const view = search.get('view')
+  if (view === 'findings' || view === 'evidence') return view
+  return search.get('details') === 'report' ? 'evidence' : 'chains'
+}
 export const CHAIN_AUDIT_STATES = Object.freeze({
   passed: { label: '通过', color: 'green' },
   failed: { label: '阻断', color: 'red' },
@@ -32,6 +38,19 @@ export const CHAIN_AUDIT_STATES = Object.freeze({
   not_run: { label: '未执行', color: 'default' },
   not_proven: { label: '未证明', color: 'default' },
 })
+
+export function describeChainAuditResult({ report, execution }) {
+  const { chainCount, stepCount } = report.scope
+  const { passed = 0, ...otherStates } = report.metrics.stepStates
+  return [
+    ...(execution?.status === 'verified' && execution.outcome === 'failed' ? ['运行未通过'] : []),
+    `${chainCount} 条链路`,
+    `${passed}/${stepCount} 环节通过`,
+    ...Object.entries(CHAIN_AUDIT_STATES).flatMap(([status, meta]) =>
+      otherStates[status] > 0 ? [`${otherStates[status]} ${meta.label}`] : []
+    ),
+  ].join(' · ')
+}
 
 function requireValue(condition) {
   if (!condition) throw new Error('链路报告格式或计数不完整')

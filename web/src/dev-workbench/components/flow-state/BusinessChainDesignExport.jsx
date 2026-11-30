@@ -16,11 +16,12 @@ export default function BusinessChainDesignExport({ getGraph, open, onClose, tri
     setError('')
     try {
       await document.fonts.ready
-      const { surface, scale, title, context } = getGraph()
+      const { surface, scale, title, context, related } = getGraph()
       const date = new Date()
       const artifact = createBusinessChainExport(surface, scale, {
         title,
         context,
+        related,
         includeLegend,
         includeOperations,
         exportedAt: date.toLocaleString('zh-CN', { hour12: false }),

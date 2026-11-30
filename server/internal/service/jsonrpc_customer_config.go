@@ -738,6 +738,19 @@ func (d *jsonrpcDispatcher) mapCustomerConfigError(ctx context.Context, err erro
 }
 
 func (d *jsonrpcDispatcher) salesOrderProcessSourceRefNo(ctx context.Context, salesOrderID int) (*string, error) {
+	order, err := d.salesOrderProcessSource(ctx, salesOrderID)
+	if err != nil {
+		return nil, err
+	}
+	if order.LifecycleStatus != biz.SalesOrderStatusDraft &&
+		order.LifecycleStatus != biz.SalesOrderStatusSubmitted &&
+		order.LifecycleStatus != biz.SalesOrderStatusActive {
+		return nil, biz.ErrSourceOrderStateInvalid
+	}
+	return requiredProcessSourceRefNo(order.OrderNo)
+}
+
+func (d *jsonrpcDispatcher) salesOrderProcessSource(ctx context.Context, salesOrderID int) (*biz.SalesOrder, error) {
 	if d == nil || d.salesOrderUC == nil || salesOrderID <= 0 {
 		return nil, biz.ErrBadParam
 	}
@@ -748,10 +761,13 @@ func (d *jsonrpcDispatcher) salesOrderProcessSourceRefNo(ctx context.Context, sa
 	if order == nil || order.ID != salesOrderID {
 		return nil, biz.ErrBadParam
 	}
-	if order.LifecycleStatus != biz.SalesOrderStatusDraft &&
-		order.LifecycleStatus != biz.SalesOrderStatusSubmitted &&
-		order.LifecycleStatus != biz.SalesOrderStatusActive {
-		return nil, biz.ErrSourceOrderStateInvalid
+	return order, nil
+}
+
+func (d *jsonrpcDispatcher) salesOrderProcessReadbackRefNo(ctx context.Context, salesOrderID int) (*string, error) {
+	order, err := d.salesOrderProcessSource(ctx, salesOrderID)
+	if err != nil {
+		return nil, err
 	}
 	return requiredProcessSourceRefNo(order.OrderNo)
 }

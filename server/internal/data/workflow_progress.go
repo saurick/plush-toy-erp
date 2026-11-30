@@ -151,20 +151,7 @@ func progressGroups(ctx context.Context, base *ent.WorkflowTaskQuery, q biz.Work
 	err := base.Clone().Where(func(s *sql.Selector) {
 		d := sql.Dialect(s.Dialect())
 		src := s.Clone().Select("id", "source_no", "source_id", "source_type", "due_at", "completed_at", "task_status_key", "assignee_id", "priority")
-		src.AppendSelectExprAs(sql.ExprFunc(func(b *sql.Builder) {
-			b.WriteString("CASE")
-			for _, doc := range biz.WorkflowDocumentTypes() {
-				if len(doc.Sources) < 2 {
-					continue
-				}
-				values := make([]any, len(doc.Sources))
-				for i, source := range doc.Sources {
-					values[i] = source
-				}
-				b.WriteString(" WHEN ").Join(sql.In("source_type", values...)).WriteString(" THEN ").Arg(doc.Key)
-			}
-			b.WriteString(" ELSE source_type END")
-		}), "document_type")
+		src.AppendSelectExprAs(workflowDocumentTypeExpression(), "document_type")
 		src.As("source_rows")
 		dateCol := "due_at"
 		dateDir := " ASC"
@@ -172,7 +159,7 @@ func progressGroups(ctx context.Context, base *ent.WorkflowTaskQuery, q biz.Work
 			dateCol = "completed_at"
 			dateDir = " DESC"
 		}
-		partition := "PARTITION BY document_type, source_id, CASE WHEN source_type IS NULL OR source_type='' OR source_id IS NULL OR source_id=0 THEN id ELSE 0 END"
+		partition := "PARTITION BY " + workflowDocumentGroupPartition
 		risk := "CASE WHEN task_status_key='blocked' THEN 0 WHEN assignee_id IS NULL THEN 1 ELSE 2 END"
 		if q.ProgressView == "finished" {
 			risk = "CASE WHEN completed_at IS NULL THEN 1 ELSE 0 END"

@@ -52,7 +52,7 @@ export function MigrationUpgradePanel({
       ) : null}
 
       {pathOperation?.status === 'passed' && !activeOperation ? (
-        <DevStaticGuidance defaultOpen title="最近一次升级" hint="已完成 · 查看步骤与恢复证据">
+        <DevStaticGuidance title="最近一次升级" hint="已完成">
           <DevTimestamp value={pathOperation.updatedAt} action="记录更新于" missing="记录更新时间未证明" />
           {migrationFlow}
         </DevStaticGuidance>

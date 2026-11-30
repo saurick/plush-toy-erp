@@ -162,10 +162,11 @@ test("DEV layout contracts do not restore mobile or dark acceptance", () => {
   }
 });
 
-test("DEV testing's verification links use the maintained guide", () => {
+test("DEV testing links to the maintained guide and renders the project test map", () => {
   const page = read("web/src/dev-workbench/pages/DevTestingPage.jsx");
-  const overview = read("web/src/dev-workbench/components/DevTestingOverview.jsx");
+  const config = read("web/src/dev-workbench/config/devTesting.mjs");
   assert.doesNotMatch(page, /DEV_TESTING_COPY_PRESETS|STYLE_L1_SCENARIOS=/u);
+  assert.doesNotMatch(config, /STYLE_L1_SCENARIOS=/u);
   assert.match(page, /buildDevDocsLocation\(\{ path, headingId \}\)/u);
-  assert.match(overview, /<DevTestingProcessMap/u);
+  assert.match(page, /<DevTestingProcessMap\b/u);
 });

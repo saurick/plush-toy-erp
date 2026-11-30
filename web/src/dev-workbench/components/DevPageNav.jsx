@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   AppstoreOutlined,
   BuildOutlined,
@@ -9,7 +9,10 @@ import {
 import { Button, theme } from 'antd'
 import { Link, useLocation } from 'react-router-dom'
 import { Loading } from '@/common/components/loading'
+import MainSidebarShell from '@/common/components/navigation/MainSidebarShell.jsx'
+import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
 import ERPThemeToggle from '@/common/components/theme/ERPThemeToggle'
+import { DevSidebarScrollContext } from './devSidebarScrollContext.mjs'
 import {
   DEV_PAGE_TITLE_BY_ROUTE,
   DEV_WORKBENCH_AREA_KEYS,
@@ -19,6 +22,7 @@ import {
   resolveDevWorkbenchAreaKey,
 } from '../config/devRoutes.mjs'
 import { preloadDevRoute } from '../config/devRouteModules.mjs'
+import { resolveDevTestingNavKey } from '../config/devTesting.mjs'
 
 const navIcons = {
   [DEV_WORKBENCH_AREA_KEYS.overview]: <AppstoreOutlined />,
@@ -30,6 +34,7 @@ const navIcons = {
 const EMPTY_NAVIGATION_INTENT = Object.freeze({
   sourcePathname: '',
   targetPathname: '',
+  targetSearch: '',
 })
 
 function normalizePathname(pathname) {
@@ -47,9 +52,14 @@ function isPlainRouteClick(event) {
   )
 }
 
-export default function DevPageNav({ navRef = null }) {
+function isVisibleDesktopSidebar(routes) {
+  return routes?.clientHeight > 0 && getComputedStyle(routes.parentElement).position === 'fixed'
+}
+
+export default function DevPageNav({ navRef = null, id, compactAction, onActiveRouteClick, onNavigate }) {
   const location = useLocation()
   const { token } = theme.useToken()
+  const desktopScrollTop = useContext(DevSidebarScrollContext)
   const routedPathname = normalizePathname(location.pathname)
   const [navigationIntent, setNavigationIntent] = useState(
     EMPTY_NAVIGATION_INTENT
@@ -61,10 +71,15 @@ export default function DevPageNav({ navRef = null }) {
   const currentPathname = routePending
     ? navigationIntent.targetPathname
     : routedPathname
+  const currentSearch = routePending ? navigationIntent.targetSearch : location.search
   const currentAreaKey = resolveDevWorkbenchAreaKey(currentPathname)
   const currentNavigationRoute = resolveDevNavigationRoute(currentPathname)
+  const testingNavKey = currentAreaKey === DEV_WORKBENCH_AREA_KEYS.quality
+    ? resolveDevTestingNavKey(currentPathname, currentSearch, routePending ? '' : location.hash)
+    : undefined
   const pendingRouteLabel =
     DEV_PAGE_TITLE_BY_ROUTE[currentPathname] || '目标页面'
+  const routesRef = useRef(null)
   const currentRouteRef = useRef(null)
 
   useEffect(() => {
@@ -86,6 +101,7 @@ export default function DevPageNav({ navRef = null }) {
           : {
               sourcePathname: routedPathname,
               targetPathname,
+              targetSearch: window.location.search,
             }
       )
     }
@@ -94,22 +110,39 @@ export default function DevPageNav({ navRef = null }) {
     return () => window.removeEventListener('popstate', handleHistoryNavigation)
   }, [routedPathname])
 
-  useEffect(() => {
-    currentRouteRef.current?.scrollIntoView({
-      block: 'nearest',
-      inline: 'nearest',
-    })
-  }, [currentPathname])
+  useLayoutEffect(() => {
+    const routes = routesRef.current
+    if (!desktopScrollTop) return undefined
+    if (isVisibleDesktopSidebar(routes)) routes.scrollTop = desktopScrollTop.current
+    return () => {
+      if (isVisibleDesktopSidebar(routes)) desktopScrollTop.current = routes.scrollTop
+    }
+  }, [desktopScrollTop])
 
-  const handleRouteIntent = (event, targetPathname) => {
+  useLayoutEffect(() => {
+    const routes = routesRef.current
+    const { current: currentRoute } = currentRouteRef
+    if (!routes?.clientHeight || !currentRoute) return
+    if (isVisibleDesktopSidebar(routes)) revealChildInScrollContainer(routes, currentRoute)
+    else currentRoute.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [currentPathname, testingNavKey])
+
+  const handleRouteIntent = (event, targetPathname, targetSearch = '') => {
     if (!isPlainRouteClick(event)) return
-    if (targetPathname === currentPathname) {
+    if (targetPathname === currentPathname && targetSearch === currentSearch && (routePending || !location.hash)) {
       event.preventDefault()
+      if (targetPathname === routedPathname) onActiveRouteClick?.()
+      return
+    }
+    onNavigate?.()
+    if (targetPathname === routedPathname) {
+      setNavigationIntent(EMPTY_NAVIGATION_INTENT)
       return
     }
     setNavigationIntent({
       sourcePathname: routedPathname,
       targetPathname,
+      targetSearch,
     })
   }
 
@@ -119,11 +152,15 @@ export default function DevPageNav({ navRef = null }) {
 
   return (
     <>
-      <nav
+      <MainSidebarShell
+        as="nav"
         ref={navRef}
+        id={id}
         aria-label="开发页面导航"
         aria-busy={routePending || undefined}
         className="erp-dev-workspace-nav"
+        headerClassName="erp-dev-workspace-nav__brand"
+        footerClassName="erp-dev-workspace-nav__actions"
         style={{
           '--dev-nav-border': token.colorBorder,
           '--dev-nav-bg': token.colorBgContainer,
@@ -131,45 +168,66 @@ export default function DevPageNav({ navRef = null }) {
           '--dev-nav-active-border': token.colorPrimary,
           '--dev-nav-secondary': token.colorTextSecondary,
         }}
+        header={(
+          <>
+            <span
+              className="erp-dev-workspace-nav__brand-mark"
+              aria-hidden="true"
+            >
+              <CodeOutlined />
+            </span>
+            <span className="erp-dev-workspace-nav__brand-copy">
+              <strong>研发效能工作台</strong>
+            </span>
+            {compactAction}
+          </>
+        )}
+        menuProps={{
+          ref: routesRef,
+          className: 'erp-dev-workspace-nav__routes',
+          'aria-label': '开发工作台页面',
+          onScroll: ({ currentTarget }) => {
+            if (desktopScrollTop && isVisibleDesktopSidebar(currentTarget)) {
+              desktopScrollTop.current = currentTarget.scrollTop
+            }
+          },
+        }}
+        footer={(
+          <>
+            <ERPThemeToggle
+              className="erp-dev-workspace-nav__theme-toggle"
+              showLabel
+              showFormDisplay={false}
+            />
+            {import.meta.env.MODE === 'workbench' ? (
+              <form method="post" action="/__dev/auth/logout">
+                <Button block htmlType="submit">退出登录</Button>
+              </form>
+            ) : null}
+          </>
+        )}
       >
-        <div className="erp-dev-workspace-nav__brand">
-          <span
-            className="erp-dev-workspace-nav__brand-mark"
-            aria-hidden="true"
-          >
-            <CodeOutlined />
-          </span>
-          <span className="erp-dev-workspace-nav__brand-copy">
-            <strong>研发效能工作台</strong>
-          </span>
-        </div>
-        <div
-          className="erp-dev-workspace-nav__routes"
-          aria-label="开发工作台页面"
-        >
-          {DEV_WORKSPACE_NAV_ITEMS.map((area) => (
+        {DEV_WORKSPACE_NAV_ITEMS.map((area) => {
+          const testingArea = area.key === DEV_WORKBENCH_AREA_KEYS.quality
+          const secondaryItems = getDevSecondaryNavItems(area.key)
+          const areaActive = currentNavigationRoute === area.route && !(testingArea && secondaryItems.some((item) => item.key === testingNavKey))
+          return (
             <div key={area.key} className="erp-dev-workspace-nav__group">
               <Link
-                ref={
-                  currentNavigationRoute === area.route ? currentRouteRef : undefined
-                }
+                ref={areaActive ? currentRouteRef : undefined}
                 to={area.route}
                 onPointerEnter={() => handleRoutePreload(area.route)}
                 onFocus={() => handleRoutePreload(area.route)}
                 onClick={(event) => handleRouteIntent(event, area.route)}
                 className={[
                   'erp-dev-workspace-nav__route',
-                  currentNavigationRoute === area.route
+                  areaActive
                     ? 'erp-dev-workspace-nav__route--active'
                     : currentAreaKey === area.key
                       ? 'erp-dev-workspace-nav__route--context'
                       : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-                aria-current={
-                  currentNavigationRoute === area.route ? 'page' : undefined
-                }
+                ].filter(Boolean).join(' ')}
+                aria-current={areaActive ? 'page' : undefined}
               >
                 <span
                   className="erp-dev-workspace-nav__route-mark"
@@ -179,23 +237,23 @@ export default function DevPageNav({ navRef = null }) {
                 </span>
                 <span>{area.label}</span>
               </Link>
-              {getDevSecondaryNavItems(area.key).length ? (
+              {secondaryItems.length ? (
                 <div
                   className="erp-dev-workspace-nav__secondary"
                   role="group"
                   aria-label={`${area.label}工作入口`}
                 >
-                  {getDevSecondaryNavItems(area.key).map((item) => {
-                    const isActive = currentNavigationRoute === item.route
+                  {secondaryItems.map((item) => {
+                    const isActive = testingArea ? testingNavKey === item.key : currentNavigationRoute === item.route
                     return (
                       <Link
                         ref={isActive ? currentRouteRef : undefined}
-                        to={item.route}
-                        key={item.route}
+                        to={`${item.route}${item.search || ''}`}
+                        key={item.key}
                         onPointerEnter={() => handleRoutePreload(item.route)}
                         onFocus={() => handleRoutePreload(item.route)}
                         onClick={(event) =>
-                          handleRouteIntent(event, item.route)
+                          handleRouteIntent(event, item.route, item.search)
                         }
                         className={
                           isActive
@@ -211,21 +269,9 @@ export default function DevPageNav({ navRef = null }) {
                 </div>
               ) : null}
             </div>
-          ))}
-        </div>
-        <div className="erp-dev-workspace-nav__actions">
-          <ERPThemeToggle
-            className="erp-dev-workspace-nav__theme-toggle"
-            showLabel
-            showFormDisplay={false}
-          />
-          {import.meta.env.MODE === 'workbench' ? (
-            <form method="post" action="/__dev/auth/logout">
-              <Button block htmlType="submit">退出登录</Button>
-            </form>
-          ) : null}
-        </div>
-      </nav>
+          )
+        })}
+      </MainSidebarShell>
       {routePending ? (
         <div
           className="erp-dev-route-transition"

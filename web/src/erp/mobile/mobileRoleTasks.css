@@ -453,13 +453,6 @@
   font-size: var(--erp-font-small);
 }
 
-.mobile-detail-associated > summary {
-  min-height: 44px;
-  padding: 11px 0;
-  color: var(--erp-primary-strong);
-  cursor: pointer;
-}
-
 .mobile-detail-associated > .erp-task-identity {
   margin-bottom: 10px;
 }
@@ -1199,7 +1192,7 @@
   outline-offset: 3px;
 }
 
-.mobile-task-flow-steps {
+.mobile-task-flow-steps:not([hidden]) {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
@@ -1295,7 +1288,7 @@
   line-height: 1.25;
 }
 
-.mobile-role-action-bar {
+.mobile-role-action-bar:not([hidden]) {
   flex: 0 0 auto;
   display: grid;
   gap: 8px;
@@ -1789,10 +1782,6 @@
 
 .mobile-role-tasks-page--detail .workflow-task-event-trail--compact {
   border-top: 1px solid var(--erp-border);
-}
-
-.mobile-role-tasks-page--detail .workflow-task-detail-flow > .workflow-business-chain__heading > .ant-btn {
-  min-height: 44px;
 }
 
 .mobile-role-tasks-page--detail .mobile-role-action-bar {

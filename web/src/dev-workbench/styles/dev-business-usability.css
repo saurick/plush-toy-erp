@@ -35,14 +35,9 @@
 }
 
 .erp-dev-business-usability-boundary {
-  padding: 10px 14px;
-  border: 1px solid var(--erp-border);
-  border-radius: 10px;
-  background: var(--erp-surface-bg);
-}
-
-.erp-dev-business-usability-boundary > .ant-typography {
-  margin: 10px 0 0;
+  margin: 0;
+  padding: 0 18px 12px;
+  color: var(--erp-text-muted);
 }
 
 .erp-dev-business-usability-header p.ant-typography {
@@ -146,29 +141,6 @@
   margin-inline-end: 0;
 }
 
-.erp-dev-business-usability-outcomes {
-  display: grid;
-  margin: 0;
-  gap: 9px;
-}
-
-.erp-dev-business-usability-outcomes > div {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  gap: 8px;
-}
-
-.erp-dev-business-usability-outcomes dt {
-  color: var(--erp-text-muted);
-  font-weight: 700;
-}
-
-.erp-dev-business-usability-outcomes dd {
-  margin: 0;
-  color: var(--erp-text-muted);
-  line-height: 1.55;
-}
-
 .erp-dev-business-usability-table-card .ant-table-container {
   overflow-x: auto;
 }
@@ -184,8 +156,7 @@
 }
 
 [data-erp-theme='dark'] .erp-dev-business-usability-header p.ant-typography,
-[data-erp-theme='dark'] .erp-dev-business-usability-page-cell p,
-[data-erp-theme='dark'] .erp-dev-business-usability-outcomes dd {
+[data-erp-theme='dark'] .erp-dev-business-usability-page-cell p {
   color: var(--erp-text-muted);
 }
 

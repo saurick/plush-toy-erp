@@ -1,5 +1,5 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react'
-import { Checkbox, Radio } from 'antd'
+import { Button, Checkbox, Radio } from 'antd'
 import { CHAIN_DISPLAY_OPTIONS, CHAIN_LAYOUT_OPTIONS } from '../../config/devBusinessChainDesignView.mjs'
 import BusinessChainDesignPopover from './BusinessChainDesignPopover.jsx'
 
@@ -13,9 +13,9 @@ export function BusinessChainLayerFilter({ options, layers, onChange }) {
     const actions = row.querySelector('.erp-chain-design__canvas-actions')
     const measure = () => {
       const separateRows = actions.getBoundingClientRect().top >= slot.current.getBoundingClientRect().bottom
-      const handoff = slot.current.nextElementSibling
+      const action = slot.current.nextElementSibling
       const gap = parseFloat(getComputedStyle(group).columnGap) || 0
-      const available = group.clientWidth - (handoff ? handoff.offsetWidth + gap : 0)
+      const available = group.clientWidth - action.offsetWidth - gap
       if (group.clientWidth) setCompact(inline.current.offsetWidth > available + 1 || separateRows)
     }
     const observer = new ResizeObserver(measure)
@@ -35,22 +35,29 @@ export function BusinessChainLayerFilter({ options, layers, onChange }) {
   ))
   const count = options.filter(({ value }) => layers.includes(value)).length
   return (
-    <div ref={slot} className="erp-chain-design__layer-slot" data-compact={compact || undefined}>
-      <div ref={inline} className="erp-chain-design__inline-layers" role="group" aria-label="显示内容">
-        <span className="erp-chain-design__scope-label">显示内容</span>{choices}
+    <>
+      <div ref={slot} className="erp-chain-design__layer-slot" data-compact={compact || undefined}>
+        <div ref={inline} className="erp-chain-design__inline-layers" role="group" aria-label="显示内容">
+          <span className="erp-chain-design__scope-label">显示内容</span>{choices}
+        </div>
+        {compact && (
+          <BusinessChainDesignPopover kind="layers" title="显示内容" current={`显示内容（已选 ${count} 项）`} closeLabel="关闭显示内容">
+            {() => <div className="erp-chain-design__layer-options" role="group" aria-label="显示内容">{choices}</div>}
+          </BusinessChainDesignPopover>
+        )}
       </div>
-      {compact && (
-        <BusinessChainDesignPopover kind="layers" title="显示内容" current={`显示内容（已选 ${count} 项）`} closeLabel="关闭显示内容">
-          {() => <div className="erp-chain-design__layer-options" role="group" aria-label="显示内容">{choices}</div>}
-        </BusinessChainDesignPopover>
-      )}
-    </div>
+      <Button
+        disabled={count === options.length}
+        onClick={() => onChange([...new Set([...layers, ...options.map(({ value }) => value)])])}
+      >
+        显示全部关系
+      </Button>
+    </>
   )
 }
 
-export default function BusinessChainDesignViewPanel({ mode, layout, globalOverview, collapsedOverview, onModeChange, onLayoutChange }) {
+export default function BusinessChainDesignViewPanel({ mode, layout, onModeChange, onLayoutChange }) {
   const id = useId()
-  const layoutLabel = collapsedOverview ? '展开后布局' : '布局'
   return (
     <>
       <div className="erp-chain-design__granularity">
@@ -73,10 +80,10 @@ export default function BusinessChainDesignViewPanel({ mode, layout, globalOverv
           ))}
         </div>
       </div>
-      {!globalOverview && (
-        <BusinessChainDesignPopover kind="layout" label={layoutLabel} title={layoutLabel} current={CHAIN_LAYOUT_OPTIONS[layout].label} closeLabel="关闭布局面板">
+      {mode !== 'overview' && (
+        <BusinessChainDesignPopover kind="layout" label="布局" title="布局" current={CHAIN_LAYOUT_OPTIONS[layout].label} closeLabel="关闭布局面板">
           {() => (
-            <Radio.Group name={`${id}-layout`} aria-label={layoutLabel} className="erp-chain-design__layout-choices" value={layout} onChange={(event) => onLayoutChange(event.target.value)}>
+            <Radio.Group name={`${id}-layout`} aria-label="布局" className="erp-chain-design__layout-choices" value={layout} onChange={(event) => onLayoutChange(event.target.value)}>
               {Object.entries(CHAIN_LAYOUT_OPTIONS).map(([key, option]) => (
                 <Radio.Button key={key} value={key} aria-label={option.label} aria-describedby={`${id}-${key}`}>
                   <span className="erp-chain-design__layout-sample" data-layout={key} aria-hidden="true"><i /><i /><i /></span>

@@ -75,7 +75,7 @@ export function createDevUIDesignMobileTrackingScenario({
           .getByRole('tablist', { name: '任务状态', exact: true })
           .getByRole('tab')
           .count(),
-        2
+        3
       )
       assert.deepEqual(
         await phone.getByRole('tablist', { name: '跟踪内容', exact: true }).getByRole('tab').allTextContents(),
@@ -190,6 +190,9 @@ export function createDevUIDesignMobileTrackingScenario({
         .getByRole('heading', { name: '任务信息', exact: true })
         .waitFor()
       assert.equal(await phone.locator('.rm-steps').isVisible(), true, '任务详情从首屏保留三步办理引导')
+      assert.equal(await phone.getByRole('navigation', { name: '任务信息目录', includeHidden: true }).count(), 0)
+      await phone.locator('.rm-flow-scroll > :first-child').getByRole('heading', { name: '任务概况', exact: true }).waitFor()
+      await phone.getByRole('heading', { name: '本任务处理记录', exact: true }).scrollIntoViewIfNeeded()
       await phone.locator('[data-action="mobile-back"]').click()
       await drawer.waitFor()
       await drawer

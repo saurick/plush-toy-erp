@@ -1,11 +1,11 @@
-.erp-dev-task-handling__tabs {
-  overflow-anchor: none;
-}
-
-.erp-dev-task-handling__tabs > .ant-tabs-nav {
+.erp-dev-task-handling__header {
   position: sticky;
   inset-block-start: 0;
   z-index: 8;
+}
+
+.erp-dev-task-handling__content {
+  overflow-anchor: none;
 }
 
 :is(.erp-dev-task-matrix, .erp-dev-task-rules) {
@@ -18,17 +18,20 @@
   margin: 0;
   color: var(--erp-text-muted);
 }
-.erp-dev-task-filter-summary {
-  color: var(--erp-text-muted);
+.erp-dev-task-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  justify-items: end;
+  gap: 8px 16px;
 }
-.erp-dev-task-filter-panel {
+.erp-dev-task-filters__groups {
   display: flex;
-  flex-direction: column;
-  width: min(566px, calc(100vw - 56px));
-  max-height: min(480px, var(--erp-filter-available-height, 60dvh));
-}
-.erp-dev-task-filter-panel__groups {
-  overscroll-behavior: contain;
+  min-width: 0;
+  align-items: start;
+  justify-self: stretch;
+  flex-wrap: wrap;
+  gap: 8px 24px;
 }
 .erp-dev-task-matrix .ant-table-cell {
   overflow-wrap: anywhere;
@@ -52,6 +55,9 @@
   text-align: start;
 }
 @media (max-width: 640px) {
+  .erp-dev-task-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .erp-dev-task-matrix .ant-table-cell {
     padding: 8px 4px;
   }
@@ -64,17 +70,6 @@
   .erp-dev-task-matrix .erp-dev-task-matrix__stage-group {
     padding-inline: 0;
   }
-}
-
-.erp-dev-task-handling__header {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding: 12px 16px;
-  border: 1px solid var(--erp-border);
-  border-radius: 12px;
-  background: var(--erp-surface-bg);
 }
 
 .erp-dev-task-rules__collaboration {

@@ -72,13 +72,14 @@ func TestRPCInspectionFollowsMethodParamsWithoutMixingOtherActions(t *testing.T)
 		t.Fatal(err)
 	}
 	var fields []string
+	wantSymbols := map[string]string{"password": "jsonrpcDispatcher.handleAdmin", "reason": "jsonrpcDispatcher.change"}
 	for _, field := range index["admin"]["change"].Parameters {
 		fields = append(fields, field.Name)
 		if field.Type != "string" {
 			t.Fatalf("lost actual type: %#v", field)
 		}
-		if field.Source.Path != "server/internal/service/jsonrpc.go" || field.Source.Line <= 0 {
-			t.Fatal("missing source")
+		if field.Source.Path != "server/internal/service/jsonrpc.go" || field.Source.Symbol != wantSymbols[field.Name] {
+			t.Fatalf("wrong source for %s: %+v", field.Name, field.Source)
 		}
 	}
 	if !reflect.DeepEqual(fields, []string{"password", "reason"}) {
@@ -103,8 +104,16 @@ func TestRPCInspectionCoversCurrentMethodsAndEmptyPasswordResponse(t *testing.T)
 			t.Fatal(domain)
 		}
 		for _, name := range names {
-			if index[domain][name].Entry.Path == "" {
+			inspection := index[domain][name]
+			if inspection.Entry.Path == "" || inspection.Entry.Symbol == "" {
 				t.Fatal(domain, name)
+			}
+			for _, fields := range [][]rpcSourceField{inspection.Parameters, inspection.Response} {
+				for _, field := range fields {
+					if field.Source.Path == "" || field.Source.Symbol == "" {
+						t.Errorf("%s.%s.%s: missing source declaration", domain, name, field.Name)
+					}
+				}
 			}
 		}
 	}

@@ -53,7 +53,6 @@ function ContributionDialog({
   const feedbackHintID = useId()
   const [response, setResponse] = useState({})
   const [preview, setPreview] = useState(false)
-  const [historyOpen, setHistoryOpen] = useState(false)
   const [selectedRevision, setSelectedRevision] = useState(null)
   const feedbackKey = useRef(crypto.randomUUID())
   const active = useRef(true)
@@ -175,7 +174,6 @@ function ContributionDialog({
       await load()
       if (action === 'publish') onPublished()
       if (action === 'restore') {
-        setHistoryOpen(false)
         setSelectedRevision(null)
       }
       setNotice(
@@ -322,19 +320,13 @@ function ContributionDialog({
                     {markdown.trim() ? '发布企业补充' : '发布空内容并撤下补充'}
                   </Button>
                 ) : null}
-                <Button
-                  onClick={() => setHistoryOpen((value) => !value)}
-                  disabled={busy}
-                >
-                  {historyOpen ? '收起修改记录' : '修改记录与恢复'}
-                </Button>
               </div>
-              {historyOpen ? (
-                <div
-                  className="erp-help-contribution-history"
-                  aria-label="企业补充修改记录"
-                >
-                  {data.history.length ? (
+              <section
+                className="erp-help-contribution-history"
+                aria-label="企业补充修改记录"
+              >
+                <h3>修改记录与恢复</h3>
+                {data.history.length ? (
                     data.history.map((revision) => (
                       <div
                         key={revision.version}
@@ -378,42 +370,41 @@ function ContributionDialog({
                   ) : (
                     <p>本章尚无修改记录。</p>
                   )}
-                  {selectedRevision ? (
-                    <section
-                      className="erp-help-contribution-history-preview"
-                      aria-label="历史内容预览"
-                    >
-                      <h4>{selectedRevision.summary}</h4>
-                      <HelpSupplementMarkdown
-                        source={
+                {selectedRevision ? (
+                  <section
+                    className="erp-help-contribution-history-preview"
+                    aria-label="历史内容预览"
+                  >
+                    <h4>{selectedRevision.summary}</h4>
+                    <HelpSupplementMarkdown
+                      source={
                           selectedRevision.markdown || '该记录的内容为空。'
                         }
-                      />
-                      <details>
-                        <summary>与上一条记录对照</summary>
-                        <div className="erp-help-contribution-diff">
-                          <div>
-                            <h5>修改前</h5>
-                            <pre>
-                              {data.history.find(
+                    />
+                    <section>
+                      <h5>与上一条记录对照</h5>
+                      <div className="erp-help-contribution-diff">
+                        <div>
+                          <h5>修改前</h5>
+                          <pre>
+                            {data.history.find(
                                 (item) =>
                                   item.version === selectedRevision.version - 1
                               )?.markdown || '空内容'}
-                            </pre>
-                          </div>
-                          <div>
-                            <h5>修改后</h5>
-                            <pre>{selectedRevision.markdown || '空内容'}</pre>
-                          </div>
+                          </pre>
                         </div>
-                      </details>
-                      <Button onClick={() => setSelectedRevision(null)}>
-                        收起历史内容
-                      </Button>
+                        <div>
+                          <h5>修改后</h5>
+                          <pre>{selectedRevision.markdown || '空内容'}</pre>
+                        </div>
+                      </div>
                     </section>
+                    <Button onClick={() => setSelectedRevision(null)}>
+                      关闭历史内容
+                    </Button>
+                  </section>
                   ) : null}
-                </div>
-              ) : null}
+              </section>
             </section>
           ) : null}
           <section

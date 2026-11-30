@@ -255,6 +255,7 @@ export default function WorkflowExceptionPanel({
   )
   const renderException = (item) => {
     const pending = pendingExceptionTasks(item)
+    const processed = item.tasks.filter((task) => !pending.includes(task))
     return (
       <article className="workflow-exceptions__item" key={item.key}>
         <div className="workflow-exceptions__heading">
@@ -275,20 +276,20 @@ export default function WorkflowExceptionPanel({
             {pending.length ? (
               <div className="workflow-exceptions__pending">
                 <span>当前待办</span>
-                {pending.slice(0, 2).map((task) => renderTask(task, false))}
+                {pending.map((task) => renderTask(task, false))}
               </div>
             ) : null}
-            {item.task_ids.length > Math.min(pending.length, 2) ? (
-              <details className="workflow-exceptions__tasks">
-                <summary>全部关联任务 {item.task_ids.length} 项{pending.length > 2 ? `（另有${item.task_ids.length > item.tasks.length ? '至少' : ''} ${pending.length - 2} 项待办）` : ''}</summary>
-                {item.tasks.map((task) => renderTask(task))}
+            {processed.length > 0 || item.task_ids.length > item.tasks.length ? (
+              <section className="workflow-exceptions__tasks">
+                <h3>其他关联任务</h3>
+                {processed.map((task) => renderTask(task))}
                 {item.task_ids.length > item.tasks.length ? (
                   <p>
                     当前列出前 {item.tasks.length}{' '}
                     项，可从关联任务进入完整处理链继续查看。
                   </p>
                 ) : null}
-              </details>
+              </section>
             ) : null}
           </>
         ) : null}

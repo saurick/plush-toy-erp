@@ -1,0 +1,148 @@
+import { createHash } from 'node:crypto'
+import { lstat, readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import path from 'node:path'
+import pg from 'pg'
+import {
+  applyProductChange,
+  normalizeLegacyProductChange,
+  ProductChangeError,
+} from '../src/dev-workbench/config/devProductCoreChangeRecords.mjs'
+
+export const CHANGE_DATABASE = 'plush_workbench_changes'
+export const CHANGE_APP_ROLE = 'plush_changes_app'
+const STORE_IDENTITY = 'plush-workbench-changes'
+const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu
+const DIGEST = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+
+export function productChangeStateDirectory(env = process.env) {
+  return path.resolve(env.PLUSH_WORKBENCH_CHANGE_STATE_DIR ||
+    path.join(env.XDG_STATE_HOME || path.join(homedir(), '.local/state'), 'plush-workbench', 'changes'))
+}
+
+async function readConnection() {
+  const file = process.env.PLUSH_WORKBENCH_CHANGE_DSN_FILE || path.join(productChangeStateDirectory(), 'runtime.dsn')
+  try {
+    const stat = await lstat(file)
+    if (!stat.isFile() || stat.mode % 0o100 !== 0 || stat.size > 4096) throw new ProductChangeError('unavailable')
+    const dsn = (await readFile(file, 'utf8')).trim()
+    const url = new URL(dsn)
+    if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.pathname !== `/${CHANGE_DATABASE}` ||
+        url.username !== CHANGE_APP_ROLE || !url.password) throw new ProductChangeError('unavailable')
+    return dsn
+  } catch {
+    throw new ProductChangeError('unavailable')
+  }
+}
+
+const recordRow = ({ id, content }) => ({ ...content, id })
+
+async function getRecord(client, id, lock = false) {
+  const sql = lock
+    ? 'SELECT id, content FROM workbench_changes.records WHERE id = $1 FOR UPDATE'
+    : 'SELECT id, content FROM workbench_changes.records WHERE id = $1'
+  const { rows } = await client.query(sql, [id])
+  return rows[0] && recordRow(rows[0])
+}
+
+function checkedWrite(body) {
+  const { action, id, revision, values, requestId } = body || {}
+  if (!['create', 'correct', 'decide'].includes(action) || typeof requestId !== 'string' || !UUID.test(requestId) ||
+      action !== 'create' && (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(revision) || revision < 1)) {
+    throw new ProductChangeError('invalid')
+  }
+  return { action, id, revision, values, requestId: requestId.toLowerCase() }
+}
+
+export function createProductChangeStore({ readDsn = readConnection } = {}) {
+  let pool
+  let activeDsn
+  async function withDatabase(run, write = false) {
+    const dsn = await readDsn()
+    if (dsn !== activeDsn || !pool) {
+      const previous = pool
+      pool = new pg.Pool({ connectionString: dsn, max: 4, connectionTimeoutMillis: 4000, allowExitOnIdle: true })
+      pool.on('error', () => {
+        process.stderr.write('workbench product changes: idle database connection failed\n')
+      })
+      activeDsn = dsn
+      if (previous) previous.end().catch(() => {})
+    }
+    const client = await pool.connect()
+    try {
+      const { rows } = await client.query(
+        'SELECT current_database() AS database, current_user AS role, name FROM workbench_changes.store_identity'
+      )
+      if (rows.length !== 1 || rows[0].database !== CHANGE_DATABASE || rows[0].role !== CHANGE_APP_ROLE ||
+          rows[0].name !== STORE_IDENTITY) throw new ProductChangeError('unavailable')
+      if (!write) return await run(client)
+      await client.query('BEGIN')
+      try {
+        const result = await run(client)
+        await client.query('COMMIT')
+        return result
+      } catch (error) {
+        await client.query('ROLLBACK')
+        throw error
+      }
+    } finally {
+      client.release()
+    }
+  }
+
+  return {
+    list: () => withDatabase(async (client) => {
+      const { rows } = await client.query('SELECT id, content FROM workbench_changes.records ORDER BY id DESC')
+      return rows.map(recordRow)
+    }),
+    save(body) {
+      const { requestId, ...command } = checkedWrite(body)
+      const digest = DIGEST(command)
+      return withDatabase(async (client) => {
+        const receipt = await client.query(
+          'INSERT INTO workbench_changes.write_receipts (request_id, digest) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+          [requestId, digest]
+        )
+        if (!receipt.rowCount) {
+          const { rows: [previous] } = await client.query(
+            'SELECT digest, record_id FROM workbench_changes.write_receipts WHERE request_id = $1',
+            [requestId]
+          )
+          if (previous.digest !== digest) throw new ProductChangeError('requestConflict')
+          return getRecord(client, previous.record_id)
+        }
+        const previous = command.action === 'create' ? null : await getRecord(client, command.id, true)
+        const { id, ...next } = applyProductChange(previous, command, new Date().toISOString())
+        const { rows: [saved] } = previous
+          ? await client.query('UPDATE workbench_changes.records SET content = $1 WHERE id = $2 RETURNING id, content', [next, id])
+          : await client.query('INSERT INTO workbench_changes.records (content) VALUES ($1) RETURNING id, content', [next])
+        await client.query(
+          'UPDATE workbench_changes.write_receipts SET record_id = $1 WHERE request_id = $2',
+          [saved.id, requestId]
+        )
+        return recordRow(saved)
+      }, true)
+    },
+    importLegacy(records) {
+      if (!Array.isArray(records) || !records.length) throw new ProductChangeError('legacyImport')
+      const normalized = records.map(normalizeLegacyProductChange)
+      if (new Set(normalized.map(({ id }) => id)).size !== normalized.length) throw new ProductChangeError('legacyImport')
+      return withDatabase(async (client) => {
+        let imported = 0
+        for (const legacy of normalized) {
+          const { id: legacyId, ...content } = legacy
+          const result = await client.query(
+            'INSERT INTO workbench_changes.records (content, imported_digest) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+            [content, DIGEST({ legacyId, content })]
+          )
+          imported += result.rowCount
+        }
+        return { imported, alreadyPresent: normalized.length - imported }
+      }, true)
+    },
+    async close() {
+      if (pool) await pool.end()
+      pool = undefined
+    },
+  }
+}

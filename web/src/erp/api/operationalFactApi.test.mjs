@@ -8,6 +8,10 @@ const source = readFileSync(
   fileURLToPath(new URL('./operationalFactApi.mjs', import.meta.url)),
   'utf8'
 )
+const financeReadSource = readFileSync(
+  fileURLToPath(new URL('../../common/api/financeReadApi.mjs', import.meta.url)),
+  'utf8'
+)
 
 test('operationalFactApi: uses dedicated operational fact JSON-RPC domain and admin auth', () => {
   assert.match(source, /url:\s*'operational_fact'/)
@@ -58,16 +62,13 @@ test('operationalFactApi: exposes production, outsourcing, shipment, reservation
     'list_stock_reservations',
     'create_stock_reservation_from_sales_order',
     'release_stock_reservation',
-    'list_finance_facts',
     'create_receivable_from_shipment',
     'create_invoice_from_shipment',
     'create_payable_from_purchase_receipt',
     'create_payable_from_outsourcing_return',
     'create_reconciliation_from_finance_fact',
     'cancel_finance_fact',
-    'list_finance_payments',
     'get_finance_credit_note',
-    'list_finance_credit_notes',
     'create_finance_payment',
     'cancel_finance_payment',
     'reverse_finance_payment',
@@ -76,6 +77,15 @@ test('operationalFactApi: exposes production, outsourcing, shipment, reservation
     'reverse_finance_credit_note',
   ]) {
     assert.match(source, new RegExp(`call\\(\\s*'${methodName}'`))
+  }
+  for (const methodName of [
+    'list_finance_facts',
+    'get_finance_fact',
+    'list_finance_payments',
+    'list_finance_credit_notes',
+    'list_finance_source_adjustments',
+  ]) {
+    assert.match(financeReadSource, new RegExp(`call\\(\\s*'${methodName}'`))
   }
 
   for (const lifecycleMethodName of [

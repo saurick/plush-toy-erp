@@ -11,6 +11,10 @@ const customerConfigApiSource = readFileSync(
   fileURLToPath(new URL('./customerConfigApi.mjs', import.meta.url)),
   'utf8'
 )
+const customerConfigAdminApiSource = readFileSync(
+  fileURLToPath(new URL('../../common/api/customerConfigAdminApi.mjs', import.meta.url)),
+  'utf8'
+)
 const setCustomerConfigApiCall = installRpcCallHarness(after)
 
 async function loadCustomerConfigApiForTest(call) {
@@ -289,8 +293,6 @@ function exceptionExecutionResult(contract, nodeKey = contract.executeNodeKey) {
 }
 
 test('customerConfigApi: sales order acceptance submit uses explicit start and domain command APIs', () => {
-  assert.match(customerConfigApiSource, /rollback_customer_config/)
-  assert.match(customerConfigApiSource, /rollbackCustomerConfig/)
   assert.match(
     customerConfigApiSource,
     /call\(\s*'get_sales_order_acceptance_process'/
@@ -762,14 +764,16 @@ test('customerConfigApi: compensated process recovery uses exact evidence and re
 })
 
 test('customerConfigApi: customer config transitions use strict shared payload builders', () => {
-  assert.match(customerConfigApiSource, /check_customer_config_transition/)
-  assert.match(customerConfigApiSource, /checkCustomerConfigTransition/)
+  assert.match(customerConfigAdminApiSource, /check_customer_config_transition/)
+  assert.match(customerConfigAdminApiSource, /checkCustomerConfigTransition/)
+  assert.match(customerConfigAdminApiSource, /rollback_customer_config/)
+  assert.equal(typeof customerConfigApi.rollbackCustomerConfig, 'function')
   assert.match(
-    customerConfigApiSource,
+    customerConfigAdminApiSource,
     /buildCustomerConfigMutationPayload\('activate', params\)/
   )
   assert.match(
-    customerConfigApiSource,
+    customerConfigAdminApiSource,
     /buildCustomerConfigMutationPayload\('rollback', params\)/
   )
 })

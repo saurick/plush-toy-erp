@@ -130,6 +130,17 @@ func purchaseFollowupCondition(q biz.PurchaseFollowupQuery) string {
 	}
 }
 
+const purchaseFollowupInspectionPending = "COALESCE(q.pending,0)=1 OR COALESCE(q.passed,0)=0 OR l.id IS NULL OR l.status<>'ACTIVE'"
+
+func purchaseFollowupInspectionSQL(receiptLineCondition string) string {
+	return `SELECT q.purchase_receipt_item_id,
+ MAX(CASE WHEN q.status='REJECTED' AND q.result='REJECT' THEN 1 ELSE 0 END) AS rejected,
+ MAX(CASE WHEN q.status IN ('DRAFT','SUBMITTED') THEN 1 ELSE 0 END) AS pending,
+ MAX(CASE WHEN q.status='PASSED' AND q.result IN ('PASS','CONCESSION') THEN 1 ELSE 0 END) AS passed
+ FROM quality_inspections q JOIN purchase_receipt_items i ON i.id=q.purchase_receipt_item_id AND i.receipt_id=q.purchase_receipt_id AND i.lot_id=q.inventory_lot_id AND i.material_id=q.material_id AND i.warehouse_id=q.warehouse_id
+ WHERE q.source_type='PURCHASE_RECEIPT' AND q.inspection_type='INCOMING' AND q.superseded_at IS NULL` + receiptLineCondition + ` GROUP BY q.purchase_receipt_item_id`
+}
+
 func purchaseFollowupQuery(q biz.PurchaseFollowupQuery, sqlDialect string) (string, []any) {
 	start, _ := time.Parse("2006-01-02", q.StartDate)
 	today := q.SnapshotAt.In(time.FixedZone("Asia/Shanghai", 8*3600))
@@ -160,19 +171,13 @@ func purchaseFollowupQuery(q biz.PurchaseFollowupQuery, sqlDialect string) (stri
 ), adjustments AS (
  SELECT i.purchase_receipt_item_id,SUM(CASE i.adjust_type WHEN 'QUANTITY_INCREASE' THEN i.quantity WHEN 'QUANTITY_DECREASE' THEN -i.quantity ELSE 0 END) AS quantity
  FROM purchase_receipt_adjustment_items i JOIN purchase_receipt_adjustments a ON a.id=i.adjustment_id WHERE a.status='POSTED' GROUP BY i.purchase_receipt_item_id
-), inspections AS (
- SELECT q.purchase_receipt_item_id,
- MAX(CASE WHEN q.status='REJECTED' AND q.result='REJECT' THEN 1 ELSE 0 END) AS rejected,
- MAX(CASE WHEN q.status IN ('DRAFT','SUBMITTED') THEN 1 ELSE 0 END) AS pending,
- MAX(CASE WHEN q.status='PASSED' AND q.result IN ('PASS','CONCESSION') THEN 1 ELSE 0 END) AS passed
- FROM quality_inspections q JOIN purchase_receipt_items i ON i.id=q.purchase_receipt_item_id AND i.receipt_id=q.purchase_receipt_id AND i.lot_id=q.inventory_lot_id AND i.material_id=q.material_id AND i.warehouse_id=q.warehouse_id
- WHERE q.source_type='PURCHASE_RECEIPT' AND q.inspection_type='INCOMING' AND q.superseded_at IS NULL GROUP BY q.purchase_receipt_item_id
+), inspections AS (` + purchaseFollowupInspectionSQL("") + `
 ), receipt_lines AS (
  SELECT i.*,r.receipt_no,r.status AS receipt_status,COALESCE(r.supplier_id,0) AS supplier_id,r.supplier_name,
  COALESCE(d.quantity,0) AS disposed_quantity,COALESCE(a.quantity,0) AS adjustment_quantity,
  CASE WHEN t.source_line_id IS NOT NULL THEN 'posted' WHEN COALESCE(q.rejected,0)=1 AND COALESCE(d.quantity,0)>=i.quantity THEN 'disposed'
  WHEN COALESCE(q.rejected,0)=1 THEN 'rejected'
- WHEN COALESCE(q.pending,0)=1 OR COALESCE(q.passed,0)=0 OR l.id IS NULL OR l.status<>'ACTIVE' THEN 'pending_inspection' ELSE 'ready_inbound' END AS progress
+ WHEN ` + purchaseFollowupInspectionPending + ` THEN 'pending_inspection' ELSE 'ready_inbound' END AS progress
  FROM purchase_receipt_items i JOIN purchase_receipts r ON r.id=i.receipt_id
  LEFT JOIN posted t ON t.source_id=i.receipt_id AND t.source_line_id=i.id
  LEFT JOIN disposed d ON d.purchase_receipt_item_id=i.id LEFT JOIN adjustments a ON a.purchase_receipt_item_id=i.id

@@ -1,4 +1,43 @@
 export const MANUAL_ACCEPTANCE_OUTSOURCING_RETURN_COUNT = 45;
+export const MANUAL_ACCEPTANCE_QUALITY_CORRECTION_STATUSES = Object.freeze(
+  Array.from({ length: 3 }, () => ["SUBMITTED", "PASSED", "REJECTED"]).flat(),
+);
+
+export function evaluateManualAcceptancePurchaseQualityCoverage(referenceRecords) {
+  const receipts = array(referenceRecords?.purchaseReceipts);
+  const byReceipt = new Map(receipts.map((row) => [row.id, row]));
+  const incoming = array(referenceRecords?.qualityInspections).filter(
+    (row) => row.inspection_type === "INCOMING" && row.source_type === "PURCHASE_RECEIPT",
+  );
+  const linked = incoming.filter((row) => {
+    const receipt = byReceipt.get(row.source_id);
+    return receipt && row.purchase_receipt_id === receipt.id && row.source_no === receipt.receipt_no &&
+      receipt.items?.some((item) => item.id === row.purchase_receipt_item_id);
+  });
+  const byInspection = new Map(linked.map((row) => [row.id, row]));
+  const children = linked.filter((row) => row.correction_of_inspection_id > 0);
+  const paired = children.filter((row) => {
+    const original = byInspection.get(row.correction_of_inspection_id);
+    return original?.corrected_inspection_id === row.id && original.superseded_at > 0 &&
+      original.status === "PASSED" && original.result === "PASS" && !row.superseded_at &&
+      original.purchase_receipt_id === row.purchase_receipt_id &&
+      original.purchase_receipt_item_id === row.purchase_receipt_item_id;
+  });
+  const actualStatuses = paired.map((row) => row.status).sort();
+  const expectedStatuses = [...MANUAL_ACCEPTANCE_QUALITY_CORRECTION_STATUSES].sort();
+  return {
+    purchaseReceipts: byReceipt.size,
+    qualityInspections: byInspection.size,
+    qualityCorrections: paired.length,
+    sourcesMatch: receipts.length === byReceipt.size && incoming.length === linked.length && linked.length === byInspection.size,
+    lifecycleCovered: ["DRAFT", "POSTED", "CANCELLED"].every((state) => receipts.some((row) => row.status === state)) &&
+      ["DRAFT", "SUBMITTED", "PASSED", "REJECTED", "CANCELLED"].every((state) => linked.some((row) => row.status === state)),
+    correctionsCovered: children.length === paired.length &&
+      linked.filter((row) => row.corrected_inspection_id > 0 || row.superseded_at > 0).length === paired.length &&
+      new Set(paired.map((row) => row.purchase_receipt_id)).size === expectedStatuses.length &&
+      JSON.stringify(actualStatuses) === JSON.stringify(expectedStatuses),
+  };
+}
 
 function array(value) {
   return Array.isArray(value) ? value : [];

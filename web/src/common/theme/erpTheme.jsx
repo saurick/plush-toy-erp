@@ -15,7 +15,7 @@ import {
   getToken,
   persistAdminERPPreferences,
 } from '@/common/auth/auth'
-import { setERPAppearance } from '@/erp/api/erpPreferenceApi.mjs'
+import { setERPAppearance } from '../api/erpPreferenceApi.mjs'
 import {
   ERP_THEME_MODE,
   ERP_THEME_STORAGE_KEY,

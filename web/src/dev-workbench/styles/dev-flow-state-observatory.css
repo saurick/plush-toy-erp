@@ -132,14 +132,14 @@
 .erp-dev-flow-state-page
   .erp-dev-flow-header
   > .erp-dev-flow-concepts
-  > summary {
+  > h3 {
   flex-direction: row;
 }
 
 .erp-dev-flow-state-page
   .erp-dev-flow-header
   > .erp-dev-flow-concepts
-  > summary
+  > h3
   small {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
@@ -334,19 +334,19 @@
   );
 }
 
-.erp-dev-flow-guidance > summary {
+.erp-dev-flow-guidance > h3 {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.erp-dev-flow-guidance > summary > .anticon {
+.erp-dev-flow-guidance > h3 > .anticon {
   flex: 0 0 auto;
   color: var(--erp-primary);
   font-size: 19px;
 }
 
-.erp-dev-flow-guidance > summary > span {
+.erp-dev-flow-guidance > h3 > span {
   display: flex;
   min-width: 0;
   flex: 1 1 auto;
@@ -354,7 +354,7 @@
   gap: 10px;
 }
 
-.erp-dev-flow-guidance > summary small {
+.erp-dev-flow-guidance > h3 small {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
   font-weight: 400;
@@ -396,14 +396,6 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 10px;
-}
-
-.erp-dev-flow-search-groups > section {
-  min-width: 0;
-}
-
-.erp-dev-flow-search-groups h3 span {
-  font-weight: 400;
 }
 
 .erp-dev-flow-search-groups code,
@@ -671,8 +663,8 @@
   background: var(--erp-surface-bg, #fff);
 }
 
-.erp-dev-flow-developer-details > summary,
-.erp-dev-flow-node-technical > summary {
+.erp-dev-flow-developer-details > h3,
+.erp-dev-flow-node-technical > h3 {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1958,7 +1950,7 @@
   .erp-dev-flow-state-page
     .erp-dev-flow-header
     > .erp-dev-flow-concepts
-    > summary {
+    > h3 {
     align-items: flex-start;
     flex-direction: column;
     gap: 2px;
@@ -1967,7 +1959,7 @@
   .erp-dev-flow-state-page
     .erp-dev-flow-header
     > .erp-dev-flow-concepts
-    > summary
+    > h3
     small {
     text-align: left;
   }
@@ -2142,7 +2134,7 @@
     grid-template-columns: 1fr;
   }
 
-  .erp-dev-flow-guidance > summary > span {
+  .erp-dev-flow-guidance > h3 > span {
     display: grid;
     gap: 2px;
   }

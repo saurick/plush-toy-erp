@@ -9,16 +9,17 @@ import { CHAIN_DESIGN_WORKING_KEY as workingKey } from './useBusinessChainDraft.
 
 registerMermaidTestRenderer()
 
-async function openActions(harness) {
-  await harness.act(() => harness.container.querySelector('[aria-label="更多视图操作"]').click())
-  await harness.flush()
-  return [...document.querySelectorAll('[role="menuitem"]')]
-}
-
 async function chooseAction(harness, name) {
-  const item = (await openActions(harness)).find((node) => node.textContent === name)
+  const item = [...harness.container.querySelectorAll('button')].find((node) => node.textContent === name)
   assert(item, name)
   await harness.act(() => item.click())
+  await harness.flush()
+}
+
+async function openEditor(harness) {
+  const tab = [...harness.container.querySelectorAll('[role="tab"]')].find((node) => node.textContent === '编辑视图')
+  assert(tab)
+  await harness.act(() => tab.click())
   await harness.flush()
 }
 
@@ -30,6 +31,7 @@ test('部分载入的视图切换颗粒度只改显示，保留关系、手动�
   const draft = { nodes: [{ id: source.id, x: -80, y: 96, manual: true }], edges: [] }
   window.localStorage.setItem(workingKey, JSON.stringify({ draft }))
   await harness.render(h(Designer, { catalog }))
+  await openEditor(harness)
   const root = harness.container
   const working = () => JSON.parse(window.sessionStorage.getItem(workingKey)).draft
   const group = root.querySelector('[role="radiogroup"][aria-labelledby]')
@@ -43,9 +45,9 @@ test('部分载入的视图切换颗粒度只改显示，保留关系、手动�
     assert.deepEqual(working().edges, draft.edges)
     assert.equal(working().map, undefined, '切换显示不会隐式初始化范围或载入关联内容')
   }
-  const undo = (await openActions(harness)).find((node) => node.textContent === '撤销')
+  const undo = [...root.querySelectorAll('button')].find((node) => node.textContent === '撤销')
   assert(undo)
-  assert.equal(undo.getAttribute('aria-disabled'), 'true', '显示切换不占编辑历史')
+  assert.equal(undo.disabled, true, '显示切换不占编辑历史')
   const saved = JSON.parse(window.localStorage.getItem(workingKey)).draft
   assert.deepEqual(saved.nodes, draft.nodes)
   assert.deepEqual(saved.edges, draft.edges)
@@ -53,7 +55,7 @@ test('部分载入的视图切换颗粒度只改显示，保留关系、手动�
 })
 
 for (const layout of ['lanes', 'flow']) {
-  test(`链路概览展开和收起步骤遵循所选布局 ${layout}，保留节点位置`, async (t) => {
+  test(`概览卡片直接进入业务步骤并遵循布局 ${layout}，往返保留节点位置`, async (t) => {
     const harness = await createReactTestHarness(t)
     const { default: Designer } = await import('./BusinessChainDesigner.jsx')
     const { buildBusinessChainDesignLibrary, emptyBusinessChainDraft } = await import('../../config/devBusinessChainDesign.mjs')
@@ -64,6 +66,7 @@ for (const layout of ['lanes', 'flow']) {
     draft.presentation = { mode: 'overview', highlightedRoles: [], layout }
     window.localStorage.setItem(workingKey, JSON.stringify({ draft }))
     await harness.render(h(Designer, { catalog }))
+    await openEditor(harness)
     const root = harness.container
     const click = async (name) => {
       const button = [...root.querySelectorAll('button')].find((item) => item.getAttribute('aria-label') === name || item.textContent.replace(/\s/gu, '') === name)
@@ -74,26 +77,27 @@ for (const layout of ['lanes', 'flow']) {
     const lanes = () => [...root.querySelectorAll('.erp-chain-design__lane')].map((item) => item.textContent).sort()
     const positions = () => [...root.querySelectorAll('[data-design-node]:not([data-design-node^="map:"])')].map((item) => ({ id: item.dataset.designNode, x: item.style.left, y: item.style.top }))
     const expectedLanes = layout === 'lanes' ? ['工程', '库存', '采购', '财务', '生产', '销售'].sort() : []
-    assert.deepEqual(lanes(), [], '收起的链路卡片不生成空泳道')
-    await click('查看节点：销售受理到生产准备')
-    await click('展开这条链路的步骤')
-    assert.equal(root.querySelector('[aria-label="流程探索画布"]').dataset.viewMode, 'overview')
-    assert(positions().length > 1, '概览中已展开具体业务步骤')
-    assert.deepEqual(lanes(), expectedLanes, '展开步骤后遵循所选布局')
-    const expanded = positions()
+    assert.deepEqual(lanes(), [], '概览卡片不生成泳道')
+    assert.equal(root.querySelectorAll('[data-design-node]').length, 1)
+    await click('查看步骤：销售受理到生产准备')
+    assert.equal(root.querySelector('[aria-label="流程探索画布"]').dataset.viewMode, 'mainline')
+    assert(positions().length > 1, '进入链内直接显示具体步骤')
+    assert.deepEqual(lanes(), expectedLanes, '步骤遵循所选布局')
+    const steps = positions()
     const scope = root.querySelector('[aria-label="当前探索范围"]')
-    assert.match(scope.textContent, /14 步/)
+    assert.match(scope.textContent, new RegExp(`${steps.length} 个节点`, 'u'))
     assert.equal(root.querySelector('[data-design-node^="map:"]') !== null, false)
     await click('用途与交接')
     assert.match(root.querySelector('.erp-chain-design__card').textContent, /从什么开始/)
     await click('关闭画布说明')
-    await click('折叠为链路卡片')
+    await harness.act(() => root.querySelector('input[value="overview"]').click())
+    await harness.flush()
     assert.deepEqual(lanes(), [])
     assert.deepEqual(positions(), [])
     assert.equal(root.querySelectorAll('[data-design-node^="map:"]').length, 1)
-    await click('展开链路步骤')
+    await click('查看步骤：销售受理到生产准备')
     assert.deepEqual(lanes(), expectedLanes)
-    assert.deepEqual(positions(), expanded, '再次展开保留原节点坐标')
+    assert.deepEqual(positions(), steps, '再次进入保留原节点坐标')
   })
 }
 
@@ -101,7 +105,7 @@ test('拖入单个业务步骤即可探索规则、状态、任务并保存展�
   const harness = await createReactTestHarness(t)
   const { default: Designer } = await import('./BusinessChainDesigner.jsx')
   const root = harness.container
-  await harness.render(h(Designer, { catalog }))
+  await harness.render(h(Designer, { catalog, startBlank: true }))
   const button = (name) =>
     [...document.querySelectorAll('button')].find(
       (item) =>
@@ -144,24 +148,26 @@ test('拖入单个业务步骤即可探索规则、状态、任务并保存展�
       .textContent.includes('检验')
   )
   await tab('上下游')
-  await click('展开下游')
+  await click('显示直接下游')
   assert.equal(working().map.visibleIds.length, 2)
   assert.equal(root.querySelectorAll('[data-design-edge]').length, 1)
   const originalPosition = working().nodes[0]
-  await click('展开完整上下游')
-  assert(working().nodes.length > 5)
+  await click('显示直接上游')
+  assert(working().map.visibleIds.length > 2)
+  assert(!working().map.visibleIds.includes('node:purchase_order'))
   assert.deepEqual(working().nodes[0], originalPosition)
   await click('关闭画布说明')
   await chooseAction(harness, '撤销')
   assert.equal(working().map.visibleIds.length, 2)
   await chooseAction(harness, '重做')
-  assert(working().nodes.length > 5)
+  assert(working().map.visibleIds.length > 2)
   const expanded = working()
   await click('查看节点：IQC 确认本行检验通过')
   await click('移出画布')
   await chooseAction(harness, '撤销')
   assert.deepEqual(working(), expanded)
   await harness.render(h(Designer, { catalog, key: 'reload' }))
+  await openEditor(harness)
   assert.deepEqual(working(), expanded)
   await click('筛选业务节点 · 业务步骤')
   await click('全库')
@@ -186,10 +192,11 @@ test('损坏视图保留现场并显示错误，编辑画布不覆盖原存储',
   const { default: Designer } = await import('./BusinessChainDesigner.jsx')
   window.localStorage.setItem(workingKey, '{broken')
   await harness.render(h(Designer, { catalog }))
+  await openEditor(harness)
   assert(
     harness.container
       .querySelector('[role="alert"]')
-      .textContent.includes('上次探索无法读取')
+      .textContent.includes('上次草稿无法读取')
   )
   assert.equal(window.localStorage.getItem(workingKey), '{broken')
   await harness.act(() =>
@@ -201,25 +208,16 @@ test('损坏视图保留现场并显示错误，编辑画布不覆盖原存储',
     harness.container.querySelectorAll('[data-design-node]').length,
     1
   )
-  const click = async (name) => {
-    const button = [...document.querySelectorAll('button')].find((item) => item.textContent.replace(/\s/gu, '') === name)
-    assert.ok(button, name)
-    await harness.act(() => button.click())
-    await harness.flush()
-  }
   await chooseAction(harness, '新建空白视图')
-  await click('取消')
+  assert.equal(harness.container.querySelectorAll('[data-design-node]').length, 0)
+  assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)).otherDrafts, [{ id: 1, unreadable: '{broken' }])
   assert.equal(window.localStorage.getItem(workingKey), '{broken')
-  await chooseAction(harness, '新建空白视图')
-  await click('直接新建')
-  assert.deepEqual(JSON.parse(window.localStorage.getItem(workingKey)).draft.nodes, [])
-  assert.equal(!!harness.container.querySelector('[role="alert"]'), false)
 })
 
 test('节点库分组筛选即时生效，来源链路联动全库，清空保留关键词和阅读视角', async (t) => {
   const harness = await createReactTestHarness(t)
   const { default: Designer } = await import('./BusinessChainDesigner.jsx')
-  await harness.render(h(Designer, { catalog }))
+  await harness.render(h(Designer, { catalog, startBlank: true }))
   const root = harness.container
   const findButton = (scope, label) =>
     [...scope.querySelectorAll('button')].find(
@@ -234,7 +232,6 @@ test('节点库分组筛选即时生效，来源链路联动全库，清空保�
     await harness.act(() => button.click())
     await harness.flush()
   }
-  await click(root, '展开节点库')
   await click(root, '加入：IQC 确认本行检验通过')
   await click(root, '关闭画布说明')
   const before = window.sessionStorage.getItem(workingKey)
@@ -281,13 +278,13 @@ test('节点库分组筛选即时生效，来源链路联动全库，清空保�
     document.activeElement === findButton(root, '筛选业务节点 · 岗位任务 · 业务领域：工程'),
     true
   )
-  const search = root.querySelector('input[aria-label="搜索链路或业务节点"]')
+  const search = root.querySelector('input[aria-label="搜索节点库"]')
   await harness.act(() => {
     search.value = '工程'
     Simulate.change(search)
   })
   await harness.flush()
-  await click(root.querySelector('[aria-label="查找节点"]'), '搜索')
+  await click(root.querySelector('[aria-label="查找可加入节点"]'), '搜索')
   await click(root, '筛选业务节点 · 岗位任务 · 业务领域：工程')
   const reopened = document.querySelector('[aria-label="筛选业务节点"][role="dialog"]')
   const clear = findButton(reopened.querySelector('header'), '清空筛选')

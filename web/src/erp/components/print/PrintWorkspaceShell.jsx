@@ -127,8 +127,6 @@ export function PrintWorkspaceToolSection({
   children,
   feedback,
   tool,
-  collapsible = false,
-  defaultOpen = false,
   count,
 }) {
   const sectionRef = useRef(null)
@@ -152,22 +150,8 @@ export function PrintWorkspaceToolSection({
       aria-label={title}
       data-print-tool={tool}
     >
-      {collapsible ? (
-        <details open={defaultOpen}>
-          <summary>
-            <span>{title}</span>
-            {count !== undefined ? (
-              <span className="erp-print-shell__tool-count">{count}</span>
-            ) : null}
-          </summary>
-          {content}
-        </details>
-      ) : (
-        <>
-          <h3>{title}{count !== undefined ? <span className="erp-print-shell__tool-count">{count}</span> : null}</h3>
-          {content}
-        </>
-      )}
+      <h3>{title}{count !== undefined ? <span className="erp-print-shell__tool-count">{count}</span> : null}</h3>
+      {content}
     </section>
   )
 }

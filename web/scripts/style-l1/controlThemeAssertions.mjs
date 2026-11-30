@@ -116,6 +116,14 @@ async function readPreviewPortals(page, stage, directory, label) {
   await record('confirm', confirm.locator('.ant-modal-content'), confirm.locator('.ant-modal-confirm-content'))
   await confirm.getByRole('button', { name: '保留草稿', exact: true }).click()
   await closed(confirm, confirmTrigger)
+  const confirmRule = page.getByRole('button', { name: '对象与后果', exact: true })
+  for (let use = 0; use < 2; use += 1) {
+    await confirmRule.press('Enter')
+    await confirm.waitFor()
+    await confirm.getByRole('button', { name: '保留草稿', exact: true }).click()
+    await closed(confirm, confirmRule)
+    assert.equal(await confirmRule.getAttribute('aria-current'), null, '关闭确认清理所属检查项')
+  }
 
   await choose('会话提示')
   const panelTrigger = await open('打开会话提示')
@@ -152,8 +160,7 @@ export async function assertControlPreviewThemeIsolation(page) {
   const stage = page.locator('.erp-control-library-stage')
   const directory = page.getByRole('navigation', { name: '组件设计目录' })
   for (const name of ['弹窗与抽屉', '操作与反馈', '组合样例']) {
-    const group = directory.getByRole('button', { name, exact: true })
-    if (await group.getAttribute('aria-expanded') === 'false') await group.click()
+    await directory.getByRole('region', { name, exact: true }).waitFor()
   }
   const snapshots = new Map()
   const evidence = []

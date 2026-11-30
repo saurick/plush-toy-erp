@@ -62,6 +62,10 @@
 .erp-workflow-tracking-pane-body {
   min-width: 0;
   min-height: 0;
+}
+
+.erp-workflow-tracking-list-body,
+.erp-workflow-tracking-pane:not([data-embedded]) > .erp-workflow-tracking-pane-body {
   overflow-y: auto;
 }
 
@@ -223,16 +227,11 @@
   border-top: 1px solid var(--erp-border);
 }
 
-.erp-workflow-tracking-exceptions > summary,
-.erp-workflow-tracking-identity > summary {
+.erp-workflow-tracking-exceptions > h3,
+.erp-workflow-tracking-identity > h3 {
   min-height: 44px;
   align-content: center;
-  cursor: pointer;
   font-weight: 600;
-}
-
-.erp-workflow-tracking-exceptions[open] > summary,
-.erp-workflow-tracking-identity[open] > summary {
   margin-bottom: 12px;
 }
 
@@ -378,24 +377,14 @@
 }
 
 .erp-workflow-tracking-history {
-  padding-block: 4px;
-}
-
-.erp-workflow-tracking-history[open] {
-  padding-bottom: 14px;
+  padding-block: 4px 14px;
 }
 
 .erp-workflow-tracking-history-heading {
   min-height: 44px;
-  list-style: none;
-  cursor: pointer;
 }
 
-.erp-workflow-tracking-history-heading::-webkit-details-marker {
-  display: none;
-}
-
-.erp-workflow-tracking-history[open] .erp-workflow-tracking-history-heading .anticon {
+.erp-workflow-tracking-history .erp-workflow-tracking-history-heading .anticon {
   transform: rotate(90deg);
 }
 

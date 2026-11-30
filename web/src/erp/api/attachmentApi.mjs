@@ -11,20 +11,18 @@ import {
 import { assertBusinessAttachmentUploadParams } from '../utils/businessAttachmentContract.mjs'
 import { notifyProductImagesChanged } from '../utils/productImageReferences.mjs'
 
+export {
+  downloadBusinessAttachment,
+  listBusinessAttachments,
+  listProductImageReferences,
+  listProductImages,
+} from '../../common/api/attachmentReadApi.mjs'
+
 const attachmentRpc = new JsonRpc({
   url: RpcDomain.ATTACHMENT,
   basePath: ADMIN_BASE_PATH,
   authScope: AUTH_SCOPE.ADMIN,
 })
-
-export async function listBusinessAttachments(params = {}) {
-  const result = await attachmentRpc.call(RpcMethod.attachment.LIST_ATTACHMENTS, params)
-  return requireRpcArray(
-    result,
-    'attachments',
-    '附件列表数据不完整，请重新读取'
-  )
-}
 
 export async function uploadBusinessAttachment(params = {}) {
   assertBusinessAttachmentUploadParams(params)
@@ -36,11 +34,6 @@ export async function uploadBusinessAttachment(params = {}) {
   )
 }
 
-export async function downloadBusinessAttachment(params = {}) {
-  const result = await attachmentRpc.call(RpcMethod.attachment.DOWNLOAD_ATTACHMENT, params)
-  return requireRpcEntity(result, 'attachment', '附件下载结果不完整，请重试')
-}
-
 export async function withdrawBusinessAttachment(params = {}) {
   const result = await attachmentRpc.call(RpcMethod.attachment.WITHDRAW_ATTACHMENT, params)
   return requireRpcEntity(
@@ -48,23 +41,6 @@ export async function withdrawBusinessAttachment(params = {}) {
     'attachment',
     '附件撤回结果不完整，请重新读取'
   )
-}
-
-export async function listProductImages(params = {}) {
-  const { product_id: productID, ...rest } = params
-  return listBusinessAttachments({
-    ...rest,
-    owner_type: 'product',
-    owner_id: productID,
-  })
-}
-
-export async function listProductImageReferences(params = {}) {
-  const result = await attachmentRpc.call(
-    RpcMethod.attachment.LIST_PRODUCT_IMAGE_REFERENCES,
-    params
-  )
-  return requireRpcArray(result, 'images', '产品图片数据不完整，请重新读取')
 }
 
 export async function listMaterialImageReferences(params = {}, options = {}) {

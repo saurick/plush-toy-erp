@@ -1,9 +1,8 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useLayoutEffect, useMemo, useRef } from 'react'
 import { Button, Tag } from 'antd'
 import { useSearchParams } from 'react-router-dom'
 import Table from '@/common/components/table/AppTable'
 import AppSelect from '@/common/components/select/AppSelect'
-import SlidingTabs from '@/common/components/navigation/SlidingTabs'
 import {
   WorkbenchFacts,
   WorkbenchSection,
@@ -15,14 +14,15 @@ import BusinessActionRelations from './BusinessActionRelations.jsx'
 import TaskHandlingFilters from './TaskHandlingFilters.jsx'
 
 import { PermissionCode, PermissionLabel } from '../../../common/consts/permissions.generated.mjs'
+import { DEV_PAGINATION } from '../../config/devPagination.mjs'
 import {
   MOBILE_HANDLING_LABELS,
+  TASK_HANDLING_PAGE_SIZE,
   TASK_HANDLING_ROWS,
   readTaskHandlingSearch,
   patchTaskHandlingSearch,
   taskHandlingActions,
 } from '../../config/devTaskHandling.mjs'
-import './taskHandlingMatrix.css'
 
 const INPUT_RULE_ROWS = [
   { key: 'complete', label: '普通任务完成', task: {} },
@@ -36,26 +36,13 @@ const INPUT_RULE_ROWS = [
   { key: 'urge', label: '催办任务', task: {} },
 ].map((row) => ({ ...row, input: workflowTaskActionInput(row.task, row.mode || row.key) }))
 
-export default function TaskHandlingMatrix({ businessCatalog, onOpenRules }) {
+export default function TaskHandlingMatrix({ businessCatalog }) {
   const [params, setParams] = useSearchParams()
-  const [view, setView] = useState('list')
-  const listScrollTop = useRef(null)
-  const changeView = (next) => {
-    if (view === 'list') listScrollTop.current = window.scrollY
-    setView(next)
-  }
+  const surface = useRef(null)
+  const previousStage = useRef('')
+  const listPosition = useRef(null)
 
-  useLayoutEffect(() => {
-    if (listScrollTop.current === null) return undefined
-    const top = view === 'list' ? listScrollTop.current : 0
-    // Wait for the active pane to contribute its full height before restoring scroll.
-    const frame = window.requestAnimationFrame(() => {
-      if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' })
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [view])
-
-  const { role, kind, mobile, stage, action } = readTaskHandlingSearch(params)
+  const { role, kind, mobile, stage, action, page } = readTaskHandlingSearch(params)
   const rows = TASK_HANDLING_ROWS
   const selected = rows.find((row) => row.key === stage)
   const filtered = rows.filter(
@@ -64,14 +51,45 @@ export default function TaskHandlingMatrix({ businessCatalog, onOpenRules }) {
       (!kind || row.kind === kind) &&
       (!mobile || row.mobile === mobile)
   )
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / TASK_HANDLING_PAGE_SIZE)))
+  const update = (values) => setParams((before) => patchTaskHandlingSearch(before, values))
   const patch = (key, value) =>
-    setParams((before) =>
-      patchTaskHandlingSearch(before, {
-        [key]: value,
-        ...(!['stage', 'action'].includes(key) ? { stage: null } : {}),
-        ...(key !== 'action' ? { action: null } : {}),
-      })
-    )
+    update({
+      [key]: value,
+      ...(!['stage', 'action'].includes(key) ? { stage: null, page: null } : {}),
+      ...(key !== 'action' ? { action: null } : {}),
+    })
+  const openDetails = (row) => {
+    listPosition.current = {
+      top: window.scrollY,
+      left: surface.current?.querySelector('.ant-table-content')?.scrollLeft || 0,
+    }
+    update({ stage: row.key, action: null })
+  }
+  const returnToList = () => {
+    const position = filtered.indexOf(selected)
+    const nextPage = position < 0 ? currentPage : Math.floor(position / TASK_HANDLING_PAGE_SIZE) + 1
+    update({ stage: null, action: null, page: nextPage > 1 ? nextPage : null })
+  }
+  useLayoutEffect(() => {
+    const previous = previousStage.current
+    previousStage.current = stage
+    if (stage) {
+      surface.current?.querySelector('[data-task-detail]')?.focus()
+    } else if (previous) {
+      const opener = Array.from(surface.current?.querySelectorAll('[data-task-entry]') || [])
+        .find((button) => button.dataset.taskEntry === previous)
+      const position = listPosition.current
+      const focusTarget = opener || surface.current
+      focusTarget?.focus({ preventScroll: Boolean(position) })
+      if (position) {
+        const scroller = surface.current?.querySelector('.ant-table-content')
+        if (scroller) scroller.scrollLeft = position.left
+        if (window.scrollY !== position.top) window.scrollTo({ top: position.top })
+      }
+      listPosition.current = null
+    }
+  }, [stage])
   const actions = useMemo(
     () => taskHandlingActions(businessCatalog, stage),
     [businessCatalog, stage]
@@ -82,7 +100,10 @@ export default function TaskHandlingMatrix({ businessCatalog, onOpenRules }) {
   const details = selected ? (
     <WorkbenchSection
       title={selected.label}
-      tools={<Button onClick={() => patch('stage', '')}>收起</Button>}
+      description={selected.group}
+      data-task-detail
+      tabIndex={-1}
+      tools={<Button onClick={returnToList}>返回任务清单</Button>}
     >
       <p>
         {selected.scope ||
@@ -93,6 +114,9 @@ export default function TaskHandlingMatrix({ businessCatalog, onOpenRules }) {
       <WorkbenchFacts
         aria-label="本项操作分工"
         items={[
+          { label: '办理类型', value: selected.kindLabel },
+          { label: '电脑 / 手机', value: `${selected.kind === 'automatic' ? '仅查看结果' : '可办理'} / ${MOBILE_HANDLING_LABELS[selected.mobile]}` },
+          ...(!selected.processRefs ? [{ label: '办理岗位', value: selected.roleKeys.map((key) => getRoleDisplayName(key)).join('、') || '按任务分派' }] : []),
           { label: '业务办理', value: selected.operationLabels?.length ? selected.operationLabels.join(' / ') : selected.input },
           { label: '提交结果', value: selected.handoff },
           { label: '任务协作', value: '按当前任务状态与后端权限显示；不代替本项业务提交。' },
@@ -164,43 +188,40 @@ export default function TaskHandlingMatrix({ businessCatalog, onOpenRules }) {
               onChange={(value) => patch('action', value ?? '')}
             />
           ) : null}
-          {selectedAction ? (
-            <BusinessActionRelations
-              actions={[selectedAction]}
-              onOpenRules={onOpenRules}
-            />
-          ) : null}
+          {selectedAction ? <BusinessActionRelations actions={[selectedAction]} /> : null}
         </>
       ) : (
         <p>具体责任与完成条件以实际任务为准。</p>
       )}
     </WorkbenchSection>
   ) : null
-  const list = (
-    <section className="erp-dev-task-matrix" aria-label="任务清单">
+  return (
+    <section ref={surface} tabIndex={-1} className="erp-dev-task-matrix" aria-label="任务清单">
       <TaskHandlingFilters
         values={{ role, kind, mobile }}
         onChange={patch}
-        onClear={() => setParams((before) => patchTaskHandlingSearch(before, {
+        onClear={() => update({
           role: null,
           kind: null,
           mobile: null,
-        }))}
+          page: null,
+        })}
       />
       <p className="erp-dev-task-matrix__scope" role="status">
         {filtered.length} / {rows.length} 项办理 ·
         按本项办理责任筛选；可配置审批列示流程默认岗位，实际以生效配置和任务分派为准。
       </p>
-      <Table
+      {details || <Table
         className="erp-dev-task-catalog"
         size="small"
         rowKey="key"
         dataSource={filtered}
-        pagination={false}
-        expandable={{
-          showExpandColumn: false,
-          expandedRowKeys: selected ? [selected.key] : [],
-          expandedRowRender: () => details,
+        pagination={{
+          ...DEV_PAGINATION,
+          current: currentPage,
+          pageSize: TASK_HANDLING_PAGE_SIZE,
+          hideOnSinglePage: true,
+          onChange: (next) => update({ page: next > 1 ? next : null }),
         }}
         tableLayout="fixed"
         scroll={{ x: 1000 }}
@@ -213,8 +234,8 @@ export default function TaskHandlingMatrix({ businessCatalog, onOpenRules }) {
               <>
                 <Button
                   type="link"
-                  onClick={() => patch('stage', row.key)}
-                  aria-expanded={selected?.key === row.key}
+                  data-task-entry={row.key}
+                  onClick={() => openDetails(row)}
                 >
                   {row.label}
                 </Button>
@@ -261,26 +282,12 @@ export default function TaskHandlingMatrix({ businessCatalog, onOpenRules }) {
             render: (_, row) => <Tag>{MOBILE_HANDLING_LABELS[row.mobile]}</Tag>,
           },
         ]}
-      />
+      />}
     </section>
-  )
-
-  return (
-    <SlidingTabs
-      className="erp-dev-task-handling__tabs"
-      aria-label="任务办理视图"
-      activeKey={view}
-      onChange={changeView}
-      tabBarStyle={{ background: 'var(--erp-surface-bg)' }}
-      items={[
-        { key: 'list', label: '任务清单', children: list },
-        { key: 'rules', label: '操作与填写规则', children: <TaskHandlingRules /> },
-      ]}
-    />
   )
 }
 
-function TaskHandlingRules() {
+export function TaskHandlingRules() {
   return (
     <div className="erp-dev-task-rules">
       <WorkbenchSection title="操作分组与显示条件">

@@ -33,7 +33,7 @@ export function createDevBusinessChainDesignViewportScenarios({
       deviceScaleFactor: 2,
       beforeNavigate: (page) => startNoWriteAudit(page, writes),
       verify: async (page) => {
-        await assertExpandedChainFitWidth(page, assert)
+        await assertChainFitWidth(page, assert)
         assert.deepEqual(writes.get(page), [], '适配展开链路不调用业务写接口')
       },
     },
@@ -91,13 +91,13 @@ export function createDevBusinessChainDesignViewportScenarios({
   ]
 }
 
-async function assertExpandedChainFitWidth(page, assert) {
+async function assertChainFitWidth(page, assert) {
   const editor = page.getByRole('region', { name: '流程探索', exact: true })
   const action = (name) => editor.getByRole('button', { name, exact: true })
   const canvas = editor.getByRole('region', { name: '流程探索画布', exact: true })
   const fitWidth = action('适配画布宽度')
   const fitAll = action('适应画布全图')
-  const working = () => page.evaluate(() => sessionStorage.getItem('plush-workbench:business-chain-design:working'))
+  const working = () => page.evaluate(() => sessionStorage.getItem('plush-workbench:business-chain-design:reading'))
   const detail = (name) => chooseGranularity(editor, name)
   const stepIds = () => editor.locator('[data-design-node]:not([data-design-node^="map:"])').evaluateAll((nodes) => nodes.map((node) => node.dataset.designNode))
   const assertReadable = async (ids, label) => {
@@ -118,12 +118,11 @@ async function assertExpandedChainFitWidth(page, assert) {
         top >= viewport.top && top < viewport.top + 80 &&
         edges.every((edge) => edge.left >= viewport.left && edge.right <= viewport.right + 1 && edge.top >= viewport.top) &&
         (scale >= 0.99 || (right - left) / viewport.width > 0.9)
-    }, ids), { message: `${label}：展开步骤从画布顶部开始，横向适配且没有被概览卡片挤到屏幕外` }).toBe(true)
+    }, ids), { message: `${label}：链内步骤和连线从画布顶部开始并适配宽度` }).toBe(true)
   }
   await chooseChainScope(page, '采购下单到入库应付')
   await detail('链路概览')
-  await action('查看节点：采购下单到入库应付').click()
-  await action('展开这条链路的步骤').click()
+  await action('查看步骤：采购下单到入库应付').click()
   await editor.getByRole('checkbox', { name: '异常与回接', exact: true }).check()
   const purchaseIds = await stepIds()
   assert(purchaseIds.length > 10, '复现有多行步骤的采购链路')
@@ -131,16 +130,15 @@ async function assertExpandedChainFitWidth(page, assert) {
   await assertReadable(purchaseIds, '采购链路')
   await assertNodeAndEdgeVisualSemantics(editor, assert)
   await fitAll.click()
-  await action('折叠为链路卡片').click()
+  await detail('链路概览')
   await expectCanvasFits(editor)
   await expect(editor.locator('[data-diagram-zoom-label]')).toHaveText('100%')
   await action('重置画布为 100%').click()
-  await action('展开链路步骤').click()
+  await action('查看步骤：采购下单到入库应付').click()
   await expectCanvasFits(editor)
-  await action('折叠为链路卡片').click()
+  await detail('链路概览')
   await fitWidth.click()
-  await action('查看节点：采购下单到入库应付').click()
-  await action('展开这条链路的步骤').click()
+  await action('查看步骤：采购下单到入库应付').click()
   await expectCanvasFits(editor)
   await fitWidth.click()
   const beforeFit = await working()
@@ -162,28 +160,32 @@ async function assertExpandedChainFitWidth(page, assert) {
   await detail('链路概览')
   await expectCanvasFits(editor)
   await chooseChainScope(page, '业务全流程地图')
-  await action('展开步骤：委外发料到回货应付').click()
-  const outsourceIds = (await stepIds()).filter((id) => !purchaseIds.includes(id))
+  await action('查看步骤：委外发料到回货应付').click()
+  const outsourceIds = await stepIds()
+  assert(outsourceIds.every((id) => !purchaseIds.includes(id)), '进入委外时仅显示委外步骤')
   await fitWidth.click()
-  await assertReadable(outsourceIds, '同时展开两条链路时适配最近展开的一条')
+  await assertReadable(outsourceIds, '委外链路')
   await fitAll.click()
-  await action('查看节点：采购下单到入库应付').click()
+  await action('返回来处').click()
+  await action('查看步骤：采购下单到入库应付').click()
   await fitWidth.click()
-  await assertReadable(purchaseIds, '选中其他已展开链路后适配该链路')
+  await assertReadable(purchaseIds, '由总图重新进入采购链路')
   await action('放大画布').click()
   await expect(fitWidth).toHaveAttribute('aria-pressed', 'false')
   await fitWidth.click()
   await assertReadable(purchaseIds, '手动放大后重新适配仍对准正在查看的链路')
+  await action('返回来处').click()
   await fitAll.click()
   const bounds = await canvas.boundingBox()
   assert(await editor.locator('[data-design-node], [data-design-edge]').evaluateAll((items, bounds) => items.every((item) => {
     const rect = item.getBoundingClientRect()
     return rect.left >= bounds.x && rect.top >= bounds.y && rect.right <= bounds.x + bounds.width + 1 && rect.bottom <= bounds.y + bounds.height + 1
-  }), bounds), '适应全图仍包含全部概览卡片和已展开步骤')
-  await action('查看节点：采购下单到入库应付').click()
+  }), bounds), '适应全图仍包含全部概览卡片和两条主干')
+  await expect(canvas.locator('[data-design-node]')).toHaveCount(11)
+  await action('查看步骤：采购下单到入库应付').click()
   await fitWidth.click()
   await assertReadable(purchaseIds, '全图返回采购链路阅读')
-  await chooseChainScope(page, '采购下单到入库应付')
+  await fitAll.click()
   await expectCanvasFits(editor)
 }
 
@@ -191,15 +193,31 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
   await editor.getByRole('button', { name: '图例与操作说明', exact: true }).click()
   const legendPanel = editor.getByRole('dialog', { name: '画布图例', exact: true })
   await expect(legendPanel).toBeVisible()
-  await expect(legendPanel.locator('[data-node-outline="capsule"]')).toHaveCSS('border-radius', '999px')
   const visual = await editor.evaluate((root) => {
     const legend = root.querySelector('[aria-label="画布图例"]')
     const icon = (element) => element.querySelector('[data-node-type-icon] svg')?.getAttribute('data-icon')
+    const systemFace = (element) => element.querySelector('.erp-chain-design__system-face')
+    const cutCorners = (face) => {
+      const path = face?.getAttribute('d')
+      return path ? (path.match(/ L /gu)?.length || 0) + Number(path.endsWith(' Z')) : 0
+    }
     const types = [...legend.querySelectorAll('[data-type]')].map((item) => ({
       type: item.dataset.type,
       icon: icon(item),
       label: item.textContent.trim(),
     }))
+    const outlines = [...legend.querySelectorAll('.erp-chain-design__legend-outline-group')].map((group) => {
+      const swatch = group.querySelector('[data-node-outline]')
+      const style = getComputedStyle(swatch)
+      return {
+        outline: swatch.dataset.nodeOutline,
+        label: group.querySelector('.erp-chain-design__legend-outline-name').textContent.trim(),
+        types: [...group.querySelectorAll('[data-type]')].map((item) => item.dataset.type),
+        radius: style.borderRadius,
+        border: style.borderTopStyle,
+        cutCorners: cutCorners(systemFace(swatch)),
+      }
+    })
     const matchesLegend = (element) => {
       const icons = element.querySelectorAll('[data-node-type-icon]')
       return icons.length === 1 && icons[0].getAttribute('aria-hidden') === 'true' &&
@@ -219,12 +237,24 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
     }
     return {
       types,
-      nodes: [...root.querySelectorAll('[data-design-node]')].map((node) => ({
-        matches: matchesLegend(node),
-        typeMatches: node.dataset.type === node.querySelector('[data-node-type-icon]')?.dataset.nodeTypeIcon,
-        title: node.querySelector('strong').textContent.trim(),
-        background: getComputedStyle(node.querySelector('.erp-chain-design__node-body')).backgroundColor,
-      })),
+      outlines,
+      nodes: [...root.querySelectorAll('[data-design-node]')].map((node) => {
+        const face = systemFace(node)
+        const faceStyle = face && getComputedStyle(face)
+        return {
+          matches: matchesLegend(node),
+          typeMatches: node.dataset.type === node.querySelector('[data-node-type-icon]')?.dataset.nodeTypeIcon,
+          type: node.dataset.type,
+          outline: node.dataset.nodeOutline,
+          terminal: node.hasAttribute('data-terminal'),
+          title: node.querySelector('strong').textContent.trim(),
+          background: faceStyle?.fill || getComputedStyle(node.querySelector('.erp-chain-design__node-body')).backgroundColor,
+          cutCorners: cutCorners(face),
+          exception: node.hasAttribute('data-exception-node'),
+          stroke: faceStyle?.stroke,
+          dash: faceStyle?.strokeDasharray,
+        }
+      }),
       libraryMatches: [...root.querySelectorAll('.erp-chain-design__library-item')].every(matchesLegend),
       exceptions: [...root.querySelectorAll('[data-design-edge="exception"]')].map(edge),
       normal: edge(root.querySelector('[data-design-edge="known"]')),
@@ -240,6 +270,19 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
   assert(new Set(visual.nodes.map((node) => node.background)).size > 1, '节点仍以业务领域区分底色')
   assert(visual.exceptions.length > 0, '采购链路包含可核对的异常分支')
   const exceptionColor = visual.legendException.color
+  assert.deepEqual(visual.outlines, [
+    { outline: 'rectangular', label: '直角', types: ['task', 'document', 'master', 'group', 'result', 'rule'], radius: '1px', border: 'solid', cutCorners: 0 },
+    { outline: 'rounded', label: '圆角', types: ['business_action'], radius: '12.5% / 25%', border: 'solid', cutCorners: 0 },
+    { outline: 'double', label: '双边框', types: ['record'], radius: '1px', border: 'double', cutCorners: 0 },
+    { outline: 'shallow-cut', label: '四角浅切', types: ['system'], radius: '4px', border: 'none', cutCorners: 4 },
+  ], '图例的四种实际样框对应正确的节点类型')
+  const outlineByType = new Map(visual.outlines.flatMap(({ outline, types }) => types.map((type) => [type, outline])))
+  await expect(editor.getByRole('dialog', { name: '画布图例' }).locator('[data-node-outline="capsule"]')).toHaveCSS('border-radius', '999px')
+  assert(visual.nodes.every((node) => node.outline === (node.terminal && node.type === 'result' ? 'capsule' : outlineByType.get(node.type))), '真实终点用胶囊，其余轮廓由节点类型决定')
+  assert(visual.nodes.every((node) => node.cutCorners === (node.type === 'system' ? 4 : 0)), '画布只有系统处理节点使用四角浅切')
+  const systemNodes = visual.nodes.filter((node) => node.type === 'system')
+  assert(systemNodes.some((node) => !node.exception && node.dash === 'none'), '系统处理主线保留实线')
+  assert(systemNodes.some((node) => node.exception && node.dash === '9px, 6px' && node.stroke === exceptionColor), '异常系统节点沿浅切边框保留橙色虚线')
   assert(visual.exceptions.every((edge) => edge.color === exceptionColor && edge.arrow === exceptionColor && edge.labelColor === exceptionColor && edge.label), '异常线路、箭头、分支名称与图例同色且保留文字')
   assert.equal(visual.legendException.arrow, exceptionColor, '异常图例箭头与线条同色')
   assert.equal(visual.legendException.labelColor, exceptionColor, '异常图例文字与线条同色')
@@ -256,13 +299,20 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
 
 async function assertConnectionToolbarGeometry(page, editor, assert) {
   const canvas = editor.getByRole('region', { name: '流程探索画布', exact: true })
+  const start = editor.getByRole('button', { name: '从销售订单受理流程拖出连线', exact: true })
+  const status = editor.locator('.erp-chain-design__canvas-status')
+  await editor.getByRole('tab', { name: '浏览流程', exact: true }).click()
+  await expect(start).toHaveCount(0)
+  await editor.getByRole('tab', { name: '编辑视图', exact: true }).click()
+  await expect(start).toBeVisible()
+  await expect(status).toContainText('从节点圆点拖到目标')
   for (const fullscreen of [false, true]) {
     if (fullscreen) await editor.getByRole('button', { name: '全屏探索', exact: true }).click()
     for (const width of [1920, 1600, 1440, 1280, 1024]) {
       await page.setViewportSize({ width, height: 1080 })
       await editor.getByRole('button', { name: '适应画布全图', exact: true }).click()
       const before = await canvas.boundingBox()
-      await editor.getByRole('button', { name: '从销售订单受理流程拖出连线', exact: true }).click()
+      await start.click()
       await expect(editor.getByRole('button', { name: '取消连线', exact: true })).toBeVisible()
       assert.deepEqual(await canvas.boundingBox(), before, `${fullscreen ? '全屏' : '普通页'} ${width}px 开始连线不移动或缩小画布`)
       await editor.getByRole('button', { name: '取消连线', exact: true }).click()
@@ -270,6 +320,18 @@ async function assertConnectionToolbarGeometry(page, editor, assert) {
     }
     if (fullscreen) await editor.getByRole('button', { name: '退出全屏', exact: true }).click()
   }
+  await page.setViewportSize({ width: 1010, height: 770 })
+  await editor.getByRole('button', { name: '查看节点：销售订单受理流程', exact: true }).click()
+  const startFromDetail = editor.getByRole('button', { name: '从此节点连线', exact: true })
+  await startFromDetail.click()
+  await expect(editor.getByRole('button', { name: '取消连线', exact: true })).toBeVisible()
+  await editor.getByRole('tab', { name: '浏览流程', exact: true }).click()
+  await expect(start).toHaveCount(0)
+  await expect(editor.getByRole('button', { name: '取消连线', exact: true })).toHaveCount(0)
+  await expect(status).toBeHidden()
+  await editor.getByRole('tab', { name: '编辑视图', exact: true }).click()
+  await expect(editor.getByRole('button', { name: '取消连线', exact: true })).toHaveCount(0)
+  await editor.getByRole('button', { name: '关闭画布说明', exact: true }).click()
   await page.setViewportSize({ width: 1440, height: 900 })
 }
 

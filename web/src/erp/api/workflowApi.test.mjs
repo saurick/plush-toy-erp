@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict'
 
 import { fileURLToPath } from 'node:url'
-import test from 'node:test'
+import test, { after } from 'node:test'
+import { workflowOrderScopeFixture } from '../../../scripts/test/workflowOrderScopeFixture.mjs'
 import { readContractSource as readFileSync } from '../../../scripts/test/publicContractSource.mjs'
 
-import {
-  createTaskMutationAttemptStore,
-  requireWorkflowTaskMutationParams,
-} from '../utils/workflowTaskMutation.mjs'
-import { requireWorkflowTaskBoardResponse } from '../utils/workflowTaskBoardContract.mjs'
-import { requireWorkflowProcessContext } from '../utils/processRuntimePresentation.mjs'
-import { isWorkflowApprovalTask } from '../utils/workflowTaskActionContract.mjs'
+import { createTaskMutationAttemptStore } from '../utils/workflowTaskMutation.mjs'
+import { JsonRpc } from '../../common/utils/jsonRpc.js'
+import * as workflowApi from './workflowApi.mjs'
 
 function read(relativePath) {
   return readFileSync(
@@ -19,87 +16,15 @@ function read(relativePath) {
   )
 }
 
+const originalRpcCall = JsonRpc.prototype.call
+
+after(() => {
+  JsonRpc.prototype.call = originalRpcCall
+})
+
 async function loadWorkflowApi(call) {
-  globalThis.__workflowApiTestCall = call
-  globalThis.__workflowApiTestRequireParams = requireWorkflowTaskMutationParams
-  globalThis.__workflowApiTestRequireTaskBoardResponse =
-    requireWorkflowTaskBoardResponse
-  globalThis.__workflowApiTestRequireWorkflowProcessContext =
-    requireWorkflowProcessContext
-  globalThis.__workflowApiTestIsApprovalTask = isWorkflowApprovalTask
-  const transformed = read('./workflowApi.mjs')
-    .replace(
-      "import { AUTH_SCOPE } from '@/common/auth/auth'",
-      "const AUTH_SCOPE = 'workflow-api-test'"
-    )
-    .replace(
-      "import { ADMIN_BASE_PATH } from '@/common/utils/adminRpc'",
-      "const ADMIN_BASE_PATH = '/admin'"
-    )
-    .replace(
-      "import { JsonRpc, requireRpcData as dataOf } from '@/common/utils/jsonRpc'",
-      `import { requireRpcData as dataOf } from '${new URL('../../common/utils/jsonRpc.js', import.meta.url).href}'
-      class JsonRpc {
-        async call(method, params, options) {
-          return globalThis.__workflowApiTestCall(method, params, options)
-        }
-      }`
-    )
-    .replace(
-      "import { requireWorkflowTaskMutationParams } from '../utils/workflowTaskMutation.mjs'",
-      'const requireWorkflowTaskMutationParams = globalThis.__workflowApiTestRequireParams'
-    )
-    .replace(
-      "import { requireWorkflowTaskBoardResponse } from '../utils/workflowTaskBoardContract.mjs'",
-      'const requireWorkflowTaskBoardResponse = globalThis.__workflowApiTestRequireTaskBoardResponse'
-    )
-    .replace(
-      "import { requireWorkflowProcessContext } from '../utils/processRuntimePresentation.mjs'",
-      'const requireWorkflowProcessContext = globalThis.__workflowApiTestRequireWorkflowProcessContext'
-    )
-    .replace(
-      "import { isWorkflowApprovalTask } from '../utils/workflowTaskActionContract.mjs'",
-      'const isWorkflowApprovalTask = globalThis.__workflowApiTestIsApprovalTask'
-    )
-  const resolved = transformed
-    .replace(
-      '../utils/workflowTaskListFilters.mjs',
-      new URL('../utils/workflowTaskListFilters.mjs', import.meta.url).href
-    )
-    .replace(
-      '../utils/workflowTaskCalendar.mjs',
-      new URL('../utils/workflowTaskCalendar.mjs', import.meta.url).href
-    )
-    .replace(
-      '../utils/businessStatusCounts.mjs',
-      new URL('../utils/businessStatusCounts.mjs', import.meta.url).href
-    )
-    .replace(
-      '../utils/workflowTaskDiscovery.mjs',
-      new URL('../utils/workflowTaskDiscovery.mjs', import.meta.url).href
-    )
-    .replace(
-      '../utils/workflowRoleTaskHistory.mjs',
-      new URL('../utils/workflowRoleTaskHistory.mjs', import.meta.url).href
-    )
-    .replace(
-      '../utils/workflowTracking.mjs',
-      new URL('../utils/workflowTracking.mjs', import.meta.url).href
-    )
-    .replace(
-      '../utils/workflowFollowup.mjs',
-      new URL('../utils/workflowFollowup.mjs', import.meta.url).href
-    )
-    .replace(
-      '../utils/workflowTaskChanges.mjs',
-      new URL('../utils/workflowTaskChanges.mjs', import.meta.url).href
-    )
-    .replace(
-      '../utils/workflowApiContract.mjs',
-      new URL('../utils/workflowApiContract.mjs', import.meta.url).href
-    )
-  const encoded = Buffer.from(resolved).toString('base64')
-  return import(`data:text/javascript;base64,${encoded}#${Date.now()}`)
+  JsonRpc.prototype.call = call
+  return workflowApi
 }
 
 function validTask(overrides = {}) {
@@ -607,6 +532,33 @@ test('workflowApi: task events require an explicit bounded projection', async ()
     malformedApi.listWorkflowTaskEvents(42),
     /本任务处理记录返回格式无效/u
   )
+})
+
+test('workflowApi: source process reads stay bound to the task source', async () => {
+  const task = { id: 42, source_type: 'purchase_order', source_id: 71, source_no: 'PO-071' }
+  const sourceProcess = {
+    source: { type: task.source_type, id: task.source_id, no: task.source_no },
+    material_review: {
+      status: 'APPROVED',
+submitted_at: 1_800_000_000,
+      boss_reviewed_at: 1_800_000_001,
+finance_reviewed_at: 1_800_000_002,
+    },
+  }
+  const calls = []
+  const api = await loadWorkflowApi(async (method, params) => {
+    calls.push({ method, params })
+    return { data: { source_process: sourceProcess } }
+  })
+  assert.equal(await api.getWorkflowTaskSourceProcess(task), sourceProcess)
+  assert.deepEqual(calls, [{ method: 'get_task_process_context', params: { task_id: 42, scope: 'source' } }])
+  const { warn } = console
+  try {
+    console.warn = () => {}
+    await assert.rejects(api.getWorkflowTaskSourceProcess({ ...task, source_id: 72 }), /任务进度暂时无法读取/)
+  } finally {
+    console.warn = warn
+  }
 })
 
 test('workflowApi: flow scope validates the originating task and bounded cursor', async () => {
@@ -1795,6 +1747,7 @@ test('task handling chain defaults to task scope and keeps order scope explicit'
     calls.push({ method, params, options })
     return {
       data: {
+        ...(params.view === 'order' ? workflowOrderScopeFixture() : {}),
         truncated: false,
         items: [
           {
@@ -1819,7 +1772,11 @@ test('task handling chain defaults to task scope and keeps order scope explicit'
       /范围无效/u
     )
   }
-  assert.equal(calls.length, 2)
+  const selected = await api.getWorkflowTaskHandlingChain(41, { view: 'order', sourceKey: 'orders:1', offset: 100 })
+  assert.equal(selected.source_key, 'orders:1')
+  assert.deepEqual(calls[2].params, { task_id: 41, view: 'order', offset: 100, source_key: 'orders:1' })
+  await assert.rejects(api.getWorkflowTaskHandlingChain(41, { sourceKey: 'orders:1' }), /来源范围无效/u)
+  assert.equal(calls.length, 3)
 })
 
 test('workflowApi: older event cursors are bounded, ordered and never sent as request options', async () => {

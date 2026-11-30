@@ -16,7 +16,7 @@ type taskLinkTestRepo struct {
 	scope  *biz.WorkflowTaskVisibilityScope
 }
 
-func (r *taskLinkTestRepo) GetWorkflowHandlingChainPage(ctx context.Context, id int, view biz.WorkflowHandlingChainView, scope *biz.WorkflowTaskVisibilityScope, offset int) (*biz.WorkflowHandlingChain, error) {
+func (r *taskLinkTestRepo) GetWorkflowHandlingChainPage(ctx context.Context, id int, view biz.WorkflowHandlingChainView, scope *biz.WorkflowTaskVisibilityScope, offset int, _ string) (*biz.WorkflowHandlingChain, error) {
 	r.offset = offset
 	return r.GetWorkflowHandlingChain(ctx, id, view, scope)
 }

@@ -120,6 +120,8 @@ const chainEdge = (from, to, label, kind, options = {}) => ({
   kind,
   action: options.action || '',
   condition: options.condition || '',
+  ...(options.readingLabel && { readingLabel: options.readingLabel }),
+  ...(options.loopLabel && { loopLabel: options.loopLabel }),
   factBoundary: options.factBoundary || '',
   sourceRefs: options.sourceRefs || [],
 })
@@ -133,6 +135,7 @@ const chain = (key, label, kind, summary, nodes, edges, options = {}) => ({
   nodes,
   edges,
   sourceRefs: options.sourceRefs || [],
+  ...(options.readingStages && { readingStages: Object.freeze(options.readingStages) }),
 })
 
 const BUSINESS_CHAIN_DEFINITIONS = [
@@ -235,6 +238,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         {
           action: 'SalesOrderUsecase.SaveSalesOrderEngineering (complete=true)',
           condition: '校验本单全部有效明细，启用关联 BOM 并保存制造内容指纹；不生成库存或生产事实。',
+          readingLabel: '启用 BOM',
           factBoundary: 'masterdata_reference_only',
           sourceRefs: ['server/internal/data/sales_order_engineering_repo.go'],
         }
@@ -289,6 +293,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         {
           action: 'ProductionOrderUsecase.Release',
           condition: '工程 BOM 与制造内容指纹仍一致，工程用料已批准。',
+          readingLabel: '用料已批准',
           factBoundary: 'source_document_precondition_only',
           sourceRefs: ['server/internal/data/production_order_repo.go'],
         }
@@ -569,12 +574,14 @@ const BUSINESS_CHAIN_DEFINITIONS = [
       chainEdge('production_preparation', 'production_plan_adjustment', '调整未开工计划或换料', 'creates_source', {
         action: 'ProductionOrderUsecase.AdjustProductionOrderPlan',
         condition: '按需办理。生产行未分派、未开工且无委外承诺；已领量、待领草稿和原采购关联保留。',
+        loopLabel: '仍需调整',
         factBoundary: 'production_order_plan_receipt',
         sourceRefs: ['server/internal/data/production_order_adjust.go'],
       }),
       chainEdge('production_plan_adjustment', 'production_preparation', '按新计划重新核对', 'returns', {
         action: 'ProductionOrderUsecase.GetProductionOrderPreparation',
         condition: '调整成功后按当前生产单版本重读有效材料与可见库存。',
+        readingLabel: '按新计划重查',
         factBoundary: 'read_only',
         sourceRefs: ['server/internal/data/production_order_preparation.go'],
       }),
@@ -600,6 +607,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
       chainEdge('wip_batch', 'production_material_return', '按原领料登记剩余材料', 'creates_fact_draft', {
         action: 'ProductionFactUsecase.CreateProductionMaterialReturn',
         condition: '该生产行手工已全量完成且无继续用料的在制批次，原领料已过账并能核实原出库仓和批次。',
+        readingLabel: '有余料',
         factBoundary: 'production_material_return_draft',
         sourceRefs: ['server/internal/data/production_material_return.go'],
       }),
@@ -627,6 +635,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
       }),
       chainEdge('finished_quality', 'packaging_confirmation', '质量条件满足后确认包装用料', 'requires', {
         action: 'ProductionOrderUsecase.ConfirmProductionWIPPackagingMaterial',
+        readingLabel: '检验合格',
         factBoundary: 'production_wip_and_packaging_confirmation',
         sourceRefs: ['server/internal/biz/production_wip.go'],
       }),
@@ -635,7 +644,8 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         factBoundary: 'production_wip',
         sourceRefs: ['server/internal/data/production_finished_goods_readiness.go'],
       }),
-    ]
+    ],
+    { readingStages: { side: '备料与计划调整', main: '生产执行与入库' } }
   ),
   chain(
     'outsourcing_to_inventory',
@@ -1516,6 +1526,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         {
           action: 'InventoryUsecase.PostPurchaseRejectionDisposition',
           condition: '选择退供应商，原收货尚未入库',
+          readingLabel: '退供应商',
           factBoundary: 'unposted_receipt_disposition_only',
           sourceRefs: [
             'server/internal/data/purchase_rejection_disposition_repo.go',
@@ -1824,108 +1835,126 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
       fromChainKey: 'sales_to_production',
       toChainKey: 'purchase_to_inventory',
       label: '用料批准后按厂商生成采购单',
+      readingLabel: '用料获批',
       kind: 'continues',
     },
     {
       fromChainKey: 'sales_to_production',
       toChainKey: 'production_to_inventory',
       label: '生产准备进入执行',
+      readingLabel: '进入生产',
       kind: 'continues',
     },
     {
       fromChainKey: 'production_to_inventory',
       toChainKey: 'delivery_to_settlement',
       label: '成品入库、质检与包装完成后安排出货',
+      readingLabel: '包装完成',
       kind: 'continues',
     },
     {
       fromChainKey: 'purchase_to_inventory',
       toChainKey: 'production_to_inventory',
       label: '合格材料供应生产',
+      readingLabel: '材料合格',
       kind: 'supplies',
     },
     {
       fromChainKey: 'outsourcing_to_inventory',
       toChainKey: 'production_to_inventory',
       label: '合格回货进入库存与生产',
+      readingLabel: '回货合格',
       kind: 'supplies',
     },
     {
       fromChainKey: 'inventory_adjustment',
       toChainKey: 'purchase_to_inventory',
       label: '横切修正采购库存',
+      readingLabel: '修正库存',
       kind: 'cross_cuts',
     },
     {
       fromChainKey: 'inventory_adjustment',
       toChainKey: 'outsourcing_to_inventory',
       label: '横切修正委外库存',
+      readingLabel: '修正库存',
       kind: 'cross_cuts',
     },
     {
       fromChainKey: 'inventory_adjustment',
       toChainKey: 'production_to_inventory',
       label: '横切修正生产库存',
+      readingLabel: '修正库存',
       kind: 'cross_cuts',
     },
     {
       fromChainKey: 'purchase_to_inventory',
       toChainKey: 'purchase_quality_disposition',
       label: '质检拒绝进入处置',
+      readingLabel: '质检拒绝',
       kind: 'branches_to',
     },
     {
       fromChainKey: 'purchase_to_inventory',
       toChainKey: 'purchase_posting_corrections',
       label: '过账后退货或调整',
+      readingLabel: '退货或调整',
       kind: 'corrects',
     },
     {
       fromChainKey: 'purchase_posting_corrections',
       toChainKey: 'finance_payment_and_reversal',
       label: '已记账差额由财务确认，核销与退款分别处理',
+      readingLabel: '确认差额',
       kind: 'corrects',
     },
     {
       fromChainKey: 'outsourcing_to_inventory',
       toChainKey: 'outsourcing_quality_disposition',
       label: '回货不合格进入处置',
+      readingLabel: '回货不合格',
       kind: 'branches_to',
     },
     {
       fromChainKey: 'production_to_inventory',
       toChainKey: 'production_exception',
       label: '在制异常进入决策',
+      readingLabel: '在制异常',
       kind: 'branches_to',
     },
     {
       fromChainKey: 'production_exception',
       toChainKey: 'production_to_inventory',
       label: '让步原批或返工重做新批按条件继续；报废原批终止',
+      readingLabel: '按条件继续',
       kind: 'returns_to',
     },
     {
       fromChainKey: 'delivery_to_settlement',
       toChainKey: 'finance_payment_and_reversal',
       label: '应收进入收款、核销与冲正',
+      readingLabel: '应收',
       kind: 'continues',
     },
     {
       fromChainKey: 'purchase_to_inventory',
       toChainKey: 'finance_payment_and_reversal',
       label: '采购应付进入付款与核销',
+      readingLabel: '采购应付',
       kind: 'continues',
     },
     {
       fromChainKey: 'outsourcing_to_inventory',
       toChainKey: 'finance_payment_and_reversal',
       label: '委外应付进入付款与核销',
+      readingLabel: '委外应付',
       kind: 'continues',
     },
     {
       fromChainKey: 'purchase_quality_disposition',
       toChainKey: 'purchase_to_inventory',
       label: '补换待收重新进入收货与检验',
+      readingLabel: '补换待收',
       kind: 'returns_to',
     },
   ],

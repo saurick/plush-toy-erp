@@ -19,11 +19,29 @@ test('diagnostic copy keeps failure identity and native Job links without invent
   assert.match(text, /不能单独推导首次通过率/u)
 })
 
-test('copyable instructions include complete table rows, commands and source references', () => {
+test('diagnostic copy keeps Job commands and artifacts but omits script references', () => {
+  const prepare = { name: 'prepare', id: 1, status: 'completed', conclusion: 'success' }
+  const runTests = { ...prepare, name: 'quality_node', id: 2 }
+  const artifact = 'output/ci/runner-capacity-observation.json'
+  const command = 'node scripts/qa/ci-quality-shard.mjs --shard node'
+  const details = { environment: '锁定依赖', evidence: [artifact], triage: [] }
+  const text = buildCiDiagnosticText({ evidence: { jobs: [prepare, runTests],
+jobGuides: [
+    { name: prepare.name, diagnostics: { ...details, entry: '.gitlab-ci.yml → prepare.script' } },
+    { name: runTests.name, diagnostics: { ...details, entry: command } },
+  ] } })
+  assert(!text.includes('.gitlab-ci.yml'))
+  assert(text.includes(artifact))
+  assert(text.includes(command))
+})
+
+test('copyable instructions include complete table rows and commands without source paths', () => {
   const section = CI_WORKFLOW_SECTIONS.find(({ key }) => key === 'coverage')
   const text = formatCiWorkflowSection(section)
   assert.match(text, /Web ESLint \/ Stylelint \| ESLint 按路径；不含 Stylelint \| 当前未包含/u)
-  assert.match(text, /scripts\/qa\/affected.mjs/u)
+  assert.doesNotMatch(text, /定义来源|scripts\/qa\/affected\.mjs/u)
+  const commit = CI_WORKFLOW_SECTIONS.find(({ key }) => key === 'commit')
+  assert.match(formatCiWorkflowSection(commit), /bash scripts\/qa\/affected\.sh --plan --staged/u)
   assert(CI_WORKFLOW_SECTIONS.every(({ table }) => !table || table.rows.every((row) => row.length === table.headers.length)))
 })
 

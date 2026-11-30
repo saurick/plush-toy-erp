@@ -1,11 +1,7 @@
 import { Typography, Button, Checkbox, Popover, Switch } from 'antd'
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import {
-  DownOutlined,
-  RightOutlined,
-  ExpandAltOutlined,
-  ShrinkOutlined,
   ClearOutlined,
 } from '@ant-design/icons'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
@@ -180,7 +176,6 @@ function PermissionChecklist({
   disabled = false,
 }) {
   const [showSelectedOnly, setShowSelectedOnly] = useState(false)
-  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
   const normalizedValue = useMemo(() => normalizeStringList(value), [value])
   const selectedKeySet = useMemo(
     () => new Set(normalizedValue),
@@ -224,7 +219,6 @@ function PermissionChecklist({
       }))
       .filter((section) => section.items.length > 0)
   }, [groups, searchKeyword, selectedKeySet, showSelectedOnly])
-  useEffect(() => setCollapsedGroups(new Set()), [searchKeyword])
 
   const handleSectionChange = (sectionKeys, nextSectionValues) => {
     const next = [
@@ -332,23 +326,7 @@ function PermissionChecklist({
             </Popover>
           ) : null}
         </div>
-        <div className="erp-permission-expand-actions">
-          <Button
-            size="small"
-            icon={<ExpandAltOutlined aria-hidden="true" />}
-            onClick={() => setCollapsedGroups(new Set())}
-          >
-            全部展开
-          </Button>
-          <Button
-            size="small"
-            icon={<ShrinkOutlined aria-hidden="true" />}
-            onClick={() =>
-              setCollapsedGroups(new Set(groups.map((group) => group.key)))
-            }
-          >
-            全部收起
-          </Button>
+        <div className="erp-permission-checklist__tools">
           {fullscreenAction}
         </div>
       </div>
@@ -388,7 +366,6 @@ function PermissionChecklist({
               const selectedCount = originalSection.items.filter((item) =>
                 selectedKeySet.has(item.key)
               ).length
-              const expanded = !collapsedGroups.has(section.key)
               const filtered = showSelectedOnly || Boolean(searchKeyword.trim())
               const rows = buildPermissionMatrixRows(
                 section.items,
@@ -404,28 +381,7 @@ function PermissionChecklist({
                     <td colSpan={5}>
                       <div className="erp-permission-checklist__header">
                         <span className="erp-permission-checklist__title">
-                          <Button
-                            type="text"
-                            size="small"
-                            className="erp-permission-checklist__toggle"
-                            icon={
-                              expanded ? <DownOutlined /> : <RightOutlined />
-                            }
-                            aria-expanded={expanded}
-                            onClick={() =>
-                              setCollapsedGroups((current) => {
-                                const next = new Set(current)
-                                if (next.has(section.key)) {
-                                  next.delete(section.key)
-                                } else {
-                                  next.add(section.key)
-                                }
-                                return next
-                              })
-                            }
-                          >
-                            <Text strong>{section.title}</Text>
-                          </Button>
+                          <Text strong>{section.title}</Text>
                           <Text type="secondary">
                             {filtered
                               ? `显示 ${section.items.length}/${originalSection.items.length}，已选 ${selectedCount}`
@@ -462,7 +418,7 @@ function PermissionChecklist({
                       </div>
                     </td>
                   </tr>
-                  {expanded && section.key === 'field' ? (
+                  {section.key === 'field' ? (
                     <tr>
                       <td colSpan={5}>
                         <div className="erp-permission-field-list">
@@ -470,7 +426,7 @@ function PermissionChecklist({
                         </div>
                       </td>
                     </tr>
-                  ) : expanded ? (
+                  ) : (
                     rows.map((row) => (
                       <tr
                         key={row.key}
@@ -519,7 +475,7 @@ function PermissionChecklist({
                         ))}
                       </tr>
                     ))
-                  ) : null}
+                  )}
                 </tbody>
               )
             })}

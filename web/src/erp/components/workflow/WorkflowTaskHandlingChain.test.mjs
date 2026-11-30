@@ -1,6 +1,7 @@
 import { act, createElement } from 'react'
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { workflowOrderScopeFixture } from '../../../../scripts/test/workflowOrderScopeFixture.mjs'
 import {
   registerJSXTestLoader,
   installTestDOM,
@@ -175,7 +176,7 @@ test('shared chain handles read errors, retry, source switching and permission w
   document.body.appendChild(container)
   const root = createRoot(container)
   const render = (task = taskFor(), user = profile) =>
-    act(async () => root.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Chain, { task, profile: user }))))
+    act(async () => root.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Chain, { task, profile: user, showEmptySections: true }))))
   t.after(async () => {
     await act(async () => root.unmount())
     container.remove()
@@ -208,12 +209,16 @@ test('shared chain handles read errors, retry, source switching and permission w
   assert.equal(calls.length, count)
   assert.match(container.textContent, /未开放用料审批记录查看/)
   assert.doesNotMatch(container.textContent, /用量已核对/)
-  await render({ id: 30, task_name: '核对账单', task_status_key: 'ready' })
-  assert.match(container.textContent, /尚无可核对的跨岗处理链/)
-  assert.equal(container.querySelector('.erp-task-handling-note')?.tagName, 'P')
-  assert.equal(container.querySelector('.workflow-process-stage-track'), null)
-  assert.doesNotMatch(container.textContent, /相关任务进度|核对账单/u)
+  const progress = () => container.querySelector('section[aria-label="任务进度"]')
+  assert.match(progress().textContent, /当前账号无权查看任务进度/u)
   assert.equal(calls.length, count)
+  await render({ id: 30, task_name: '核对账单', task_status_key: 'ready' })
+  assert.match(container.textContent, /尚无可核对的跨岗处理链/u)
+  assert.equal(container.querySelector('.erp-task-handling-note')?.tagName, 'P')
+  assert.match(progress().textContent, /此类任务未提供任务进度/u)
+  assert.equal(calls.length, count)
+  assert.equal(Boolean(container.querySelector('button[aria-label="查看本次流程说明"]')), true)
+  assert.equal(Boolean(progress().querySelector('button[aria-label="查看任务进度说明"]')), true)
 })
 
 test('approved material task exposes supplier-specific purchase links only with purchase access', async (t) => {
@@ -254,7 +259,7 @@ finance_reviewed_at: '2026-09-16T02:38:04Z',
   assert.doesNotMatch(container.textContent, /打印本次采购合同/u)
 })
 
-test('task detail requests only its own progress and opens the order overview explicitly', async (t) => {
+test('task detail combines the related and document queries and cancels them on a task change', async (t) => {
   const dom = installTestDOM()
   registerJSXTestLoader()
   const [{ createRoot }, { MemoryRouter }, { default: Chain }, { JsonRpc }] = await Promise.all([
@@ -262,12 +267,25 @@ test('task detail requests only its own progress and opens the order overview ex
   ])
   const original = JsonRpc.prototype.call
   const views = []
+  let pendingOrderRead
+  let orderReadSignal
+  let resolveOrderRead
+  const delayOrderRead = () => {
+    pendingOrderRead = new Promise((resolve) => {
+      resolveOrderRead = resolve
+    })
+  }
   const task = { id: 801, version: 1, task_name: '处理本次返工', source_type: 'production_fact', source_id: 41, task_status_key: 'ready', owner_role_key: 'production' }
   const user = { id: 12, permissions: ['workflow.task.read'], effective_session: { actions: ['workflow.task.read'] } }
-  JsonRpc.prototype.call = async (method, params) => {
+  JsonRpc.prototype.call = async (method, params, options) => {
     assert.equal(method, 'get_task_handling_chain')
     views.push(params.view)
+    if (params.view === 'order' && pendingOrderRead) {
+      orderReadSignal = options.signal
+      return pendingOrderRead
+    }
     return { data: { truncated: false,
+...(params.view === 'order' ? workflowOrderScopeFixture() : {}),
 items: [
       { ...task, id: params.task_id },
       { ...task, id: 802, task_name: '本次返工复检', source_type: 'quality_inspection', task_status_key: 'blocked' },
@@ -279,25 +297,81 @@ items: [
   const root = createRoot(container)
   t.after(async () => { await act(async () => root.unmount()); container.remove(); JsonRpc.prototype.call = original; dom.restore() })
   const render = (id = 801) => act(async () => root.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Chain, { task: { ...task, id }, profile: user }))))
+  const click = (label) => act(async () => [...container.querySelectorAll('button')].find((button) => (button.getAttribute('aria-label') || button.textContent) === label).click())
   await render()
-  assert.deepEqual(views, ['task'])
-  assert.match(container.textContent, /本次返工复检/u)
-  assert.doesNotMatch(container.textContent, /另一张采购单收货|其他关联任务|接单与用料/u)
-  assert.equal(container.querySelectorAll('details').length, 0)
-  assert.equal(container.querySelectorAll('li').length, 2)
-  assert.match(container.querySelector('li[aria-current="step"]').textContent, /生产经理 · 未指定办理人 · 待办理/u)
-  const pending = container.querySelector('[aria-label="关联待办"]')
-  assert.equal(pending.querySelectorAll('li').length, 1)
-  assert.match(pending.textContent, /本次返工复检.*生产经理 · 阻塞/u)
-  assert.doesNotMatch(container.textContent, /岗位待领取|可执行/u)
-  await act(async () => [...container.querySelectorAll('button')].find((button) => button.textContent === '查看整单进度').click())
-  assert.deepEqual(views, ['task', 'order'])
-  assert.match(container.textContent, /整单进度.*另一张采购单收货/u)
-  await act(async () => [...container.querySelectorAll('button')].find((button) => button.textContent === '返回本任务').click())
-  assert.match(container.textContent, /相关任务进度/u)
-  assert.doesNotMatch(container.textContent, /另一张采购单收货/u)
-  await act(async () => [...container.querySelectorAll('button')].find((button) => button.textContent === '查看整单进度').click())
+  assert.deepEqual(views.sort(), ['order', 'task'])
+  const progress = container.querySelector('section[aria-label="任务进度"]')
+  assert.ok(progress)
+  assert.equal(container.querySelectorAll('section[aria-label="任务进度"]').length, 1)
+  assert.equal(progress.querySelectorAll('[data-task-row="802"]').length, 1)
+  assert.match(progress.textContent, /本次返工复检/u)
+  assert.doesNotMatch(container.textContent, /查看订单任务进度|查看相关任务明细/u)
+  await click('定位本任务')
+  assert.ok(progress.querySelector('[data-progress-current="801"]'))
+  delayOrderRead()
   await render(804)
-  assert.equal(views.at(-1), 'task')
-  assert.doesNotMatch(container.textContent, /另一张采购单收货/u)
+  const pending = orderReadSignal
+  await render(805)
+  assert.equal(pending.aborted, true)
+  await act(async () => resolveOrderRead({ data: { ...workflowOrderScopeFixture(), truncated: false, items: [{ ...task, id: 805, task_name: '本任务的订单明细' }] } }))
+  assert.equal(views.filter((view) => view === 'order').length, 3)
+})
+
+test('source and linked process views both keep related task progress on the same task', async (t) => {
+  const dom = installTestDOM()
+  registerJSXTestLoader()
+  const [{ createRoot }, { MemoryRouter }, { default: Chain }, { JsonRpc }] = await Promise.all([
+    import('react-dom/client'), import('react-router-dom'), import('./WorkflowTaskHandlingChain.jsx'), import('../../../common/utils/jsonRpc.js'),
+  ])
+  const container = document.body.appendChild(document.createElement('div'))
+  const trackingHost = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const original = JsonRpc.prototype.call
+  const task = { id: 42, version: 1, task_name: '核对采购资料', source_type: 'purchase_order', source_id: 71, source_no: 'PO-071', task_status_key: 'ready', task_group: 'business_followup', owner_role_key: 'purchase', discovery: { stage_key: 'followup' } }
+  const user = { id: 12, permissions: ['workflow.task.read', 'purchase.order.read'], effective_session: { actions: ['workflow.task.read', 'purchase.order.read'] } }
+  const sourceProcess = {
+    source: { type: 'purchase_order', id: 71, no: 'PO-071' },
+    material_review: { status: 'APPROVED', submitted_at: 1_800_000_000, boss_reviewed_at: 1_800_000_001, finance_reviewed_at: 1_800_000_002 },
+  }
+  const calls = []
+  let denied = false
+  JsonRpc.prototype.call = async (method, params) => {
+    calls.push({ method, params })
+    if (method === 'get_task_process_context') {
+      if (denied) throw Object.assign(new Error('permission withdrawn'), { code: 40304 })
+      return { data: { source_process: sourceProcess } }
+    }
+    assert.equal(method, 'get_task_handling_chain')
+    return { data: { ...(params.view === 'order' ? workflowOrderScopeFixture() : {}), truncated: false, items: [task, { ...task, id: 43, task_name: '核对到货标签' }] } }
+  }
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); trackingHost.remove(); JsonRpc.prototype.call = original; dom.restore() })
+  const render = (props) => act(async () => root.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Chain, { profile: user, focused: true, showEmptySections: true, ...props }))))
+  await render({ task, trackingHost })
+  assert.match(trackingHost.textContent, /来源用料审批.*自动生成用料汇总.*老板审核.*财务审核/su)
+  assert.match(container.textContent, /任务进度.*核对到货标签/su)
+  assert.equal(calls.filter(({ method }) => method === 'get_task_process_context').length, 1)
+  const peer = () => container.querySelector('[data-progress-current="43"]')
+  await render({ task })
+  assert.ok(peer()?.closest('[data-task-row]')?.querySelector('dl'))
+  await render({ task, trackingHost })
+  assert.equal(calls.filter(({ method }) => method === 'get_task_process_context').length, 2)
+  assert.match(trackingHost.textContent, /来源用料审批/u)
+  await render({ task })
+  assert.ok(peer()?.closest('[data-task-row]')?.querySelector('dl'))
+  assert.match(container.querySelector('[data-task-row="43"]').textContent, /任务范围关联任务/u)
+  denied = true
+  await render({ task, trackingHost })
+  assert.match(trackingHost.textContent, /当前账号无权查看流程详情/u)
+  await render({ task })
+  assert.match(container.textContent, /当前账号无权查看流程详情/u)
+  assert.doesNotMatch(container.textContent, /未关联正式流程/u)
+  const readCount = calls.length
+  await render({ task, profile: { ...user, effective_session: { actions: ['workflow.task.read'] } } })
+  assert.equal(calls.slice(readCount).filter(({ method }) => method === 'get_task_process_context').length, 0)
+  assert.match(container.textContent, /当前账号无权查看流程详情/u)
+  await render({ task: { ...task, id: 50, task_group: 'purchase_order_approval', process_instance_id: 27 }, processContextState: 'ready', processContext: { process_instance: { process_key: 'material_supply' } } })
+  assert.equal(Boolean(container.querySelector('button[aria-label="查看流程详情"]')), true)
+  assert.match(container.textContent, /任务进度.*核对到货标签/su)
+  assert.equal(Boolean(container.querySelector('.workflow-business-chain__heading .workflow-task-progress__subtitle')), false)
+  assert.equal(calls.filter(({ method }) => method === 'get_task_process_context').length, 3)
 })

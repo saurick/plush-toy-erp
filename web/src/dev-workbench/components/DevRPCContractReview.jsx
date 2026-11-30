@@ -113,8 +113,8 @@ function ExampleResult({ report, selected, execution }) {
         <p>切回工作区后运行样例；工作区执行回执不代替暂存快照验证。</p>
       ) : null}
       {selected ? (
-        <details className="erp-dev-disclosure erp-dev-rpc-review__method-examples">
-          <summary>所选接口样例 · {selected.label}</summary>
+        <section className="erp-dev-reading-section erp-dev-rpc-review__method-examples">
+          <h3>所选接口样例 · {selected.label}</h3>
           <p>
             {!registered ? '该接口尚未登记可执行的文档样例。' : !row
               ? '该接口尚无执行结果。' : (
@@ -137,10 +137,10 @@ function ExampleResult({ report, selected, execution }) {
             ))}
             </p>
           ) : null}
-        </details>
+        </section>
       ) : null}
-      <details className="erp-dev-disclosure erp-dev-rpc-review__evidence">
-        <summary>{result.historical ? '历史回执与来源' : '命令与证据来源'}</summary>
+      <section className="erp-dev-reading-section erp-dev-rpc-review__evidence">
+        <h3>{result.historical ? '历史回执与来源' : '命令与证据来源'}</h3>
         {result.historical ? (
           <p><Status status={evidence.status} historical />未覆盖当前比较对象。</p>
         ) : null}
@@ -148,7 +148,7 @@ function ExampleResult({ report, selected, execution }) {
         {evidence.receipt ? <code>{evidence.receipt}</code> : null}
         {evidence.finishedAt ? <DevTimestamp value={evidence.finishedAt} action="执行完成于" /> : null}
         <span>仅运行登记的 Go 服务夹具，不连接业务数据库；其余接口、业务事务和第三方接入分别验证。</span>
-      </details>
+      </section>
     </section>
   )
 }
@@ -370,8 +370,8 @@ export default function DevRPCContractReview() {
               </section>
             </div>
           ) : null}
-          <details className="erp-dev-disclosure erp-dev-rpc-review__files">
-            <summary>合同相关改动与暂存范围 · {report.files.length} 个文件</summary>
+          <section className="erp-dev-reading-section erp-dev-rpc-review__files">
+            <h3>合同相关改动与暂存范围 · {report.files.length} 个文件</h3>
             <Table
               rowKey="path"
               size="middle"
@@ -384,7 +384,7 @@ export default function DevRPCContractReview() {
               dataSource={report.files}
               pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
             />
-          </details>
+          </section>
         </>
       ) : null}
     </section>

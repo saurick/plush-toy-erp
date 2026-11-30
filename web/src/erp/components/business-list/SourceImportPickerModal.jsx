@@ -135,7 +135,6 @@ export default function SourceImportPickerModal({
   onSearchChange,
   allowSelectAll = true,
   onSelectAllFiltered,
-  expandable,
 }) {
   const modal = useModal()
   const [keyword, setKeyword] = useState('')
@@ -627,7 +626,6 @@ export default function SourceImportPickerModal({
           loading={loading}
           dataSource={readDenied ? [] : pagedRows}
           columns={tableColumns}
-          expandable={expandable}
           pagination={false}
           locale={{
             emptyText: loading ? null : (

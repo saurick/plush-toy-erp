@@ -19,7 +19,7 @@ test('drill recovery styles: stay page-scoped and use one imported surface', () 
 test('drill recovery page leads with the operational conclusion and evidence boundary', () => {
   assert.match(page, /当前恢复准备度/u)
   assert.match(page, /当前建议/u)
-  assert.match(page, /<details[\s\S]*<summary>/u)
+  assert.doesNotMatch(page, /<(?:details|summary)\b/u)
   assert.match(page, /overview\.drills\.map/u)
   assert.doesNotMatch(page, /function DrillCard|erp-dev-recovery-drills/u)
   assert.match(page, /优先级[\s\S]*演练[\s\S]*状态[\s\S]*建议频率/u)
@@ -29,7 +29,7 @@ test('drill recovery page leads with the operational conclusion and evidence bou
   assert.doesNotMatch(page, /recentOperations|最近交付记录/u)
   assert.doesNotMatch(page, /查看交付记录|查看版本中心的手动操作指引/u)
   assert.match(page, /核验目标/u)
-  assert.match(page, /<details className="erp-dev-disclosure erp-dev-recovery-emergency">/u)
+  assert.match(page, /<section className="erp-dev-reading-section erp-dev-recovery-emergency">/u)
 })
 
 test('drill recovery page exposes business labels without executable high-risk placeholders', () => {

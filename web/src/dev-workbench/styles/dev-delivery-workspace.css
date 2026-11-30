@@ -68,10 +68,39 @@
   font-weight: 600;
 }
 
+.erp-dev-version-header__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.erp-dev-version-header__release {
+  margin-inline-start: auto;
+}
+
 .erp-dev-version-target-context {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
   min-width: 0;
+}
+
+.erp-dev-version-target-select {
+  inline-size: 248px;
+  max-inline-size: 100%;
+}
+
+@media (min-width: 721px) {
+  .erp-dev-version-header > .erp-dev-page-header__title {
+    align-self: flex-start;
+  }
+
+  .erp-dev-version-header > .erp-dev-page-header__tools {
+    flex: 1 1 min-content;
+    justify-content: flex-end;
+    align-self: flex-start;
+  }
 }

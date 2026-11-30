@@ -1,125 +1,163 @@
-import React, { useId, useLayoutEffect, useRef, useState } from 'react'
-import { Button } from 'antd'
-import { businessChainRelationLayer, businessChainHandoffKind } from '../../config/devBusinessChainReading.mjs'
+import React, { useLayoutEffect, useRef } from 'react'
+import { groupBusinessChainHandoffs } from '../../config/devBusinessChainReading.mjs'
+import { roundedBusinessChainRoute } from '../../config/devBusinessChainDesignView.mjs'
+import BusinessChainEdgeLabel, { positionBusinessChainEdgeLabels } from './BusinessChainEdgeLabel.jsx'
 
-// Reserve one row for every registered handoff, including hidden layers.
-// Opposite directions share a peer card but always have separate tracks.
-function handoffRows(chainKey, relations) {
-  const peers = new Map()
-  for (const edge of relations) {
-    const key = edge.fromChainKey === chainKey ? edge.toChainKey : edge.fromChainKey
-    if (!peers.has(key)) peers.set(key, [])
-    peers.get(key).push(edge)
-  }
-  return [...peers].map(([key, edges]) => ({ key, edges }))
+const relationLabels = {
+  supplies: '供给',
+  cross_cuts: '横切影响',
+  corrects: '过账后纠正',
+  branches_to: '异常去程',
+  returns_to: '条件回接',
+  reworks: '返工',
 }
 
-export default function BusinessChainHandoffMap({ chainKey, library, relations, layers, onRelation, onChain, onClose }) {
-  const arrows = useId().replaceAll(':', '')
-  const plot = useRef(null)
-  const [width, setWidth] = useState(0)
-  useLayoutEffect(() => {
-    const el = plot.current
-    const measure = () => setWidth(el.clientWidth)
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    measure()
-    return () => observer.disconnect()
-  }, [])
-  const peers = handoffRows(chainKey, relations)
-  const rowHeight = width < 560 ? 68 : width < 900 ? 46 : 38
-  const marginY = Math.max(6, (88 - relations.length * rowHeight) / 2)
-  const height = relations.length * rowHeight + marginY * 2
-  const cardWidth = Math.min(190, Math.floor(width * 0.22))
-  const x1 = cardWidth + 9
-  const x2 = width - x1
-  const span = x2 - x1
-  let row = 0
-  const rows = peers.map((peer) => {
-    const top = marginY + row * rowHeight
-    row += peer.edges.length
-    return { ...peer, top, center: top + peer.edges.length * rowHeight / 2 }
+function positionNeighborWires(graph, center, ports) {
+  if (graph.ownerDocument.defaultView.getComputedStyle(graph).display !== 'grid') return
+  const wires = new Map([...graph.querySelectorAll('[data-neighbor-wire]')].map((wire) => [wire.dataset.neighborWire, wire]))
+  const routes = []
+  for (const direction of ['upstream', 'downstream']) {
+    const group = ports.filter((port) => port.closest('[data-neighbor-side]').dataset.neighborSide === direction)
+    group.forEach((port, index) => {
+      // These offsets are relative to the graph and stay stable when the canvas pans or zooms.
+      const incoming = direction === 'upstream'
+      const peerY = port.offsetTop + port.offsetHeight / 2
+      const pinY = center.offsetTop + center.offsetHeight * (index + 1) / (group.length + 1)
+      const fromX = incoming ? port.offsetLeft + port.offsetWidth : center.offsetLeft + center.offsetWidth
+      const toX = (incoming ? center.offsetLeft : port.offsetLeft) - 1
+      const fromY = incoming ? peerY : pinY
+      const toY = incoming ? pinY : peerY
+      // Turn near the central card and keep one full run for the condition.
+      const turn = 12 + index * 6
+      const midX = incoming ? toX - turn : fromX + turn
+      const route = roundedBusinessChainRoute([
+        { x: fromX, y: fromY }, { x: midX, y: fromY }, { x: midX, y: toY }, { x: toX, y: toY },
+      ])
+      const key = port.dataset.overviewRelation
+      wires.get(key)?.querySelectorAll('path').forEach((shape) => shape.setAttribute('d', route.d))
+      routes.push({ ...route, key, from: incoming ? key : 'current', to: incoming ? 'current' : key })
+    })
+  }
+  positionBusinessChainEdgeLabels(graph, routes, {
+    cards: [['current', center], ...ports.map((port) => [port.dataset.overviewRelation, port])],
+    avoid: [...graph.querySelectorAll('[data-neighbor-side] > strong')],
   })
-  const center = rows.find((peer) => peer.edges.length > 1)?.center ?? height / 2
-  const label = (key) => library.chainDefinitions.get(key).label
-  const visible = (edge) => layers.includes(businessChainRelationLayer(edge))
-  const card = (key, cy, edges = []) => {
-    const current = key === chainKey
-    const activeEdges = edges.filter(visible)
+}
+
+export default function BusinessChainHandoffMap({ id, chainKey, label, directionText, relations, relationKey, onRelation }) {
+  const graph = useRef(null)
+  const { upstream, downstream, branches } = groupBusinessChainHandoffs(relations, chainKey)
+  const ordinary = [...upstream, ...downstream]
+
+  useLayoutEffect(() => {
+    const surface = graph.current
+    if (!surface) return
+    const center = surface.querySelector('[data-neighbor-current]')
+    const ports = [...surface.querySelectorAll('[data-overview-relation]')]
+    const measure = () => positionNeighborWires(surface, center, ports)
+    measure()
+    const observer = new ResizeObserver(measure)
+    for (const element of [surface, center, ...ports]) observer.observe(element)
+    return () => observer.disconnect()
+  }, [relations])
+
+  const relationProps = (relation) => ({
+    'data-overview-relation': relation.key,
+    'aria-label': `${directionText(relation)}，${relation.label}`,
+    'aria-pressed': relationKey === relation.key,
+    onClick: () => onRelation(relation.key),
+  })
+  const renderSide = (entries, incoming) => {
+    const title = incoming ? '上游' : '下游'
     return (
-      <button
-        type="button"
-        key={key}
-        data-handoff-chain={key}
-        data-current={current || undefined}
-        data-muted={(!current && activeEdges.length === 0) || undefined}
-        data-exception={activeEdges.some((edge) => businessChainRelationLayer(edge) === 'exception') || undefined}
-        className="erp-chain-handoffs__card"
-        aria-label={`查看链路：${label(key)}`}
-        onClick={(event) => onChain(key, event.currentTarget)}
-        style={{ left: current ? 8 : x2 + 1, top: cy, width: cardWidth, minHeight: edges.length > 1 ? (edges.length - 1) * rowHeight + 16 : undefined }}
-      >
-        {current && <small>当前链</small>}<strong>{label(key)}</strong>
-      </button>
+      <section className="erp-chain-design__neighbor-group" aria-label={title} data-neighbor-side={incoming ? 'upstream' : 'downstream'}>
+        <strong>{title}（{entries.length}）</strong>
+        {entries.map((relation) => (
+          <button type="button" key={relation.key} className="erp-chain-design__neighbor-relation" {...relationProps(relation)}>
+            <strong>{label(incoming ? relation.fromChainKey : relation.toChainKey)}</strong>
+            <small className="erp-chain-design__neighbor-narrow-label erp-chain-design__edge-pill">{relation.readingLabel || relationLabels[relation.kind]}</small>
+          </button>
+        ))}
+      </section>
     )
   }
+
   return (
-    <section className="erp-chain-handoffs" aria-label="本链对外交接">
-      <div className="erp-chain-handoffs__content">
-        <header><strong>对外交接</strong><small role="status">本链 {relations.filter(visible).length} / {relations.length} 条交接</small><Button type="text" size="small" onClick={onClose}>收起交接图</Button></header>
-        <div ref={plot} className="erp-chain-handoffs__plot" style={{ height }}>
-          {width > 0 && (
+    <div className="erp-chain-design__neighbors-content">
+      {ordinary.length > 0 && (
+        <div className="erp-chain-design__neighbor-graph" ref={graph}>
+          <svg className="erp-chain-design__lines erp-chain-design__neighbor-lines" aria-hidden="true" focusable="false">
+            <defs>
+              {['known', 'correction', 'highlighted'].map((kind) => (
+                <marker key={kind} id={`${id}-${kind}`} data-design-arrow={kind} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 0 L 10 5 L 0 10 z" />
+                </marker>
+              ))}
+            </defs>
+            {ordinary.map((relation) => {
+              const selected = relation.key === relationKey
+              const marker = selected ? 'highlighted' : relation.kind === 'corrects' ? 'correction' : 'known'
+              return (
+                <g
+                  key={relation.key}
+                  data-neighbor-wire={relation.key}
+                  data-relation-kind={relation.kind}
+                  data-selected={selected || undefined}
+                  data-highlighted={selected || undefined}
+                  data-muted={(relationKey && !selected) || undefined}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={() => onRelation(relation.key)}
+                >
+                  <title>{directionText(relation)}：{relation.label}</title>
+                  <path className="erp-chain-design__edge-hit" />
+                  <path className="erp-chain-design__edge" markerEnd={`url(#${id}-${marker})`} />
+                  <BusinessChainEdgeLabel routeKey={relation.key}>{relation.readingLabel || relationLabels[relation.kind]}</BusinessChainEdgeLabel>
+                </g>
+              )
+            })}
+          </svg>
+          {upstream.length > 0 && (
             <>
-              <svg width={width} height={height} className="erp-chain-design__lines" aria-label="本链交接连线">
-                <defs>{['known', 'exception', 'correction'].map((kind) => (
-                  <marker key={kind} id={`${arrows}-${kind}`} data-design-arrow={kind} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-                    <path d="M0 0 L10 5 L0 10 Z" />
-                  </marker>
-                ))}
-                </defs>
-                {rows.flatMap(({ edges, top }) => edges.map((edge, index) => {
-                  if (!visible(edge)) return null
-                  const layer = businessChainRelationLayer(edge)
-                  const kind = businessChainHandoffKind(edge)
-                  const out = edge.fromChainKey === chainKey
-                  const y = top + (index + 0.5) * rowHeight
-                  const start = center + Math.max(-30, Math.min(30, edges.length > 1 ? y - center : (y - center) * 0.35))
-                  const near = x1 + span * 0.13
-                  const bend = x1 + span * 0.27
-                  const d = out ? `M ${x1} ${start} C ${near} ${start}, ${near} ${y}, ${bend} ${y} H ${x2}` : `M ${x2} ${y} H ${bend} C ${near} ${y}, ${near} ${start}, ${x1} ${start}`
-                  const name = `${label(edge.fromChainKey)} → ${label(edge.toChainKey)}：${edge.label}`
-                  const text = layer === 'exception' ? `${out ? '送出' : '回接'} · ${edge.label}` : edge.label
-                  const columns = Math.max(3, Math.floor((span * 0.74 - 16) / 13))
-                  const lines = text.match(new RegExp(`.{1,${columns}}`, 'gu'))
-                  return (
-                    <g
-                      key={edge.key}
-                      data-design-edge={kind}
-                      data-relation-kind={edge.kind}
-                      data-edge-from={edge.fromChainKey}
-                      data-edge-to={edge.toChainKey}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={name}
-                      onClick={(event) => onRelation(edge, event.currentTarget)}
-                      onKeyDown={(event) => {
-                        if (['Enter', ' '].includes(event.key)) { event.preventDefault(); onRelation(edge, event.currentTarget) }
-                      }}
-                    >
-                      <title>{name}</title>
-                      <path className="erp-chain-design__edge-hit" d={d} />
-                      <path className="erp-chain-design__edge" d={d} markerEnd={`url(#${arrows}-${kind})`} />
-                      <text textAnchor="middle">{lines.map((line, i) => <tspan key={i} x={x1 + span * 0.58} y={y + 4 + (i - (lines.length - 1) / 2) * 15}>{line}</tspan>)}</text>
-                    </g>
-                  )
-                }))}
-              </svg>
-              {card(chainKey, center)}
-              {rows.map(({ key, center: cy, edges }) => card(key, cy, edges))}
+              {renderSide(upstream, true)}
+              <span data-neighbor-direction-arrow aria-hidden="true">↓</span>
+            </>
+          )}
+          <div className="erp-chain-design__neighbor-current" data-neighbor-current>
+            <small>当前链路</small>
+            <strong>{label(chainKey)}</strong>
+          </div>
+          {downstream.length > 0 && (
+            <>
+              <span data-neighbor-direction-arrow aria-hidden="true">↓</span>
+              {renderSide(downstream, false)}
             </>
           )}
         </div>
-      </div>
-    </section>
+      )}
+      {branches.size > 0 && (
+        <div className="erp-chain-design__neighbor-exceptions">
+          <strong>异常与回接</strong>
+          {[...branches].map(([peer, entries]) => (
+            <section className="erp-chain-design__neighbor-branch" key={peer} aria-label={`${label(peer)}的异常与回接`}>
+              <span className="erp-chain-design__neighbor-end">本链</span>
+              <div className="erp-chain-design__neighbor-tracks">
+                {entries.map((relation) => (
+                  <button
+                    type="button"
+                    key={relation.key}
+                    className="erp-chain-design__neighbor-track"
+                    data-direction={relation.toChainKey === chainKey ? 'upstream' : 'downstream'}
+                    {...relationProps(relation)}
+                  >
+                    <span className="erp-chain-design__edge-pill">{relation.readingLabel || relationLabels[relation.kind]}</span>
+                  </button>
+                ))}
+              </div>
+              <strong className="erp-chain-design__neighbor-end">{label(peer)}</strong>
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

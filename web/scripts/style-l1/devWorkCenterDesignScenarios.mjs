@@ -1,4 +1,4 @@
-import { chooseUIDesignScene } from './devUIDesignNavigation.mjs'
+import { chooseUIDesignMode, chooseUIDesignScene, visibleUIDesignFrame } from './devUIDesignNavigation.mjs'
 import { DESIGN_TASKS, WORK_CENTER_DESIGN_TOPICS } from '../../src/dev-workbench/config/devWorkCenterDesign.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { assertTaskCopy } from './taskCopyAssertions.mjs'
@@ -22,7 +22,8 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
       verify: async (page) => {
         const guide = page.getByRole('region', { name: '工作中心界面说明', exact: true })
         await guide.waitFor()
-        assert.equal(await page.locator('.erp-dev-ui-design-header').getByRole('tablist').getByRole('tab').count(), 3)
+        const headerTabs = page.locator('.erp-dev-ui-design-header').getByRole('tablist').getByRole('tab')
+        assert.deepEqual(await headerTabs.allTextContents(), ['可交互设计', '组件样例', '设计说明', '设计依据'])
         assert.equal(await page.getByRole('tab', { name: '字段图解', exact: true }).count(), 0)
         assert.equal(await page.locator('iframe').count(), 0)
         for (const topic of WORK_CENTER_DESIGN_TOPICS) {
@@ -133,12 +134,22 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
         await guide.waitFor()
         assert.equal(await guide.getAttribute('data-design-device'), 'mobile')
         await page.getByRole('tab', { name: '可交互设计', exact: true }).click()
-        await page.locator('iframe[title="ERP 最新可交互设计"]').waitFor()
+        await page.getByLabel('设计预览界面', { exact: true }).getByRole('radio', { name: '手机版', exact: true, checked: true }).waitFor({ state: 'attached' })
+        await page.frameLocator(visibleUIDesignFrame).locator('.role-mobile-device').waitFor()
+        await chooseUIDesignMode(page, '桌面 ERP')
         await page.getByRole('tab', { name: '设计说明', exact: true }).click()
         await guide.waitFor()
-        await verifyMobileNavigationMotion(page, assert, '.erp-dev-ui-design-header .ant-tabs', 0)
-        await verifyMobileNavigationMotion(page, assert, '.erp-dev-ui-design-header .ant-tabs', 1)
+        const header = '.erp-dev-ui-design-header .ant-tabs'
+        const titles = await page.locator(header).getByRole('tab').allTextContents()
+        for (const name of ['可交互设计', '设计说明']) {
+          const index = titles.indexOf(name)
+          assert(index >= 0, `页头应提供「${name}」页签`)
+          await verifyMobileNavigationMotion(page, assert, header, index)
+          await page.getByRole('tab', { name, exact: true, selected: true }).waitFor()
+        }
         await guide.waitFor()
+        assert.equal(await guide.getAttribute('data-design-device'), 'mobile')
+        await guide.locator('[data-design-point="identity"].is-selected').first().waitFor()
         await assertNoHorizontalOverflow(page, '界面说明恢复阅读')
         assert.deepEqual(businessRequests.get(page), [], '刷新与前进后退不请求业务数据')
       },

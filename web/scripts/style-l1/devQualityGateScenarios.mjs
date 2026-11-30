@@ -821,9 +821,15 @@ export function createDevQualityGateScenarios({
         await jobGuideDrawer
           .getByText('先看阶段，再按需查看单个 Job', { exact: false })
           .waitFor()
+        const jobDirectory = jobGuideDrawer.getByRole('navigation', { name: 'Job 目录', exact: true })
+        const firstJob = jobDirectory.locator('.erp-directory-branch .erp-directory-item').first()
+        await firstJob.waitFor()
         const workflowGuide = jobGuideDrawer.getByRole('region', {
           name: 'CI/CD 流程与原理',
         })
+        const chapters = workflowGuide.getByRole('tablist', { name: 'CI/CD 指引章节', exact: true })
+        const overviewChapter = chapters.getByRole('tab', { name: CI_WORKFLOW_SECTIONS[0].label, exact: true })
+        await overviewChapter.waitFor()
         await workflowGuide
           .locator('[data-section="overview"] [data-mermaid-status="rendered"]')
           .waitFor()
@@ -832,8 +838,8 @@ export function createDevQualityGateScenarios({
           1,
           '仅展开的原理图参与渲染'
         )
-        const parallelHeader = workflowGuide.getByRole('button', {
-          name: 'collapsed Job 并行、汇总与等待',
+        const parallelHeader = chapters.getByRole('tab', {
+          name: 'Job 并行、汇总与等待',
           exact: true,
         })
         await parallelHeader.click()
@@ -899,16 +905,11 @@ export function createDevQualityGateScenarios({
         }).click()
         await parallelDiagram.locator('.erp-markdown-mermaid--fullscreen').waitFor({ state: 'hidden' })
         await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '全屏查看Job 并行、汇总与等待原理图')
-        await workflowGuide
-          .getByRole('button', {
-            name: 'expanded Job 并行、汇总与等待',
-            exact: true,
-          })
-          .click()
+        await overviewChapter.click()
         await parallelDiagram.waitFor({ state: 'hidden' })
         for (const key of ['commit', 'coverage', 'push', 'ci-entry', 'diagnosis']) {
           const section = CI_WORKFLOW_SECTIONS.find((item) => item.key === key)
-          const header = workflowGuide.getByRole('button', { name: `collapsed ${section.label}`, exact: true })
+          const header = chapters.getByRole('tab', { name: section.label, exact: true })
           await header.click()
           if (section.chart) {
             const diagrams = workflowGuide.locator(`[data-section="${key}"] [data-mermaid-status="rendered"]`)
@@ -923,7 +924,7 @@ export function createDevQualityGateScenarios({
             assert.equal(geometry.overflow, 'auto')
             assert(geometry.right <= geometry.viewport, JSON.stringify(geometry))
           }
-          await workflowGuide.getByRole('button', { name: `expanded ${section.label}`, exact: true }).click()
+          await overviewChapter.click()
         }
         assert.deepEqual(
           await jobGuideDrawer
@@ -971,10 +972,10 @@ export function createDevQualityGateScenarios({
         const jobLink = jobGuideDrawer.getByRole('link', { name: '在 GitLab 查看 Job 与日志', exact: true })
         assert.equal(await jobLink.getAttribute('target'), '_blank')
         assert.equal(await jobLink.getAttribute('href'), serverHistoryJobs(41).find((job) => job.name === 'quality_node').url)
-        await jobGuideDrawer.getByText('定义入口', { exact: true }).waitFor()
+        await jobGuideDrawer.getByText('执行命令', { exact: true }).waitFor()
+        await jobGuideDrawer.getByRole('link', { name: '查看服务器 CI 规则', exact: true }).waitFor()
         await jobGuideDrawer.getByText('失败排查', { exact: true }).waitFor()
         const diagnostic = jobGuideDrawer.locator('.erp-dev-ci-diagnostic')
-        await diagnostic.locator('summary').click()
         await diagnostic.getByText('首个失败子步骤', { exact: false }).waitFor()
         await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
         await diagnostic.locator('.ant-typography-copy').click()
@@ -1009,8 +1010,7 @@ export function createDevQualityGateScenarios({
         await guide
           .locator('[data-section="overview"] [data-mermaid-status="rendered"]')
           .waitFor()
-        assert.deepEqual(await guide.locator('.ant-collapse-header-text').allTextContents(), CI_WORKFLOW_SECTIONS.map(({ label }) => label))
-        await drawer.locator('.erp-dev-ci-diagnostic > summary').click()
+        assert.deepEqual(await guide.getByRole('tablist', { name: 'CI/CD 指引章节' }).getByRole('tab').allTextContents(), CI_WORKFLOW_SECTIONS.map(({ label }) => label))
         await drawer.locator('.erp-dev-ci-diagnostic').getByText('无可读记录', { exact: false }).waitFor()
         await drawer
           .getByText('实际执行结果请查看本次流水线和目标回执。', {

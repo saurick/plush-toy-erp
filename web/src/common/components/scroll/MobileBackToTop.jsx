@@ -3,6 +3,29 @@ import { createPortal } from 'react-dom'
 import { ArrowUpOutlined } from '@ant-design/icons'
 import './mobileBackToTop.css'
 
+const buttonSize = 44
+const edgeInset = 16
+
+function backToTopPosition(scroller, rect, viewportTop, viewportBottom, scale) {
+  const inset = edgeInset * scale
+  const size = buttonSize * scale
+  const left = rect.right - inset - size
+  const firstTop = Math.max(rect.top, viewportTop) + inset
+  const lastTop = Math.min(rect.bottom, viewportBottom) - inset - size
+  const baseline = { left, top: lastTop, avoidingFocus: false }
+  const active = document.activeElement
+  if (!scroller.contains(active) || !active.matches('input, textarea, select, [contenteditable]')) return baseline
+  const field = active.closest('.ant-input-affix-wrapper, .ant-input-number, .ant-select, .ant-picker') ?? active
+  const bounds = field.getBoundingClientRect()
+  if (bounds.right <= left || bounds.left >= left + size || bounds.bottom <= lastTop || bounds.top >= lastTop + size) {
+    return baseline
+  }
+  const above = bounds.top - inset - size
+  const below = bounds.bottom + inset
+  const top = above >= firstTop ? above : below <= lastTop ? below : lastTop
+  return { left, top, avoidingFocus: top !== lastTop }
+}
+
 // Place inside the scrolling body and portal into its positioned parent.
 // The body's bounds keep the button clear of adjacent headers and footers.
 export default function MobileBackToTop({
@@ -46,16 +69,19 @@ export default function MobileBackToTop({
         setPosition(null)
         return
       }
+      const { left, top, avoidingFocus } = backToTopPosition(target, rect, viewportTop, viewportBottom, scale)
       const next = {
         target,
         host,
-        left: (rect.right - parent.left) / scale - host.clientLeft - 60,
-        top: (bottom - parent.top) / scale - host.clientTop - 60,
+        avoidingFocus,
+        left: (left - parent.left) / scale - host.clientLeft,
+        top: (top - parent.top) / scale - host.clientTop,
       }
       setPosition((previous) =>
         previous?.host === host &&
         previous.left === next.left &&
-        previous.top === next.top
+        previous.top === next.top &&
+        previous.avoidingFocus === next.avoidingFocus
           ? previous
           : next
       )
@@ -102,6 +128,10 @@ export default function MobileBackToTop({
             data-testid="mobile-back-to-top"
             aria-label="回到顶部"
             style={{ left: position.left, top: position.top }}
+            onPointerDown={(event) => {
+              // Keep the button in place until the press completes.
+              if (position.avoidingFocus && event.button === 0) event.preventDefault()
+            }}
             onClick={() => {
               position.target.focus({ preventScroll: true })
               position.target.scrollTo({

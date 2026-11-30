@@ -1,230 +1,287 @@
 import { act, createElement } from 'react'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { registerJSXTestLoader, installTestDOM } from '../../../../scripts/test/reactRuntime.mjs'
+import {
+  installTestDOM,
+  registerJSXTestLoader,
+} from '../../../../scripts/test/reactRuntime.mjs'
+import { workflowOrderScopeFixture } from '../../../../scripts/test/workflowOrderScopeFixture.mjs'
 
-test('explicit order overview groups parallel tasks and highlights the selected task', async (t) => {
-  const dom = installTestDOM()
-  registerJSXTestLoader()
-  const [{ createRoot }, { default: Chain }, { JsonRpc }] = await Promise.all([
-    import('react-dom/client'), import('./WorkflowBusinessChain.jsx'), import('../../../common/utils/jsonRpc.js'),
-  ])
-  const original = JsonRpc.prototype.call
-  JsonRpc.prototype.call = async () => ({ data: {
+const profile = {
+  id: 12,
+  permissions: ['workflow.task.read'],
+  effective_session: { actions: ['workflow.task.read'] },
+}
+const anchor = {
+  id: 41,
+  version: 1,
+  task_name: '核对产品与款号',
+  task_status_key: 'blocked',
+  task_group: 'business_followup',
+  source_type: 'sales_order',
+  source_id: 1,
+  source_no: 'SO-41',
+  owner_role_key: 'sales',
+  blocked_reason: '待补齐规格资料。',
+  due_at: 1795838400,
+  discovery: { stage_key: 'followup', assignee_name: '小周' },
+}
+const row = (id, name, props = {}) => ({
+  ...anchor,
+  id,
+  task_name: name,
+  task_status_key: 'ready',
+  ...props,
+})
+const prep = row(44, '销售资料核对', {
+  task_group: 'sales_order',
+  discovery: { stage_key: 'sales_order' },
+})
+const packaging = row(45, '业务确认包装版本', {
+  task_group: 'packaging',
+  discovery: { stage_key: 'packaging' },
+})
+const different = row(42, '核对产品与款号', {
+  discovery: { stage_key: 'followup', assignee_name: '小林' },
+})
+const closed = row(43, '跟进客户图稿确认', { task_status_key: 'done' })
+const example = workflowOrderScopeFixture('SO-41')
+const payload = (params, items, extra = {}) => ({
+  data: {
+    ...(params.view === 'order' ? example : {}),
+    items,
     truncated: false,
-    items: Array.from({ length: 6 }, (_, index) => ({
-    id: index + 1, task_name: '采购到货点数', task_status_key: index === 5 ? 'blocked' : 'ready', owner_role_key: 'warehouse', discovery: { stage_key: 'purchase_count' }, source_type: 'purchase_order', source_no: `PO-${index + 1}`,
-    })),
-  } })
-  const container = document.createElement('div')
-  document.body.appendChild(container)
-  const root = createRoot(container)
-  t.after(async () => { await act(async () => root.unmount()); container.remove(); JsonRpc.prototype.call = original; dom.restore() })
-  await act(async () => root.render(createElement(Chain, { view: 'order', task: { id: 1, version: 1, source_type: 'purchase_order' }, profile: { id: 12, permissions: ['workflow.task.read'], effective_session: { actions: ['workflow.task.read'] } } })))
-  const group = container.querySelector('.workflow-business-chain__group[data-current]')
-  assert.equal(group.tagName, 'SECTION')
-  assert.equal(container.querySelectorAll('.workflow-business-chain__node').length, 7)
-  assert.equal(container.querySelectorAll('.workflow-business-chain__node[aria-expanded="true"]').length, 1)
-  assert.doesNotMatch(container.textContent, /阶段顺序/u)
-  assert.equal(container.querySelectorAll('.workflow-business-chain__chevron svg[data-icon="right"]').length, 7)
-  assert.equal(group.querySelectorAll('.workflow-business-chain__stage-content > ul > li').length, 2)
-  assert.equal(group.querySelectorAll('.workflow-business-chain__stage-content > ul > li > .workflow-business-chain__marker').length, 2, 'order overview task rows use status nodes beneath the numbered stage')
-  assert.match(group.querySelector('li[aria-current]').textContent, /PO-1/u)
-  const related = group.querySelector('.workflow-business-chain__related')
-  assert.equal(related.open, false)
-  assert.equal(related.querySelectorAll('li').length, 4)
-  assert.match(related.querySelector('summary').textContent, /其他任务 4 项/u)
-  assert.equal(container.querySelector('h4'), null)
-  const shipping = [...container.querySelectorAll('.workflow-business-chain__node')].find((node) => node.textContent.includes('放行与发货'))
-  const shippingIcon = shipping.querySelector('.workflow-business-chain__chevron')
-  await act(async () => shipping.click())
-  assert.equal(shipping.querySelector('.workflow-business-chain__chevron'), shippingIcon)
-  assert.equal(shipping.getAttribute('aria-expanded'), 'true')
-  assert.equal(group.querySelector('.workflow-business-chain__stage-content'), null)
-  assert.match(container.textContent, /当前账号暂无本阶段可见任务/u)
-  assert.doesNotMatch(container.textContent, /PO-1/u)
-  await act(async () => shipping.click())
-  assert.equal(shipping.querySelector('.workflow-business-chain__chevron'), shippingIcon)
-  assert.equal(shipping.getAttribute('aria-expanded'), 'false')
-  assert.equal(container.querySelectorAll('.workflow-business-chain__stage-content').length, 0)
+    ...extra,
+  },
 })
 
-test('many blocked exceptions remain visible as a summary without expanding every task', async (t) => {
+async function mount(t, rpc) {
   const dom = installTestDOM()
   registerJSXTestLoader()
   const [{ createRoot }, { default: Chain }, { JsonRpc }] = await Promise.all([
-    import('react-dom/client'), import('./WorkflowBusinessChain.jsx'), import('../../../common/utils/jsonRpc.js'),
+    import('react-dom/client'),
+    import('./WorkflowBusinessChain.jsx'),
+    import('../../../common/utils/jsonRpc.js'),
   ])
   const original = JsonRpc.prototype.call
-  JsonRpc.prototype.call = async () => ({ data: { truncated: false,
-items: [...Array.from({ length: 67 }, (_, index) => ({
-    id: index + 1,
-task_name: `异常任务 ${index + 1}`,
-task_status_key: index === 0 ? 'ready' : 'blocked',
-    owner_role_key: 'production',
-source_type: 'production_exception_decision',
-exception_id: 8,
-  })), { id: 68, task_name: '待核对任务', owner_role_key: 'production', task_status_key: 'ready', source_type: 'production_order', discovery: { stage_key: 'unclassified' } }] } })
-  const container = document.createElement('div')
-  document.body.appendChild(container)
+  JsonRpc.prototype.call = rpc
+  const container = document.body.appendChild(document.createElement('div'))
+  container.className = 'ant-drawer-body'
   const root = createRoot(container)
-  t.after(async () => { await act(async () => root.unmount()); container.remove(); JsonRpc.prototype.call = original; dom.restore() })
-  await act(async () => root.render(createElement(Chain, { view: 'order', task: { id: 1, version: 1, source_type: 'production_exception_decision' }, profile: { id: 12, permissions: ['workflow.task.read'], effective_session: { actions: ['workflow.task.read'] } } })))
-  const branch = container.querySelector('[aria-label="异常分支"]')
-  assert.equal(branch.querySelector('button').getAttribute('aria-expanded'), 'true')
-  assert.match(branch.querySelector('button').textContent, /66 项受阻/u)
-  assert.equal(branch.querySelectorAll('.workflow-business-chain__stage-content > ul > li').length, 2)
-  assert.deepEqual([...branch.querySelectorAll('.workflow-business-chain__stage-content > ul > li > .workflow-business-chain__marker')].map((node) => node.textContent), ['●', '!'])
-  assert.match(branch.querySelector('summary').textContent, /其他任务 65 项 · 65 项受阻/u)
-  assert.equal(branch.querySelector('details').open, false)
-  assert.equal(container.querySelectorAll('.workflow-business-chain__stage-content').length, 1)
-  const main = container.querySelector('[aria-label="订单阶段"]')
-  assert.deepEqual([...main.querySelectorAll('.workflow-process-stage__marker')].map((marker) => marker.textContent), ['1', '2', '3', '4', '5', '6', '7'])
-  const unknown = container.querySelector('[aria-label="待核对环节"]')
-  assert.equal(main.contains(unknown), false)
-  assert.equal(unknown.querySelector('.workflow-process-stage__marker').textContent, '?')
-  assert.equal(branch.dataset.pending, 'true')
-  assert.ok(branch.querySelector('[aria-label="branches"]'))
-  JsonRpc.prototype.call = async () => ({ data: { truncated: false, items: [{ id: 1, task_name: '已结束的异常任务', owner_role_key: 'production', task_status_key: 'done', source_type: 'production_exception_decision', exception_id: 8 }] } })
-  await act(async () => root.render(createElement(Chain, { view: 'order', task: { id: 1, version: 2, source_type: 'production_exception_decision' }, profile: { id: 12, permissions: ['workflow.task.read'], effective_session: { actions: ['workflow.task.read'] } } })))
-  assert.equal(container.querySelector('[aria-label="异常分支"]').hasAttribute('data-pending'), false)
-  assert.match(container.querySelector('[aria-label="异常分支"]').textContent, /可见任务已结束/u)
-})
+  const render = (props = {}) =>
+    act(async () =>
+      root.render(createElement(Chain, { task: anchor, profile, ...props }))
+    )
+  t.after(async () => {
+    await act(async () => root.unmount())
+    container.remove()
+    JsonRpc.prototype.call = original
+    dom.restore()
+  })
+  const click = async (element) => {
+    assert.ok(element, 'control exists')
+    await act(async () => element.click())
+  }
+  return {
+    container,
+    render,
+    click,
+    group: (key) => container.querySelector(`[data-group-key="${key}"]`),
+    trigger: (id) => container.querySelector(`[data-progress-current="${id}"]`),
+  }
+}
 
-test('business chain retries failed reads and aborts stale reads on task or permission changes', async (t) => {
-  const dom = installTestDOM()
-  registerJSXTestLoader()
-  const [{ createRoot }, { default: Chain }, { JsonRpc }] = await Promise.all([
-    import('react-dom/client'), import('./WorkflowBusinessChain.jsx'), import('../../../common/utils/jsonRpc.js'),
-  ])
-  const original = JsonRpc.prototype.call
-  let fail = true
-  let pending
+test('task and selected document form one stage list, with one visible row per identity and retained return focus', async (t) => {
   const calls = []
-  JsonRpc.prototype.call = async function call(method, params, options) {
-    calls.push({ method, params, options })
-    assert.equal(method, 'get_task_handling_chain')
-    if (pending) return pending
-    if (fail) throw new Error('read failed')
-    return { data: { truncated: false, items: [{ id: params.task_id, task_name: '本订单包装', task_status_key: 'ready', task_group: 'handoff_production_packaging', owner_role_key: 'warehouse', source_type: 'production_wip_batch' }] } }
+  let opened
+  const { container, render, click, group, trigger } = await mount(
+    t,
+    async (method, params) => {
+      if (method === 'get_task') return { data: { task: different } }
+      calls.push(params.view)
+      return payload(
+        params,
+        params.view === 'task'
+          ? [anchor, different, closed]
+          : [anchor, different, closed, prep, packaging]
+      )
+    }
+  )
+  const props = {
+    onOpenTask: (task, position) => {
+      opened = { task, position }
+    },
   }
-  const container = document.createElement('div')
-  document.body.appendChild(container)
-  const root = createRoot(container)
-  const profile = { id: 12, permissions: ['workflow.task.read'], effective_session: { actions: ['workflow.task.read'] } }
-  const render = (id = 1, user = profile) => act(async () => root.render(createElement(Chain, { task: { id, version: 1, source_type: 'production_wip_batch' }, profile: user })))
-  t.after(async () => { await act(async () => root.unmount()); container.remove(); JsonRpc.prototype.call = original; dom.restore() })
+  await render(props)
+  assert.deepEqual(calls.sort(), ['order', 'task'])
+  assert.equal(
+    container.querySelectorAll('section[aria-label="任务进度"]').length,
+    1
+  )
+  assert.match(
+    group('followup').textContent,
+    /同单跟进.*1 项关联待办.*1 项已处理/u
+  )
+  assert.equal(container.querySelectorAll('[data-task-row="42"]').length, 1)
+  assert.match(trigger(41).textContent, /核对产品与款号.*小周/u)
+  assert.match(trigger(42).textContent, /核对产品与款号.*小林.*待办理/u)
+  assert.match(group('followup').textContent, /待补齐规格资料/u)
+  assert.match(trigger(41).parentElement.textContent, /处理截止.*2026年/u)
+  assert.ok(trigger(45))
+  assert.ok(trigger(44))
+  assert.ok(trigger(41))
+  assert.equal(container.querySelectorAll('[data-task-row="43"]').length, 1)
+  await click(container.querySelector('[data-progress-task-id="42"]'))
+  assert.equal(opened.task.id, 42)
+  assert.equal(opened.position.sourceKey, example.source_key)
+  assert.equal(opened.position.triggerTaskID, 42)
+  await render({ ...props, task: { ...anchor, id: 51 } })
+  await render({ ...props, returnTo: opened.position })
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 35)))
+  assert.equal(
+    container.querySelector('[data-progress-task-id="42"]') ===
+      document.activeElement,
+    true
+  )
+  await click(container.querySelector('[data-locate-task]'))
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 25)))
+  assert.equal(document.activeElement === trigger(41), true)
+})
+
+test('failed continuation preserves both scopes; retry uses the same source and offset without duplicates', async (t) => {
+  let fail = true
+  const calls = []
+  const { container, render, click, group } = await mount(
+    t,
+    async (_, params) => {
+      calls.push([params.view, params.offset || 0, params.source_key || ''])
+      if (params.view === 'task') return payload(params, [anchor, different])
+      if (!params.offset)
+        { return payload(params, [anchor, prep], { truncated: true }) }
+      if (fail) throw Error('offline')
+      return payload(params, [prep, packaging])
+    }
+  )
+  const button = (label) =>
+    [...container.querySelectorAll('button')].find((b) =>
+      b.textContent.includes(label)
+    )
   await render()
-  assert.match(container.textContent, /读取失败/u)
+  await click(button('继续加载单据任务'))
+  assert.match(container.textContent, /已加载的任务保留/u)
+  assert.ok(group('followup'))
+  assert.ok(group('order'))
   fail = false
-  await act(async () => container.querySelector('button').click())
-  assert.match(container.textContent, /本订单包装/u)
-  let resolve
-  pending = new Promise((done) => { resolve = done })
-  await render(2)
-  assert.doesNotMatch(container.textContent, /本订单包装/u)
-  const reading = calls.at(-1)
-  await render(2, { id: 12, permissions: [], effective_session: { actions: [] } })
-  assert.equal(reading.options.signal.aborted, true)
-  await act(async () => resolve({ data: { items: [], truncated: false } }))
-  assert.equal(container.textContent, '')
+  await click(button('重试单据任务'))
+  assert.deepEqual(
+    calls.filter((c) => c[0] === 'order').map((c) => c.slice(1)),
+    [
+      [0, ''],
+      [100, example.source_key],
+      [100, example.source_key],
+    ]
+  )
+  assert.ok(group('packing'))
+  assert.equal(container.querySelectorAll('[data-task-row="44"]').length, 1)
 })
 
-test('failed continuation keeps earlier tasks and retries the same page without losing the selected task', async (t) => {
-  const dom = installTestDOM()
-  registerJSXTestLoader()
-  const [{ createRoot }, { default: Chain }, { JsonRpc }] = await Promise.all([
-    import('react-dom/client'), import('./WorkflowBusinessChain.jsx'), import('../../../common/utils/jsonRpc.js'),
-  ])
-  const original = JsonRpc.prototype.call
-  let failContinuation = true
-  const offsets = []
-  JsonRpc.prototype.call = async function call(method, params) {
-    offsets.push(params.offset || 0)
-    if (params.offset && failContinuation) throw new Error('temporary read failure')
-    return { data: { truncated: !params.offset, items: [{ id: params.offset ? 101 : 1, task_name: params.offset ? '后续复检' : '本批次清点', task_status_key: 'ready', owner_role_key: 'warehouse', source_type: 'production_wip_batch' }] } }
-  }
-  const container = document.createElement('div')
-  document.body.appendChild(container)
-  const root = createRoot(container)
-  t.after(async () => { await act(async () => root.unmount()); container.remove(); JsonRpc.prototype.call = original; dom.restore() })
-  await act(async () => root.render(createElement(Chain, { task: { id: 1, version: 1, source_type: 'production_wip_batch' }, profile: { id: 12, permissions: ['workflow.task.read'], effective_session: { actions: ['workflow.task.read'] } } })))
-  await act(async () => container.querySelector('button').click())
-  assert.match(container.textContent, /读取失败/u)
-  assert.match(container.querySelector('li[aria-current]').textContent, /本批次清点/u)
-  failContinuation = false
-  await act(async () => container.querySelector('button').click())
-  assert.deepEqual(offsets, [0, 100, 100])
-  assert.match(container.textContent, /本批次清点/u)
-  assert.match(container.textContent, /后续复检/u)
-  assert.equal(container.querySelectorAll('li').length, 2)
-  assert.equal(container.querySelector('[role="alert"]'), null)
-})
-
-test('focused task details do not duplicate the current task and expose related history by default', async (t) => {
-  const dom = installTestDOM()
-  registerJSXTestLoader()
-  const [{ createRoot }, { default: Chain }, { JsonRpc }] = await Promise.all([
-    import('react-dom/client'), import('./WorkflowBusinessChain.jsx'), import('../../../common/utils/jsonRpc.js'),
-  ])
-  const original = JsonRpc.prototype.call
-  const task = { id: 801, version: 1, task_name: '处理返工异常', source_type: 'production_fact', source_id: 41, task_status_key: 'ready', owner_role_key: 'production' }
-  const pending = { ...task, id: 805, task_name: '登记成品收仓', owner_role_key: 'warehouse' }
-  const done = { ...task, id: 803, task_name: '前轮复检已记录', task_status_key: 'done', completed_at: 1800000000 }
-  const latest = { ...task, id: 802, task_name: '最近一次复检', task_status_key: 'done', completed_at: 1800000200 }
-  const returned = { ...task, id: 807, task_name: '前轮方案已退回', task_status_key: 'rejected', completed_at: 1800000100 }
-  const cancelled = { ...task, id: 804, task_name: '前轮安排已撤回', task_status_key: 'withdrawn', completed_at: null }
-  const opened = []
-  JsonRpc.prototype.call = async (method, params) => method === 'get_task'
-    ? { data: { task: { ...pending, id: params.task_id } } }
-    : { data: { truncated: false, items: [task, done, pending, cancelled, latest, returned] } }
-  const profile = { id: 12, permissions: ['workflow.task.read'], effective_session: { actions: ['workflow.task.read'] } }
-  const container = document.createElement('div')
-  document.body.appendChild(container)
-  const root = createRoot(container)
-  const render = (next = task) => act(async () => root.render(createElement(Chain, { task: next, profile, focused: true, onOpenTask: (value) => opened.push(value) })))
-  t.after(async () => { await act(async () => root.unmount()); container.remove(); JsonRpc.prototype.call = original; dom.restore() })
+test('late responses cannot populate a different task or an account that has lost task read permission', async (t) => {
+  const pending = []
+  const { container, render } = await mount(
+    t,
+    (m, params, options) =>
+      new Promise((resolve) => pending.push({ params, options, resolve }))
+  )
   await render()
-  assert.doesNotMatch(container.textContent, /处理返工异常/u)
-  assert.equal(container.querySelector('[aria-current="step"]'), null)
-  assert.match(container.querySelector('[aria-label="关联待办"]').textContent, /登记成品收仓/u)
-  assert.equal(container.querySelector('[aria-label="关联待办"] .workflow-process-stage__marker').textContent, '●')
-  const history = container.querySelector('.workflow-business-chain__history')
-  assert.equal(history.open, true)
-  assert.match(history.querySelector('summary').textContent, /关联已处理任务 4 项/u)
-  assert.doesNotMatch(history.querySelector('summary').textContent, /最近在前|从早到晚/u)
-  const rows = [...history.querySelectorAll('li')]
-  assert.deepEqual(rows.map((row) => row.querySelector('.workflow-process-stage__marker').textContent), ['✓', '↩', '✓', '−'], 'related history shows recorded result nodes instead of invented step numbers')
-  assert.equal(container.querySelectorAll('.workflow-business-chain__task > .workflow-business-chain__marker[aria-hidden="true"]').length, 5)
-  assert.match(rows[0].textContent, /最近一次复检/u)
-  assert.match(rows[1].textContent, /前轮方案已退回/u)
-  assert.match(rows[2].textContent, /前轮复检已记录/u)
-  assert.match(rows[3].textContent, /前轮安排已撤回.*结束时间未记录/u)
-  assert.match(history.textContent, /前轮复检已记录.*结束于/u)
-  await act(async () => history.querySelector('summary').click())
-  assert.equal(history.open, false)
-  await render({ ...task, version: 2 })
-  assert.equal(container.querySelector('.workflow-business-chain__history').open, false)
-  await act(async () => container.querySelector('[aria-label="关联待办"] button').click())
-  assert.equal(opened[0].id, pending.id)
-  await render({ ...task, id: 806 })
-  assert.equal(container.querySelector('.workflow-business-chain__history').open, true)
+  await render({ task: { ...anchor, id: 71 } })
+  assert.equal(pending.length, 4)
+  assert.ok(pending.slice(0, 2).every((r) => r.options.signal.aborted))
+  await act(async () => {
+    for (const r of pending.slice(0, 2))
+      { r.resolve(payload(r.params, [row(99, '上一任务的迟到结果')])) }
+  })
+  assert.doesNotMatch(container.textContent, /上一任务的迟到结果/u)
+  await render({
+    task: { ...anchor, id: 71 },
+    profile: { id: 12, permissions: [], effective_session: { actions: [] } },
+  })
+  assert.ok(pending.every((r) => r.options.signal.aborted))
+  await act(async () => {
+    for (const r of pending.slice(2)) r.resolve(payload(r.params, [different]))
+  })
+  assert.equal(container.querySelector('[data-task-row]'), null)
+  assert.match(container.textContent, /无权/u)
 })
 
-test('a focused shipment with no related tasks keeps only the order overview entry', async (t) => {
-  const dom = installTestDOM()
-  registerJSXTestLoader()
-  const [{ createRoot }, { default: Chain }, { JsonRpc }] = await Promise.all([
-    import('react-dom/client'), import('./WorkflowBusinessChain.jsx'), import('../../../common/utils/jsonRpc.js'),
-  ])
-  const original = JsonRpc.prototype.call
-  const task = { id: 901, version: 1, task_name: '准备并办理发货', source_type: 'shipment', source_id: 90, task_status_key: 'ready', owner_role_key: 'sales' }
-  JsonRpc.prototype.call = async () => ({ data: { truncated: false, items: [task] } })
-  const container = document.createElement('div')
-  document.body.appendChild(container)
-  const root = createRoot(container)
-  t.after(async () => { await act(async () => root.unmount()); container.remove(); JsonRpc.prototype.call = original; dom.restore() })
-  await act(async () => root.render(createElement(Chain, { task, focused: true, emptyAction: createElement('button', null, '查看整单进度'), profile: { id: 12, is_super_admin: true, effective_session: { actions: ['workflow.task.read'] } } })))
-  assert.equal(container.querySelector('.workflow-business-chain'), null)
-  assert.equal(container.textContent, '查看整单进度')
+test('a denied or failing order read keeps independently visible related tasks and offers a scoped retry', async (t) => {
+  let fail = true
+  let taskReads = 0
+  const { container, render, click, group } = await mount(
+    t,
+    async (_, params) => {
+      if (params.view === 'task') {
+        taskReads++
+        return payload(params, [anchor, different])
+      }
+      if (fail) throw Error('denied')
+      return payload(params, [anchor, prep])
+    }
+  )
+  await render()
+  assert.ok(group('followup'))
+  assert.match(
+    container.querySelector('[role="alert"]').textContent,
+    /单据任务/u
+  )
+  fail = false
+  await click(container.querySelector('[role="alert"] button'))
+  assert.ok(group('order'))
+  assert.equal(taskReads, 1)
+})
+
+test('overlapping pages use the latest read for the row without losing its two memberships', async (t) => {
+  let fail = true
+  const { container, render, click, group, trigger } = await mount(t, async (_, params) => {
+    if (params.view === 'task' && fail) throw new Error('temporary')
+    return payload(params, [anchor, {
+      ...different,
+      task_status_key: params.view === 'task' ? 'done' : 'ready',
+    }])
+  })
+  await render()
+  assert.ok(trigger(different.id))
+  fail = false
+  await click(container.querySelector('[role="alert"] button'))
+  const follow = group('followup')
+  assert.equal(follow.querySelectorAll('[data-task-row="42"]').length, 1)
+  assert.match(follow.textContent, /1 项已处理/u)
+  assert.match(follow.textContent, /所选单据/u)
+  assert.doesNotMatch(trigger(different.id).textContent, /待办理/u)
+})
+
+test('return focus waits for retry when the trigger is on a failed continuation page', async (t) => {
+  let fail = true
+  let restored = 0
+  const { container, render, click } = await mount(t, async (_, params) => {
+    if (params.view === 'task') return payload(params, [anchor])
+    if (!params.offset) return payload(params, [anchor, prep], { truncated: true })
+    if (fail) throw new Error('temporary')
+    return payload(params, [packaging])
+  })
+  const returnTo = { triggerTaskID: packaging.id, sourceKey: example.source_key, orderOffset: 100, taskOffset: 0 }
+  const props = { returnTo, onOpenTask() {}, onProgressRestored() { restored++ } }
+  await render(props)
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 25)))
+  assert.equal(restored, 0)
+  fail = false
+  await click(container.querySelector('[role="alert"] button'))
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 30)))
+  assert.equal(restored, 1)
+  assert.equal(document.activeElement?.dataset.progressTaskId, String(packaging.id))
+  const other = container.querySelector('[data-locate-task]')
+  other.focus()
+  await render({ ...props, returnTo: structuredClone(returnTo) })
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 30)))
+  assert.equal(document.activeElement === other, true)
+  assert.equal(restored, 1)
 })

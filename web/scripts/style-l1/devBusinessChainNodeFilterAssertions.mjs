@@ -3,13 +3,16 @@ import { expect } from 'playwright/test'
 export async function chooseChainNodeView(page, editor, label) {
   await editor.getByRole('button', { name: /^筛选业务节点 · /u }).click()
   const panel = page.getByRole('dialog', { name: '筛选业务节点', exact: true })
-  await panel.getByRole('group', { name: '常用视角' }).getByRole('button', { name: label, exact: true }).click()
+  const choice = panel.getByRole('group', { name: '常用视角', exact: true }).getByRole('button', { name: label, exact: true })
+  await choice.click()
+  await expect(choice).toHaveAttribute('aria-pressed', 'true')
   await panel.getByRole('button', { name: '收起', exact: true }).click()
+  await expect(panel).toBeHidden()
 }
 
 export async function assertChainNodeFilters(page, editor, assert) {
   const search = editor.getByRole('textbox', {
-    name: '搜索链路或业务节点',
+    name: '搜索节点库',
     exact: true,
   })
   const trigger = editor.getByRole('button', { name: /^筛选业务节点 · /u })
@@ -93,16 +96,15 @@ export async function assertChainNodeFilters(page, editor, assert) {
   ).toHaveCount(2)
   const firstSource = items.getByRole('button', { name: /^查看：订单审批（/u }).first()
   await firstSource.click()
-  await expect(items).toBeHidden()
+  await expect(items).toBeVisible()
 
   await editor.getByRole('button', { name: '关闭画布说明', exact: true }).click()
   await expect(firstSource).toBeFocused()
   await expect(firstSource).toHaveAccessibleDescription(/销售 · 协同任务/u)
   await expect(firstSource).not.toHaveAttribute('aria-current', 'true')
-  await editor.getByRole('button', { name: '收起节点库面板', exact: true }).press('Enter')
-  const reopen = editor.getByRole('button', { name: '展开节点库', exact: true })
-  await expect(reopen).toBeFocused()
-  await reopen.press('Enter')
+  await editor.getByRole('tab', { name: '浏览流程', exact: true }).click()
+  await expect(items).toBeHidden()
+  await editor.getByRole('tab', { name: '编辑视图', exact: true }).click()
   await expect(branch).toHaveAttribute('aria-expanded', 'true')
   assert.equal(
     await read(),
@@ -115,9 +117,9 @@ export async function assertChainNodeFilters(page, editor, assert) {
     { width: 1920, height: 1080 },
   ]) {
     await page.setViewportSize(size)
-    const libraryBox = await editor.getByRole('complementary', { name: '业务节点库' }).boundingBox()
     const resultsBox = await items.boundingBox()
-    assert(resultsBox.y - libraryBox.y <= 100, '结果紧随匹配数和已用条件')
+    const summary = await editor.locator('.erp-chain-design__library-summary').boundingBox()
+    assert(resultsBox.y >= summary.y + summary.height && resultsBox.y - summary.y - summary.height <= 8, '结果紧随已用条件')
     const anchor = await search.boundingBox()
     await trigger.click()
     // Check the floating box throughout its opening, including the short viewport that cannot fit below the trigger.

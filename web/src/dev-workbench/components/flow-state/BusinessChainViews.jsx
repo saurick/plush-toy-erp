@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
 import { Alert, Button, Space, Spin, Tag } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import AppSelect from '@/common/components/select/AppSelect'
@@ -212,8 +212,8 @@ function BusinessChainOverviewView({
               <strong>
                 只证明定位到所属链；尚未证明上下游完成或业务事实已落账
               </strong>
-              <details className="erp-dev-disclosure erp-dev-flow-developer-details">
-                <summary>查看查询边界与开发者信息</summary>
+              <section className="erp-dev-reading-section erp-dev-flow-developer-details">
+                <h3>查询边界与开发者信息</h3>
                 <dl>
                   <div>
                     <dt>数据来源</dt>
@@ -230,7 +230,7 @@ function BusinessChainOverviewView({
                     </dd>
                   </div>
                 </dl>
-              </details>
+              </section>
             </div>
           ) : null}
         </section>
@@ -252,7 +252,6 @@ function BusinessChainView({
 }) {
   const technicalRef = useRef(null)
   const initialNodeFocus = useRef(focusNode)
-  const [technicalOpen, setTechnicalOpen] = useState(focusNode)
   useEffect(() => {
     if (!initialNodeFocus.current) return undefined
     const frame = requestAnimationFrame(() => technicalRef.current?.scrollIntoView({ block: 'start' }))
@@ -386,8 +385,8 @@ function BusinessChainView({
                 </div>
               </dl>
               <strong>尚未证明业务事实已落账</strong>
-              <details className="erp-dev-disclosure erp-dev-flow-developer-details">
-                <summary>查看查询边界与开发者信息</summary>
+              <section className="erp-dev-reading-section erp-dev-flow-developer-details">
+                <h3>查询边界与开发者信息</h3>
                 <dl>
                   <div>
                     <dt>数据来源</dt>
@@ -404,7 +403,7 @@ function BusinessChainView({
                     </dd>
                   </div>
                 </dl>
-              </details>
+              </section>
             </div>
           ) : null}
         </section>
@@ -417,21 +416,18 @@ function BusinessChainView({
         steps={roleSteps}
         onExploreNode={(key) => {
           onSelectNode(key)
-          setTechnicalOpen(true)
           requestAnimationFrame(() =>
             technicalRef.current?.scrollIntoView({ block: 'start' })
           )
         }}
       />
 
-      <details
-        className="erp-dev-disclosure erp-dev-flow-developer-details"
+      <section
+        className="erp-dev-reading-section erp-dev-flow-developer-details"
         data-business-chain-technical
         ref={technicalRef}
-        open={technicalOpen}
-        onToggle={(event) => setTechnicalOpen(event.currentTarget.open)}
       >
-        <summary>单据、状态与系统衔接</summary>
+        <h3>单据、状态与系统衔接</h3>
         <section className="erp-dev-flow-chain-workspace">
           <div className="erp-dev-flow-chain-map">
             <div className="erp-dev-flow-section-heading">
@@ -523,11 +519,11 @@ function BusinessChainView({
                           {edge.from === node.key ? '流向' : '来自'}：
                           {peer?.label || peerKey}
                         </span>
-                        <details className="erp-dev-disclosure">
-                          <summary>查看为什么不能直接算业务完成</summary>
+                        <section className="erp-dev-reading-section">
+                          <h3>业务完成的判断边界</h3>
                           <p>{edge.factBoundary}</p>
 
-                        </details>
+                        </section>
                       </li>
                     )
                   })}
@@ -541,11 +537,11 @@ function BusinessChainView({
 
           </aside>
         </section>
-        <details className="erp-dev-disclosure erp-dev-flow-cross-cutting">
-          <summary>
-            查看其他公共规则与特殊情况（
+        <section className="erp-dev-reading-section erp-dev-flow-cross-cutting">
+          <h3>
+            其他公共规则与特殊情况（
             {catalog.businessChainCoverage.excludedMachineKeys.length}）
-          </summary>
+          </h3>
           <dl>
             {catalog.businessChainCoverage.excludedMachineKeys.map((key) => (
               <div key={key}>
@@ -556,8 +552,8 @@ function BusinessChainView({
               </div>
             ))}
           </dl>
-        </details>
-      </details>
+        </section>
+      </section>
     </div>
   )
 }

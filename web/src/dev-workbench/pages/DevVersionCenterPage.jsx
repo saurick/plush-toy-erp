@@ -10,8 +10,8 @@ import {
   issueDescription,
 } from './delivery/version/shared.jsx'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp.jsx'
-import Segmented from '@/common/components/navigation/SlidingSegmented'
 import Tabs from '@/common/components/navigation/SlidingTabs'
+import AppSelect from '@/common/components/select/AppSelect'
 import DevCustomerScopeSelector from '../components/DevCustomerScopeSelector.jsx'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
@@ -23,6 +23,7 @@ import {
 } from '../config/devDelivery.mjs'
 
 const { Text, Title } = Typography
+const deploymentEnvironmentOptions = DEV_DELIVERY_TARGETS.map(({ key, label }) => ({ value: key, label }))
 
 export default function DevVersionCenterPage() {
   const {
@@ -133,28 +134,52 @@ export default function DevVersionCenterPage() {
       <DevPageNav />
       <DevReadingReturn ready={customerReady && !refreshBusy} />
       <DevPageHeader
-        className="erp-dev-hub-header"
+        className="erp-dev-hub-header erp-dev-version-header"
         title={
-          <div className="erp-dev-hub-header__copy">
-            <span className="erp-dev-hub-header__icon">
-              <DeploymentUnitOutlined aria-hidden="true" />
-            </span>
-            <Title level={1} className="erp-dev-hub-title">
-              版本发布
-            </Title>
+          <div className="erp-dev-version-header__title">
+            <div className="erp-dev-hub-header__copy">
+              <span className="erp-dev-hub-header__icon">
+                <DeploymentUnitOutlined aria-hidden="true" />
+              </span>
+              <Title level={1} className="erp-dev-hub-title">
+                版本发布
+              </Title>
+            </div>
+            <section
+              className="erp-dev-workbench-header-context erp-dev-version-context"
+              aria-label="版本发布范围"
+            >
+              <DevCustomerScopeSelector
+                compact
+                label="客户"
+                note=""
+                scope={customerScope}
+                onChange={customerScope.selectCustomer}
+                disabled={isMutationRunning}
+                invalidDescription="当前甲方没有登记发布目标；版本、部署、回滚与目标状态读取均已停止。"
+              />
+
+              <div className="erp-dev-version-target-context">
+                <AppSelect
+                  className="erp-dev-version-target-select"
+                  label="部署环境"
+                  value={selectedTargetKey}
+                  allowClear={false /* 不可清空：版本、部署和回执始终以已登记环境为范围。 */}
+                  virtual={false}
+                  disabled={isMutationRunning}
+                  options={deploymentEnvironmentOptions}
+                  onChange={setSelectedTargetKey}
+                />
+                <SupplementalHelp
+                  label="数据保留方式"
+                  content={selectedTargetDefinition.dataBoundary}
+                  placement="bottom"
+                >
+                  数据保留方式
+                </SupplementalHelp>
+              </div>
+            </section>
           </div>
-        }
-        navigation={
-          <DevTaskNav
-            compact
-            idPrefix="dev-version"
-            ariaLabel="版本发布视图"
-            items={workspaceItems.map(({ key, label }) => ({ value: key, label }))}
-            value={activeView}
-            onChange={(view) => {
-              if (view !== activeView) selectView(view)
-            }}
-          />
         }
         tools={
           <div className="erp-dev-version-header-actions erp-dev-workbench-tools">
@@ -173,52 +198,31 @@ export default function DevVersionCenterPage() {
         }
         context={
           <>
-            <section
-              className="erp-dev-workbench-header-context erp-dev-version-context"
-              aria-label="版本发布范围"
-            >
-              <DevCustomerScopeSelector
+            <div className="erp-dev-page-header__navigation">
+              <DevTaskNav
                 compact
-                label="客户"
-                note=""
-                scope={customerScope}
-                onChange={customerScope.selectCustomer}
-                disabled={isMutationRunning}
-                invalidDescription="当前甲方没有登记发布目标；版本、部署、回滚与目标状态读取均已停止。"
+                idPrefix="dev-version"
+                ariaLabel="版本发布视图"
+                items={workspaceItems.map(({ key, label }) => ({ value: key, label }))}
+                value={activeView}
+                onChange={(view) => {
+                  if (view !== activeView) selectView(view)
+                }}
               />
-
-              <div className="erp-dev-version-target-context">
-                <Text strong>部署目标</Text>
-                <Segmented
-                  aria-label="切换当前操作目标"
-                  value={selectedTargetKey}
-                  disabled={isMutationRunning}
-                  options={DEV_DELIVERY_TARGETS.map((item) => ({
-                    label: item.label,
-                    value: item.key,
-                  }))}
-                  onChange={setSelectedTargetKey}
-                />
-                <SupplementalHelp
-                  label="数据保留方式"
-                  content={selectedTargetDefinition.dataBoundary}
-                  placement="bottom"
-                >
-                  数据保留方式
-                </SupplementalHelp>
-              </div>
-            </section>
+            </div>
             {['versions', 'overview'].includes(activeView) ? (
-              <Tooltip title={canDispatch ? '' : dispatchExplanation}>
-                <Button
-                  type={activeView === 'overview' ? 'primary' : 'default'}
-                  icon={<CloudUploadOutlined aria-hidden="true" />}
-                  disabled={!canDispatch}
-                  onClick={() => setReleaseModalOpen(true)}
-                >
-                  生成发布制品
-                </Button>
-              </Tooltip>
+              <div className="erp-dev-version-header__release">
+                <Tooltip title={canDispatch ? '' : dispatchExplanation}>
+                  <Button
+                    type={activeView === 'overview' ? 'primary' : 'default'}
+                    icon={<CloudUploadOutlined aria-hidden="true" />}
+                    disabled={!canDispatch}
+                    onClick={() => setReleaseModalOpen(true)}
+                  >
+                    生成发布制品
+                  </Button>
+                </Tooltip>
+              </div>
             ) : null}
           </>
         }

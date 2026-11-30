@@ -20,15 +20,11 @@ export default function BusinessLineTable({
   className = '',
   tableClassName = '',
   minWidth,
-  expandableDetails = false,
   scrollControlsInToolbar = false,
   stickyHeader = scrollControlsInToolbar,
 }) {
-  const tableColumns = expandableDetails
-    ? [{ key: 'details', label: '补充', width: 44, className: 'erp-line-item-table__disclosure' }, ...columns]
-    : columns
-  const columnCount = tableColumns.length
-  const context = React.useMemo(() => ({ expandableDetails, columnCount }), [expandableDetails, columnCount])
+  const columnCount = columns.length
+  const context = React.useMemo(() => ({ columnCount }), [columnCount])
   return (
     <LineTableContext.Provider value={context}>
       <BusinessLineTableSurface header={header}>
@@ -43,19 +39,18 @@ export default function BusinessLineTable({
           <table
             className={`erp-line-item-table ${tableClassName}`.trim()}
             data-business-line-table
-            data-line-details-column={expandableDetails ? 'true' : undefined}
             data-table-lines="appearance"
             aria-label={label}
             style={minWidth === undefined ? undefined : { minWidth }}
           >
             <colgroup>
-              {tableColumns.map((column, index) => (
+              {columns.map((column, index) => (
                 <col key={column.key ?? index} className={column.colClassName} style={column.flexible ? undefined : { width: column.width }} />
               ))}
             </colgroup>
             <thead>
               <tr>
-                {tableColumns.map((column, index) => (
+                {columns.map((column, index) => (
                   <th key={column.key ?? index} className={column.className} scope="col" title={column.hint}>
                     {column.required ? <span className="erp-line-item-table__required" aria-hidden="true">*{' '}</span> : null}
                     {column.label}

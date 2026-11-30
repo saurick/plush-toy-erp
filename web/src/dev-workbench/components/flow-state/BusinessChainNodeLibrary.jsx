@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { Button, Checkbox } from 'antd'
 import { CheckOutlined, MenuFoldOutlined } from '@ant-design/icons'
 import AnchoredControlPopover, { FilterPopoverButton } from '@/common/components/overlay/AnchoredControlPopover.jsx'
@@ -9,8 +9,7 @@ import FilterField from '@/common/components/navigation/FilterField.jsx'
 import DiagramNodeIcon from '@/common/components/diagram/DiagramNodeIcon.jsx'
 import { diagramDomainStyle } from '@/common/components/diagram/diagramSemantics.mjs'
 import AppEmpty from '@/common/components/empty/AppEmpty.jsx'
-import Directory, { DirectoryBranch, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
-import useDirectoryExpansion from '@/common/components/navigation/useDirectoryExpansion.js'
+import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import {
   CHAIN_CONNECTION_LABELS,
   CHAIN_DESIGN_DOMAINS,
@@ -35,6 +34,10 @@ const emptyFacets = { domain: '', type: '', role: '', chain: '' }
 export default function BusinessChainNodeLibrary({
   id: libraryId,
   hidden = false,
+  editingView = false,
+  viewKey = editingView ? 'edit' : 'browse',
+  searchRef,
+  searchDraft,
   library,
   present,
   selectedNodeId,
@@ -58,6 +61,7 @@ export default function BusinessChainNodeLibrary({
   const trigger = useRef(null)
   const panel = useRef(null)
   const id = useId()
+  useEffect(() => { setOpen(false) }, [viewKey])
   const change = (value, nextScope) => {
     if (nextScope) setNodeScope(nextScope)
     setFilters((previous) => ({ ...previous, ...value }))
@@ -77,8 +81,6 @@ export default function BusinessChainNodeLibrary({
         )
       : null
   const entries = filterBusinessChainEntries(library, effectiveFilters, allowed)
-  const branchKeys = entries.filter(({ nodes }) => nodes.length > 1).map(({ key }) => key)
-  const expansion = useDirectoryExpansion(branchKeys)
   const term = filters.search.trim()
   const matchingChains = term && !connecting ? library.chains.filter(({ label }) => label.includes(term)) : []
   const fields = [
@@ -101,7 +103,8 @@ export default function BusinessChainNodeLibrary({
   ].join(' · ')
   const quickViews = CHAIN_NODE_VIEWS.filter(({ value }) => ['steps', 'tasks', 'exceptions'].includes(value))
   const expandedScope = nodeScope === 'all' && chainKey !== 'all'
-  const count = activeFields.length + Number(expandedScope) + Number(!quickViews.some(({ value }) => value === filters.view))
+  const customView = editingView ? !quickViews.some(({ value }) => value === filters.view) : filters.view !== 'all'
+  const count = activeFields.length + Number(expandedScope) + Number(customView)
   const close = () => {
     setOpen(false)
     trigger.current?.focus({ preventScroll: true })
@@ -119,7 +122,7 @@ export default function BusinessChainNodeLibrary({
     const title = variant ? node.variantLabel || node.chainLabel : node.label
     const actionLabel = variant ? `${node.label}（${title}）` : title
     const descriptionId = `${id}-node-${node.id}`
-    const canAdd = !present.has(node.id)
+    const canAdd = Boolean(onAdd) && !present.has(node.id)
     return (
       <div
         key={node.id}
@@ -132,12 +135,13 @@ export default function BusinessChainNodeLibrary({
         style={diagramDomainStyle(node.domain)}
         data-candidate={status}
         draggable={canAdd}
-        onDragStart={(event) => {
+        onDragStart={canAdd ? (event) => {
           event.dataTransfer.setData('application/x-plush-chain-node', node.id)
           event.dataTransfer.effectAllowed = 'copy'
-        }}
+        } : undefined}
       >
         <DirectoryItem
+          id={`${descriptionId}-entry`}
           aria-label={`查看：${actionLabel}`}
           aria-describedby={descriptionId}
           aria-current={selectedNodeId === node.id ? 'true' : undefined}
@@ -160,133 +164,131 @@ export default function BusinessChainNodeLibrary({
       </div>
     )
   }
-  const searchTools = (
-    <div className="erp-chain-design__search-tools" role="group" aria-label="查找节点">
+  const search = (
+    <div className="erp-chain-design__search-tools" role="group" aria-label={editingView ? '查找可加入节点' : '查找节点'}>
       <SearchInput
-        aria-label="搜索链路或业务节点"
-        placeholder="查找链路、步骤、单据或岗位"
+        key={viewKey}
+        ref={searchRef}
+        aria-label={editingView ? '搜索节点库' : '搜索链路或业务节点'}
+        placeholder={editingView ? '查找可加入的节点' : '查找链路、步骤、单据或岗位'}
         resetKey={`${chainKey}:${searchReset}`}
         value={filters.search}
+        initialDraft={searchDraft}
         onSearch={(search) => change({ search })}
         onSubmitted={onShowResults}
         allowClear
       />
-
-      <FilterChipGroup
-        aria-label="节点快捷筛选"
-        value={filters.view}
-        options={quickViews}
-        onChange={(view) => change({ view, type: '' })}
-      />
-      <AnchoredControlPopover
-        trigger="click"
-        open={open}
-        onOpenChange={setOpen}
-        placement="bottomLeft"
-        getPopupContainer={(element) => element.closest('.erp-chain-design-shell') || element.parentElement}
-        classNames={{ root: 'erp-chain-node-filter-popover' }}
-        afterOpenChange={(visible) => {
-          if (visible) panel.current?.focus({ preventScroll: true })
-        }}
-        content={
-          <section
-            ref={panel}
-            id={id}
-            tabIndex={-1}
-            role="dialog"
-            aria-label="筛选业务节点"
-            className="erp-chain-node-filters"
-            onKeyDownCapture={closeOnEscape}
-          >
-            <FilterPopoverPanel
-              panelRef={panel}
-              fieldsClassName="erp-chain-node-filters__fields"
-              onClear={() => change(emptyFacets, 'current')}
-              clearDisabled={!activeFields.length && !expandedScope}
-              onDismiss={close}
-            >
-              <section aria-label="来源链路">
-                <FilterField
-                  label={
-                    <span className="erp-chain-node-filters__source-heading">
-                      <span>来源链路</span>
-                      <Button
-                        size="small"
-                        type="text"
-                        disabled={!filters.chain}
-                        onClick={() => change({ chain: '' })}
-                      >
-                        清空来源链路
-                      </Button>
-                    </span>
-                  }
-                >
-                  {library.chainOptionGroups.length > 0 ? (
-                    <div className="erp-chain-node-filters__source-groups">
-                      {library.chainOptionGroups.map(({ key, label, options }) => (
-                        <FilterChipGroup
-                          key={key}
-                          label={label}
-                          value={filters.chain}
-                          options={options}
-                          selectedIndicator={<CheckOutlined aria-hidden="true" />}
-                          onChange={(chain) => change({ chain }, 'all')}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <AppEmpty variant="inline" description="暂无来源链路" />
-                  )}
-                </FilterField>
-              </section>
-              <FilterChipGroup
-                label="搜索范围"
-                aria-label="节点库范围"
-                value={chainKey === 'all' ? 'all' : nodeScope}
-                options={[
-                  { value: 'current', label: '当前链', disabled: chainKey === 'all' },
-                  { value: 'all', label: '全库' },
-                ]}
-                onChange={(scope) => change(scope === 'current' ? { chain: '' } : {}, scope)}
-              />
-              <FilterChipGroup
-                label="常用视角"
-                value={filters.view}
-                options={CHAIN_NODE_VIEWS}
-                onChange={(view) => change({ view, type: '' })}
-              />
-              {fields.filter(({ key }) => key !== 'chain').map((field) => (
-                <section key={field.key} aria-label={field.label}>
-                  <FilterChipGroup
-                    label={field.label}
-                    aria-label={`按${field.label}筛选`}
-                    value={filters[field.key]}
-                    options={businessChainFacetOptions(
-                      library,
-                      effectiveFilters,
-                      field.key,
-                      [{ value: '', label: '全部' }, ...field.options],
-                      allowed,
-                    )}
-                    onChange={(value) => change({ [field.key]: value })}
-                  />
-                </section>
-              ))}
-            </FilterPopoverPanel>
-          </section>
-        }
-      >
-        <FilterPopoverButton
-          ref={trigger}
-          count={count}
-          aria-label={`筛选业务节点 · ${filterSummary}`}
-          title={filterSummary}
-          aria-expanded={open}
-          aria-controls={open ? id : undefined}
-          onKeyDown={closeOnEscape}
-        />
-      </AnchoredControlPopover>
     </div>
+  )
+  const filter = (
+    <AnchoredControlPopover
+      trigger="click"
+      open={open && !hidden}
+      onOpenChange={setOpen}
+      placement="bottomRight"
+      getPopupContainer={(element) => element.closest('.erp-chain-design-shell') || element.parentElement}
+      classNames={{ root: 'erp-chain-node-filter-popover' }}
+      afterOpenChange={(visible) => {
+        if (visible) panel.current?.focus({ preventScroll: true })
+      }}
+      content={
+        <section
+          ref={panel}
+          id={id}
+          tabIndex={-1}
+          role="dialog"
+          aria-label="筛选业务节点"
+          className="erp-chain-node-filters"
+          onKeyDownCapture={closeOnEscape}
+        >
+          <FilterPopoverPanel
+            panelRef={panel}
+            fieldsClassName="erp-chain-node-filters__fields"
+            onClear={() => change(emptyFacets, 'current')}
+            clearDisabled={!activeFields.length && !expandedScope}
+            onDismiss={close}
+          >
+            <section aria-label="来源链路">
+              <FilterField
+                label={
+                  <span className="erp-chain-node-filters__source-heading">
+                    <span>来源链路</span>
+                    <Button
+                      size="small"
+                      type="text"
+                      disabled={!filters.chain}
+                      onClick={() => change({ chain: '' })}
+                    >
+                      清空来源链路
+                    </Button>
+                  </span>
+                }
+              >
+                {library.chainOptionGroups.length > 0 ? (
+                  <div className="erp-chain-node-filters__source-groups">
+                    {library.chainOptionGroups.map(({ key, label, options }) => (
+                      <FilterChipGroup
+                        key={key}
+                        label={label}
+                        value={filters.chain}
+                        options={options}
+                        selectedIndicator={<CheckOutlined aria-hidden="true" />}
+                        onChange={(chain) => change({ chain }, 'all')}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <AppEmpty variant="inline" description="暂无来源链路" />
+                )}
+              </FilterField>
+            </section>
+            <FilterChipGroup
+              label="搜索范围"
+              aria-label="节点库范围"
+              value={chainKey === 'all' ? 'all' : nodeScope}
+              options={[
+                { value: 'current', label: '当前链', disabled: chainKey === 'all' },
+                { value: 'all', label: '全库' },
+              ]}
+              onChange={(scope) => change(scope === 'current' ? { chain: '' } : {}, scope)}
+            />
+            <FilterChipGroup
+              label="常用视角"
+              value={filters.view}
+              options={CHAIN_NODE_VIEWS}
+              onChange={(view) => change({ view, type: '' })}
+            />
+            {fields.filter(({ key }) => key !== 'chain').map((field) => (
+              <section key={field.key} aria-label={field.label}>
+                <FilterChipGroup
+                  label={field.label}
+                  aria-label={`按${field.label}筛选`}
+                  value={filters[field.key]}
+                  options={businessChainFacetOptions(
+                    library,
+                    effectiveFilters,
+                    field.key,
+                    [{ value: '', label: '全部' }, ...field.options],
+                    allowed,
+                  )}
+                  onChange={(value) => change({ [field.key]: value })}
+                />
+              </section>
+            ))}
+          </FilterPopoverPanel>
+        </section>
+      }
+    >
+      <FilterPopoverButton
+        ref={trigger}
+        count={count}
+        aria-label={`筛选业务节点 · ${filterSummary}`}
+        title={filterSummary}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onKeyDown={closeOnEscape}
+      />
+    </AnchoredControlPopover>
   )
   const resultsPanel = (
     <Directory
@@ -294,20 +296,30 @@ export default function BusinessChainNodeLibrary({
       id={libraryId}
       hidden={hidden}
       className="erp-chain-design__library"
-      aria-label="业务节点库"
+      aria-label={editingView ? '业务节点库' : '业务节点查找结果'}
       headerClassName="erp-chain-design__library-heading"
       title={(
         <>
-          <h2>节点目录</h2>
+          <h2>{editingView ? '节点库' : '查找结果'}</h2>
           <span role="status" aria-label="节点筛选结果" title={`全库 ${library.chains.length} 条链路`}>
             <strong>{entries.length} 项匹配</strong> / 全库 {library.entries.length} 项
           </span>
         </>
       )}
-      allExpanded={expansion.allExpanded}
-      onToggleAll={branchKeys.length ? expansion.toggleAll : undefined}
-      actions={<Button type="text" icon={<MenuFoldOutlined />} aria-label="收起节点库面板" title="收起节点库" onClick={onToggle} />}
+      actions={editingView ? null : <Button type="text" icon={<MenuFoldOutlined />} aria-label="收起查找结果" title="收起查找结果" onClick={onToggle} />}
     >
+      {editingView ? search : null}
+      <div className="erp-chain-design__search-tools">
+        {editingView ? (
+          <FilterChipGroup
+            aria-label="节点快捷筛选"
+            value={filters.view}
+            options={quickViews}
+            onChange={(view) => change({ view, type: '' })}
+          />
+        ) : null}
+        {filter}
+      </div>
       <small className="erp-chain-design__library-summary">{chainKey === 'all' || nodeScope === 'all' ? '全库' : '当前链'} · {filterSummary}{filters.search ? ` · “${filters.search}”` : ''}</small>
       {matchingChains.length > 0 && (
         <div className="erp-chain-design__chain-results" role="group" aria-label="匹配链路">
@@ -323,38 +335,28 @@ export default function BusinessChainNodeLibrary({
           只看已登记衔接规则的下一步
         </Checkbox>
       )}
-      <div ref={listRef} className="erp-chain-design__library-list erp-directory-list" aria-label="可加入的节点">
+      <div ref={listRef} className="erp-chain-design__library-list erp-directory-list" aria-label={editingView ? '可加入的节点' : '匹配节点'}>
         {entries.map((entry) => {
           if (entry.nodes.length === 1) return card(entry.nodes[0])
-          const expanded = expansion.isExpanded(entry.key)
-          const branchId = `${id}-${entry.key}-branches`
           return (
-            <div
+            <DirectoryGroup
               className="erp-chain-design__library-item"
               data-domain={entry.nodes[0].domain}
               style={diagramDomainStyle(entry.nodes[0].domain)}
               key={entry.key}
-            >
-              <DirectoryItem
-                expanded={expanded}
-                aria-controls={expanded ? branchId : undefined}
-                aria-current={!expanded && entry.nodes.some((node) => node.id === selectedNodeId) ? 'location' : undefined}
-                aria-label={`选择分支：${entry.label}`}
-                aria-describedby={`${id}-entry-${entry.key}`}
-                onClick={() => expansion.toggle(entry.key)}
-              >
-                <span className="erp-chain-design__library-icon"><DiagramNodeIcon type={entry.nodes[0].type} /></span>
-                <span className="erp-chain-design__library-copy">
-                  <strong>{entry.label}</strong>
-                  <small id={`${id}-entry-${entry.key}`}>{CHAIN_DESIGN_TYPES[entry.nodes[0].type]} · {entry.nodes.length} 个分支</small>
-                </span>
-              </DirectoryItem>
-              {expanded && (
-                <DirectoryBranch id={branchId}>
-                  {entry.nodes.map((node) => card(node, true))}
-                </DirectoryBranch>
+              itemProps={{ 'aria-label': `选择分支：${entry.label}`, 'aria-describedby': `${id}-entry-${entry.key}` }}
+              label={(
+                <>
+                  <span className="erp-chain-design__library-icon"><DiagramNodeIcon type={entry.nodes[0].type} /></span>
+                  <span className="erp-chain-design__library-copy">
+                    <strong>{entry.label}</strong>
+                    <small id={`${id}-entry-${entry.key}`}>{CHAIN_DESIGN_TYPES[entry.nodes[0].type]} · {entry.nodes.length} 个分支</small>
+                  </span>
+                </>
               )}
-            </div>
+            >
+              {entry.nodes.map((node) => card(node, true))}
+            </DirectoryGroup>
           )
         })}
         {!entries.length && !matchingChains.length && (
@@ -373,5 +375,5 @@ export default function BusinessChainNodeLibrary({
       </div>
     </Directory>
   )
-  return children(searchTools, resultsPanel)
+  return children(editingView ? null : search, resultsPanel)
 }

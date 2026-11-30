@@ -319,7 +319,7 @@ export function createAccountAppearanceScenarios({
           await expectAppearance(chosen)
           const nav = page.getByRole('navigation', { name: '开发页面导航' })
           await nav.getByRole('link', { name: '测试验证', exact: true }).click()
-          await page.getByRole('heading', { name: '测试验证', exact: true }).waitFor()
+          await page.getByRole('heading', { name: '测试总览', exact: true }).waitFor()
           await expectAppearance(chosen)
           await page.goBack()
           await page.getByRole('heading', { name: '产品与业务', exact: true }).waitFor()

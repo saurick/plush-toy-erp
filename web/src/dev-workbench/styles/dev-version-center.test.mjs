@@ -100,7 +100,7 @@ test('version decisions and target evidence remain source-backed', () => {
   assert.match(versionPage, /aria-label="当前发布结论与下一步"/u)
   assert.match(versionPage, /boundaries[?][.]releaseDispatchAllowed/u)
   assert.match(versionPage, /disabled=\{!canDispatch\}/u)
-  assert.match(versionPage, /aria-label="切换当前操作目标"/u)
+  assert.match(versionPage, /className="erp-dev-version-target-context">\s*<AppSelect\b[^>]*label="部署环境"[^>]*\/>\s*<SupplementalHelp\s+label="数据保留方式"/u)
   assert.match(versionPage, /data-kind="local"/u)
   assert.match(versionPage, /data-kind="release"/u)
   assert.match(versionPage, /data-kind="target"/u)

@@ -6,7 +6,7 @@ import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { message } from '@/common/utils/antdApp'
 import { AUTH_SCOPE, getToken } from '@/common/auth/auth'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
-import { setERPColumnOrder } from '../../api/erpPreferenceApi.mjs'
+import { setERPColumnOrder } from '@/common/api/erpPreferenceApi.mjs'
 import { applyEffectiveFieldPolicyFlags } from '../../utils/adminProfileSync.mjs'
 import {
   applyModuleColumnOrder,

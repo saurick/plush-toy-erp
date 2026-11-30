@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useLayoutEffect, useState } from 'react'
 import { Button, Checkbox, Input, InputNumber } from 'antd'
 import AppSelect from '@/common/components/select/AppSelect'
 import BusinessTextArea from '@/erp/components/business-list/BusinessTextArea.jsx'
@@ -29,11 +29,14 @@ const INITIAL_ROWS = [
   { warehouse: 2, lot: undefined, quantity: 1466, unit: 'set' },
 ]
 
-export default function DevSelectValueExample() {
+export default function DevSelectValueExample({ usageExample }) {
   const [rows, setRows] = useState(INITIAL_ROWS)
   const [long, setLong] = useState(true)
   const [narrow, setNarrow] = useState(false)
   const [more, setMore] = useState(false)
+  useLayoutEffect(() => {
+    if (usageExample === 'wide-lines') setMore(true)
+  }, [usageExample])
   const warehouses = [
     { id: 1, name: long ? '缝制仓 · 东莞一厂二楼毛绒玩具半成品与配套辅料存放区' : '缝制仓', code: 'WH-SEWING-01' },
     { id: 2, name: long ? '成品仓 · 东莞二厂 B 区出口订单待出货产品与独立包装存放区' : '成品仓', code: 'WH-FINISHED-02' },
@@ -46,7 +49,7 @@ export default function DevSelectValueExample() {
       <div className="erp-control-example-row">
         <Checkbox checked={long} onChange={(event) => setLong(event.target.checked)}>长名称</Checkbox>
         <Checkbox checked={narrow} onChange={(event) => setNarrow(event.target.checked)}>窄区域</Checkbox>
-        <Checkbox checked={more} onChange={(event) => setMore(event.target.checked)}>增加 4 列</Checkbox>
+        <Checkbox checked={more} onChange={(event) => setMore(event.target.checked)} className="erp-select-value-example__more">增加 4 列</Checkbox>
         <Button onClick={() => { setRows(INITIAL_ROWS); setLong(true); setNarrow(false); setMore(false) }}>恢复初始内容</Button>
       </div>
       <p>选中后以名称为主，编码与规格等识别信息保留在候选项；长名称完整换行，短名称保持正常框高；产品和 SKU 从来源带入并锁定。仓库可以搜索、清空，列增加时只滚动明细。</p>

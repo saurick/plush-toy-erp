@@ -18,11 +18,12 @@ import Segmented from '@/common/components/navigation/SlidingSegmented'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import { Markdown, extractMarkdownHeadings } from '@/common/components/markdown'
+import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
 import BusinessFormSectionTitle from '@/erp/components/business-list/BusinessFormSectionTitle.jsx'
 import { message } from '@/common/utils/antdApp'
 import { copyTextToClipboard } from '@/common/utils/clipboard.mjs'
 import DevDocsLayout from '../components/DevDocsLayout.jsx'
-import Directory, { DirectoryBranch, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
+import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import {
@@ -44,8 +45,8 @@ import {
   filterDevDocsItems,
   getDevDocsDisplayTitle,
   getDefaultDevDocsPinnedPaths,
-  normalizeDevDocsLifecycle,
   normalizeDevDocsExpandedDirKeys,
+  normalizeDevDocsLifecycle,
   normalizeDevDocsPinnedPaths,
   normalizeDevDocsSelectedPath,
   sortDevDocsItemsByPinned,
@@ -59,7 +60,6 @@ import {
 } from './devDocsNavigation.mjs'
 
 const { Text, Title } = Typography
-const DOCS_SECTION_SELECTOR = 'details.erp-dev-docs-section'
 
 const SEARCH_SCOPE_OPTIONS = Object.freeze([
   { label: '全部', value: DEV_DOCS_SEARCH_SCOPE_ALL },
@@ -122,6 +122,30 @@ const docs = buildDevDocsItems({
   ...archiveMarkdownModules,
 })
 
+function collectDirectoryKeys(nodes) {
+  return nodes.flatMap((node) => node.type === 'directory'
+    ? [node.key, ...collectDirectoryKeys(node.children)]
+    : [])
+}
+
+const availableDirectoryKeys = collectDirectoryKeys(buildDevDocsTree(docs))
+
+function readExpandedDirectories() {
+  if (typeof window === 'undefined') return new Set()
+  try {
+    const keys = JSON.parse(window.localStorage.getItem(DEV_DOCS_EXPANDED_DIRS_STORAGE_KEY))
+    return new Set(normalizeDevDocsExpandedDirKeys(Array.isArray(keys) ? keys : [], availableDirectoryKeys))
+  } catch {
+    return new Set()
+  }
+}
+
+function toggleDirectoryKey(keys, key) {
+  const next = new Set(keys)
+  if (!next.delete(key)) next.add(key)
+  return next
+}
+
 function readSelectedPathFromSearch(search = '') {
   try {
     return new URLSearchParams(search).get('path') || ''
@@ -171,34 +195,19 @@ function getHeadingScrollTop(container, headingTop) {
   return Math.max(0, Math.min(headingTop - 8, container.scrollHeight - container.clientHeight))
 }
 
-function getMarkdownHeadingTop(heading) {
-  const summary = heading.closest(`${DOCS_SECTION_SELECTOR} > summary`)
-  return (summary ?? heading).getBoundingClientRect().top
-}
-
-function scrollMarkdownContainerToHeading(container, headingId, { reveal = false } = {}) {
+function scrollMarkdownContainerToHeading(container, headingId) {
   const anchor = headingId ? findDevDocsMarkdownAnchor(container, headingId) : null
   if (headingId && !anchor) return null
 
   const target = anchor?.closest('[data-markdown-anchor="heading"]') ?? anchor
-  const section = reveal && target?.closest(DOCS_SECTION_SELECTOR)
-  if (section) section.open = true
   const scrollTop = target
     ? getHeadingScrollTop(
       container,
-      container.scrollTop + getMarkdownHeadingTop(target) - container.getBoundingClientRect().top
+      container.scrollTop + target.getBoundingClientRect().top - container.getBoundingClientRect().top
     )
     : 0
   container.scrollTo({ top: scrollTop, behavior: 'instant' })
   return { id: target?.id, scrollTop }
-}
-
-function collectDirectoryKeys(nodes = []) {
-  return nodes.flatMap((node) =>
-    node.type === 'directory'
-      ? [node.key, ...collectDirectoryKeys(node.children)]
-      : []
-  )
 }
 
 function readPinnedPaths(docs = []) {
@@ -251,71 +260,51 @@ function readSelectedKey(docs = [], search = '') {
   }
 }
 
-function readExpandedKeys(availableKeys = []) {
-  const defaultKeys = availableKeys
-  if (typeof window === 'undefined') {
-    return defaultKeys
-  }
-
-  try {
-    const rawValue = window.localStorage.getItem(
-      DEV_DOCS_EXPANDED_DIRS_STORAGE_KEY
-    )
-    if (!rawValue) {
-      return defaultKeys
-    }
-    const parsedValue = JSON.parse(rawValue)
-    return Array.isArray(parsedValue)
-      ? normalizeDevDocsExpandedDirKeys(parsedValue, availableKeys)
-      : defaultKeys
-  } catch {
-    return defaultKeys
-  }
-}
-
 function DevDocsTreeNode({
   node,
-  expandedKeys,
-  selectedKey,
-  onToggleDocPin,
+  selectedDoc,
+  expandedDirectories,
   onToggleDirectory,
+  onToggleDocPin,
   onSelectDoc,
 }) {
   if (node.type === 'directory') {
-    const expanded = expandedKeys.has(node.key)
+    const expanded = expandedDirectories.has(node.key)
     return (
-      <div className="erp-dev-docs-tree__node">
-        <DirectoryItem
-          data-dev-doc-dir={node.path}
-          title={node.path}
-          className="erp-dev-docs-tree__row"
-          expanded={expanded}
-          onClick={() => onToggleDirectory(node.key)}
-        >
-          {expanded ? <FolderOpenOutlined /> : <FolderOutlined />}
-          <span className="erp-dev-docs-tree__name">{node.label}</span>
-          <span className="erp-dev-docs-tree__count">{node.docCount}</span>
-        </DirectoryItem>
-        {expanded ? (
-          <DirectoryBranch>
-            {node.children.map((child) => (
-              <DevDocsTreeNode
-                key={child.key}
-                node={child}
-                expandedKeys={expandedKeys}
-                selectedKey={selectedKey}
-                onToggleDocPin={onToggleDocPin}
-                onToggleDirectory={onToggleDirectory}
-                onSelectDoc={onSelectDoc}
-              />
-            ))}
-          </DirectoryBranch>
-        ) : null}
-      </div>
+      <DirectoryGroup
+        className="erp-dev-docs-tree__node"
+        expanded={expanded}
+        onToggle={() => onToggleDirectory(node.key)}
+        label={(
+          <>
+            {expanded ? <FolderOpenOutlined aria-hidden="true" /> : <FolderOutlined aria-hidden="true" />}
+            <span className="erp-dev-docs-tree__name">{node.label}</span>
+            <span className="erp-dev-docs-tree__count">{node.docCount}</span>
+          </>
+        )}
+        itemProps={{
+          'data-dev-doc-dir': node.path,
+          'aria-current': !expanded && selectedDoc?.path.startsWith(`${node.path}/`) ? 'location' : undefined,
+          title: node.path,
+          className: 'erp-dev-docs-tree__row',
+        }}
+      >
+        {node.children.map((child) => (
+          <DevDocsTreeNode
+            key={child.key}
+            node={child}
+            selectedDoc={selectedDoc}
+            expandedDirectories={expandedDirectories}
+            onToggleDirectory={onToggleDirectory}
+            onToggleDocPin={onToggleDocPin}
+            onSelectDoc={onSelectDoc}
+          />
+        ))}
+      </DirectoryGroup>
     )
   }
 
-  const active = node.item.key === selectedKey
+  const active = node.item.key === selectedDoc?.key
   const pinned = Boolean(node.item.pinned)
   return (
     <div
@@ -360,12 +349,19 @@ function DevDocsTreeNode({
   )
 }
 
-function DevDocsChapterNavigation({ chapters, activeLocation, onOpenHeading }) {
+function DevDocsChapterNavigation({ chapters, activeLocation, requestedLocation, onOpenHeading }) {
   const tocRef = useRef(null)
-  const [sectionsExpanded, setSectionsExpanded] = useState(true)
-  const hasSections = chapters.some(({ sections }) => sections.length > 0)
+  const [expandedChapters, setExpandedChapters] = useState(() => new Set())
+  const firstChapter = chapters.find(({ sections }) => sections.length > 0)?.heading.id
   const { chapterId, tocHeadingId } = activeLocation ?? {}
-  const currentItemId = sectionsExpanded ? tocHeadingId : chapterId
+  const currentItemId = expandedChapters.has(chapterId) ? tocHeadingId : chapterId
+
+  useLayoutEffect(() => {
+    const chapterToReveal = requestedLocation?.chapterId || firstChapter
+    if (!chapterToReveal) return
+    setExpandedChapters((current) => current.has(chapterToReveal)
+      ? current : new Set([...current, chapterToReveal]))
+  }, [firstChapter, requestedLocation])
 
   useEffect(() => {
     const toc = tocRef.current
@@ -376,26 +372,26 @@ function DevDocsChapterNavigation({ chapters, activeLocation, onOpenHeading }) {
       return
     }
 
-    const listBox = toc.getBoundingClientRect()
-    const itemBox = currentItem.getBoundingClientRect()
-    if (itemBox.top < listBox.top) {
-      toc.scrollTop += itemBox.top - listBox.top
-    } else if (itemBox.bottom > listBox.bottom) {
-      toc.scrollTop += itemBox.bottom - listBox.bottom
-    }
-  }, [chapters, currentItemId, sectionsExpanded])
+    revealChildInScrollContainer(toc, currentItem)
+  }, [chapters, currentItemId, expandedChapters])
 
-  const renderTocHeading = (heading) => (
-    <DirectoryItem
-      className="erp-dev-docs-toc__item"
-      data-dev-doc-heading-id={heading.id}
-      aria-current={heading.id === currentItemId ? 'location' : undefined}
-      title={heading.title}
-      onClick={() => onOpenHeading(heading.id)}
-    >
-      <span>{getDevDocsDisplayTitle(heading.title)}</span>
-    </DirectoryItem>
-  )
+  const tocItemProps = ({ id, title }) => ({
+    className: 'erp-dev-docs-toc__item',
+    'data-dev-doc-heading-id': id,
+    'aria-current': id === currentItemId ? 'location' : undefined,
+    title,
+  })
+  const renderTocHeading = (heading, { chapterStart = false } = {}) => {
+    const title = getDevDocsDisplayTitle(heading.title)
+    const props = chapterStart
+      ? { ...tocItemProps(heading), 'aria-label': `本章开头 · ${title}` }
+      : tocItemProps(heading)
+    return (
+      <DirectoryItem {...props} onClick={() => onOpenHeading(heading.id)}>
+        <span>{chapterStart ? '本章开头' : title}</span>
+      </DirectoryItem>
+    )
+  }
 
   if (chapters.length === 0) return null
 
@@ -405,22 +401,25 @@ function DevDocsChapterNavigation({ chapters, activeLocation, onOpenHeading }) {
       aria-label="文档章节"
       headerClassName="erp-dev-docs-sidebar__section-head erp-dev-docs-toc__header"
       title={<Text strong>章节目录</Text>}
-      allExpanded={sectionsExpanded}
-      onToggleAll={hasSections ? () => setSectionsExpanded((expanded) => !expanded) : undefined}
     >
       <ul className="erp-directory-list erp-dev-docs-toc" ref={tocRef}>
-        {chapters.map(({ heading, sections }) => (
-          <li key={heading.id}>
-            {renderTocHeading(heading)}
-            {sections.length > 0 ? (
-              <DirectoryBranch as="ul" hidden={!sectionsExpanded}>
-                {sections.map((section) => (
-                  <li key={section.id}>{renderTocHeading(section)}</li>
-                ))}
-              </DirectoryBranch>
-            ) : null}
-          </li>
-        ))}
+        {chapters.map(({ heading, sections }) => sections.length ? (
+          <DirectoryGroup
+            key={heading.id}
+            as="li"
+            branchAs="ul"
+            label={<span>{getDevDocsDisplayTitle(heading.title)}</span>}
+            expanded={expandedChapters.has(heading.id)}
+            onToggle={() => setExpandedChapters((current) => toggleDirectoryKey(current, heading.id))}
+            itemProps={{
+              ...tocItemProps(heading),
+              'aria-current': !expandedChapters.has(heading.id) && currentItemId === heading.id ? 'location' : undefined,
+            }}
+          >
+            <li>{renderTocHeading(heading, { chapterStart: true })}</li>
+            {sections.map((section) => <li key={section.id}>{renderTocHeading(section)}</li>)}
+          </DirectoryGroup>
+        ) : <li key={heading.id}>{renderTocHeading(heading)}</li>)}
       </ul>
     </Directory>
   )
@@ -468,15 +467,19 @@ export default function DevDocsPage() {
     () => buildDevDocsTree(lifecycleDocs),
     [lifecycleDocs]
   )
-  const allDirectoryKeys = useMemo(
-    () => collectDirectoryKeys(docTree),
-    [docTree]
-  )
+  const directoryKeys = useMemo(() => collectDirectoryKeys(docTree), [docTree])
+  const [expandedDirectories, setExpandedDirectories] = useState(readExpandedDirectories)
+  const toggleDirectory = (key) => setExpandedDirectories((current) => toggleDirectoryKey(current, key))
+  const setDirectoryScopeExpanded = (expanded) => setExpandedDirectories((current) => {
+    const next = new Set(current)
+    for (const key of directoryKeys) {
+      if (expanded) next.add(key)
+      else next.delete(key)
+    }
+    return next
+  })
   const [keyword, setKeyword] = useState('')
   const [searchScope, setSearchScope] = useState(DEV_DOCS_SEARCH_SCOPE_ALL)
-  const [expandedKeys, setExpandedKeys] = useState(
-    () => new Set(readExpandedKeys(allDirectoryKeys))
-  )
   const markdownRef = useRef(null)
   const headingLandingRef = useRef(null)
   const [readingHeading, setReadingHeading] = useState(null)
@@ -501,10 +504,6 @@ export default function DevDocsPage() {
     searchScope === DEV_DOCS_SEARCH_SCOPE_ALL &&
     lifecycleDocs.some((item) => item.loadSource && !item.source && item.sourceLoad?.status !== 'error')
   const isTitleOnlySearch = searchScope === DEV_DOCS_SEARCH_SCOPE_TITLE
-  const allExpanded =
-    allDirectoryKeys.length > 0 &&
-    allDirectoryKeys.every((key) => expandedKeys.has(key))
-
   const selectedDoc =
     (isSearching ? visibleDocs : lifecycleDocs).find(
       (item) => item.key === selectedKey
@@ -533,9 +532,9 @@ export default function DevDocsPage() {
       : requestedHeadingId || firstHeadingId
   const activeLocation = locationByHeadingId.get(activeHeadingId)
   const activeChapterId = activeLocation?.chapterId
-  const renderChapterHeading = useCallback((heading, { collapsed }) => {
+  const renderChapterHeading = useCallback((heading) => {
     const { id } = heading.props
-    if (collapsed || locationByHeadingId.get(id)?.chapterId !== id) return heading
+    if (locationByHeadingId.get(id)?.chapterId !== id) return heading
     return (
       <BusinessFormSectionTitle
         as={heading.type}
@@ -544,17 +543,6 @@ export default function DevDocsPage() {
       />
     )
   }, [activeChapterId, locationByHeadingId])
-
-  const renderCollapsedSection = useCallback((heading, content) => (
-    <details
-      key={heading.props.id}
-      className="erp-dev-disclosure erp-dev-docs-section"
-      data-current-section-title={heading.props.id === activeChapterId ? 'true' : undefined}
-    >
-      <summary onClick={() => { headingLandingRef.current = null }}>{heading}</summary>
-      <div className="erp-dev-docs-section__content">{content}</div>
-    </details>
-  ), [activeChapterId])
 
   const markReadingHeading = useCallback((id) => {
     setReadingHeading((current) =>
@@ -568,7 +556,7 @@ export default function DevDocsPage() {
     const container = markdownRef.current
     if (!container) return
 
-    const landing = scrollMarkdownContainerToHeading(container, headingId, { reveal: true })
+    const landing = scrollMarkdownContainerToHeading(container, headingId)
     if (!landing) return
 
     headingLandingRef.current = landing
@@ -604,13 +592,9 @@ export default function DevDocsPage() {
       const { top } = container.getBoundingClientRect()
       const { scrollTop } = container
       const positions = anchors
-        .filter((anchor) => {
-          const closedSection = anchor.closest(`${DOCS_SECTION_SELECTOR}:not([open])`)
-          return !closedSection || closedSection.firstElementChild.contains(anchor)
-        })
         .map((anchor) => ({
           id: anchor.id,
-          top: getMarkdownHeadingTop(anchor) - top + scrollTop,
+          top: anchor.getBoundingClientRect().top - top + scrollTop,
         }))
       const landing = headingLandingRef.current
       const target = landing?.id && positions.find((position) => position.id === landing.id)
@@ -669,17 +653,18 @@ export default function DevDocsPage() {
     }
   }, [headings, markReadingHeading, selectedDocSource])
 
-  useEffect(() => {
-    pendingTreeRevealRef.current = selectedDocPath || ''
-    if (!selectedDocPath) return
-    const segments = selectedDocPath.split('/').slice(0, -1)
-    const parentKeys = segments.map((_, index) =>
-      `dir:${segments.slice(0, index + 1).join('/')}`
-    )
-    setExpandedKeys((current) => parentKeys.some((key) => !current.has(key))
-      ? new Set([...current, ...parentKeys])
-      : current)
-  }, [selectedDocPath])
+  const revealDocInTree = useCallback((docPath) => {
+    if (!docPath) return
+    pendingTreeRevealRef.current = docPath
+    const parts = docPath.split('/').slice(0, -1)
+    const parents = parts.map((_, index) => `dir:${parts.slice(0, index + 1).join('/')}`)
+    setExpandedDirectories((current) => parents.some((key) => !current.has(key))
+      ? new Set([...current, ...parents]) : current)
+  }, [])
+
+  useLayoutEffect(() => {
+    revealDocInTree(selectedDocPath)
+  }, [revealDocInTree, selectedDocPath])
 
   useEffect(() => {
     if (isSearching || !pendingTreeRevealRef.current) return
@@ -687,7 +672,19 @@ export default function DevDocsPage() {
     if (!current) return
     current.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     pendingTreeRevealRef.current = ''
-  }, [selectedDocPath, expandedKeys, isSearching])
+  }, [selectedDocPath, expandedDirectories, isSearching])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    try {
+      window.localStorage.setItem(
+        DEV_DOCS_EXPANDED_DIRS_STORAGE_KEY,
+        JSON.stringify(normalizeDevDocsExpandedDirKeys([...expandedDirectories], availableDirectoryKeys))
+      )
+    } catch {
+      // 写入偏好失败时保留当前会话展开的分支。
+    }
+  }, [expandedDirectories])
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -773,22 +770,6 @@ export default function DevDocsPage() {
   }, [selectedDoc?.path])
 
   useEffect(() => {
-    if (typeof window === 'undefined') {
-      return
-    }
-    try {
-      window.localStorage.setItem(
-        DEV_DOCS_EXPANDED_DIRS_STORAGE_KEY,
-        JSON.stringify(
-          normalizeDevDocsExpandedDirKeys([...expandedKeys], allDirectoryKeys)
-        )
-      )
-    } catch {
-      // 目录展开偏好写入失败时不影响 dev docs 主路径浏览。
-    }
-  }, [allDirectoryKeys, expandedKeys])
-
-  useEffect(() => {
     if (!querySelectedPath && selectedDoc?.path) {
       navigate(
         buildDevDocsLocation({
@@ -871,24 +852,6 @@ export default function DevDocsPage() {
     }
   }
 
-  const toggleDirectory = (key) => {
-    setExpandedKeys((current) => {
-      const next = new Set(current)
-      if (next.has(key)) {
-        next.delete(key)
-      } else {
-        next.add(key)
-      }
-      return new Set(
-        normalizeDevDocsExpandedDirKeys([...next], allDirectoryKeys)
-      )
-    })
-  }
-
-  const toggleAllDirectories = () => {
-    setExpandedKeys(new Set(allExpanded ? [] : allDirectoryKeys))
-  }
-
   const toggleDocPin = (doc) => {
     if (!doc?.path) {
       return
@@ -908,6 +871,7 @@ export default function DevDocsPage() {
     if (!doc?.path) {
       return
     }
+    revealDocInTree(doc.path)
     navigate(
       buildDevDocsLocation({
         pathname: location.pathname,
@@ -1026,13 +990,13 @@ export default function DevDocsPage() {
       <DevDocsLayout>
         <aside id="dev-docs-sidebar" className="erp-dev-docs-sidebar">
           {pinnedDocs.length > 0 ? (
-            <details className="erp-dev-disclosure erp-dev-docs-sidebar__section erp-dev-docs-pinned erp-dev-docs-pinned-disclosure">
-              <summary>
+            <section className="erp-dev-docs-sidebar__section erp-dev-docs-pinned">
+              <h2 className="erp-dev-docs-sidebar__section-head">
                 <span>
                   <PushpinOutlined className="erp-dev-docs-sidebar__section-icon" />
                   置顶文档
                 </span>
-              </summary>
+              </h2>
               <div className="erp-dev-docs-pinned__list">
                 {pinnedDocs.map((item) => (
                   <div
@@ -1074,7 +1038,7 @@ export default function DevDocsPage() {
                   </div>
                 ))}
               </div>
-            </details>
+            </section>
           ) : null}
 
           {isSearching ? (
@@ -1188,8 +1152,12 @@ export default function DevDocsPage() {
               className="erp-dev-docs-sidebar__section erp-dev-docs-sidebar__section--tree"
               aria-label="文档目录"
               headerClassName="erp-dev-docs-sidebar__section-head"
-              allExpanded={allExpanded}
-              onToggleAll={allDirectoryKeys.length > 0 ? toggleAllDirectories : undefined}
+              actions={directoryKeys.length ? (
+                <>
+                  <Button size="small" disabled={directoryKeys.every((key) => expandedDirectories.has(key))} onClick={() => setDirectoryScopeExpanded(true)}>展开全部</Button>
+                  <Button size="small" disabled={directoryKeys.every((key) => !expandedDirectories.has(key))} onClick={() => setDirectoryScopeExpanded(false)}>收起全部</Button>
+                </>
+              ) : null}
               title={
                 <Space size={6}>
                   <Text strong>文档目录</Text>
@@ -1207,10 +1175,10 @@ export default function DevDocsPage() {
                   <DevDocsTreeNode
                     key={node.key}
                     node={node}
-                    expandedKeys={expandedKeys}
-                    selectedKey={selectedDoc?.key}
-                    onToggleDocPin={toggleDocPin}
+                    selectedDoc={selectedDoc}
+                    expandedDirectories={expandedDirectories}
                     onToggleDirectory={toggleDirectory}
+                    onToggleDocPin={toggleDocPin}
                     onSelectDoc={selectDoc}
                   />
                 ))}
@@ -1285,6 +1253,7 @@ export default function DevDocsPage() {
               key={selectedDocPath}
               chapters={chapters}
               activeLocation={activeLocation}
+              requestedLocation={locationByHeadingId.get(requestedHeadingId)}
               onOpenHeading={openHeading}
             />
 
@@ -1295,7 +1264,6 @@ export default function DevDocsPage() {
                     key={selectedDocPath}
                     source={selectedDoc.source}
                     renderHeading={renderChapterHeading}
-                    renderCollapsedSection={renderCollapsedSection}
                   />
                 </div>
               </article>

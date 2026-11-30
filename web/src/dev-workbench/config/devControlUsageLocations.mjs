@@ -1,173 +1,248 @@
-// Alternate rules use their existing sample view when that view shows the control.
-const field = (id) => `.erp-control-input-field:has([id="${id}"])`
+const part = (name) => `[data-sample-part~="${name}"]`
 const named = (label) => `[aria-label="${label}"]`
-const feedbackAction = '.erp-feedback-example .ant-btn'
-const feedbackControls = '.erp-feedback-example .ant-space'
-const chainPickerExample = '[data-chain-picker-example]'
+const option = (group, value) => `${named(group)} .erp-control-sample-option--${value}`
+const label = (id) => `label[for="${id}"]`
+const currentTab = '[role="tab"][aria-selected="true"]'
+const field = (id) => `.erp-control-input-field:has(#${id})`
+const editor = (id) => `${field(id)} :is(.ant-input-affix-wrapper, .ant-select-selector, .ant-picker)`
+const clear = (id) => `${field(id)} :is(.ant-select-clear, .ant-input-clear-icon):not(.ant-input-clear-icon-hidden)`
+const count = (id) => `${field(id)} .ant-input-data-count`
+const at = (...anchors) => ({ anchors })
+const preview = (example, ...anchors) => ({ example, anchors })
+const inVariant = (variant, location) => ({ ...location, variant })
+const dialog = (example, ...anchors) => ({ ...preview(example, ...anchors), dialog: true })
+const picker = '[data-chain-picker-example]'
+const activeToolbar = '.erp-dev-toolbar-example__page:not([hidden])'
+const toolbarPart = (name) => `${activeToolbar} [data-toolbar-part="${name}"]`
+const search = `.erp-search-input:has(${named('搜索样例材料')})`
+const pagination = '[data-sample-part="pagination-list"] :is(.ant-pagination, .erp-app-pagination)'
+const options = '.ant-select-dropdown:not(.ant-select-dropdown-hidden)'
+const rangeTrigger = '.erp-filter-date-trigger'
+const noteDemo = 'control-remark'
+const inputDisabled = option('基础输入状态', 'disabled')
+const sources = '.erp-source-import-picker-modal'
+const sourceSearch = `${sources} .erp-source-import-picker__search`
+const sourcePages = `${sources} .erp-source-import-picker__pagination :is(.ant-pagination-item-active, .ant-pagination-simple-pager)`
+const sourceSelection = `${sources} .erp-source-import-picker__selection-items > :is(.ant-typography, .erp-source-import-picker__selection-tag)`
+const form = '.erp-control-business-editor'
+const columnHeaders = ':is(thead th[scope="col"], [role="columnheader"])'
+const formFieldHeadings = ':is(thead th[scope="col"]:not(.erp-line-item-table__disclosure), [role="columnheader"], .erp-task-line-card:first-child .erp-task-line-card__label)'
+const narrowFormFields = ':is(.erp-compact-field-table__row:first-of-type .erp-compact-field-table__fields, .erp-master-contact-list__row:first-of-type :is(.erp-contact-editor__name, .erp-contact-editor__title))'
+const narrowFormFieldHeadings = `${form} ${narrowFormFields} .ant-form-item-label`
+const phoneLoading = `${part('page-loading')} :is(.mobile-role-skeleton__row:first-child, .mobile-task-list-loading)`
 
+// Each check names its own visible parts. A missing part must not select a generic container.
 export const CONTROL_USAGE_LOCATIONS = {
-  feedback: {
-    anchor: feedbackControls,
-    items: {
-      操作结果: '[data-feedback-part="message"]',
-      即时结果: '[data-feedback-part="message"]',
-      复制成功: '[data-feedback-part="copy"]',
-      可恢复错误: '[data-feedback-part="recovery"]',
-    },
-  },
-  'attachment-drawer': { anchor: feedbackAction },
-  'product-image-preview': {
-    anchor: '[data-sample-part="product-image-preview-trigger"]',
-    items: {
-      产品与图片切换: { anchor: named('切换当前产品图片'), example: 'product-image-switch' },
-      缩放与关闭: { anchor: named('图片缩放'), example: 'product-image-zoom' },
-    },
-  },
-  'product-attachment-thumbnail': {
-    anchor: '[data-sample-part="product-attachment-thumbnail"] .erp-business-image-thumbnail',
-    items: {
-      打开与返回: '[data-sample-part="product-attachment-thumbnail"] button[aria-haspopup="dialog"]',
-    },
-  },
-  'business-image-placeholder': { anchor: '[data-sample-part="image-placeholder-states"]' },
-  'danger-confirm': {
-    anchor: feedbackAction,
-    items: { 动作结果: '.erp-feedback-example [role="status"]' },
-  },
-  'business-form': {
-    anchor: named('业务表单示例结果'),
-    variant: 'form',
-    items: {
-      草稿明细: { anchor: named('明细表结构'), variant: 'form' },
-      多列明细: { anchor: '.erp-select-value-example__viewport', variant: 'wide-lines' },
-      明细表头: {
-        anchor: '.erp-select-value-example__viewport thead',
-        fallback: '.erp-select-value-example__viewport .erp-task-line-cards',
-        variant: 'wide-lines',
-      },
-      失败与离开: { anchor: named('表单保存结果'), variant: 'form' },
-    },
-  },
-  'source-picker': {
-    anchor: '.erp-control-example-row .ant-btn',
-    items: {
-      大量远程资料: named('来源清单状态'),
-      '停用、加载与失败': named('来源清单状态'),
-      关闭与清空: named('来源选择示例结果'),
-    },
-  },
-  'business-toolbar': {
-    anchor: named('采购与生产页签位置对照'),
-    items: {
-      入口层级: named('采购与生产页签位置对照'),
-      内容分类: named('采购对照查询视角'),
-      同范围展示: '.erp-dev-toolbar-example__page:not([hidden]) [data-toolbar-part="view"]',
-      '查询、工具与主动作': '.erp-dev-toolbar-example__page:not([hidden]) .erp-business-operation-panel',
-      分类或选项增长: named('组合示例增长场景'),
-    },
-  },
-  table: {
-    anchor: '.ant-table',
-    items: {
-      列与行标识: '.ant-table-thead',
-    },
-  },
-  pagination: {
-    anchor: named('分页示例列表'),
-    items: {
-      '当前页、总数与读取': named('分页示例结果'),
-      每页条数: `${named('每页示例条数')} .ant-select-selector`,
-      加载与失败: named('分页读取状态'),
-    },
-  },
-  inputs: {
-    anchor: '.erp-control-input-grid',
-    items: {
-      普通备注: field('control-remark'),
-      搜索与业务筛选: field('control-product-category'),
-      领域选择: field('control-product-category'),
-    },
-  },
   input: {
-    anchor: field('control-product-name'),
-    items: { 错误与禁用: named('基础输入状态') },
+    字段名称: at(label('control-product-name')),
+    占位与清空: preview('name-clear', editor('control-product-name'), clear('control-product-name'), part('name-placeholder')),
+    错误与禁用: preview('name-error', editor('control-product-name'), part('input-error'), inputDisabled),
   },
   'text-area': {
-    anchor: field('control-remark'),
-    items: { 只读或禁用: named('基础输入状态') },
-  },
-  help: {
-    anchor: '.erp-supplemental-help-example__fields',
-    items: {
-      效果示意: '.erp-supplemental-help-example__examples',
-      页面帮助与警告: '.erp-supplemental-help-example__examples:last-of-type',
-    },
+    字段名称与长度: preview('note-length', label(noteDemo), count(noteDemo)),
+    备注高度: preview('note-height', `#${noteDemo}`),
+    清空与计数: preview('note-clear', clear(noteDemo), count(noteDemo)),
+    只读或禁用: preview('note-disabled', `#${noteDemo}`, inputDisabled),
   },
   select: {
-    anchor: '.erp-control-input-field',
-    items: {
-      字段名称: { anchor: field('control-product-category'), variant: 'basic' },
-      清空: { anchor: field('control-product-category'), variant: 'basic' },
-      分组选择: { anchor: '.erp-control-input-grid', variant: 'grouped' },
-      关闭清空: { anchor: '.erp-control-input-field', variant: 'operation-parameter' },
-    },
+    字段名称: inVariant('basic', at(label('control-product-category'))),
+    清空: inVariant('basic', preview('category-clear', clear('control-product-category'), named('基础输入结果'))),
+    分组选择: inVariant('grouped', {
+      ...preview('grouped-options', `${options} .ant-select-item-group`, `${options} .ant-select-item-option-disabled`),
+      reveal: field('control-grouped-source'),
+    }),
+    关闭清空: inVariant('operation-parameter', at('.erp-control-currency-example .ant-select-selector', part('currency-required'))),
   },
-  'filter-select': { anchor: '.erp-control-input-field' },
-  'search-input': { anchor: `.erp-search-input:has(${named('搜索样例材料')})` },
   'chain-view-picker': {
-    anchor: chainPickerExample,
-    items: {
-      流程范围单选: `${chainPickerExample} > .erp-chain-design__role-filter:has(> [data-picker="scope"])`,
-      岗位多选: `${chainPickerExample} > .erp-chain-design__role-filter:has(> [data-picker="role"])`,
+    流程范围单选: dialog('chain-scope', '[data-picker="scope"] .erp-chain-design__picker-heading', '[data-picker="scope"] .erp-filter-chip[aria-pressed="true"]'),
+    岗位多选: {
+      ...dialog('chain-role', '[data-picker="role"] .erp-chain-design__picker-heading', '[data-picker="role"] .erp-chain-design__role-options', `${part('chain-role-steps')} thead th:last-child`),
+      reveal: `${picker} .erp-chain-design__picker-trigger[data-picker="role"]`,
     },
+    键盘操作: preview('chain-keyboard', `${picker} .erp-chain-design__picker-trigger[data-picker="scope"]`),
   },
   date: {
-    anchor: field('control-date'),
-    items: { 禁用或校验失败: named('日期输入状态') },
+    只需要年月日: at(editor('control-date'), named('日期当前值')),
+    字段用途: at(label('control-date')),
+    禁用或校验失败: preview('date-error', editor('control-date'), part('date-error'), option('日期输入状态', 'disabled')),
   },
-  'date-time': { anchor: field('control-deadline') },
-  'date-range': { anchor: named('日期范围示例') },
+  'inherited-date': {
+    整单与未指定行: at(`${part('delivery-header')} .ant-picker`, `${part('delivery-inherited')} :is(button, .ant-picker)`),
+    单独修改: at(`${part('delivery-override')} :is(button, .ant-picker)`),
+    清空行交期: at(`${part('delivery-override')} :is(button, .ant-picker)`),
+  },
+  'date-time': {
+    需要精确截止时间: at(editor('control-deadline'), named('截止时间当前值')),
+    字段用途和精度: at(label('control-deadline'), editor('control-deadline')),
+    快捷截止: preview('deadline-quick', `:is(${named('快捷截止')} button, ${part('deadline-result')})`),
+  },
+  'filter-select': {
+    筛选名称与候选: preview('assignee-options', '.erp-control-input-field .erp-filter-field > legend', `${options} .ant-select-item-option`),
+    生效与清空: preview('assignee-clear', '.erp-control-library-stage .ant-select-clear', named('筛选当前结果')),
+    候选搜索: { ...preview('assignee-search', '.erp-control-filter-select-example .ant-select'), focus: 'input[aria-label="办理人"]' },
+  },
+  'search-input': {
+    搜索范围: preview('search-scope', search),
+    提交与清空: preview('search-submit', `${search} :is(.erp-search-submit, .ant-input-clear-icon)`, named('材料搜索结果')),
+    补充范围提示: preview('search-hint', '.ant-popover:not(.ant-popover-hidden) .ant-popover-inner-content > div[id]'),
+  },
+  'date-range': {
+    按日期口径缩小结果: preview('range-manual', '.erp-filter-date-feedback', '.erp-filter-date-actions .ant-btn-primary'),
+    日期口径与条件: preview('range-applied', rangeTrigger, named('日期范围当前值')),
+    口径切换与快捷范围: preview('range-presets', `${named('日期类型')} .erp-filter-chip`, `${named('快捷期间')} .erp-filter-chip`),
+  },
+  'filter-chip': {
+    条件名称与选中状态: preview('chip-selected', part('counted-filter'), named('筛选按钮状态')),
+    数量与补充说明: at(`${part('counted-filter')} .erp-filter-chip__count`, part('counted-filter-help')),
+    禁用: at(part('disabled-filter')),
+  },
+  'filter-chip-group': {
+    固定选项与当前条件: at(named('库存批次状态样例')),
+    组名和数量: at(part('batch-filter-label'), `${named('库存批次状态样例')} .erp-filter-chip__count`),
+    恢复不限: preview('batch-clear', `${named('库存批次状态样例')} button:first-child`, part('batch-filter-result')),
+  },
+  table: {
+    列与行标识: inVariant('selection', at(`${part('table-surface')} ${columnHeaders}`, part('example-row-id'))),
+    布局与读取反馈: inVariant('selection', preview('table-loading', part('table-surface'), part('table-loading'))),
+    '排序、选行与分页': inVariant('selection', preview('table-actions', '.ant-table-column-sorters', '.ant-table-thead .ant-checkbox', ':is(.ant-pagination-item-active, .ant-pagination-simple-pager)', named('表格已选记录'))),
+    复制单项: inVariant('copy', at(`${part('copy-table')} tr[data-row-key="2"] .erp-business-copy-field`)),
+    复制整组: inVariant('copy', at(`${part('copy-table')} ${named('复制收货信息')}`)),
+    保留选中行: inVariant('copy', at(`${part('copy-table')} .ant-table-row-selected .ant-radio`, named('当前选中出货单'))),
+  },
+  pagination: {
+    '当前页、总数与读取': preview('pagination-ready', part('pager-summary'), pagination),
+    页码与记录范围: preview('pagination-placement', pagination, part('pager-summary')),
+    每页条数: preview('pagination-size', `${named('每页示例条数')} .ant-select-selector`),
+    加载与失败: preview('pagination-error', named('分页读取状态'), part('pager-error')),
+    手机任务: preview('pagination-mobile', part('mobile-records'), part('mobile-next')),
+  },
   directory: {
-    anchor: named('目录导航样例'),
-    items: {
-      层级与开合: { anchor: `${named('目录导航样例')} button[aria-expanded]`, variant: 'nested' },
-      章节定位: `${named('目录导航样例')} [data-directory-example-item="submit"]`,
-    },
+    目录条目: at(`${named('目录导航样例')} [aria-current="location"]`),
+    层级与归类: inVariant('nested', at(part('directory-prepare'))),
+    章节定位: inVariant('nested', preview('directory-submit', '[data-directory-example-chapter="submit"]', part('directory-submit-content'))),
   },
-  tabs: { anchor: '[role="tablist"]' },
+  tabs: {
+    页签与内容对应: preview('tabs-content', '[role="tab"][aria-selected="true"]', '[role="tabpanel"]:not([hidden])'),
+    选中指示与键盘: at(currentTab),
+    禁用页签: at('.ant-tabs-tab-disabled'),
+  },
   'tab-list': {
-    anchor: '[role="tablist"]',
-    items: { 二级页签: named('二级导航样例') },
+    当前项与切换回调: at(`${named('进度视图样例')} [aria-selected="true"]`, part('controlled-tab-content')),
+    选中指示与键盘: at(`${named('进度视图样例')} ${currentTab}`),
+    二级页签: at(`${named('二级导航样例')} ${currentTab}`),
   },
-  segmented: { anchor: named('登录工作入口样例') },
-  'filter-chip': { anchor: '.erp-control-example-row' },
-  'filter-chip-group': { anchor: named('库存批次状态样例') },
-  navigation: {
-    anchor: named('三类控件对照'),
-    items: {
-      页签: '[role="tablist"]',
-      分段选择: named('登录工作入口样例'),
-      筛选: named('库存批次状态样例'),
+  segmented: {
+    互斥选项与当前值: at(named('登录工作入口样例')),
+    选择反馈: preview('entry-feedback', `${named('登录工作入口样例')} .ant-segmented-item-selected`, part('entry-feedback')),
+    禁用选项: at(`${named('登录工作入口样例')} .ant-segmented-item-disabled`),
+  },
+  'source-picker': {
+    来源与确认: dialog('source-confirm', `${sources} .erp-source-import-picker__title`, `${sources} ${named('添加到演示结果')}`),
+    搜索与分页: dialog('source-search', sourceSearch, sourcePages, sourceSelection),
+    大量远程资料: dialog('source-many', sourceSearch, sourcePages),
+    停用材料: dialog('source-disabled', `${sources} .erp-source-import-picker__reason`),
+    加载与失败: dialog('source-error', `${sources} [data-empty-state="error"]`),
+    关闭与清空: dialog('source-close', `${sources} .erp-source-import-picker__footer-actions > button:nth-last-child(2)`),
+    清空已添加材料: preview('source-clear-result', part('source-clear')),
+    供应商候选: {
+      ...preview('supplier-search', `${options} .ant-select-item-option`),
+      reveal: part('supplier-select'),
+      focus: '#demo-source-supplier',
     },
+    清空供应商: preview('supplier-clear', `${part('supplier-select')} .ant-select-clear`, part('supplier-result')),
+  },
+  help: {
+    帮助对象与正文: preview('help-body', `${part('field-help')} .erp-business-help-label`, `.ant-popover-inner:has(${part('field-help-text')})`),
+    打开与收起: preview('help-toggle', `${part('field-help')} button`, part('field-help-close')),
+    效果示意: preview('help-density', `${part('density-help')} button`, '.erp-appearance-help-popover:not(.ant-popover-hidden) .ant-popover-inner'),
+    页面帮助与警告: at(part('page-help'), part('help-warning')),
   },
   actions: {
-    anchor: '.erp-control-example-row',
-    items: {
-      主次优先级: '.erp-control-action-legend',
-      辅助动作: '.ant-btn-text',
-      加载与禁用: '.ant-btn:disabled',
-    },
+    动作名称: at(part('action-save'), part('action-refresh'), part('action-cancel')),
+    主次优先级: at(part('action-save'), part('action-refresh')),
+    辅助动作: at(part('action-cancel')),
+    加载与禁用: at(part('action-disabled'), part('action-loading')),
   },
   'app-empty': {
-    anchor: '.erp-ui-empty-examples__toolbar',
-    items: { 空态说明: '[data-empty-state]', 表单与下拉: named('空提示位置') },
+    空态说明: preview('empty-reason', `.ant-select${named('空提示状态')} .ant-select-selector`, '[data-empty-state="error"]'),
+    列表规格: preview('empty-list', `${part('empty-list')} [data-empty-state]`),
+    恢复或新建: preview('empty-recover', `${part('empty-list')} [data-empty-state] button`),
+    表单与下拉: preview('empty-select', `.ant-select${named('空提示样例材料')}`, `${options} [data-empty-state]`),
+  },
+  counts: {
+    统计范围与口径: preview('count-scope', part('count-entry'), named('待我处理样例')),
+    数字显示: preview('count-large', part('count-entry'), option('数字提醒状态', 'large'), option('数字提醒状态', 'zero')),
+    风险色: at(part('count-risk')),
+    读取中或失败: preview('count-error', part('count-entry'), part('count-retry'), option('数字提醒状态', 'loading')),
+  },
+  feedback: {
+    操作结果: preview('feedback-result', part('feedback-result')),
+    即时结果: at('[data-feedback-part="message"]'),
+    复制成功: at('[data-feedback-part="copy"]'),
+    可恢复错误: preview('feedback-error', part('feedback-error')),
+  },
+  'attachment-drawer': {
+    来源记录: dialog('attachment-source', part('attachment-source')),
+    附件预览: dialog('attachment-preview', `.ant-modal-body:has(${part('attachment-preview')})`),
+    逐层返回: dialog('attachment-return', `${part('attachment-return')}, .erp-sample-attachment-return .ant-drawer-close`),
+  },
+  'product-image-preview': {
+    打开入口: at(part('product-image-preview-trigger')),
+    产品与图片切换: dialog('product-image-switch', `${named('切换产品')} button`, `${named('切换当前产品图片')} button`),
+    缩放与关闭: dialog('product-image-zoom', `${named('图片缩放')} button`, named('关闭图片预览')),
+  },
+  'product-attachment-thumbnail': {
+    缩略图读取: at(`${part('product-attachment-thumbnail')} .erp-business-image-thumbnail`),
+    打开与返回: at(`${part('product-attachment-thumbnail')} button[aria-haspopup="dialog"] > img`),
+  },
+  'business-image-placeholder': {
+    图片状态: at(part('image-placeholder-states')),
+  },
+  'danger-confirm': {
+    对象与后果: dialog('danger-consequence', `.ant-modal-confirm-title:has(${part('danger-title')})`, `.ant-modal-confirm-content:has(${part('danger-description')})`),
+    取消与焦点: dialog('danger-cancel', `button:has(${part('danger-cancel')})`),
+    动作结果: preview('danger-result', part('danger-result'), part('danger-trigger')),
+  },
+  'business-form': {
+    整页编辑: inVariant('form', preview('form-editor', `${form} [data-form-section="基本信息"]`, `${form} .erp-business-form-page__footer`)),
+    草稿明细: inVariant('form', preview('form-lines', part('form-add-line'), part('form-line-actions'))),
+    多列明细: inVariant('wide-lines', preview('wide-lines', '.erp-select-value-example__more', `.erp-select-value-example :is(thead th:last-child, .erp-task-line-card__field:has(${named('第 1 行备注')}) .erp-task-line-card__label)`)),
+    明细表头: inVariant('form', preview('form-headers', `${form} ${formFieldHeadings}`, narrowFormFieldHeadings, named('明细表结构'))),
+    行操作: inVariant('form', preview('form-line-actions', part('form-line-actions'))),
+    备注: inVariant('form', {
+      ...preview('form-note', `${form} [data-form-section="备注"] .ant-input-textarea-affix-wrapper`),
+      focus: `${form} [data-form-section="备注"] textarea`,
+    }),
+    失败与离开: inVariant('form', preview('form-failure', `${form} ${part('form-save-simulation')}`, `${form} ${part('form-save')}`, `${form} ${part('form-failure')}`)),
+  },
+  'business-toolbar': {
+    入口层级: preview('toolbar-entry', `${named('采购对照查询视角')} ${currentTab}`, `${named('生产对照办理入口')} ${currentTab}`),
+    内容分类: preview('toolbar-categories', `${named('采购对照查询视角')} ${currentTab}`, `${toolbarPart('content')} .erp-dev-toolbar-example__classification`),
+    同范围展示: preview('toolbar-view', toolbarPart('view')),
+    '查询、工具与主动作': preview('toolbar-actions', toolbarPart('query'), toolbarPart('tools'), toolbarPart('primary'), toolbarPart('record')),
+    分类或选项增长: preview('toolbar-growth', '.erp-dev-toolbar-example__scenario', part('toolbar-growth-result')),
+  },
+  inputs: {
+    字段名称: at(label('control-product-name'), label('control-product-category')),
+    占位提示: preview('name-placeholder', part('name-placeholder')),
+    关键规则: at(part('input-key-rule')),
+    补充帮助: preview('input-help', part('input-help'), `.ant-popover-inner:has(${part('input-help-content')})`),
+    普通备注: preview('note-height', `#${noteDemo}`, count(noteDemo)),
+    搜索与业务筛选: preview('input-search', part('input-search'), part('input-filter')),
+    领域选择: preview('input-reference', part('input-reference')),
+  },
+  navigation: {
+    切换结果: at(part('order-tab-result'), part('entry-feedback'), part('batch-filter-result')),
+    页签: at(currentTab),
+    分段选择: at(named('登录工作入口样例')),
+    筛选: at(named('库存批次状态样例')),
   },
   empty: {
-    anchor: named('页面状态'),
-    items: {
-      首次读取与切页: named('页面状态设备'),
-      场景规格: named('页面状态设备'),
-    },
+    页面状态: preview('page-states', `.ant-select${named('页面状态')} .ant-select-selector`, phoneLoading),
+    首次读取与切页: preview('page-loading', named('页面状态设备'), phoneLoading),
+    同一查询刷新: preview('page-refresh', part('page-refresh'), `${part('page-visible-record')} > :first-child`),
+    暂无记录或未命中: preview('page-empty', '[data-empty-state]', part('page-conditions')),
+    读取失败: preview('page-error', '[data-empty-state="error"]'),
+    场景规格: preview('page-specs', named('空提示位置'), `${part('empty-list')} [data-empty-state]`),
   },
-  counts: { anchor: '.erp-control-count-comparison' },
 }

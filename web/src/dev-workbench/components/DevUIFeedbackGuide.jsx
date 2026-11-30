@@ -18,6 +18,9 @@ import '../styles/dev-ui-feedback.css'
 const DevUIBusinessExamples = lazyWithDynamicImportRetry(
   () => import('./DevUIBusinessExamples.jsx')
 )
+const SourcePickerExample = lazyWithDynamicImportRetry(
+  () => import('./DevUISourceExamples.jsx')
+)
 
 const SIZE_LABELS = {
   confirm: '单步确认',
@@ -173,7 +176,7 @@ function Anatomy({ rationale, size, onSize }) {
   )
 }
 
-function ContainerChoice({ rationale }) {
+function ContainerChoice({ rationale, active }) {
   const [{ selected, visited }, setChoice] = useState({
     selected: 'modal',
     visited: ['modal'],
@@ -254,10 +257,10 @@ function ContainerChoice({ rationale }) {
         </table>
       ) : null}
       {[
-        { key: 'page', label: '试一次整页录入', type: 'business-form' },
-        { key: 'modal', label: '试一次局部来源选择', type: 'source-picker' },
+        { key: 'page', label: '试一次整页录入', Example: DevUIBusinessExamples },
+        { key: 'modal', label: '试一次局部来源选择', Example: SourcePickerExample },
         { key: 'drawer', label: '试一次抽屉内查看与返回' },
-      ].map(({ key, label, type }) => visited.includes(key) ? (
+      ].map(({ key, label, Example }) => visited.includes(key) ? (
         <section
           className="erp-feedback-container-example"
           key={key}
@@ -265,9 +268,9 @@ function ContainerChoice({ rationale }) {
           hidden={key !== selected}
         >
           <h3>{label}</h3>
-          {type ? (
+          {Example ? (
             <Suspense fallback={<Loading title="正在加载操作样例" />}>
-              <DevUIBusinessExamples type={type} />
+              <Example active={active && key === selected} />
             </Suspense>
           ) : (
             <DevUIFeedbackExamples topic="closing" />
@@ -477,7 +480,7 @@ function StateGuide({ topic, chapters, rationale }) {
   )
 }
 
-export default function DevUIFeedbackGuide({ topic, chapters, view }) {
+export default function DevUIFeedbackGuide({ topic, chapters, view, active }) {
   const rationale = view === 'rationale'
   const [size, setSize] = useState('localAction')
   return (
@@ -494,7 +497,7 @@ export default function DevUIFeedbackGuide({ topic, chapters, view }) {
       {topic.key === 'dialogs' ? (
         <Anatomy rationale={rationale} size={size} onSize={setSize} />
       ) : topic.key === 'forms' ? (
-        <ContainerChoice rationale={rationale} />
+        <ContainerChoice rationale={rationale} active={active} />
       ) : topic.key === 'feedback' ? (
         <App message={MESSAGE_CONFIG} notification={NOTIFICATION_CONFIG}>
           <FeedbackChoice rationale={rationale} />

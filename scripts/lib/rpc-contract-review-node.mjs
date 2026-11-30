@@ -11,13 +11,16 @@ import { evaluateTestGate } from '../qa/run-test-gate.mjs'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const SNAPSHOT_PATHS = ['server/internal/biz', 'server/internal/service', 'server/internal/core', 'server/internal/buildinfo', 'server/internal/projectmanuals', 'server/internal/server', 'server/api/jsonrpc', 'server/cmd/public-contracts/testdata', 'server/docs/api.md', 'docs/product/ui-design/index.html', 'web/src/common/consts', 'web/src/dev-workbench/config/rpcInspection.generated.mjs']
 const EXAMPLE_RECEIPT = 'output/dev-workbench/contracts/examples.json'
+const OPERATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
+const PREVIOUS_EXAMPLES = 'pre-workbench'
+export const RPC_EXAMPLE_OPERATION_ENV = 'PLUSH_RPC_EXAMPLE_OPERATION_ID'
 const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: '0' }
 
-function contractEvidenceDirectory(root, create = false) {
+function contractEvidenceDirectory(root, create = false, parts = []) {
   let directory = root
-  for (const part of ['output', 'dev-workbench', 'contracts']) {
+  for (const part of ['output', 'dev-workbench', 'contracts', ...parts]) {
     directory = path.join(directory, part)
-    if (create && !fs.existsSync(directory)) fs.mkdirSync(directory, { mode: 0o700 })
+    if (create) fs.mkdirSync(directory, { mode: 0o700, recursive: true })
     const info = fs.lstatSync(directory)
     if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('接口合同证据目录无效')
   }
@@ -64,7 +67,25 @@ export function rpcExampleExecutionMethods(examples, output) {
   })
 }
 
-export async function verifyRPCDocumentedExamples(root = ROOT, { run = spawnSync, readIdentity = readRepositoryIdentity } = {}) {
+function writeRunReceipt(root, id, report, raw) {
+  const runs = contractEvidenceDirectory(root, true, ['runs'])
+  const destination = path.join(runs, id)
+  const staging = fs.mkdtempSync(path.join(runs, '.pending-'))
+  try {
+    fs.writeFileSync(path.join(staging, 'examples.json'), JSON.stringify(report, null, 2) + '\n', { mode: 0o600 })
+    fs.writeFileSync(path.join(staging, 'examples.go.jsonl'), raw, { mode: 0o600 })
+    fs.renameSync(staging, destination)
+  } catch (error) {
+    if (id !== PREVIOUS_EXAMPLES || !['EEXIST', 'ENOTEMPTY'].includes(error.code)) throw error
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true })
+  }
+}
+
+export async function verifyRPCDocumentedExamples(root = ROOT, {
+  run = spawnSync, readIdentity = readRepositoryIdentity, operationId = null,
+} = {}) {
+  if (operationId !== null && !OPERATION_ID.test(operationId)) throw new Error('接口样例操作号无效')
   const examples = JSON.parse(fs.readFileSync(path.join(root, 'server/cmd/public-contracts/testdata/rpc_examples.json'), 'utf8'))
   const selected = Object.entries(examples).filter(([, sample]) => sample.verification)
   if (!selected.length || selected.some(([key, sample]) => !/^[a-z_]+\.[a-z_]+$/u.test(key) || !/^TestRPCDocumented[A-Za-z0-9_]*$/u.test(sample.verification.test) || sample.verification.case !== key)) throw new Error('可执行样例登记缺失或无效')
@@ -86,11 +107,16 @@ export async function verifyRPCDocumentedExamples(root = ROOT, { run = spawnSync
   const raw = String(result.stdout || '')
   const report = {
     kind: 'plush.rpc-example-verification', status: gate.ok && methods.every((method) => method.status === 'passed') && repositoryIdentitiesEqual(repository, repositoryAfter) ? 'passed' : 'failed',
-    repository, repositoryAfter, startedAt, finishedAt: new Date().toISOString(), methods,
+    operationId, repository, repositoryAfter, startedAt, finishedAt: new Date().toISOString(), methods,
     reportDigest: createHash('sha256').update(raw).digest('hex'), receipt: EXAMPLE_RECEIPT,
   }
   const temporary = path.join(directory, `.${randomUUID()}`)
   try {
+    const previous = readAvailableRPCExampleReceipt(root)
+    if (previous && previous.value.operationId === undefined) {
+      writeRunReceipt(root, PREVIOUS_EXAMPLES, previous.value, previous.bytes)
+    }
+    if (operationId) writeRunReceipt(root, operationId, report, raw)
     fs.writeFileSync(`${temporary}.go.jsonl`, raw, { mode: 0o600, flag: 'wx' })
     fs.writeFileSync(`${temporary}.json`, JSON.stringify(report, null, 2) + '\n', { mode: 0o600, flag: 'wx' })
     fs.renameSync(`${temporary}.go.jsonl`, path.join(directory, 'examples.go.jsonl'))
@@ -129,17 +155,17 @@ function generatedCheck(root, catalog, generators) {
   generators.syncRPCDocumentation(catalog, { repositoryRoot: root, check: true })
 }
 
-export function readRPCExampleReceipt(root, repository, currentExamples) {
-  const expected = Object.entries(currentExamples).filter(([, sample]) => sample.verification).map(([key]) => key).sort()
-  const empty = { status: 'missing', current: false, methods: [], registered: expected, receipt: null }
-  const file = path.join(root, EXAMPLE_RECEIPT)
-  if (!fs.existsSync(file)) return empty
-  contractEvidenceDirectory(root)
+function readCheckedRPCExampleReceipt(root, runId) {
+  const parts = runId ? ['runs', runId] : []
+  const file = path.join(root, 'output/dev-workbench/contracts', ...parts, 'examples.json')
+  if (!fs.existsSync(file)) return null
+  const directory = contractEvidenceDirectory(root, false, parts)
   const value = JSON.parse(boundedBytes(file, 1024 * 1024).toString('utf8'))
   normalizeRepositoryIdentity(value.repository)
   normalizeRepositoryIdentity(value.repositoryAfter)
   if (value.kind !== 'plush.rpc-example-verification' || !['passed', 'failed'].includes(value.status) || !Array.isArray(value.methods) || value.methods.some((row) => !/^[a-z_]+\.[a-z_]+$/u.test(row.key) || !['passed', 'failed', 'missing', 'skipped'].includes(row.status))) throw new Error('样例执行回执结构无效')
-  const raw = path.join(root, 'output/dev-workbench/contracts/examples.go.jsonl')
+  if (runId && runId !== PREVIOUS_EXAMPLES && value.operationId !== runId) throw new Error('样例回执的操作号不匹配')
+  const raw = path.join(directory, 'examples.go.jsonl')
   const bytes = boundedBytes(raw, 32 * 1024 * 1024)
   if (createHash('sha256').update(bytes).digest('hex') !== value.reportDigest) throw new Error('样例执行原始报告已变化')
   const receiptExamples = Object.fromEntries(value.methods.map((row) => {
@@ -148,11 +174,66 @@ export function readRPCExampleReceipt(root, repository, currentExamples) {
     return [row.key, { verification: { test: match[1], case: row.key } }]
   }))
   if (!value.methods.length || Object.keys(receiptExamples).length !== value.methods.length) throw new Error('样例执行登记缺失或重复')
-  const derived = rpcExampleExecutionMethods(receiptExamples, bytes.toString('utf8'))
+  const rawReport = bytes.toString('utf8')
+  const derived = rpcExampleExecutionMethods(receiptExamples, rawReport)
   if (JSON.stringify(derived) !== JSON.stringify(value.methods) || value.status === 'passed' && derived.some((method) => method.status !== 'passed')) throw new Error('样例执行状态与原始报告不一致')
+  return { value, rawReport, bytes }
+}
+
+function readAvailableRPCExampleReceipt(root, runId) {
+  try {
+    return readCheckedRPCExampleReceipt(root, runId)
+  } catch {
+    return null
+  }
+}
+
+export function readRPCExampleReceipt(root, repository, currentExamples) {
+  const expected = Object.entries(currentExamples).filter(([, sample]) => sample.verification).map(([key]) => key).sort()
+  const receipt = readCheckedRPCExampleReceipt(root)
+  if (!receipt) return { status: 'missing', current: false, methods: [], registered: expected, receipt: null }
+  const { value } = receipt
   const sameRegistration = expected.length === value.methods.length && value.methods.every((row) => currentExamples[row.key]?.verification?.test === row.test.split('/')[0] && currentExamples[row.key]?.verification?.case === row.key)
   const current = sameRegistration && repositoryIdentitiesEqual(repository, value.repository) && repositoryIdentitiesEqual(value.repository, value.repositoryAfter)
   return { status: value.status, current, methods: value.methods, registered: expected, receipt: EXAMPLE_RECEIPT, finishedAt: value.finishedAt }
+}
+
+function matchingExampleOperations(value, operations) {
+  const started = Date.parse(value.startedAt)
+  const finished = Date.parse(value.finishedAt)
+  if (!Number.isFinite(started) || !Number.isFinite(finished) || started > finished) return []
+  return operations.filter((operation) => operation.action === 'rpc-examples' &&
+    ((value.status === 'failed' && operation.status === 'failed') || (value.status === 'passed' && operation.status === 'completed')) &&
+    Date.parse(operation.createdAt) <= started && Date.parse(operation.finishedAt) >= finished &&
+    repositoryIdentitiesEqual(operation.repository, value.repository) && repositoryIdentitiesEqual(operation.repository, value.repositoryAfter))
+}
+
+function summarizeRPCExampleReceipt({ value, rawReport }) {
+  const counts = { total: value.methods.length, passed: 0, failed: 0, skipped: 0, missing: 0 }
+  for (const { status } of value.methods) counts[status] += 1
+  const permission = /\bduplicate permission usage: ([a-z][a-z0-9_.-]{1,90})(?=\\n|["\s]|$)/u.exec(rawReport)?.[1]
+  const diagnosis = permission
+    ? `权限 ${permission} 重复登记，接口样例在运行前中止。`
+    : counts.missing === counts.total ? '接口样例未取得执行结果。' : ''
+  return { counts, diagnosis, digest: value.reportDigest }
+}
+
+export function readRPCExampleOperationEvidence(root, operations) {
+  const result = new Map()
+  if (!operations.length) return result
+  const legacy = readAvailableRPCExampleReceipt(root, PREVIOUS_EXAMPLES) || readAvailableRPCExampleReceipt(root)
+  if (legacy && legacy.value.operationId === undefined) {
+    const matches = matchingExampleOperations(legacy.value, operations)
+    if (matches.length === 1) result.set(matches[0].id, summarizeRPCExampleReceipt(legacy))
+  }
+  for (const operation of operations) {
+    if (!OPERATION_ID.test(operation.id)) continue
+    const receipt = readAvailableRPCExampleReceipt(root, operation.id)
+    if (receipt && matchingExampleOperations(receipt.value, [operation]).length) {
+      result.set(operation.id, summarizeRPCExampleReceipt(receipt))
+    }
+  }
+  return result
 }
 
 export async function createRPCContractReview(root = ROOT, { range = 'worktree', base = 'HEAD', generators, readIdentity = readRepositoryIdentity } = {}) {

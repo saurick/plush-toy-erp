@@ -8,7 +8,8 @@ import { QUALITY_STATUS_LABELS, QUALITY_RESULT_LABELS } from '../../utils/qualit
 import { formatUnixDate } from '../../utils/masterDataOrderView.mjs'
 import { applyBusinessColumnSorters } from '../../utils/moduleTableColumns.mjs'
 import { formatQualityDefectRate } from '../../utils/qualityDefectRate.mjs'
-import { businessSubjectLabel, referenceLabel, inventoryLotStatusLabel } from '../../utils/referenceSelectOptions.mjs'
+import { businessSubjectLabel, referenceLabel, inventoryLotStatusLabel, productReferenceLabel } from '../../utils/referenceSelectOptions.mjs'
+import { getTaskOverviewProducts } from '../../utils/workflowTaskIdentity.mjs'
 
 const { Text } = Typography
 
@@ -144,8 +145,9 @@ export function isProductionStageQualityInspection(record) {
 }
 
 function productionWipProductLabel(record, options) {
+  const code = visibleBusinessText(record?.product_code, options)
   return [
-    visibleBusinessText(record?.product_code, options),
+    options?.overviewNumbers?.has(code) ? '' : code,
     visibleBusinessText(record?.product_name, options),
   ].filter(Boolean).join(' / ')
 }
@@ -231,7 +233,7 @@ function subjectLabel(record, materialOptions, productOptions, options) {
   }
   const subjectType = qualityInspectionSubjectType(record)
   if (subjectType === 'PRODUCT') {
-    return referenceLabel(productOptions, record?.subject_id, '产品', options)
+    return productReferenceLabel(productOptions, record?.subject_id, options)
   }
   if (subjectType === 'MATERIAL') {
     return referenceLabel(materialOptions, record?.material_id || record?.subject_id, '材料', options)
@@ -416,18 +418,20 @@ export function buildQualityInspectionDataColumns({
   purchaseReceiptOptions = [],
   warehouseOptions = [],
 }) {
-  const renderSubject = (record) => {
-    const [subject, ...secondary] = subjectParts(
-      record,
-      materialOptions,
-      productOptions,
-      warehouseOptions
-    )
+  const renderSubject = (record, overviewTask) => {
     const productID = isProductionStageQualityInspection(record)
       ? record.product_id
       : record.subject_type === 'PRODUCT'
         ? record.subject_id
         : 0
+    const overview = getTaskOverviewProducts(overviewTask, 'quality_inspection', record.id).get(productID)
+    const [subject, ...secondary] = subjectParts(
+      record,
+      materialOptions,
+      productOptions,
+      warehouseOptions,
+      { overviewNumbers: overview?.numbers }
+    )
     return productID ? (
       <ProductIdentity productId={productID} name={subject}>
         {renderStackCell(subject, secondary)}
@@ -518,6 +522,7 @@ export function buildQualityInspectionDataColumns({
       render: (_value, record) => renderSubject(record),
       detailLabel: (record) => businessSubjectLabel(qualityInspectionSubjectType(record), '检验对象'),
       detailValue: renderSubject,
+      taskDetailValue: (record, _task, overviewTask) => renderSubject(record, overviewTask),
       exportValue: (record) =>
         subjectParts(record, materialOptions, productOptions, warehouseOptions, { emptyText: '' })
           .filter(Boolean)

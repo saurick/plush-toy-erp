@@ -10,12 +10,12 @@ import {
   formatQueryTime,
   Text,
   KeyValue,
-  EvidenceDisclosure,
+  FlowEvidence,
 } from './FlowStateShared.jsx'
 
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
-import { listWorkflowTaskEvents } from '@/erp/api/workflowApi.mjs'
+import { listWorkflowTaskEvents } from '@/common/api/workflowReadApi.mjs'
 import { getWorkflowTaskDisplayName } from '@/erp/utils/processRuntimePresentation.mjs'
 import { buildWorkflowTaskEventTrailModel } from '@/erp/utils/workflowTaskEventPresentation.mjs'
 import {
@@ -157,7 +157,7 @@ function WorkflowView({
             ) : model.items.length > 0 ? <Text type="secondary">已显示该任务全部可见记录</Text> : null}
           </WorkbenchSection>
           <Text type="secondary">任务记录不代表库存、出货或财务结果已生效。</Text>
-          <EvidenceDisclosure label="查询依据">
+          <FlowEvidence label="查询依据">
             <WorkbenchFacts items={[
               { label: '任务编号', value: selectedTask?.task_code || '未记录' },
               { label: '内部任务标识', value: <KeyValue value={String(taskId)} /> },
@@ -166,7 +166,7 @@ function WorkflowView({
               { label: '查询时间', value: formatQueryTime(events.queriedAt) },
             ]}
             />
-          </EvidenceDisclosure>
+          </FlowEvidence>
         </>
       ) : null}
     </div>

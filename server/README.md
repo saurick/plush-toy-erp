@@ -57,6 +57,8 @@ make run
 | `make dev_status` | 只读查看进程、版本、启动来源、源码 / 构建输入一致性、数据库预检和当前操作 |
 | `make dev_build` | 只构建稳定路径的开发二进制，不切换常驻服务 |
 
+在 `server/` 执行 `make workbench`，启动 `15202` 上单独运行的研发工作台和需求变更专用库。当前终端显示 Vite 和 PostgreSQL 日志。按 `Ctrl+C` 停止工作台前端并退出日志，专用库继续运行。[工作台启动与专用数据库](deploy/workbench/README.md#workbench-change-database)
+
 ### 如何判断启动成功
 
 启动器先核对端口、工作区迁移及数据库可编程对象限制，再构建候选版本。只有终端出现 `started ... health=passed ready=passed business=passed` 才表示本次切换成功。
@@ -83,7 +85,7 @@ macOS 用当前用户的 `launchd` 和仓库专属的「Plush ERP 开发后端�
 | 何时 | 怎样处理 |
 | --- | --- |
 | 首次启动 | 需 Xcode Command Line Tools 的 `swiftc`。按系统提示授予启动器本地网络权限。生成应用和状态位于 ignored 的 `output/dev-workbench/runtime-process/`。 |
-| 切换版本 | 先编译、签名，并以启动器身份做数据库 TCP 检查，最多 60 秒。失败保留旧后端。普通重编译复用启动器；启动器源码改变时，先 `make dev_stop` 再 `make dev_start`。 |
+| 切换版本 | 启动器使用固定的 macOS 编译目标。签名后确认 macOS 按应用标识找到本工作区的启动器，再以此身份检查开发数据库 TCP，探测最多 60 秒。检查失败保留正在运行的后端。普通后端重编译复用启动器。启动器构建变化时，先 `make dev_stop` 再 `make run`。 |
 | 启停与环境 | 显式启动时加载，停止时移除。环境仅通过 `0600` 临时文件传入，读取即移除。没有登录自启、自动重试或跳过数据库检查。 |
 
 日常候选只包含后端、运行配置和迁移快照，前端由 Vite 加载工作区并热更新。迁移准备和恢复演练仍构建完整后端、附件服务、固定前端与配置；每个组件按实际构建输入独立复用。二进制版本与操作编号分开记录，配置变化可以生成新快照并复用相同二进制。制品复用仍核对内容完整性与当前数据库兼容性，不复用历史 health / ready / business 结果。

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, Button, Tag, Typography } from 'antd'
+import { Button, Space, Tag, Typography } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
@@ -20,11 +20,13 @@ import {
 import { useDevTestingReading, useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
 import DevTimestamp from './DevTimestamp.jsx'
+import { WorkbenchFacts, WorkbenchNotice, WorkbenchToolbar, useWorkbenchDrawerFocus } from './WorkbenchPattern.jsx'
 import '../styles/dev-business-rules.css'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 
 const gateLabel = (key) =>
   ({ server: 'Go 后端单元与合同', web: 'Node.js 前端回归', postgres: '隔离 PostgreSQL' })[key]
+const categoryLabel = Object.fromEntries(BUSINESS_RULE_CATEGORIES.map(({ value, label }) => [value, label]))
 
 function RuleStatus({ status }) {
   const [label, color] =
@@ -32,18 +34,23 @@ function RuleStatus({ status }) {
   return <Tag color={color}>{label}</Tag>
 }
 
-export default function DevBusinessRulesPanel({ report, reportCurrent, onRunConsistency, consistencyBusy }) {
+export default function DevBusinessRulesPanel({ report, reportCurrent, reportReadout, pageTabs = false }) {
   const [params, setParams] = useDevTestingReportSearch()
   const reading = useDevTestingReading()
   const [evidence, setEvidence] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [reload, setReload] = useState(0)
-  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState(null)
+  const drawerFocus = useWorkbenchDrawerFocus()
   const filters = parseBusinessRuleSearch(params)
   const rows = buildBusinessRuleRows({ report, reportCurrent, evidence })
   const filtered = filterBusinessRuleRows(rows, filters)
   const selected = filtered.find((entry) => entry.id === filters.rule)
+  const scope = JSON.stringify([filters.category, filters.query])
+  const page = pagination?.scope === scope ? pagination.page : 1
+  const setPage = (value) => setPagination({ scope, page: value })
+  const { sourceControl, reloadControl, reportFact, reportNotice, evidenceTools } = reportReadout
 
   useEffect(() => {
     const controller = new AbortController()
@@ -74,7 +81,7 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, onRunCons
     if (value) next.set(key, value)
     else next.delete(key)
     if (key !== 'rule') { next.delete('rule'); setPage(1) }
-    setParams(next, { replace: key === 'ruleQuery' })
+    setParams(next, { replace: key === 'ruleQuery', preventScrollReset: true })
   }
   const columns = [
     {
@@ -86,7 +93,8 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, onRunCons
           aria-current={reading && selected?.id === entry.id ? 'true' : undefined}
           aria-haspopup={reading ? undefined : 'dialog'}
           aria-label={`查看${entry.label}的测试与门禁`}
-          onClick={() => {
+          onClick={(event) => {
+            drawerFocus.remember(event.currentTarget)
             setPage(Math.floor(filtered.indexOf(entry) / 8) + 1)
             update('rule', entry.id)
           }}
@@ -95,6 +103,7 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, onRunCons
         </Button>
       ),
     },
+    { title: '专项', dataIndex: 'category', render: (category) => categoryLabel[category] },
     {
       title: '用例证据',
       key: 'evidence',
@@ -145,19 +154,32 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, onRunCons
     )
   }
 
+  const databaseFact = !error ? {
+    label: '隔离数据库证据',
+    value: evidence?.run ? (
+      <Space wrap size={[8, 2]}>
+        <Tag>{evidence.current ? '源码一致' : '历史源码'}</Tag>
+        <DevTimestamp value={evidence.run.finishedAt} missing="完成时间未证明" />
+        <span>{evidence.run.cleanupComplete ? '清理已读回' : '清理未证明'}</span>
+      </Space>
+    ) : <Typography.Text type="secondary">{loading ? '正在读取' : '暂无运行回执'}</Typography.Text>,
+  } : null
   return (
     <section
       className="erp-dev-business-rules"
       aria-label="关键规则与发布门禁"
       aria-busy={loading}
     >
-      <p className="erp-dev-business-rules__run">
-        前端与后端证据：<Tag>{!report ? '未采集' : reportCurrent ? '当前工作区' : '历史报告'}</Tag>
-        {report ? <DevTimestamp value={report.generatedAt} missing="采集时间未证明" /> : null}
-      </p>
-      <div className="erp-dev-business-rules__toolbar">
-        {onRunConsistency ? <Button disabled={consistencyBusy} onClick={onRunConsistency}>运行业务数据一致性专项</Button> : null}
-        <FilterChipGroup
+      <WorkbenchToolbar
+        className="erp-dev-business-rules__toolbar"
+        tools={(
+          <>
+            {reloadControl}
+            <Button aria-label="重读数据库" icon={<ReloadOutlined aria-hidden="true" />} loading={loading} onClick={() => setReload((value) => value + 1)}>重读数据库</Button>
+          </>
+        )}
+      >
+        {!pageTabs ? <FilterChipGroup
           allowClear
           label="关键规则专项"
           aria-label="关键规则专项"
@@ -170,7 +192,7 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, onRunCons
               label,
             })),
           ]}
-        />
+        /> : null}
         <SearchInput
           aria-label="搜索关键规则"
           placeholder="搜规则或业务"
@@ -179,30 +201,13 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, onRunCons
           onSearch={(value) => update('ruleQuery', value)}
           allowClear
         />
-        <Button
-          icon={<ReloadOutlined aria-hidden="true" />}
-          loading={loading}
-          onClick={() => setReload((value) => value + 1)}
-        >
-          重新读取数据库证据
-        </Button>
-      </div>
-
-      {error ? <Alert type="error" showIcon message={error} /> : null}
-      {evidence?.run ? (
-        <p className="erp-dev-business-rules__run">
-          数据库运行：<Tag>{evidence.current ? '源码一致' : '历史源码'}</Tag>
-          <DevTimestamp
-            value={evidence.run.finishedAt}
-            missing="完成时间未证明"
-          />
-          <span>
-            {evidence.run.cleanupComplete ? '清理已读回' : '清理未证明'}
-          </span>
-        </p>
-      ) : !loading && !error ? (
-        <p>尚无可读取的隔离数据库运行证据。</p>
-      ) : null}
+        {sourceControl}
+      </WorkbenchToolbar>
+      <WorkbenchToolbar className="erp-dev-business-rules__context" tools={evidenceTools}>
+        <WorkbenchFacts items={[reportFact, databaseFact].filter(Boolean)} aria-live="polite" />
+      </WorkbenchToolbar>
+      {reportNotice}
+      {error ? <WorkbenchNotice tone="error" title={error} /> : null}
       <Table
         rowKey="id"
         columns={columns}
@@ -229,7 +234,14 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, onRunCons
         </section>
       ) : null}
       {!reading ? (
-        <Drawer title="业务规则与验证门禁" width={860} open={Boolean(selected)} onClose={() => update('rule', '')} destroyOnHidden>
+        <Drawer
+          title="业务规则与验证门禁"
+          width={860}
+          open={Boolean(selected)}
+          onClose={() => { drawerFocus.close(); update('rule', '') }}
+          afterOpenChange={drawerFocus.afterOpenChange}
+          destroyOnHidden
+        >
           {selected ? renderDetails(selected) : null}
         </Drawer>
       ) : null}

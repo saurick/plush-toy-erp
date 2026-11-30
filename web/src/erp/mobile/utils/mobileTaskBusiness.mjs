@@ -45,10 +45,14 @@ export function resolveMobileTaskBusinessEntry(task) {
     ? entry : ''
 }
 
-export function canOpenMobileTaskBusiness(task, profile, sourceAccess) {
-  return Boolean(Number.isSafeInteger(profile?.id) && profile.id > 0 && !profile.disabled && workflowTaskBusinessContract(task).containedBusiness &&
+export function canReadTaskBusinessSource(task, profile, sourceAccess) {
+  return Boolean(Number.isSafeInteger(profile?.id) && profile.id > 0 && !profile.disabled &&
     resolveMobileTaskBusinessEntry(task) && sourceAccess?.applicable === true &&
     sourceAccess.resolved === true && sourceAccess.allowed === true)
+}
+
+export function canOpenMobileTaskBusiness(task, profile, sourceAccess) {
+  return workflowTaskBusinessContract(task).containedBusiness && canReadTaskBusinessSource(task, profile, sourceAccess)
 }
 
 export function selectMobileRelatedBusinessTask(page, source, roleKey) {

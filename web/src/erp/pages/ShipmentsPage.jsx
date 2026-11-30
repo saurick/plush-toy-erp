@@ -105,6 +105,7 @@ import ShipmentQualityInspectionModal from '../components/quality-inspections/Sh
 import ProductIdentity, { ProductThumbnail } from '../components/master-data/ProductIdentity.jsx'
 import BusinessProductGallery from '../components/media/BusinessProductGallery.jsx'
 import { DOCUMENT_PRODUCT_GALLERY_COLUMN, normalizeGalleryProducts } from '../utils/businessProductGallery.mjs'
+import { getTaskOverviewProducts } from '../utils/workflowTaskIdentity.mjs'
 import {
   buildShipmentColumns,
   SHIPMENT_DATE_FILTER_OPTIONS,
@@ -285,6 +286,7 @@ export default function ShipmentsPage() {
   const outletContext = useBusinessPageContext()
   const showProcessSubmissionReceipt = useProcessSubmissionReceipt()
   const taskBusiness = outletContext?.taskBusiness
+  const { sourceOnly, reportSourceReadError } = taskBusiness || {}
   const mobileTaskExecution = taskBusiness?.device === 'mobile'
   const taskDraftOpenedRef = useRef(null)
   const taskDraftSavingRef = useRef(false)
@@ -708,7 +710,7 @@ export default function ShipmentsPage() {
     try {
       const routeSelectedID = Number(routeShipmentID || 0)
       const [data, routeShipment] = await Promise.all([
-        listShipments(
+        sourceOnly ? null : listShipments(
           {
             ...shipmentListParams,
             include_status_counts: true,
@@ -723,6 +725,7 @@ export default function ShipmentsPage() {
       if (!request.isCurrent()) {
         return
       }
+      reportSourceReadError?.(null)
       const listedRows = Array.isArray(data?.shipments) ? data.shipments : []
       const exactPage = resolveExactRecordPage({
         records: listedRows,
@@ -753,7 +756,8 @@ export default function ShipmentsPage() {
       if (isRpcAbortError(error) || !request.isCurrent()) {
         return
       }
-      showPageLoadError(error, '加载出货单')
+      if (reportSourceReadError) reportSourceReadError(error)
+      else showPageLoadError(error, '加载出货单')
       setRowsLoadFailed(true)
       setRows([])
       setTotal(0)
@@ -764,7 +768,7 @@ export default function ShipmentsPage() {
         request.finish()
       }
     }
-  }, [beginLatestRequest, pagination, routeShipmentID, shipmentListParams, shipmentSort])
+  }, [beginLatestRequest, pagination, reportSourceReadError, routeShipmentID, shipmentListParams, shipmentSort, sourceOnly])
 
   const clearRouteContext = useCallback(
     (keys) => {
@@ -1294,21 +1298,29 @@ export default function ShipmentsPage() {
     [salesOrdersByID]
   )
   const productsByID = useMemo(() => new Map(products.map((product) => [product.id, product])), [products])
-  const listColumns = useMemo(() => [
-    ...(hasActionPermission(adminProfile, PermissionCode.PRODUCT_READ) ? [{
+  const listColumns = useMemo(() => {
+    if (!hasActionPermission(adminProfile, PermissionCode.PRODUCT_READ)) return columns
+    const renderGallery = (record, overviewTask) => {
+      const products = normalizeGalleryProducts(record.items)
+      if (!products.length) return <span className="erp-document-product-gallery__empty">暂无关联产品</span>
+      const overview = getTaskOverviewProducts(overviewTask, 'shipment', record.id)
+      const entries = products
+        .filter((product) => !overview.get(product.productID)?.hasImage)
+        .map((product) => ({ ...product, name: productsByID.get(product.productID)?.name || product.name, code: productsByID.get(product.productID)?.code || product.code }))
+      if (!entries.length) return null
+      return (
+        <BusinessProductGallery products={entries} title={record.shipment_no} renderThumbnail={(product) => <ProductThumbnail productId={product.productID} name={product.name} code={product.code} preview={false} />}>
+          <ProductThumbnail productId={entries[0].productID} name={entries[0].name} code={entries[0].code} preview={false} />
+        </BusinessProductGallery>
+      )
+    }
+    return [{
       ...DOCUMENT_PRODUCT_GALLERY_COLUMN,
       taskDetailRole: 'media',
-      render: (_value, record) => {
-        const entries = normalizeGalleryProducts(record.items).map((product) => ({ ...product, name: productsByID.get(product.productID)?.name || product.name, code: productsByID.get(product.productID)?.code || product.code }))
-        return entries.length ? (
-          <BusinessProductGallery products={entries} title={record.shipment_no} renderThumbnail={(product) => <ProductThumbnail productId={product.productID} name={product.name} code={product.code} preview={false} />}>
-            <ProductThumbnail productId={entries[0].productID} name={entries[0].name} code={entries[0].code} preview={false} />
-          </BusinessProductGallery>
-        ) : <span className="erp-document-product-gallery__empty">暂无关联产品</span>
-      },
-    }] : []),
-    ...columns,
-  ], [adminProfile, columns, productsByID])
+      render: (_value, record) => renderGallery(record),
+      taskDetailValue: (record, _task, overviewTask) => renderGallery(record, overviewTask),
+    }, ...columns]
+  }, [adminProfile, columns, productsByID])
   const { tableColumns, visibleColumns: taskDetailColumns, exportColumns, openColumnOrder, columnOrderModal } =
     useBusinessColumnOrder({
       adminProfile,
@@ -1873,7 +1885,7 @@ export default function ShipmentsPage() {
           onClick: () => setSelectedRow(record),
         })}
         onOpenRecord={openShipmentRecord}
-        taskSourceDetails={mobileTaskExecution && selectedRow ? <ShipmentTaskItems title="出货明细" shipment={selectedRow} productOptions={productOptions} skuOptions={productSKUOptions} warehouseOptions={warehouseOptions} lotOptions={inventoryLotOptions} unitOptions={unitOptions} /> : null}
+        taskSourceDetails={mobileTaskExecution && selectedRow ? <ShipmentTaskItems title="出货明细" shipment={selectedRow} productOptions={productOptions} skuOptions={productSKUOptions} warehouseOptions={warehouseOptions} lotOptions={inventoryLotOptions} unitOptions={unitOptions} showImages={false} /> : null}
       />
       {mobileTaskExecution && selectedRow && !taskBusiness.readOnly && shipmentActionAvailability.ship.visible && selectedRow.finance_release_status === ShipmentFinanceReleaseStatus.APPROVED ? <ShipmentTaskItems shipment={selectedRow} productOptions={productOptions} skuOptions={productSKUOptions} warehouseOptions={warehouseOptions} lotOptions={inventoryLotOptions} unitOptions={unitOptions} /> : null}
       {columnOrderModal}

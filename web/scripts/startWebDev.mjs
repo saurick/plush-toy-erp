@@ -359,7 +359,8 @@ export function runManagedVite(
   viteArgs,
   startup,
   gitlabCredential,
-  env = process.env
+  env = process.env,
+  { configFile = 'vite.config.mjs' } = {}
 ) {
   const childEnvironment = createViteChildEnvironment({
     ...startup,
@@ -378,7 +379,7 @@ export function runManagedVite(
       new URL('./viteParentLifetime.mjs', import.meta.url).href,
       viteCLI,
       '--config',
-      'vite.config.mjs',
+      configFile,
       ...viteArgs,
     ],
     {

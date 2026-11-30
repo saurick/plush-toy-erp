@@ -10,11 +10,28 @@ export const CHAIN_LAYOUT_OPTIONS = {
 }
 
 export const CHAIN_DESIGN_NODE_SIZE = Object.freeze({ width: 176, height: 88 })
+export const CHAIN_EDGE_LABEL_SIZE = Object.freeze({ height: 28, horizontalPadding: 10 })
+
+export const CHAIN_CANVAS_RELATIONS = Object.freeze({
+  known: '办理 / 推进',
+  exception: '异常分支',
+  correction: '过账后纠正',
+  unknown: '待核对的参考线',
+  supplies: '供给关系',
+  cross_cuts: '横切影响',
+})
+
+export const CHAIN_DESIGN_OUTLINE_GROUPS = Object.freeze([
+  { key: 'rectangular', label: '直角' },
+  { key: 'rounded', label: '圆角' },
+  { key: 'double', label: '双边框' },
+  { key: 'shallow-cut', label: '四角浅切' },
+])
 
 const NODE_OUTLINE_BY_TYPE = {
   business_action: 'rounded',
   record: 'double',
-  system: 'rounded',
+  system: 'shallow-cut',
 }
 
 export function businessChainNodeOutline(type, terminal = false) {
@@ -24,7 +41,16 @@ export function businessChainNodeOutline(type, terminal = false) {
 
 export const CHAIN_TERMINAL_LEGEND = '胶囊 · 本次流程结束'
 export const CHAIN_RECORD_END_LEGEND = '双框带终止标记 · 本次流程在此记录结束'
-export const CHAIN_OUTLET_LEGEND = '出口条件 · 沿引线可找到对应箭头'
+export const CHAIN_OUTLET_LEGEND = '连线条件 · 点选可查看完整说明'
+
+export function businessChainSystemOutlinePath({ x = 0, y = 0, width, height }, inset = 0) {
+  const left = x + inset
+  const top = y + inset
+  const right = x + width - inset
+  const bottom = y + height - inset
+  const cut = Math.min(11, (right - left) / 3, (bottom - top) / 4)
+  return `M ${left + cut} ${top} H ${right - cut} L ${right} ${top + cut} V ${bottom - cut} L ${right - cut} ${bottom} H ${left + cut} L ${left} ${bottom - cut} V ${top + cut} Z`
+}
 
 export function businessChainRoleHighlight(nodeRoles, selectedRoles) {
   const labels = selectedRoles.filter(({ value }) => nodeRoles.includes(value)).map(({ label }) => label)
@@ -34,9 +60,9 @@ export function businessChainRoleHighlight(nodeRoles, selectedRoles) {
 }
 
 // The same mapping converts a vertical drop position back to the saved coordinates.
-export function orientBusinessChainPoint(point, direction) {
+export function orientBusinessChainPoint(point, direction, nodeSize = CHAIN_DESIGN_NODE_SIZE) {
   if (direction !== 'TB') return point
-  const { width, height } = CHAIN_DESIGN_NODE_SIZE
+  const { width, height } = nodeSize
   return { x: point.y * (width / height), y: point.x * (height / width) }
 }
 const stepTypes = new Set(['business_action', 'system'])
@@ -57,6 +83,10 @@ export function businessChainPathKind(kinds) {
   if (kinds.includes('exception')) return 'exception'
   if (kinds.includes('correction')) return 'correction'
   return 'known'
+}
+
+export function businessChainEdgeLabel(edge) {
+  return edge.branchLabel ?? edge.readingLabel ?? edge.overview?.readingLabel ?? ''
 }
 
 export function projectBusinessChainDraft(
@@ -130,9 +160,49 @@ export function projectBusinessChainDraft(
     }
     walk(from, [], new Set([from]))
   }
+  const edges = [...groups.values()]
+  const returnParts = new Map()
+  if (mode === 'all' || expandedNodes.length) {
+    for (const { loopDirection, paths, readingLabel } of projectBusinessChainDraft(draft, library).edges) {
+      if (loopDirection !== 'return') continue
+      const [path] = paths
+      path.forEach((part, index) => returnParts.set(pair(part), index === path.length - 1 ? readingLabel : ''))
+    }
+  }
+  const exceptionDirections = new Set(edges.filter(({ kind }) => kind === 'exception').map(pair))
+  for (const edge of edges) {
+    if (returnParts.size && edge.paths.every((path) => path.every((part) => returnParts.has(pair(part))))) {
+      edge.loopDirection = 'return'
+    }
+    const arrivals = new Set(edge.paths.map((path) => {
+      const key = pair(path.at(-1))
+      return returnParts.get(key) || library.byPair.get(key)?.readingLabel
+    }))
+    if (edge.kind === 'unknown') {
+      edge.readingLabel = CHAIN_CANVAS_RELATIONS.unknown
+    } else if (arrivals.size === 1 && !arrivals.has(undefined)) {
+      const [caption] = arrivals
+      edge.readingLabel = caption
+    } else if (edge.kind === 'correction') {
+      const actions = new Set(edge.paths.flat().map((part) => library.byPair.get(pair(part)))
+        .filter((relation) => relation?.kind === edge.kind)
+        .map((relation) => relation.evidence.step.label))
+      const [caption] = actions
+      if (actions.size === 1 && caption.length <= 12) edge.readingLabel = caption
+    }
+    // Only a concrete round trip uses the optional wording for returning to an action.
+    if (edge.kind !== 'exception' || edge.paths.length !== 1 ||
+      !exceptionDirections.has(pair({ from: edge.to, to: edge.from }))) continue
+    const [path] = edge.paths
+    const departure = library.byPair.get(pair(path[0]))
+    const arrival = library.byPair.get(pair(path.at(-1)))
+    if (!departure || !arrival?.evidence?.step?.label || departure.kind === arrival.kind) continue
+    edge.loopDirection = arrival.kind === 'exception' ? 'forward' : 'return'
+    edge.readingLabel = arrival.loopLabel || arrival.readingLabel || arrival.evidence.step.label
+  }
   return {
     nodes: draft.nodes.filter(({ id }) => visible.has(id)),
-    edges: [...groups.values()],
+    edges,
   }
 }
 
@@ -198,7 +268,6 @@ export function expandBusinessChainView(
   library,
   nodeId,
   direction = 'both',
-  recursive = false,
   targetId = null
 ) {
   const nodes = new Map(draft.nodes.map((node) => [node.id, node]))
@@ -208,33 +277,21 @@ export function expandBusinessChainView(
   const directions =
     direction === 'both' ? ['upstream', 'downstream'] : [direction]
   for (const side of directions) {
-    const visited = new Set([nodeId])
-    const queue = [{ id: nodeId, depth: 0 }]
-    for (const current of queue) {
-      const adjacent = businessChainNeighbors(library, current.id, side).filter(
-        (edge) => !targetId || [edge.from, edge.to].includes(targetId)
-      )
-      for (const edge of adjacent) {
-        const id = side === 'upstream' ? edge.from : edge.to
-        edges.set(pair(edge), { from: edge.from, to: edge.to, kind: 'known' })
-        if (!nodes.has(id)) {
-          const x =
-            anchor.x +
-            (side === 'upstream' ? -1 : 1) * 252 * (current.depth + 1)
-          let { y } = anchor
-          const column = [...nodes.values()]
-            .filter((node) => Math.abs(node.x - x) < 200)
-            .sort((a, b) => a.y - b.y)
-          for (const neighbor of column) {
-            if (Math.abs(neighbor.y - y) < 112) y = neighbor.y + 132
-          }
-          nodes.set(id, { id, x, y })
-        }
-        if (recursive && !visited.has(id)) {
-          visited.add(id)
-          queue.push({ id, depth: current.depth + 1 })
-        }
+    const adjacent = businessChainNeighbors(library, nodeId, side)
+    for (const edge of adjacent) {
+      const id = side === 'upstream' ? edge.from : edge.to
+      if (targetId && targetId !== id) continue
+      edges.set(pair(edge), { from: edge.from, to: edge.to, kind: 'known' })
+      if (nodes.has(id)) continue
+      const x = anchor.x + (side === 'upstream' ? -252 : 252)
+      let { y } = anchor
+      const column = [...nodes.values()]
+        .filter((node) => Math.abs(node.x - x) < 200)
+        .sort((a, b) => a.y - b.y)
+      for (const neighbor of column) {
+        if (Math.abs(neighbor.y - y) < 112) y = neighbor.y + 132
       }
+      nodes.set(id, { id, x, y })
     }
   }
   return { ...draft, nodes: [...nodes.values()], edges: [...edges.values()] }
@@ -317,7 +374,10 @@ export function layoutBusinessChainDraft(draft, library, mode = 'mainline') {
 const routeClearance = 8
 const routeLaneGap = 16
 const routeLeads = [24, 16, 32]
+const routePortOffsets = [0, -16, 16, -32, 32]
 const routeTrackSpacing = 24
+const routeCornerRadius = 6
+const routeCrossingCost = routeTrackSpacing * 4
 
 function businessChainRoutingSpace(nodes, width, height, horizontal = new Map(), vertical = new Map()) {
   return {
@@ -339,7 +399,11 @@ function visitRouteSegments(points, space, visit) {
     const horizontal = a.y === b.y
     const low = horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y)
     const high = horizontal ? Math.max(a.x, b.x) : Math.max(a.y, b.y)
-    if (low < high) visit(horizontal ? space.horizontal : space.vertical, horizontal ? a.y : a.x, low, high)
+    if (low < high) {
+      const parallel = horizontal ? space.horizontal : space.vertical
+      const perpendicular = horizontal ? space.vertical : space.horizontal
+      visit(parallel, horizontal ? a.y : a.x, low, high, perpendicular)
+    }
   }
 }
 
@@ -350,27 +414,104 @@ function reserveRoute(points, space) {
   })
 }
 
-function routeBetweenCards(space, from, to, sideLanes = 8) {
-  const { nodes, width, height, tracks } = space
-  const start = { x: from.x + width, y: from.y + height / 2 }
-  const end = { x: to.x, y: to.y + height / 2 }
-  const clear = (points) => points.slice(1).every((next, index) => {
-    const previous = points[index]
-    const left = Math.min(previous.x, next.x)
-    const right = Math.max(previous.x, next.x)
-    const top = Math.min(previous.y, next.y)
-    const bottom = Math.max(previous.y, next.y)
-    return !nodes.some((node) =>
-      !(node === from && index === 0) &&
-      !(node === to && index === points.length - 2) &&
-      right > node.x - routeClearance && left < node.x + width + routeClearance &&
-      bottom > node.y - routeClearance && top < node.y + height + routeClearance)
+function releaseRoute(points, space) {
+  visitRouteSegments(points, space, (tracks, axis, low, high) => {
+    const intervals = tracks.get(axis)
+    const index = intervals?.findIndex(([a, b]) => a === low && b === high) ?? -1
+    if (index < 0) throw new Error('Missing occupied business chain route segment')
+    intervals.splice(index, 1)
+    if (!intervals.length) tracks.delete(axis)
   })
+}
+
+function routeSegmentClearsCards({ nodes, width, height }, a, b, from, to) {
+  const left = Math.min(a.x, b.x)
+  const right = Math.max(a.x, b.x)
+  const top = Math.min(a.y, b.y)
+  const bottom = Math.max(a.y, b.y)
+  return !nodes.some((node) =>
+    node !== from && node !== to &&
+    right > node.x - routeClearance && left < node.x + width + routeClearance &&
+    bottom > node.y - routeClearance && top < node.y + height + routeClearance)
+}
+
+const strictlyBetween = (value, a, b, margin = 0) => value > Math.min(a, b) + margin && value < Math.max(a, b) - margin
+
+// Keep a short stem on the same card face when its turn crosses another stem at that face.
+function separateCrossedPort(space, points, node, incoming) {
+  if (points.length < 3) return points
+  const ordered = incoming ? points.toReversed() : points
+  const [port, turn, before] = ordered
+  const horizontal = port.y === turn.y
+  const along = horizontal ? 'x' : 'y'
+  const across = horizontal ? 'y' : 'x'
+  const face = port[along]
+  const bend = turn[along]
+  const offset = port[across]
+  const approachedFrom = before[across]
+  if (face === bend || Math.abs(face - bend) > 2 * routeTrackSpacing ||
+    bend !== before[along] || offset === approachedFrom) return points
+
+  const parallel = horizontal ? space.horizontal : space.vertical
+  const perpendicular = horizontal ? space.vertical : space.horizontal
+  const crossed = [...parallel].filter(([axis, tracks]) => strictlyBetween(axis, offset, approachedFrom) &&
+    tracks.some(([a, b]) => (a === face || b === face) && strictlyBetween(bend, a, b)))
+  if (!crossed.length) return points
+
+  const halfSize = (horizontal ? space.height : space.width) / 2
+  const center = node[across] + halfSize
+  const slots = routePortOffsets
+    .filter((shift) => Math.abs(shift) <= halfSize - routeClearance)
+    .map((shift) => center + shift)
+    .filter((axis) => strictlyBetween(axis, offset, approachedFrom) && Math.abs(axis - approachedFrom) >= 3 * routeCornerRadius &&
+      crossed.every(([sibling]) => strictlyBetween(sibling, offset, axis)))
+    .sort((a, b) => Math.abs(a - offset) - Math.abs(b - offset))
+  const low = Math.min(face, bend)
+  const high = Math.max(face, bend)
+  for (const axis of slots) {
+    if (parallel.get(axis)?.some(([a, b]) => a <= high && b >= low)) continue
+    if ([...perpendicular].some(([position, tracks]) => strictlyBetween(position, face, bend) &&
+      tracks.some(([a, b]) => strictlyBetween(axis, a, b)))) continue
+    const start = { ...port, [across]: axis }
+    const next = { ...turn, [across]: axis }
+    if (!routeSegmentClearsCards(space, start, next, node, null)) continue
+    const updated = [start, next, ...ordered.slice(2)]
+    return incoming ? updated.reverse() : updated
+  }
+  return points
+}
+
+function betterRoute(candidate, current) {
+  if (!candidate) return false
+  if (!current) return true
+  if (candidate.overlap !== current.overlap) return candidate.overlap < current.overlap
+  if (candidate.outer !== current.outer) return candidate.outer
+  return candidate.cost < current.cost
+}
+
+function routeBetweenCards(space, from, to, { sideLanes = 8, outside = false } = {}) {
+  const { width, height, tracks } = space
+  const port = (center, halfSize, across, occupied) => {
+    for (const offset of routePortOffsets) {
+      if (Math.abs(offset) > halfSize - routeClearance) continue
+      const axis = center + offset
+      if (!occupied.get(axis)?.some(([a, b]) => a <= across && b >= across)) return axis
+    }
+    return center
+  }
+  const startX = from.x + width
+  const endX = to.x
+  const start = { x: startX, y: port(from.y + height / 2, height / 2, startX, space.horizontal) }
+  const end = { x: endX, y: port(to.y + height / 2, height / 2, endX, space.horizontal) }
+  const clear = (points) => points.slice(1).every((next, index) => routeSegmentClearsCards(
+    space, points[index], next, index === 0 ? from : null, index === points.length - 2 ? to : null
+  ))
   let best = null
-  const consider = (points) => {
+  const consider = (points, outer = false) => {
     let cost = 0
     let overlap = 0
-    visitRouteSegments(points, space, (occupied, axis, low, high) => {
+    let crossings = 0
+    visitRouteSegments(points, space, (occupied, axis, low, high, perpendicular) => {
       cost += high - low
       for (const [otherAxis, intervals] of occupied) {
         const distance = Math.abs(otherAxis - axis)
@@ -382,13 +523,17 @@ function routeBetweenCards(space, from, to, sideLanes = 8) {
           cost += (1 - distance / routeTrackSpacing) * common
         }
       }
+      // Only the interiors intersect. Touching a port or a turn is not a crossing.
+      for (const [otherAxis, intervals] of perpendicular) {
+        if (otherAxis <= low || otherAxis >= high) continue
+        for (const [a, b] of intervals) if (a < axis && axis < b) crossings++
+      }
     })
-    if ((!best || overlap < best.overlap || (overlap === best.overlap && cost < best.cost)) && clear(points)) {
-      best = { points, overlap, cost }
-    }
+    const candidate = { points, outer, overlap, crossings, cost: cost + crossings * routeCrossingCost }
+    if (betterRoute(candidate, best) && clear(points)) best = candidate
   }
   const gap = end.x - start.x
-  if (gap >= routeClearance * 2) {
+  if (!outside && gap >= routeClearance * 2) {
     if (start.y === end.y) {
       consider([start, end])
     } else {
@@ -400,33 +545,27 @@ function routeBetweenCards(space, from, to, sideLanes = 8) {
   if (best?.cost === gap + Math.abs(end.y - start.y)) return best
   // Distant steps can leave and enter through a free side of the cards. Separate
   // these spans above/below the row instead of piling them onto the mainline ports.
-  if (Math.abs(start.y - end.y) <= height * 2 && Math.abs(from.x - to.x) >= width) {
+  if ((outside || Math.abs(start.y - end.y) <= height * 2) && Math.abs(from.x - to.x) >= width) {
     for (const side of [-1, 1]) {
       const startY = from.y + (side > 0 ? height : 0)
       const endY = to.y + (side > 0 ? height : 0)
       const outerY = side > 0 ? Math.max(startY, endY) : Math.min(startY, endY)
-      const freePort = (card, y) => {
-        const center = card.x + width / 2
-        for (const offset of [0, -16, 16, -32, 32]) {
-          const x = center + offset
-          if (!space.vertical.get(x)?.some(([a, b]) => a <= y && b >= y)) return x
-        }
-        return center
-      }
-      const x1 = freePort(from, startY)
-      const x2 = freePort(to, endY)
+      const x1 = port(from.x + width / 2, width / 2, startY, space.vertical)
+      const x2 = port(to.x + width / 2, width / 2, endY, space.vertical)
+      const clearance = outside ? routeLaneGap * 2 : routeLaneGap
       for (let lane = 0; lane < sideLanes; lane++) {
-        const y = outerY + side * (routeLaneGap + lane * routeTrackSpacing)
-        consider([{ x: x1, y: startY }, { x: x1, y }, { x: x2, y }, { x: x2, y: endY }])
+        const y = outerY + side * (clearance + lane * routeTrackSpacing)
+        consider([{ x: x1, y: startY }, { x: x1, y }, { x: x2, y }, { x: x2, y: endY }], outside)
       }
     }
   }
+  if (outside && best && !best.overlap) return best
   const middleY = (start.y + end.y) / 2
   const nearby = [middleY, from.y - routeLaneGap, from.y + height + routeLaneGap,
     to.y - routeLaneGap, to.y + height + routeLaneGap]
-  const detour = (y) => {
-    for (const out of routeLeads) {
-      for (const into of routeLeads) {
+  const detour = (y, leads = routeLeads) => {
+    for (const out of leads) {
+      for (const into of leads) {
         const startX = start.x + out
         const endX = end.x - into
         consider([start, { x: startX, y: start.y }, { x: startX, y },
@@ -435,7 +574,7 @@ function routeBetweenCards(space, from, to, sideLanes = 8) {
     }
   }
   for (const y of new Set(nearby)) detour(y)
-  if (!best || best.overlap || best.cost > Math.abs(gap) + Math.abs(end.y - start.y) + width) {
+  if (!best || best.overlap || best.crossings || best.cost > Math.abs(gap) + Math.abs(end.y - start.y) + width) {
     const top = Math.min(from.y, to.y) - routeLaneGap
     const bottom = Math.max(from.y, to.y) + height + routeLaneGap
     for (let lane = 1; lane < sideLanes; lane++) {
@@ -449,63 +588,95 @@ function routeBetweenCards(space, from, to, sideLanes = 8) {
       if (best) break
     }
   }
+  if (best?.overlap) {
+    const wider = [...routeLeads, 40, 48, 64]
+    for (const y of new Set([...nearby, ...tracks])) {
+      detour(y, wider)
+      if (!best.overlap) break
+    }
+  }
   return best
 }
 
-function renderBusinessChainRoute(edge, points, direction) {
-  const vertices = points.map((point) => orientBusinessChainPoint(point, direction))
+export function roundedBusinessChainRoute(points) {
+  const vertices = []
+  for (const next of points) {
+    const previous = vertices.at(-1)
+    if (previous && previous.x === next.x && previous.y === next.y) continue
+    const before = vertices.at(-2)
+    if (before && (
+      (before.x === previous.x && previous.x === next.x && (previous.y - before.y) * (next.y - previous.y) > 0) ||
+      (before.y === previous.y && previous.y === next.y && (previous.x - before.x) * (next.x - previous.x) > 0)
+    )) vertices.pop()
+    vertices.push(next)
+  }
   const segments = []
-  let previous = vertices[0]
-  const d = [`M ${previous.x} ${previous.y}`]
-  for (const next of vertices.slice(1)) {
-    const horizontal = previous.y === next.y
-    const length = Math.abs(horizontal ? next.x - previous.x : next.y - previous.y)
-    if (!length) continue
-    d.push(horizontal ? `H ${next.x}` : `V ${next.y}`)
-    segments.push({ start: previous, end: next, horizontal, length })
-    previous = next
+  const corners = new Map()
+  const lengthOf = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
+  const towards = (a, b, distance) => ({
+    x: a.x + Math.sign(b.x - a.x) * distance,
+    y: a.y + Math.sign(b.y - a.y) * distance,
+  })
+  const first = vertices[0]
+  const d = [`M ${first.x} ${first.y}`]
+  let start = first
+  for (let index = 1; index < vertices.length; index++) {
+    const corner = vertices[index]
+    const after = vertices[index + 1]
+    const horizontal = start.y === corner.y
+    const turns = after && (corner.y === after.y) !== horizontal
+    const radius = turns ? Math.min(routeCornerRadius, lengthOf(vertices[index - 1], corner) / 3, lengthOf(corner, after) / 3) : 0
+    const end = towards(corner, start, radius)
+    const length = lengthOf(start, end)
+    const coordinate = horizontal ? 'x' : 'y'
+    const lineTo = horizontal ? 'H' : 'V'
+    d.push(`${lineTo} ${end[coordinate]}`)
+    segments.push({ start, end, horizontal, length })
+    start = radius ? towards(corner, after, radius) : corner
+    if (radius) {
+      corners.set(segments.length - 1, { start: end, control: corner, end: start })
+      d.push(`Q ${corner.x} ${corner.y} ${start.x} ${start.y}`)
+    }
   }
-  if (edge.branchLabel && !segments.length) {
+  if (!segments.length) {
     // Dragging two ports together can leave a labelled exit at a single point.
-    segments.push({ start: previous, end: previous, horizontal: true, length: 0 })
+    segments.push({ start, end: start, horizontal: true, length: 0 })
   }
-  return { ...edge, d: d.join(' '), segments }
+  return { d: d.join(' '), segments, corners }
 }
 
-// Center text on horizontal runs; keep vertical labels upright beside their line.
+// Both axes use the same upright label centered over the straight run.
 export function placeBusinessChainLabel(segments, width, height, obstacles) {
   const gap = 4
   for (const segment of [...segments].sort((a, b) => b.length - a.length)) {
     const { start, end, horizontal, length } = segment
     const span = horizontal ? width : height
-    const endMargin = horizontal ? 12 : gap
+    const endMargin = 12
     if (length < span + 2 * endMargin) continue
     const low = Math.min(horizontal ? start.x : start.y, horizontal ? end.x : end.y) + endMargin
     const high = low + length - span - 2 * endMargin
-    const sides = horizontal ? [start.y - height / 2] : [start.x - gap - width, start.x + gap]
-    for (const near of sides) {
-      const blocked = obstacles.filter((box) => box.segment !== segment && (horizontal
-        ? box.top < near + height + gap && box.bottom > near - gap
-        : box.left < near + width + gap && box.right > near - gap))
-        .map((box) => horizontal ? [box.left, box.right] : [box.top, box.bottom])
-      const middle = (low + high) / 2
-      const candidates = [middle, ...blocked.flatMap(([a, b]) => [a - gap - span, b + gap])]
-        .filter((pos) => pos >= low && pos <= high)
-        .sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))
-      const pos = candidates.find((value) => blocked.every(([a, b]) => value + span + gap <= a || value >= b + gap))
-      if (pos === undefined) continue
-      const left = horizontal ? pos : near
-      const top = horizontal ? near : pos
-      return { left, top, right: left + width, bottom: top + height }
-    }
+    const near = horizontal ? start.y - height / 2 : start.x - width / 2
+    const blocked = obstacles.filter((box) => box.segment !== segment && (horizontal
+      ? box.top < near + height + gap && box.bottom > near - gap
+      : box.left < near + width + gap && box.right > near - gap))
+      .map((box) => horizontal ? [box.left, box.right] : [box.top, box.bottom])
+    const middle = (low + high) / 2
+    const candidates = [middle, ...blocked.flatMap(([a, b]) => [a - gap - span, b + gap])]
+      .filter((pos) => pos >= low && pos <= high)
+      .sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))
+    const pos = candidates.find((value) => blocked.every(([a, b]) => value + span + gap <= a || value >= b + gap))
+    if (pos === undefined) continue
+    const left = horizontal ? pos : near
+    const top = horizontal ? near : pos
+    return { left, top, right: left + width, bottom: top + height }
   }
   return null
 }
 
-// Short exits at fit-all need a callout in the space beside the adjoining cards.
-export function placeBusinessChainOutlet(segments, width, height, obstacles, scale, extent, from, to) {
-  const gap = 4 / scale
-  const margin = 2 / scale
+// A short exit uses a callout beside the adjoining cards.
+export function placeBusinessChainOutlet(segments, width, height, obstacles, { extent, cards, from, to }) {
+  const gap = 4
+  const margin = 2
   const place = (anchor, left, top) => ({
     left,
     top,
@@ -517,6 +688,17 @@ export function placeBusinessChainOutlet(segments, width, height, obstacles, sca
   })
   const free = (box) => obstacles.every((other) => box.right + margin <= other.left || box.left >= other.right + margin ||
     box.bottom + margin <= other.top || box.top >= other.bottom + margin)
+  const spanInside = (a, b, low, high) => {
+    if (a === b) return a > low && a < high ? [-Infinity, Infinity] : [Infinity, -Infinity]
+    const near = (low - a) / (b - a)
+    const far = (high - a) / (b - a)
+    return [Math.min(near, far), Math.max(near, far)]
+  }
+  const leaderClearsCards = ({ anchor, x, y }) => cards.every((card) => {
+    const [enterX, exitX] = spanInside(anchor.x, x, card.left, card.right)
+    const [enterY, exitY] = spanInside(anchor.y, y, card.top, card.bottom)
+    return Math.max(0, enterX, enterY) >= Math.min(1, exitX, exitY)
+  })
   for (const { start, end, horizontal } of segments) {
     const anchor = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
     const { x, y } = anchor
@@ -528,18 +710,19 @@ export function placeBusinessChainOutlet(segments, width, height, obstacles, sca
       [x - width - gap, y - height / 2], [to.left - width - gap, to.top + gap], [to.right + gap, to.top + gap],
     ]
     for (let step = 1; step <= 6; step++) {
-      const offset = step * 12 / scale
+      const offset = step * 12
       for (const dx of [0, -offset, offset]) {
         for (const dy of [-offset, offset]) candidates.push([x + dx - width / 2, y + dy - height / 2])
       }
     }
     for (const [left, top] of candidates) {
       const box = place(anchor, left, top)
-      if (left >= extent.left && top >= extent.top && box.right <= extent.right && box.bottom <= extent.bottom && free(box)) return box
+      if (left >= extent.left && top >= extent.top && box.right <= extent.right && box.bottom <= extent.bottom &&
+        free(box) && leaderClearsCards(box)) return box
     }
   }
   // A tightly packed or hand-overlapped graph can exhaust every nearby gap.
-  // Attach the caption at the nearest clear outer margin and include it in fit/export.
+  // Attach the caption at the nearest clear outer margin.
   const { start, end } = segments[0]
   const anchor = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
   const outside = [
@@ -549,14 +732,17 @@ export function placeBusinessChainOutlet(segments, width, height, obstacles, sca
     [Math.max(...obstacles.map((box) => box.right)) + gap, anchor.y - height / 2],
   ].map(([left, top]) => place(anchor, left, top))
   const distance = (box) => Math.hypot(box.x - anchor.x, box.y - anchor.y)
-  return outside.sort((a, b) => distance(a) - distance(b))[0]
+  outside.sort((a, b) => distance(a) - distance(b))
+  return outside.find(leaderClearsCards) || outside[0]
 }
 
+const routingRank = (edge) => edge.loopDirection === 'return' ? 2 : edge.kind === 'known' ? 0 : 1
+
 // Choose gaps in the saved coordinate system so both directions use the same route.
-export function businessChainRoutePoints({ nodes, edges, routePoints = new Map() }) {
+export function businessChainRoutePoints({ nodes, edges, routePoints = new Map(), nodeSize = CHAIN_DESIGN_NODE_SIZE }) {
   const remaining = edges.filter((edge) => !routePoints.has(edge.key))
   if (!remaining.length) return routePoints
-  const { width, height } = CHAIN_DESIGN_NODE_SIZE
+  const { width, height } = nodeSize
   const forward = businessChainRoutingSpace(nodes, width, height)
   const sideways = ({ x, y }) => ({ x: y, y: x })
   const cross = businessChainRoutingSpace(
@@ -568,7 +754,7 @@ export function businessChainRoutePoints({ nodes, edges, routePoints = new Map()
     return Math.abs(from.x - to.x) + Math.abs(from.y - to.y)
   }
   // Reserve short mainline connections before placing branches; preserve SVG and keyboard order.
-  const order = remaining.sort((a, b) => Number(b.kind === 'known') - Number(a.kind === 'known') || span(a) - span(b))
+  const order = remaining.sort((a, b) => routingRank(a) - routingRank(b) || span(a) - span(b))
   const routes = new Map(routePoints)
   for (const points of routes.values()) reserveRoute(points, forward)
   for (const edge of order) {
@@ -576,18 +762,28 @@ export function businessChainRoutePoints({ nodes, edges, routePoints = new Map()
     const to = forward.positions.get(edge.to)
     const sideFrom = cross.positions.get(edge.from)
     const sideTo = cross.positions.get(edge.to)
-    const along = () => routeBetweenCards(forward, from, to)
-    const across = () => {
+    const outside = edge.loopDirection === 'return'
+    const along = () => {
+      const reverse = !outside && to.x + width <= from.x
+      const route = reverse ? routeBetweenCards(forward, to, from) : routeBetweenCards(forward, from, to, { outside })
+      return reverse && route ? { ...route, points: route.points.toReversed() } : route
+    }
+    const across = (sideLanes = 2) => {
       const reverse = from.y > to.y
-      const route = reverse ? routeBetweenCards(cross, sideTo, sideFrom, 2) : routeBetweenCards(cross, sideFrom, sideTo, 2)
+      const options = { sideLanes, outside }
+      const route = reverse ? routeBetweenCards(cross, sideTo, sideFrom, options) : routeBetweenCards(cross, sideFrom, sideTo, options)
       if (!route) return null
       return { ...route, points: (reverse ? route.points.toReversed() : route.points).map(sideways) }
     }
     const sameColumn = from.x === to.x && Math.abs(to.y - from.y) >= height
     let route = sameColumn ? across() : along()
-    if (!route || route.overlap) {
+    if (!route || route.overlap || route.crossings || (outside && !route.outer)) {
       const alternate = sameColumn ? along() : across()
-      if (alternate && (!route || alternate.overlap < route.overlap)) route = alternate
+      if (betterRoute(alternate, route)) route = alternate
+    }
+    if (route && (route.overlap || (outside && !route.outer))) {
+      const wider = across(8)
+      if (betterRoute(wider, route)) route = wider
     }
     let points = route?.points
     if (!points) {
@@ -600,10 +796,233 @@ export function businessChainRoutePoints({ nodes, edges, routePoints = new Map()
     reserveRoute(points, forward)
     routes.set(edge.key, points)
   }
+  for (const { key, from, to } of order) {
+    let points = routes.get(key)
+    for (const [id, incoming] of [[from, false], [to, true]]) {
+      const adjusted = separateCrossedPort(forward, points, forward.positions.get(id), incoming)
+      if (adjusted === points) continue
+      releaseRoute(points, forward)
+      reserveRoute(adjusted, forward)
+      routes.set(key, adjusted)
+      points = adjusted
+    }
+  }
   return routes
+}
+
+const crossingSamples = 12
+const crossingTolerance = 1e-7
+
+const vector = (a, b) => ({ x: b.x - a.x, y: b.y - a.y })
+const determinant = (a, b) => a.x * b.y - a.y * b.x
+const interpolate = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
+
+function strokePoint({ start, control, end }, t) {
+  if (t === 0) return start
+  if (t === 1) return end
+  if (!control) return interpolate(start, end, t)
+  return interpolate(interpolate(start, control, t), interpolate(control, end, t), t)
+}
+
+function strokeTangent({ start, control, end }, t) {
+  return control ? interpolate(vector(start, control), vector(control, end), t) : vector(start, end)
+}
+
+function strokeParts({ segments, corners }) {
+  const parts = []
+  let length = 0
+  const add = (shape) => {
+    const steps = shape.control ? crossingSamples : 1
+    const samples = [{ point: shape.start, t: 0, distance: length }]
+    for (let index = 1; index <= steps; index++) {
+      const t = index / steps
+      const point = strokePoint(shape, t)
+      const delta = vector(samples.at(-1).point, point)
+      length += Math.hypot(delta.x, delta.y)
+      samples.push({ point, t, distance: length })
+    }
+    if (length === samples[0].distance) return
+    const { start, end } = shape
+    parts.push({
+      ...shape,
+      samples,
+      from: samples[0].distance,
+      to: length,
+      left: Math.min(start.x, end.x),
+      right: Math.max(start.x, end.x),
+      top: Math.min(start.y, end.y),
+      bottom: Math.max(start.y, end.y),
+    })
+  }
+  segments.forEach((segment, index) => {
+    add(segment)
+    if (corners.has(index)) add(corners.get(index))
+  })
+  return { parts, length, gaps: [], crossings: [] }
+}
+
+function findStrokeCrossings(a, b, lengthA, lengthB, visit) {
+  if (a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top) return
+  for (let i = 1; i < a.samples.length; i++) {
+    const p = a.samples[i - 1]
+    const q = a.samples[i]
+    const u = vector(p.point, q.point)
+    for (let j = 1; j < b.samples.length; j++) {
+      const r = b.samples[j - 1]
+      const s = b.samples[j]
+      const v = vector(r.point, s.point)
+      const det = determinant(u, v)
+      if (Math.abs(det) < crossingTolerance) continue
+      const positions = vector(p.point, r.point)
+      const crossA = determinant(positions, v) / det
+      const crossB = determinant(positions, u) / det
+      if (crossA < -crossingTolerance || crossA > 1 + crossingTolerance ||
+        crossB < -crossingTolerance || crossB > 1 + crossingTolerance) continue
+      const t = Math.min(1, Math.max(0, crossA))
+      const w = Math.min(1, Math.max(0, crossB))
+      const first = p.distance + t * (q.distance - p.distance)
+      const second = r.distance + w * (s.distance - r.distance)
+      if (!strictlyBetween(first, 0, lengthA, crossingTolerance) || !strictlyBetween(second, 0, lengthB, crossingTolerance)) continue
+      const slopeA = strokeTangent(a, p.t + t * (q.t - p.t))
+      const slopeB = strokeTangent(b, r.t + w * (s.t - r.t))
+      if (Math.abs(determinant(slopeA, slopeB)) < crossingTolerance) continue
+      visit(first, second)
+    }
+  }
+}
+
+const gapContains = (gaps, distance) => gaps.some(([start, end]) => strictlyBetween(distance, start, end))
+
+function crossingGap({ route, stroke, part, distance }, keepStraight, short = false) {
+  // The 18-unit reserve covers the hovered arrow's 16.38-unit reach and the round cap.
+  const tip = stroke.length - (route.kind === 'unknown' ? 1 : 18)
+  let low = keepStraight ? part.from + 1 : 1
+  let high = Math.min(tip, keepStraight ? part.to - 1 : stroke.length)
+  // Nearby openings can overlap. Keep this stroke at a crossing whose other
+  // stroke has already been interrupted.
+  for (const { at, peerGaps, peerDistance } of stroke.crossings) {
+    if (!gapContains(peerGaps, peerDistance)) continue
+    if (at < distance) low = Math.max(low, at + 1)
+    else high = Math.min(high, at - 1)
+  }
+  const half = keepStraight || short ? 5 : 3.5
+  const before = Math.min(half, distance - low)
+  const after = Math.min(half, high - distance)
+  const minimum = short ? 1.75 : 3
+  return before >= minimum && after >= minimum && before + after >= 6 ? [distance - before, distance + after] : null
+}
+
+function mergeCrossingGaps(intervals) {
+  const spans = []
+  for (const [start, end] of intervals.sort(([a], [b]) => a - b)) {
+    const previous = spans.at(-1)
+    if (previous && start <= previous[1]) previous[1] = Math.max(previous[1], end)
+    else spans.push([start, end])
+  }
+  return spans
+}
+
+function retainCrossingDirection(crossings, short = false) {
+  for (const [upper, lower] of crossings) {
+    const opened = ({ stroke, distance }) => gapContains(stroke.gaps, distance)
+    if (opened(upper) || opened(lower)) continue
+    // Preserve the higher priority line when both sides have room. Prefer a
+    // straight run before cutting an original rounded corner.
+    const options = [lower, upper]
+    let choice
+    for (const keepStraight of short ? [false] : [true, false]) {
+      const candidates = keepStraight ? options.filter(({ part }) => !part.control) : options
+      choice = candidates.map((run) => ({ run, span: crossingGap(run, keepStraight, short) })).find(({ span }) => span)
+      if (choice) break
+    }
+    if (!choice) continue
+    choice.run.stroke.gaps.push(choice.span)
+  }
+}
+
+function businessChainCrossingGaps(routes, points) {
+  const length = ({ key }) => {
+    const path = points.get(key)
+    return path.slice(1).reduce((total, point, index) => {
+      const previous = path[index]
+      return total + Math.abs(point.x - previous.x) + Math.abs(point.y - previous.y)
+    }, 0)
+  }
+  const ordered = routes.map((route) => ({ route, length: length(route), stroke: strokeParts(route) }))
+    .sort((a, b) => routingRank(a.route) - routingRank(b.route) || a.length - b.length || a.route.key.localeCompare(b.route.key))
+  const intersections = []
+  ordered.forEach((upper, index) => {
+    for (const lower of ordered.slice(index + 1)) {
+      for (const a of upper.stroke.parts) {
+        for (const b of lower.stroke.parts) {
+          findStrokeCrossings(a, b, upper.stroke.length, lower.stroke.length, (first, second) => {
+            intersections.push([{ ...upper, part: a, distance: first }, { ...lower, part: b, distance: second }])
+            upper.stroke.crossings.push({ at: first, peerGaps: lower.stroke.gaps, peerDistance: second })
+            lower.stroke.crossings.push({ at: second, peerGaps: upper.stroke.gaps, peerDistance: first })
+          })
+        }
+      }
+    }
+  })
+  retainCrossingDirection(intersections)
+  // Fit asymmetric gaps only after the ordinary gaps have been reserved.
+  retainCrossingDirection(intersections, true)
+  return new Map(ordered.filter(({ stroke }) => stroke.gaps.length).map(({ route, stroke }) => [route.key, stroke]))
+}
+
+function strokeParameter(part, distance) {
+  if (distance === part.from) return 0
+  if (distance === part.to) return 1
+  const index = part.samples.findIndex((sample) => sample.distance >= distance)
+  const before = part.samples[index - 1]
+  const after = part.samples[index]
+  return before.t + (after.t - before.t) * (distance - before.distance) / (after.distance - before.distance)
+}
+
+function drawStrokeRange(parts, start, end) {
+  const commands = []
+  for (const part of parts) {
+    if (end <= part.from || start >= part.to) continue
+    const from = strokeParameter(part, Math.max(start, part.from))
+    const to = strokeParameter(part, Math.min(end, part.to))
+    const first = strokePoint(part, from)
+    const last = strokePoint(part, to)
+    if (!commands.length) commands.push(`M ${first.x} ${first.y}`)
+    if (part.control) {
+      const tangent = strokeTangent(part, from)
+      const control = from === 0 && to === 1 ? part.control : {
+        x: first.x + tangent.x * (to - from),
+        y: first.y + tangent.y * (to - from),
+      }
+      commands.push(`Q ${control.x} ${control.y} ${last.x} ${last.y}`)
+    } else {
+      commands.push(part.horizontal ? `H ${last.x}` : `V ${last.y}`)
+    }
+  }
+  return commands.join(' ')
+}
+
+function drawSeparatedStroke({ parts, length, gaps }) {
+  let start = 0
+  const paths = []
+  for (const [low, high] of mergeCrossingGaps(gaps)) {
+    paths.push(drawStrokeRange(parts, start, low))
+    start = high
+  }
+  paths.push(drawStrokeRange(parts, start, length))
+  return paths.join(' ')
 }
 
 export function routeBusinessChainEdges(graph, direction = 'LR') {
   const points = businessChainRoutePoints(graph)
-  return graph.edges.map((edge) => renderBusinessChainRoute(edge, points.get(edge.key), direction))
+  const routes = graph.edges.map((edge) => ({
+    ...edge,
+    ...roundedBusinessChainRoute(points.get(edge.key).map((point) => orientBusinessChainPoint(point, direction, graph.nodeSize))),
+  }))
+  const openings = businessChainCrossingGaps(routes, points)
+  return routes.map(({ corners: _corners, ...edge }) => {
+    const stroke = openings.get(edge.key)
+    // The hit area and label placement still use the continuous route.
+    return stroke ? { ...edge, paintD: drawSeparatedStroke(stroke) } : edge
+  })
 }

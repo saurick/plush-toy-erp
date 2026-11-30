@@ -19,7 +19,7 @@ import {
   Text,
   renderDefinitionSelectOption,
   asArray,
-  EvidenceDisclosure,
+  FlowEvidence,
   KeyValue,
 } from './FlowStateShared.jsx'
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
@@ -153,14 +153,14 @@ function RuntimeUnlinkedTaskBoundary({ task, taskId }) {
         { label: '负责岗位', value: task ? getWorkflowTaskOwnerRoleLabel(task) : '待确认' },
       ]}
       />
-      <EvidenceDisclosure label="任务关联依据">
+      <FlowEvidence label="任务关联依据">
         <WorkbenchFacts items={[
           { label: '任务编号', value: task?.task_code || '未记录' },
           { label: '内部任务标识', value: <KeyValue value={taskId} /> },
           { label: '流程轨迹', value: '未关联正式 ProcessRuntime' },
         ]}
         />
-      </EvidenceDisclosure>
+      </FlowEvidence>
     </WorkbenchSection>
   )
 }
@@ -257,7 +257,7 @@ function RuntimeView({
           {stageModel.items.length === 0 ? <Empty description="尚无已发生的流程步骤" /> : null}
           {stageModel.hasUndecidedRoute ? <p>尚有待确定的后续路径；未激活分支不列为已发生步骤。</p> : null}
           <Text type="secondary">流程节点完成不代表库存、出货或财务结果已生效。</Text>
-          <EvidenceDisclosure label="运行依据与责任核对">
+          <FlowEvidence label="运行依据与责任核对">
             <WorkbenchFacts items={[
               { label: '实例标识', value: <KeyValue value={String(runtime.context.process_instance.id)} /> },
               { label: '流程标识', value: <KeyValue value={runtime.context.process_instance.process_key} /> },
@@ -268,7 +268,7 @@ function RuntimeView({
             />
             <RuntimeResponsibilityEvidence model={runtimeResponsibility} />
             <ul>{nodes.map((node) => <li key={node.id}><KeyValue value={node.node_key} /> · 尝试次数：{node.attempt || 1}</li>)}</ul>
-          </EvidenceDisclosure>
+          </FlowEvidence>
         </WorkbenchSection>
       ) : null}
       {taskId ? <div className="erp-dev-flow-inline-note"><Button onClick={onBrowseDefinitions}>浏览流程定义</Button></div> : null}

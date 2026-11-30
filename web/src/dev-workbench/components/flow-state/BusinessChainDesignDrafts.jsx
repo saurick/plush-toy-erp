@@ -1,55 +1,32 @@
 import React, { useRef, useState } from 'react'
-import { Button, Dropdown } from 'antd'
-import { DownOutlined, ExportOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons'
-import Modal from '@/common/components/modal/AppModal.jsx'
+import { Button } from 'antd'
+import { DownloadOutlined, PlusOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons'
 import BusinessChainDesignExport from './BusinessChainDesignExport.jsx'
-import { DEV_FLOW_EXPLORER_BLANK_HREF } from '../../pages/devFlowExplorerNavigation.mjs'
 
-export default function BusinessChainDesignDrafts({ confirmNew, onNew, onUndo, onRedo, exportDisabled, getGraph, onNotice }) {
-  const trigger = useRef(null)
+export default function BusinessChainDesignDrafts({
+  editingView, onNew, onUndo, onRedo, exportDisabled, getGraph, onNotice,
+}) {
+  const exportTrigger = useRef(null)
   const [exportOpen, setExportOpen] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const [error, setError] = useState('')
-  const close = () => { setConfirming(false); setError('') }
-  const startNew = () => {
-    const message = onNew()
-    if (message) {
-      setError(message)
-      setConfirming(true)
-    } else close()
-  }
   return (
     <>
-      <Dropdown
-        trigger={['click']}
-        getPopupContainer={(element) => element.closest('.erp-chain-design-shell')}
-        menu={{
-          items: [
-            { key: 'undo', label: '撤销', icon: <UndoOutlined aria-hidden="true" />, disabled: !onUndo, onClick: onUndo },
-            { key: 'redo', label: '重做', icon: <RedoOutlined aria-hidden="true" />, disabled: !onRedo, onClick: onRedo },
-            { key: 'new', label: '新建空白视图', onClick: () => confirmNew ? setConfirming(true) : startNew() },
-            { key: 'export', label: '导出当前范围', disabled: exportDisabled, onClick: () => setExportOpen(true) },
-            { key: 'new-tab', icon: <ExportOutlined />, label: <a href={DEV_FLOW_EXPLORER_BLANK_HREF} target="_blank" rel="noopener noreferrer">在新标签页新建</a> },
-          ],
-        }}
-      >
-        <Button ref={trigger} aria-label="更多视图操作">更多 <DownOutlined /></Button>
-      </Dropdown>
-      <BusinessChainDesignExport open={exportOpen} onClose={() => setExportOpen(false)} triggerRef={trigger} getGraph={getGraph} onNotice={onNotice} />
-      {confirming ? (
-        <Modal
-          title="替换当前探索？"
-          open
-          onCancel={close}
-          onOk={startNew}
-          okText="直接新建"
-          cancelText="取消"
-          className="erp-chain-design-draft-dialog"
-        >
-          <p>新建空白视图会替换当前探索。要保留当前画布，可在新标签页新建。</p>
-          {error ? <p role="alert">{error}</p> : null}
-        </Modal>
+      {editingView ? (
+        <>
+          <Button icon={<PlusOutlined aria-hidden="true" />} onClick={onNew}>新建空白视图</Button>
+          <Button icon={<UndoOutlined aria-hidden="true" />} disabled={!onUndo} onClick={onUndo}>撤销</Button>
+          <Button icon={<RedoOutlined aria-hidden="true" />} disabled={!onRedo} onClick={onRedo}>重做</Button>
+        </>
       ) : null}
+      <Button
+        ref={exportTrigger}
+        icon={<DownloadOutlined aria-hidden="true" />}
+        aria-label="导出当前范围"
+        disabled={exportDisabled}
+        onClick={() => setExportOpen(true)}
+      >
+        导出
+      </Button>
+      <BusinessChainDesignExport open={exportOpen} onClose={() => setExportOpen(false)} triggerRef={exportTrigger} getGraph={getGraph} onNotice={onNotice} />
     </>
   )
 }

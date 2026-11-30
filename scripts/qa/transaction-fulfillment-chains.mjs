@@ -13,7 +13,8 @@ import { BUSINESS_ROUTE_PATHS as ROUTES } from '../../web/src/erp/utils/masterDa
 import { PRODUCTION_WIP_ROUTE_CODE } from '../../web/src/erp/utils/productionWipModel.mjs';
 import { RpcErrorCode as CODE } from '../../web/src/common/consts/errorCodes.generated.js';
 import { login, navigate, selectRow, pageAction, closePage, settleRPCPage } from './transaction-browser-ui.mjs';
-import { runFulfillmentBranches, assertFulfillmentBranchEvidence } from './transaction-fulfillment-branches.mjs';
+import { runFulfillmentBranches, runCatalogHandoffs, assertFulfillmentBranchEvidence } from './transaction-fulfillment-branches.mjs';
+import { FULFILLMENT_CATALOG_CASES, FULFILLMENT_CATALOG_STEPS } from './transaction-fulfillment-catalog.mjs';
 
 const require = createRequire(new URL('../../web/package.json', import.meta.url));
 const { chromium, expect } = require('playwright/test');
@@ -182,7 +183,8 @@ export function assertFulfillmentChainEvidence(report) {
     assert.equal(new Set(report.flows.map(row => row.ids[key])).size, 2, `${key} must be isolated per case`);
   validateBusinessChainDefinitionSnapshot(report.definitionSnapshot);
   const baselineProofCount = Object.entries(FULFILLMENT_STEPS).reduce((sum, [key, steps]) => sum + steps.length * (key === 'production_exception' ? 1 : 2), 0);
-  assert.equal(report.steps.length, baselineProofCount + (report.includeBranches ? 28 : 0), 'unregistered proof cannot mark a handoff passed');
+  const catalogCount = report.catalogAudit ? FULFILLMENT_CATALOG_STEPS.length : 0;
+  assert.equal(report.steps.length, baselineProofCount + (report.includeBranches ? 28 : 0) + catalogCount, 'unregistered proof cannot mark a handoff passed');
   if (!report.includeBranches) assert.deepEqual(report.branchFlows ?? [], []);
   const requests = [...report.fixtureRPC, ...report.browserRPC];
   for (const [chainKey, keys] of Object.entries(FULFILLMENT_STEPS)) {
@@ -201,6 +203,24 @@ export function assertFulfillmentChainEvidence(report) {
     }
   }
   if (report.includeBranches) assertFulfillmentBranchEvidence(report);
+  if (report.catalogAudit) {
+    assert.deepEqual(report.failedSteps, []);
+    assert.deepEqual(report.catalogFlows.map(({ key }) => key), Object.keys(FULFILLMENT_CATALOG_CASES));
+    assert.ok(report.catalogFlows.every(({ passed }) => passed));
+    const requestIDs = new Set(requests.map(({ requestID }) => requestID));
+    for (const spec of FULFILLMENT_CATALOG_STEPS) {
+      const rows = report.steps.filter((row) => row.key === spec.key && row.chainKey === spec.chainKey);
+      assert.equal(rows.length, 1, spec.key);
+      const [row] = rows;
+      assert.equal(row.caseKey, spec.caseKey);
+      assert.equal(row.passed, true);
+      assert.ok(Object.keys(row.readback).length > 0);
+      assert.ok(row.requestIDs.length > 0 && row.requestIDs.every((key) => requestIDs.has(key)));
+    }
+    const covered = new Set(report.steps.map(({ chainKey, key }) => `${chainKey}/${key}`));
+    const expected = report.definitionSnapshot.chains.flatMap((chain) => chain.steps.map(({ key }) => `${chain.key}/${key}`));
+    assert.deepEqual([...covered].sort(), expected.sort(), 'project handoffs must match the current formal directory');
+  }
 }
 
 async function completeTask(client, role, sourceType, sourceID, key, { approvedQuantity } = {}) {
@@ -588,22 +608,56 @@ export async function runFulfillmentChains(input) {
   const report = { status: 'running', runID: input.runID, simulatedOnly: true, generatedAt: new Date().toISOString(),
     scope: 'role-api-postgres-browser-readback', includeBranches: input.includeBranches ?? false, flows: [], steps: [], browserRPC: [], pageErrors: [],
     definitionSnapshot: buildManualAcceptanceBusinessChainContract({ catalog: DEV_FLOW_STATE_CATALOG }).definitionSnapshot };
+  if (report.includeBranches) Object.assign(report, { catalogAudit: true, failedSteps: [], flowErrors: [] });
+  const formatError = (error) => {
+    let result = String(error.stack || error).replace(/postgres(?:ql)?:\/\/[^\s"']+/gu, '[redacted database URL]');
+    for (const secret of [options.adminPassword, options.rolePassword]) {
+      if (secret) result = result.split(secret).join('[redacted]');
+    }
+    return result;
+  };
   let browser;
   try {
     report.identity = await client.verify();
     const fixture = await prepareTransactionFixture(client, options);
     report.frontendIdentity = await client.verifyFrontend();
     browser = await chromium.launch({ headless: true });
-    for (const key of FULFILLMENT_CASES) await runCase(browser, options, client, fixture, report, key);
-    if (report.includeBranches) await runFulfillmentBranches({ client, fixture, browser, options, report,
-      actions: { completeTask, executeNode, decideQuality, inventory, exactMoneyCents } });
+    for (const key of FULFILLMENT_CASES) {
+      const before = report.steps.length, requestStart = client.calls.length;
+      try {
+        await runCase(browser, options, client, fixture, report, key);
+      } catch (error) {
+        if (!report.catalogAudit) throw error;
+        let flow = report.flows.find((entry) => entry.key === key);
+        if (!flow) {
+          flow = { key, browserReadback: [] };
+          report.flows.push(flow);
+        }
+        flow.passed = false;
+        flow.error = formatError(error);
+        flow.requestIDs = client.calls.slice(requestStart).map((row) => row.requestID);
+        report.steps.splice(before);
+      }
+    }
+    if (report.includeBranches) {
+      const context = { client, fixture, browser, options, report, formatError,
+        actions: { completeTask, executeNode, decideQuality, inventory, exactMoneyCents } };
+      try {
+        await runFulfillmentBranches(context);
+      } catch (error) {
+        report.flowErrors.push(formatError(error));
+      }
+      await runCatalogHandoffs(context);
+      if (report.flowErrors.length || [...report.flows, ...report.branchFlows, ...report.catalogFlows].some(({ passed }) => !passed)) {
+        throw new Error('项目链路批次存在失败案例，查看分项证据与回执');
+      }
+    }
     report.fixtureRPC = client.calls;
     report.status = 'passed';
     assertFulfillmentChainEvidence(report);
   } catch (error) {
     report.status = 'failed';
-    report.error = String(error.stack).replace(/postgres(?:ql)?:\/\/[^\s"']+/gu, '[redacted database URL]');
-    for (const secret of [options.adminPassword, options.rolePassword]) if (secret) report.error = report.error.split(secret).join('[redacted]');
+    report.error = formatError(error);
     if (browser) for (const context of browser.contexts()) for (const page of context.pages()) {
       await page.screenshot({ path: path.join(options.outputDir, 'failure.png'), fullPage: false }).catch(() => {});
       report.visibleText = (await page.locator('body').innerText().catch(() => '')).slice(0, 16000);

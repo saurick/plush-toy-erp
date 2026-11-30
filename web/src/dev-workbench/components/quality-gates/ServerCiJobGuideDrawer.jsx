@@ -7,10 +7,12 @@ import {
   Tag,
   Typography,
 } from 'antd'
-import Directory, { DirectoryBranch, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
+import { Link } from 'react-router-dom'
+import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import DevCiWorkflowGuide from '../DevCiWorkflowGuide.jsx'
 
-import { buildCiDiagnosticText } from '../../config/devCiWorkflow.mjs'
+import { buildCiDiagnosticText, ciJobCommand } from '../../config/devCiWorkflow.mjs'
+import { buildDevDocsLocation } from '../../pages/devDocsNavigation.mjs'
 import { buildQualityGateServerJobGuide } from '../../config/devQualityGates.mjs'
 import {
   SERVER_PIPELINE_JOB_STATUS,
@@ -38,10 +40,15 @@ export function ServerJobGuideDrawer({
   const guideByName = new Map(
     (evidence.jobGuides || []).map((guide) => [guide.name, guide])
   )
+  const groups = timing.flowGroups.map((group) => ({
+    ...group,
+    jobs: group.jobs.filter((job) => guideByName.has(job.name)),
+  })).filter(({ jobs }) => jobs.length)
   const selectedJob = timing.flowJobs.find(
     (job) => job.name === selectedJobName
   )
   const selectedGuide = selectedJob ? guideByName.get(selectedJob.name) : null
+  const command = ciJobCommand(selectedGuide?.diagnostics)
   const selectedGroup = selectedJob ? serverJobFlowGroup(selectedJob) : ''
   const selectedRole = selectedJob
     ? SERVER_JOB_ROLE[selectedJob.role] || SERVER_JOB_ROLE.execution
@@ -132,13 +139,15 @@ export function ServerJobGuideDrawer({
             <Button href={selectedJob.url} target="_blank" rel="noopener noreferrer">
               在 GitLab 查看 Job 与日志
             </Button>
+            <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'scripts/qa/README.md', headingId: 'ci-变更与提速--ci-change-safety' })}>
+              查看服务器 CI 规则
+            </Link>
             <Button type="link" onClick={onShowAll}>
               查看全部 Job 说明
             </Button>
           </Space>
           <Paragraph type="secondary">
-            以下说明来自当前工作区，历史运行按对应 SHA 的配置核对。CI
-            专用入口只用于定位，不在本机伪造环境执行。
+            以下说明来自当前工作区。历史运行按对应 SHA 的配置核对。
           </Paragraph>
           {selectedGuide.diagnostics ? (
             <Descriptions
@@ -146,15 +155,7 @@ export function ServerJobGuideDrawer({
               column={1}
               bordered
               items={[
-                {
-                  key: 'entry',
-                  label: '定义入口',
-                  children: (
-                    <Text code copyable>
-                      {selectedGuide.diagnostics.entry}
-                    </Text>
-                  ),
-                },
+                ...(command ? [{ key: 'command', label: '执行命令', children: <Text code copyable>{command}</Text> }] : []),
                 {
                   key: 'environment',
                   label: '环境要求',
@@ -211,50 +212,56 @@ export function ServerJobGuideDrawer({
             先看阶段，再按需查看单个 Job；依赖、状态与耗时仍以对应 GitLab
             流水线为准。
           </Text>
-          <Directory aria-label="Job 目录" title={<strong>Job 目录</strong>} className="erp-directory-list">
-            {timing.flowGroups.map((group) => (
-              <section key={group.key} className="erp-dev-quality-job-guide-drawer__group">
-                <h3 className="erp-directory-group-title erp-dev-quality-job-guide-drawer__group-heading">
-                  <strong>{SERVER_JOB_GROUP[group.key] || group.key}</strong>
-                  <Text type="secondary">{SERVER_JOB_GROUP_HELP[group.key]}</Text>
-                </h3>
-                <DirectoryBranch>
-                  {group.jobs.map((job) => {
-                    const guide = guideByName.get(job.name)
-                    if (!guide) return null
-                    return (
-                      <DirectoryItem
-                        key={job.name}
-                        className="erp-directory-item--stacked"
-                        aria-label={`查看 ${job.name} 说明`}
-                        onClick={() => onSelect(job.name)}
-                      >
-                        <span className="erp-dev-quality-job-guide-drawer__identity">
-                          <strong>{guide.label}</strong>
-                          <Text code>{job.name}</Text>
-                          {!guide.registered ? <Tag color="warning">说明待登记</Tag> : null}
-                        </span>
-                        <Text type="secondary">{guide.summary}</Text>
-                      </DirectoryItem>
-                    )
-                  })}
-                </DirectoryBranch>
-              </section>
+          <Directory
+            aria-label="Job 目录"
+            title={<strong>Job 目录</strong>}
+            className="erp-directory-list"
+          >
+            {groups.map((group) => (
+              <DirectoryGroup
+                key={group.key}
+                label={(
+                  <>
+                    <strong>{SERVER_JOB_GROUP[group.key] || group.key}</strong>
+                    <Text type="secondary">{SERVER_JOB_GROUP_HELP[group.key]}</Text>
+                  </>
+                )}
+                itemProps={{ className: 'erp-dev-quality-job-guide-drawer__group-heading' }}
+              >
+                {group.jobs.map((job) => {
+                  const guide = guideByName.get(job.name)
+                  return (
+                    <DirectoryItem
+                      key={job.name}
+                      className="erp-directory-item--stacked"
+                      aria-label={`查看 ${job.name} 说明`}
+                      onClick={() => onSelect(job.name)}
+                    >
+                      <span className="erp-dev-quality-job-guide-drawer__identity">
+                        <strong>{guide.label}</strong>
+                        <Text code>{job.name}</Text>
+                        {!guide.registered ? <Tag color="warning">说明待登记</Tag> : null}
+                      </span>
+                      <Text type="secondary">{guide.summary}</Text>
+                    </DirectoryItem>
+                  )
+                })}
+              </DirectoryGroup>
             ))}
           </Directory>
         </div>
       )}
-      <details className="erp-dev-disclosure erp-dev-ci-diagnostic">
-        <summary>
-          查看与复制{selectedJob ? '本 Job' : '流水线'}排查信息
-        </summary>
+      <section className="erp-dev-reading-section erp-dev-ci-diagnostic">
+        <h3>
+          复制{selectedJob ? '本 Job' : '流水线'}排查信息
+        </h3>
         <Paragraph
           className="erp-dev-ci-diagnostic__text"
           copyable={{ text: diagnosticText }}
         >
           {diagnosticText}
         </Paragraph>
-      </details>
+      </section>
     </Drawer>
   )
 }

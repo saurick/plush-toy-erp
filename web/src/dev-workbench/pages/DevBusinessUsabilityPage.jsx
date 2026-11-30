@@ -29,7 +29,7 @@ import {
 import '../styles/dev-business-usability.css'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 
-const { Paragraph, Text, Title } = Typography
+const { Text, Title } = Typography
 
 const STATUS_COLOR = Object.freeze({
   [BUSINESS_USABILITY_STATUS.COVERED]: 'green',
@@ -115,21 +115,17 @@ export default function DevBusinessUsabilityPage() {
       },
       {
         align: 'left',
-        title: '员工自己完成的依据',
-        key: 'self-service',
-        width: 380,
-        render: (_, entry) => (
-          <dl className="erp-dev-business-usability-outcomes">
-            <div>
-              <dt>完成标准</dt>
-              <dd>{entry.completion || '尚未接入统一页内说明。'}</dd>
-            </div>
-            <div>
-              <dt>交接对象</dt>
-              <dd>{entry.handoff || '请先按当前业务页面边界办理。'}</dd>
-            </div>
-          </dl>
-        ),
+        title: '完成标准',
+        dataIndex: 'completion',
+        width: 215,
+        render: (value) => value || '尚未接入统一页内说明。',
+      },
+      {
+        align: 'left',
+        title: '交接对象',
+        dataIndex: 'handoff',
+        width: 165,
+        render: (value) => value || '请先按当前业务页面边界办理。',
       },
       {
         align: 'left',
@@ -201,14 +197,6 @@ export default function DevBusinessUsabilityPage() {
 
       <main className="erp-dev-business-usability-shell">
         <DevTestingEnvironment view="usability" />
-        <details className="erp-dev-disclosure erp-dev-business-usability-boundary">
-          <summary>检查说明与边界</summary>
-          <Paragraph>推荐岗位不是权限，覆盖状态也不是客户验收。</Paragraph>
-          <Paragraph>
-            岗位标签只表示该页面被哪些岗位帮助列为常用入口；实际能否进入和操作仍以正式权限为准。
-          </Paragraph>
-        </details>
-
         <section
           className="erp-dev-business-usability-summary"
           aria-label="页面说明覆盖摘要"
@@ -232,6 +220,9 @@ export default function DevBusinessUsabilityPage() {
               <Title level={2}>页面说明覆盖</Title>
             </div>
           </div>
+          <p className="erp-dev-business-usability-boundary" aria-label="检查说明与边界">
+            覆盖状态反映页面说明是否齐全。推荐岗位来自岗位帮助，实际操作以权限为准，客户验收以验收回执为准。
+          </p>
           <Table
             key={buildDevBusinessUsabilitySearch(parsedSearch)}
             rowKey="key"

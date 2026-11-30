@@ -36,17 +36,20 @@ export function loadDevRouteModule(pathname) {
   return modulePromise
 }
 
-export function createDevLazyRoute(pathname, importer) {
+export function createDevLazyRoute(pathname, importer, ...aliases) {
   const routePathname = normalizeRoutePathname(pathname)
-  if (!routePathname || typeof importer !== 'function') {
+  const paths = [routePathname, ...aliases.map(normalizeRoutePathname)]
+  if (paths.some((path) => !path) || typeof importer !== 'function') {
     throw new TypeError('DEV workbench lazy route requires a path and importer')
   }
 
-  const previousImporter = routeImporters.get(routePathname)
-  if (previousImporter && previousImporter !== importer) {
-    modulePromises.delete(previousImporter)
+  for (const path of paths) {
+    const previousImporter = routeImporters.get(path)
+    if (previousImporter && previousImporter !== importer) {
+      modulePromises.delete(previousImporter)
+    }
+    routeImporters.set(path, importer)
   }
-  routeImporters.set(routePathname, importer)
   return lazy(() => loadDevRouteModule(routePathname))
 }
 

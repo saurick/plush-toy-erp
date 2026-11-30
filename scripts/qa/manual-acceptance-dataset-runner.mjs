@@ -16,6 +16,7 @@ import {
   runManualAcceptanceAccountScenarioCli,
 } from "./manual-acceptance-account-scenarios.mjs";
 import { runManualAcceptanceFactCli } from "./manual-acceptance-fact-data.mjs";
+import { evaluateManualAcceptancePurchaseQualityCoverage } from "./manual-acceptance-fact-report-contract.mjs";
 import {
   MANUAL_ACCEPTANCE_GENERATOR_STAGES,
   MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT,
@@ -23,6 +24,7 @@ import {
 import { runManualAcceptanceReadinessCli } from "./manual-acceptance-readiness.mjs";
 import { MANUAL_ACCEPTANCE_DAILY_TASK_CONTRACT } from "./manual-acceptance-task-board-data.mjs";
 import { verifyManualAcceptanceImageReadback } from "./manual-acceptance-image-readback.mjs";
+import { renderManualAcceptanceTestIndex } from "./manual-acceptance-test-index.mjs";
 import {
   MANUAL_ACCEPTANCE_CORE_UNIT_CODES,
   MANUAL_ACCEPTANCE_CORE_WAREHOUSE_CODES,
@@ -107,12 +109,16 @@ export const MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_DEPENDENCY_FILES =
       ...MANUAL_ACCEPTANCE_PRODUCT_IMAGE_FILES,
     ]),
     task: Object.freeze([
+      "scripts/qa/manual-acceptance-account-identities.mjs",
+      "scripts/qa/manual-acceptance-followup-identity.mjs",
       "scripts/qa/manual-acceptance-task-data.mjs",
       "scripts/qa/manual-acceptance-task-board-data.mjs",
       "scripts/qa/manual-acceptance-task-catalog.mjs",
       "scripts/qa/seed-business-values.mjs",
     ]),
     facts: Object.freeze([
+      "scripts/qa/manual-acceptance-account-identities.mjs",
+      "scripts/qa/manual-acceptance-followup-identity.mjs",
       "web/src/erp/utils/numeric20Scale6.mjs",
       "scripts/qa/manual-acceptance-fact-data.mjs",
       "scripts/qa/manual-acceptance-form-coverage.mjs",
@@ -159,6 +165,7 @@ export const MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_DEPENDENCY_FILES =
       "scripts/qa/manual-acceptance-page-data-contract.mjs",
       "scripts/qa/manual-acceptance-readiness.mjs",
       "scripts/qa/manual-acceptance-image-readback.mjs",
+      "scripts/qa/manual-acceptance-task-information.mjs",
       "scripts/qa/manual-acceptance-target-policy.mjs",
       "scripts/qa/manual-acceptance-test-index.mjs",
     ]),
@@ -1903,7 +1910,7 @@ async function defaultReadinessComponent(invocation, deps) {
     result.report,
     result.exitCode,
   );
-  const imageCoverage = await verifyManualAcceptanceImageReadback({
+  const { taskInformation, ...imageCoverage } = await verifyManualAcceptanceImageReadback({
     sourceReport: source.report,
     factReport: facts.report,
     attachmentReport: attachments.report,
@@ -1912,8 +1919,11 @@ async function defaultReadinessComponent(invocation, deps) {
     targetAttestation: targetAdapter.attestation || undefined,
     fetchImpl: deps.fetchImpl,
   });
-  const report = { ...result.report, imageCoverage };
+  const report = { ...result.report, imageCoverage, ...(taskInformation ? { taskInformation } : {}) };
   await persistReport(result.output.jsonPath, report);
+  if (taskInformation) {
+    await writeFile(result.output.sampleIndexPath, renderManualAcceptanceTestIndex(report), "utf8");
+  }
   return {
     operation: "verified",
     report,
@@ -1925,7 +1935,9 @@ async function defaultReadinessComponent(invocation, deps) {
         products: imageCoverage.products,
         photos: imageCoverage.photos,
         linkedTasks: imageCoverage.linkedTasks,
+        attachmentsChecked: imageCoverage.attachmentsChecked,
       },
+      ...(taskInformation ? { taskInformationAccounts: taskInformation.samples.length, assignedDualTasks: taskInformation.assignedDualTasks } : {}),
     },
   };
 }
@@ -2200,22 +2212,20 @@ async function purchaseQualityStageHandler(execution) {
       { stageKey: "purchase-quality", delegatedTo: "facts" },
     );
   }
-  const purchaseReceipts = Number(facts.report.summary?.purchaseReceipts || 0);
-  const qualityInspections = Number(
-    facts.report.summary?.qualityInspections || 0,
-  );
+  const coverage = evaluateManualAcceptancePurchaseQualityCoverage(facts.report.referenceRecords);
+  const { purchaseReceipts, qualityInspections } = coverage;
   const expected = execution.businessInput.stage.expected;
   if (
     purchaseReceipts < Number(expected.purchaseReceiptsMinimum) ||
-    qualityInspections < Number(expected.qualityInspectionsMinimum)
+    qualityInspections < Number(expected.qualityInspectionsMinimum) ||
+    !coverage.sourcesMatch || !coverage.lifecycleCovered || !coverage.correctionsCovered
   ) {
     throw new ManualAcceptanceDatasetRunnerError(
       "delegated_fact_evidence_incomplete",
       "facts report does not meet the purchase-quality minimums",
       {
         stageKey: "purchase-quality",
-        purchaseReceipts,
-        qualityInspections,
+        ...coverage,
       },
     );
   }
@@ -2229,7 +2239,7 @@ async function purchaseQualityStageHandler(execution) {
     target: execution.targetAdapter.policyTarget,
     backendURL: execution.targetAdapter.backendURL,
     databaseName: execution.targetAdapter.databaseName,
-    summary: { purchaseReceipts, qualityInspections },
+    summary: coverage,
     delegatedFactReport: {
       reportPath: facts.reportPath,
       componentDigest: digestManualAcceptanceDatasetComponentReport(

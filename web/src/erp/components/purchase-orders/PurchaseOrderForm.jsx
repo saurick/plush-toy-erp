@@ -359,7 +359,6 @@ export function PurchaseOrderFormFields({
           className="erp-purchase-order-lines"
           grouping={{
             form,
-            defaultExpanded: context?.taskBusiness?.device !== 'mobile',
             getGroup: (item) => ({
               key: purchaseMaterialLineGroupKey(item),
               label: referenceLabel(materialOptions, item.material_id, '待选择材料'),
@@ -452,8 +451,6 @@ export function PurchaseOrderFormFields({
               index={index}
               detailsLabel={`第 ${index + 1} 条 · 下单资料与来源`}
               detailsIdentity={<PurchaseOrderLineSummary form={form} fieldName={field.name} materials={materials} identityOnly />}
-              collapsibleDetails
-              detailsToggleLabel="下单资料"
               rowRef={(node) => registerLineItemRow(index, node)}
               actions={
                 <Space

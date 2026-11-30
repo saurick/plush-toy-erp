@@ -47,6 +47,7 @@ import BusinessCellStack from '../business-list/BusinessCellStack.jsx'
 import { BusinessHelpLabel } from '../help/BusinessContextHelp.jsx'
 import { DEFAULT_BUSINESS_PAGE_SIZE } from '../../utils/businessPagination.mjs'
 import { businessSubjectLabel } from '../../utils/referenceSelectOptions.mjs'
+import { getTaskOverviewProducts } from '../../utils/workflowTaskIdentity.mjs'
 
 export const DEFAULT_OPERATIONAL_FACT_PAGINATION = Object.freeze({
   current: 1,
@@ -220,19 +221,21 @@ export function operationalFactProductID(view, record) {
     : 0
 }
 
-function renderOperationalFactSubject(view, record, detail = false) {
+function renderOperationalFactSubject(view, record, { detail = false, overviewTask } = {}) {
   const productId = operationalFactProductID(view, record)
   if (!productId || (view === 'production' && !detail && record.status !== OperationalFactStatus.DRAFT)) {
     return subjectColumnText(record)
   }
   const code = normalizeText(record.subject_code)
   const name = normalizeText(record.subject_name) || code || '产品已关联'
+  const overview = getTaskOverviewProducts(overviewTask, view === 'production' ? 'production_fact' : 'outsourcing_fact', record.id).get(productId)
+  const extraCode = code !== name && !overview?.numbers.has(code) ? code : ''
   return React.createElement(
     ProductIdentity,
     { productId, name },
     React.createElement(BusinessCellStack, {
       primary: name,
-      secondary: [code !== name ? code : '', normalizeText(record.sku_code_snapshot)].filter(Boolean).join(' · '),
+      secondary: [extraCode, normalizeText(record.sku_code_snapshot)].filter(Boolean).join(' · '),
     })
   )
 }
@@ -431,6 +434,7 @@ export function buildOperationalFactColumns(activeKey, financeFactType = '') {
             : 'fact_no',
       copyable: { label: '单号' },
       detailCopyable: true,
+      taskDetailRole: 'identity',
       width: 260,
       sortType: 'text',
     },
@@ -456,7 +460,8 @@ export function buildOperationalFactColumns(activeKey, financeFactType = '') {
       sortValue: subjectColumnText,
       render: (_, record) => renderOperationalFactSubject(activeKey, record),
       detailLabel: (record) => businessSubjectLabel(record?.subject_type, '业务对象'),
-      detailValue: (record) => renderOperationalFactSubject(activeKey, record, true),
+      detailValue: (record) => renderOperationalFactSubject(activeKey, record, { detail: true }),
+      taskDetailValue: (record, _task, overviewTask) => renderOperationalFactSubject(activeKey, record, { detail: true, overviewTask }),
       exportValue: (record) => subjectColumnText(record, { emptyText: '' }),
     },
     {

@@ -8,6 +8,7 @@ import { MOBILE_MAIN_TAB_KEYS } from './mobileRoleTaskModel.mjs'
 export const MOBILE_TASK_HISTORY_SCREEN_KEY = 'mobileRoleTasksScreen'
 export const MOBILE_TASK_HISTORY_DEPTH_KEY = 'mobileRoleTasksDepth'
 export const MOBILE_TASK_HISTORY_TASK_KEY = 'mobileRoleTasksTaskID'
+export const MOBILE_TASK_HISTORY_PROGRESS_KEY = 'mobileRoleTasksProgressPosition'
 export const MOBILE_TASK_HISTORY_LINKED_KEY = 'mobileRoleTasksLinkedTaskID'
 export const MOBILE_TASK_HISTORY_ACTION_KEY = 'mobileRoleTasksAction'
 export const MOBILE_TASK_HISTORY_FACT_FORM_KEY = 'mobileRoleTasksFactForm'
@@ -34,6 +35,7 @@ const MOBILE_TASK_DRAFT_STORAGE_PREFIX = 'plush-toy-erp:mobile-task-draft:v1:'
 
 export const MOBILE_TASK_HISTORY_SCREENS = new Set([
   'detail',
+  'flow',
   'action',
   'receipt',
 ])

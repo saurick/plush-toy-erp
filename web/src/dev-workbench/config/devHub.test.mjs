@@ -18,7 +18,7 @@ import {
 } from './devHub.mjs'
 import {
   DEV_SECONDARY_NAV_ITEMS,
-  DEV_TESTING_ROUTE,
+  DEV_TESTING_NAV_ITEMS,
   DEV_PAGE_TITLE_BY_ROUTE,
   DEV_WORKBENCH_AREA_KEYS,
   DEV_WORKSPACE_NAV_ITEMS,
@@ -92,7 +92,7 @@ test('devHub: every dev route exposes a distinct browser title', () => {
   assert.equal(resolveDevPageTitle('/__dev/integration', 'Plush Toy ERP'), '接口与集成 · Plush Toy ERP')
   assert.equal(
     resolveDevPageTitle('/__dev/testing', 'Plush Toy ERP'),
-    '测试执行 · Plush Toy ERP'
+    '测试验证 · Plush Toy ERP'
   )
   assert.equal(
     resolveDevPageTitle('/erp/dashboard', 'Plush Toy ERP'),
@@ -170,10 +170,10 @@ test('devHub: shared workspace navigation exposes overview and four responsibili
       ['development-resources', '项目文档'],
       ['development-resources', '项目 Skill'],
       ['development-resources', '可视化规范'],
-      ['quality', '测试执行'],
+      ['quality', '测试验证'],
       ['quality', '链路实测报告'],
-      ['quality', '质量门禁'],
       ['quality', '测试数据'],
+      ['quality', '质量门禁'],
       ['delivery', '客户配置'],
       ['delivery', '数据库迁移'],
       ['delivery', '版本发布'],
@@ -221,14 +221,14 @@ test('devHub: shared workspace navigation exposes overview and four responsibili
       (item) => item.route === '/__dev/business-usability'
     ),
     false,
-    '页面说明检查保留登记和深链，通过测试执行按需进入'
+    '页面说明检查保留登记和深链，可从全部开发工具进入'
   )
   assert.equal(getDevSecondaryNavItems('product-engineering').length, 7)
   assert.equal(resolveDevWorkbenchAreaKey('/__dev/integration'), 'development-resources')
   assert.deepEqual(
     getDevSecondaryNavItems('quality').map((item) => item.key),
-    ['testing', 'quality-gates', 'data-preparation'],
-    '链路实测报告保留登记和深链，从测试执行的报告视图按需进入'
+    ['overview', 'business-chain-audit', 'coverage', 'full-acceptance', 'pressure', 'ci', 'server', 'archive', 'rules', 'data-preparation', 'guide', 'quality-gates'],
+    '测试工作区按原顺序提供独立路由和报告深链'
   )
   assert.equal(resolveDevWorkbenchAreaKey('/__dev/business-chain-audit'), 'quality')
   assert.equal(resolveDevPageTitle('/__dev/business-chain-audit', 'ERP'), '链路实测报告 · ERP')
@@ -258,7 +258,7 @@ test('devHub: quality area uses the registered tool directory without a duplicat
   assert.doesNotMatch(devWorkbenchAreaPageSource, /<Navigate/u)
   assert.doesNotMatch(devWorkbenchAreaPageSource, /开始验证|href=\{DEV_TESTING_ROUTE\}/u)
   assert.match(devWorkbenchAreaPageSource, /<DevToolTable/u)
-  assert.ok(getDevSecondaryNavItems(DEV_WORKBENCH_AREA_KEYS.quality).some((item) => item.route === DEV_TESTING_ROUTE))
+  assert.deepEqual(getDevSecondaryNavItems(DEV_WORKBENCH_AREA_KEYS.quality), DEV_TESTING_NAV_ITEMS)
 })
 
 test('devHub: area tools follow navigation order and development resources own project graphs', () => {
@@ -283,8 +283,8 @@ test('devHub: area tools follow navigation order and development resources own p
 })
 
 test('devHub: report details select their visible parent without changing page identity', () => {
-  assert.equal(resolveDevNavigationRoute('/__dev/business-chain-audit'), '/__dev/testing')
-  assert.equal(resolveDevNavigationRoute('/__dev/business-chain-audit/'), '/__dev/testing')
+  assert.equal(resolveDevNavigationRoute('/__dev/business-chain-audit'), '/__dev/quality')
+  assert.equal(resolveDevNavigationRoute('/__dev/business-chain-audit/'), '/__dev/quality')
   assert.equal(resolveDevPageTitle('/__dev/business-chain-audit', 'ERP'), '链路实测报告 · ERP')
 
   for (const item of [...DEV_WORKSPACE_NAV_ITEMS, ...DEV_SECONDARY_NAV_ITEMS]) {
@@ -292,7 +292,7 @@ test('devHub: report details select their visible parent without changing page i
       assert.equal(resolveDevNavigationRoute(item.route), item.route)
       continue
     }
-    const parent = getDevSecondaryNavItems(item.areaKey).find(
+    const parent = [...DEV_WORKSPACE_NAV_ITEMS, ...getDevSecondaryNavItems(item.areaKey)].find(
       (entry) => entry.route === item.navigationParentRoute
     )
     assert(parent, `${item.label} 的所属菜单应为同一责任区的可见入口`)
@@ -361,7 +361,7 @@ test('devHub: dev pages share the backend-style workspace shell', () => {
   })
   const routes = readFileSync(new URL('../DevWorkbenchRoutes.jsx', import.meta.url), 'utf8')
   const report = readFileSync(new URL('../pages/DevBusinessChainAuditPage.jsx', import.meta.url), 'utf8')
-  assert.match(routes, /<Route element=\{<DevTestingPage \/>\}>\s*<Route path="testing" \/>\s*<Route path="business-chain-audit" element=\{<DevBusinessChainAuditPage \/>\} \/>\s*<\/Route>/u)
+  assert.match(routes, /<Route element=\{<DevTestingPage \/>\}>\s*<Route path="quality" \/>\s*<Route path="testing" \/>\s*<Route path="business-chain-audit" element=\{<DevBusinessChainAuditPage \/>\} \/>\s*<\/Route>/u)
   assert.doesNotMatch(report, /erp-dev-workspace-page|<DevPageNav/u, '链路报告复用测试执行布局，不能嵌套侧栏或工作台根节点')
 })
 
@@ -432,8 +432,8 @@ test('devHub: lists existing dev-only entry routes without backend assumptions',
       '/__dev/visualization',
       '/__dev/testing',
       '/__dev/business-chain-audit',
-      '/__dev/quality-gates',
       '/__dev/data-preparation',
+      '/__dev/quality-gates',
       '/__dev/customer-config',
       '/__dev/database-migration',
       '/__dev/version-center',
@@ -511,9 +511,9 @@ test('devHub: lists existing dev-only entry routes without backend assumptions',
   const testingItem = DEV_HUB_ITEMS.find((item) => item.key === 'testing')
   assert.equal(
     testingItem?.status,
-    '策略与固定采集 / Strategy and fixed collection'
+    '只读证据 / Read-only evidence'
   )
-  assert.match(testingItem?.guardrails?.join(' ') || '', /固定覆盖率采集器/)
+  assert.match(testingItem?.guardrails?.join(' ') || '', /Codex 负责选测/)
   assert.doesNotMatch(
     testingItem?.guardrails?.join(' ') || '',
     /No shell execution/
@@ -608,11 +608,11 @@ test('devHub: filters by title, group, source and route', () => {
     ['customer-config']
   )
   assert.deepEqual(
-    filterDevHubItems(DEV_HUB_ITEMS, '不替代测试结果').map((item) => item.key),
+    filterDevHubItems(DEV_HUB_ITEMS, '历史证据绑定原源码').map((item) => item.key),
     ['testing']
   )
   assert.deepEqual(
-    filterDevHubItems(DEV_HUB_ITEMS, 'No reference commands').map(
+    filterDevHubItems(DEV_HUB_ITEMS, '原始回执').map(
       (item) => item.key
     ),
     ['testing']

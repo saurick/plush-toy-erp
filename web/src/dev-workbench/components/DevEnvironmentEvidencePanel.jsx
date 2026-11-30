@@ -51,7 +51,6 @@ function shortIdentity(value, length = 12) {
 }
 
 function EnvironmentRow({ card, loading }) {
-  const [expanded, setExpanded] = useState(false)
   return (
     <>
       <tr data-environment={card.key}>
@@ -78,19 +77,9 @@ function EnvironmentRow({ card, loading }) {
         })}
         <td>
           <p>{card.nextAction}</p>
-          <Button
-            type="link"
-            size="small"
-            aria-expanded={expanded}
-            aria-controls={`dev-environment-detail-${card.key}`}
-            aria-label={`${expanded ? '收起' : '查看'}${card.label}证据`}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {expanded ? '收起证据' : '查看证据'}
-          </Button>
         </td>
       </tr>
-      <tr hidden={!expanded} id={`dev-environment-detail-${card.key}`}>
+      <tr id={`dev-environment-detail-${card.key}`}>
         <td colSpan={6}>
           <section className="erp-dev-environment-detail" aria-label={`${card.label}证据详情`}>
             <Text>{card.scope}</Text>
@@ -197,14 +186,14 @@ function DeliveryOperationOverview({ summary, error, loading }) {
         </div>
       )}
 
-      <details className="erp-dev-disclosure erp-dev-delivery-inline-details">
-        <summary>记录范围</summary>
+      <section className="erp-dev-reading-section erp-dev-delivery-inline-details">
+        <h3>记录范围</h3>
         <Text type="secondary">
           仅记录工作台发起的制品发布、部署、数据重建与回滚。
           GitLab Pipeline、Package 与 Release
           在“发布与部署耗时”中查看。
         </Text>
-      </details>
+      </section>
     </section>
   )
 }

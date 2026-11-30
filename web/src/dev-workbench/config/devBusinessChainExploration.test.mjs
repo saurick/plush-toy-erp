@@ -37,9 +37,13 @@ test('单步查完整上下游和状态，无需先把关联节点加入画布',
   assert.equal(JSON.stringify(catalog), before)
 })
 
-test('展开完整上下游终止于已访问节点，保留手摆位置，重复展开不重复节点与边', () => {
-  const view = expandBusinessChainView(empty, library, quality, 'both', true)
-  assert(view.nodes.length > 5)
+test('显示直接上下游只增加相邻节点，保留手摆位置，重复显示不增加节点与边', () => {
+  const view = expandBusinessChainView(empty, library, quality, 'both')
+  assert.deepEqual(new Set(view.nodes.map(({ id }) => id)), new Set([
+    quality,
+    ...businessChainNeighbors(library, quality, 'upstream').map(({ from }) => from),
+    ...businessChainNeighbors(library, quality, 'downstream').map(({ to }) => to),
+  ]))
   assert.deepEqual(
     view.nodes.find((node) => node.id === quality),
     empty.nodes[0]
@@ -51,12 +55,9 @@ test('展开完整上下游终止于已访问节点，保留手摆位置，重�
         !library.byId.get(node.id).splitInto
     )
   )
-  assert(
-    view.nodes.some((node) => node.id === 'node:purchase_order'),
-    '完整展开保留流程入口的来源单据'
-  )
+  assert(!view.nodes.some((node) => node.id === 'node:purchase_order'))
   assert.deepEqual(
-    expandBusinessChainView(view, library, quality, 'both', true),
+    expandBusinessChainView(view, library, quality, 'both'),
     view
   )
   const restored = parseBusinessChainDraft(
@@ -75,7 +76,6 @@ test('只展开选中的方向和接点，不把并列任务都串入当前路�
     library,
     quality,
     'downstream',
-    false,
     target
   )
   assert.deepEqual(

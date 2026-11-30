@@ -7,7 +7,7 @@ import {
   buildCustomerConfigMutationPayload,
   confirmCustomerConfigTransition,
   resolveCustomerConfigApplyTransitionAction,
-} from './customerConfigTransition.mjs'
+} from '../../common/api/customerConfigTransition.mjs'
 
 const configHash = 'a'.repeat(64)
 const manifest = {

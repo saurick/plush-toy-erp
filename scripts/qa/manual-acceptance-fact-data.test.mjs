@@ -1,5 +1,8 @@
 import { MANUAL_ACCEPTANCE_PAYMENT_SCENARIOS } from "./manual-acceptance-finance-scenarios.mjs";
+import { prepareFormCoverageTaskPhotos } from "./manual-acceptance-form-coverage.mjs";
+import { manualAcceptanceFollowupCode } from "./manual-acceptance-followup-identity.mjs";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
@@ -64,6 +67,56 @@ const RUN_ID = CURRENT_MANUAL_ACCEPTANCE_RUN_ID;
 const DATASET_KEY = "yoyoosun-manual-acceptance";
 const LOCAL_BACKEND_URL = "http://127.0.0.1:8310";
 const LOCAL_DATABASE_NAME = "plush_erp_acceptance_local_fixture_dev";
+
+test("sales photo follow-ups check creator, stable task code and instructions before changing state", async () => {
+  const runId = "20261107-V9";
+  const orderNo = "YS9-FM-007";
+  const actorIDs = { pmc: 5, sales: 6 };
+  const roleUsers = { pmc: "demo_pmc", sales: "demo_sales" };
+  const photoBytes = Buffer.from("synthetic image");
+  const imageHash = createHash("sha256").update(photoBytes).digest("hex");
+  const photo = { key: "primary", productId: 30, code: "YS9-FM-CP-2", image: { id: 71, sha256: imageHash },
+    photos: [{ slotKey: "primary", attachmentId: 71, sha256: imageHash }], task: "核对主图" };
+  const ownedCode = (key) => manualAcceptanceFollowupCode(actorIDs.pmc, `manual-acceptance:${runId}:${key}`);
+  const task = {
+    id: 21, task_no: "RW-021", source_type: "sales_order", source_id: 31, source_no: orderNo,
+    created_by: actorIDs.pmc, task_group: "business_followup", version: 1, task_status_key: "ready",
+    created_at: 100, due_at: 200,
+    display_context: { available: true, items: [{ kind: "product", product_id: 30, image_attachment_id: 71, has_product_images: true }] },
+  };
+  const engineering = { ...task, task_name: photo.task, owner_role_key: "engineering", task_code: ownedCode("form-photo:primary"), payload: { description: "按订单上的产品资料办理。" } };
+  const sales = {
+    ...task, id: 22, owner_role_key: "sales", assignee_id: actorIDs.sales,
+    task_name: "核对外箱唛头与产品图", task_code: ownedCode("form-task-information:ready"),
+    payload: { description: "对照本单的产品照片、款号和装箱说明，确认外箱唛头可用于打样。" },
+  };
+  const blocked = {
+    ...sales, id: 23, task_name: "确认包装文字与交货要求", task_code: ownedCode("form-task-information:blocked"),
+    payload: { description: "现场重新定义的任务说明。" },
+  };
+  const methods = [];
+  const rpc = async ({ actor, method, params }) => {
+    methods.push(method);
+    if (method === "me") return { id: actorIDs[actor], username: roleUsers[actor] };
+    if (method === "download_attachment") return { attachment: { content_base64: photoBytes.toString("base64") } };
+    if (method === "get_task_board") return { lanes: [{ tasks: [engineering, { ...engineering, id: 90, task_code: "MANUAL-ENG" }] }] };
+    if (method === "list_tasks") {
+      const owned = [sales, blocked].find((row) => row.task_code === params.keyword);
+      return { tasks: [{ ...owned, id: 91, task_code: "MANUAL-SALES", created_by: 88 }, owned] };
+    }
+    if (method === "get_task") return { task: sales };
+    if (method === "list_task_events") return { items: [{ to_status_key: "ready" }] };
+    assert.fail(`unexpected ${method}`);
+  };
+  await assert.rejects(
+    prepareFormCoverageTaskPhotos({
+      plan: { runId, roleUsers, anchorDate: "2026-11-07" }, rpc, apply: true,
+      sources: [{ mediaCase: "primary", salesOrder: { id: 31, orderNo }, lines: [{ productId: 30 }] }], media: [photo],
+    }),
+    /确认包装文字与交货要求 task instructions differ/u,
+  );
+  assert.ok(!methods.some((method) => /^(?:create|block|complete)_/u.test(method)));
+});
 
 test("finance rejection uses the formal reject payload and does not execute the payment", async () => {
   const payment = {

@@ -39,13 +39,6 @@
   flex: 1;
 }
 
-.erp-dev-toolbar-example [data-toolbar-part][data-highlighted='true'] {
-  background-color: var(--erp-primary-soft);
-  outline: 2px dashed var(--erp-primary);
-  outline-offset: 3px;
-  border-radius: 4px;
-}
-
 .erp-dev-toolbar-example__calendar {
   display: grid;
   grid-template-columns: minmax(300px, 1fr) minmax(250px, 1fr);

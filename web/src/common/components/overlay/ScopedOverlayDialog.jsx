@@ -4,6 +4,7 @@ import { message } from '../../utils/antdApp.js'
 
 const isolation = new WeakMap()
 const scrolling = new WeakMap()
+const dialogSelector = '[role="dialog"], [role="alertdialog"]'
 
 function isolate(element) {
   if (!element) return () => {}
@@ -59,7 +60,7 @@ export function useOverlayDialog(node, open, scope, mask = true) {
   useLayoutEffect(() => {
     if (!node || !open || !scope) return undefined
     return scope.registerGuard(node, () => {
-      const dialog = node.closest('[role="dialog"]') || node.querySelector('[role="dialog"]')
+      const dialog = node.closest(dialogSelector) || node.querySelector(dialogSelector)
       if (dialog?.querySelector('.ant-btn-loading')) {
         message.info('正在保存，请稍候')
         return false
@@ -68,7 +69,7 @@ export function useOverlayDialog(node, open, scope, mask = true) {
     })
   }, [node, open, scope])
   useLayoutEffect(() => {
-    const dialog = node?.closest('[role="dialog"]') || node?.querySelector('[role="dialog"]')
+    const dialog = node?.closest(dialogSelector) || node?.querySelector(dialogSelector)
     if (!scope || !open || !dialog || !scope.host.contains(dialog)) return undefined
     dialog.setAttribute('aria-modal', enabled ? 'false' : 'true')
     if (!visible || !mask) return undefined

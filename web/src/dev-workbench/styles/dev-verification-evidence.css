@@ -72,10 +72,6 @@
   font-size: inherit;
 }
 
-.erp-dev-verification-evidence__receipt-row > td {
-  background: var(--erp-surface-bg-soft);
-}
-
 .erp-dev-verification-evidence__details {
   display: grid;
   gap: 8px;
@@ -88,7 +84,7 @@
 .erp-dev-verification-evidence__details ul,
 .erp-dev-verification-evidence__details ol {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 4px 24px;
   margin: 0;
   padding-inline-start: 20px;

@@ -184,6 +184,19 @@ export function manualAcceptanceAccountSetForTarget(target) {
   }
 }
 
+export function manualAcceptanceLocalBusinessAccounts(sourceReport) {
+  const { target, sourceScaleProfile } = sourceReport || {};
+  if (![LOCAL_DEMO_ACCOUNT_TARGET, SCENARIO_DEMO_ACCOUNT_TARGET].includes(target) || sourceScaleProfile !== "volume") return [];
+  const set = manualAcceptanceAccountSetForTarget(target);
+  return [
+    ...set.formalProfiles.filter((profile) => profile !== set.contractOperatorProfile && profile.roleKey !== "admin"),
+    set.contractOperatorProfile,
+    ...set.scenarios.filter((profile) => !profile.disabled && profile.roleKeys.length > 1),
+  ].map(({ username, displayName, roleKey, roleKeys = [roleKey] }) => ({
+    account: username.slice(set.usernamePrefix.length + 1), username, displayName, roles: [...roleKeys],
+  }));
+}
+
 export function manualAcceptanceAccountProfilesMatch(target, accounts) {
   const profiles = manualAcceptanceAccountSetForTarget(target).formalProfiles;
   if (!Array.isArray(accounts) || accounts.length !== profiles.length) return false;

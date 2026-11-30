@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
@@ -43,12 +43,12 @@ import {
 } from '../../scripts/qa/lib/business-chain-rule-contract.mjs'
 import { planChainRuleCheck } from '../../scripts/qa/business-chain-rule-check.mjs'
 import { createDevBusinessChainAuditService } from './devBusinessChainAuditPlugin.mjs'
-
-import {
-  DEV_TESTING_PROJECT_MAP_API,
-  DEV_TESTING_SOURCE_INDEX_API,
-  DEV_TESTING_SOURCE_LINES_API,
-} from '../src/dev-workbench/config/devTestingProjectReader.mjs'
+import { RPC_EXAMPLE_OPERATION_ENV } from '../../scripts/lib/rpc-contract-review-node.mjs'
+import { DEV_QA_TESTING_ROUNDS } from '../src/dev-workbench/config/devVerificationRoundPaths.mjs'
+import { createDevVerificationRoundService } from './devVerificationRoundService.mjs'
+import { VerificationRoundError } from './devVerificationRoundStore.mjs'
+import { inspectNamedWebRuleReceipt, NAMED_WEB_RULE_ACTION, namedWebRuleReportPath, requireNamedWebRule } from '../../scripts/qa/lib/named-web-rule-contract.mjs'
+import { DEV_TESTING_PROJECT_MAP_API } from '../src/dev-workbench/config/devTestingProjectReader.mjs'
 
 export const DEV_QA_TESTING_API_PATH = '/__dev/api/qa/testing'
 export const DEV_QA_TESTING_SESSION_API_PATH = `${DEV_QA_TESTING_API_PATH}/session`
@@ -56,6 +56,7 @@ export const DEV_QA_TESTING_PLAN_API_PATH = `${DEV_QA_TESTING_API_PATH}/plan`
 export const DEV_QA_TESTING_ACTION_API_PATH = `${DEV_QA_TESTING_API_PATH}/actions`
 export const DEV_QA_TESTING_OPERATION_API_PREFIX = `${DEV_QA_TESTING_API_PATH}/operations`
 export const DEV_QA_PRESSURE_REPORTS_API_PATH = `${DEV_QA_TESTING_API_PATH}/pressure-reports`
+const ROUND_PATH = new RegExp(`^${DEV_QA_TESTING_ROUNDS}/([0-9a-f-]{36})(/evidence)?$`, 'u')
 export const DEV_QA_TESTING_PUBLIC_OPERATION_KIND =
   'plush.dev-qa-testing-operation-public'
 export const MAX_QA_TESTING_REQUEST_BYTES = 4 * 1024
@@ -65,8 +66,13 @@ const OPERATION_PATH_PATTERN = new RegExp(
   'u'
 )
 const IDEMPOTENCY_PATTERN =
-  /^testing:(fast|role-access|field-linkage|business-consistency|rpc-examples|chain-rules|pressure-quick|pressure-capacity):[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
+  /^testing:(fast|role-access|field-linkage|business-consistency|rpc-examples|chain-rules|named-web|pressure-quick|pressure-capacity):[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
 const ACTION_MESSAGES = Object.freeze({
+  [NAMED_WEB_RULE_ACTION]: Object.freeze({
+    running: '正在运行已登记的 Web 具名测试',
+    passed: 'Web 具名测试通过，执行与计数已保存',
+    failed: 'Web 具名测试未通过，请查看本轮原始断言结果',
+  }),
   [BUSINESS_CHAIN_RULE_ACTION]: Object.freeze({
     running: '正在检查所选业务链的具名规则',
     passed: '本链后端规则检查完成，检查结果已保存',
@@ -222,7 +228,7 @@ export function validateDevQaTestingAction(value) {
       ? ['idempotencyKey', 'dataScale']
       : value.action === BUSINESS_CHAIN_RULE_ACTION
         ? ['idempotencyKey', 'chainKey']
-      : ['idempotencyKey'],
+        : value.action === NAMED_WEB_RULE_ACTION ? ['idempotencyKey', 'testId'] : ['idempotencyKey'],
     'testing action payload'
   )
   if (value.action.startsWith('pressure-'))
@@ -230,6 +236,7 @@ export function validateDevQaTestingAction(value) {
   if (value.action === BUSINESS_CHAIN_RULE_ACTION) {
     planChainRuleCheck(value.payload.chainKey)
   }
+  if (value.action === NAMED_WEB_RULE_ACTION) requireNamedWebRule(value.payload.testId)
   const match = IDEMPOTENCY_PATTERN.exec(
     String(value.payload.idempotencyKey || '')
   )
@@ -276,10 +283,13 @@ export function buildDevQaTestingCommand({
   projectRoot,
   dataScale,
   chainKey,
+  testId,
 }) {
   if (action.startsWith('pressure-')) pressureDataScale(dataScale)
   if (action === BUSINESS_CHAIN_RULE_ACTION) planChainRuleCheck(chainKey)
+  if (action === NAMED_WEB_RULE_ACTION) requireNamedWebRule(testId)
   const commands = {
+    [NAMED_WEB_RULE_ACTION]: ['scripts/qa/named-web-rule-check.mjs', testId, operationId],
     [BUSINESS_CHAIN_RULE_ACTION]: action === BUSINESS_CHAIN_RULE_ACTION ? [
       'scripts/qa/business-chain-rule-check.mjs',
       '--chain',
@@ -337,6 +347,7 @@ export function buildDevQaTestingCommand({
     env: {
       ...process.env,
       GIT_OPTIONAL_LOCKS: '0',
+      ...(action === 'rpc-examples' ? { [RPC_EXAMPLE_OPERATION_ENV]: operationId } : {}),
       PATH: [path.dirname(nodeRuntime), String(process.env.PATH || '')]
         .filter(Boolean)
         .join(path.delimiter),
@@ -352,6 +363,7 @@ function publicOperation(operation) {
     action: operation.action,
     ...(operation.dataScale ? { dataScale: operation.dataScale } : {}),
     ...(operation.action === BUSINESS_CHAIN_RULE_ACTION ? { chainKey: operation.chainKey } : {}),
+    ...(operation.action === NAMED_WEB_RULE_ACTION ? { testId: operation.testId } : {}),
     repository: operation.repository,
     status: operation.status,
     stage: operation.stage,
@@ -547,6 +559,13 @@ export function createDevQaTestingService({
           code = 1
         }
       }
+      if (code === 0 && operation.action === NAMED_WEB_RULE_ACTION) {
+        try {
+          const receipt = inspectNamedWebRuleReceipt(JSON.parse(readFileSync(path.join(root, namedWebRuleReportPath(operation.id)), 'utf8')), operation.testId, operation.id)
+          if (receipt.result.status !== 'passed' || !repositoryIdentitiesEqual(receipt.repositoryBefore, repository) ||
+            !repositoryIdentitiesEqual(receipt.repositoryAfter, repository)) code = 1
+        } catch { code = 1 }
+      }
       if (code === 0) {
         transitionDevTestingOperation(store, operation.id, {
           status: 'completed',
@@ -595,6 +614,7 @@ export function createDevQaTestingService({
         action: operation.action,
         dataScale: operation.dataScale,
         chainKey: operation.chainKey,
+        testId: operation.testId,
         nodeRuntime,
         operationId: operation.id,
         projectRoot: root,
@@ -647,7 +667,7 @@ export function createDevQaTestingService({
       if (
         existing.action !== action ||
         existing.dataScale !== payload.dataScale ||
-        existing.chainKey !== payload.chainKey
+        existing.chainKey !== payload.chainKey || existing.testId !== payload.testId
       )
         { throw new Error('testing idempotency intent mismatch') }
       return {
@@ -678,6 +698,7 @@ export function createDevQaTestingService({
         idempotencyKey: payload.idempotencyKey,
         dataScale: payload.dataScale,
         chainKey: payload.chainKey,
+        testId: payload.testId,
         repository,
         operationId,
         now: now().toISOString(),
@@ -704,6 +725,11 @@ export function createDevQaTestingService({
   }
 
   return {
+    readArchivedAttempt({ operationId, key }) {
+      return publicOperation(operationId
+        ? readDevTestingOperation(store, operationId)
+        : readDevTestingOperationByIdempotencyKey(store, key))
+    },
     async plan() {
       const repository = await readRepositoryState(root)
       const affected = await collectPlan(root)
@@ -737,7 +763,7 @@ export function createDevQaTestingService({
         busy: busyProjection(readDevQaExecutionLock(store)),
         hooks: readHookGovernance(root),
         operations: Object.fromEntries(
-          DEV_TESTING_ACTIONS.map((action) => [
+          DEV_TESTING_ACTIONS.filter((action) => action !== NAMED_WEB_RULE_ACTION).map((action) => [
             action,
             publicOperation(
               operations.find((operation) => operation.action === action) ||
@@ -786,24 +812,12 @@ function sendJson(response, statusCode, payload, headers = {}) {
 export function createDevQaTestingMiddleware({
   projectRoot,
   service,
+  roundService,
   csrfToken = randomBytes(32).toString('base64url'),
 } = {}) {
   const testingService = service || createDevQaTestingService({ projectRoot })
   const root = path.resolve(projectRoot || process.cwd())
-  let sourceIndex
-  const readSourceIndex = async () => {
-    const { createDevQaTestSourceIndex } = await import('./devQaTestSources.mjs')
-    sourceIndex ||= createDevQaTestSourceIndex({ projectRoot: root })
-    return sourceIndex
-  }
-  const projectReaders = {
-    [DEV_TESTING_PROJECT_MAP_API]: async (params) => {
-      const { selectDevQaTestingMap } = await import('./devQaTestingProcessMap.mjs')
-      return selectDevQaTestingMap(root, params)
-    },
-    [DEV_TESTING_SOURCE_INDEX_API]: async (params) => (await readSourceIndex()).list(params),
-    [DEV_TESTING_SOURCE_LINES_API]: async (params) => (await readSourceIndex()).read(params),
-  }
+  const rounds = roundService || createDevVerificationRoundService({ root, runner: testingService })
   return async (request, response, next) => {
     let requestUrl
     try {
@@ -827,20 +841,31 @@ export function createDevQaTestingMiddleware({
       })
       return
     }
-    if (Object.hasOwn(projectReaders, requestPath)) {
+    if (requestPath === DEV_TESTING_PROJECT_MAP_API) {
       if (request.method !== 'GET') {
-        sendJson(response, 405, { status: 'failed', message: '项目测试目录仅支持读取' }, { Allow: 'GET' })
+        sendJson(response, 405, { status: 'failed', message: '项目测试流程仅支持读取' }, { Allow: 'GET' })
         return
       }
       try {
-        sendJson(response, 200, await projectReaders[requestPath](requestUrl.searchParams))
+        const { selectDevQaTestingMap } = await import('./devQaTestingProcessMap.mjs')
+        sendJson(response, 200, await selectDevQaTestingMap(root, requestUrl.searchParams))
       } catch (error) {
-        const status = [400, 404, 409, 413, 503].includes(error?.status) ? error.status : 503
-        sendJson(response, status, { status: 'failed', message: error?.status === status ? error.message : '项目测试目录暂时无法读取' })
+        const status = [400, 404, 503].includes(error?.status) ? error.status : 503
+        sendJson(response, status, { status: 'failed', message: error?.status === status ? error.message : '项目测试流程暂时无法读取' })
       }
       return
     }
     try {
+      const roundMatch = ROUND_PATH.exec(requestPath)
+      if (request.method === 'GET' && !requestUrl.search && requestPath === DEV_QA_TESTING_ROUNDS) {
+        sendJson(response, 200, { rounds: rounds.list() })
+        return
+      }
+      if (request.method === 'GET' && !requestUrl.search && roundMatch) {
+        const [, id, evidence] = roundMatch
+        sendJson(response, 200, evidence ? { receipts: await rounds.evidence(id) } : { round: rounds.read(id) })
+        return
+      }
       if (
         request.method === 'GET' &&
         requestPath === DEV_QA_TESTING_SESSION_API_PATH
@@ -939,6 +964,10 @@ export function createDevQaTestingMiddleware({
         { Allow: allow }
       )
     } catch (error) {
+      if (error instanceof VerificationRoundError) {
+        sendJson(response, error.status, { status: 'failed', message: error.message })
+        return
+      }
       if (error?.code === 'DEV_QA_EXECUTION_LOCKED') {
         sendJson(response, 409, {
           status: 'blocked',

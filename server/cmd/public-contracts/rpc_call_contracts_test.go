@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -55,6 +56,98 @@ func TestRPCExampleKeysRejectDuplicateMethodsAndNestedFields(t *testing.T) {
 	}
 	if err := validateRPCExampleKeys([]byte(`{"a":{"id":1},"b":{"id":2}}`)); err != nil {
 		t.Fatalf("separate method scopes must remain independent: %v", err)
+	}
+}
+
+func TestRPCSourceReferencesStayStableWhenSourceLinesMove(t *testing.T) {
+	root := t.TempDir()
+	const servicePath = "server/internal/service/jsonrpc.go"
+	const fixturePath = "server/internal/service/jsonrpc_test.go"
+	write := func(path, source string) {
+		t.Helper()
+		path = filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const source = `package service
+type jsonrpcDispatcher struct{}
+func (d *jsonrpcDispatcher) Handle(url, method string, pm map[string]any) (string, *v1.JsonrpcResult, error) {
+	switch url { case "orders": return d.handleOrders(method, pm) }
+	return method, nil, nil
+}
+func (d *jsonrpcDispatcher) handleOrders(method string, pm map[string]any) (string, *v1.JsonrpcResult, error) {
+	switch method { case "get": return method, orderResult(pm), nil }
+	return method, nil, nil
+}
+func orderResult(pm map[string]any) *v1.JsonrpcResult {
+	note, _ := pm["note"].(string)
+	return &v1.JsonrpcResult{Code: 0, Data: newDataStruct(map[string]any{"note": note})}
+}
+`
+	const fixture = `package service
+func TestGetOrder(t *testing.T) {}
+func TestRPCDocumentedOrders(t *testing.T) {}
+`
+	write("server/cmd/public-contracts/testdata/rpc_examples.json", `{
+		"orders.get": {
+			"params": {"note": "demo"}, "data": {"note": "demo"}, "basis": "handler-fixture",
+			"test": "TestGetOrder", "verification": {"test": "TestRPCDocumentedOrders", "case": "orders.get"}
+		}
+	}`)
+	read := func() (rpcSourceInspection, rpcCallContract, string) {
+		t.Helper()
+		methods := map[string]map[string]string{"orders": {"GET": "get"}}
+		inspections, err := rpcInspection(root, methods)
+		if err != nil {
+			t.Fatal(err)
+		}
+		calls, err := rpcCallContracts(root, methods, inspections)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inspection, call := inspections["orders"]["get"], calls["orders"]["get"]
+		serialized, err := json.Marshal([]any{inspection, call})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return inspection, call, string(serialized)
+	}
+	write(servicePath, source)
+	write(fixturePath, fixture)
+	inspection, call, before := read()
+	if inspection.Entry != (rpcSourceRef{Path: servicePath, Symbol: "jsonrpcDispatcher.handleOrders"}) {
+		t.Fatalf("wrong dispatch source: %+v", inspection.Entry)
+	}
+	wantMapping := rpcSourceRef{Path: servicePath, Symbol: "orderResult"}
+	if len(call.Parameters) != 1 || call.Parameters[0].Source != wantMapping ||
+		len(call.Response) != 1 || call.Response[0].Source != wantMapping {
+		t.Fatalf("wrong field sources: request=%+v response=%+v", call.Parameters, call.Response)
+	}
+	if call.Example.Source == nil || *call.Example.Source != (rpcSourceRef{Path: fixturePath, Symbol: "TestGetOrder"}) {
+		t.Fatalf("wrong fixture source: %+v", call.Example.Source)
+	}
+	verification := call.Example.Verification
+	if verification == nil || verification.Source == nil || *verification.Source != (rpcSourceRef{Path: fixturePath, Symbol: "TestRPCDocumentedOrders"}) {
+		t.Fatalf("wrong verification source: %+v", verification)
+	}
+
+	const padding = "\n\n// Source below has moved.\n\n"
+	write(servicePath, padding+source)
+	write(fixturePath, padding+fixture)
+	_, _, shifted := read()
+	if before != shifted {
+		t.Fatalf("moving Go lines changed the generated contract:\nbefore %s\nafter  %s", before, shifted)
+	}
+
+	write(servicePath, padding+strings.Replace(source, `"note": note`, `"note": note, "enabled": true`, 1))
+	_, changed, _ := read()
+	if len(changed.Response) != 2 || changed.Response[0].Name != "result.data.enabled" ||
+		changed.Response[0].Type != "boolean" || changed.Response[0].Source != wantMapping {
+		t.Fatalf("changed response mapping not reflected in contract: %+v", changed.Response)
 	}
 }
 
@@ -196,7 +289,7 @@ func TestAllRegisteredRPCCallsHaveValidatedExamples(t *testing.T) {
 			}
 			if contract.Example.Basis == "handler-fixture" {
 				fixtures++
-				if contract.Example.Source == nil || contract.Example.Source.Line <= 0 {
+				if contract.Example.Source == nil || contract.Example.Source.Path == "" || contract.Example.Source.Symbol != contract.Example.Test {
 					t.Fatal("missing fixture source")
 				}
 			}

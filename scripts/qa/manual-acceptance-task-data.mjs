@@ -30,6 +30,7 @@ import {
 import {
   LOCAL_DEMO_ACCOUNT_SET,
   manualAcceptanceAccountSetForTarget,
+  manualAcceptanceLocalBusinessAccounts,
   resolveManualAcceptanceRoleCredential,
 } from "./manual-acceptance-account-identities.mjs";
 
@@ -3143,7 +3144,17 @@ export async function applyManualAcceptanceTaskData(
         fetchImpl,
       })
     : [];
-  if (daily) {
+  async function prepareSourceBoards() {
+    const localAccounts = manualAcceptanceLocalBusinessAccounts(sourceReport);
+    if (!daily && !localAccounts.length) return {};
+    const dual = localAccounts.filter((account) => account.roles.length > 1);
+    for (const { account, username, roles } of dual) {
+      const profile = await loginAccount({ backendURL: plan.backendURL, username, password: effectivePassword, fetchImpl });
+      if (profile.is_super_admin || JSON.stringify([...roleSet(profile)].sort()) !== JSON.stringify([...roles].sort())) {
+        throw new CliError(`${username} does not match its acceptance positions`);
+      }
+      accounts[account] = profile;
+    }
     const call = (role, domain, method, params) => rpcCall({
       backendURL: effectivePlan.backendURL,
       domain,
@@ -3157,8 +3168,17 @@ export async function applyManualAcceptanceTaskData(
       admin: runtimeAdmin.id,
     };
     const dailyTaskBoard = await reconcileManualAcceptanceDailyTaskBoard({
-      plan: effectivePlan, sourceReport, actorIDs, call, apply: true,
+      plan: effectivePlan, sourceReport, actorIDs, call, apply: true, retireLegacy: daily,
     });
+    if (!dual.length) return { dailyTaskBoard };
+    const round = { id: plan.runId, anchorUnix: plan.schedule.anchorUnix, accounts: dual };
+    const args = { plan: effectivePlan, sourceReport, round, actorIDs, call, nowSec: Math.floor(Date.now() / 1000) };
+    const dryRun = await reconcileManualAcceptanceDailyTaskBoard(args);
+    const assignedTaskBoard = await reconcileManualAcceptanceDailyTaskBoard({ ...args, apply: true, expectedBinding: dryRun.binding });
+    return { dailyTaskBoard, assignedTaskBoard };
+  }
+  if (daily) {
+    const { dailyTaskBoard, assignedTaskBoard } = await prepareSourceBoards();
     const byRole = {};
     const byStatus = {};
     for (const sample of dailyTaskBoard.samples) {
@@ -3193,6 +3213,7 @@ export async function applyManualAcceptanceTaskData(
       runtime,
       runtimeEvidence,
       dailyTaskBoard,
+      ...(assignedTaskBoard ? { assignedTaskBoard } : {}),
       summary: {
         total, byRole, byStatus, persisted: total, created: dailyTaskBoard.create,
         processRuntimeCount: countManualAcceptanceProcessInstances(runtimeEvidence),
@@ -3253,6 +3274,7 @@ export async function applyManualAcceptanceTaskData(
   const productLinkedTaskSamples = await applyLocalEngineeringImageTasks({
     plan: effectivePlan, sourceReport, accounts, fetchImpl,
   });
+  const { dailyTaskBoard: sourceTaskBoard, assignedTaskBoard } = await prepareSourceBoards();
   return {
     mode: "apply",
     generatedAt: new Date().toISOString(),
@@ -3285,6 +3307,7 @@ export async function applyManualAcceptanceTaskData(
     runtime,
     runtimeEvidence,
     productLinkedTaskSamples,
+    ...(sourceTaskBoard ? { sourceTaskBoard, assignedTaskBoard } : {}),
     displayOnlyTasks: {
       evidenceClass: "simulated_display_only",
       provesProcessRuntime: false,

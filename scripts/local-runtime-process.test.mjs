@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import net from "node:net";
@@ -129,17 +129,27 @@ if (process.platform === "darwin") test(
   "native launcher preserves exit results, deletes credentials and forwards stop",
   async (t) => {
     const root = fixture(t);
-    const binary = path.join(root, "launcher");
-    await exec(
-      "xcrun",
-      [
-        "swiftc",
-        new URL("local-runtime-launcher.swift", import.meta.url).pathname,
-        "-o",
-        binary,
-      ],
-      { timeout: 60_000 },
+    const source = path.join(root, "scripts/local-runtime-launcher.swift");
+    fs.mkdirSync(path.dirname(source));
+    fs.copyFileSync(new URL("local-runtime-launcher.swift", import.meta.url), source);
+    const sourceOnlyFingerprint = createHash("sha256")
+      .update(fs.readFileSync(source))
+      .digest("hex");
+    const priorBuild = path.join(
+      runtimeProcessPaths(root).directory,
+      `build-${sourceOnlyFingerprint}`,
     );
+    fs.mkdirSync(priorBuild, { recursive: true });
+    const staleBinary = "launcher built without a deployment target";
+    fs.writeFileSync(path.join(priorBuild, "launcher"), staleBinary);
+    fs.writeFileSync(
+      path.join(priorBuild, "sha256"),
+      createHash("sha256").update(staleBinary).digest("hex"),
+    );
+    const { binary } = await prepareRuntimeProcess(root);
+    const metadata = await exec("xcrun", ["vtool", "-show-build", binary]);
+    assert.match(metadata.stdout, /^\s*minos\s+11\.0\s*$/mu);
+    await assert.rejects(exec(binary, ["--check-registration"]), { code: 78 });
     for (const mode of ["exit", "stop", "probe-ok", "probe-refused"]) {
       const request = path.join(root, `${mode}.request.json`);
       const stateFile = path.join(root, `${mode}.state.json`);

@@ -6,6 +6,7 @@ import { createTaskBusinessReturnScenarios } from './taskBusinessReturnScenarios
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { progressFixtureData } from './businessProgressFixtures.mjs'
+import { assertInlineTaskFactsLayout, assertTaskFactsSourceNumber } from './businessRecordDetailsAssertions.mjs'
 
 export function createProductionTaskHandlingScenarios(deps) {
   const { assert, assertNoHorizontalOverflow, outputDir, path } = deps
@@ -384,6 +385,7 @@ task_group: 'handoff_production_inbound',
     task_code: 'source-handoff-production-inbound-1',
 source_type: 'production_fact',
 source_id: 1,
+    source_no: 'PROD-FACT-L1',
     owner_role_key: 'warehouse',
 owner_pool_key: 'warehouse',
 required_capability_key: 'warehouse.inbound.confirm',
@@ -458,7 +460,17 @@ actions: permissions,
           deps.assert.ok(initialScroll > 0, '资料未返回时已在阅读任务下半部分')
         } finally { sourceGate.resolve() }
       }
-      await information.getByText('PROD-FACT-L1', { exact: true }).waitFor()
+      const sourceFacts = information.locator('.mobile-task-facts')
+      await sourceFacts.waitFor()
+      await assertTaskFactsSourceNumber(page, sourceFacts, deps.assert, task.source_no)
+      await sourceFacts.locator('.erp-product-identity').waitFor()
+      await assertInlineTaskFactsLayout(sourceFacts, deps.assert)
+      const stockLabel = await sourceFacts.getByText('仓库 / 批次 / 单位', { exact: true }).evaluate((label) => {
+        const textRange = document.createRange()
+        textRange.selectNodeContents(label)
+        return textRange.getClientRects().length
+      })
+      deps.assert.equal(stockLabel, 1, '仓库、批次和单位的组合标签保持完整')
       if (!mobile) {
         await page.locator('[data-business-form-page][aria-label="核对本次生产记录"]').waitFor({ state: 'attached' })
         const afterLoad = await reader.evaluate(async (element) => {

@@ -555,7 +555,6 @@ export function createBOMMaterialGroupsScenarios(deps) {
         const review = editor.locator('.erp-bom-import-review')
         await review.waitFor()
         await editor.getByRole('button', { name: '保存草稿', exact: true }).click({ trial: true })
-        await editor.getByRole('button', { name: '全部展开', exact: true }).click()
         await editor.getByLabel('单位用量 3', { exact: true }).fill('0')
         assert.equal(await review.getAttribute('data-bom-import-issue-count'), '4')
         assert.ok(
@@ -650,7 +649,6 @@ export function createBOMMaterialGroupsScenarios(deps) {
         const editor = page.locator('.erp-bom-editor:visible')
         await setERPFormDisplay(page, 'section')
         await editor.getByRole('tab', { name: '材料分析明细表', exact: true }).click()
-        await editor.getByRole('button', { name: '全部展开', exact: true }).click()
         const row = editor.locator('tr[data-bom-part-index="1"]')
         await expectLocator(row.locator('.erp-bom-import-line-status__source')).toHaveText('Excel 第 7 行')
         const unit = editor.getByRole('combobox', { name: '单位 2', exact: true }).locator('xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," ant-select ")][1]')
@@ -927,7 +925,6 @@ export function createBOMMaterialGroupsScenarios(deps) {
           )
         })
         await editor.getByLabel('部位 200', { exact: true }).waitFor({ state: 'attached' })
-        await editor.getByRole('button', { name: '全部展开', exact: true }).click()
         await editor.getByLabel('部位 200', { exact: true }).waitFor()
         await editor.evaluate((node) => {
           window.__BOM_INPUT_PERFORMANCE__ = { samples: [] }
@@ -1053,7 +1050,6 @@ export function createBOMMaterialGroupsScenarios(deps) {
         })
         await editor.getByLabel('部位 200', { exact: true }).waitFor({ state: 'attached' })
         deps.assert.equal(await editor.getByLabel('部位 200', { exact: true }).isVisible(), false, '收起组保留已挂载的第 200 个部位')
-        await editor.getByRole('button', { name: '全部展开', exact: true }).click()
         await editor.getByLabel('部位 200', { exact: true }).waitFor()
         deps.assert.equal(
           await editor.locator('tr[data-bom-part-index]').count(),

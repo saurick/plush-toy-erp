@@ -295,7 +295,6 @@ const BusinessAttachmentPanel = forwardRef(
     const [preparing, setPreparing] = useState(false)
     const [loadError, setLoadError] = useState('')
     const [category, setCategory] = useState('all')
-    const [expandedNames, setExpandedNames] = useState(new Set())
     const [dragging, setDragging] = useState(false)
     const [uploadProgress, setUploadProgress] = useState(null)
     const [previewing, setPreviewing] = useState(false)
@@ -553,7 +552,6 @@ const BusinessAttachmentPanel = forwardRef(
       ) {
         clearPendingAttachments()
         setCategory('all')
-        setExpandedNames(new Set())
         setPreviewAttachment(null)
         setWithdrawalTarget(null)
       }
@@ -1164,7 +1162,6 @@ const BusinessAttachmentPanel = forwardRef(
 
     function renderAttachmentRow(item) {
       const key = item.uid || item.id
-      const expanded = expandedNames.has(key)
       const pending = item.__kind === 'pending'
       const status = item.upload_status
       const failed = status === 'failed' || status === 'unconfirmed'
@@ -1175,22 +1172,7 @@ const BusinessAttachmentPanel = forwardRef(
         >
           <BusinessAttachmentThumbnail item={item} />
           <div className="business-attachment-panel__file-copy">
-            <button
-              type="button"
-              className={`business-attachment-panel__file-name${expanded ? ' business-attachment-panel__file-name--expanded' : ''}`}
-              title={item.file_name}
-              aria-expanded={expanded}
-              onClick={() =>
-                setExpandedNames((current) => {
-                  const next = new Set(current)
-                  if (expanded) next.delete(key)
-                  else next.add(key)
-                  return next
-                })
-              }
-            >
-              {item.file_name}
-            </button>
+            <span className="business-attachment-panel__file-name">{item.file_name}</span>
             <div className="business-attachment-panel__file-meta">
               <span>{formatFileSize(item.file_size)}</span>
               {item.attachment_type === PRINT_APPENDIX_ATTACHMENT_TYPE ? (

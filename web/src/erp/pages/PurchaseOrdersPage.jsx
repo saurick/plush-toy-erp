@@ -151,6 +151,7 @@ import SourceActionAccessNotice from '../components/SourceActionAccessNotice.jsx
 export default function PurchaseOrdersPage() {
   const modal = useModal()
   const outletContext = useBusinessPageContext()
+  const { sourceOnly, reportSourceReadError } = outletContext?.taskBusiness || {}
   const showProcessSubmissionReceipt = useProcessSubmissionReceipt()
   const reportBusinessResult = useWorkflowTaskBusinessResult()
   const navigate = useBusinessNavigate()
@@ -449,7 +450,7 @@ export default function PurchaseOrdersPage() {
     try {
       const routeSelectedID = Number(routePurchaseOrderID || 0)
       const [data, routeOrder] = await Promise.all([
-        listPurchaseOrders(
+        sourceOnly ? null : listPurchaseOrders(
           {
             ...orderListParams,
             include_status_counts: true,
@@ -468,6 +469,7 @@ export default function PurchaseOrdersPage() {
       if (!request.isCurrent()) {
         return false
       }
+      reportSourceReadError?.(null)
       const listedOrders = data?.purchase_orders || []
       const exactPage = resolveExactRecordPage({
         records: listedOrders,
@@ -500,7 +502,8 @@ export default function PurchaseOrdersPage() {
       if (isRpcAbortError(error) || !request.isCurrent()) {
         return false
       }
-      showPageLoadError(error, '加载采购订单失败')
+      if (reportSourceReadError) reportSourceReadError(error)
+      else showPageLoadError(error, '加载采购订单失败')
       return false
     } finally {
       if (request.isCurrent()) {
@@ -513,7 +516,9 @@ export default function PurchaseOrdersPage() {
     beginLatestRequest,
     orderListParams,
     pagination,
+    reportSourceReadError,
     routePurchaseOrderID,
+    sourceOnly,
   ])
 
   const loadOrderItems = useCallback(async (order, options = {}) => {

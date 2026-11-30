@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import {
   Button,
   Descriptions,
@@ -8,6 +8,7 @@ import {
   Tag,
   Typography,
 } from 'antd'
+import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import Table from '@/common/components/table/AppTable'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import SearchInput from '@/common/components/SearchInput'
@@ -48,6 +49,8 @@ export function GovernanceView({
   onFilter,
   onRetry,
 }) {
+  const [selectedKey, setSelectedKey] = useState(null)
+  const selected = data?.rows.find(({ key }) => key === selectedKey)
   const stale = Boolean(data && (loading || error))
   const columns = [
     {
@@ -56,6 +59,7 @@ export function GovernanceView({
       dataIndex: 'label',
       key: 'label',
       width: 144,
+      render: (label, row) => <Button type="link" aria-haspopup="dialog" onClick={() => setSelectedKey(row.key)}>{label}</Button>,
     },
     {
       align: 'left',
@@ -147,8 +151,10 @@ export function GovernanceView({
               />
             ),
         }}
-        expandable={{ expandedRowRender: renderGovernanceEvidence }}
       />
+      <Drawer title={selected?.label || '门禁证据'} width={760} open={Boolean(selected)} onClose={() => setSelectedKey(null)} destroyOnHidden>
+        {selected ? renderGovernanceEvidence(selected) : null}
+      </Drawer>
 
       {data?.complexity?.length ? (
         <section
@@ -291,14 +297,14 @@ export function GapsView({ data, loading, error, values, onRange, onRisk, onRetr
                       : '没有自动化缺口'}
                   </Text>
                 </div>
-                <details className="erp-dev-disclosure">
-                  <summary>查看该风险的证据清单</summary>
+                <section className="erp-dev-reading-section">
+                  <h3>风险证据清单</h3>
                   <ul>
                     {category.evidence.map((item) => (
                       <li key={item}>{item}</li>
                     ))}
                   </ul>
-                </details>
+                </section>
               </section>
             ))}
           </div>

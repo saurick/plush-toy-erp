@@ -1040,6 +1040,7 @@ export function parseQualityGateSearch(search, { operationIds = null } = {}) {
       ? new URLSearchParams(search)
       : new URLSearchParams(String(search || '').replace(/^\?/u, ''))
   const issues = []
+  let canonicalSearch = ''
   const keys = [...new Set(params.keys())]
   for (const key of keys) {
     if (!Object.values(QUERY_KEYS).includes(key)) {
@@ -1079,7 +1080,12 @@ export function parseQualityGateSearch(search, { operationIds = null } = {}) {
     values.profile = profile
     values.operation = operation
   } else if (view === 'governance') {
-    const guide = params.get(QUERY_KEYS.guide) || 'catalog'
+    const requestedGuide = params.get(QUERY_KEYS.guide)
+    const guide = requestedGuide === 'tests' ? 'catalog' : requestedGuide || 'catalog'
+    if (requestedGuide === 'tests') {
+      params.set(QUERY_KEYS.guide, guide)
+      canonicalSearch = `?${params.toString()}`
+    }
     if (!QUALITY_GATE_RULE_VIEWS.some((item) => item.value === guide)) issues.push('门禁规则内容不存在或已经过期')
     values.guide = guide
     const q = params.get(QUERY_KEYS.q) || ''
@@ -1107,6 +1113,7 @@ export function parseQualityGateSearch(search, { operationIds = null } = {}) {
   return Object.freeze({
     valid: issues.length === 0,
     canonicalMissingView: !params.has(QUERY_KEYS.view),
+    ...(canonicalSearch && issues.length === 0 ? { canonicalSearch } : {}),
     issues: Object.freeze([...new Set(issues)]),
     view,
     values: Object.freeze(values),
@@ -1124,7 +1131,7 @@ export function buildQualityGateViewSearch(view, values = {}) {
   }
   const parsed = parseQualityGateSearch(params)
   if (!parsed.valid) throw new Error('质量门禁视图参数无效')
-  return `?${params.toString()}`
+  return parsed.canonicalSearch || `?${params.toString()}`
 }
 
 export function createQualityGateIdempotencyKey(

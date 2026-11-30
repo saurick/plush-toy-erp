@@ -28,11 +28,17 @@ func (r *recordingWorkflowRevisionJSONRPCRepo) ListWorkflowTasks(_ context.Conte
 
 func (r *recordingWorkflowRevisionJSONRPCRepo) GetWorkflowTaskBoard(_ context.Context, query biz.WorkflowTaskBoardQuery) (*biz.WorkflowTaskBoard, error) {
 	r.boardQuery = query
+	if query.Document.View != "" {
+		return &biz.WorkflowTaskBoard{Document: &biz.WorkflowTaskDocumentPage{SnapshotAt: query.SnapshotAt}}, nil
+	}
 	return &biz.WorkflowTaskBoard{SnapshotAt: query.SnapshotAt}, nil
 }
 
 func (r *recordingWorkflowRevisionJSONRPCRepo) ListWorkflowRoleTaskView(_ context.Context, query biz.WorkflowRoleTaskViewQuery) (*biz.WorkflowRoleTaskViewPage, error) {
 	r.roleQuery = query
+	if query.Document.View != "" {
+		return &biz.WorkflowRoleTaskViewPage{Document: &biz.WorkflowTaskDocumentPage{SnapshotAt: query.SnapshotAt}}, nil
+	}
 	page := &biz.WorkflowRoleTaskViewPage{SnapshotAt: query.SnapshotAt}
 	counts := biz.WorkflowRoleTaskViewCounts{
 		Ready: 8, Blocked: 4, Todo: 12,
@@ -62,6 +68,53 @@ func (r *recordingWorkflowRevisionJSONRPCRepo) ListWorkflowRoleTaskView(_ contex
 		page.NextID = page.Items[len(page.Items)-1].ID
 	}
 	return page, nil
+}
+
+func TestWorkflowTaskDocumentProjectionUsesExistingRPCScopes(t *testing.T) {
+	repo := &recordingWorkflowRevisionJSONRPCRepo{}
+	d := &jsonrpcDispatcher{
+		log: log.NewHelper(log.NewStdLogger(io.Discard)),
+		adminReader: stubAdminAccountReader{admin: workflowJSONRPCAdmin(
+			[]string{biz.WarehouseRoleKey}, biz.PermissionWorkflowTaskRead,
+			biz.PermissionMobileWarehouseAccess, biz.PermissionERPWorkbenchRead,
+		)},
+		workflowUC: biz.NewWorkflowUsecase(repo),
+	}
+	ctx := workflowJSONRPCAdminContext()
+	board := map[string]any{
+		"document_view": "groups", "document_offset": 4,
+		"lane_key": "exception", "owner_role_key": "warehouse", "keyword": "SO-DEMO-0001", "limit": 20,
+	}
+	_, response, err := d.handleWorkflow(ctx, "get_task_board", "summary", mustJSONRPCStruct(t, board))
+	if err != nil || response == nil || response.Code != errcode.OK.Code || response.Data.AsMap()["rows"] == nil {
+		t.Fatalf("board projection response=%+v err=%v", response, err)
+	}
+	if query := repo.boardQuery; query.Document.View != "groups" || query.Document.Offset != 4 || query.Keyword != "SO-DEMO-0001" ||
+		query.OwnerRoleKey != "warehouse" || query.VisibilityScope == nil || query.VisibilityScope.StandaloneAllowAllOwnerRoles {
+		t.Fatalf("board scope or filters changed: %+v", query)
+	}
+
+	mobile := map[string]any{
+		"document_view": "history", "document_anchor": 42, "document_offset": 10,
+		"view_key": "todo", "role_key": "warehouse", "status_key": "blocked", "keyword": "SO-DEMO-0001", "limit": 10,
+	}
+	_, response, err = d.handleWorkflow(ctx, "list_role_tasks", "history", mustJSONRPCStruct(t, mobile))
+	if err != nil || response == nil || response.Code != errcode.OK.Code || response.Data.AsMap()["rows"] == nil {
+		t.Fatalf("role projection response=%+v err=%v", response, err)
+	}
+	if query := repo.roleQuery; query.Document.Anchor != 42 || query.Document.Offset != 10 || query.ViewKey != "todo" ||
+		query.StatusKey != "blocked" || query.RoleKey != "warehouse" || query.VisibilityScope == nil {
+		t.Fatalf("role scope or filters changed: %+v", query)
+	}
+	_, response, err = d.handleWorkflow(ctx, "list_workbench_role_tasks", "unavailable", mustJSONRPCStruct(t, mobile))
+	if err != nil || response == nil || response.Code != errcode.InvalidParam.Code {
+		t.Fatalf("workbench must reject mobile projection, response=%+v err=%v", response, err)
+	}
+	mobile["role_key"] = "finance"
+	_, response, err = d.handleWorkflow(ctx, "list_role_tasks", "hidden-role", mustJSONRPCStruct(t, mobile))
+	if err != nil || response == nil || response.Code != errcode.PermissionDenied.Code {
+		t.Fatalf("non-owned role projection response=%+v err=%v", response, err)
+	}
 }
 
 func (r *recordingWorkflowRevisionJSONRPCRepo) GetWorkflowWorkbench(_ context.Context, query biz.WorkflowWorkbenchQuery) (*biz.WorkflowWorkbenchPage, error) {

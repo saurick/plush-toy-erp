@@ -15,6 +15,31 @@ const QUANTITY_UNITS = Object.freeze({
   "inventory-txns": "变动",
 });
 
+export function renderTaskInformationIndex(samples, { webURL } = {}) {
+  const entries = [
+    "## 任务信息手测",
+    "",
+    webURL
+      ? "按表中账号登录本地 ERP 后打开同一条任务。"
+      : "按表中账号和任务编号在同批环境定位。隔离数据库清理后，请使用当前开发库的手测入口。",
+    "",
+    "| 账号 | 任务号 | 来源单号 | 流程节点 | 关联任务 | 处理记录 |",
+    "| --- | --- | --- | ---: | ---: | ---: |",
+    ...samples.map((sample) => {
+      const title = cell(sample.taskNo);
+      const entry = webURL
+        ? `${title} · [电脑](${new URL(sample.routes.desktop, webURL)}) · [手机](${new URL(sample.routes.mobile, webURL)})`
+        : title;
+      return `| ${cell(sample.displayName)} · \`${cell(sample.username)}\` | ${entry} | ${cell(sample.sourceNo)} | ${sample.flow.steps} | ${sample.relatedTaskIDs?.length ?? sample.relatedTaskCount} | ${sample.events} |`;
+    }),
+    "",
+    "在同一条任务上核对来源和产品主图、业务资料、本次流程、任务进度中的关联任务和所选单据、本任务处理记录。若先打开任务办理，切换到「任务信息」。",
+    "",
+    "在「任务进度」展开关联任务，点「查看流程详情」，再用「返回任务信息」回到同一任务，继续查看已展开的关联任务和单据范围。",
+  ];
+  return entries.join("\n");
+}
+
 // 只保存定位样本所需的白名单字段，不复制业务 payload 或凭据。
 export function selectManualAcceptanceSamples(probe, items) {
   const groups = new Map();
@@ -109,6 +134,10 @@ export function renderManualAcceptanceTestIndex(report) {
     "",
     "固定对照样本与可操作记录共用正式业务规则。办理后按业务流程保留结果；重测使用受控补充或新隔离批次，不回拨已过账状态。",
     "",
+    ...(report.taskInformation?.samples?.length ? [
+      renderTaskInformationIndex(report.taskInformation.samples), "",
+      "## 页面样本", "",
+    ] : []),
     "| 页面 | 账号 | 数据核对 | 数量 |",
     "| --- | --- | --- | ---: |",
   ];

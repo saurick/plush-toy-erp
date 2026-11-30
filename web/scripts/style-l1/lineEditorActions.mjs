@@ -12,10 +12,6 @@ export async function clickLineItemAction(row, name, { exact = typeof name === '
 }
 
 export async function revealLineItemDetails(row) {
-  const toggle = row.locator('.erp-line-editor__details-toggle')
-  if (await toggle.count()) {
-    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
-    const panelID = await toggle.getAttribute('aria-controls')
-    await row.locator(`[id=${JSON.stringify(panelID)}]`).waitFor({ state: 'visible' })
-  }
+  const details = row.locator('.erp-line-item-table__details-row, .erp-compact-field-table__details, .erp-contact-editor__note-editor, .erp-line-item-details').first()
+  await details.waitFor({ state: 'visible' })
 }

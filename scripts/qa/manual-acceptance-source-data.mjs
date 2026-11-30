@@ -2397,26 +2397,31 @@ async function createMissingMasterRecords({ plan, tokens, fetchImpl, report }) {
     }),
     "code",
   );
-  for (const record of plan.records.products) {
-    const { unitKey, ...productRecord } = record;
-    const expected = {
-      ...productRecord,
-      skus: undefined,
-      default_unit_id: unitsByKey[unitKey].id,
-    };
-    if (!products.has(record.code)) {
-      const data = await rpcCall({
-        backendURL: plan.backendURL,
-        domain: "masterdata",
-        method: "create_product",
-        params: expected,
-        token: tokens.engineering,
-        fetchImpl,
-      });
+  report.productImages = await reconcileManualAcceptanceProductImages({
+    products: plan.records.products,
+    apply: true,
+    rpc: ({ domain, method, params }) => rpcCall({
+      backendURL: plan.backendURL, domain, method, params, token: tokens.engineering, fetchImpl,
+    }),
+    ensureProduct: async (record) => {
+      const { unitKey, ...productRecord } = record;
+      const expected = { ...productRecord, skus: undefined, default_unit_id: unitsByKey[unitKey].id };
+      let product = products.get(record.code);
+      const create = !product;
+      if (create) {
+        ({ product } = await rpcCall({
+          backendURL: plan.backendURL,
+          domain: "masterdata",
+          method: "create_product",
+          params: expected,
+          token: tokens.engineering,
+          fetchImpl,
+        }));
+      }
       assertPersistedSourceRecord({
         label: `product ${record.code}`,
         expected,
-        actual: data.product,
+        actual: product,
         fields: [
           "code",
           "name",
@@ -2425,28 +2430,17 @@ async function createMissingMasterRecords({ plan, tokens, fetchImpl, report }) {
           "default_unit_id",
         ],
       });
-      products.set(record.code, data.product);
-      report.steps.push({
-        target: "product",
-        key: record.code,
-        action: "create",
-        id: data.product?.id,
-      });
-    } else {
-      assertPersistedSourceRecord({
-        label: `product ${record.code}`,
-        expected,
-        actual: products.get(record.code),
-        fields: [
-          "code",
-          "name",
-          "style_no",
-          "customer_style_no",
-          "default_unit_id",
-        ],
-      });
-    }
-  }
+      products.set(record.code, product);
+      if (create)
+        report.steps.push({
+          target: "product",
+          key: record.code,
+          action: "create",
+          id: product.id,
+        });
+      return product;
+    },
+  });
 
   const skus = mapBy(
     await listAll({
@@ -3875,7 +3869,7 @@ export function planManualAcceptanceFormCoverageSources(sourceReport) {
 
 export const FORM_MEDIA_CASES = Object.freeze([
   { key: "secondary", name: "云朵小熊", skuName: "米白·小号", style: "27001-FM", task: "核对小熊侧面图与装箱要求" },
-  { key: "none", name: "待拍样品小熊", skuName: "米白·待拍样", style: "27001-WAIT", task: "跟进未拍样品的交图时间" },
+  { key: "primary", name: "待拍样品小熊", imageStyleName: "云朵小熊", skuName: "米白·待拍样", style: "27001-WAIT", task: "核对小熊正面图与包装资料" },
 ]);
 
 export function formMediaCodes(prefix, key) {
@@ -4176,6 +4170,12 @@ async function createSourceDocuments({
     }),
   });
   const outsourcingOrderItems = new Map();
+  const productIds = new Map(
+    [...refs.products].map(([code, item]) => [code, item.id]),
+  );
+  const processIds = new Map(
+    [...refs.processes].map(([code, item]) => [code, item.id]),
+  );
   for (const confirmedRecord of plan.records.outsourcingOrders.filter(
     (item) => item.targetStatus === "CONFIRMED",
   )) {
@@ -4201,9 +4201,7 @@ async function createSourceDocuments({
         actualItems: data.outsourcing_order_items,
         productIds,
         materialIds,
-        processIds: new Map(
-          [...refs.processes].map(([code, item]) => [code, item.id]),
-        ),
+        processIds,
         unitIdsByKey,
       }),
     );
@@ -5031,11 +5029,6 @@ export async function applyManualAcceptanceSourceData(
     tokens: writeTokens,
     fetchImpl,
     report,
-  });
-  report.productImages = await reconcileManualAcceptanceProductImages({
-    products: plan.records.products.map((record) => ({ ...record, id: refs.products.get(record.code)?.id })),
-    apply: true,
-    rpc: ({ domain, method, params }) => rpcCall({ backendURL: plan.backendURL, domain, method, params, token: tokens.seedAdmin || tokens.engineering, fetchImpl }),
   });
   const sourceDocuments = await createSourceDocuments({
     plan,

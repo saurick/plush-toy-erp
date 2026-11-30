@@ -55,26 +55,8 @@
   color: var(--erp-danger, #d43838);
 }
 
-.erp-line-item-table[data-line-details-column='true'] {
-  --erp-line-item-disclosure-width: 44px;
-  --erp-line-item-sequence-width: 44px;
-}
-
-.erp-line-item-table .erp-line-item-table__disclosure {
+.erp-line-item-table .erp-line-item-table__index {
   position: sticky;
   inset-inline-start: 0;
-  z-index: 2;
-  text-align: center;
-}
-
-.erp-line-item-table td.erp-line-item-table__disclosure {
-  padding-inline: 0;
-  background: var(--erp-line-group-bg, var(--erp-surface-bg));
-}
-
-.erp-line-item-table .erp-line-item-table__index,
-.erp-line-item-table[data-line-details-column='true'] .erp-editable-line-group__sequence {
-  position: sticky;
-  inset-inline-start: var(--erp-line-item-disclosure-width, 0px);
   z-index: 2;
 }

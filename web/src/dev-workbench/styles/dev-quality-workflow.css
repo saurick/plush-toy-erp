@@ -3,7 +3,6 @@
 
 .erp-dev-data-page .erp-dev-hub-header,
 .erp-dev-data-page .erp-dev-hub-shell,
-.erp-dev-testing-header,
 .erp-dev-testing-shell {
   max-width: 1120px;
 }
@@ -33,19 +32,6 @@
 }
 
 /* Testing: keep the recommended path visible and move inventories behind disclosure. */
-
-.erp-dev-testing-header {
-  align-items: center;
-}
-
-.erp-dev-testing-header__copy {
-  display: grid;
-  gap: 4px;
-}
-
-.erp-dev-testing-header__copy > .ant-space {
-  margin-top: 1px;
-}
 
 .erp-dev-testing-shell {
   height: auto;
@@ -90,8 +76,6 @@
   overflow: visible;
 }
 
-.erp-dev-testing-tier-view,
-.erp-dev-testing-command-view,
 .erp-dev-testing-closeout-view,
 .erp-dev-testing-coverage-view {
   overflow: visible;
@@ -193,33 +177,6 @@
   padding-inline: 0;
 }
 
-.erp-dev-testing-guide {
-  display: grid;
-  min-width: 0;
-  gap: 16px;
-  padding: var(--dev-workbench-panel-padding);
-}
-
-.erp-dev-testing-guide > [role='tabpanel'],
-.erp-dev-testing-guide-presets {
-  display: grid;
-  min-width: 0;
-  gap: 12px;
-}
-
-.erp-dev-testing-guide .erp-dev-testing-preset {
-  align-content: start;
-  border-color: var(--erp-border);
-  background: var(--erp-surface-bg);
-  cursor: default;
-}
-
-.erp-dev-testing-guide .erp-dev-testing-preset pre {
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .erp-dev-testing-disclosure {
   overflow: hidden;
   border: 1px solid var(--erp-border);
@@ -227,38 +184,29 @@
   background: var(--erp-surface-bg-soft);
 }
 
-.erp-dev-testing-disclosure:not([open]) > :not(summary) {
-  display: none;
-}
-
-.erp-dev-testing-disclosure > summary {
+.erp-dev-testing-disclosure > h3 {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
 }
 
-.erp-dev-testing-disclosure > summary > span:first-child {
+.erp-dev-testing-disclosure > h3 > span:first-child {
   display: grid;
   min-width: 0;
   gap: 2px;
 }
 
-.erp-dev-testing-disclosure > summary > span:last-child {
+.erp-dev-testing-disclosure > h3 > span:last-child {
   margin-left: auto;
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
 }
 
-.erp-dev-testing-disclosure > summary small {
+.erp-dev-testing-disclosure > h3 small {
   color: var(--erp-text-muted);
   font-weight: 400;
   line-height: 1.45;
-}
-
-.erp-dev-testing-disclosure .erp-dev-testing-presets,
-.erp-dev-testing-disclosure .erp-dev-testing-tier-grid {
-  padding: 12px;
 }
 
 .erp-dev-testing-disclosure--tools > .ant-space {
@@ -555,7 +503,6 @@
 }
 
 .erp-dev-testing-validation-plan__details,
-.erp-dev-testing-command-block__details,
 .erp-dev-testing-closeout-step__details,
 .erp-dev-testing-closeout-command-disclosure,
 .erp-dev-testing-coverage-boundary,
@@ -564,7 +511,7 @@
   min-width: 0;
 }
 
-.erp-dev-testing-validation-plan__details[open] {
+.erp-dev-testing-validation-plan__details {
   display: grid;
   gap: 10px;
 }
@@ -574,144 +521,6 @@
       180px,
       1fr
     );
-}
-
-.erp-dev-testing-command-guide {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  border-bottom: 1px solid var(--erp-border);
-  padding: 0 2px 12px;
-}
-
-.erp-dev-testing-command-guide h2.ant-typography {
-  margin: 2px 0 0;
-}
-
-.erp-dev-testing-command-guide ol {
-  display: grid;
-  min-width: min(100%, 560px);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.erp-dev-testing-command-guide li {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  min-width: 0;
-  gap: 7px;
-  border-left: 1px solid var(--erp-border);
-  padding: 3px 10px;
-}
-
-.erp-dev-testing-command-guide li > b {
-  display: grid;
-  width: 22px;
-  height: 22px;
-  place-items: center;
-  border-radius: 999px;
-  background: var(--erp-primary-soft);
-  color: var(--erp-primary-strong);
-  font-size: var(--erp-font-caption);
-}
-
-.erp-dev-testing-command-guide li > span {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.erp-dev-testing-command-guide li strong {
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-small);
-}
-
-.erp-dev-testing-command-guide li small {
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-micro);
-  line-height: 1.35;
-}
-
-.erp-dev-testing-command-matrix__head,
-.erp-dev-testing-command-block {
-  display: grid;
-  grid-template-columns:
-    minmax(180px, 1fr) minmax(200px, 1.15fr) minmax(170px, 0.8fr)
-    minmax(180px, auto);
-  min-width: 0;
-}
-
-.erp-dev-testing-command-matrix__head {
-  gap: 12px;
-  border: 1px solid var(--erp-border);
-  border-bottom: 0;
-  border-radius: 12px 12px 0 0;
-  background: var(--erp-surface-bg-soft);
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-micro);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  padding: 8px 12px;
-  margin-bottom: -12px;
-}
-
-.erp-dev-testing-command-list {
-  gap: 0;
-  overflow: hidden;
-  border: 1px solid var(--erp-border);
-  border-radius: 0 0 12px 12px;
-  background: var(--erp-surface-bg);
-}
-
-.erp-dev-testing-command-block {
-  align-items: center;
-  gap: 12px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  padding: 11px 12px;
-}
-
-.erp-dev-testing-command-block + .erp-dev-testing-command-block {
-  border-top: 1px solid var(--erp-border);
-}
-
-.erp-dev-testing-command-block__purpose,
-.erp-dev-testing-command-block__source,
-.erp-dev-testing-command-block__scope {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-}
-
-.erp-dev-testing-command-block__purpose > span,
-.erp-dev-testing-command-block__source > span,
-.erp-dev-testing-command-block__scope > span {
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-micro);
-  line-height: 1.4;
-}
-
-.erp-dev-testing-command-block__scope strong {
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-small);
-}
-
-.erp-dev-testing-command-block__actions {
-  justify-self: end;
-}
-
-.erp-dev-testing-command-block__details {
-  grid-column: 1 / -1;
-}
-
-.erp-dev-testing-command-block__details pre {
-  margin-top: 9px;
-  border-radius: 9px;
 }
 
 .erp-dev-testing-closeout-steps > li:not(:last-child)::after {
@@ -748,7 +557,7 @@
   color: var(--erp-text-muted);
 }
 
-.erp-dev-testing-closeout-step__details[open] {
+.erp-dev-testing-closeout-step__details {
   display: grid;
   gap: 7px;
 }
@@ -776,20 +585,20 @@
   background: var(--erp-surface-bg-soft);
 }
 
-.erp-dev-testing-closeout-command-disclosure > summary {
+.erp-dev-testing-closeout-command-disclosure > h3 {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.erp-dev-testing-closeout-command-disclosure > summary > span:first-child {
+.erp-dev-testing-closeout-command-disclosure > h3 > span:first-child {
   display: grid;
   gap: 2px;
 }
 
-.erp-dev-testing-closeout-command-disclosure > summary small,
-.erp-dev-testing-closeout-command-disclosure > summary > span:last-child {
+.erp-dev-testing-closeout-command-disclosure > h3 small,
+.erp-dev-testing-closeout-command-disclosure > h3 > span:last-child {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
 }
@@ -802,15 +611,6 @@
 .erp-dev-testing-coverage-actions {
   justify-content: flex-end;
   flex-wrap: wrap;
-}
-
-.erp-dev-testing-command-pagination {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 10px;
 }
 
 .erp-dev-testing-coverage-reading .erp-workbench-reading__catalog .erp-directory-item {
@@ -1058,14 +858,13 @@
   color: var(--erp-visual-danger-text);
 }
 
-.erp-dev-testing-coverage-card__no-reading,
 .erp-dev-testing-coverage-card__no-evidence {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
   line-height: 1.45;
 }
 
-.erp-dev-testing-coverage-card__details[open]
+.erp-dev-testing-coverage-card__details
   .erp-dev-testing-coverage-card__evidence {
   margin-top: 6px;
 }
@@ -1090,33 +889,17 @@
   min-width: 140px;
 }
 
-.erp-dev-testing-coverage-scenarios__table {
-  overflow-x: auto;
-  margin-top: 8px;
-}
-
-.erp-dev-testing-coverage-scenarios table {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-}
-
-.erp-dev-testing-coverage-scenarios th,
 .erp-dev-testing-coverage-scenarios td {
-  text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid var(--erp-border);
-  padding: 8px;
-  font-size: var(--erp-font-caption);
   overflow-wrap: anywhere;
 }
 
-.erp-dev-testing-coverage-scenarios th:first-child {
-  width: 50%;
+.erp-dev-testing-coverage-scenarios td .ant-btn-link {
+  padding-inline: 0;
 }
 
-.erp-dev-testing-coverage-scenarios th:nth-child(2) {
-  width: 100px;
+.erp-dev-testing-coverage-record {
+  min-width: 0;
 }
 
 .erp-dev-testing-coverage-scenarios p,
@@ -1160,8 +943,8 @@
   color: var(--erp-text);
 }
 
-[data-erp-theme='dark'] .erp-dev-testing-disclosure > summary small,
-[data-erp-theme='dark'] .erp-dev-testing-disclosure > summary > span:last-child {
+[data-erp-theme='dark'] .erp-dev-testing-disclosure > h3 small,
+[data-erp-theme='dark'] .erp-dev-testing-disclosure > h3 > span:last-child {
   color: var(--erp-text-muted);
 }
 
@@ -1211,7 +994,6 @@
 }
 
 [data-erp-theme='dark'] .erp-dev-testing-validation-plan__map,
-[data-erp-theme='dark'] .erp-dev-testing-command-list,
 [data-erp-theme='dark'] .erp-dev-testing-coverage-scope-map,
 [data-erp-theme='dark'] .erp-dev-testing-coverage-policy-list,
 [data-erp-theme='dark'] .erp-dev-testing-coverage-grid {
@@ -1221,9 +1003,6 @@
 }
 
 [data-erp-theme='dark'] .erp-dev-testing-validation-plan__map > span + span,
-[data-erp-theme='dark']
-  .erp-dev-testing-command-block
-  + .erp-dev-testing-command-block,
 [data-erp-theme='dark'] .erp-dev-testing-coverage-scope-map section + section,
 [data-erp-theme='dark'] .erp-dev-testing-coverage-policy-list article + article,
 [data-erp-theme='dark']
@@ -1241,9 +1020,6 @@
 }
 
 [data-erp-theme='dark'] .erp-dev-testing-validation-plan__map b,
-[data-erp-theme='dark'] .erp-dev-testing-command-guide h2.ant-typography,
-[data-erp-theme='dark'] .erp-dev-testing-command-guide li strong,
-[data-erp-theme='dark'] .erp-dev-testing-command-block__scope strong,
 [data-erp-theme='dark'] .erp-dev-testing-closeout-step__wiring strong,
 [data-erp-theme='dark'] .erp-dev-testing-coverage-scope-map strong,
 [data-erp-theme='dark'] .erp-dev-testing-coverage-policy-list strong {
@@ -1275,28 +1051,14 @@
   color: var(--erp-text);
 }
 
-[data-erp-theme='dark']
-  .erp-dev-testing-command-list
-  > .erp-dev-testing-command-block {
-  border-color: var(--erp-border);
-  background: transparent;
-  box-shadow: none;
-}
-
 [data-erp-theme='dark'] .erp-dev-testing-validation-plan__map small,
 [data-erp-theme='dark'] .erp-dev-testing-validation-plan__map em,
-[data-erp-theme='dark'] .erp-dev-testing-command-guide li small,
-[data-erp-theme='dark'] .erp-dev-testing-command-block__purpose > span,
-[data-erp-theme='dark'] .erp-dev-testing-command-block__source > span,
-[data-erp-theme='dark'] .erp-dev-testing-command-block__scope > span,
 [data-erp-theme='dark'] .erp-dev-testing-coverage-scope-map ul,
 [data-erp-theme='dark'] .erp-dev-testing-coverage-policy-list p,
-[data-erp-theme='dark'] .erp-dev-testing-coverage-card__no-reading,
 [data-erp-theme='dark'] .erp-dev-testing-coverage-card__no-evidence {
   color: var(--erp-text-muted);
 }
 
-[data-erp-theme='dark'] .erp-dev-testing-command-matrix__head,
 [data-erp-theme='dark'] .erp-dev-testing-hook-list__head,
 [data-erp-theme='dark'] .erp-dev-testing-coverage-matrix__head,
 [data-erp-theme='dark'] .erp-dev-testing-closeout-step__wiring {
@@ -1305,13 +1067,10 @@
   color: var(--erp-text-muted);
 }
 
-[data-erp-theme='dark'] .erp-dev-testing-command-guide,
-[data-erp-theme='dark'] .erp-dev-testing-command-guide li,
-[data-erp-theme='dark'] .erp-dev-testing-validation-plan__details[open],
-[data-erp-theme='dark'] .erp-dev-testing-command-block__details[open],
-[data-erp-theme='dark'] .erp-dev-testing-closeout-step__details[open],
-[data-erp-theme='dark'] .erp-dev-testing-coverage-identity__details[open],
-[data-erp-theme='dark'] .erp-dev-testing-coverage-card__details[open] {
+[data-erp-theme='dark'] .erp-dev-testing-validation-plan__details,
+[data-erp-theme='dark'] .erp-dev-testing-closeout-step__details,
+[data-erp-theme='dark'] .erp-dev-testing-coverage-identity__details,
+[data-erp-theme='dark'] .erp-dev-testing-coverage-card__details {
   border-color: var(--erp-border);
 }
 
@@ -1326,23 +1085,13 @@
 }
 
 @media screen and (max-width: 980px) {
-  .erp-dev-testing-command-matrix__head,
   .erp-dev-testing-coverage-matrix__head {
     display: none;
   }
 
-  .erp-dev-testing-command-list,
   .erp-dev-testing-coverage-grid,
   .erp-dev-testing-coverage-grid--code {
     border-radius: 12px;
-  }
-
-  .erp-dev-testing-command-block {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .erp-dev-testing-command-block__actions {
-    justify-self: start;
   }
 
   .erp-dev-testing-coverage-card {
@@ -1372,7 +1121,6 @@
 }
 
 @media screen and (max-width: 767px) {
-  .erp-dev-testing-header,
   .erp-dev-data-page .erp-dev-hub-header,
   .erp-dev-testing-validation__action-intro {
     align-items: stretch;
@@ -1384,8 +1132,6 @@
   }
 
   .erp-dev-testing-validation-plan__map,
-  .erp-dev-testing-command-guide ol,
-  .erp-dev-testing-command-block,
   .erp-dev-testing-coverage-scope-map,
   .erp-dev-testing-coverage-card,
   .erp-dev-testing-coverage-policy-list article {
@@ -1405,42 +1151,15 @@
     transform: translateX(50%) rotate(135deg);
   }
 
-  .erp-dev-testing-command-guide {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .erp-dev-testing-command-guide ol {
-    min-width: 0;
-  }
-
-  .erp-dev-testing-command-guide li {
-    border-top: 1px solid var(--erp-border);
-    border-left: 0;
-    padding: 7px 2px;
-  }
-
-  .erp-dev-testing-command-block__actions,
-  .erp-dev-testing-command-block__actions .ant-space,
-  .erp-dev-testing-command-block__actions .ant-btn {
-    width: 100%;
-  }
-
-  .erp-dev-testing-command-block__actions .ant-space-item {
-    flex: 1 1 140px;
-  }
-
-  .erp-dev-testing-command-block__details,
   .erp-dev-testing-coverage-card__conclusion {
     grid-column: auto;
   }
 
-  .erp-dev-testing-disclosure > summary {
+  .erp-dev-testing-disclosure > h3 {
     align-items: flex-start;
   }
 
-  .erp-dev-testing-disclosure > summary > span:last-child {
+  .erp-dev-testing-disclosure > h3 > span:last-child {
     display: none;
   }
 
@@ -1476,12 +1195,12 @@
     height: 36px;
   }
 
-  .erp-dev-testing-closeout-command-disclosure > summary {
+  .erp-dev-testing-closeout-command-disclosure > h3 {
     align-items: flex-start;
     flex-direction: column;
   }
 
-  .erp-dev-testing-closeout-command-disclosure > summary > span:last-child {
+  .erp-dev-testing-closeout-command-disclosure > h3 > span:last-child {
     display: none;
   }
 

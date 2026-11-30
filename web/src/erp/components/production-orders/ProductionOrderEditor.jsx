@@ -372,7 +372,6 @@ function RowReference({
           </BusinessLineItemActionButton>
         ) : null
       }
-      detailsToggleLabel="明细备注"
       persistentFields={
         <div className="erp-compact-field-table__supplement erp-production-order-line__supplement">
           <Form.Item
@@ -535,7 +534,6 @@ export default function ProductionOrderEditor({
                   tableProps={{
                     label: '生产明细',
                     showSequence: true,
-                    expandableDetails: true,
                     columns: [
 { label: '销售订单行' },
 { label: '产品', required: true, width: '28%' },

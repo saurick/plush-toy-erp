@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { revealBusinessLineItemElement } from './businessLineItemDisclosure.mjs'
 
 function canFocusLineInput(input) {
   const rect = input.getBoundingClientRect()
@@ -50,13 +49,6 @@ export function useLineItemAppendScroll(itemCount, { initialFocusSelector } = {}
       return
     }
 
-    if (target?.isConnected) {
-      revealBusinessLineItemElement(target, pendingIndex)
-      if (target.closest('[data-line-item-collapsed="true"]') && attempt < 3) {
-        scrollFrameRef.current = window.requestAnimationFrame(() => flushPendingScroll(attempt + 1))
-        return
-      }
-    }
     pendingScrollIndexRef.current = null
     scrollFrameRef.current = null
     if (!target?.isConnected) return

@@ -287,6 +287,13 @@
   height: auto;
   font-size: var(--erp-font-small);
 }
+.erp-statistics-card .ant-btn-link {
+  max-width: 100%;
+  height: auto;
+  padding-inline: 0;
+  text-align: start;
+  white-space: normal;
+}
 .erp-statistics-table .erp-statistics-name,
 .erp-statistics-table .erp-statistics-value:not(.erp-statistics-danger) {
   color: var(--erp-text);
@@ -320,7 +327,7 @@
 .erp-statistics-danger,
 .erp-statistics-metrics .erp-statistics-danger,
 .erp-statistics-table .erp-statistics-danger,
-.erp-statistics-table .erp-statistics-value.erp-statistics-danger:not(:disabled) {
+:is(.erp-statistics-table, .erp-statistics-card) .erp-statistics-value.erp-statistics-danger:not(:disabled) {
   color: var(--erp-visual-danger-text);
 }
 .erp-statistics-source-context {
@@ -342,6 +349,108 @@
 .erp-statistics-body > .ant-empty {
   margin: 14px;
 }
+
+.erp-statistics-results--mobile {
+  margin-inline: 8px;
+  margin-bottom: 8px;
+}
+.erp-statistics-results--mobile .erp-statistics-summary-head {
+  grid-template: 'report report' 'filters views' / minmax(0, 1fr) auto;
+}
+.erp-statistics-mobile-filter { grid-area: filters; }
+.erp-statistics-mobile-conditions {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  overflow-wrap: anywhere;
+}
+.erp-statistics-results--mobile .erp-statistics-metrics[data-report='receivables'] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+}
+.erp-statistics-results--mobile .erp-statistics-metrics[data-report='receivables'] > .erp-filter-chip {
+  flex-direction: column;
+  align-items: flex-start;
+  padding-block: 10px;
+  text-align: start;
+}
+.erp-statistics-filters--mobile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.erp-statistics-filters--mobile > .erp-statistics-search { max-width: none; }
+.erp-statistics-sort-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+}
+.erp-statistics-results--mobile .erp-statistics-result-head {
+  justify-content: flex-start;
+}
+.erp-statistics-results--mobile .erp-statistics-source-title { flex-basis: 100%; }
+.erp-statistics-results--mobile .erp-statistics-body { overflow: visible; }
+.erp-statistics-cards,
+.erp-statistics-cards > ul {
+  display: grid;
+  gap: var(--erp-work-item-gap);
+  min-width: 0;
+}
+.erp-statistics-cards { padding: 8px; }
+.erp-statistics-cards > ul { margin: 0; padding: 0; list-style: none; }
+.erp-statistics-card {
+  min-width: 0;
+  padding: 4px var(--erp-work-item-padding);
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-work-item-radius);
+  overflow-wrap: anywhere;
+}
+.erp-statistics-card > h3 {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  font-size: var(--erp-font-body);
+  font-weight: 600;
+}
+.erp-statistics-card-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding-block: 4px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.erp-statistics-card-fields:has(> [data-statistics-field='amount']),
+.erp-statistics-cards[data-report='receivables'] .erp-statistics-card-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.erp-statistics-card-fields dt {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+}
+.erp-statistics-card-fields dd { margin: 0; font-size: var(--erp-font-small); }
+.erp-statistics-card > details { border-top: 1px solid var(--erp-border); }
+.erp-statistics-card summary {
+  min-height: 44px;
+  padding-block: 10px;
+  cursor: pointer;
+}
+.erp-statistics-results--mobile .erp-statistics-column {
+  grid-template: 'name total' 'bar bar' / minmax(0, 1fr) auto;
+}
+.erp-statistics-results--mobile .erp-statistics-chart-name {
+  grid-area: name;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.erp-statistics-results--mobile .erp-statistics-bar-track { grid-area: bar; }
+.erp-statistics-results--mobile .erp-statistics-chart-number { grid-area: total; }
+
 @media (width <= 900px) {
   .erp-statistics-column {
     grid-template-columns: minmax(80px, 120px) minmax(0, 1fr) minmax(36px, auto);

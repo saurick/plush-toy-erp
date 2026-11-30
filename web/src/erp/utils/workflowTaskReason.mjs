@@ -5,6 +5,12 @@ function cleanText(value) {
   return String(value || '').trim()
 }
 
+export function getWorkflowFollowupFeedback(task = {}) {
+  return task.task_group === 'business_followup' && task.task_status_key === WorkflowTaskStatus.DONE
+    ? cleanText(workflowTaskPayload(task).feedback)
+    : ''
+}
+
 export function getWorkflowTaskReasonMeta(task = {}) {
   const payload = workflowTaskPayload(task)
   const statusKey = cleanText(task.task_status_key)
@@ -41,6 +47,8 @@ export function getWorkflowTaskReasonMeta(task = {}) {
       value: blockedReason || rejectedReason || businessReason,
     }
   }
+  const feedback = getWorkflowFollowupFeedback(task)
+  if (feedback) return { kind: 'business', label: '处理结果', value: feedback }
   const handlingValue =
     statusKey === WorkflowTaskStatus.DONE
       ? handlingNote || completionSummary || businessReason

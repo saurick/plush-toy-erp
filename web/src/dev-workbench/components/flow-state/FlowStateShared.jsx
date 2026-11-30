@@ -121,13 +121,13 @@ function asArray(value) {
   return Array.isArray(value) ? value : []
 }
 
-function EvidenceDisclosure({ label = '核对详情', children }) {
+function FlowEvidence({ label = '核对详情', children }) {
   if (!children) return null
   return (
-    <details className="erp-dev-disclosure erp-dev-flow-evidence" data-evidence-disclosure>
-      <summary>{label}</summary>
+    <section className="erp-dev-reading-section erp-dev-flow-evidence" data-flow-evidence>
+      <h3>{label}</h3>
       {children}
-    </details>
+    </section>
   )
 }
 
@@ -199,20 +199,20 @@ function MemoryStrip() {
   )
 }
 
-function GuidanceDisclosure({ guidanceKey, title, summary, description }) {
+function FlowGuidance({ guidanceKey, title, summary, description }) {
   return (
-    <details className="erp-dev-disclosure erp-dev-flow-guidance" data-flow-guidance={guidanceKey}>
-      <summary>
+    <section className="erp-dev-reading-section erp-dev-flow-guidance" data-flow-guidance={guidanceKey}>
+      <h3>
         <InfoCircleOutlined aria-hidden="true" />
         <span>
           <strong>{title}</strong>
           <small>{summary}</small>
         </span>
-      </summary>
+      </h3>
       <div className="erp-dev-flow-guidance__body">
         <p>{description}</p>
       </div>
-    </details>
+    </section>
   )
 }
 
@@ -225,11 +225,11 @@ export {
   cleanText,
   renderDefinitionSelectOption,
   asArray,
-  EvidenceDisclosure,
+  FlowEvidence,
   KeyValue,
   CatalogState,
   MemoryStrip,
-  GuidanceDisclosure,
+  FlowGuidance,
 }
 
 const DEFINITION_SELECT_CLASS_NAMES = Object.freeze({

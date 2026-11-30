@@ -175,7 +175,7 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
     },
     {
       ...base,
-name: 'dev-ui-toolbar-composition',
+      name: 'dev-ui-toolbar-composition',
       verify: async (page) => {
         const inventory = current(page)
         const search = inventory.getByRole('textbox', { name: '库存查询搜索', exact: true })
@@ -252,16 +252,22 @@ name: 'dev-ui-toolbar-composition',
         await page.getByRole('checkbox', { name: '显示职责标注', exact: true }).check()
         const requirements = inventory.getByRole('region', { name: '工具栏职责标注', exact: true })
         const queryRule = requirements.getByRole('button', { name: '关键词查询', exact: true })
+        const queryPart = inventory.locator('[data-toolbar-part="query"]')
+        const normalPaint = await queryPart.evaluate((node) => {
+          const style = getComputedStyle(node)
+          return [style.backgroundColor, style.boxShadow]
+        })
         await queryRule.click()
         assert.equal(await queryRule.getAttribute('aria-pressed'), 'true')
-        const queryPart = inventory.locator('[data-toolbar-part="query"][data-highlighted="true"]')
+        assert.equal(await queryPart.getAttribute('data-highlighted'), 'true')
         const row = requirements.locator('tr[data-usage-selected]')
         assert.equal(await row.locator('th').innerText(), '关键词查询')
-        assert.equal(
-          await queryPart.evaluate((node) => getComputedStyle(node).backgroundColor),
-          await row.locator('td').first().evaluate((node) => getComputedStyle(node).backgroundColor),
-          '选中的职责行和示例部位沿用相同的主题底色',
-        )
+        const queryPaint = await queryPart.evaluate((node) => {
+          const style = getComputedStyle(node)
+          return { surface: [style.backgroundColor, style.boxShadow], outline: style.outlineStyle, offset: parseFloat(style.outlineOffset) }
+        })
+        assert.deepEqual(queryPaint.surface, normalPaint, '标注保留查询区的底色和阴影')
+        assert(queryPaint.outline === 'dashed' && queryPaint.offset > 0, '查询区使用独立外框')
         const recordRule = requirements.getByRole('button', { name: '记录动作', exact: true })
         await recordRule.click()
         assert.equal(await inventory.locator('[data-toolbar-part="record"][data-highlighted="true"]').count(), 1)
@@ -272,7 +278,10 @@ name: 'dev-ui-toolbar-composition',
         assert.equal(await current(page).getByRole('textbox', { name: '库存查询搜索', exact: true }).inputValue(), '')
         assert.equal(await page.locator('.erp-dev-toolbar-example__page').count(), 1, '恢复示例释放已访问的样例')
         await page.getByRole('navigation', { name: '组件设计目录', exact: true }).getByRole('button', { name: /组件使用指南/u }).click()
-        await page.getByRole('link', { name: '操作业务工具栏组合示例', exact: true }).click()
+        const guide = page.getByRole('region', { name: '组件使用指南', exact: true })
+        await guide.waitFor()
+        const sampleLinks = guide.getByRole('region', { name: '组件样例与真实页面', exact: true })
+        await sampleLinks.getByRole('link', { name: '操作业务工具栏组合示例', exact: true }).click()
         assert.equal(new URL(page.url()).searchParams.get('control'), 'business-toolbar', '组件目录直达同一真实组件样例')
         await page.reload({ waitUntil: 'domcontentloaded' })
         await current(page).getByRole('textbox', { name: '库存查询搜索', exact: true }).waitFor()

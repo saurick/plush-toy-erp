@@ -35,7 +35,7 @@ test('任务业务资料保留所有有值字段、数值零和否，省略选�
   const record = { no: 'SHIP-LONG-20261019-000000000000001', quantity: 0, amount: '0.00', frozen: false, packaging: null, secret: '不可泄露' }
   await harness.render(h(Details, { presentation: 'mobile-task', columns, record }))
   assert.equal(document.querySelector('.ant-descriptions') === null, true)
-  const fields = [...document.querySelectorAll('.mobile-task-facts > dl > div')]
+  const fields = [...document.querySelectorAll('.mobile-task-facts__table > dl > div')]
   assert.deepEqual(fields.map((field) => field.querySelector('dt').textContent), ['单号', '数量（个）', '金额（USD）', '冻结'])
   assert.deepEqual(fields.slice(1).map((field) => field.querySelector('dd').textContent), ['0', '0.00', '否'])
   assert.ok(fields[0].classList.contains('mobile-task-facts__field--wide'))
@@ -112,7 +112,7 @@ test('出货净重缺失与最终重量口径保持默认可见，不并入空�
   ]) {
     await harness.render(h(Details, { presentation: 'mobile-task', columns: [column], record: { status, total_net_weight_g } }))
     assert.equal(document.querySelector('.mobile-task-facts__empty') === null, true)
-    assert.match(document.querySelector('.mobile-task-facts > dl').textContent, /总净重（克）/u)
+    assert.match(document.querySelector('.mobile-task-facts__table > dl').textContent, /总净重（克）/u)
     assert.equal(document.querySelector('.mobile-task-facts dd').textContent, expected)
     const hint = document.querySelector('.mobile-task-facts__status')
     assert.equal(Boolean(hint), total_net_weight_g === null)
@@ -129,22 +129,30 @@ test('出货净重缺失与最终重量口径保持默认可见，不并入空�
   assert.match(document.body.textContent, /待确认/u)
 })
 
-test('共享任务信息卡不显示空业务分区，有值摘要和零数量保持可见', async (t) => {
+test('跟进要求和已完成反馈进入共享任务概况，空要求与零数量各自按值展示', async (t) => {
   const harness = await businessFormHarness(t)
-  const [{ default: Card }, { hasWorkflowFollowupDetails }] = await Promise.all([
-    import('../../components/workflow/WorkflowTaskInfoCard.jsx'),
-    import('../../components/workflow/WorkflowFollowupDetails.jsx'),
-  ])
+  const { default: Card } = await import('../../components/workflow/WorkflowTaskInfoCard.jsx')
+  const { default: Information } = await import('../../components/workflow/WorkflowTaskInformation.jsx')
   const task = { id: 1, task_name: '核对包装', task_group: 'business_followup', task_status_key: 'ready', payload: {}, display_context: { available: true, items: [] } }
-  assert.equal(hasWorkflowFollowupDetails(task), false)
-  assert.equal(hasWorkflowFollowupDetails({ ...task, payload: { feedback: '已核对' } }), false)
-  assert.equal(hasWorkflowFollowupDetails({ ...task, task_status_key: 'done', payload: { feedback: '已核对' } }), true)
-  assert.equal(hasWorkflowFollowupDetails({ ...task, payload: { description: '  包装要求  ' } }), true)
-  await harness.render(h(Card, { task, title: task.task_name, showDetails: false }))
-  assert.equal(document.querySelectorAll('.workflow-task-info-card').length, 1)
-  await harness.render(h(Card, { task, title: task.task_name, showDetails: false, businessInfo: h('p', null, '已核对数量 0') }))
-  assert.equal(document.querySelectorAll('.workflow-task-info-card').length, 2)
-  assert.match(document.querySelector('[aria-label="业务信息"]').textContent, /已核对数量 0/u)
+  const payload = { description: '  包装要求  ', feedback: '已核对' }
+  const render = (snapshot, business) => harness.render(h(Information, {
+    overview: h(Card, { task: snapshot, title: task.task_name, showDetails: false }),
+    business,
+    handling: { task: snapshot },
+    records: h('p', null, '暂无处理记录'),
+  }))
+  const overview = () => document.querySelector('[aria-label="任务信息"]')
+  const business = () => document.querySelector('[aria-label="业务资料"]')
+  await render({ ...task, payload })
+  assert.match(business().textContent, /未关联业务单据/u)
+  assert.equal(overview().querySelector('.erp-workflow-followup-details p').textContent, '包装要求')
+  assert.doesNotMatch(overview().textContent, /已核对/u)
+  await render({ ...task, task_status_key: 'done', payload })
+  assert.deepEqual([...overview().querySelectorAll('.erp-workflow-followup-details p')].map((node) => node.textContent), ['包装要求', '已核对'])
+  await render({ ...task, id: 2, payload: { description: '  ' } }, h('p', null, '已核对数量 0'))
+  assert.equal(overview().querySelector('.erp-workflow-followup-details') === null, true)
+  assert.match(business().textContent, /已核对数量 0/u)
+  assert.doesNotMatch(business().textContent, /未关联业务单据/u)
 })
 
 test('手机回执去重相同意见，同时保留不同说明、未知结果与失败提示', async (t) => {

@@ -19,7 +19,7 @@ import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { message } from '@/common/utils/antdApp'
 import Modal from '@/common/components/modal/AppModal'
-import Directory, { DirectoryBranch, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
+import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import { StateRulesView } from '../components/flow-state/StateRulesView.jsx'
 import { FactsView } from '../components/flow-state/FactsView.jsx'
 import { FlowDiagramPrintContext } from '../components/flow-state/FlowDiagramPrintContext.mjs'
@@ -52,7 +52,7 @@ import {
 } from '../components/flow-state/FlowStateShared.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import { AUTH_SESSION_CHANGED_EVENT, getToken } from '@/common/auth/auth'
-import { getWorkflowTask } from '@/erp/api/workflowApi.mjs'
+import { getWorkflowTask } from '@/common/api/workflowReadApi.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
 
@@ -92,7 +92,6 @@ import {
   DEV_BUSINESS_RULE_VIEWS,
   DEV_FLOW_FINANCE_RELATIONS_TAB,
   resolveDevFlowViewRoute,
-  DEV_FLOW_RELATION_FILTER_KEYS,
   readDevFlowRelationFilters,
   patchDevFlowRelationFilters,
 } from './devFlowStateQuery.mjs'
@@ -315,7 +314,7 @@ function DefinitionSearch({ catalog, onOpen, onOpenTaskLookup }) {
   const [searchGuideOpen, setSearchGuideOpen] = useState(false)
   const normalized = normalizeDevFlowDefinitionSearchText(searchKeyword)
   const groups = useMemo(
-    () => buildDevFlowDefinitionSearchGroups(catalog, searchKeyword),
+    () => buildDevFlowDefinitionSearchGroups(catalog, searchKeyword).filter(({ items }) => items.length),
     [catalog, searchKeyword]
   )
   const resultCount = groups.reduce(
@@ -422,32 +421,21 @@ function DefinitionSearch({ catalog, onOpen, onOpenTaskLookup }) {
           {resultCount > 0 ? (
             <div className="erp-dev-flow-search-groups">
               {groups.map((group) => (
-                <section key={group.key}>
-                  <h3 className="erp-directory-group-title">
-                    {group.label}
-                    <span>{group.items.length}</span>
-                  </h3>
-                  {group.items.length > 0 ? (
-                    <DirectoryBranch as="ul">
-                      {group.items.map((item) => (
-                        <li key={`${item.type}:${item.key}`}>
-                          <DirectoryItem
-                            className="erp-directory-item--stacked"
-                            onClick={() => openResult(item)}
-                          >
-                            <strong>{item.label}</strong>
-                            {item.matchContext ? (
-                              <small>{item.matchContext}</small>
-                            ) : null}
-                            <code>{item.key}</code>
-                          </DirectoryItem>
-                        </li>
-                      ))}
-                    </DirectoryBranch>
-                  ) : (
-                    <small>没有匹配定义</small>
-                  )}
-                </section>
+                <DirectoryGroup
+                  key={group.key}
+                  branchAs="ul"
+                  label={<><span>{group.label}</span><span>{group.items.length}</span></>}
+                >
+                  {group.items.map((item) => (
+                    <li key={`${item.type}:${item.key}`}>
+                      <DirectoryItem className="erp-directory-item--stacked" onClick={() => openResult(item)}>
+                        <strong>{item.label}</strong>
+                        {item.matchContext ? <small>{item.matchContext}</small> : null}
+                        <code>{item.key}</code>
+                      </DirectoryItem>
+                    </li>
+                  ))}
+                </DirectoryGroup>
               ))}
             </div>
           ) : (
@@ -1007,7 +995,6 @@ export default function DevFlowStateObservatoryPage() {
       if (
         allowedSelectionKeys.includes(key) ||
         FLOW_READING_CONTEXT_KEYS.includes(key) ||
-        Object.values(DEV_FLOW_RELATION_FILTER_KEYS).includes(key) ||
         key === QUERY_KEYS.taskId ||
         key === QUERY_KEYS.chain ||
         key === QUERY_KEYS.node
@@ -1400,7 +1387,9 @@ export default function DevFlowStateObservatoryPage() {
                 disabled={catalogState.status === 'loading'}
                 onChange={openPrimaryView}
               />
-              {primaryViewKey(view) !== 'rules' ? (
+              {view === 'chain' ? (
+                <Text type="secondary">流程设计，实际进度见「实例跟踪」</Text>
+              ) : primaryViewKey(view) !== 'rules' ? (
                 <Tag>
                   {view === 'tracking' ||
                   view === 'finance_records' ||
@@ -1529,10 +1518,10 @@ export default function DevFlowStateObservatoryPage() {
             }}
           />
         ) : null}
-        <details className="erp-dev-disclosure erp-dev-flow-concepts">
-          <summary>概念与数据边界</summary>
+        <section className="erp-dev-reading-section erp-dev-flow-concepts">
+          <h3>概念与数据边界</h3>
           <MemoryStrip />
-        </details>
+        </section>
       </Drawer>
       <Modal
         title="客户校对稿"

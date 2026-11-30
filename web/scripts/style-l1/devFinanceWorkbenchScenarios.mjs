@@ -1,5 +1,6 @@
 import { expect } from 'playwright/test'
 import { assertBusinessMermaidGraph } from './mermaidGraphAssertions.mjs'
+import { assertMermaidDefaultView } from './mermaidViewerAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { FINANCE_RULES } from '../../src/dev-workbench/config/devFinanceWorkbench.mjs'
@@ -63,10 +64,9 @@ export function createDevFinanceWorkbenchScenarios({
         }
         await expect(overview.locator('g.cluster').last()).toBeInViewport({ ratio: 1 })
         await expect(overviewGraph.locator('[data-mermaid-zoom]')).toHaveAttribute('data-mermaid-zoom', '100')
-        const disclosure = overviewGraph.getByText('图表工具', { exact: true })
         const diagramTools = overviewGraph.getByRole('group', { name: '跨模块财务关系图视图操作' })
-        await expect(disclosure).toBeInViewport({ ratio: 1 })
-        await expect(diagramTools).toBeHidden()
+        await expect(diagramTools).toBeInViewport({ ratio: 1 })
+        await assertMermaidDefaultView(page, overviewGraph.locator('.erp-markdown-mermaid'), assert)
         for (const tab of await sectionTabs.getByRole('tab').all()) {
           await expect(tab).toBeInViewport({ ratio: 1 })
         }
@@ -107,13 +107,13 @@ export function createDevFinanceWorkbenchScenarios({
         await expect(overview).toBeVisible()
         assert.equal(page.url(), initialURL, '回到总览后恢复原查询条件')
 
-        await disclosure.press('Enter')
-        await expect(diagramTools).toBeVisible()
-        await diagramTools.getByRole('button', { name: '全屏查看跨模块财务关系图', exact: true }).click()
+        const fullscreen = diagramTools.getByRole('button', { name: '全屏查看跨模块财务关系图', exact: true })
+        await fullscreen.press('Enter')
         await expect(overviewGraph.locator('[data-mermaid-fullscreen="true"]')).toBeVisible()
+        await expect(diagramTools.getByRole('button', { name: '退出跨模块财务关系图全屏', exact: true })).toBeFocused()
         await page.keyboard.press('Escape')
-        await expect(disclosure).toBeFocused()
-        await expect(diagramTools).toBeHidden()
+        await expect(fullscreen).toBeFocused()
+        await expect(diagramTools).toBeVisible()
 
         for (const width of [1920, 1024]) {
           await page.setViewportSize({ width, height: 1080 })

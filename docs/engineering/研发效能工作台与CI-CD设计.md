@@ -16,7 +16,6 @@
 
 具体工具章节保留稳定的路由与锚点；维护一项工具时只读其对应章节和实际消费者。
 
-<!-- dev-docs:collapse -->
 
 ## 工作台章节入口
 
@@ -132,12 +131,12 @@
 <a id="测试入口-__devtesting"></a>
 <a id="pressure-workbench"></a>
 
-### [测试入口 /__dev/testing](研发效能工作台设计.md#测试入口-__devtesting)
+### [测试验证总览 /__dev/testing](研发效能工作台设计.md#testing-workbench)
 
 <a id="门禁规则入口关键流程与测试结构"></a>
 <a id="quality-gate-rules"></a>
 
-### [门禁规则：入口、关键流程与测试结构](研发效能工作台设计.md#门禁规则入口关键流程与测试结构)
+### [门禁规则：入口与关键流程](研发效能工作台设计.md#quality-gate-rules)
 
 <a id="ci-结果摘要与精准跳转"></a>
 <a id="服务器门禁先读证据再画轨道"></a>
@@ -176,7 +175,6 @@
 
 ### [流程探索](研发效能工作台设计.md#流程探索)
 
-<!-- dev-docs:collapse -->
 
 ## 持续交付章节入口
 

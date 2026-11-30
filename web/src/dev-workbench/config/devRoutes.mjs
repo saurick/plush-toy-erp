@@ -29,6 +29,15 @@ export const DEV_VERSION_CENTER_ROUTE = '/__dev/version-center'
 export const DEV_VERSION_GUIDE_ROUTE = '/__dev/version-center/guide'
 export const DEV_DRILL_RECOVERY_ROUTE = '/__dev/drill-recovery'
 
+export const DEV_ERP_PERMISSION_ROUTE = '/erp/system/permissions'
+
+export function devERPFrontendURL(requestURL, port) {
+  const url = new URL(requestURL)
+  url.protocol = 'http:'
+  url.port = String(port)
+  return url.href
+}
+
 export function devFlowExplorerChainURL(chainKey, nodeKey) {
   const params = new URLSearchParams({ chain: chainKey })
   if (nodeKey) params.set('node', nodeKey)
@@ -42,6 +51,24 @@ export const DEV_WORKBENCH_AREA_KEYS = Object.freeze({
   quality: 'quality',
   delivery: 'delivery',
 })
+
+function testingReport(key, label, view = key, query = {}) {
+  return { key, label, route: DEV_TESTING_ROUTE, search: `?${new URLSearchParams({ view, ...query })}` }
+}
+
+export const DEV_TESTING_NAV_ITEMS = Object.freeze([
+  { key: 'overview', label: '测试总览', route: DEV_QUALITY_ROUTE },
+  { key: 'business-chain-audit', label: '链路实测', route: DEV_BUSINESS_CHAIN_AUDIT_ROUTE },
+  testingReport('coverage', '本地覆盖报告'),
+  testingReport('full-acceptance', '完整回归'),
+  testingReport('pressure', '压力报告'),
+  testingReport('server', 'CI 与服务器'),
+  testingReport('archive', '历史验证记录'),
+  testingReport('rules', '关键测试用例', 'coverage', { coverage: 'rules' }),
+  { key: 'data-preparation', label: '测试数据', route: DEV_DATA_PREPARATION_ROUTE },
+  testingReport('guide', '测试指引'),
+  { key: 'quality-gates', label: '质量门禁', route: DEV_QUALITY_GATES_ROUTE },
+])
 
 // 一级菜单使用稳定责任域；二级菜单使用开发者要完成的任务或查看的对象。
 // 路由和内部 key 不随可见名称调整，避免文案治理扩大为深链迁移。
@@ -68,7 +95,7 @@ export const DEV_WORKSPACE_NAV_ITEMS = Object.freeze([
     key: DEV_WORKBENCH_AREA_KEYS.quality,
     route: DEV_QUALITY_ROUTE,
     label: '测试验证',
-    description: '测试执行、实测报告、质量门禁与测试数据',
+    description: '验证步骤、脚本检查、Codex 走查与实测报告',
   }),
   Object.freeze({
     key: DEV_WORKBENCH_AREA_KEYS.delivery,
@@ -169,16 +196,16 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
     navigationParentRoute: DEV_QUALITY_ROUTE,
   }),
   Object.freeze({
-    key: 'quality-gates',
-    areaKey: DEV_WORKBENCH_AREA_KEYS.quality,
-    route: DEV_QUALITY_GATES_ROUTE,
-    label: '质量门禁',
-  }),
-  Object.freeze({
     key: 'data-preparation',
     areaKey: DEV_WORKBENCH_AREA_KEYS.quality,
     route: DEV_DATA_PREPARATION_ROUTE,
     label: '测试数据',
+  }),
+  Object.freeze({
+    key: 'quality-gates',
+    areaKey: DEV_WORKBENCH_AREA_KEYS.quality,
+    route: DEV_QUALITY_GATES_ROUTE,
+    label: '质量门禁',
   }),
   Object.freeze({
     key: 'customer-config',
@@ -239,6 +266,7 @@ export function resolveDevWorkbenchAreaKey(pathname = '') {
 }
 
 export function getDevSecondaryNavItems(areaKey = '') {
+  if (areaKey === DEV_WORKBENCH_AREA_KEYS.quality) return DEV_TESTING_NAV_ITEMS
   return DEV_SECONDARY_NAV_ITEMS.filter(
     (item) => item.areaKey === areaKey && item.showInNavigation !== false
   )

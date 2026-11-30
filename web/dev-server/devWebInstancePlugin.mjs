@@ -16,6 +16,7 @@ const LOADED_RUNTIME_SOURCE = runtimeSourceSignature(PROJECT_ROOT)
 
 export function createDevWebInstancePlugin({
   isRecoveryActive,
+  localWorkbench = false,
   signature = process.env.ERP_DEV_START_SIGNATURE || '',
   loadedRuntimeSource = LOADED_RUNTIME_SOURCE,
   readRuntimeSource = () => runtimeSourceSignature(PROJECT_ROOT),
@@ -73,7 +74,7 @@ export function createDevWebInstancePlugin({
         }
         response.end(
           JSON.stringify({
-            kind: 'plush-web-dev',
+            kind: localWorkbench ? 'plush-workbench-dev' : 'plush-web-dev',
             pid: process.pid,
             signature,
             recovery: isRecoveryActive(),

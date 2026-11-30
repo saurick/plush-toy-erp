@@ -132,6 +132,10 @@ func (uc *WorkflowUsecase) GetTaskBoard(ctx context.Context, query WorkflowTaskB
 }
 
 func normalizeWorkflowTaskBoardQuery(query WorkflowTaskBoardQuery) (WorkflowTaskBoardQuery, error) {
+	if !query.Document.Valid() || (query.Document.View != "" &&
+		(query.ProgressView != "" || query.Calendar != nil || query.TodoOnly || query.ApprovalOnly || query.LaneKey == "")) {
+		return WorkflowTaskBoardQuery{}, ErrBadParam
+	}
 	if query.ProgressView != "" {
 		switch query.ProgressView {
 		case "open", "exception", "unassigned", "due", "finished":

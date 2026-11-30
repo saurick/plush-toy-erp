@@ -1,0 +1,312 @@
+import { Graph } from 'dagre-d3-es/src/graphlib/index.js'
+import { layout } from 'dagre-d3-es/src/dagre/index.js'
+import { projectGraphEdgeKey } from './devProjectGraph.mjs'
+
+export function projectGraphPreviewHeight(preferredHeight, pageTop, viewportHeight, insetHeight = 0) {
+  const remainingHeight = viewportHeight - pageTop
+  const firstScreenLimit = remainingHeight > insetHeight ? `, ${remainingHeight}px` : ''
+  return `min(${preferredHeight}px, 60dvh${firstScreenLimit})`
+}
+
+// The overview keeps the business path straight and routes verification above it.
+// These coordinates describe the placement only. The graph contract owns every edge.
+function overviewLayout(width, vertical) {
+  const height = vertical
+    ? 487
+    : Math.min(344, Math.max(275, Math.round(width * 0.35)))
+  const nodeWidth = vertical
+    ? Math.min(142, width * 0.45)
+    : Math.min(166, Math.max(108, width * 0.205))
+  const nodeHeight = 52
+  const positions = vertical
+    ? {
+        p: [0.25, 0.071],
+        a: [0.75, 0.071],
+        s: [0.5, 0.286],
+        b: [0.5, 0.5],
+        q: [0.5, 0.715],
+        d: [0.5, 0.926],
+      }
+    : {
+        p: [0.16, 0.174],
+        a: [0.16, 0.825],
+        s: [0.225, 0.5],
+        b: [0.535, 0.5],
+        q: [0.837, 0.5],
+        d: [0.837, 0.825],
+      }
+  const nodes = Object.fromEntries(
+    Object.entries(positions).map(([id, [x, y]]) => [
+      id,
+      { x: x * width, y: y * height, width: nodeWidth, height: nodeHeight },
+    ])
+  )
+  const port = (id, side, offset = 0) => {
+    const { x, y } = nodes[id]
+    const offsets = {
+      left: [-nodeWidth / 2, offset],
+      right: [nodeWidth / 2, offset],
+      top: [offset, -nodeHeight / 2],
+      bottom: [offset, nodeHeight / 2],
+    }
+    const [dx, dy] = offsets[side]
+    return [x + dx, y + dy]
+  }
+  const edges = {}
+  const line = (key, start, end, label) => {
+    edges[key] = { path: polyline([start, end]), label }
+  }
+  const curve = (key, start, control1, control2, end) => {
+    edges[key] = {
+      path: `M ${point(...start)} C ${point(...control1)} ${point(...control2)} ${point(...end)}`,
+    }
+  }
+  const bend = (key, points, label) => {
+    edges[key] = { path: roundedPolyline(points), label }
+  }
+  if (vertical) {
+    for (const [id, side, sideSign] of [
+      ['p', 'left', -1],
+      ['a', 'right', 1],
+    ]) {
+      const start = port(id, 'bottom', sideSign * 2)
+      const end = port('s', 'top', sideSign * nodeWidth * 0.27)
+      curve(
+        `${id}>s`,
+        start,
+        [start[0], start[1] + 26],
+        [end[0], end[1] - 28],
+        end
+      )
+      const outer = port(id, 'bottom', sideSign * nodeWidth * 0.27)
+      const business = port('b', side)
+      bend(`${id}>b`, [outer, [outer[0], business[1]], business])
+    }
+    line('s>b', port('s', 'bottom'), port('b', 'top'))
+    line('b>q', port('b', 'bottom'), port('q', 'top'))
+    const start = port('p', 'left')
+    const end = port('q', 'left')
+    const lane = Math.max(4, Math.min(16, start[0] - 6))
+    bend(
+      'p>q',
+      [start, [lane, start[1]], [lane, end[1]], end],
+      [(end[0] + lane) / 2, end[1] - 11]
+    )
+  } else {
+    for (const [id, sign, startSide, endSide] of [
+      ['p', 1, 'bottom', 'top'],
+      ['a', -1, 'top', 'bottom'],
+    ]) {
+      const start = port(id, startSide, -nodeWidth * 0.08)
+      const end = port('s', endSide, -nodeWidth * 0.12)
+      curve(
+        `${id}>s`,
+        start,
+        [start[0], start[1] + sign * 25],
+        [end[0], end[1] - sign * 24],
+        end
+      )
+      const from = port(id, 'right', sign * 6)
+      const to = port('b', endSide, -nodeWidth * 0.09)
+      curve(
+        `${id}>b`,
+        from,
+        [from[0] + width * 0.09, from[1]],
+        [to[0], to[1] - sign * 42],
+        to
+      )
+    }
+    line('s>b', port('s', 'right'), port('b', 'left'))
+    line('b>q', port('b', 'right'), port('q', 'left'))
+    const start = port('p', 'right', -10)
+    const end = port('q', 'top')
+    bend('p>q', [start, [end[0], start[1]], end], [width * 0.64, start[1] - 10])
+  }
+  const quality = port('q', 'bottom')
+  const delivery = port('d', 'top')
+  line('q>d', quality, delivery, [
+    quality[0] + 20,
+    (quality[1] + delivery[1]) / 2,
+  ])
+  return { width, height, nodes, edges }
+}
+
+function point(x, y) {
+  return `${x} ${y}`
+}
+
+function polyline(points) {
+  return `M ${points.map(([x, y]) => point(x, y)).join(' L ')}`
+}
+
+function roundedPolyline(points) {
+  let path = `M ${point(...points[0])}`
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const [x, y] = points[index]
+    const near = ([nextX, nextY]) => {
+      const distance = Math.hypot(nextX - x, nextY - y)
+      const ratio = distance ? Math.min(11 / distance, 0.5) : 0
+      return point(x + (nextX - x) * ratio, y + (nextY - y) * ratio)
+    }
+    path += ` L ${near(points[index - 1])} Q ${point(x, y)} ${near(points[index + 1])}`
+  }
+  return `${path} L ${point(...points.at(-1))}`
+}
+
+function associationLayout(graph, width, vertical) {
+  const height = vertical ? 370 : 270
+  const positions = vertical
+    ? {
+        purchase: [0.26, 0.14],
+        quality: [0.75, 0.27],
+        inventory: [0.72, 0.6],
+        production: [0.53, 0.88],
+        finance: [0.23, 0.61],
+      }
+    : {
+        purchase: [0.15, 0.51],
+        quality: [0.39, 0.15],
+        inventory: [0.76, 0.26],
+        production: [0.83, 0.73],
+        finance: [0.39, 0.85],
+      }
+  const nodes = Object.fromEntries(
+    Object.entries(positions).map(([id, [x, y]]) => [
+      id,
+      { x: x * width, y: y * height, width: vertical ? 84 : 103, height: 43 },
+    ])
+  )
+  const border = (a, b) => {
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const scale = Math.min(
+      a.width / 2 / Math.abs(dx),
+      a.height / 2 / Math.abs(dy)
+    )
+    return [a.x + dx * scale, a.y + dy * scale]
+  }
+  const edges = Object.fromEntries(
+    graph.edges.map((edge) => {
+      const a = nodes[edge.from]
+      const b = nodes[edge.to]
+      return [
+        projectGraphEdgeKey(edge),
+        { path: polyline([border(a, b), border(b, a)]) },
+      ]
+    })
+  )
+  return { width, height, nodes, edges }
+}
+
+function directedLayout(graph, direction, narrow) {
+  const network = new Graph()
+    .setGraph({
+      rankdir: direction,
+      nodesep: narrow ? 18 : 32,
+      ranksep: narrow ? 30 : 42,
+      edgesep: 14,
+      marginx: 10,
+      marginy: 12,
+    })
+    .setDefaultEdgeLabel(() => ({}))
+  for (const { id, label } of graph.nodes) {
+    network.setNode(id, {
+      width: Math.max(
+        narrow ? 82 : 101,
+        Math.min(narrow ? 121 : 195, label.length * 13 + 28)
+      ),
+      height: narrow ? 48 : 46,
+    })
+  }
+  // The reference uses a spare lane so enabling it cannot shift the parent-child layout.
+  for (const edge of graph.edges) {
+    if (graph.referenceEdge === edge) continue
+    const { from, to, label } = edge
+    network.setEdge(from, to, {
+      width: label ? label.length * 12 + 7 : 0,
+      height: label ? 16 : 0,
+      labelpos: 'c',
+    })
+  }
+  layout(network)
+  const { width, height } = network.graph()
+  const nodes = Object.fromEntries(
+    network.nodes().map((id) => [id, network.node(id)])
+  )
+  const edges = Object.fromEntries(
+    network.edges().map((key) => {
+      const { points, x, y } = network.edge(key)
+      return [
+        projectGraphEdgeKey({ from: key.v, to: key.w }),
+        {
+          path: polyline(points.map((position) => [position.x, position.y])),
+          label: Number.isFinite(x) ? [x, y] : undefined,
+        },
+      ]
+    })
+  )
+  const reference = graph.referenceEdge
+  if (!reference) return { width, height, nodes, edges }
+  const from = nodes[reference.from]
+  const to = nodes[reference.to]
+  const key = projectGraphEdgeKey(reference)
+  if (direction === 'TB') {
+    const lane = height + 18
+    edges[key] = {
+      path: roundedPolyline([
+        [from.x, from.y + from.height / 2],
+        [from.x, lane],
+        [to.x, lane],
+        [to.x, to.y + to.height / 2],
+      ]),
+      label: [(from.x + to.x) / 2, lane + 12],
+    }
+    return { width, height: height + 42, nodes, edges }
+  }
+  const lane = width + 17
+  edges[key] = {
+    path: roundedPolyline([
+      [from.x + from.width / 2, from.y],
+      [lane, from.y],
+      [lane, to.y],
+      [to.x + to.width / 2, to.y],
+    ]),
+    label: [lane + 32, (from.y + to.y) / 2],
+  }
+  return { width: width + 84, height, nodes, edges }
+}
+
+export function layoutProjectGraph(
+  graph,
+  exampleKey,
+  viewportWidth,
+  requestedDirection
+) {
+  const narrow = viewportWidth < 510
+  let direction =
+    requestedDirection ??
+    (narrow || ['TB', 'TD'].includes(graph.direction) ? 'TB' : 'LR')
+  const vertical = direction === 'TB'
+  if (exampleKey === 'overview') {
+    const width = vertical
+      ? Math.min(490, Math.max(278, viewportWidth - 22))
+      : Math.max(558, Math.min(1096, viewportWidth - 24))
+    return { ...overviewLayout(width, vertical), direction }
+  }
+  if (!graph.directed) {
+    const width = vertical
+      ? Math.min(450, Math.max(260, viewportWidth - 20))
+      : Math.max(540, Math.min(880, viewportWidth - 20))
+    return { ...associationLayout(graph, width, vertical), direction }
+  }
+  let geometry = directedLayout(graph, direction, narrow)
+  if (narrow && !requestedDirection && geometry.width > viewportWidth * 1.35) {
+    const alternative = direction === 'TB' ? 'LR' : 'TB'
+    const other = directedLayout(graph, alternative, narrow)
+    if (other.width < geometry.width * 0.85) {
+      geometry = other
+      direction = alternative
+    }
+  }
+  return { ...geometry, direction }
+}

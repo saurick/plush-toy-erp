@@ -43,8 +43,8 @@ export function SecurityPanel({ activeView, overview, stale }) {
                     </Tag>
                   </td>
                   <td>
-                    <details className="erp-dev-disclosure erp-dev-delivery-inline-details">
-                      <summary>{check.actionLabel}</summary>
+                    <section className="erp-dev-reading-section erp-dev-delivery-inline-details">
+                      <h3>{check.actionLabel}</h3>
                       <p>{check.next}</p>
                       <p>{check.evidence}</p>
                       {check.verifiedAt ? (
@@ -57,7 +57,7 @@ export function SecurityPanel({ activeView, overview, stale }) {
                           <small>回执：{check.evidenceId}</small>
                         </>
                       ) : null}
-                    </details>
+                    </section>
                   </td>
                 </tr>
               ))}

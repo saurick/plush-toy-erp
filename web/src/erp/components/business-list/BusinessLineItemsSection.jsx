@@ -56,7 +56,6 @@ export default function BusinessLineItemsSection({
                   fields={fields}
                   form={grouping.form}
                   getGroup={grouping.getGroup}
-                  defaultExpanded={grouping.defaultExpanded}
                   name={name}
                   tableProps={{ columns, label: addLineAriaLabel || title }}
                 >

@@ -413,7 +413,7 @@
   white-space: inherit;
 }
 
-.erp-dev-integration__relationships > summary .ant-tag {
+.erp-dev-integration__relationships > h3 .ant-tag {
   float: right;
   margin: 0;
   font-weight: 400;

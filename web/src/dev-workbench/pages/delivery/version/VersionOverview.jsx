@@ -194,8 +194,8 @@ export function VersionOverview({
               {strictSummaryLabel}
             </Tag>
           </Space>
-          <details className="erp-dev-disclosure erp-dev-delivery-inline-details">
-            <summary>时间与耗时</summary>
+          <section className="erp-dev-reading-section erp-dev-delivery-inline-details">
+            <h3>时间与耗时</h3>
             <Text type="secondary">
               实际耗时{' '}
               {formatQualityGateDuration(strictProof?.receipt?.durationMs)}
@@ -208,7 +208,7 @@ export function VersionOverview({
               missing="完成时间未证明"
               className="erp-dev-quality-gate-finished-at"
             />
-          </details>
+          </section>
 
         </section>
       </aside>

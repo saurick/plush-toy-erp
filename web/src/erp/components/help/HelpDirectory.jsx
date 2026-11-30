@@ -1,18 +1,11 @@
-import React, { useId, useState } from 'react'
-import Directory, { DirectoryBranch, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
-import useDirectoryExpansion from '@/common/components/navigation/useDirectoryExpansion.js'
+import React, { useState } from 'react'
+import { Button } from 'antd'
+import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import { helpScenarioTitle } from '../../config/helpManualCatalog.mjs'
 
-function HelpDirectory({ label, title, actions, entries, groups, currentKey, selectionKey = currentKey, onChange }) {
-  const prefix = useId()
-  const expansion = useDirectoryExpansion(groups.map(({ title }) => title))
-  const [previousKey, setPreviousKey] = useState(selectionKey)
-  const activeGroup = groups.find(({ entries }) => entries.some(({ key }) => key === currentKey))
-  if (previousKey !== selectionKey) {
-    setPreviousKey(selectionKey)
-    if (selectionKey && activeGroup && !expansion.isExpanded(activeGroup.title)) expansion.expand(activeGroup.title)
-  }
-
+function HelpDirectory({
+  label, title, actions, entries, groups, currentKey, onChange, collapsedGroups, onToggleGroup,
+}) {
   const renderEntry = ({ key, title, onSelect }) => (
     <DirectoryItem key={key} aria-current={currentKey === key ? 'page' : undefined} onClick={onSelect || (() => onChange(key))}>
       <span>{title}</span>
@@ -25,28 +18,23 @@ function HelpDirectory({ label, title, actions, entries, groups, currentKey, sel
       title={<h2>{title}</h2>}
       headerClassName="erp-help-directory-heading"
       actions={actions}
-      allExpanded={expansion.allExpanded}
-      onToggleAll={groups.length ? expansion.toggleAll : undefined}
       className="erp-directory-list"
     >
       {entries.map(renderEntry)}
-      {groups.map((group, index) => {
-        const expanded = expansion.isExpanded(group.title)
-        const branchId = `${prefix}-${index}`
-        return (
-          <div key={group.title}>
-            <DirectoryItem
-              expanded={expanded}
-              aria-controls={branchId}
-              aria-current={!expanded && group === activeGroup ? 'location' : undefined}
-              onClick={() => expansion.toggle(group.title)}
-            >
-              <span>{group.title}</span>
-            </DirectoryItem>
-            <DirectoryBranch id={branchId} hidden={!expanded}>{group.entries.map(renderEntry)}</DirectoryBranch>
-          </div>
-        )
-      })}
+      {groups.map((group) => (
+        <DirectoryGroup
+          key={group.title}
+          label={<span>{group.title}</span>}
+          expanded={!collapsedGroups?.has(group.title)}
+          onToggle={onToggleGroup ? () => onToggleGroup(group.title) : undefined}
+          itemProps={{
+            'aria-current': collapsedGroups?.has(group.title) &&
+              group.entries.some(({ key }) => key === currentKey) ? 'location' : undefined,
+          }}
+        >
+          {group.entries.map(renderEntry)}
+        </DirectoryGroup>
+      ))}
     </Directory>
   )
 }
@@ -67,7 +55,10 @@ export function HelpGuideDirectory({ sections, selectedScenario, home, onHome, o
   )
 }
 
-export function HelpManualDirectory({ chapters, selectedReference, selectionKey, onChange, grouped, ...props }) {
+export function HelpManualDirectory({
+  chapters, selectedReference, selectionKey, onChange, grouped, actions, ...props
+}) {
+  const [expansion, setExpansion] = useState(() => ({ selectionKey, collapsed: new Set() }))
   const groups = new Map()
   const entries = chapters.map((chapter) => {
     const entry = { key: chapter.id, title: chapter.kind === 'page' ? chapter.page.title : chapter.title }
@@ -79,16 +70,44 @@ export function HelpManualDirectory({ chapters, selectedReference, selectionKey,
     return entry
   })
   const currentKey = entries.find(({ key }) => key === selectedReference?.id || key === selectedReference?.page?.key)?.key
+  const activeGroup = [...groups.values()].find((group) => group.entries.some(({ key }) => key === currentKey))
+  const { collapsed } = expansion
+  if (grouped && selectionKey && selectionKey !== expansion.selectionKey) {
+    const next = new Set(collapsed)
+    if (activeGroup) next.delete(activeGroup.title)
+    setExpansion({ selectionKey, collapsed: next })
+  }
+  const allExpanded = [...groups.keys()].every((title) => !collapsed.has(title))
+  const toggleGroup = (title) => setExpansion((current) => {
+    const next = new Set(current.collapsed)
+    if (!next.delete(title)) next.add(title)
+    return { ...current, collapsed: next }
+  })
 
   return (
     <HelpDirectory
       {...props}
       label="参考目录"
+      actions={
+        grouped && groups.size > 0 ? (
+          <>
+            <Button
+              type="text"
+              size="small"
+              onClick={() => setExpansion({ selectionKey, collapsed: new Set(allExpanded ? groups.keys() : []) })}
+            >
+              {allExpanded ? '收起全部' : '展开全部'}
+            </Button>
+            {actions}
+          </>
+        ) : actions
+      }
       entries={grouped ? [] : entries}
       groups={[...groups.values()]}
       currentKey={currentKey}
-      selectionKey={selectionKey}
       onChange={onChange}
+      collapsedGroups={collapsed}
+      onToggleGroup={grouped ? toggleGroup : undefined}
     />
   )
 }

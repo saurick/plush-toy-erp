@@ -53,6 +53,7 @@ import ProductIdentity from '../master-data/ProductIdentity.jsx'
 import useBusinessPageState from '../../hooks/useBusinessPageState.js'
 import { BUSINESS_SEARCH_SCOPES } from '../../utils/businessSearchScopes.mjs'
 import { resolveProductionExceptionActionAvailability } from '../../utils/operationalActionAvailability.mjs'
+import { getTaskOverviewProducts } from '../../utils/workflowTaskIdentity.mjs'
 import { isSourceBusinessActionResultUnknown } from '../../utils/sourceBusinessAction.mjs'
 import useLatestRequestCoordinator from '../../hooks/useLatestRequestCoordinator.js'
 import {
@@ -70,14 +71,18 @@ import {
   requireProductionExceptionRecord,
 } from '../../utils/productionExceptionListModel.mjs'
 
-function renderExceptionSource(record, showPhoto = false) {
+function renderExceptionSource(record, { showPhoto = false, overviewTask } = {}) {
   const source = record?.source_identity
   if (!source || !(source.subject_id > 0)) return '处置对象待核对'
   const name = source.name || source.code || (source.subject_type === 'MATERIAL' ? '材料已关联' : '产品已关联')
+  const overview = source.subject_type === 'PRODUCT'
+    ? getTaskOverviewProducts(overviewTask, 'production_exception_decision', record.id).get(source.subject_id)
+    : undefined
+  const extraCode = source.code !== name && !overview?.numbers.has(source.code?.trim()) ? source.code : ''
   const label = (
     <BusinessCellStack
       primary={name}
-      secondary={[source.code !== name ? source.code : '', source.sku_code, source.batch_no].filter(Boolean).join(' · ')}
+      secondary={[extraCode, source.sku_code, source.batch_no].filter(Boolean).join(' · ')}
     />
   )
   return showPhoto && source.subject_type === 'PRODUCT' ? (
@@ -504,7 +509,8 @@ export default function ProductionExceptionDecisionPanel({
         key: 'source_identity',
         width: 255,
         render: (_, record) => renderExceptionSource(record),
-        detailValue: (record) => renderExceptionSource(record, true),
+        detailValue: (record) => renderExceptionSource(record, { showPhoto: true }),
+        taskDetailValue: (record, _task, overviewTask) => renderExceptionSource(record, { showPhoto: true, overviewTask }),
       },
       {
         align: 'right',
@@ -928,7 +934,7 @@ export default function ProductionExceptionDecisionPanel({
       >
         <div className="erp-production-exception-context">
           <strong>{action?.record?.decision_no || '异常申请待核对'} · {TYPE_LABELS[action?.record?.decision_type] || '生产异常'}</strong>
-          {action?.record ? renderExceptionSource(action.record, true) : null}
+          {action?.record ? renderExceptionSource(action.record, { showPhoto: true }) : null}
           <p>{productionExceptionSummary(action?.record || {}).next}</p>
           {action?.kind === 'execute' && action.record.approved_quantity != null ? <p>批准数量：{action.record.approved_quantity}</p> : null}
           {action?.record?.decision_reason ? <p>审批意见：{action.record.decision_reason}</p> : null}

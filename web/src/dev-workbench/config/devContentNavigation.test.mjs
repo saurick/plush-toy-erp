@@ -24,6 +24,14 @@ const controlExampleDestinations = new Set([
   '/__dev/ui-design?page=login',
   '/__dev/ui-design?view=specification&read=reference#business-toolbar-composition',
 ])
+const ruleDocuments = new Map([
+  ['components/DevBusinessRulesPanel.jsx', ['docs/product/自动化测试策略.md']],
+  ['components/DevCiWorkflowGuide.jsx', ['section.document']],
+  ['components/DevControlStandards.jsx', ['docs/product/ui-design/交互设计说明.md', 'docs/engineering/前端实现与交互约定.md']],
+  ['components/flow-state/BusinessChainStepVerification.jsx', ['docs/workflow/业务与协同流程地图.md', 'docs/product/ui-design/交互设计说明.md']],
+  ['components/quality-gates/QualityGateRulesView.jsx', ['flow.document', 'scripts/README.md']],
+  ['components/quality-gates/ServerCiJobGuideDrawer.jsx', ['scripts/qa/README.md']],
+])
 const navigationCallbacks = /\b(?:onOpenView|onOpenTopics|onExploreChain|onExploreStage|onExploreNode|onOpenRules|onOpenRecords|openRoleSettings|openChain|openDutyChain|onOpenRole|onOpenChain)\b/u
 const permissionCallbacks = /\b(?:openRoleSettings|openChain|openDutyChain|onOpenRole|onOpenChain)\b/u
 
@@ -78,7 +86,7 @@ test('工作台内容区只保留受控对象关联、岗位配置和规则出�
         create: () => ({ Program: (node) => { ast = node } }),
       } } } },
       rules: { 'navigation/capture': 'error' },
-    }], { filename: relative })
+    }], { filename: relative, allowInlineConfig: false })
     assert.deepEqual(syntax, [], `${relative} must parse before checking navigation`)
     assert(ast, `${relative} must be inspected`)
     const routerLinks = new Set((ast.program || ast).body
@@ -105,6 +113,11 @@ test('工作台内容区只保留受控对象关联、岗位配置和规则出�
         expression.quasis[1].value.cooked === '' && !approvalTab.computed &&
         approvalTab.object.name === 'PERMISSION_CENTER_TAB_KEYS' && approvalTab.property.name === 'APPROVALS'
       const docProperties = docsLinkProperties(expression)
+      const ruleDocumentSource = expression?.type === 'CallExpression' && expression.callee.name === 'buildDevDocsLocation' && expression.arguments.length === 1
+        ? docProperties.find(({ key }) => key?.name === 'path')?.value?.value || source.slice(...expression.arguments[0].range)
+        : null
+      const ruleDocumentLink = ruleDocuments.get(relative)?.includes(ruleDocumentSource) &&
+        attributes.some(({ name, value }) => name.name === 'target' && value?.value === '_blank')
       const skillSourceLink = relative === 'components/DevProjectSkillsExecutionGuide.jsx' &&
         docProperties.length === 2 &&
         docProperties.some(({ key, value }) => key?.name === 'path' && value?.name === 'sourcePath') &&
@@ -125,7 +138,7 @@ test('工作台内容区只保留受控对象关联、岗位配置和规则出�
         source.includes('if (!isProductCoreReadingDestination(to)) return')
       const previewDeviceSupport = relative === 'components/DevUIDesignPreviewToolbar.jsx' &&
         target === routes.DEV_TASK_HANDLING_ROUTE && source.includes("const supportLabel = '设备支持范围'")
-      const contextualLink = samePageExample || permissionLink || customerApprovalLink || skillSourceLink || skillSourceRecovery || visualizationSourceLink || controlledReadingLink || previewDeviceSupport
+      const contextualLink = samePageExample || permissionLink || customerApprovalLink || ruleDocumentLink || skillSourceLink || skillSourceRecovery || visualizationSourceLink || controlledReadingLink || previewDeviceSupport
       if (routerLinks.has(node.name.name) && !contextualLink) violations.push(`${relative}:${node.loc.start.line} 内容区路由链接`)
       if ((['Button', 'a'].includes(node.name.name) || routerLinks.has(node.name.name)) && destination && !attributes.some((item) => item.name.name === 'download') && /^\/(?:__dev|erp)(?:\/|\?|$)/u.test(target) && !contextualLink) violations.push(`${relative}:${node.loc.start.line} 内容区跨页地址`)
       const click = attributes.find((item) => item.name.name === 'onClick')

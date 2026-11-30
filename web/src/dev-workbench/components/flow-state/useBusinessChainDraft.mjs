@@ -1,49 +1,134 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { emptyBusinessChainDraft, parseBusinessChainDraft } from '../../config/devBusinessChainDesign.mjs'
 import { showBusinessChainWhole, arrangeBusinessChainMap } from '../../config/devBusinessChainMap.mjs'
+import { businessChainBaseLayer } from '../../config/devBusinessChainReading.mjs'
 
 export const CHAIN_DESIGN_WORKING_KEY = 'plush-workbench:business-chain-design:working'
+export const CHAIN_EXPLORER_READING_KEY = 'plush-workbench:business-chain-design:reading'
 
 const equal = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
-function blankState() {
-  const draft = {
+function blankDraft() {
+  return {
     ...emptyBusinessChainDraft(),
-    presentation: { mode: 'mainline', highlightedRoles: [], layout: 'lanes', layers: ['normal'] },
+    presentation: { mode: 'mainline', highlightedRoles: [], layout: 'lanes', layers: ['mainline'] },
   }
-  return { draft, initialDraft: draft, past: [], future: [], issue: '', persisted: false, restoreFailed: false }
 }
 
-function initialState(library, initialRange, startBlank) {
-  const state = blankState()
-  if (startBlank) return state
-  try {
-    const raw = window.sessionStorage.getItem(CHAIN_DESIGN_WORKING_KEY) ?? window.localStorage.getItem(CHAIN_DESIGN_WORKING_KEY)
-    if (raw !== null) {
-      const working = JSON.parse(raw)
-      // Earlier working records stored the draft directly.
-      const draft = parseBusinessChainDraft(Array.isArray(working?.nodes) ? raw : JSON.stringify(working.draft), library)
-      return { ...state, draft }
+export function createBusinessChainReadingDraft(library, range = 'all') {
+  const draft = blankDraft()
+  if (!range) return draft
+  const mode = range === 'all' ? 'overview' : 'mainline'
+  const baseLayer = range === 'all' ? 'mainline' : businessChainBaseLayer(library.chainDefinitions.get(range))
+  const layers = [...new Set(['mainline', baseLayer])]
+  return {
+    ...arrangeBusinessChainMap(showBusinessChainWhole(draft, library, range), library, mode, draft.presentation.layout),
+    presentation: { ...draft.presentation, mode, layers },
+  }
+}
+
+export function useBusinessChainReadingDraft(library, range = 'all') {
+  const state = useState(() => {
+    if (range === 'all') {
+      try {
+        const saved = window.sessionStorage.getItem(CHAIN_EXPLORER_READING_KEY)
+        if (saved !== null) return parseBusinessChainDraft(saved, library)
+      } catch {
+        // A stale reading position can be rebuilt from the current catalog.
+      }
     }
-  } catch {
-    return { ...state, restoreFailed: true, issue: '上次探索无法读取，浏览器仍保留原记录。可新建空白视图重新开始。' }
-  }
-  if (!initialRange) return state
-  const mode = initialRange === 'all' ? 'overview' : 'mainline'
-  const draft = arrangeBusinessChainMap(showBusinessChainWhole(state.draft, library, initialRange), library, mode, state.draft.presentation.layout)
-  draft.presentation = { ...draft.presentation, mode }
-  return { ...state, draft, initialDraft: draft }
+    return createBusinessChainReadingDraft(library, range)
+  })
+  const [draft] = state
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(CHAIN_EXPLORER_READING_KEY, JSON.stringify(draft))
+    } catch {
+      // Tab storage is optional for browsing. The open page keeps its current position.
+    }
+  }, [draft])
+  return state
 }
 
-function persistWorking(draft) {
+function draftState(draft = blankDraft(), id = 1) {
+  return {
+    id,
+    draft,
+    past: [],
+    future: [],
+    issue: '',
+    persisted: false,
+    restoreFailed: false,
+    sessionOnly: false,
+    retryRecent: false,
+  }
+}
+
+const activeDraft = (workspace) => workspace.tabs.find(({ id }) => id === workspace.activeId)
+const replaceDraft = (workspace, draft) => ({
+  ...workspace,
+  tabs: workspace.tabs.map((tab) => tab.id === draft.id ? draft : tab),
+})
+const singleDraft = (draft = draftState()) => ({ tabs: [draft], activeId: draft.id })
+
+function unreadableDraft(id, raw) {
+  return {
+    ...draftState(undefined, id),
+    restoreFailed: true,
+    raw,
+    issue: '上次草稿无法读取，浏览器仍保留原记录。可新建空白视图重新开始。',
+  }
+}
+
+function restoreDraft(library, saved, id = 1) {
+  if (saved && Object.hasOwn(saved, 'unreadable')) return unreadableDraft(id, saved.unreadable)
+  try {
+    // Earlier working records stored the draft directly.
+    const draft = parseBusinessChainDraft(JSON.stringify(Array.isArray(saved?.nodes) ? saved : saved?.draft), library)
+    return { ...draftState(draft, id), sessionOnly: saved.sessionOnly === true }
+  } catch {
+    return unreadableDraft(id, saved)
+  }
+}
+
+function readSession(library, raw) {
+  try {
+    const saved = JSON.parse(raw)
+    if (saved?.otherDrafts === undefined) return singleDraft(restoreDraft(library, saved))
+    const ids = [saved.activeId, ...saved.otherDrafts.map(({ id }) => id)]
+    if (ids.some((id) => !Number.isSafeInteger(id) || id < 1) || new Set(ids).size !== ids.length) {
+      throw new Error('Invalid exploration draft tabs')
+    }
+    const tabs = [
+      restoreDraft(library, saved, saved.activeId),
+      ...saved.otherDrafts.map((tab) => restoreDraft(library, tab, tab.id)),
+    ].sort((left, right) => left.id - right.id)
+    return { tabs, activeId: saved.activeId }
+  } catch {
+    return singleDraft(unreadableDraft(1, raw))
+  }
+}
+
+function storedDraft(tab) {
+  if (tab.restoreFailed) return { unreadable: tab.raw }
+  return tab.sessionOnly ? { draft: tab.draft, sessionOnly: true } : { draft: tab.draft }
+}
+
+function persistWorking(workspace, remember) {
   let previous
   let sessionWritten = false
   try {
-    const value = JSON.stringify({ draft })
+    const active = activeDraft(workspace)
+    const otherDrafts = workspace.tabs.filter(({ id }) => id !== workspace.activeId)
+      .map((tab) => ({ id: tab.id, ...storedDraft(tab) }))
+    const record = {
+      ...storedDraft(active),
+      ...(otherDrafts.length || active.id !== 1 ? { activeId: active.id, otherDrafts } : {}),
+    }
     previous = window.sessionStorage.getItem(CHAIN_DESIGN_WORKING_KEY)
-    window.sessionStorage.setItem(CHAIN_DESIGN_WORKING_KEY, value)
+    window.sessionStorage.setItem(CHAIN_DESIGN_WORKING_KEY, JSON.stringify(record))
     sessionWritten = true
-    window.localStorage.setItem(CHAIN_DESIGN_WORKING_KEY, value)
+    if (remember) window.localStorage.setItem(CHAIN_DESIGN_WORKING_KEY, JSON.stringify({ draft: active.draft }))
     return ''
   } catch {
     // A failed durable write must not leave a replacement view in this tab's cache.
@@ -53,69 +138,116 @@ function persistWorking(draft) {
         else window.sessionStorage.setItem(CHAIN_DESIGN_WORKING_KEY, previous)
       } catch { return '自动保留失败，标签页暂存也无法恢复；当前内容仍在页面，请保持打开并重试。' }
     }
-    return '自动保留失败，当前内容仍在页面；请保持页面打开并重试。'
+    return '自动保留失败，当前内容仍在页面；请保持打开并重试。'
   }
 }
 
-export default function useBusinessChainDraft(library, initialRange, startBlank = false) {
-  const [state, setState] = useState(() => initialState(library, initialRange, startBlank))
+export default function useBusinessChainDraft(library) {
+  const [state, setState] = useState(singleDraft)
   const current = useRef(state)
-  const publish = useCallback((next, persist = true) => {
-    let value = next
-    if (persist && !next.restoreFailed) {
-      const issue = persistWorking(next.draft)
-      value = { ...next, issue, persisted: !issue }
-    }
-    current.current = value
-    setState(value)
+  const opened = useRef(false)
+  const publish = useCallback((workspace, remember = false) => {
+    const tab = activeDraft(workspace)
+    const updateRecent = remember && !tab.restoreFailed && (!tab.sessionOnly || tab.draft.nodes.length > 0)
+    const candidate = { ...tab, sessionOnly: tab.sessionOnly && !updateRecent }
+    const issue = persistWorking(replaceDraft(workspace, candidate), updateRecent)
+    const retryRecent = updateRecent ? Boolean(issue) : tab.retryRecent
+    const next = replaceDraft(workspace, {
+      ...candidate,
+      sessionOnly: issue ? tab.sessionOnly : candidate.sessionOnly,
+      issue: issue || (tab.restoreFailed || retryRecent ? tab.issue : ''),
+      persisted: !issue,
+      retryRecent,
+    })
+    current.current = next
+    setState(next)
   }, [])
-  useEffect(() => {
-    if (!startBlank && !current.current.issue) publish(current.current)
-  }, [startBlank, publish])
-  const change = (next) => {
-    const previous = current.current
-    const draft = typeof next === 'function' ? next(previous.draft) : next
-    if (equal(draft, previous.draft)) return
-    publish({ ...previous, draft, past: [...previous.past.slice(-39), previous.draft], future: [] })
+  const open = useCallback((readingDraft) => {
+    if (opened.current) return current.current.activeId
+    opened.current = true
+    try {
+      const session = window.sessionStorage.getItem(CHAIN_DESIGN_WORKING_KEY)
+      if (session !== null) {
+        publish(readSession(library, session))
+        return current.current.activeId
+      }
+      const recent = window.localStorage.getItem(CHAIN_DESIGN_WORKING_KEY)
+      const tab = recent === null ? draftState(readingDraft) : activeDraft(readSession(library, recent))
+      publish(singleDraft(tab), true)
+    } catch {
+      publish(singleDraft(unreadableDraft(1, null)))
+    }
+    return current.current.activeId
+  }, [library, publish])
+  const update = (updater) => {
+    const workspace = current.current
+    const tab = activeDraft(workspace)
+    const next = updater(tab)
+    if (next !== tab) publish(replaceDraft(workspace, next), true)
   }
-  const changePresentation = (patch) => {
-    const previous = current.current
-    const update = (snapshot) => ({
+  const change = (next) => update((tab) => {
+    const draft = typeof next === 'function' ? next(tab.draft) : next
+    if (equal(draft, tab.draft)) return tab
+    return { ...tab, draft, past: [...tab.past.slice(-39), tab.draft], future: [] }
+  })
+  const changePresentation = (patch) => update((tab) => {
+    const apply = (snapshot) => ({
       ...snapshot,
       presentation: { mode: 'mainline', highlightedRoles: [], ...snapshot.presentation, ...patch },
     })
-    const draft = update(previous.draft)
-    if (equal(previous.draft.presentation, draft.presentation)) return
+    const draft = apply(tab.draft)
+    if (equal(tab.draft.presentation, draft.presentation)) return tab
     // Keep the current reading preference without replacing other settings in edit history.
-    publish({ ...previous, draft, past: previous.past.map(update), future: previous.future.map(update) })
-  }
-  const undo = () => {
-    const previous = current.current
-    if (previous.past.length) publish({ ...previous, draft: previous.past.at(-1), past: previous.past.slice(0, -1), future: [...previous.future, previous.draft] })
-  }
-  const redo = () => {
-    const previous = current.current
-    if (previous.future.length) publish({ ...previous, draft: previous.future.at(-1), past: [...previous.past.slice(-39), previous.draft], future: previous.future.slice(0, -1) })
-  }
-  const startNew = () => {
-    const next = blankState()
-    const error = persistWorking(next.draft)
-    if (error) {
-      // The explicit blank URL stays in place until the new tab can record its draft.
-      if (startBlank) publish({ ...current.current, issue: error, persisted: false }, false)
-      return error
+    return { ...tab, draft, past: tab.past.map(apply), future: tab.future.map(apply) }
+  })
+  const undo = () => update((tab) => tab.past.length
+    ? { ...tab, draft: tab.past.at(-1), past: tab.past.slice(0, -1), future: [...tab.future, tab.draft] }
+    : tab)
+  const redo = () => update((tab) => tab.future.length
+    ? { ...tab, draft: tab.future.at(-1), past: [...tab.past.slice(-39), tab.draft], future: tab.future.slice(0, -1) }
+    : tab)
+  const openBlank = useCallback(() => {
+    let drafts = []
+    if (opened.current) {
+      drafts = current.current.tabs
+    } else {
+      try {
+        const session = window.sessionStorage.getItem(CHAIN_DESIGN_WORKING_KEY)
+        if (session !== null) drafts = readSession(library, session).tabs
+      } catch {
+        // The explicit blank entry can still open before its tab is saved.
+      }
+      opened.current = true
     }
-    publish({ ...next, persisted: true }, false)
-    return ''
+    const id = (drafts.at(-1)?.id ?? 0) + 1
+    publish({ activeId: id, tabs: [...drafts, { ...draftState(undefined, id), sessionOnly: true }] })
+    return id
+  }, [library, publish])
+  const selectDraft = (id) => {
+    const workspace = current.current
+    if (workspace.activeId !== id && workspace.tabs.some((tab) => tab.id === id)) publish({ ...workspace, activeId: id })
+  }
+  const closeDraft = () => {
+    const workspace = current.current
+    if (workspace.tabs.length === 1) return workspace.activeId
+    const index = workspace.tabs.findIndex(({ id }) => id === workspace.activeId)
+    const tabs = workspace.tabs.filter(({ id }) => id !== workspace.activeId)
+    const activeId = tabs[Math.max(0, index - 1)].id
+    publish({ tabs, activeId })
+    return activeId
   }
   return {
-    ...state,
+    ...activeDraft(state),
+    activeId: state.activeId,
+    tabs: state.tabs,
+    open,
     change,
     changePresentation,
     undo,
     redo,
-    startNew,
-    retryPersistence: () => publish(current.current),
-    needsNewConfirmation: state.restoreFailed || !equal(state.draft, state.initialDraft),
+    openBlank,
+    selectDraft,
+    closeDraft,
+    retryPersistence: () => publish(current.current, activeDraft(current.current).retryRecent),
   }
 }

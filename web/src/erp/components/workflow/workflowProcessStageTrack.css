@@ -239,16 +239,6 @@
   .workflow-process-stage__label {
   color: var(--erp-visual-danger-text);
 }
-.workflow-task-handling-current:not([hidden]) {
-  display: grid;
-  min-width: 0;
-  gap: 10px;
-}
-
-.workflow-task-handling-current[hidden] {
-  display: none;
-}
-
 .workflow-process-stage__history {
   border-top: 1px solid var(--erp-border);
 }
@@ -278,7 +268,7 @@
   display: block;
 }
 
-.workflow-process-stage__step > summary {
+.workflow-process-stage__step > .workflow-process-stage__step-heading {
   display: grid;
   min-height: 44px;
   grid-template-areas: 'marker content toggle';
@@ -287,27 +277,6 @@
   gap: 7px;
   padding: 0;
   border-radius: 6px;
-  list-style: none;
-  cursor: pointer;
-}
-
-.workflow-process-stage__step > summary::-webkit-details-marker {
-  display: none;
-}
-
-.workflow-process-stage__step > summary:hover .workflow-process-stage__label {
-  color: var(--erp-primary-strong);
-}
-
-.workflow-process-stage__step-toggle {
-  grid-area: toggle;
-  margin-top: 5px;
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-micro);
-}
-
-.workflow-process-stage__step[open] > summary > .workflow-process-stage__step-toggle {
-  transform: rotate(90deg);
 }
 
 .workflow-process-stage__step-detail {
@@ -415,31 +384,128 @@
   gap: 12px;
 }
 
-.workflow-task-detail-flow > .workflow-business-chain__heading {
-  gap: 6px 12px;
+.workflow-task-progress {
+  --workflow-task-section-tint: color-mix(in srgb, var(--erp-primary-soft), var(--erp-primary) 8%);
+
+  min-width: 0;
+  border: 1px solid var(--erp-border);
+  border-radius: 12px;
+  background: var(--erp-surface-bg);
 }
 
-.workflow-task-detail-flow__actions > .ant-btn,
-.workflow-task-detail-flow > .workflow-business-chain__heading > .ant-btn {
-  height: auto;
+.workflow-task-progress__row {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-width: 0;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 13px;
+  border-radius: 11px;
+  background: var(--workflow-task-section-tint);
+}
+
+.workflow-task-progress__row:has(> .workflow-task-progress__button:hover) {
+  background: color-mix(in srgb, var(--workflow-task-section-tint), var(--erp-primary) 8%);
+}
+
+.workflow-task-progress:has(> .workflow-task-progress__content:not([hidden])) > .workflow-task-progress__row {
+  border-radius: 11px 11px 0 0;
+}
+
+.workflow-task-progress__heading {
+  min-width: 0;
+  margin: 0;
+  color: var(--erp-text);
+  font-size: var(--erp-font-emphasis);
+  font-weight: 600;
+}
+
+.workflow-task-progress__button {
+  display: inline-flex;
+  flex: none;
+  order: 1;
   min-height: 44px;
-  padding: 4px 0;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--erp-primary-strong);
+  font: inherit;
+  font-size: var(--erp-font-caption);
+  cursor: pointer;
+}
+
+.workflow-task-progress__button::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.workflow-task-progress__button:focus-visible {
+  outline: none;
+}
+
+.workflow-task-progress__button:focus-visible::after {
+  outline: 2px solid var(--erp-primary);
+  outline-offset: -3px;
+}
+
+.workflow-task-progress__identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.workflow-task-progress__copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.workflow-task-progress__title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.workflow-task-progress__subtitle {
+  color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
 }
 
-.workflow-task-detail-flow__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+.workflow-task-progress__help {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  flex: none;
+}
+
+.workflow-task-progress__content:not([hidden]) {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 13px;
+  border-block-start: 1px solid var(--erp-border);
 }
 
 .workflow-task-detail-flow__label {
   display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
+  gap: 8px;
+  margin: 0;
+  color: var(--workflow-task-section-title-color, var(--erp-text-muted));
+  font-size: var(--workflow-task-section-title-size, var(--erp-font-caption));
+  font-weight: var(--workflow-task-section-title-weight, 500);
+  overflow-wrap: anywhere;
 }
 
 .workflow-process-stage--focused .workflow-process-stage__handoff {

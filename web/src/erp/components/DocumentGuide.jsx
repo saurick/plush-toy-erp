@@ -64,6 +64,8 @@ export function DocumentGuideAnnotations({
   regions,
   activeIndex,
   onSelect,
+  previewIndex = activeIndex,
+  previewMarker,
 }) {
   const rootRef = useRef(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -102,7 +104,7 @@ export function DocumentGuideAnnotations({
                 width={fragment.right - fragment.left}
                 height={fragment.bottom - fragment.top}
                 className={
-                  activeIndex === index
+                  previewIndex === index
                     ? 'erp-document-guide__highlight--active'
                     : undefined
                 }
@@ -153,6 +155,7 @@ export function DocumentGuideAnnotations({
               />
             </svg>
             <button
+              {...previewMarker?.(index)}
               type="button"
               className="erp-document-guide__marker"
               style={{ top: markerY }}

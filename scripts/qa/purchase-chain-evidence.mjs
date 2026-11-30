@@ -21,6 +21,17 @@ import {
 } from "../../web/src/dev-workbench/config/devBusinessChainAudit.mjs";
 import { validateBusinessChainDefinitionSnapshot } from "./manual-acceptance-business-chain-contract.mjs";
 import { PURCHASE_RELATED_SOURCE_CASES } from "./purchase-related-source-permissions-browser.mjs";
+import {
+  normalizePurchaseInboundRecoveryEvidence,
+  normalizePurchaseInboundReplayEvidence,
+  PURCHASE_INBOUND_CHAIN,
+  PURCHASE_INBOUND_RECOVERY_FILE,
+  PURCHASE_INBOUND_REPLAY_FILE,
+  PURCHASE_INBOUND_STEP,
+  purchaseInboundRecoverySteps,
+  purchaseInboundReplaySteps,
+  selectPurchaseInboundRequestLogs,
+} from "./lib/purchase-inbound-replay-evidence.mjs";
 
 function relatedSourceChains(browser) {
   return [...new Set(PURCHASE_RELATED_SOURCE_CASES.map((entry) => entry.chain))].map((key) => {
@@ -63,6 +74,64 @@ export function purchaseSourcePermissionChecklist(browser) {
   return lines.join('\n');
 }
 import { describeDevBusinessChainResponsibility } from "../../web/src/dev-workbench/config/devBusinessChainProjection.mjs";
+
+function purchaseBrowserSteps(frozen, browser) {
+  const executed = new Map(browser.steps.map((step) => [step.key, step]));
+  const nodeLabel = (key) =>
+    frozen.nodes.find((node) => node.key === key)?.label || key;
+  return frozen.steps.map((step, index) => {
+    const actual = executed.get(step.key);
+    const status = actual ? "passed" : "not_run";
+    const observed = actual
+      ? [
+          `采购单 #${browser.orderID} 的该交接已完成，${actual.requestIDs.length} 条关联浏览器请求`,
+          actual.readback.stock &&
+            `库存 ${actual.readback.stock.quantity}，流水 ${actual.readback.stock.transactions} 条`,
+          actual.readback.payable &&
+            `应付 #${actual.readback.payable.id}，${actual.readback.payable.amount} ${actual.readback.payable.currency}，${actual.readback.payable.status === "POSTED" ? "已过账" : "草稿"}`,
+          "逐项读回见原始记录",
+        ]
+          .filter(Boolean)
+          .join("；")
+      : `本批次未执行“${step.label}”，不沿用其他步骤结果。`;
+    return {
+      key: step.key,
+      number: index + 1,
+      label: step.label,
+      fromLabel: nodeLabel(step.fromNodeKey),
+      toLabel: nodeLabel(step.toNodeKey),
+      responsibleRole: describeDevBusinessChainResponsibility(
+        step.responsibility,
+      ),
+      preconditions: [
+        step.condition,
+        ...step.preconditionStateRefs.map(
+          (ref) => `${ref.machineKey}：${ref.stateKey}`,
+        ),
+      ].filter(Boolean),
+      actions: [step.label],
+      results: step.resultStateRefs.map(
+        (ref) => `${ref.machineKey}：${ref.stateKey}`,
+      ),
+      facts: [step.factBoundary],
+      status,
+      statusLabel: CHAIN_AUDIT_STATES[status].label,
+      level: actual
+        ? "桌面岗位真实浏览器、隔离 PostgreSQL 与数据库读回"
+        : "未包含在独立人工采购单主路径",
+      observed,
+      evidence: actual
+        ? [
+            {
+              path: "browser-report.json",
+              label: "岗位请求、来源关联与数据库读回",
+            },
+            { path: actual.screenshot, label: "原生 4K 操作截图" },
+          ]
+        : [],
+    };
+  });
+}
 
 export function buildPurchaseChainExecutionReport({
   lifecycle,
@@ -118,64 +187,10 @@ export function buildPurchaseChainExecutionReport({
       `missing PostgreSQL rule ${test.name}`,
     );
   const frozen = browser.definitionSnapshot.chains.find(
-    (chain) => chain.key === "purchase_to_inventory",
+    (chain) => chain.key === PURCHASE_INBOUND_CHAIN,
   );
   assert.ok(frozen);
-  const executed = new Map(browser.steps.map((step) => [step.key, step]));
-  const nodeLabel = (key) =>
-    frozen.nodes.find((node) => node.key === key)?.label || key;
-  const steps = frozen.steps.map((step, index) => {
-    const actual = executed.get(step.key);
-    const status = actual ? "passed" : "not_run";
-    const observed = actual
-      ? [
-          `采购单 #${browser.orderID} 的该交接已完成，${actual.requestIDs.length} 条浏览器请求已关联服务端日志`,
-          actual.readback.stock &&
-            `库存 ${actual.readback.stock.quantity}，流水 ${actual.readback.stock.transactions} 条`,
-          actual.readback.payable &&
-            `应付 #${actual.readback.payable.id}，${actual.readback.payable.amount} ${actual.readback.payable.currency}，${actual.readback.payable.status === "POSTED" ? "已过账" : "草稿"}`,
-          "逐项读回见原始记录",
-        ]
-          .filter(Boolean)
-          .join("；")
-      : `本批次未执行“${step.label}”，不沿用其他步骤结果。`;
-    return {
-      key: step.key,
-      number: index + 1,
-      label: step.label,
-      fromLabel: nodeLabel(step.fromNodeKey),
-      toLabel: nodeLabel(step.toNodeKey),
-      responsibleRole: describeDevBusinessChainResponsibility(
-        step.responsibility,
-      ),
-      preconditions: [
-        step.condition,
-        ...step.preconditionStateRefs.map(
-          (ref) => `${ref.machineKey}：${ref.stateKey}`,
-        ),
-      ].filter(Boolean),
-      actions: [step.label],
-      results: step.resultStateRefs.map(
-        (ref) => `${ref.machineKey}：${ref.stateKey}`,
-      ),
-      facts: [step.factBoundary],
-      status,
-      statusLabel: CHAIN_AUDIT_STATES[status].label,
-      level: actual
-        ? "桌面岗位真实浏览器、隔离 PostgreSQL 与数据库读回"
-        : "未包含在独立人工采购单主路径",
-      observed,
-      evidence: actual
-        ? [
-            {
-              path: "browser-report.json",
-              label: "岗位请求、来源关联与数据库读回",
-            },
-            { path: actual.screenshot, label: "原生 4K 操作截图" },
-          ]
-        : [],
-    };
-  });
+  const steps = purchaseBrowserSteps(frozen, browser);
   const status = aggregateChainAuditStatus(steps);
   const relatedChains = relatedSourceChains(browser);
   const allSteps = [...steps, ...relatedChains.flatMap((chain) => chain.steps)];
@@ -279,9 +294,75 @@ export function buildPurchaseChainExecutionReport({
   };
 }
 
+export function buildPurchaseInboundReplayScopedReport({ lifecycle, browser, replay, recovery }) {
+  assert.equal(lifecycle.status, "failed");
+  assert.equal(lifecycle.scope, "purchase-chain");
+  assert.equal(lifecycle.cleanup?.passed, true);
+  assert.equal(replay.receiptID, browser.receiptID);
+  const replaySteps = purchaseInboundReplaySteps(replay);
+  const replayPassed = replaySteps.every((step) => step.status === "passed");
+  assert.ok(browser.status === "failed" || (browser.status === "running" && replayPassed));
+  if (replayPassed) {
+    assert.equal(browser.checks.inboundReplayExact, true);
+    assert.ok(browser.steps.some((step) =>
+      step.key === PURCHASE_INBOUND_STEP && step.passed === true && step.role === "warehouse",
+    ));
+  } else {
+    assert.ok(replaySteps.some((step) => step.status === "failed"));
+  }
+  const frozen = browser.definitionSnapshot.chains.find(({ key }) => key === PURCHASE_INBOUND_CHAIN);
+  assert.ok(frozen);
+  const replayStatus = replayPassed ? "passed" : "failed";
+  const steps = purchaseBrowserSteps(frozen, { ...browser, steps: [] }).map((step) => {
+    if (step.key !== PURCHASE_INBOUND_STEP) return {
+      ...step, status: "not_proven", statusLabel: CHAIN_AUDIT_STATES.not_proven.label,
+      observed: "本回执登记采购入库的单项用例。",
+    };
+    return {
+      ...step, status: replayStatus, statusLabel: CHAIN_AUDIT_STATES[replayStatus].label,
+      level: "仓库浏览器确认、接口重放与隔离 PostgreSQL 读回",
+      observed: replayPassed ? "重复确认后库存、流水和业务事实快照一致。" : "重复确认的预期与实际见具名用例结果。",
+      evidence: [{ path: PURCHASE_INBOUND_REPLAY_FILE, label: "执行步骤、库存流水与关联请求日志" }],
+    };
+  });
+  const status = aggregateChainAuditStatus(steps);
+  const report = {
+    title: recovery ? "采购入库 · 单项回执" : replayPassed ? "采购入库重复确认 · 单项回执" : "采购入库重复确认 · 失败证据",
+    generatedAt: lifecycle.finishedAt,
+    verdict: `${replayPassed ? "重复确认用例已通过，采购链整批运行未通过。" : "采购入库重复确认未通过。"}${recovery ? "响应丢失用例结果见独立回执。" : ""}`,
+    scope: {
+      sourceCommit: lifecycle.source.commit,
+      customer: "Product Core · 模拟岗位",
+      data: "一次性本机 PostgreSQL、合成采购入库单",
+      mode: "仓库浏览器确认、接口重放与库存读回",
+      terminal: recovery ? "重复确认及响应丢失结果核对" : "重复确认结果核对",
+      notIncluded: ["完整采购主链通过、共享业务库、发布及客户验收"],
+      chainCount: 1, stepCount: steps.length, registeredScenarioCount: 0,
+    },
+    metrics: { stepStates: Object.fromEntries(Object.keys(CHAIN_AUDIT_STATES).map((key) => [
+      key, steps.filter((step) => step.status === key).length,
+    ])) },
+    definitionSnapshot: browser.definitionSnapshot,
+    chains: [{
+      key: frozen.key, label: frozen.label, summary: "确认材料入库的重放回执。",
+      status, statusLabel: CHAIN_AUDIT_STATES[status].label,
+      steps, stepCount: steps.length, scenarios: [], evidence: [],
+    }],
+    coverageLimits: ["所选用例与本批次源码绑定。采购链整体结论仍为未通过。"],
+    findings: [],
+    evidence: [{ path: PURCHASE_INBOUND_REPLAY_FILE, label: "重复入库的执行步骤、库存流水和请求日志" }],
+    createEdit: [], mobileActions: [], pages: [], lineage: [],
+    printing: { templates: [] }, pdfValidation: { templates: [] },
+  };
+  validateBusinessChainReport(report);
+  validateBusinessChainDefinitionSnapshot(report.definitionSnapshot, report.chains);
+  return report;
+}
+
 export async function publishPurchaseChainExecutionEvidence({
   root = path.resolve(import.meta.dirname, "../.."),
   directory,
+  replayLogText = "",
 }) {
   const source = await fs.realpath(directory);
   assert.ok(
@@ -290,12 +371,38 @@ export async function publishPurchaseChainExecutionEvidence({
   const lifecycle = JSON.parse(
     await fs.readFile(path.join(source, "lifecycle.json"), "utf8"),
   );
-  const browser = JSON.parse(
-    await fs.readFile(
-      path.join(source, "browser/purchase-chain/report.json"),
-      "utf8",
-    ),
-  );
+  if (!lifecycle.cleanup?.passed && lifecycle.status === "failed") return null;
+  const browserPath = path.join(source, "browser/purchase-chain/report.json");
+  const browserBytes = await fs.readFile(browserPath, "utf8").catch((error) => {
+    if (error.code === "ENOENT" && lifecycle.status === "failed") return null;
+    throw error;
+  });
+  if (!browserBytes) return null;
+  const browser = JSON.parse(browserBytes);
+  const capture = browser.inboundReplay;
+  const repository = { commit: lifecycle.source.commit, fingerprint: lifecycle.source.fingerprint };
+  const replay = capture && normalizePurchaseInboundReplayEvidence({
+    ...capture,
+    schema: "plush.purchase-inbound-replay/v1",
+    repository,
+    logs: selectPurchaseInboundRequestLogs(replayLogText, capture),
+  });
+  const recovery = browser.inboundRecovery && normalizePurchaseInboundRecoveryEvidence({
+    ...browser.inboundRecovery,
+    schema: "plush.purchase-inbound-recovery/v1",
+    repository,
+    logs: selectPurchaseInboundRequestLogs(replayLogText, { firstRequestID: browser.inboundRecovery.fault?.requestID }),
+  });
+  if (recovery) assert.notEqual(recovery.receiptID, browser.receiptID);
+  if (lifecycle.status === "failed") {
+    if (!["failed", "running"].includes(browser.status) || !replay) return null;
+    const steps = purchaseInboundReplaySteps(replay);
+    const replayPassed = steps.every(({ status }) => status === "passed");
+    if (!replayPassed && (browser.status === "running" || !steps.some(({ status }) => status === "failed"))) return null;
+    const report = buildPurchaseInboundReplayScopedReport({ lifecycle, browser, replay, recovery });
+    const suffix = createHash("sha256").update(source + lifecycle.finishedAt).digest("hex").slice(0, 12);
+    return publishPurchaseEvidenceFiles(root, `purchase-e2e-failed-${suffix}`, report, new Map(), replay, recovery);
+  }
   const postgresJSON = await fs.readFile(
     path.join(source, "postgres.jsonl"),
     "utf8",
@@ -306,11 +413,7 @@ export async function publishPurchaseChainExecutionEvidence({
     postgresJSON,
   });
   const batch = `purchase-e2e-${lifecycle.postgresLifecycle.databaseRunIdentity.split(":")[1]}`;
-  const target = path.join(root, "output/qa/business-chain-audit", batch);
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  await fs.mkdir(target, { recursive: false });
   const files = new Map([
-    ["report.json", Buffer.from(JSON.stringify(report, null, 2))],
     ["browser-report.json", Buffer.from(JSON.stringify(browser, null, 2))],
     ["lifecycle.json", Buffer.from(JSON.stringify(lifecycle, null, 2))],
     [
@@ -340,19 +443,47 @@ export async function publishPurchaseChainExecutionEvidence({
       files.set(file, await fs.readFile(path.join(source, "browser/purchase-chain", file)));
     }
   }
-  const manifest = [];
-  for (const [file, bytes] of files) {
-    await fs.writeFile(path.join(target, file), bytes);
-    manifest.push({
-      path: file,
-      bytes: bytes.length,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-    });
+  if (replay) {
+    assert.ok(purchaseInboundReplaySteps(replay).every(({ status }) => status === "passed"));
+    const inbound = report.chains.find(({ key }) => key === PURCHASE_INBOUND_CHAIN).steps
+      .find(({ key }) => key === PURCHASE_INBOUND_STEP);
+    inbound.evidence.push({ path: PURCHASE_INBOUND_REPLAY_FILE, label: "重复确认的步骤、库存流水和请求日志" });
   }
-  await fs.writeFile(
-    path.join(target, "artifact-manifest.json"),
-    JSON.stringify({ files: manifest }, null, 2),
-  );
+  if (recovery) {
+    assert.ok(purchaseInboundRecoverySteps(recovery).every(({ status }) => status === "passed"));
+    assert.equal(recovery.logs.length, 1, "recovery must correlate the dropped response to one successful backend request");
+  }
+  return publishPurchaseEvidenceFiles(root, batch, report, files, replay, recovery);
+}
+
+async function publishPurchaseEvidenceFiles(root, batch, report, files, replay, recovery) {
+  const target = path.join(root, "output/qa/business-chain-audit", batch);
+  if (recovery) {
+    const inbound = report.chains.find(({ key }) => key === PURCHASE_INBOUND_CHAIN).steps
+      .find(({ key }) => key === PURCHASE_INBOUND_STEP);
+    inbound.evidence.push({ path: PURCHASE_INBOUND_RECOVERY_FILE, label: "响应丢失后的原单、库存和流水读回" });
+    files.set(PURCHASE_INBOUND_RECOVERY_FILE, Buffer.from(JSON.stringify(recovery, null, 2)));
+  }
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  const staging = await fs.mkdtemp(path.join(path.dirname(target), ".purchase-evidence-"));
+  files.set("report.json", Buffer.from(JSON.stringify(report, null, 2)));
+  if (replay) files.set(PURCHASE_INBOUND_REPLAY_FILE, Buffer.from(JSON.stringify(replay, null, 2)));
+  let reserved = false;
+  try {
+    await fs.mkdir(target);
+    reserved = true;
+    const manifest = [];
+    for (const [file, bytes] of files) {
+      await fs.writeFile(path.join(staging, file), bytes, { mode: 0o600 });
+      manifest.push({ path: file, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
+    }
+    await fs.writeFile(path.join(staging, "artifact-manifest.json"), JSON.stringify({ files: manifest }, null, 2), { mode: 0o600 });
+    await fs.rename(staging, target);
+  } catch (error) {
+    await fs.rm(staging, { recursive: true, force: true });
+    if (reserved) await fs.rmdir(target).catch(() => {});
+    throw error;
+  }
   return { batch, directory: target, verdict: report.verdict };
 }
 

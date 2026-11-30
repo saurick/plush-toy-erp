@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router-dom'
 import { message, modal } from '@/common/utils/antdApp'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
+import { useDevTestingMobileNavigation } from '../components/DevTestingMobileNavigation.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
 import DevTestingEnvironment from '../components/DevTestingEnvironment.jsx'
 import {
@@ -65,6 +66,7 @@ const LOADING_ASYNC_VIEW_STATE = Object.freeze({ ...EMPTY_ASYNC_VIEW_STATE, load
 
 export default function DevQualityGatesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const { menuTrigger, menuDrawer } = useDevTestingMobileNavigation()
   const client = useMemo(() => createDevQualityGateClient(), [])
   const titleRef = useRef(null)
   const cancelButtonRef = useRef(null)
@@ -108,6 +110,8 @@ export default function DevQualityGatesPage() {
       : parsed.valid && (activeView === 'governance' || activeView === 'gaps')
         ? LOADING_ASYNC_VIEW_STATE
         : EMPTY_ASYNC_VIEW_STATE
+  const governanceState = activeView === 'governance' ? activeViewState : EMPTY_ASYNC_VIEW_STATE
+  const governanceValues = activeView === 'governance' ? parsed.values : viewValuesRef.current.governance
 
   useEffect(() => {
     window.requestAnimationFrame(() => titleRef.current?.focus())
@@ -125,11 +129,10 @@ export default function DevQualityGatesPage() {
   }, [activeView, parsed.valid, parsed.values])
 
   useEffect(() => {
-    if (!parsed.valid || !parsed.canonicalMissingView) return
-    setSearchParams(new URLSearchParams({ view: DEFAULT_VIEW }), {
-      replace: true,
-    })
-  }, [parsed.canonicalMissingView, parsed.valid, setSearchParams])
+    if (!parsed.valid) return
+    const search = parsed.canonicalSearch || (parsed.canonicalMissingView && buildQualityGateViewSearch(DEFAULT_VIEW))
+    if (search) setSearchParams(search, { replace: true })
+  }, [parsed.canonicalMissingView, parsed.canonicalSearch, parsed.valid, setSearchParams])
 
   const loadSummary = useCallback(
     async ({ quiet = false, signal } = {}) => {
@@ -391,20 +394,20 @@ export default function DevQualityGatesPage() {
       status={displayedStatus}
       view={activeView}
       summaryError={contextError}
-      onReturnLocal={() => selectView('run')}
       standalone={standalone}
       flat={activeView === 'run' && !standalone}
     />
   )
 
   return (
-    <div className="erp-dev-quality-gates-page erp-dev-workspace-page erp-dev-tool-page">
+    <div className="erp-dev-quality-gates-page erp-dev-workspace-page erp-dev-tool-page erp-dev-testing-page--local">
       <DevPageNav />
       <DevPageHeader
         className="erp-dev-quality-header"
         title={
           <div>
             <Space align="center" size={10}>
+              {menuTrigger}
               <SafetyCertificateOutlined className="erp-dev-quality-header__icon" />
               <Title ref={titleRef} tabIndex={-1} level={1}>
                 质量门禁
@@ -438,7 +441,7 @@ export default function DevQualityGatesPage() {
         }
       />
 
-      <main className="erp-dev-quality-shell">
+      <main className="erp-dev-quality-shell erp-dev-testing-surface">
         {!parsed.valid ? (
           <Alert
             type="warning"
@@ -453,7 +456,7 @@ export default function DevQualityGatesPage() {
                   })
                 }
               >
-                安全返回默认视图
+                清除无效参数
               </Button>
             }
           />
@@ -519,13 +522,13 @@ export default function DevQualityGatesPage() {
                   />
                 </>
               ) : null}
-              <QualityGateRulesView active={parsed.valid && activeView === 'governance'} guide={parsed.values.guide || viewValuesRef.current.governance.guide} onGuide={(guide) => updateViewValues({ guide })}>
+              <QualityGateRulesView active={parsed.valid && activeView === 'governance'} guide={governanceValues.guide} onGuide={(guide) => updateViewValues({ guide })}>
                 <GovernanceView
-                  data={activeViewState.data}
-                  loading={activeViewState.loading}
-                  error={activeViewState.error}
+                  data={governanceState.data}
+                  loading={governanceState.loading}
+                  error={governanceState.error}
                   onRetry={refresh}
-                  values={parsed.values}
+                  values={governanceValues}
                   onSearch={(q) => updateViewValues({ q })}
                   onFilter={(filter) =>
                     DEV_QUALITY_GATE_GOVERNANCE_FILTERS.includes(filter) &&
@@ -554,6 +557,7 @@ export default function DevQualityGatesPage() {
           </section>
         </section>
       </main>
+      {menuDrawer}
     </div>
   )
 }

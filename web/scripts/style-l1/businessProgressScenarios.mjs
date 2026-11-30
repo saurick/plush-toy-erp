@@ -166,6 +166,13 @@ export function createBusinessProgressScenarios({
                 data.sections.tasks = records.slice(0, 20)
                 data.has_more.tasks = true
                 data.task_total = records.length
+                if (data.row.view === 'orders') {
+                  const [line] = data.sections.lines
+                  data.sections.lines = [
+                    { ...line, id: 101 },
+                    { ...line, id: 102, number: '2', label: '星星挂兔', quantity: '120', unit: '套', note: '已出货 0' },
+                  ]
+                }
               }
             }
           }
@@ -209,24 +216,14 @@ export function createBusinessProgressScenarios({
             assert.equal(await dialog.isVisible(), false, '拖选文字不误开进度')
             await page.evaluate(() => window.getSelection().removeAllRanges())
           }
-          const targets = name === 'erp-business-dashboard-desktop'
-            ? ['.erp-progress-identity > strong', '.erp-progress-reference', 'td[data-label="交付进度"] .erp-progress-order-delivery > span:first-child, td[data-label="计划数量"]', '.erp-progress-due-cell']
-            : ['.erp-progress-due-cell']
           const listReads = calls.filter((call) => call.method === 'list_progress').length
           const detailReads = calls.filter((call) => call.method === 'get_progress').length
           const initialURL = page.url()
-          for (const selector of targets) {
-            await row.locator(selector).click()
-            assert.equal(await dialog.isVisible(), false, '单击表格内容不打开进度')
-            assert.equal(page.url(), initialURL)
-          }
-          assert.equal(calls.filter((call) => call.method === 'get_progress').length, detailReads)
           const rowShortcut = row.locator('.erp-progress-due-cell strong')
-          const mouseEntry = narrow ? entry : rowShortcut
-          await mouseEntry.scrollIntoViewIfNeeded()
+          await rowShortcut.scrollIntoViewIfNeeded()
           const scrollTop = await board.locator('.erp-progress-list').evaluate((node) => node.scrollTop)
-          if (narrow) await mouseEntry.click()
-          else await mouseEntry.dblclick()
+          if (narrow) await rowShortcut.tap()
+          else await rowShortcut.click()
           await waitForDetail(orderNo)
           assert.equal(calls.filter((call) => call.method === 'get_progress').length, detailReads + 1, '每次打开只读取一次详情')
           assert.equal(calls.filter((call) => call.method === 'list_progress').length, listReads, '查看详情不重新读取列表')
@@ -353,7 +350,7 @@ export function createBusinessProgressScenarios({
         await listMetric.press('Escape')
         await page.locator('.ant-popover:visible .erp-progress-metric-hint').waitFor({ state: 'hidden' })
         assert(await listMetric.evaluate((node) => node === document.activeElement))
-        await listMetric.dblclick()
+        await listMetric.click()
         assert.equal(await page.getByRole('dialog').count(), 0)
         await listMetric.press('Escape')
         await openFromRow('SO-0002')
@@ -557,8 +554,49 @@ export function createBusinessProgressScenarios({
           const switcher = board.getByLabel('交付查看方式', { exact: true })
           await switcher.getByText('产品明细', { exact: true }).click()
           const line = board.locator('tr[data-progress-line-id="101"]')
+          const secondLine = board.locator('tr[data-progress-line-id="102"]')
+          const entry = secondLine.getByRole('button', { name: '查看进度：SO-0001 · 星星挂兔 · 第 2 行', exact: true })
+          const due = secondLine.locator('td[data-label="交付日期"]')
+          const detailReadCount = () => calls.filter((call) => call.method === 'get_progress').length
+          const readsBeforeOpen = detailReadCount()
+          const listURL = page.url()
           await assertTaskCopy(page, line.getByRole('button', { name: '复制订单号', exact: true }), 'SO-0001')
           await assertTaskCopy(page, line.getByRole('button', { name: '复制客户款号', exact: true }), 'STYLE-0001')
+          await secondLine.getByRole('button', { name: /查看.+大图/u }).click()
+          const closePreview = page.getByRole('button', { name: '关闭图片预览', exact: true })
+          await closePreview.waitFor()
+          await page.locator('.erp-business-image-preview__stage').click({ position: { x: 12, y: 12 } })
+          await closePreview.click()
+          await closePreview.waitFor({ state: 'hidden' })
+          const metric = secondLine.getByRole('button', { name: '查看已出货 / 订购数值与口径', exact: true })
+          await metric.click()
+          const hint = page.locator('.ant-popover:visible .erp-progress-metric-hint')
+          await hint.getByText('0 / 120 套', { exact: true }).click()
+          await metric.press('Escape')
+          await hint.waitFor({ state: 'hidden' })
+          assert.equal(await drawer.count(), 0, '复制、图片和数值提示各自操作')
+          assert.equal(detailReadCount(), readsBeforeOpen)
+          assert.equal(page.url(), listURL)
+          await due.scrollIntoViewIfNeeded()
+          const scrollTop = await board.locator('.erp-progress-list').evaluate((node) => node.scrollTop)
+          assert.equal(await due.evaluate((node) => getComputedStyle(node).cursor), 'pointer')
+          await due.click()
+          await waitForDetail('SO-0001')
+          await drawer.getByRole('tab', { name: '产品明细', exact: true, selected: true }).waitFor()
+          const selectedLine = drawer.locator('[data-progress-line-selected]')
+          await selectedLine.getByText('星星挂兔', { exact: true }).waitFor()
+          assert.equal(await selectedLine.getAttribute('data-progress-detail-line'), '102')
+          assert.equal(new URL(page.url()).searchParams.get('selected'), 'line:102')
+          assert.equal(calls.findLast((call) => call.method === 'get_progress').params.id, 1)
+          assert.equal(detailReadCount(), readsBeforeOpen + 1, '单击第 2 行只读取一次对应订单进度')
+          await drawer.getByRole('button', { name: '返回进度看板', exact: true }).click()
+          await drawer.waitFor({ state: 'hidden' })
+          assert(await entry.evaluate((node) => node === document.activeElement), '关闭后焦点回到第 2 行查看进度')
+          assert(Math.abs(await board.locator('.erp-progress-list').evaluate((node) => node.scrollTop) - scrollTop) <= 1, '关闭后保留产品明细列表滚动位置')
+          await entry.press('Space')
+          await selectedLine.getByText('星星挂兔', { exact: true }).waitFor()
+          await page.keyboard.press('Escape')
+          await drawer.waitFor({ state: 'hidden' })
           await switcher.getByText('整单', { exact: true }).click()
           await progressCard('SO-0001').waitFor()
         }
@@ -612,6 +650,23 @@ export function createBusinessProgressScenarios({
         await drawer.getByRole('button', { name: '返回进度看板', exact: true }).click()
         await drawer.waitFor({ state: 'hidden' })
         assert.equal(new URL(page.url()).searchParams.get('unlinked_only'), 'true')
+        if (name === 'erp-business-dashboard-desktop') {
+          await board.getByRole('tab', { name: '订单交付', exact: true }).click()
+          await board.getByLabel('交付查看方式', { exact: true }).getByText('产品明细', { exact: true }).click()
+          await page.getByRole('button', { name: '分栏', exact: true }).first().click()
+          const pane = page.locator('.erp-split-pane--left')
+          const line = pane.locator('tr[data-progress-line-id="102"]')
+          await line.locator('td[data-label="交付日期"]').click()
+          await waitForDetail('SO-0001')
+          await drawer.locator('[data-progress-detail-line="102"][data-progress-line-selected]').waitFor()
+          await waitForFiniteAnimations(page)
+          const bounds = await pane.boundingBox()
+          const detail = await drawer.boundingBox()
+          assert(bounds && detail && detail.x >= bounds.x - 1 && detail.x + detail.width <= bounds.x + bounds.width + 1, '进度弹窗保持在触发行所属栏')
+          await page.keyboard.press('Escape')
+          await drawer.waitFor({ state: 'hidden' })
+          assert(await line.getByRole('button', { name: /^查看进度：/u }).evaluate((node) => node === document.activeElement), '分栏内关闭时焦点回到触发行按钮')
+        }
       },
     }
   }

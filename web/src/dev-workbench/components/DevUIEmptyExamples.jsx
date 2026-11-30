@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Button, Form, Input, InputNumber } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
@@ -36,7 +36,7 @@ const STATES = [
   { value: 'data', label: '有数据' },
 ]
 
-export default function DevUIEmptyExamples() {
+export default function DevUIEmptyExamples({ usageExample }) {
   const [form] = Form.useForm()
   const [scene, setScene] = useState('form')
   const [states, setStates] = useState({
@@ -51,6 +51,16 @@ export default function DevUIEmptyExamples() {
   const [open, setOpen] = useState(false)
   const [saveStatus, setSaveStatus] = useState('尚未修改')
   const nextID = useRef(1)
+  useLayoutEffect(() => {
+    if (!usageExample?.startsWith('empty-')) return
+    const place = usageExample === 'empty-select' ? 'select' : 'list'
+    const state = usageExample === 'empty-recover' ? 'filtered' : usageExample === 'empty-reason' ? 'error' : 'empty'
+    setScene(place)
+    setOpen(place === 'select')
+    setStates((current) => ({ ...current, [place]: state }))
+    if (state === 'filtered') setKeyword('未匹配的订单')
+    if (place === 'select') setSearch('')
+  }, [usageExample])
   const updateState = (key, value) =>
     setStates((current) => ({ ...current, [key]: value }))
   const changeState = (value) => {
@@ -280,7 +290,7 @@ export default function DevUIEmptyExamples() {
           </div>
         </Form>
       </div>
-      <div hidden={scene !== 'list'} data-empty-demo="list">
+      <div hidden={scene !== 'list'} data-empty-demo="list" data-sample-part="empty-list">
         <div className="erp-ui-empty-examples__toolbar">
           <SearchInput
             aria-label="空提示样例订单搜索"

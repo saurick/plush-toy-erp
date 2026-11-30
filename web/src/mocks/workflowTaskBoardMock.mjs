@@ -2,6 +2,8 @@ import { getBusinessDocumentSectionKey, getBusinessDocumentTypeKey } from '../er
 import { WorkCenterPaginationPolicy } from '../common/consts/policies.generated.mjs'
 import { WorkflowTaskBoardSort } from '../common/consts/statuses.generated.mjs'
 import { getWorkflowTaskIdentity } from '../erp/utils/workflowTaskIdentity.mjs'
+import { workflowTaskDocumentKey } from '../erp/utils/workflowTaskBoardContract.mjs'
+import { isWorkflowApprovalTask } from '../erp/utils/workflowTaskActionContract.mjs'
 
 const TASK_BOARD_LANE_KEYS = Object.freeze([
   'actionable',
@@ -188,6 +190,56 @@ export function sortWorkbenchMockTasks(tasks, sort) {
     normalizeText(a.task_name).localeCompare(normalizeText(b.task_name)) || compareTaskIDDescending(a, b))
 }
 
+export function buildWorkflowTaskDocumentPageMock({ candidates, visibleTasks, params, snapshotAt }) {
+  let rows
+  if (params.document_view === 'groups') {
+    const groups = new Map()
+    for (const task of candidates) {
+      const key = workflowTaskDocumentKey(task) || task.id
+      if (groups.has(key)) groups.get(key).task_count += 1
+      else groups.set(key, { task, task_count: 1 })
+    }
+    rows = [...groups.values()]
+  } else {
+    const anchor = candidates.find((task) => task.id === params.document_anchor)
+    const key = workflowTaskDocumentKey(anchor)
+    const statuses = params.document_view === 'history' ? FINISHED_TASK_STATUS_KEYS : UNSETTLED_TASK_STATUS_KEYS
+    rows = key ? visibleTasks
+      .filter((task) => workflowTaskDocumentKey(task) === key && statuses.has(taskStatus(task)))
+      .sort((left, right) => params.document_view === 'history'
+        ? Number(right.completed_at || 0) - Number(left.completed_at || 0) || compareTaskIDDescending(left, right)
+        : compareTaskIDDescending(left, right))
+      .map((task) => ({ task, task_count: 1 })) : []
+  }
+  const offset = normalizeOffset(params.document_offset)
+  return { snapshot_at: snapshotAt, total: rows.length, rows: rows.slice(offset, offset + normalizeLimit(params.limit)) }
+}
+
+export function matchesWorkflowTaskMockListFilters(task, params, snapshotAt) {
+  const status = normalizeText(params.status ?? params.status_key) || 'all'
+  const sourceType = getBusinessDocumentTypeKey(params.source_type)
+  const assignee = normalizeText(params.assignee)
+  const dayStart = Math.floor((snapshotAt + 8 * 3600) / 86400) * 86400 - 8 * 3600
+  const periodDays = { today: 1, '7d': 7, '30d': 30 }[params.period]
+  const from = periodDays ? dayStart - (periodDays - 1) * 86400 : params.period === 'custom' ? Date.parse(`${params.date_from}T00:00:00+08:00`) / 1000 : null
+  const before = periodDays ? dayStart + 86400 : params.period === 'custom' ? Date.parse(`${params.date_to}T00:00:00+08:00`) / 1000 + 86400 : null
+  const dueFrom = params.due_date_from ? Date.parse(`${params.due_date_from}T00:00:00+08:00`) / 1000 : null
+  const dueBefore = params.due_date_to ? Date.parse(`${params.due_date_to}T00:00:00+08:00`) / 1000 + 86400 : null
+  return (from === null || (task.completed_at >= from && task.completed_at < before)) &&
+    (dueFrom === null || (task.due_at >= dueFrom && task.due_at < dueBefore)) &&
+    (params.todo_only !== true || UNSETTLED_TASK_STATUS_KEYS.has(taskStatus(task))) &&
+    (params.approval_only !== true || (UNSETTLED_TASK_STATUS_KEYS.has(taskStatus(task)) && isWorkflowApprovalTask(task))) &&
+    matchesKeyword(task, params.keyword) &&
+    matchesStatus(task, status, snapshotAt) &&
+    matchesDue(task, params.due || 'all', snapshotAt) &&
+    (!assignee || (assignee === 'unassigned' ? !task.assignee_id : Number(assignee) === task.assignee_id)) &&
+    (!params.stage_key || task.discovery?.stage_key === params.stage_key) &&
+    (!params.module_key || task.discovery?.module_key === params.module_key) &&
+    (!params.chain_key || task.discovery?.chain_key === params.chain_key) &&
+    (!sourceType || getBusinessDocumentTypeKey(task.source_type) === sourceType) &&
+    (!params.source_section || params.source_section === 'all' || getBusinessDocumentSectionKey(task.source_type) === params.source_section)
+}
+
 export function buildWorkflowTaskBoardMock({
   tasks = [],
   params = {},
@@ -221,27 +273,8 @@ export function buildWorkflowTaskBoardMock({
         .filter(Boolean)
     ),
   ].sort((left, right) => left.localeCompare(right))
-  const sourceType = getBusinessDocumentTypeKey(params.source_type)
-  const assignee = normalizeText(params.assignee)
-  const dayStart = Math.floor((normalizedSnapshotAt + 8 * 3600) / 86400) * 86400 - 8 * 3600
-  const periodDays = { today: 1, '7d': 7, '30d': 30 }[params.period]
-  const from = periodDays ? dayStart - (periodDays - 1) * 86400 : params.period === 'custom' ? Date.parse(`${params.date_from}T00:00:00+08:00`) / 1000 : null
-  const before = periodDays ? dayStart + 86400 : params.period === 'custom' ? Date.parse(`${params.date_to}T00:00:00+08:00`) / 1000 + 86400 : null
-  const dueFrom = params.due_date_from ? Date.parse(`${params.due_date_from}T00:00:00+08:00`) / 1000 : null
-  const dueBefore = params.due_date_to ? Date.parse(`${params.due_date_to}T00:00:00+08:00`) / 1000 + 86400 : null
   const filteredTasks = visibleTasks
-    .filter(
-      (task) =>
-        (from === null || (task.completed_at >= from && task.completed_at < before)) &&
-        (dueFrom === null || (task.due_at >= dueFrom && task.due_at < dueBefore)) &&
-        (params.todo_only !== true || UNSETTLED_TASK_STATUS_KEYS.has(taskStatus(task))) &&
-        matchesKeyword(task, params.keyword) &&
-        matchesStatus(task, status, normalizedSnapshotAt) &&
-        matchesDue(task, due, normalizedSnapshotAt) &&
-        (!assignee || (assignee === 'unassigned' ? !task.assignee_id : Number(assignee) === task.assignee_id)) &&
-        (!sourceType || getBusinessDocumentTypeKey(task.source_type) === sourceType) &&
-        (!params.source_section || params.source_section === 'all' || getBusinessDocumentSectionKey(task.source_type) === params.source_section)
-    )
+    .filter((task) => matchesWorkflowTaskMockListFilters(task, params, normalizedSnapshotAt))
     .sort((a, b) => {
       if (params.sort === WorkflowTaskBoardSort.TIME_ASC || params.sort === WorkflowTaskBoardSort.TIME_DESC) {
         return compareTaskTimes(a, b, params.sort) || compareTaskIDDescending(a, b)
@@ -299,6 +332,14 @@ rows: rows.slice(offset, offset + normalizeLimit(params.limit)) }
   }
   const limit = normalizeLimit(params.limit)
   const offset = normalizeOffset(params.offset)
+  if (params.document_view) {
+    return buildWorkflowTaskDocumentPageMock({
+      candidates: laneKey === 'all' ? filteredTasks : laneTasks[laneKey],
+      visibleTasks,
+      params,
+      snapshotAt: normalizedSnapshotAt,
+    })
+  }
 
   return {
     snapshot_at: normalizedSnapshotAt,

@@ -1,17 +1,10 @@
 import { DIAGRAM_DOMAINS, DIAGRAM_NODE_TYPES } from '../../common/components/diagram/diagramSemantics.mjs'
-
-import { CHAIN_OUTLET_LEGEND, CHAIN_RECORD_END_LEGEND, CHAIN_TERMINAL_LEGEND, businessChainNodeOutline } from './devBusinessChainDesignView.mjs'
 import { ERP_LIGHT_PALETTE } from '../../common/theme/erpThemePalette.mjs'
+import { CHAIN_CANVAS_RELATIONS, CHAIN_DESIGN_OUTLINE_GROUPS, CHAIN_OUTLET_LEGEND, CHAIN_RECORD_END_LEGEND, CHAIN_TERMINAL_LEGEND, businessChainNodeOutline, businessChainSystemOutlinePath } from './devBusinessChainDesignView.mjs'
+
+export { CHAIN_CANVAS_RELATIONS }
 
 export const CHAIN_CANVAS_OPERATIONS = '拖空白平移 · Ctrl / ⌘ + 滚轮缩放。全流程地图和阶段排布可切换横竖方向。'
-export const CHAIN_CANVAS_RELATIONS = Object.freeze({
-  known: '办理 / 推进',
-  exception: '异常分支',
-  correction: '过账后纠正',
-  unknown: '待核对的参考线',
-  supplies: '供给关系',
-  cross_cuts: '横切影响',
-})
 
 const font = 'system-ui, "PingFang SC", "Microsoft YaHei", sans-serif'
 const ink = '#24302b'
@@ -25,6 +18,11 @@ const relationStyle = (kind) => ({
 })
 const exceptionNodeStroke = `stroke="${relationStyle('exception').color}" stroke-width="3" stroke-dasharray="9 6"`
 const tint = (hex, amount = 0.16) => `#${hex.slice(1).match(/../gu).map((part) => Math.round(parseInt(part, 16) * amount + 255 * (1 - amount)).toString(16).padStart(2, '0')).join('')}`
+const exportLabelPaint = (kind) => {
+  const accent = kind === 'correction' ? ERP_LIGHT_PALETTE.info
+    : kind === 'exception' ? ERP_LIGHT_PALETTE.warning : null
+  return { fill: accent ? tint(accent, 0.08) : 'white', border: accent || ERP_LIGHT_PALETTE.border, color: accent || ink }
+}
 
 // Capture the rendered graph in its unscaled coordinates, including off-screen
 // and negative positions. No camera change, re-layout or hidden node expansion.
@@ -34,7 +32,7 @@ export function captureBusinessChainExport(surface, scale) {
   const origin = surface.getBoundingClientRect()
   const box = (rect) => ({ x: (rect.x - origin.x) / scale, y: (rect.y - origin.y) / scale, width: rect.width / scale, height: rect.height / scale })
   const bounds = []
-  const textRuns = (element, color = ink) => {
+  const textRuns = (element, color = ink, textScale = 1) => {
     const result = []
     const walker = document.createTreeWalker(element, window.NodeFilter.SHOW_TEXT)
     const segmenter = new Intl.Segmenter('zh', { granularity: 'grapheme' })
@@ -42,7 +40,7 @@ export function captureBusinessChainExport(surface, scale) {
       if ((!element.closest('svg') && node.parentElement.closest('svg')) || !node.textContent.trim()) continue
       const parent = node.parentElement
       const style = window.getComputedStyle(parent)
-      const size = parseFloat(style.fontSize)
+      const size = parseFloat(style.fontSize) * textScale
       const clippedRole = parent.hasAttribute('data-role-label') && parent.scrollWidth > parent.clientWidth
       const clipAt = clippedRole ? box(parent.getBoundingClientRect()).x + parent.clientWidth - size : Infinity
       let line = null
@@ -71,58 +69,119 @@ export function captureBusinessChainExport(surface, scale) {
     bounds.push(...result)
     return result
   }
-  const nodes = [...surface.querySelectorAll('[data-design-node], [data-handoff-chain]')].map((element) => {
+  const nodes = [...surface.querySelectorAll('[data-design-node]')].map((element) => {
     const body = element.querySelector('.erp-chain-design__node-body') || element
-    const rect = box(body.getBoundingClientRect())
+    const rect = box((element.hasAttribute('data-overview-card') ? element : body).getBoundingClientRect())
     bounds.push(rect)
     const texts = [...body.children].filter((child) => ['SMALL', 'STRONG'].includes(child.tagName)).flatMap((child) => textRuns(child, child.tagName === 'SMALL' ? muted : ink))
-    const icons = [...body.querySelectorAll('svg')].map((icon) => ({
+    const icons = [...body.querySelectorAll('svg:not(.erp-chain-design__system-outline)')].map((icon) => ({
       ...box(icon.getBoundingClientRect()),
       viewBox: icon.getAttribute('viewBox'),
       paths: [...icon.querySelectorAll('path')].map((path) => path.getAttribute('d')),
     }))
-    return { ...rect, id: element.dataset.designNode || element.dataset.handoffChain, type: element.dataset.type || 'group', domain: element.dataset.domain, terminal: element.hasAttribute('data-terminal'), exception: element.hasAttribute('data-exception-node'), roleHighlight: element.dataset.roleHighlighted, roleLabel: body.querySelector('[data-role-label]')?.textContent, texts, icons }
+    return { ...rect, id: element.dataset.designNode, type: element.dataset.type || 'group', domain: element.dataset.domain, terminal: element.hasAttribute('data-terminal'), exception: element.hasAttribute('data-exception-node'), roleHighlight: element.dataset.roleHighlighted, roleLabel: body.querySelector('[data-role-label]')?.textContent, texts, icons }
   })
-  const edges = [...surface.querySelectorAll('[data-design-edge]')].map((element) => {
+  const edges = [...surface.querySelectorAll('[data-design-edge], [data-neighbor-wire]')].flatMap((element) => {
     const path = element.querySelector('.erp-chain-design__edge')
-    const b = path.getBBox()
-    bounds.push({ x: b.x, y: b.y, width: b.width, height: b.height })
-    const label = element.querySelector('text')
-    const backdrop = element.querySelector('.erp-chain-design__edge-label rect')?.getBoundingClientRect()
+    const d = path.getAttribute('d')
+    const neighbors = element.hasAttribute('data-neighbor-wire')
+    if (!d || (neighbors && !path.ownerSVGElement.getBoundingClientRect().width)) return []
+    const matrix = path.getScreenCTM()
+    const factor = matrix.a / scale
+    const x = (matrix.e - origin.x) / scale
+    const y = (matrix.f - origin.y) / scale
+    bounds.push(box(path.getBoundingClientRect()))
+    const group = element.querySelector('.erp-chain-design__edge-label')
+    const label = group?.querySelector('text')
+    const background = group?.querySelector('rect')
+    const backdrop = background?.getBoundingClientRect()
     const labelBox = backdrop?.width ? box(backdrop) : null
     if (labelBox) bounds.push(labelBox)
+    const borderWidth = labelBox ? factor : 0
     const leader = element.querySelector('.erp-chain-design__outlet-leader')
-    const outlet = labelBox && leader ? {
+    const outlet = labelBox && group.dataset.labelPlacement === 'callout' ? {
       label: label.textContent,
-      unit: 1 / scale,
-      x1: leader.x1.baseVal.value,
-      y1: leader.y1.baseVal.value,
-      x2: leader.x2.baseVal.value,
-      y2: leader.y2.baseVal.value,
+      unit: borderWidth,
+      x1: x + leader.x1.baseVal.value * factor,
+      y1: y + leader.y1.baseVal.value * factor,
+      x2: x + leader.x2.baseVal.value * factor,
+      y2: y + leader.y2.baseVal.value * factor,
     } : null
-    return {
+    const relation = element.dataset.relationKind
+    const kind = ({ corrects: 'correction', supplies: 'supplies', cross_cuts: 'cross_cuts' })[relation] || element.dataset.designEdge || 'known'
+    const pathStyle = window.getComputedStyle(path)
+    return [{
       from: element.dataset.edgeFrom,
       to: element.dataset.edgeTo,
-      kind: ['supplies', 'cross_cuts'].includes(element.dataset.relationKind) ? element.dataset.relationKind : element.dataset.designEdge,
-      d: path.getAttribute('d'),
+      neighbors,
+      kind,
+      d,
+      transform: neighbors ? `translate(${number(x)} ${number(y)}) scale(${number(factor)})` : null,
+      lineStyle: neighbors ? { dash: pathStyle.strokeDasharray } : null,
       title: element.querySelector('title')?.textContent || '',
       labelBox,
+      labelRadius: labelBox && background.rx.baseVal.value * factor,
+      borderWidth,
       outlet,
-      texts: label ? textRuns(label, relationStyle(element.dataset.designEdge).color) : [],
-    }
+      texts: labelBox ? textRuns(label, ink, factor) : [],
+    }]
   })
-  const lanes = [...surface.querySelectorAll('.erp-chain-design__lane, .erp-chain-design__section-title')].map((element) => {
+  for (const track of surface.querySelectorAll('.erp-chain-design__neighbor-track')) {
+    const pill = track.querySelector('.erp-chain-design__edge-pill')
+    const trackBox = box(track.getBoundingClientRect())
+    const labelBox = box(pill.getBoundingClientRect())
+    const style = window.getComputedStyle(pill)
+    const unit = 1 / scale
+    const left = trackBox.x + 2 * unit
+    const right = trackBox.x + trackBox.width - 2 * unit
+    const y = trackBox.y + trackBox.height / 2
+    const upstream = track.dataset.direction === 'upstream'
+    bounds.push(trackBox, labelBox)
+    edges.push({
+      neighbors: true,
+      kind: 'exception',
+      d: `M ${number(upstream ? right : left)} ${number(y)} H ${number(upstream ? left : right)}`,
+      lineStyle: { width: number(unit), dash: `${number(4 * unit)} ${number(3 * unit)}` },
+      title: track.getAttribute('aria-label'),
+      labelBox,
+      labelRadius: labelBox.height / 2,
+      borderWidth: parseFloat(style.borderTopWidth) * unit,
+      texts: textRuns(pill, ink, unit),
+    })
+  }
+  const lanes = [...surface.querySelectorAll('.erp-chain-design__lane, [data-chain-section], [data-overview-band], [data-chain-stage-caption]')].map((element) => {
     const rect = box(element.getBoundingClientRect())
     const style = window.getComputedStyle(element)
+    const section = element.dataset.chainSection
+    const title = element.querySelector('strong')
     bounds.push(rect)
     return {
       ...rect,
-      domain: element.dataset.domain,
-      fill: style.backgroundColor,
-      border: style.borderTopColor,
-      texts: textRuns(element, window.getComputedStyle(element.querySelector('strong')).color),
+      section,
+      domain: element.dataset.domain || 'group',
+      heading: element.hasAttribute('data-chain-stage-caption'),
+      fill: section ? ERP_LIGHT_PALETTE.surfaceSoft : element.hasAttribute('data-chain-stage-caption') ? 'white' : style.backgroundColor,
+      border: section ? ERP_LIGHT_PALETTE.border : style.borderTopColor,
+      texts: section && title ? [{ x: rect.x + 12, y: rect.y + 10, text: title.textContent, size: 16, weight: '600', color: ink }]
+        : textRuns(element, element.hasAttribute('data-chain-stage-caption') ? muted : window.getComputedStyle(title || element).color),
     }
   })
+  const neighbors = surface.querySelector('.erp-chain-design__neighbors')
+  if (neighbors) {
+    const rect = box(neighbors.getBoundingClientRect())
+    const style = window.getComputedStyle(neighbors)
+    const textScale = new window.DOMMatrix(style.transform).a
+    bounds.push(rect)
+    lanes.push({
+      ...rect,
+      domain: 'group',
+      neighbors: true,
+      fill: ERP_LIGHT_PALETTE.surface,
+      border: ERP_LIGHT_PALETTE.border,
+      texts: [...neighbors.querySelectorAll('header strong, header p, [data-neighbor-side] > strong, [data-neighbor-current], .erp-chain-design__neighbor-exceptions > strong, .erp-chain-design__neighbor-end, [data-overview-relation], [data-neighbor-selection] [role="status"]')]
+        .flatMap((element) => textRuns(element, ink, textScale)),
+    })
+  }
   return { nodes, edges, lanes, bounds }
 }
 
@@ -131,6 +190,9 @@ const textSvg = (run) => `<text x="${number(run.x)}" y="${number(run.y)}" font-s
 
 function nodeFrameSvg(box, { outline, fill, color, exception, terminal, cornerRadius = 4 }) {
   const border = exception ? exceptionNodeStroke : `stroke="${color}"`
+  if (outline === 'shallow-cut') {
+    return `<path d="${businessChainSystemOutlinePath(box, 1.5)}" fill="${fill}" ${border}${exception ? '' : ' stroke-width="1.65"'} stroke-linejoin="round"/>`
+  }
   const rounded = outline === 'rounded'
   if (outline === 'capsule') cornerRadius = number(Math.min(box.width, box.height) / 2)
   const outer = rectSvg(box, `rx="${rounded ? number(box.width / 8) : cornerRadius}" ry="${rounded ? number(box.height / 4) : cornerRadius}" fill="${fill}" ${border}`)
@@ -143,27 +205,32 @@ function exportGraph(snapshot) {
   const graph = []
   for (const lane of snapshot.lanes) {
     graph.push(
-      `<g data-export-lane="${escape(lane.domain)}">`,
-      rectSvg(lane, `fill="${escape(lane.fill)}" stroke="${escape(lane.border)}"`),
+      `<g data-export-lane="${escape(lane.domain)}"${lane.section ? ` data-export-chain-section="${escape(lane.section)}"` : ''}${lane.neighbors ? ' data-export-neighbors="true"' : ''}${lane.heading ? ' data-export-stage-caption="true"' : ''}>`,
+      rectSvg(lane, `fill="${escape(lane.fill)}" stroke="${escape(lane.heading ? 'none' : lane.border)}"`),
       ...lane.texts.map(textSvg),
       '</g>'
     )
   }
   for (const edge of snapshot.edges) {
     const style = relationStyle(edge.kind)
-    graph.push(`<g data-export-edge="${escape(edge.kind)}"><title>${escape(edge.title)}</title><path d="${escape(edge.d)}" fill="none" stroke="${style.color}" stroke-width="1.5" stroke-dasharray="${style.dash || 'none'}"${edge.kind !== 'unknown' ? ` marker-end="url(#export-arrow-${style.arrow})"` : ''}/>`)
-    if (edge.outlet) {
-      const { label, unit, x1, y1, x2, y2 } = edge.outlet
-      const stroke = `stroke="${style.color}" stroke-width="${number(unit)}"`
-      const dash = edge.kind === 'exception' ? ` stroke-dasharray="${number(3 * unit)} ${number(2 * unit)}"` : ''
+    const { width = 1.5, dash = style.dash } = edge.lineStyle || {}
+    const type = edge.neighbors ? 'data-export-neighbor-edge' : 'data-export-edge'
+    const transform = edge.transform ? ` transform="${edge.transform}"` : ''
+    graph.push(`<g ${type}="${escape(edge.kind)}"><title>${escape(edge.title)}</title><path d="${escape(edge.d)}"${transform} fill="none" stroke="${style.color}" stroke-width="${escape(width)}" stroke-dasharray="${escape(dash || 'none')}" stroke-linecap="round" stroke-linejoin="round"${edge.kind !== 'unknown' ? ` marker-end="url(#export-arrow-${style.arrow})"` : ''}/>`)
+    if (edge.labelBox) {
+      const paint = exportLabelPaint(edge.kind)
+      const { outlet } = edge
+      graph.push(`<g data-export-label="true"${outlet ? ` data-export-outlet="${escape(outlet.label)}"` : ''}>`)
+      if (outlet) {
+        const { unit, x1, y1, x2, y2 } = outlet
+        graph.push(`<line x1="${number(x1)}" y1="${number(y1)}" x2="${number(x2)}" y2="${number(y2)}" stroke="${style.color}" stroke-width="${number(unit)}"/>`)
+      }
       graph.push(
-        `<g data-export-outlet="${escape(label)}"><line x1="${number(x1)}" y1="${number(y1)}" x2="${number(x2)}" y2="${number(y2)}" ${stroke}/>`,
-        rectSvg(edge.labelBox, `rx="${number(3 * unit)}" fill="white" ${stroke}${dash}`),
-        ...edge.texts.map(textSvg),
+        rectSvg(edge.labelBox, `rx="${number(edge.labelRadius || edge.labelBox.height / 2)}" fill="${paint.fill}" stroke="${paint.border}" stroke-width="${number(edge.borderWidth || 1)}"`),
+        ...edge.texts.map((run) => textSvg({ ...run, color: paint.color })),
         '</g>'
       )
     } else {
-      if (edge.labelBox) graph.push(rectSvg(edge.labelBox, 'fill="white"'))
       graph.push(...edge.texts.map(textSvg))
     }
     graph.push('</g>')
@@ -193,9 +260,8 @@ top,
 
 export function renderBusinessChainExport(snapshot, { title, context, exportedAt, includeLegend = true, includeOperations = true }, measureText) {
   const main = snapshot.nodes.length ? graphBounds(snapshot) : null
-  const handoffs = snapshot.handoffs && graphBounds(snapshot.handoffs)
   const padding = 28
-  const width = Math.ceil(Math.max(720, Math.max(main?.width || 0, handoffs?.width || 0) + padding * 2))
+  const width = Math.ceil(Math.max(720, (main?.width || 0) + padding * 2))
   const blocks = []
   let cursor = padding
   const paragraph = (text, size = 14, weight = '400', color = muted, inset = 0) => {
@@ -215,17 +281,18 @@ export function renderBusinessChainExport(snapshot, { title, context, exportedAt
   paragraph(context)
   paragraph(`规则示意 · ${snapshot.nodes.length} 个节点 · ${snapshot.edges.length} 条关系 · ${exportedAt}`, 12)
   cursor += 22
-  if (handoffs) {
-    paragraph(`对外交接 · ${snapshot.handoffs.edges.length} 条`, 16, '600', ink)
-    blocks.push(`<g data-export-handoffs="true" transform="translate(${number(padding - handoffs.left)} ${number(cursor - handoffs.top)})">${exportGraph(snapshot.handoffs)}</g>`)
-    cursor += handoffs.height + 22
-    if (main) paragraph('链内步骤', 16, '600', ink)
-  }
   if (main) blocks.push(`<g data-export-graph="true" transform="translate(${number(padding - main.left)} ${number(cursor - main.top)})">${exportGraph(snapshot)}</g>`)
   cursor += (main?.height || 0) + 30
-  if (snapshot.related?.length) {
-    paragraph('本链交接', 16, '600', ink)
-    for (const label of snapshot.related) paragraph(label)
+  if (snapshot.related?.rows.length) {
+    const { title: relatedTitle, rows } = snapshot.related
+    blocks.push('<g data-export-related="true">')
+    paragraph(`${relatedTitle}（${rows.length}）`, 16, '600', ink)
+    for (const { key, direction, label } of rows) {
+      blocks.push(`<g data-export-relation="${escape(key)}">`)
+      paragraph(`${direction}：${label}`)
+      blocks.push('</g>')
+    }
+    blocks.push('</g>')
   }
   if (includeLegend || includeOperations) {
     blocks.push(`<path d="M ${padding} ${cursor} H ${width - padding}" stroke="#d5dfda"/>`)
@@ -239,7 +306,14 @@ export function renderBusinessChainExport(snapshot, { title, context, exportedAt
       blocks.push(rectSvg({ x: padding, y: cursor + 3, width: 12, height: 12 }, `rx="2" fill="${entry.color}"`))
       paragraph(entry.label, 13, '400', muted, 22)
     }
-    paragraph(`节点类型：${[...new Set(snapshot.nodes.map((node) => DIAGRAM_NODE_TYPES[node.type]))].filter(Boolean).join('、')}`, 13)
+    if (snapshot.nodes.length) paragraph('节点类型与轮廓', 13, '600', ink)
+    for (const { key, label } of CHAIN_DESIGN_OUTLINE_GROUPS) {
+      const names = [...new Set(snapshot.nodes.filter((node) => businessChainNodeOutline(node.type, node.terminal) === key).map((node) => DIAGRAM_NODE_TYPES[node.type]).filter(Boolean))]
+      if (!names.length) continue
+      const box = { x: padding, y: cursor + 1, width: 42, height: 16 }
+      blocks.push(`<g data-export-legend-outline="${key}">${nodeFrameSvg(box, { outline: key, fill: 'none', color: muted, cornerRadius: 1 })}</g>`)
+      paragraph(`${label} · ${names.join('、')}`, 13, '400', muted, 62)
+    }
     if (snapshot.nodes.some((node) => businessChainNodeOutline(node.type, node.terminal) === 'capsule')) {
       const box = { x: padding, y: cursor + 1, width: 42, height: 16 }
       blocks.push(`<g data-export-legend-outline="capsule">${nodeFrameSvg(box, { outline: 'capsule', fill: 'none', color: muted })}</g>`)
@@ -250,8 +324,8 @@ export function renderBusinessChainExport(snapshot, { title, context, exportedAt
       blocks.push(nodeFrameSvg(box, { outline: 'double', fill: 'none', color: muted }), textSvg({ x: padding + 16, y: cursor + 1, text: '◉', size: 12 }))
       paragraph(CHAIN_RECORD_END_LEGEND, 13, '400', muted, 62)
     }
-    if (snapshot.edges.some((edge) => edge.outlet)) {
-      blocks.push(rectSvg({ x: padding, y: cursor, width: 40, height: 18 }, `rx="3" fill="white" stroke="${muted}"`),
+    if (snapshot.edges.some((edge) => edge.labelBox)) {
+      blocks.push(rectSvg({ x: padding, y: cursor, width: 40, height: 18 }, `rx="9" fill="white" stroke="${muted}"`),
         textSvg({ x: padding + 8, y: cursor + 1, text: '条件', size: 12, weight: '600' }))
       paragraph(CHAIN_OUTLET_LEGEND, 13, '400', muted, 62)
     }
@@ -259,7 +333,7 @@ export function renderBusinessChainExport(snapshot, { title, context, exportedAt
       blocks.push(rectSvg({ x: padding, y: cursor + 2, width: 42, height: 16 }, `rx="3" fill="none" ${exceptionNodeStroke}`))
       paragraph('异常分支节点', 13, '400', muted, 62)
     }
-    for (const kind of new Set([...snapshot.edges, ...(snapshot.handoffs?.edges || [])].map((edge) => edge.kind))) {
+    for (const kind of new Set(snapshot.edges.map((edge) => edge.kind))) {
       const style = relationStyle(kind)
       blocks.push(`<path d="M ${padding} ${cursor + 10} h 48" fill="none" stroke="${style.color}" stroke-width="1.5" stroke-dasharray="${style.dash || 'none'}"${kind !== 'unknown' ? ` marker-end="url(#export-arrow-${style.arrow})"` : ''}/>`)
       paragraph(CHAIN_CANVAS_RELATIONS[kind], 13, '400', style.color, 62)
@@ -313,13 +387,10 @@ export async function businessChainExportBlob(artifact, format) {
   }
 }
 
-export function createBusinessChainExport(surface, scale, options) {
+export function createBusinessChainExport(surface, scale, { related, ...options }) {
   const context = document.createElement('canvas').getContext('2d')
-  const snapshot = captureBusinessChainExport(surface, scale)
-  const handoffs = surface.closest('.erp-chain-design__canvas-area')?.querySelector('.erp-chain-handoffs__plot')
-  if (handoffs) snapshot.handoffs = captureBusinessChainExport(handoffs, 1)
-  snapshot.related = [...(surface.closest('.erp-chain-design__canvas-area')?.querySelectorAll('.erp-chain-design__handoff-links button') || [])].map((button) => button.getAttribute('aria-label'))
-  if (!snapshot.nodes.length && !snapshot.handoffs?.nodes.length && !snapshot.related.length) throw new Error('当前筛选没有可导出的内容。')
+  const snapshot = { ...captureBusinessChainExport(surface, scale), related }
+  if (!snapshot.nodes.length && !related?.rows.length) throw new Error('当前筛选没有可导出的内容。')
   return renderBusinessChainExport(snapshot, options, (text, size, weight) => {
     context.font = `${weight} ${size}px ${font}`
     return context.measureText(text).width

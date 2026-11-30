@@ -4,7 +4,7 @@ import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { RpcErrorCode } from '@/common/consts/errorCodes'
-import { downloadBusinessAttachment } from '../../api/attachmentApi.mjs'
+import { downloadBusinessAttachment } from '@/common/api/attachmentReadApi.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
 import { createProductImageLoader } from '../../utils/productImageLoader.mjs'

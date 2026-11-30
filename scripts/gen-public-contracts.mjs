@@ -111,6 +111,7 @@ const rpcDocsStart = '<!-- BEGIN GENERATED RPC FIELD CONTRACTS -->'
 const rpcDocsEnd = '<!-- END GENERATED RPC FIELD CONTRACTS -->'
 const requestFieldType = (field) => field.nullable && !field.type.split(/\s*\|\s*/u).includes('null') ? `${field.type} | null` : field.type
 const rpcTableCell = (value) => String(value ?? '').replaceAll('|', '&#124;').replace(/\s+/gu, ' ').trim()
+const rpcFieldSource = ({ source }) => source?.path && source.symbol ? ` 依据：\`${source.path}#${source.symbol}\`。` : ''
 
 function completeManualRPCTables(catalog, source) {
   const lines = source.split('\n')
@@ -183,7 +184,8 @@ function completeManualRPCTables(catalog, source) {
         for (const field of current[part] || []) {
           const old = originals.get(field.name)
           const description = old?.at(-1) || ''
-          const generated = /^(解析器 |后端返回映射字段|由后端实际解析读取|当前参数白名单接受|读取 JSON 原值)/u.test(description) || /依据：`server\/[^`]+:\d+`。$/u.test(description)
+          const generated = /^(解析器 |后端返回映射字段|由后端实际解析读取|当前参数白名单接受|读取 JSON 原值)/u.test(description) ||
+            /^(?:拒绝条件：.* )?依据：`server\/[^`]+\.go(?::\d+|#[^`]+)`。$/u.test(description)
           if (old && !generated) {
             if (part === 'parameters') {
               const accepted = new Set(requestFieldType(field).split(' | '))
@@ -192,7 +194,7 @@ function completeManualRPCTables(catalog, source) {
             }
             fieldRows.set(field.name, part === 'parameters' ? `| \`${field.name}\` | ${cell(old[1])} | ${cell(old[2])} | ${cell(description)} |` : `| \`${field.name}\` | ${cell(field.type)} | ${cell(description)} |`)
           } else {
-            const reference = field.source?.path ? ` 依据：\`${field.source.path}:${field.source.line}\`。` : ''
+            const reference = rpcFieldSource(field)
             fieldRows.set(field.name, part === 'parameters' ? `| \`${field.name}\` | ${cell(requestFieldType(field))} | ${cell(field.required)} | ${cell(field.description)}${reference} |` : `| \`${field.name}\` | ${cell(field.type)} | ${reference.trim() || '后端返回映射。'} |`)
           }
         }
@@ -233,7 +235,6 @@ export function renderRPCDocumentation(catalog, source) {
   const begin = source.indexOf(rpcDocsStart)
   const methods = new Set(Object.entries(catalog.rpc).flatMap(([domain, names]) => Object.values(names).map((method) => `${domain}.${method}`)))
   const cell = rpcTableCell
-  const sourceRef = (field) => field.source?.path && field.source?.line ? ` 依据：\`${field.source.path}:${field.source.line}\`。` : ''
   const body = []
   for (const key of [...methods].sort()) {
     const [domainKey, method] = key.split('.')
@@ -246,16 +247,16 @@ export function renderRPCDocumentation(catalog, source) {
     const result = { jsonrpc: '2.0', id: request.id, result: { code: 0, ...(typeof contract.example.message === 'string' ? { message: contract.example.message } : {}), data: contract.example.data } }
     body.push(`#### ${names.get(key)} \`${key}\``, '', '##### 请求参数', '')
     appendRPCFieldTables(body, ['| 字段 | 类型 | 必填条件 | 说明 |', '| --- | --- | --- | --- |'], fields,
-      (field) => `| \`${cell(field.name)}\` | ${cell(requestFieldType(field))} | ${cell(field.required)} | ${cell(field.description)}${sourceRef(field)} |`)
+      (field) => `| \`${cell(field.name)}\` | ${cell(requestFieldType(field))} | ${cell(field.required)} | ${cell(field.description)}${rpcFieldSource(field)} |`)
     body.push('', fields.length ? '对象引用、权限、状态和并发版本由后端校验。' : '此方法不读取业务参数；示例使用空对象。', '', '```json', JSON.stringify(request, null, 2), '```', '', '##### 返回结果', '', '| 返回字段 | 类型 | 说明 |', '| --- | --- | --- |', '| `result.code` | integer | 成功为 0；错误复用正式码表。 |', '| `result.message` | string | 业务结果提示。 |', `| \`result.data\` | ${cell(contract.dataType)}${contract.dataType === 'null' ? '' : ' / null'} | 当前方法的返回内容。 |`, '')
     appendRPCFieldTables(body, ['| 返回字段 | 类型 | 说明 |', '| --- | --- | --- |'], response,
-      (field) => `| \`${cell(field.name)}\` | ${cell(field.type)} | ${sourceRef(field).trim() || '后端返回映射。'} |`)
+      (field) => `| \`${cell(field.name)}\` | ${cell(field.type)} | ${rpcFieldSource(field).trim() || '后端返回映射。'} |`)
     body.push('', '```json', JSON.stringify(result, null, 2), '```', '')
-    if (contract.example.source) body.push(`样例依据：[${contract.example.test}](../${contract.example.source.path.replace(/^server\//u, '')}) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。`, '')
+    if (contract.example.source) body.push(`样例依据：[${contract.example.source.symbol}](../${contract.example.source.path.replace(/^server\//u, '')}) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。`, '')
     else body.push('样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。', '')
-    if (contract.example.verification?.source) body.push(`执行核对入口：[${contract.example.verification.test}/${contract.example.verification.case}](../${contract.example.verification.source.path.replace(/^server\//u, '')})；实际执行状态读取对应源码身份的原始回执。`, '')
+    if (contract.example.verification?.source) body.push(`执行核对入口：[${contract.example.verification.source.symbol}/${contract.example.verification.case}](../${contract.example.verification.source.path.replace(/^server\//u, '')})；实际执行状态读取对应源码身份的原始回执。`, '')
   }
-  const generated = `${rpcDocsStart}\n\n本节由 \`node scripts/gen-public-contracts.mjs\` 从后端解析器、DTO、返回映射和模拟样例生成；前文已维护的调用合同不在此重复。字段按所属对象分组，长表分段，完整路径保持可检索。\n\n所有方法共用以下阅读规则：必填、清空和条件分支按解析器及领域校验执行；返回字段的可见性由权限、状态和查询范围决定。JSON 只展示模拟值与数组示例项，完整字段见各组表格，不代表当前业务数据或第三方验收。\n\n${body.join('\n')}\n${rpcDocsEnd}`
+  const generated = `${rpcDocsStart}\n\n本节由 \`node scripts/gen-public-contracts.mjs\` 从后端解析器、DTO、返回映射和模拟样例生成；前文已维护的调用合同不在此重复。字段按所属对象分组，长表分段，完整路径保持可检索。源码依据使用 \`仓库相对路径#Go 声明\`，打开文件后可按函数、方法、类型或字段名搜索。\n\n所有方法共用以下阅读规则：必填、清空和条件分支按解析器及领域校验执行；返回字段的可见性由权限、状态和查询范围决定。JSON 只展示模拟值与数组示例项，完整字段见各组表格，不代表当前业务数据或第三方验收。\n\n${body.join('\n')}\n${rpcDocsEnd}`
   return begin >= 0 ? completeManualRPCTables(catalog, parts.before) + generated + completeManualRPCTables(catalog, parts.after) : `${completeManualRPCTables(catalog, source).trimEnd()}\n\n## 全量接口字段合同 / RPC Field Contracts\n\n${generated}\n`
 }
 
@@ -280,8 +281,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(args.includes('--json') ? JSON.stringify(report) : `[gen-public-contracts] ${report.changes.length} 个方法变化；${report.checks.filter((row) => row.status === 'failed').length} 项检查未通过`)
     } else if (args.includes('--verify-examples')) {
       if (args.length !== 1) throw new Error('样例执行核对仅支持 --verify-examples')
-      const { verifyRPCDocumentedExamples } = await import('./lib/rpc-contract-review-node.mjs')
-      const report = await verifyRPCDocumentedExamples(root)
+      const { RPC_EXAMPLE_OPERATION_ENV, verifyRPCDocumentedExamples } = await import('./lib/rpc-contract-review-node.mjs')
+      const report = await verifyRPCDocumentedExamples(root, { operationId: process.env[RPC_EXAMPLE_OPERATION_ENV] ?? null })
       console.log(`[gen-public-contracts] 样例执行${report.status === 'passed' ? '通过' : '失败'}：${report.methods.length} 个接口；${report.receipt}`)
       if (report.status !== 'passed') process.exitCode = 1
     } else {

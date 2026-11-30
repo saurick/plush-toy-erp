@@ -51,7 +51,7 @@ import {
   buildManualAcceptanceSourceComponentArgs,
 } from "./manual-acceptance-dataset-runner.mjs";
 import { buildManualAcceptanceSourceDataPlan, parseManualAcceptanceSourceDataArgs } from "./manual-acceptance-source-data.mjs";
-import { evaluateManualAcceptanceOutsourcingInventoryCoverage } from "./manual-acceptance-fact-report-contract.mjs";
+import { evaluateManualAcceptanceOutsourcingInventoryCoverage, evaluateManualAcceptancePurchaseQualityCoverage } from "./manual-acceptance-fact-report-contract.mjs";
 import {
   MANUAL_ACCEPTANCE_CORE_UNITS,
   MANUAL_ACCEPTANCE_CORE_WAREHOUSES,
@@ -636,9 +636,31 @@ function completedStageResult(
 }
 
 function fakeComponentReport({ stageKey, businessInput, targetAdapter }) {
+  const purchaseReceipts = Array.from({ length: 54 }, (_, index) => ({
+    id: index + 1,
+    receipt_no: `RC-${index + 1}`,
+    status: index < 9 ? "DRAFT" : ["DRAFT", "POSTED", "CANCELLED"][index % 3],
+    items: [{ id: 1000 + index }],
+  }));
+  const qualityInspections = purchaseReceipts.flatMap((receipt, index) => {
+    const original = {
+      id: 2000 + index, inspection_type: "INCOMING", source_type: "PURCHASE_RECEIPT",
+      source_id: receipt.id, source_no: receipt.receipt_no,
+      purchase_receipt_id: receipt.id, purchase_receipt_item_id: receipt.items[0].id,
+    };
+    if (index >= 9)
+      return [{ ...original, status: ["DRAFT", "SUBMITTED", "PASSED", "REJECTED", "CANCELLED"][index % 5] }];
+    const child = {
+      ...original, id: 3000 + index, correction_of_inspection_id: original.id,
+      status: ["SUBMITTED", "PASSED", "REJECTED"][index % 3],
+    };
+    return [{ ...original, status: "PASSED", result: "PASS", superseded_at: 1, corrected_inspection_id: child.id }, child];
+  });
   const factReferenceRecords =
     stageKey === "facts"
       ? {
+          purchaseReceipts,
+          qualityInspections,
           outsourcingFacts: Array.from({ length: 90 }, (_, index) => ({
             id: 10_000 + index,
             fact_no: `OUT-${index + 1}`,
@@ -705,8 +727,8 @@ function fakeComponentReport({ stageKey, businessInput, targetAdapter }) {
     summary:
       stageKey === "facts"
         ? {
-            purchaseReceipts: 54,
-            qualityInspections: 54,
+            purchaseReceipts: purchaseReceipts.length,
+            qualityInspections: qualityInspections.length,
             businessDashboardInventoryTotal:
               factReferenceRecords.inventoryBalances.length,
             outsourcingReturnInventoryCoverage: factCoverage,
@@ -717,6 +739,26 @@ function fakeComponentReport({ stageKey, businessInput, targetAdapter }) {
           : { records: 1 },
   };
 }
+
+test("purchase-quality evidence counts only exact incoming receipts and verifies correction pairs", () => {
+  const { referenceRecords } = fakeComponentReport({
+    stageKey: "facts",
+    businessInput: {},
+    targetAdapter: {},
+  });
+  const foreign = { ...referenceRecords.qualityInspections[0], id: 9000, inspection_type: "PRODUCTION_STAGE", source_type: "PRODUCTION_WIP" };
+  referenceRecords.qualityInspections.push(foreign);
+  const coverage = evaluateManualAcceptancePurchaseQualityCoverage(referenceRecords);
+  assert.equal(coverage.qualityInspections, 63);
+  assert.equal(coverage.qualityCorrections, 9);
+  assert.equal(coverage.sourcesMatch, true);
+  assert.equal(coverage.correctionsCovered, true);
+  referenceRecords.qualityInspections[1].purchase_receipt_item_id = 99999;
+  const missing = evaluateManualAcceptancePurchaseQualityCoverage(referenceRecords);
+  assert.equal(missing.qualityInspections, 62);
+  assert.equal(missing.sourcesMatch, false);
+  assert.equal(missing.correctionsCovered, false);
+});
 
 function fakeComponents({ onCall, override } = {}) {
   return Object.fromEntries(
@@ -1521,7 +1563,9 @@ test("semantic plan locks the nine narrow stage contracts", () => {
 
   const attachments = plan.stages.find((stage) => stage.key === "attachments");
   assert.equal(attachments.expected.owners, 7);
-  assert.equal(attachments.expected.attachments, 27);
+  assert.equal(attachments.expected.baseAttachments, 27);
+  assert.equal(attachments.expected.imageAttachments, 7);
+  assert.equal(attachments.expected.attachments, 34);
   assert.equal(attachments.expected.fixtures.length, 5);
   assert.equal(
     attachments.commands[0].environment.MANUAL_ACCEPTANCE_ATTACHMENT_CONFIRM,
@@ -3130,7 +3174,7 @@ test("apply stops at the first failed stage and leaves later stages not started"
             stageKey: "facts",
             ...invocation,
           });
-          report.summary.purchaseReceipts = 53;
+          report.referenceRecords.purchaseReceipts.pop();
           return {
             operation: "applied",
             report,

@@ -307,7 +307,7 @@ test("mobile task visibility copy stays readable and role task query uses server
     );
   }
   assert(
-    /export async function listWorkflowRoleTasks\(params = \{\}\) \{\s*return listWorkflowRoleTaskPage\('list_role_tasks', params\)\s*\}/u.test(
+    /export async function listWorkflowRoleTasks\(params, options\) \{\s*return listWorkflowRoleTaskPage\('list_role_tasks', params, options\)\s*\}/u.test(
       workflowApiSource,
     ),
     "mobile role tasks must query the backend list_role_tasks projection",

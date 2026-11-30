@@ -1,3 +1,4 @@
+import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { PermissionCode } from '../../src/common/consts/permissions.generated.mjs'
 
 export async function captureInformationDensityHelp({ page, trigger, key, expected, assert, outputDir, path }) {
@@ -43,7 +44,7 @@ export function createInformationDensityScenarios({ assert, path, outputDir, cus
             { id: 901, task_id: body.params.task_id, task_version: 3, event_type: 'status_changed', actor_display_name: '张敏', actor_role_key: 'engineering', created_at: 1792200000, from_status_key: 'ready', to_status_key: 'blocked', reason: '规格待核对，需业务补齐包装尺寸。' },
             { id: 900, task_id: body.params.task_id, task_version: 2, event_type: 'created', actor_display_name: '演示工程', actor_role_key: 'engineering', created_at: 1790085600, to_status_key: 'ready', reason: '产品资料已交接。' },
           ], truncated: false } } } })
-          if (body.method === 'get_task_handling_chain') return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data: { items: fixtures.filter(t => t.id === body.params.task_id), truncated: false } } } })
+          if (body.method === 'get_task_handling_chain') return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data: { items: fixtures.filter(t => t.id === body.params.task_id), truncated: false, ...(body.params.view === 'order' ? workflowOrderScopeFixture() : {}) } } } })
           return route.fallback()
         })
       },

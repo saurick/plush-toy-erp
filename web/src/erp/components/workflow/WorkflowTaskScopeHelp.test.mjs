@@ -3,7 +3,7 @@ import test from 'node:test'
 import { act, createElement } from 'react'
 import { installTestDOM, registerJSXTestLoader } from '../../../../scripts/test/reactRuntime.mjs'
 
-test('task scope help keeps membership clear and closes without losing the trigger', async (t) => {
+test('progress help explains each section while record help follows the selected record scope', async (t) => {
   const dom = installTestDOM()
   registerJSXTestLoader()
   const [{ createRoot }, { default: ScopeHelp }] = await Promise.all([
@@ -20,20 +20,22 @@ test('task scope help keeps membership clear and closes without losing the trigg
   })
   const render = async (props) => act(async () => root.render(createElement(ScopeHelp, props)))
   const open = async () => act(async () => container.querySelector('button').click())
-  const help = (label = '任务进度范围') => document.querySelector(`.workflow-task-scope-help[aria-label="${label}说明"]`)
+  const help = (label = '订单任务进度') => document.querySelector(`.workflow-task-scope-help[aria-label="${label}说明"]`)
+
+  await render({ kind: 'flow' })
+  assert.equal(container.querySelector('button').getAttribute('aria-label'), '查看本次流程说明')
+  await open()
+  assert.match(help('本次流程').textContent, /本任务所处的流程.*来源单据已记录的流程和步骤/u)
+  assert.doesNotMatch(help('本次流程').textContent, /整单进度|处理记录范围/u)
+  await act(async () => help('本次流程').querySelector('button').click())
+  assert.equal(document.activeElement === container.querySelector('button'), true)
 
   await render({ kind: 'progress' })
-  assert.equal(container.querySelector('button').getAttribute('aria-expanded'), 'false')
+  assert.equal(container.querySelector('button').getAttribute('aria-label'), '查看任务进度说明')
   await open()
-  assert.equal(container.querySelector('button').getAttribute('aria-expanded'), 'true')
-  assert.equal(help().querySelector('.workflow-task-scope-help__related').hasAttribute('data-active'), true)
-  assert.equal(help().querySelector('.workflow-task-scope-help__map').hasAttribute('data-active'), false)
-
-  await render({ kind: 'progress', orderView: true })
-  assert.equal(help().querySelector('.workflow-task-scope-help__map').hasAttribute('data-active'), true)
-  assert.equal(help().querySelector('.workflow-task-scope-help__related').hasAttribute('data-active'), false)
-  await act(async () => help().querySelector('button').click())
-  assert.equal(container.querySelector('button').getAttribute('aria-expanded'), 'false')
+  assert.match(help('任务进度').textContent, /同一份清单.*各环节直接列出办理人/u)
+  assert.match(help('任务进度').textContent, /只显示当前账号有权查看的任务/u)
+  await act(async () => help('任务进度').querySelector('button').click())
   assert.equal(document.activeElement === container.querySelector('button'), true)
 
   await render({ kind: 'records', scope: 'flow' })

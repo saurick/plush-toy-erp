@@ -23,13 +23,18 @@ export const UI_DESIGN_MOBILE_STATES = Object.freeze([
 
 export function getUIDesignStateOptions(page) {
   if (page === 'mobile-tasks') return UI_DESIGN_MOBILE_STATES
-  if (page !== 'workspace') return []
-  return [
+  if (page === 'login' || page === 'workbench') return []
+  const common = [
     ['data', '正常'], ['route-loading', '切页等待'], ['loading', '加载中'],
     ['empty', '空结果'], ['error', '读取失败'],
-    ['forbidden', '无权限'], ['stress', '边界压力'],
+    ['forbidden', '无权限'],
+  ]
+  const pressure = [
+    ['stress', '边界压力'],
     ['stress-slow', '压力 · 读取较慢'], ['stress-error', '压力 · 读取失败'],
-  ].map(([key, label]) => ({ key, label }))
+  ]
+  return (page === 'workspace' || page === 'production-hub' ? [...common, ...pressure] : common)
+    .map(([key, label]) => ({ key, label }))
 }
 
 export const UI_DESIGN_PREVIEW_MODES = Object.freeze([
@@ -38,14 +43,20 @@ export const UI_DESIGN_PREVIEW_MODES = Object.freeze([
   { value: 'login', label: '登录页' },
 ])
 
-const DESKTOP_PREVIEW_ENTRIES = ['production-hub', 'task-handling', 'workbench', 'help']
+export const UI_DESIGN_DESKTOP_SCENES = Object.freeze([
+  { value: 'workspace', label: '工作台与业务列表' },
+  { value: 'production-hub', label: '生产管理' },
+  { value: 'task-handling', label: '任务管理' },
+  { value: 'help', label: '帮助中心' },
+  { value: 'workbench', label: '效能工作台' },
+])
 
 export function resolveUIDesignPreviewMode(page) {
   return UI_DESIGN_PREVIEW_MODES.find((item) => item.value === page)?.value ?? 'workspace'
 }
 
 export function resolveUIDesignPreviewPage(page) {
-  return DESKTOP_PREVIEW_ENTRIES.includes(page) ? page : resolveUIDesignPreviewMode(page)
+  return UI_DESIGN_DESKTOP_SCENES.some(({ value }) => page === value) ? page : resolveUIDesignPreviewMode(page)
 }
 
 const SANDBOX_BOOTSTRAP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">

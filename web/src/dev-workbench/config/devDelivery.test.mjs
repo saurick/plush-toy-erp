@@ -1253,7 +1253,7 @@ test('version center page does not expose shell, SSH or arbitrary target inputs'
   assert.match(source, /summary[?][.]boundaries[?][.]releaseDispatchAllowed/u)
   assert.match(source, /deliveryReadOnlyReleasePresentation\(summary\)/u)
   assert.doesNotMatch(source, /当前只加载 GitLab 只读凭据/u)
-  assert.match(source, /aria-label="切换当前操作目标"/u)
+  assert.match(source, /<AppSelect\b[^>]*label="部署环境"[^>]*value=\{selectedTargetKey\}[^>]*allowClear=\{false\b[^>]*disabled=\{isMutationRunning\}[^>]*onChange=\{setSelectedTargetKey\}/u)
   assert.match(source, /selectedTargetDefinition[.]dataBoundary/u)
   assert.doesNotMatch(source, /erp-dev-version-target-selector__boundaries/u)
   assert.doesNotMatch(

@@ -11,6 +11,7 @@ import {
   DEV_VERSION_CENTER_ROUTE,
 } from './devRoutes.mjs'
 import { RpcTransport } from '../../common/consts/rpcMethods.generated.mjs'
+import { DEV_SYSTEM_ARCHITECTURE_KEY, DEV_SYSTEM_ARCHITECTURE_SUMMARY } from './devSystemArchitecture.mjs'
 
 export const DEV_DEVELOPMENT_RESOURCES_VIEWS = Object.freeze([
   { value: 'tools', label: '工具清单' },
@@ -18,7 +19,7 @@ export const DEV_DEVELOPMENT_RESOURCES_VIEWS = Object.freeze([
 ])
 
 export const DEV_PROJECT_GRAPH_TOPIC_GROUPS = Object.freeze([
-  { label: '项目与目录', examples: ['overview', 'tree', 'forest'] },
+  { label: '项目与目录', examples: ['overview', DEV_SYSTEM_ARCHITECTURE_KEY, 'tree', 'forest'] },
   { label: '开发与交付', examples: ['ci', 'delivery', 'integration'] },
   { label: '权限与业务', examples: ['access', 'business', 'workflow', 'association'] },
 ])
@@ -30,10 +31,24 @@ export const DEV_PROJECT_GRAPH_GROUPS = Object.freeze([
 ])
 
 export const DEV_PROJECT_GRAPH_MODELS = Object.freeze({
-  dag: { name: 'DAG', title: 'DAG · 有向无环图', crumb: '有向图 / 无环 / DAG', summary: '无环 · 并行与汇合', definition: '箭头表示关系方向；沿箭头不能返回原点。一个节点可以有多个前置，不要求每个节点只有一个父节点。', examples: ['overview', 'ci', 'access', 'delivery', 'business', 'integration'] },
+  dag: { name: 'DAG', title: 'DAG · 有向无环图', crumb: '有向图 / 无环 / DAG', summary: '无环 · 并行与汇合', definition: '箭头表示关系方向；沿箭头不能返回原点。一个节点可以有多个前置，不要求每个节点只有一个父节点。', examples: ['overview', DEV_SYSTEM_ARCHITECTURE_KEY, 'ci', 'access', 'delivery', 'business', 'integration'] },
   cycle: { name: '有向有环图', title: '有向图 · 含回路', crumb: '有向图 / 允许回路', summary: '退回、返工、重试与恢复', definition: '至少存在一条沿箭头返回起点的路径；用来说明退回、重试或恢复后重新办理。', examples: ['workflow'] },
   undirected: { name: '无向关联图', title: '无向图 · 关联网络', crumb: '无向图 / 对称关联', summary: '只表达彼此相关', definition: '连线只表示彼此相关，不表达先后或流向；适合查关联，不能用来判断授权、依赖或过账。', examples: ['association'] },
   tree: { name: '树 / 森林', title: '树 / 森林 · 层级结构', crumb: '层级结构 / 本例按父 → 子定向 / DAG 特例', summary: '层级归属 · 多棵树', definition: '每个非根节点只有一个父节点；多棵独立的树组成森林。按父 → 子定向时，树和森林也是 DAG 的特例。', examples: ['tree', 'forest'] },
+})
+
+export const DEV_PROJECT_GRAPH_READING = Object.freeze({
+  overview: { question: '产品、权限和流程如何约束业务，验证证据又流向哪里？', relation: '职责与约束', reference: '验证与证据' },
+  architecture: { question: '从电脑和手机发出的请求，由哪些服务和存储承接？', relation: '请求与数据访问', reference: '引用与约束' },
+  ci: { question: '哪些检查可以并行，汇总门禁需要等谁完成？', relation: '依赖与汇合' },
+  integration: { question: '业务请求经过哪些责任边界，契约验证覆盖哪里？', relation: '调用职责', reference: '检查或接入关联' },
+  access: { question: '从员工岗位到页面和动作，哪些授权会在中途汇合？', relation: '授权关系' },
+  delivery: { question: '从固定版本到目标读回，交付依赖哪些条件？', relation: '交付依赖' },
+  business: { question: '来源单据、岗位协同和正式业务事实如何衔接？', relation: '业务衔接', reference: '上下文关联' },
+  workflow: { question: '复核退回后，办理人怎样补充并再次提交？', relation: '状态流转' },
+  association: { question: '哪些业务模块之间有直接协作？', relation: '协作关联' },
+  tree: { question: '各项目目录归属哪里，跨目录引用会怎样改变关系？', relation: '目录归属', reference: '跨目录引用' },
+  forest: { question: '产品目录和工程目录分别包含哪些分支？', relation: '目录归属' },
 })
 
 // 示例解释结构与职责；当前权限、业务事实、CI 和交付结果仍由各自正式入口确认。
@@ -45,12 +60,12 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     caption: '实线表示职责与约束，虚线表示验证、证据关联；这是项目关系的定向投影。',
     destinations: [{ label: '产品能力', route: DEV_PRODUCT_CORE_ROUTE }, { label: '项目 Skill', route: DEV_PROJECT_SKILLS_ROUTE }],
     nodes: [
-      { id: 'p', label: '产品结构与治理', description: '组织能力范围与正式依据；目录归属、规则引用和能力状态分别核对。' },
-      { id: 'a', label: '权限与责任', description: '约束访问、业务动作和办理责任；图示不代替实际账号的有效权限。' },
-      { id: 's', label: '状态与流程', description: '说明允许推进、退回和恢复的路径；完成协同不能直接替代事实过账。' },
-      { id: 'b', label: '业务与事实', description: '来源单据、受控领域动作和事实结果分别由正式业务真源确认。' },
-      { id: 'q', label: '质量与 CI', description: '按代码与业务影响选择验证；每项结果保留各自源码身份和证据。' },
-      { id: 'd', label: '交付与证据', description: '固定版本、目标读回、恢复证据和客户验收分别确认。' },
+      { id: 'p', label: '产品结构与治理', description: '组织能力范围与正式依据；目录归属、规则引用和能力状态分别核对。', role: '能力与规则', relatedExample: 'tree' },
+      { id: 'a', label: '权限与责任', description: '约束访问、业务动作和办理责任；图示不代替实际账号的有效权限。', role: '访问与办理', relatedExample: 'access' },
+      { id: 's', label: '状态与流程', description: '说明允许推进、退回和恢复的路径；完成协同不能直接替代事实过账。', role: '推进与退回', relatedExample: 'workflow' },
+      { id: 'b', label: '业务与事实', description: '来源单据、受控领域动作和事实结果分别由正式业务真源确认。', role: '单据与领域写入', relatedExample: 'business' },
+      { id: 'q', label: '质量与 CI', description: '按代码与业务影响选择验证；每项结果保留各自源码身份和证据。', role: '版本与检查', relatedExample: 'ci' },
+      { id: 'd', label: '交付与证据', description: '固定版本、目标读回、恢复证据和客户验收分别确认。', role: '交付与验收', relatedExample: 'delivery' },
     ],
     edges: [
       { from: 'p', to: 'b' },
@@ -63,6 +78,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
       { from: 'q', to: 'd', label: '证据', kind: 'reference' },
     ],
   },
+  [DEV_SYSTEM_ARCHITECTURE_KEY]: DEV_SYSTEM_ARCHITECTURE_SUMMARY,
   ci: {
     name: 'CI 依赖与汇合',
     directed: true,
@@ -100,7 +116,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
       { id: 'access', label: '身份与数据授权', description: '当前使用内部员工会话、有效权限与已有对象范围；actor 取已验证身份，客户端不能指定操作者或扩大范围。页面显隐不能替代授权。' },
       { id: 'usecase', label: '领域业务入口', description: '适配入口调用既有领域 UseCase，沿用业务状态、来源归属与受控命令；不旁路写业务表。' },
       { id: 'fact', label: '领域事务与回执', description: '各领域在自己的事务中维护业务事实、CAS、幂等与回执；重试保留同一业务意图与键，追踪 request_id 不作为幂等凭据。Workflow 完成不能替代 Fact 过账。' },
-      { id: 'external', label: '外部接入（待建设）', description: '真实接入前确定系统或合作方身份、对象授权、交换字段和兼容边界；当前没有开放协作账号、Webhook 或通用同步服务。' },
+      { id: 'external', label: '外部接入（待建设）', description: '真实接入前确定系统或合作方身份、对象授权、交换字段和兼容边界；当前没有开放协作账号、Webhook 或通用同步服务。', proposed: true },
       { id: 'checks', label: '契约与行为验证', description: '现有 QA 检查生成漂移、直接接口授权和并发回放；结果必须回到对应源码身份与实际回执核对，缺证据保持未验证。' },
     ],
     edges: [

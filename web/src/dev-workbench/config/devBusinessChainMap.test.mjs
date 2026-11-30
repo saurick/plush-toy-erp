@@ -18,7 +18,6 @@ import {
   growBusinessChainMap,
   projectBusinessChainMap,
   showBusinessChainWhole,
-  toggleBusinessChainMapRegion,
   hideBusinessChainMapEdges,
   removeBusinessChainMapNode,
 } from './devBusinessChainMap.mjs'
@@ -115,7 +114,7 @@ test('从业务步骤扩大下游不会反向绕到输入单据、再跳进其�
   stable(focused, expanded)
 })
 
-test('逐层扩大只走当前边界的一层，保留原坐标；完整展开遇终点和循环后收敛', () => {
+test('逐层扩大只走当前边界的一层，保留原坐标，遇终点和循环后收敛', () => {
   let draft = addBusinessChainMapNode(emptyBusinessChainDraft(), library, start)
   const expected = [
     start,
@@ -124,7 +123,7 @@ test('逐层扩大只走当前边界的一层，保留原坐标；完整展开�
   const next = growBusinessChainMap(draft, library, 'downstream')
   assert.deepEqual(new Set(next.map.visibleIds), new Set(expected))
   stable(draft, next)
-  draft = expandBusinessChainMap(next, library, start, 'both', true)
+  draft = next
   for (let i = 0; i < library.nodes.length; i++) {
     const previous = draft
     draft = growBusinessChainMap(
@@ -237,7 +236,7 @@ test('采购入库调整聚焦时收紧同一组节点，展开和恢复局部�
   )
 })
 
-test('整体概览覆盖登记的 11 条链路，跨链连线只来自正式概览；只展开一个区域', () => {
+test('恢复曾展开多条链路的草稿时，总图仍只显示 11 张卡片及两条主干', () => {
   const draft = showBusinessChainWhole(
     emptyBusinessChainDraft(),
     library,
@@ -245,47 +244,28 @@ test('整体概览覆盖登记的 11 条链路，跨链连线只来自正式概�
   )
   const overview = projectBusinessChainMap(draft, library, 'overview')
   assert.equal(overview.nodes.length, library.chains.length)
-  assert.equal(
-    overview.edges.length,
-    catalog.businessChainOverview.relations.length
-  )
+  assert(overview.nodes.every((node) => node.summary))
+  assert.deepEqual(overview.edges.map(({ from, to }) => [from, to]), [
+    ['map:sales_to_production', 'map:production_to_inventory'],
+    ['map:production_to_inventory', 'map:delivery_to_settlement'],
+  ])
   assert(
     overview.edges.every((edge) =>
       catalog.businessChainOverview.relations.includes(edge.overview)
     )
   )
-  const expanded = projectBusinessChainMap(
-    {
-      ...draft,
-      map: { ...draft.map, expandedChains: ['outsourcing_to_inventory'] },
-    },
-    library,
-    'overview'
-  )
-  assert(expanded.nodes.length > overview.nodes.length)
-  assert(
-    expanded.nodes
-      .filter((node) => !node.summary)
-      .every(
-        (node) =>
-          library.byId.get(node.id).chainKey === 'outsourcing_to_inventory'
-      )
-  )
-  for (const node of overview.nodes) {
-    assert.deepEqual(
-      expanded.nodes.find(({ id }) => id === node.id),
-      node
-    )
-  }
+  const legacy = { ...draft, map: { ...draft.map, expandedChains: ['outsourcing_to_inventory', 'purchase_to_inventory'] } }
+  const restored = parseBusinessChainDraft(JSON.stringify(legacy), library)
+  assert.deepEqual(restored, draft)
+  assert.deepEqual(projectBusinessChainMap(restored, library, 'overview'), overview)
 })
 
-test('保存往返完整保留局部范围、颗粒度、分区展开、局部细节与手动位置；不保存规则副本', () => {
+test('保存往返完整保留局部范围、颗粒度、局部细节与手动位置；不保存规则副本', () => {
   let draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'all')
   draft = focusBusinessChainMap(draft, library, start)
   draft.map.focusPositions = storedPosition(draft.map.focusPositions, start, { x: -800, y: -60 })
   draft.map.focusPositions = storedPosition(draft.map.focusPositions, 'map:outsourcing_to_inventory', { x: 33, y: 55 })
   draft.presentation = { mode: 'overview', highlightedRoles: [], direction: 'TB' }
-  draft.map.expandedChains = ['outsourcing_to_inventory']
   draft.map.expandedNodes = [start]
   const parsed = parseBusinessChainDraft(
     JSON.stringify({ ...draft, rules: ['not a source'] }),
@@ -302,7 +282,6 @@ test('保存往返完整保留局部范围、颗粒度、分区展开、局部�
     { focusId: 'missing' },
     { visibleIds: ['missing'] },
     { expandedNodes: ['missing'] },
-    { expandedChains: ['missing'] },
     { summaries: [{ id: 'outsourcing_to_inventory', x: null, y: 3 }] },
   ]) {
     assert.throws(() =>
@@ -345,48 +324,19 @@ test('主动重新排布只调整可见区域，局部隐藏区域仍保留；�
   assert.deepEqual(arranged.map.visibleIds, local.map.visibleIds)
 })
 
-test('概览重排后再展开避让现有概览节点，已显示区域及手动节点保持稳定', () => {
-  let draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'all')
-  draft = arrangeBusinessChainMap(draft, library, 'overview')
-  const before = projectBusinessChainMap(draft, library, 'overview')
-  const expanded = toggleBusinessChainMapRegion(
-    draft,
-    library,
-    'outsourcing_to_inventory'
-  )
-  const graph = projectBusinessChainMap(expanded, library, 'overview')
-  for (const node of before.nodes) {
-    assert.deepEqual(
-      graph.nodes.find(({ id }) => id === node.id),
-      node
-    )
-  }
-  for (const node of graph.nodes) {
-    assert.equal(
-      graph.nodes.some(
-        (other) =>
-          node.id !== other.id &&
-          Math.abs(node.x - other.x) < 176 &&
-          Math.abs(node.y - other.y) < 88
-      ),
-      false
-    )
-  }
-  const manual = { ...expanded, nodes: storedPosition(expanded.nodes, start, { x: -123, y: -456, manual: true }) }
-  const collapsed = toggleBusinessChainMapRegion(
-    manual,
-    library,
-    'outsourcing_to_inventory'
-  )
-  const reopened = toggleBusinessChainMapRegion(
-    collapsed,
-    library,
-    'outsourcing_to_inventory'
-  )
-  assert.deepEqual(
-    reopened.nodes.find(({ id }) => id === start),
-    manual.nodes.find(({ id }) => id === start)
-  )
+test('从概览聚焦到单步时，显示直接关系并保留手动坐标', () => {
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'all')
+  draft.presentation = { mode: 'overview' }
+  draft.nodes = storedPosition(draft.nodes, start, { x: -123, y: -456, manual: true })
+  const focused = focusBusinessChainMap(draft, library, start)
+  assert.equal(focused.presentation.mode, 'all')
+  assert.deepEqual(positions(focused).get(start), positions(draft).get(start))
+  assert.deepEqual(new Set(focused.map.visibleIds), new Set([
+    start,
+    ...businessChainNeighbors(library, start, 'upstream').map(({ from }) => from),
+    ...businessChainNeighbors(library, start, 'downstream').map(({ to }) => to),
+  ]))
+  assert(projectBusinessChainMap(focused, library, focused.presentation.mode).nodes.every((node) => !node.summary))
 })
 
 test('隐藏视图关系或中间单据不会被自动细节重新补回；保存恢复一致，回到整体重置隐藏', () => {
@@ -436,13 +386,8 @@ test('隐藏视图关系或中间单据不会被自动细节重新补回；保�
   )
 })
 
-test('单链交接图随当前探索恢复，切换链路或重新聚焦须从用途与交接开启', () => {
+test('恢复旧探索时清理独立交接图的开关，保留原链路和排布', () => {
   const purchase = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'purchase_to_inventory')
   const saved = (draft) => parseBusinessChainDraft(JSON.stringify(draft), library)
-  assert.equal(saved(purchase).map.showHandoffs, undefined)
-  const open = saved({ ...purchase, map: { ...purchase.map, showHandoffs: true } })
-  assert.equal(open.map.showHandoffs, true)
-  assert.deepEqual(open.map.visibleIds, purchase.map.visibleIds)
-  assert.equal(showBusinessChainWhole(open, library, 'purchase_quality_disposition').map.showHandoffs, undefined)
-  assert.equal(focusBusinessChainMap(open, library, purchase.map.visibleIds[0]).map.showHandoffs, undefined)
+  assert.deepEqual(saved({ ...purchase, map: { ...purchase.map, showHandoffs: true } }), saved(purchase))
 })

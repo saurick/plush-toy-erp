@@ -5,8 +5,9 @@ import net from 'node:net'
 import path from 'node:path'
 import test from 'node:test'
 
-import { canListenOnPort } from './localPort.mjs'
-import { checkDevCustomerPackage, runYoyoosunVite } from './startYoyoosunDev.mjs'
+import { loadDevPorts } from '../../scripts/dev-ports.mjs'
+import { canListenOnPort, resolveWorkbenchDevPort, selectWebDevPort } from './localPort.mjs'
+import { checkDevCustomerPackage, parseYoyoosunDevArgs, runYoyoosunVite } from './startYoyoosunDev.mjs'
 import { createViteChildEnvironment } from './startWebDev.mjs'
 import {
   buildYoyoosunLocalEntryAudit,
@@ -17,6 +18,29 @@ import {
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..')
 const webRoot = path.join(repoRoot, 'web')
+
+test('客户原入口保留辅助块起点，自动分配跳过独立工作台端口', async (t) => {
+  const previousPort = process.env.PORT
+  t.after(() => {
+    if (previousPort === undefined) delete process.env.PORT
+    else process.env.PORT = previousPort
+  })
+  delete process.env.PORT
+  const ports = loadDevPorts(repoRoot)
+  assert.equal(parseYoyoosunDevArgs([]).port, String(ports.auxStart))
+  const workbench = resolveWorkbenchDevPort(ports)
+  assert.equal(workbench, ports.auxStart + 2)
+  await selectWebDevPort({
+    ports,
+    env: {},
+    isolated: true,
+    async findPort(_ports, { startOffset, isPortAvailable }) {
+      assert.equal(startOffset, 1)
+      assert.equal(await isPortAvailable(workbench), false)
+      return ports.auxStart + startOffset
+    },
+  })
+})
 
 test('customer development entry carries the resolved read credential through the shared Vite environment', () => {
   const credential = { source: 'file', token: 'fixture-read-only-token' }

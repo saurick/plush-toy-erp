@@ -2,16 +2,16 @@ import React, { useMemo, useState } from 'react'
 import { Button, Form, Space } from 'antd'
 import { adjacentLineItemRuns } from '../../utils/adjacentLineItemRuns.mjs'
 import BusinessLineItemsTable, { BusinessLineItemGroupHeading } from './BusinessLineItemsTable.jsx'
-import { BusinessLineItemDisclosureContext } from './BusinessLineItemDisclosureContext.js'
+import { BusinessLineItemGroupContext } from './BusinessLineItemGroupContext.js'
 import BusinessLineItemGroupControls from './BusinessLineItemGroupControls.jsx'
 import useBusinessLineItemGroups from './useBusinessLineItemGroups.js'
 import { BusinessLineItemsHeader } from './BusinessLineItemsFooter.jsx'
 import BusinessLineEditor from './BusinessLineEditor.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 
-function GroupedRow({ hidden, index, identity, onFocus, form, lineErrors, validationRevision, children }) {
-  const value = useMemo(() => ({ hidden, index, identity, form, lineErrors, validationRevision, onFocus: () => onFocus(index) }), [hidden, index, identity, onFocus, form, lineErrors, validationRevision])
-  return <BusinessLineItemDisclosureContext.Provider value={value}>{children}</BusinessLineItemDisclosureContext.Provider>
+function GroupedRow({ index, identity, form, lineErrors, children }) {
+  const value = useMemo(() => ({ index, identity, form, lineErrors }), [index, identity, form, lineErrors])
+  return <BusinessLineItemGroupContext.Provider value={value}>{children}</BusinessLineItemGroupContext.Provider>
 }
 
 export default function BusinessGroupedLineItems({
@@ -24,7 +24,6 @@ export default function BusinessGroupedLineItems({
   tableProps,
   columnCount,
   label = tableProps?.label || '明细',
-  defaultExpanded,
   title,
   description,
   headerActions,
@@ -42,7 +41,7 @@ export default function BusinessGroupedLineItems({
     indexes: fields.slice(run.start, run.start + run.count).map((field) => field.name),
     descriptor: descriptors.get(fields[run.start].name),
   }))
-  const controller = useBusinessLineItemGroups({ form, groups, name, defaultExpanded: defaultExpanded ?? !mobile })
+  const controller = useBusinessLineItemGroups({ form, groups, name })
   const rows = new Map(groups.flatMap((group) => group.indexes.map((index) => [index, group])))
   const headings = new Map(groups.map((group) => [group.start, group]))
   const actionColumns = (tableProps?.columns || []).filter((column) => column.actions).length
@@ -51,7 +50,7 @@ export default function BusinessGroupedLineItems({
   const grouped = canGroup && (mobile || groupView)
 
   return (
-    <BusinessLineEditor className="erp-line-item-disclosures" rowActions={Table === BusinessLineItemsTable || actionColumns > 0} data-table-scroll-scope ref={controller.rootRef} onFocusCapture={controller.onFocusCapture}>
+    <BusinessLineEditor className="erp-line-item-groups" rowActions={Table === BusinessLineItemsTable || actionColumns > 0} data-table-scroll-scope ref={controller.rootRef}>
       <Table
         {...tableProps}
         scrollControlsInToolbar
@@ -61,12 +60,12 @@ export default function BusinessGroupedLineItems({
             description={description}
             notice={notice}
             groupCount={grouped ? groups.length : undefined}
-            groupActions={canGroup ? (
+            groupActions={(
               <Space size={4} wrap>
                 {!mobile ? <Button type="text" disabled={false} onClick={() => setGroupView((current) => !current)}>{groupView ? '取消归组' : '分组显示'}</Button> : null}
-                {grouped ? <BusinessLineItemGroupControls controller={controller} form={form} label={label} /> : null}
+                <BusinessLineItemGroupControls controller={controller} form={form} label={label} />
               </Space>
-          ) : null}
+          )}
             scrollControls
           >
             {headerActions}
@@ -76,16 +75,12 @@ export default function BusinessGroupedLineItems({
         {fields.map((field, index) => {
           const group = rows.get(field.name)
           const heading = headings.get(index)
-          const hidden = grouped && controller.isCollapsed(group.id)
           return (
             <React.Fragment key={field.key}>
               {grouped && heading ? (
                 <BusinessLineItemGroupHeading
                   key="heading"
                   columnCount={columns}
-                  collapsed={controller.isCollapsed(group.id)}
-                  onToggle={() => controller.toggle(group.id)}
-                  label={group.descriptor?.label || `第 ${index + 1} 条明细`}
                   count={group.count}
                   controller={controller}
                   groupId={group.id}
@@ -93,7 +88,7 @@ export default function BusinessGroupedLineItems({
                   {group.descriptor?.title || group.descriptor?.label || `第 ${index + 1} 条明细`}
                 </BusinessLineItemGroupHeading>
               ) : null}
-              <GroupedRow key="row" hidden={hidden} index={field.name} identity={group.descriptor?.label} onFocus={controller.onRowFocus} form={form} lineErrors={controller.lineErrors} validationRevision={controller.validationRevision}>
+              <GroupedRow key="row" index={field.name} identity={group.descriptor?.label} form={form} lineErrors={controller.lineErrors}>
                 {children(field, index)}
               </GroupedRow>
             </React.Fragment>

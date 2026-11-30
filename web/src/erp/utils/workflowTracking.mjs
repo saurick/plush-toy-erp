@@ -3,6 +3,7 @@ import { resolveBusinessStatusCounts, businessStatusCount } from './businessStat
 import {
   ProcessNodeStatus,
   ProcessNodeType,
+  ProcessKey,
   ProcessResolution,
   ProcessStatus,
   MaterialRequestStatus,
@@ -119,6 +120,25 @@ export function requireTrackingDetail(value, ref) {
       (index > 0 && event.id >= value.events[index - 1].id)) ||
     (value.events_truncated && value.next_event_id !== value.events.at(-1)?.id)) invalidTracking()
   if (material && !buildTrackingStageModel(value)) invalidTracking()
+  return value
+}
+
+export function requireTaskSourceProcess(data, task) {
+  const value = data?.source_process
+  if (value === null) return null
+  const identity = value?.source
+  if (!identity || identity.type !== task.source_type || identity.id !== task.source_id || identity.no !== task.source_no) invalidTracking()
+  if (identity.type === 'purchase_order') {
+    const review = value.material_review
+    if (review?.status !== MaterialRequestStatus.APPROVED || value.process_instance != null ||
+      ![review.submitted_at, review.boss_reviewed_at, review.finance_reviewed_at].every(positive)) invalidTracking()
+  } else if (identity.type === 'sales_order') {
+    const process = value.process_instance
+    if (!positive(process?.id) || !processStatuses.has(process.status) || process.process_key !== ProcessKey.SALES_ORDER_ACCEPTANCE ||
+      !nullableText(process.resolution_kind) || !Array.isArray(value.nodes) || !value.nodes.length || value.material_review != null ||
+      value.nodes.some((node) => !positive(node?.id) || node.process_instance_id !== process.id ||
+        typeof node.node_key !== 'string' || !nodeStatuses.has(node.status) || !nullableTime(node.started_at) || !nullableTime(node.completed_at) || !nullableText(node.outcome))) invalidTracking()
+  } else invalidTracking()
   return value
 }
 

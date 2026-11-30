@@ -1,7 +1,8 @@
 import React, { useId } from 'react'
-import { Button, Tag } from 'antd'
-import { ArrowRightOutlined, DownOutlined, UpOutlined } from '@ant-design/icons'
+import { Tag } from 'antd'
+import { ArrowRightOutlined } from '@ant-design/icons'
 import { WorkflowTaskStatus } from '@/common/consts/statuses.generated.mjs'
+import { loadDocumentGalleryProducts } from '../../api/documentProductGalleryApi.mjs'
 import {
   progressDelivery,
   progressIdentityPresentation,
@@ -48,7 +49,7 @@ export function BusinessProgressHeader({
           </h2>
         )}
         <div className="erp-progress-overview-product">
-          <ProgressProductIdentity row={row}>
+          <ProgressProductIdentity row={row} loadGalleryProducts={loadDocumentGalleryProducts}>
             <ProgressHint
               className="erp-progress-product-copy"
               label={`查看产品摘要：${identity.product}`}
@@ -111,22 +112,13 @@ function pendingTask(task) {
   return task.status === WorkflowTaskStatus.READY || task.status === WorkflowTaskStatus.BLOCKED
 }
 
-function OrderConcerns({ access, tasks, focus, stageID }) {
+function OrderConcerns({ access, tasks }) {
   const pending = access.tasks ? tasks.filter(pendingTask) : []
   const visible = pending.slice(0, concernLimit)
   return (
     <section className="erp-progress-concerns" aria-label="本单卡点">
       <header className="erp-progress-concerns-heading">
         <h3>本单卡点</h3>
-        <Button
-          type="link"
-          size="small"
-          aria-expanded={focus.stagesExpanded}
-          aria-controls={stageID}
-          onClick={focus.onToggleStages}
-        >
-          阶段追踪 {focus.stagesExpanded ? <UpOutlined aria-hidden="true" /> : <DownOutlined aria-hidden="true" />}
-        </Button>
       </header>
       {visible.length > 0 ? (
         <div className="erp-progress-concern-list">
@@ -161,9 +153,9 @@ function OrderConcerns({ access, tasks, focus, stageID }) {
   )
 }
 
-function ProgressStages({ row, access, sections, onSelectSection, id, hidden }) {
+function ProgressStages({ row, access, sections, onSelectSection, id }) {
   return (
-    <section className="erp-progress-overview-stages" id={id} hidden={hidden} aria-label="阶段进度">
+    <section className="erp-progress-overview-stages" id={id} aria-label="阶段进度">
       <h3>阶段进度</h3>
       {progressStages(row, access).map((stage) => {
         const disabled =
@@ -242,7 +234,7 @@ export default function BusinessProgressSummary({
   return (
     <div className={`erp-progress-overview${orderFocus ? ' erp-progress-overview--order' : ''}`}>
       {orderFocus && (
-        <OrderConcerns access={access} tasks={sections.tasks || []} focus={orderFocus} stageID={stageID} />
+        <OrderConcerns access={access} tasks={sections.tasks || []} />
       )}
       {(!orderFocus || orderFocus.mobile) && (
         <dl className="erp-progress-overview-facts">
@@ -262,7 +254,7 @@ export default function BusinessProgressSummary({
           </div>
         </dl>
       )}
-      <ProgressStages row={row} access={access} sections={sections} onSelectSection={onSelectSection} id={stageID} hidden={orderFocus && !orderFocus.stagesExpanded} />
+      <ProgressStages row={row} access={access} sections={sections} onSelectSection={onSelectSection} id={stageID} />
     </div>
   )
 }

@@ -40,3 +40,29 @@ export function resolveVisualizationChoice(choices, value) {
   return choices.find((choice) => choice.value === value)
     ?? choices[0]
 }
+
+export function resolveVisualizationExample(examples, value) {
+  return examples.find((example) => example.value === value)
+    ?? examples[0]
+}
+
+export function filterVisualizationCatalog(catalog, query) {
+  const terms = query.normalize('NFKC').trim().toLowerCase().split(/\s+/u)
+    .filter(Boolean)
+  if (terms.length === 0) return catalog
+
+  const matches = (text) => {
+    const normalized = text.normalize('NFKC').toLowerCase()
+    return terms.every((term) => normalized.includes(term))
+  }
+  return catalog.flatMap((category) => {
+    if (matches(category.label)) return [category]
+
+    const exampleText = ({ label, title, purpose, keywords }) => [label, title, purpose, keywords].join(' ')
+    const exact = category.examples.filter((example) => matches(exampleText(example)))
+    const examples = exact.length > 0 ? exact : category.examples.filter((example) =>
+      matches([category.label, category.question, category.prompt, exampleText(example)].join(' '))
+    )
+    return examples.length > 0 ? [{ ...category, examples }] : []
+  })
+}

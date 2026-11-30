@@ -21,11 +21,12 @@ import {
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..')
 const devPorts = loadDevPorts(repoRoot)
+const defaultPort = String(devPorts.auxStart)
 
 export function parseYoyoosunDevArgs(argv) {
   const options = {
     customer: process.env.ERP_CUSTOMER_KEY || 'yoyoosun',
-    port: process.env.PORT || String(devPorts.auxStart),
+    port: process.env.PORT || defaultPort,
     apiOrigin: process.env.API_ORIGIN || `http://127.0.0.1:${devPorts.http}`,
     frontendOnly: false,
     printPlan: false,
@@ -198,7 +199,7 @@ async function main() {
     viteArgs: [],
   })
   const restartCommand =
-    options.port === String(devPorts.auxStart)
+    options.port === defaultPort
       ? 'pnpm restart:yoyoosun'
       : `pnpm start:yoyoosun --restart --port ${options.port}`
   const instance = await prepareWebInstance({

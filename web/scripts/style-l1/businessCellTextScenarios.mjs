@@ -308,8 +308,6 @@ export function createBusinessCellTextScenarios(deps) {
           .getByRole('button', { name: config.add, exact: true })
           .click()
       }
-      const expandAll = editor.getByRole('button', { name: '全部展开', exact: true })
-      if (await expandAll.count()) await expandAll.click()
       const line = config.key.startsWith('bom')
         ? editor.locator('.erp-bom-material-group').first()
         : editor.locator('.erp-editable-line-group:visible').first()
@@ -327,11 +325,7 @@ export function createBusinessCellTextScenarios(deps) {
         deps.assert.ok(metrics.scrollWidth <= metrics.width + 1, '长材料名称在框内完整换行')
         await assertSingleSelectValues(line, `business-cell-text-${config.key}`)
       }
-      const details = line.locator('details')
-      if (await details.count()) {
-        deps.assert.equal(await details.getAttribute('open'), null)
-        await details.locator('summary').click()
-      }
+      deps.assert.equal(await line.locator('details, summary').count(), 0)
       await assertVisibleBusinessFormControlHeight(page, `business-cell-text-${config.key}-initial`)
       if (config.key === 'purchase') {
         await line.getByLabel('产品订单编号', { exact: true }).focus()

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { manualAcceptanceFollowupCode } from "./manual-acceptance-followup-identity.mjs";
 
 export const MANUAL_ACCEPTANCE_DAILY_TASK_CONTRACT =
   "manual-acceptance-source-task-board/v1";
@@ -101,18 +102,27 @@ export function buildManualAcceptanceDailyTaskBoard({
   plan,
   sourceReport,
   nowSec = Math.floor(Date.now() / 1000),
+  round,
 }) {
   sameBatch(sourceReport, plan);
+  if (round) assert.ok(isPositiveID(round.anchorUnix), "task round requires a fixed date anchor");
   assert.match(sourceReport.anchorDate, /^\d{4}-\d{2}-\d{2}$/u);
-  const todayNoon = Math.floor((nowSec + 8 * 3600) / DAY) * DAY + 4 * 3600;
+  const referenceTime = round?.anchorUnix ?? nowSec;
+  const todayNoon = Math.floor((referenceTime + 8 * 3600) / DAY) * DAY + 4 * 3600;
   const anchor = Math.max(
     todayNoon,
     Math.floor(Date.parse(`${sourceReport.anchorDate}T12:00:00+08:00`) / 1000),
   );
   assert.ok(Number.isSafeInteger(anchor));
-  const images = new Map(
-    sourceReport.productImages.records.map((item) => [item.productId, item]),
-  );
+  const images = new Map();
+  for (const item of sourceReport.productImages.records) {
+    assert.ok(
+      isPositiveID(item.productId) && isPositiveID(item.attachmentId) && item.styleKey,
+      `${item.productCode} has no verified primary image`,
+    );
+    assert.ok(!images.has(item.productId), `${item.productCode} has duplicate image evidence`);
+    images.set(item.productId, item);
+  }
   const pick = (rows, items) => {
     const chosen = new Map();
     for (const row of rows.slice().sort(compare)) {
@@ -154,23 +164,36 @@ export function buildManualAcceptanceDailyTaskBoard({
     ...Array(REJECT_ROLES.has(role) ? 3 : 6).fill("done"),
     ...Array(REJECT_ROLES.has(role) ? 3 : 0).fill("rejected"),
   ];
-  const tasks = ROLES.flatMap((role) =>
-    statusesFor(role).map((status, index) => {
+  const accounts = round ? round.accounts : ROLES.map((role) => ({ account: role, roles: [role] }));
+  if (round) {
+    assert.match(round.id, /^\d{8}-[A-Z][A-Z0-9-]{0,15}$/u);
+    assert.ok(Array.isArray(accounts) && accounts.length > 0);
+    assert.equal(new Set(accounts.map(({ account }) => account)).size, accounts.length);
+    for (const target of accounts) {
+      assert.match(target.account, /^[a-z][a-z_]*$/u);
+      assert.ok(target.roles.length && target.roles.every((role) => ROLES.includes(role)));
+    }
+  }
+  const tasks = accounts.flatMap(({ account, roles }) =>
+    statusesFor(roles[0]).map((status, index) => {
+      const role = status === "rejected" ? roles[0] : roles[index % roles.length];
       const useOutsourcing =
         role === "production" ||
         (OUTSOURCING_ROLES.has(role) &&
           (role === "purchase" || index % 2 === 1));
       const type = useOutsourcing ? "outsourcing_order" : "sales_order";
       const source = (useOutsourcing ? outsourcing : sales)[index % 6];
+      const namespace = round ? `source-board:${round.id}:${account}` : `source-board:${role}`;
       return {
         role,
+        account,
         type,
         source,
         status,
-        assigned: index % 2 === 0,
+        assigned: Boolean(round) || index % 2 === 0,
         task_name: ROLE_TOPICS[role][Math.floor(index / 6)],
         due_at: anchor + [1, 2, 3, 6, 8, 12][index % 6] * DAY,
-        idempotency_key: `manual-acceptance:${plan.batchRunId}:source-board:${role}:${index + 1}`,
+        idempotency_key: `manual-acceptance:${plan.batchRunId}:${namespace}:${index + 1}`,
       };
     }),
   );
@@ -196,6 +219,7 @@ function taskSample(task, images) {
   for (const product of products) {
     const expected = images.get(product.product_id);
     assert.ok(expected, `${task.task_code} product is outside this batch`);
+    assert.ok(isPositiveID(product.image_attachment_id), `${task.task_code} product has no primary image`);
     assert.equal(
       product.image_attachment_id,
       expected.attachmentId,
@@ -238,11 +262,11 @@ async function action(call, role, task, kind, key, reason) {
   );
 }
 
-async function listRoleTasks(call, role, params) {
+async function listRoleTasks(call, account, role, params = {}) {
   const rows = [];
   for (let offset = 0; ;) {
     assert.ok(offset < 10_000, `${role} task paging exceeded bound`);
-    const page = await call(role, "workflow", "list_tasks", {
+    const page = await call(account, "workflow", "list_tasks", {
       ...params,
       owner_role_key: role,
       limit: 100,
@@ -256,33 +280,62 @@ async function listRoleTasks(call, role, params) {
   }
 }
 
-function stableCode(actorId, key) {
-  return `FOLLOWUP-${createHash("sha256").update(`${actorId}:${key}`).digest("hex").slice(0, 40)}`;
-}
-
 export async function reconcileManualAcceptanceDailyTaskBoard({
   plan,
   sourceReport,
   actorIDs,
   call,
   apply = false,
+  round,
+  expectedBinding,
+  nowSec = Math.floor(Date.now() / 1000),
+  retireLegacy = !round,
 }) {
   const { tasks, images, roles } = buildManualAcceptanceDailyTaskBoard({
     plan,
     sourceReport,
+    round,
+    nowSec,
   });
   assert.ok(isPositiveID(actorIDs.admin));
+  const sourceProductIDs = [...new Set(tasks.flatMap((task) => task.source.productIDs))];
+  for (let index = 0; index < sourceProductIDs.length; index += 80) {
+    const productIDs = sourceProductIDs.slice(index, index + 80);
+    const result = await call("admin", "attachment", "list_product_image_references", { product_ids: productIDs });
+    const liveImages = new Map(result.images.map((row) => [row.product_id, row.image_attachment_id]));
+    assert.equal(liveImages.size, productIDs.length, "source task product image list is incomplete");
+    for (const id of productIDs) {
+      const expected = images.get(id);
+      assert.equal(liveImages.get(id), expected.attachmentId, `${expected.productCode} primary image changed before task creation`);
+    }
+  }
+  if (round) {
+    for (const productID of sourceProductIDs) {
+      const expected = images.get(productID);
+      const { attachment } = await call("admin", "attachment", "download_attachment", { id: expected.attachmentId });
+      assert.equal(attachment?.id, expected.attachmentId);
+      assert.equal(attachment.owner_type, "product");
+      assert.equal(attachment.owner_id, productID);
+      assert.equal(attachment.attachment_type, "product_image");
+      assert.equal(attachment.slot_key, "primary");
+      const imageBytes = Buffer.from(attachment.content_base64 || "", "base64");
+      assert.ok(imageBytes.length > 0, `${expected.productCode} primary image is empty`);
+      assert.equal(createHash("sha256").update(imageBytes).digest("hex"), expected.sha256);
+    }
+  }
   const existing = new Map();
   const legacy = new Map();
   const previousPrefixes = {};
-  for (const role of ["boss", ...roles]) {
-    assert.ok(isPositiveID(actorIDs[role]));
-    if (role !== "boss") {
-      const rows = await listRoleTasks(call, role, {
-        task_group: "business_followup",
-      });
+  const scopes = round?.accounts || roles.map((role) => ({ account: role, roles: [role] }));
+  for (const { account, roles: accountRoles } of scopes) {
+    assert.ok(isPositiveID(actorIDs[account]));
+    for (const role of accountRoles) {
+      const rows = await listRoleTasks(call, account, role, { task_group: "business_followup" });
       for (const row of rows) existing.set(row.task_code, row);
     }
+  }
+  for (const role of retireLegacy ? ["boss", ...roles] : []) {
+    assert.ok(isPositiveID(actorIDs[role]));
     const codes = plan.tasks.filter((row) => row.roleKey === role);
     const byCode = new Map(
       codes.map((row) => [row.createParams.task_code, row]),
@@ -292,27 +345,40 @@ export async function reconcileManualAcceptanceDailyTaskBoard({
     previousPrefixes[role] = keyword;
     legacy.set(
       role,
-      (await listRoleTasks(call, role, { keyword }))
+      (await listRoleTasks(call, role, role, { keyword }))
         .filter((row) => byCode.has(row.task_code))
         .map((row) => [row, byCode.get(row.task_code)]),
     );
   }
-  const codeFor = (task) => stableCode(actorIDs.admin, task.idempotency_key);
+  const codeFor = (task) => manualAcceptanceFollowupCode(actorIDs.admin, task.idempotency_key);
+  const descriptionFor = (task) => round
+    ? `核对 ${task.source.orderNo} 的产品图、款号和单据明细，记录「${task.task_name}」的结论与待补资料。`
+    : "请按订单上的产品图、款号和业务资料核对。";
   function assertSource(task, row) {
     assert.equal(row.task_code, codeFor(task));
+    assert.equal(row.created_by, actorIDs.admin);
+    assert.equal(row.task_group, "business_followup");
     assert.equal(row.task_name, task.task_name);
     assert.equal(row.owner_role_key, task.role);
     assert.equal(row.source_type, task.type);
     assert.equal(row.source_id, task.source.id);
     assert.equal(row.source_no, task.source.orderNo);
+    assert.equal(row.payload?.description, descriptionFor(task));
+    if (round) assert.equal(row.assignee_id, actorIDs[task.account]);
   }
   const preflight = new Map();
   for (const task of tasks) {
     const row = existing.get(codeFor(task));
     if (row) {
       assertSource(task, row);
+      if (round) {
+        assert.ok(isPositiveID(row.due_at), `${row.task_code} has no stored deadline`);
+        task.due_at = row.due_at;
+      }
       continue;
     }
+    if (task.due_at <= nowSec)
+      task.due_at = Math.floor((nowSec + 8 * 3600) / DAY) * DAY + 4 * 3600 + DAY;
     const key = `${task.type}:${task.source.id}`;
     if (!preflight.has(key)) {
       preflight.set(
@@ -331,10 +397,10 @@ export async function reconcileManualAcceptanceDailyTaskBoard({
           (row) =>
             row.role_key === task.role &&
             row.assignees.some(
-              (member) => member.admin_id === actorIDs[task.role],
+              (member) => member.admin_id === actorIDs[task.account],
             ),
         ),
-      `${task.role} cannot receive a task from ${task.source.orderNo}`,
+      `${task.account} cannot receive a task from ${task.source.orderNo}`,
     );
   }
   const pristine = [];
@@ -396,7 +462,7 @@ export async function reconcileManualAcceptanceDailyTaskBoard({
             task.source.orderNo,
             task.status,
             task.due_at,
-            task.assigned,
+            ...(round ? [task.account, actorIDs[task.account]] : [task.assigned]),
           ]),
           retire: pristine
             .map(({ row, role }) => [role, row.task_code, row.id, row.version])
@@ -406,6 +472,7 @@ export async function reconcileManualAcceptanceDailyTaskBoard({
       .digest("hex"),
   };
   if (!apply) return overview;
+  if (round) assert.equal(overview.binding, expectedBinding, "task round must match its current dry run");
 
   const samples = [];
   for (const task of tasks) {
@@ -416,9 +483,9 @@ export async function reconcileManualAcceptanceDailyTaskBoard({
           source_type: task.type,
           source_id: task.source.id,
           task_name: task.task_name,
-          description: "请按订单上的产品图、款号和业务资料核对。",
+          description: descriptionFor(task),
           owner_role_key: task.role,
-          ...(task.assigned ? { assignee_id: actorIDs[task.role] } : {}),
+          ...(task.assigned ? { assignee_id: actorIDs[task.account] } : {}),
           priority: 0,
           due_at: task.due_at,
           idempotency_key: task.idempotency_key,
@@ -441,7 +508,7 @@ export async function reconcileManualAcceptanceDailyTaskBoard({
       }[kind];
       current = await action(
         call,
-        task.role,
+        task.account,
         current,
         kind,
         `${task.idempotency_key}:${kind}`,
@@ -450,7 +517,7 @@ export async function reconcileManualAcceptanceDailyTaskBoard({
       assert.equal(current.task_status_key, task.status);
     }
     const verified = getTask(
-      await call(task.role, "workflow", "get_task", { task_id: current.id }),
+      await call(task.account, "workflow", "get_task", { task_id: current.id }),
     );
     const sample = taskSample(verified, images);
     assert.ok(
@@ -458,8 +525,22 @@ export async function reconcileManualAcceptanceDailyTaskBoard({
         task.source.productIDs.includes(product.id),
       ),
     );
+    if (round) {
+      assertSource(task, verified);
+      assert.ok(verified.task_no && verified.due_at > 0);
+      const { items } = await call(task.account, "workflow", "list_task_events", {
+        task_id: verified.id, limit: 20,
+      });
+      assert.ok(items.some((event) => event.to_status_key === task.status), `${verified.task_no} has no recorded ${task.status} state`);
+      Object.assign(sample, {
+        account: task.account, taskNo: verified.task_no, title: verified.task_name,
+        assigneeID: verified.assignee_id, eventCount: items.length,
+      });
+    }
     samples.push(sample);
   }
+
+  if (round) return { ...overview, round: round.id, samples, retired: [] };
 
   const bossBoard = await call("boss", "workflow", "get_task_board", {
     todo_only: true,
@@ -469,7 +550,7 @@ export async function reconcileManualAcceptanceDailyTaskBoard({
   const bossRows = new Map(
     [
       ...bossBoard.lanes.flatMap((lane) => lane.tasks || []),
-      ...(await listRoleTasks(call, "boss", {})),
+      ...(await listRoleTasks(call, "boss", "boss")),
     ].map((row) => [row.id, row]),
   );
   const boss = [...bossRows.values()].filter((task) => {

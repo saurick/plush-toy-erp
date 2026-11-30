@@ -187,7 +187,6 @@ export default function InventoryOperationModal({
               tableProps={{
                     label: '库存作业明细',
                     showSequence: true,
-                    expandableDetails: true,
                     columns: [
                 {
                   label: '来源库存',
@@ -226,7 +225,6 @@ export default function InventoryOperationModal({
 
                 return (
                   <BusinessCompactFieldRow
-                    detailsToggleLabel="明细备注"
                     key={key}
                     label={`作业明细 ${index + 1}`}
                     sequence={index + 1}

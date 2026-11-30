@@ -39,14 +39,14 @@ export function buildVersionColumns({
             <Typography.Link href={record.url} target="_blank" rel="noopener noreferrer" strong>{value}</Typography.Link>
             <Text type="secondary" code>{shortGitSha(record.gitSha)}</Text>
           </Space>
-          <details className="erp-dev-disclosure erp-dev-delivery-inline-details">
-            <summary>保留与可用性说明</summary>
+          <section className="erp-dev-reading-section erp-dev-delivery-inline-details">
+            <h3>保留与可用性说明</h3>
             <Text type="secondary">
               {record.retention?.state === 'cleaned' ? '制品文件已清理，版本和部署记录保留' : deliveryReleaseEvidenceDescription(record)}
             </Text>
             {record.retention?.reasons?.map((reason) => <Text key={reason}>{reason}</Text>)}
             {record.retention?.cleanedAt ? <DevTimestamp value={record.retention.cleanedAt} action="清理于" /> : null}
-          </details>
+          </section>
         </div>
       ),
     },

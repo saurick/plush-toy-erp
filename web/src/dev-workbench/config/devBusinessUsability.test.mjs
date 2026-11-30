@@ -131,7 +131,7 @@ test('devBusinessUsability: 页面明确只读且不复制权限与岗位责任�
     'utf8'
   )
   assert.match(pageSource, /检查说明与边界/u)
-  assert.match(pageSource, /推荐岗位不是权限/u)
+  assert.match(pageSource, /推荐岗位来自岗位帮助，实际操作以权限为准，客户验收以验收回执为准/u)
   assert.match(pageSource, /BUSINESS_USABILITY_CATALOG/u)
   assert.match(
     pageSource,

@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  applyProductChange,
+  currentProductChangeDecision,
+  filterProductChangeRecords,
+  normalizeLegacyProductChange,
+  productChangeHistory,
+} from './devProductCoreChangeRecords.mjs'
+
+const first = '2026-11-01T01:00:00.000Z'
+const second = '2026-11-02T01:00:00.000Z'
+const third = '2026-11-03T01:00:00.000Z'
+const fields = {
+  title: '采购付款复核',
+  area: 'finance',
+  type: 'rule',
+  summary: '提高复核准确性',
+  source: '会议纪要的受控引用',
+}
+const initialDecision = {
+  previousRule: '单人审批',
+  rule: '不同账号复核',
+  scope: '本版新提交单据',
+  confirmation: '会议纪要中的确认',
+  reason: '减少漏审',
+  summary: fields.summary,
+  boundary: '采购请款，出货流程按现行规则办理',
+  exceptions: '在途仍按原规则',
+  acceptance: '同账号复核时显示拦截',
+  effectiveOn: '2026-11-05',
+  diagram: '/__dev/flow-explorer',
+  attachments: 'https://example.com/evidence',
+}
+
+function createRecord(values = fields, id = 1) {
+  return { ...applyProductChange(undefined, { action: 'create', values }, first), id }
+}
+
+function decide(record, values, at) {
+  return applyProductChange(record, { action: 'decide', revision: record.events.length, values }, at)
+}
+
+test('create starts pending and only a recorded decision can confirm it', () => {
+  const record = createRecord({ ...fields, status: 'confirmed' })
+  assert.equal(record.status, 'pending')
+  assert.throws(() => applyProductChange(record, {
+    action: 'correct', revision: 1, values: { ...record, status: 'confirmed' },
+  }, second), { code: 'invalid' })
+  assert.throws(() => decide(record, { ...initialDecision, confirmation: '  ' }, second), { code: 'invalid' })
+  assert.equal(record.events.length, 1)
+})
+
+test('correction captures prior fields and preserves the confirmed decision', () => {
+  const confirmed = decide(createRecord(), initialDecision, second)
+  const corrected = applyProductChange(confirmed, {
+    action: 'correct',
+    revision: 2,
+    values: { ...confirmed, summary: '补清复核职责', source: '', rule: '只改登记说明' },
+  }, third)
+  assert.deepEqual(currentProductChangeDecision(corrected), initialDecision)
+  assert.deepEqual(corrected.events.slice(0, 2), confirmed.events)
+  assert.deepEqual(corrected.events[2].changes, [
+    { field: 'summary', before: fields.summary, after: '补清复核职责' },
+    { field: 'source', before: fields.source, after: '' },
+  ])
+})
+
+test('a new decision keeps the original evidence and derives the prior rule from history', () => {
+  const confirmed = decide(createRecord(), initialDecision, second)
+  const proposed = { ...initialDecision, previousRule: '表单旧值', rule: '按金额复核', scope: '次版新提交单据及其边界' }
+  const revised = decide(confirmed, proposed, third)
+  assert.deepEqual(revised.events[1].decision, initialDecision)
+  assert.deepEqual(currentProductChangeDecision(revised), { ...proposed, previousRule: initialDecision.rule })
+  assert.equal(revised.status, 'confirmed')
+  assert.throws(() => decide(revised, proposed, third), { code: 'unchangedDecision' })
+})
+
+test('stale revisions fail before they can overwrite changes from another tab', () => {
+  const confirmed = decide(createRecord(), initialDecision, second)
+  assert.throws(() => applyProductChange(confirmed, {
+    action: 'correct', revision: 1, values: { ...confirmed, title: '过期的标题' },
+  }, third), { code: 'conflict' })
+  assert.equal(confirmed.title, fields.title)
+})
+
+test('decision versions count confirmed decisions in order and retain older values after corrections', () => {
+  const initial = decide(createRecord(), initialDecision, second)
+  const corrected = applyProductChange(initial, {
+    action: 'correct', revision: 2, values: { ...initial, title: '更新标题' },
+  }, third)
+  const revised = decide(corrected, { ...initialDecision, rule: '按金额复核' }, third)
+  const history = productChangeHistory(revised)
+  assert.deepEqual(history.map(({ type, sequence, decisionVersion }) => [type, sequence, decisionVersion]), [
+    ['decided', 4, 2], ['corrected', 3, undefined], ['decided', 2, 1], ['created', 1, undefined],
+  ])
+  assert.equal(history[0].decision.previousRule, initialDecision.rule)
+  assert.equal(history[2].decision.rule, initialDecision.rule)
+  assert.equal(revised.events[1].decisionVersion, undefined)
+})
+
+test('filters combine module, type and status and can find a previous decision', () => {
+  const confirmed = decide(createRecord(), initialDecision, second)
+  const revised = decide(confirmed, { ...initialDecision, rule: '按金额复核' }, third)
+  const other = createRecord({ ...fields, area: 'purchase', title: '采购部门待确认复核' }, 2)
+  const records = [other, revised]
+  assert.deepEqual(filterProductChangeRecords(records, {
+    query: '采购 不同账号', area: 'finance', type: 'rule', status: 'confirmed',
+  }), [revised])
+  assert.deepEqual(filterProductChangeRecords(records, { query: '复核', area: 'quality' }), [])
+  assert.deepEqual(filterProductChangeRecords(records), [revised, other])
+})
+
+test('draft corrections preserve the last confirmed acceptance and references', () => {
+  const previous = decide(createRecord(), initialDecision, second)
+  const draft = applyProductChange(previous, {
+    action: 'correct',
+    revision: 2,
+    values: { ...previous, acceptance: '仅在达到金额边界时拦截', feature: '采购付款' },
+  }, third)
+  assert.equal(draft.status, 'pending')
+  assert.equal(currentProductChangeDecision(draft).acceptance, initialDecision.acceptance)
+  assert.deepEqual(filterProductChangeRecords([draft], { query: '采购付款', updatedFrom: '2026-11-02' }), [draft])
+  assert.throws(() => decide(draft, { ...initialDecision, diagram: 'file:///example' }, third), { code: 'invalid' })
+  assert.throws(() => decide(draft, { ...initialDecision, acceptance: ' ' }, third), { code: 'invalid' })
+})
+
+test('legacy normalization keeps decisions and their original contact times', () => {
+  const oldDecision = {
+    previousRule: initialDecision.previousRule,
+    rule: initialDecision.rule,
+    scope: initialDecision.scope,
+    confirmation: initialDecision.confirmation,
+    reason: initialDecision.reason,
+  }
+  const legacy = { id: 7, ...fields, status: 'confirmed', events: [{ type: 'created', at: first }, { type: 'decided', at: second, decision: oldDecision }] }
+  assert.deepEqual(normalizeLegacyProductChange(legacy), legacy)
+  assert.throws(() => normalizeLegacyProductChange({
+    ...legacy, events: [{ type: 'created', at: 'invalid time' }],
+  }), { code: 'legacyImport' })
+  assert.throws(() => normalizeLegacyProductChange({
+    ...legacy, events: [...legacy.events, { type: 'corrected', at: third, changes: [null], note: '' }],
+  }), { code: 'legacyImport' })
+})

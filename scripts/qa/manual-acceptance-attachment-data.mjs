@@ -8,7 +8,7 @@ import {
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { createSyntheticSourceFixture } from "../import/fixtures/synthetic/createSyntheticSourceFixture.mjs";
-import { buildManualAcceptanceImageEvidence } from "./manual-acceptance-image-evidence.mjs";
+import { buildManualAcceptanceImageEvidence, MANUAL_ACCEPTANCE_BUSINESS_IMAGE_ATTACHMENT_COUNT } from "./manual-acceptance-image-evidence.mjs";
 import { MANUAL_ACCEPTANCE_DAILY_TASK_CONTRACT } from "./manual-acceptance-task-board-data.mjs";
 
 import {
@@ -29,6 +29,18 @@ import {
 
 export const CONFIRM_PHRASE = "APPLY_SIMULATED_MANUAL_ACCEPTANCE_ATTACHMENTS";
 export const ATTACHMENT_NOTE = "按对应单据核对附件。";
+const ATTACHMENT_OWNER_FILE_COUNTS = Object.freeze({
+  sales_order: 5, purchase_order: 4, outsourcing_order: 4, bom_header: 3,
+  production_fact: 3, finance_fact: 3, workflow_task: 5,
+});
+const BASE_ATTACHMENT_COUNT = Object.values(ATTACHMENT_OWNER_FILE_COUNTS).reduce((sum, count) => sum + count, 0);
+export const MANUAL_ACCEPTANCE_ATTACHMENT_SCALE = Object.freeze({
+  owners: Object.keys(ATTACHMENT_OWNER_FILE_COUNTS).length,
+  baseAttachments: BASE_ATTACHMENT_COUNT,
+  imageAttachments: MANUAL_ACCEPTANCE_BUSINESS_IMAGE_ATTACHMENT_COUNT,
+  attachments: BASE_ATTACHMENT_COUNT + MANUAL_ACCEPTANCE_BUSINESS_IMAGE_ATTACHMENT_COUNT,
+  targets: Object.keys(ATTACHMENT_OWNER_FILE_COUNTS).length + MANUAL_ACCEPTANCE_BUSINESS_IMAGE_ATTACHMENT_COUNT,
+});
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 const CUSTOMER_KEY = "yoyoosun";
 const FACT_REFERENCE_KEYS = Object.freeze([
@@ -415,31 +427,27 @@ export function buildAttachmentTargets({
     throw new Error("attachment target reports are incomplete");
   }
   return [
-    { owner_type: "sales_order", owner_id: Number(richSales.id), files: 5 },
+    { owner_type: "sales_order", owner_id: Number(richSales.id) },
     {
       owner_type: "purchase_order",
       owner_id: firstStepID(sourceReport, "purchase_order"),
-      files: 4,
     },
     {
       owner_type: "outsourcing_order",
       owner_id: firstStepID(sourceReport, "outsourcing_order"),
-      files: 4,
     },
     {
       owner_type: "bom_header",
       owner_id: firstStepID(sourceReport, "bom_version"),
-      files: 3,
     },
-    { owner_type: "production_fact", owner_id: productionFactID, files: 3 },
-    { owner_type: "finance_fact", owner_id: financeFactID, files: 3 },
+    { owner_type: "production_fact", owner_id: productionFactID },
+    { owner_type: "finance_fact", owner_id: financeFactID },
     {
       owner_type: "workflow_task",
       owner_id: Number(workflowTask.id),
       expected_version: Number(workflowTask.version),
-      files: 5,
     },
-  ];
+  ].map((owner) => ({ ...owner, files: ATTACHMENT_OWNER_FILE_COUNTS[owner.owner_type] }));
 }
 
 export function selectAttachmentWorkflowTask(tasks = [], { taskCode, daily = null } = {}) {
@@ -779,6 +787,8 @@ export async function applyAttachmentData({
     summary: {
       targets: targets.length,
       attachments: steps.length,
+      baseAttachments: steps.filter((item) => !item.imageEvidence).length,
+      imageAttachments: steps.filter((item) => item.imageEvidence).length,
       uploaded: steps.filter((item) => item.operation === "upload").length,
       reused: steps.filter((item) => item.operation === "reuse").length,
     },

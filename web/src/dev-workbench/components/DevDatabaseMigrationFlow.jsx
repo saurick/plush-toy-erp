@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
 
 const UPGRADE_FLOW = `flowchart TB
@@ -21,45 +20,38 @@ const UPGRADE_FLOW = `flowchart TB
 `
 
 export default function DevDatabaseMigrationFlow() {
-  const [open, setOpen] = useState(false)
-
   return (
-    <details
-      className="erp-dev-disclosure erp-dev-static-guidance"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary>查看事务与恢复边界</summary>
-      {open ? (
-        <div className="erp-dev-database-migration-guide__content">
-          <figure className="erp-dev-database-migration-guide__diagram">
-            <figcaption>
-              虚线框只覆盖原库迁移事务，恢复演练、业务验证和版本切换均在事务之外。无待执行迁移时跳过事务。
-              实际进展以页面步骤和操作记录为准，步骤仅在有完成证据时标为完成。
-            </figcaption>
-            <MermaidDiagram
-              chart={UPGRADE_FLOW}
-              label="数据库完整升级流程图"
-              showSourceOnError={false}
-              flowchartHtmlLabels={false}
-            />
-          </figure>
-          <div className="erp-dev-database-migration-guide__notes">
-            <p>
-              <strong>提交前失败：</strong>
-              未执行迁移时原库不变；事务内失败会回滚本次事务，核实后才恢复与原库匹配的日常版本。
-            </p>
-            <p>
-              <strong>提交后验证失败：</strong>
-              已提交的迁移不能再用 ROLLBACK
-              撤销。先修复已验证版本的启动；确需退回时，按成套恢复方案处理数据库、附件、配置和程序版本。
-            </p>
-            <p>
-              <strong>提交结果不明：</strong>
-              保持相关写入暂停，先只读核对迁移记录和实际状态，不自动重试，也不假定已经回滚。
-            </p>
-          </div>
+    <section className="erp-dev-reading-section erp-dev-static-guidance">
+      <h3>事务与恢复边界</h3>
+      <div className="erp-dev-database-migration-guide__content">
+        <figure className="erp-dev-database-migration-guide__diagram">
+          <figcaption>
+            虚线框只覆盖原库迁移事务，恢复演练、业务验证和版本切换均在事务之外。无待执行迁移时跳过事务。
+            实际进展以页面步骤和操作记录为准，步骤仅在有完成证据时标为完成。
+          </figcaption>
+          <MermaidDiagram
+            chart={UPGRADE_FLOW}
+            label="数据库完整升级流程图"
+            showSourceOnError={false}
+            flowchartHtmlLabels={false}
+          />
+        </figure>
+        <div className="erp-dev-database-migration-guide__notes">
+          <p>
+            <strong>提交前失败：</strong>
+            未执行迁移时原库不变；事务内失败会回滚本次事务，核实后才恢复与原库匹配的日常版本。
+          </p>
+          <p>
+            <strong>提交后验证失败：</strong>
+            已提交的迁移不能再用 ROLLBACK
+            撤销。先修复已验证版本的启动；确需退回时，按成套恢复方案处理数据库、附件、配置和程序版本。
+          </p>
+          <p>
+            <strong>提交结果不明：</strong>
+            保持相关写入暂停，先只读核对迁移记录和实际状态，不自动重试，也不假定已经回滚。
+          </p>
         </div>
-      ) : null}
-    </details>
+      </div>
+    </section>
   )
 }

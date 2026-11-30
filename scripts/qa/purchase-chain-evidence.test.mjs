@@ -19,6 +19,13 @@ import { buildManualAcceptanceBusinessChainContract } from "./manual-acceptance-
 import { PURCHASE_RELATED_SOURCE_CASES } from "./purchase-related-source-permissions-browser.mjs";
 import { PurchaseSourceActions } from "../../web/src/common/consts/purchaseSourceActions.mjs";
 import { RpcErrorCode } from "../../web/src/common/consts/errorCodes.generated.js";
+import { PURCHASE_INBOUND_RECOVERY_FILE, PURCHASE_INBOUND_REPLAY_FILE } from "./lib/purchase-inbound-replay-evidence.mjs";
+import {
+  buildPurchaseCheckRows,
+  filterPurchaseChecks,
+  readPurchaseCheckBatch,
+  readPurchaseCheckFilters,
+} from "../../web/src/dev-workbench/config/devPurchaseInboundChecks.mjs";
 
 function input() {
   const source = {
@@ -166,6 +173,21 @@ test("发布的全部采购链证据可经正式工作台下载且字节摘要�
   });
   const value = input();
   value.lifecycle.postgresLifecycle.databaseRunIdentity = "ci:abc123abc123";
+  value.browser.inboundRecovery = {
+    receiptID: 45,
+    receiptNo: "SIM-E2E-RECOVERY-PR",
+    unitName: "个",
+    original: { status: "DRAFT", canPost: true },
+    before: { quantity: 0, transactions: 0 },
+    fault: { method: "post_purchase_receipt", injected: true, backendCode: 0, requestID: "recovery-request", receiptID: 45, browserFailureObserved: true },
+    reopened: { id: 45, number: "SIM-E2E-RECOVERY-PR", status: "POSTED", itemPosted: true, visiblePosted: true },
+    after: { quantity: 10, transactions: 1 },
+    ledger: [{ id: 1, quantity: 10, direction: 1, sourceID: 45, sourceType: "PURCHASE_RECEIPT" }],
+  };
+  const replayLogText = JSON.stringify({
+    msg: "request completed", request_id: "recovery-request", "rpc.method": "post_purchase_receipt",
+    code: 0, rpc_result_code: 0, "trace.id": "d".repeat(32),
+  });
   await fs.writeFile(
     path.join(directory, "lifecycle.json"),
     JSON.stringify(value.lifecycle),
@@ -189,6 +211,7 @@ test("发布的全部采购链证据可经正式工作台下载且字节摘要�
   const { batch } = await publishPurchaseChainExecutionEvidence({
     root,
     directory,
+    replayLogText,
   });
   const service = createDevBusinessChainAuditService({
     projectRoot: root,
@@ -220,8 +243,22 @@ test("发布的全部采购链证据可经正式工作台下载且字节摘要�
     (await service.artifact(batch, "postgres.log")).bytes.toString(),
     value.postgresJSON,
   );
+  assert.ok(links.some(({ path }) => path === PURCHASE_INBOUND_RECOVERY_FILE));
+  const recovery = JSON.parse((await service.artifact(batch, PURCHASE_INBOUND_RECOVERY_FILE)).bytes.toString());
+  assert.deepEqual(recovery.logs, [{ requestID: "recovery-request", code: 0, traceID: "d".repeat(32) }]);
+  const row = (proof) => buildPurchaseCheckRows({
+    audit: { report, files, currentRepository: value.lifecycle.source },
+    recovery: proof,
+  }).find(({ key }) => key === "response-recovery");
+  assert.equal(row(recovery).status, "passed");
+  assert.equal(row(recovery).current, true);
+  assert.equal(row(null).status, "missing");
+  assert.equal(row({ ...recovery, reopened: null, after: null, ledger: [] }).status, "blocked");
+  assert.equal(row({ ...recovery, fault: { ...recovery.fault, injected: false } }).steps[1].status, "failed");
+  assert.equal(row({ ...recovery, reopened: { ...recovery.reopened, id: 46 } }).steps[2].status, "failed");
+  assert.equal(row({ ...recovery, ledger: [{ ...recovery.ledger[0], sourceID: 46 }] }).steps[3].status, "failed");
   await assert.rejects(
-    publishPurchaseChainExecutionEvidence({ root, directory }),
+    publishPurchaseChainExecutionEvidence({ root, directory, replayLogText }),
     /EEXIST/u,
   );
 });
@@ -328,6 +365,106 @@ test("步骤缺失、请求身份错位和最终事实错误不得被绿色标�
     change(value);
     assert.throws(() => assertPurchaseChainBrowserEvidence(value));
   }
+});
+
+test("失败重放批次复用证据清单，四个筛选均匹配且只读取同次流水与日志", async (t) => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "purchase-replay-evidence-")));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const directory = path.join(root, "output/qa/run");
+  const browserDirectory = path.join(directory, "browser/purchase-chain");
+  await fs.mkdir(browserDirectory, { recursive: true });
+  const { lifecycle, browser } = input();
+  lifecycle.status = "failed";
+  browser.status = "failed";
+  browser.steps = browser.steps.slice(0, 6);
+  browser.inboundReplay = {
+    receiptID: browser.receiptID,
+    firstRequestID: "first-request",
+    initial: { quantity: 10, transactions: 1 },
+    replayStarted: true,
+    replayRequestID: "repeat-request",
+    replayCode: 0,
+    after: { quantity: 20, transactions: 2 },
+    snapshotUnchanged: false,
+    ledger: [
+      { id: 1, direction: 1, quantity: 10, sourceID: browser.receiptID },
+      { id: 2, direction: 1, quantity: 10, sourceID: browser.receiptID },
+    ],
+  };
+  const requestLog = (requestID, method) => JSON.stringify({
+    msg: "request completed", request_id: requestID, "rpc.method": method,
+    code: 0, rpc_result_code: 0, "trace.id": "c".repeat(32),
+    body: "ignored",
+  });
+  await fs.writeFile(path.join(directory, "lifecycle.json"), JSON.stringify(lifecycle));
+  await fs.writeFile(path.join(browserDirectory, "report.json"), JSON.stringify(browser));
+  const result = await publishPurchaseChainExecutionEvidence({
+    root, directory,
+    replayLogText: [
+      requestLog("first-request", "post_purchase_receipt"),
+      requestLog("repeat-request", "post_purchase_receipt"),
+      requestLog("unrelated-request", "post_purchase_receipt"),
+    ].join("\n"),
+  });
+  const service = createDevBusinessChainAuditService({ projectRoot: root, readIdentity: async () => lifecycle.source });
+  assert.equal((await service.list()).batches[0].status, "ready");
+  const fetchImpl = async (url) => {
+    const parsed = new URL(url, "http://localhost");
+    if (parsed.pathname.endsWith("/report")) return Response.json(await service.report(parsed.searchParams.get("batch")));
+    const file = await service.artifact(parsed.searchParams.get("batch"), parsed.searchParams.get("file"));
+    return new Response(file.bytes, { headers: { "content-type": "application/json" } });
+  };
+  const batch = await readPurchaseCheckBatch(result.batch, { fetchImpl });
+  const filters = readPurchaseCheckFilters(new URLSearchParams("inbound-level=integration&inbound-concern=duplicate&inbound-mode=automated&inbound-regression=yes"));
+  const rows = buildPurchaseCheckRows(batch);
+  assert.deepEqual(filterPurchaseChecks(rows, filters).map(({ key, status, current }) => ({ key, status, current })),
+    [{ key: "replay", status: "failed", current: true }]);
+  assert.deepEqual(filterPurchaseChecks(rows, { ...filters, mode: "manual" }), []);
+  assert.deepEqual(filterPurchaseChecks(rows, { level: "integration", mode: "manual", status: "manual" }).map(({ key }) => key),
+    ["partial-readback"]);
+  assert.equal(rows.find(({ key }) => key === "posting").status, "passed");
+  assert.equal(rows.find(({ key }) => key === "acceptance").status, "manual");
+  assert.deepEqual(batch.replay.ledger.map(({ id }) => id), [1, 2]);
+  assert.deepEqual(batch.replay.logs.map(({ requestID }) => requestID), ["first-request", "repeat-request"]);
+  assert.deepEqual(Object.keys(batch.replay.logs[0]).sort(), ["code", "requestID", "traceID"]);
+  assert.ok((await service.artifact(result.batch, PURCHASE_INBOUND_REPLAY_FILE)).bytes.length > 0);
+  const stage = rows.find(({ key }) => key === "replay").steps.find(({ status }) => status === "failed");
+  assert.equal(stage.key, "readback");
+  assert.deepEqual(stage.assertions.map(({ expected, actual }) => [expected, actual]).slice(0, 2),
+    [["10 件", "20 件"], ["1 笔", "2 笔"]]);
+  const interrupted = buildPurchaseCheckRows({
+    ...batch,
+    replay: { ...batch.replay, replayStarted: false, replayCode: null, after: null, snapshotUnchanged: null },
+  });
+  assert.equal(interrupted.find(({ key }) => key === "replay").status, "blocked");
+  const historical = buildPurchaseCheckRows({
+    ...batch,
+    audit: { ...batch.audit, currentRepository: { ...lifecycle.source, fingerprint: "d".repeat(64) } },
+  });
+  assert.equal(historical.find(({ key }) => key === "replay").current, false);
+
+  const laterDirectory = path.join(root, "output/qa/later-failure");
+  const laterBrowserDirectory = path.join(laterDirectory, "browser/purchase-chain");
+  await fs.mkdir(laterBrowserDirectory, { recursive: true });
+  await fs.writeFile(path.join(laterDirectory, "lifecycle.json"), JSON.stringify(lifecycle));
+  await fs.writeFile(path.join(laterBrowserDirectory, "report.json"), JSON.stringify({
+    ...browser,
+    status: "running",
+    steps: input().browser.steps.slice(0, 7),
+    inboundReplay: {
+      ...browser.inboundReplay,
+      after: { quantity: 10, transactions: 1 },
+      snapshotUnchanged: true,
+      ledger: browser.inboundReplay.ledger.slice(0, 1),
+    },
+  }));
+  const scoped = await publishPurchaseChainExecutionEvidence({ root, directory: laterDirectory });
+  const scopedBatch = await readPurchaseCheckBatch(scoped.batch, { fetchImpl });
+  const [chain] = scopedBatch.audit.report.chains;
+  assert.equal(chain.status, "not_proven");
+  assert.equal(chain.steps.filter(({ status }) => status === "passed").length, 1);
+  assert.match(scopedBatch.audit.report.verdict, /采购链整批运行未通过/u);
+  assert.equal(buildPurchaseCheckRows(scopedBatch).find(({ key }) => key === "replay").status, "passed");
 });
 
 test("符号链接入口确实执行命令校验，不会因 realpath 不同静默退出成功", async () => {

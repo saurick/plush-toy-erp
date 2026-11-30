@@ -257,8 +257,8 @@ export default function ProductionProcessDrawer({
               </div>
             </section>
           ) : null}
-          <details className="erp-production-process-drawer__trace">
-            <summary>批次与原工艺名称</summary>
+          <section className="erp-production-process-drawer__trace">
+            <h3>批次与原工艺名称</h3>
             <dl>
               <dt>原工艺名称</dt>
               <dd>{step.originalName || '未记录'}</dd>
@@ -271,7 +271,7 @@ export default function ProductionProcessDrawer({
                 </React.Fragment>
               ))}
             </dl>
-          </details>
+          </section>
         </div>
       ) : null}
     </Drawer>

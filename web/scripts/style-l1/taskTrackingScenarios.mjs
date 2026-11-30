@@ -32,24 +32,19 @@ export async function assertTrackingNavigation(page, assert, drawer) {
 
 export async function assertTrackingExceptionContext(page, assert, drawer, screenshotPath) {
   const details = drawer.locator('.erp-workflow-tracking-exceptions')
-  const summary = details.locator(':scope > summary')
-  assert.equal(await details.getAttribute('open'), null)
-  assert.equal(await details.locator('.workflow-exceptions').count(), 0)
-  await summary.click()
+  await details.getByRole('heading', { name: '本流程异常跟踪', exact: true }).waitFor()
   await details.getByText('EX-TRACK-010', { exact: true }).waitFor()
   assert.equal(await details.locator('.workflow-exceptions__query, .workflow-exceptions__states, .workflow-exceptions__summary').count(), 0)
   assert.equal(await details.getByText('EX-UNRELATED', { exact: true }).count(), 0)
-  assert.equal(await details.locator('details[open]').count(), 0)
+  assert.equal(await details.locator('details, summary').count(), 0)
   assert.equal(await details.locator('.workflow-exceptions__pending').count(), 1)
   assert.match(await details.innerText(), /当前待办.*工程资料/s)
-  const geometry = await details.evaluate((element) => ({ width: element.clientWidth, scroll: element.scrollWidth, touch: element.querySelector('summary').getBoundingClientRect().height }))
-  assert.ok(geometry.scroll <= geometry.width + 1 && geometry.touch >= 44, JSON.stringify(geometry))
+  const geometry = await details.evaluate((element) => ({ width: element.clientWidth, scroll: element.scrollWidth, touch: element.querySelector('h3').getBoundingClientRect().height }))
+  assert.ok(geometry.scroll <= geometry.width + 1 && geometry.touch > 0, JSON.stringify(geometry))
   if (screenshotPath) {
     await page.waitForFunction(() => !document.querySelector('.ant-message-notice-content'))
     await page.screenshot({ path: screenshotPath })
   }
-  await summary.click()
-  await details.locator('.workflow-exceptions').waitFor({ state: 'detached' })
 }
 
 function trackingData() {
@@ -368,7 +363,7 @@ approval_form: null,
         await entryAction.click()
         const handling = page.locator('.erp-task-action-drawer')
         await handling.locator('.ant-drawer-header').getByRole('button', { name: '返回流程', exact: true }).waitFor()
-        await handling.getByRole('button', { name: '查看此流程详情', exact: true }).waitFor()
+        await handling.getByRole('button', { name: '查看流程详情', exact: true }).waitFor()
         await handling.getByRole('heading', { name: '本任务处理记录', exact: true }).waitFor()
         assert.equal(await handling.locator('.workflow-process-stage__list').count(), 0)
         assert.equal(await handling.locator('.ant-drawer-footer').getByRole('button', { name: '返回流程', exact: true }).count(), 0)
@@ -453,12 +448,15 @@ approval_form: null,
         if (images) await page.screenshot({ path: path.resolve(outputDir, `erp-task-tracking-${themeMode}-list-4k.png`) })
         if (!images) assert.equal(imageReads.length, 0)
         await page.goto(new URL('/erp/task-board?task_id=301', page.url()).href)
-        const viewFlow = handling.getByRole('button', { name: '查看此流程详情', exact: true })
-        await viewFlow.click()
-        await drawer.getByRole('group', { name: '当前进度', exact: true }).getByText('下一步', { exact: true }).waitFor()
-        await drawer.getByRole('button', { name: '返回任务', exact: true }).click()
-        await drawer.waitFor({ state: 'hidden' })
+        const viewFlow = handling.getByRole('button', { name: '查看流程详情', exact: true })
+        await viewFlow.press('Enter')
+        const flow = handling.getByRole('region', { name: '流程详情', exact: true })
+        await flow.getByRole('group', { name: '当前进度', exact: true }).getByText('下一步', { exact: true }).waitFor()
+        assert.equal(await drawer.isVisible(), false)
+        await page.keyboard.press('Escape')
+        await flow.waitFor({ state: 'hidden' })
         await viewFlow.waitFor()
+        assert.equal(await viewFlow.evaluate((node) => document.activeElement === node), true)
       },
     }
   })

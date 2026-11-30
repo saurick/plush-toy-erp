@@ -2,11 +2,17 @@ import React, { useCallback, useId, useRef, useState } from 'react'
 import { Button, ConfigProvider } from 'antd'
 import { CloseOutlined, DownOutlined } from '@ant-design/icons'
 import AnchoredControlPopover from '@/common/components/overlay/AnchoredControlPopover.jsx'
+import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
 import './businessChainDesignPopover.css'
 
-export default function BusinessChainDesignPopover({ kind, label, title, modeLabel, closeLabel, current, singleChoice = false, children }) {
+export default function BusinessChainDesignPopover({ kind, label, title, modeLabel, closeLabel, current, singleChoice = false, open: controlledOpen, onOpenChange, children }) {
   const { getPopupContainer } = React.useContext(ConfigProvider.ConfigContext)
-  const [open, setOpen] = useState(false)
+  const [localOpen, setLocalOpen] = useState(false)
+  const open = controlledOpen ?? localOpen
+  const setOpen = (next) => {
+    setLocalOpen(next)
+    onOpenChange?.(next)
+  }
   const panelId = useId()
   const trigger = useRef(null)
   const list = useRef(null)
@@ -17,10 +23,7 @@ export default function BusinessChainDesignPopover({ kind, label, title, modeLab
   const focusOption = useCallback((button) => {
     if (!button) return
     button.focus({ preventScroll: true })
-    const bounds = list.current.getBoundingClientRect()
-    const item = button.getBoundingClientRect()
-    if (item.top < bounds.top) list.current.scrollTop += item.top - bounds.top
-    else if (item.bottom > bounds.bottom) list.current.scrollTop += item.bottom - bounds.bottom
+    revealChildInScrollContainer(list.current, button)
   }, [])
   const onPanelKey = (event) => {
     if (event.key === 'Escape' || (singleChoice && event.key === 'Tab')) {

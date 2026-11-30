@@ -29,6 +29,8 @@ func (d *jsonrpcDispatcher) handlePurchaseOrder(
 	switch method {
 	case "list_purchase_followups":
 		return d.handlePurchaseFollowups(ctx, id, pm)
+	case "get_material_preparation_check":
+		return d.handleMaterialPreparationCheck(ctx, id, pm)
 	case "complete_purchase_order_terms":
 		return d.handlePurchaseOrderTerms(ctx, id, pm, claims.UserID)
 	case "update_purchase_order_delivery":

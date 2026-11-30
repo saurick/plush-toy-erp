@@ -274,6 +274,7 @@ export function createBusinessStatisticsScenarios({
           assert.equal(await toolbar.getByRole('combobox').count(), 0, '固定统计条件直接点选')
           await page.setViewportSize(desktopViewport)
           const dates = await openDateFilter(page, toolbar)
+          await dateFilterButton(dates, '输入日期').press('Enter')
           const { from, to } = await manualDateInputs(dates)
           assert.equal(await from.inputValue(), '2026-10-01')
           assert.equal(await to.inputValue(), '2026-10-31')

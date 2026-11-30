@@ -159,9 +159,7 @@ export function createPurchaseFlowRepairScenarios({
         }
         const dialog = page.getByRole('dialog', { name: /补齐价格与交期/u })
         await dialog.getByRole('button', { name: '分组显示', exact: true }).click()
-        await dialog.getByRole('button', { name: '全部展开', exact: true }).waitFor()
         await assertLineItemGroupHeaderInteraction(page, dialog)
-        await dialog.getByRole('button', { name: '全部展开', exact: true }).click()
         await dialog.getByLabel('第1行单价', { exact: true }).fill('2.5')
         await dialog.getByLabel('第2行单价', { exact: true }).fill('3')
         assert.equal(

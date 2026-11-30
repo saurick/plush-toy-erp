@@ -445,6 +445,22 @@ dev_logs: dev_ports_preflight
 dev_database_roles:
 	@node ../scripts/local-database-roles.mjs $(ARGS)
 
+WORKBENCH_DB_CLI := ../web/dev-server/productChangeDbCli.mjs
+
+.PHONY: workbench
+# 启动工作台前端和专用库，在当前终端显示两边的日志。
+workbench:
+	@node $(WORKBENCH_DB_CLI) start
+	@node $(WORKBENCH_DB_CLI) logs & \
+		log_pid=$$!; \
+		trap 'kill "$$log_pid" 2>/dev/null || :; wait "$$log_pid" 2>/dev/null || :' EXIT; \
+		pnpm --dir ../web start:workbench
+
+.PHONY: workbench_db
+# 启动需求变更专用库并在当前终端跟随日志，ARGS=status 查状态，ARGS=backup 备份。
+workbench_db:
+	@node $(WORKBENCH_DB_CLI) "$(or $(strip $(ARGS)),run)"
+
 # restart the local backend with the stable yoyoosun customer context.
 dev_restart_yoyoosun: export ERP_CUSTOMER_KEY := yoyoosun
 dev_restart_yoyoosun: dev_restart

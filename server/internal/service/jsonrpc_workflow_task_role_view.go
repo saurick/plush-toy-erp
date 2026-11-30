@@ -21,6 +21,7 @@ const (
 )
 
 type workflowRoleTaskViewRequest struct {
+	Document   biz.WorkflowTaskDocumentQuery
 	Due        string
 	SourceType string
 	Calendar   *biz.WorkflowTaskCalendarQuery
@@ -76,7 +77,11 @@ func parseWorkflowRoleTaskViewRequest(
 	pm map[string]any,
 	method string,
 ) (workflowRoleTaskViewRequest, *v1.JsonrpcResult) {
-	if res := rejectUnknownWorkflowTaskParams(pm, method, "view_key", "role_key", "limit", "cursor", "keyword", "sort_key", "status_key", "due", "source_type", "period", "date_from", "date_to", "module_key", "stage_key", "chain_key", "assignee", "calendar_month", "calendar_selection", "calendar_offset", "calendar_revision"); res != nil {
+	fields := []string{"view_key", "role_key", "limit", "cursor", "keyword", "sort_key", "status_key", "due", "source_type", "period", "date_from", "date_to", "module_key", "stage_key", "chain_key", "assignee", "calendar_month", "calendar_selection", "calendar_offset", "calendar_revision"}
+	if method == "list_role_tasks" {
+		fields = append(fields, "document_view", "document_anchor", "document_offset")
+	}
+	if res := rejectUnknownWorkflowTaskParams(pm, method, fields...); res != nil {
 		return workflowRoleTaskViewRequest{}, res
 	}
 	calendar, calendarRes := parseWorkflowTaskCalendar(pm)
@@ -91,6 +96,16 @@ func parseWorkflowRoleTaskViewRequest(
 		Method:   method,
 		ViewKey:  strings.TrimSpace(getString(pm, "view_key")),
 		RoleKey:  biz.NormalizeRoleKey(getString(pm, "role_key")),
+	}
+	if method == "list_role_tasks" {
+		document, documentRes := parseWorkflowTaskDocumentQuery(pm)
+		if documentRes != nil {
+			return workflowRoleTaskViewRequest{}, documentRes
+		}
+		if document.View != "" && (calendar != nil || pm["cursor"] != nil) {
+			return workflowRoleTaskViewRequest{}, &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "单据任务汇总查询条件无效"}
+		}
+		request.Document = document
 	}
 	if request.ViewKey == "" || request.RoleKey == "" {
 		return workflowRoleTaskViewRequest{}, &v1.JsonrpcResult{
@@ -236,6 +251,7 @@ func invalidWorkflowRoleTaskViewCursorResult() *v1.JsonrpcResult {
 
 func (d *jsonrpcDispatcher) queryWorkflowRoleTaskView(
 	ctx context.Context,
+	method string,
 	request workflowRoleTaskViewRequest,
 	visibilityScope *biz.WorkflowTaskVisibilityScope,
 	approvalVisibilityScopes []biz.WorkflowApprovalVisibilityScope,
@@ -257,6 +273,7 @@ func (d *jsonrpcDispatcher) queryWorkflowRoleTaskView(
 		return invalidWorkflowRoleTaskViewCursorResult()
 	}
 	page, err := d.workflowUC.ListRoleTaskView(ctx, biz.WorkflowRoleTaskViewQuery{
+		Document:                    request.Document,
 		Calendar:                    request.Calendar,
 		WorkflowTaskDiscoveryFilter: request.WorkflowTaskDiscoveryFilter,
 		Keyword:                     request.Keyword,
@@ -280,6 +297,11 @@ func (d *jsonrpcDispatcher) queryWorkflowRoleTaskView(
 	if err != nil {
 		return d.mapWorkflowError(ctx, err)
 	}
+	if method == "list_role_tasks" {
+		if page.Document != nil {
+			return &v1.JsonrpcResult{Code: errcode.OK.Code, Message: errcode.OK.Message, Data: newDataStruct(workflowTaskDocumentPageToMap(page.Document))}
+		}
+	}
 	if page.Calendar != nil {
 		return &v1.JsonrpcResult{Code: errcode.OK.Code, Message: errcode.OK.Message, Data: newDataStruct(workflowTaskCalendarToMap(page.Calendar))}
 	}
@@ -295,7 +317,7 @@ func (d *jsonrpcDispatcher) queryWorkflowRoleTaskView(
 		}
 	}
 	seenTotal := request.SeenTotal + len(page.Items)
-	if request.Method == "list_role_tasks" &&
+	if method == "list_role_tasks" &&
 		(seenTotal > expectedTotal ||
 			(page.HasMore && seenTotal >= expectedTotal) ||
 			(!page.HasMore && seenTotal != expectedTotal)) {
@@ -304,7 +326,7 @@ func (d *jsonrpcDispatcher) queryWorkflowRoleTaskView(
 	nextCursor := ""
 	if page.HasMore && page.NextID > 0 {
 		cursorExpectedTotal := expectedTotal
-		if request.Method == "list_workbench_role_tasks" {
+		if method == "list_workbench_role_tasks" {
 			cursorExpectedTotal = -1
 		}
 		nextCursor = encodeWorkflowRoleTaskViewCursor(workflowRoleTaskViewCursor{
@@ -317,7 +339,7 @@ func (d *jsonrpcDispatcher) queryWorkflowRoleTaskView(
 			DateFrom:       request.DateFrom,
 			DateTo:         request.DateTo,
 			BeforeTime:     page.NextTime,
-			Method:         request.Method,
+			Method:         method,
 			ViewKey:        request.ViewKey,
 			RoleKey:        request.RoleKey,
 			BeforeID:       page.NextID,

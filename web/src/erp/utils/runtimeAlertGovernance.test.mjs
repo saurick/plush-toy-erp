@@ -57,7 +57,7 @@ test('routine task and help guidance use compact content instead of alerts', () 
   assert.doesNotMatch(helpCenter, /<Alert|showIcon/u)
   assert.match(
     pageHelp,
-    /<details className="erp-business-page-help__boundary">/u
+    /<section className="erp-business-page-help__boundary">/u
   )
   assert.doesNotMatch(pageHelp, /<Alert|showIcon/u)
   assert.doesNotMatch(taskDisplay, /模拟任务批次/u)
@@ -113,20 +113,19 @@ test('high-density business surfaces keep only action-relevant alert volume', ()
   assert.match(financeViews[1], /message="当前没有可核销的应收或应付记录"/u)
 })
 
-test('DEV passive guidance is collapsed while warnings and errors stay prominent', () => {
+test('DEV reference sections are readable and warnings and errors stay prominent', () => {
   const densityCSS = read(
     'web/src/dev-workbench/styles/dev-workbench-density.css'
   )
   const guidance = read(
     'web/src/dev-workbench/components/DevStaticGuidance.jsx'
   )
-  const disclosureCSS = read('web/src/dev-workbench/styles/dev-disclosure.css')
-  assert.match(guidance, /defaultOpen = false/u)
-  assert.match(guidance, /<details className="erp-dev-disclosure erp-dev-static-guidance" open=\{defaultOpen\}>/u)
+  const sectionCSS = read('web/src/dev-workbench/styles/dev-reading-section.css')
+  assert.match(guidance, /<section className="erp-dev-reading-section erp-dev-static-guidance">/u)
   assert.doesNotMatch(guidance, /<Alert\b/u)
   assert.match(
-    disclosureCSS,
-    /\.erp-dev-disclosure > summary\s*\{[\s\S]*?font-size: var\(--erp-font-small\);/u
+    sectionCSS,
+    /\) > h3\s*\{[\s\S]*?font-size: var\(--erp-font-body\);/u
   )
   assert.doesNotMatch(
     densityCSS,

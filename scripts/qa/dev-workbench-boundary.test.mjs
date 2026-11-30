@@ -237,9 +237,6 @@ test("dev workbench boundary: primary navigation exposes overview and four respo
 });
 
 const allowedERPImports = new Set([
-  "api/customerConfigApi.mjs",
-  "api/customerConfigTransition.mjs",
-  "api/workflowApi.mjs",
   "utils/processRuntimePresentation.mjs",
   "api/approvalSettingsApi.mjs",
   "utils/approvalSettingsActivation.mjs",
@@ -254,6 +251,7 @@ const allowedERPImports = new Set([
 ]);
 const businessSamplePresentationImports = new Set([
   "components/business-list/BusinessFormPage.jsx",
+  "components/business-list/BusinessFormPageContext.js",
   "components/business-list/BusinessFormSection.jsx",
   "components/business-list/BusinessLineItemsSection.jsx",
   "components/business-list/BusinessLineItemsTable.jsx",
@@ -295,12 +293,10 @@ const businessSampleFormStateDependencies = [
   "components/business-list/BusinessEditorGroup.jsx",
   "hooks/useConfirmBlockedNavigation.js",
   "components/business-list/businessFormReadOnly.mjs",
-  "components/business-list/businessLineItemDisclosure.mjs",
-  "components/business-list/BusinessLineItemDisclosureContext.js",
+  "components/business-list/BusinessLineItemGroupContext.js",
   "components/business-list/useBusinessLineItemGroups.js",
   "components/business-list/BusinessLineItemGroupControls.jsx",
   "components/business-list/BusinessLineTable.jsx",
-  "components/business-list/BusinessLineItemDetails.jsx",
   "components/business-list/useLineItemAppendScroll.mjs",
   "components/business-list/businessLineTable.css",
   "components/master-data/contactFormRows.mjs",
@@ -385,6 +381,14 @@ const allowedERPImportsByFile = new Map([
     "components/ERPPageActions.jsx", "hooks/useBusinessPageContext.js",
   ])],
   ["web/src/dev-workbench/components/DevUIBusinessToolbarExample.jsx", toolbarSamplePresentationImports],
+  ["web/src/dev-workbench/components/DevUISingleControlExamples.jsx", new Set([
+    "components/business-list/BusinessCopyButton.jsx",
+    "utils/sourcePartySnapshots.mjs",
+  ])],
+  ["web/src/dev-workbench/components/DevUISourceExamples.jsx", new Set([
+    "components/RemoteReferenceSelectControl.jsx",
+    "components/RemoteReferencePickerControl.jsx",
+  ])],
   ["web/src/dev-workbench/components/DevUIBusinessToolbarExample.test.mjs", new Set([
     "components/ERPPageActions.jsx", "hooks/useBusinessPageContext.js",
   ])],
@@ -395,7 +399,7 @@ const allowedERPImportsByFile = new Map([
     "components/business-list/BusinessTextArea.jsx",
   ])],
   ["web/src/dev-workbench/components/flow-state/FinanceRelationshipsView.jsx", new Set(["utils/roleKeys.mjs"])],
-  ["web/src/dev-workbench/components/flow-state/FinanceTraceView.jsx", new Set(["api/operationalFactApi.mjs", "components/finance/financePaymentPresentation.jsx"])],
+  ["web/src/dev-workbench/components/flow-state/FinanceTraceView.jsx", new Set(["components/finance/financePaymentPresentation.jsx"])],
   ["web/src/dev-workbench/config/devFulfillmentRelations.mjs", new Set(["utils/roleKeys.mjs"])],
   ["web/src/dev-workbench/config/devCustomerConfig.mjs", new Set([
     "config/customerMenuConfig.mjs",
@@ -650,17 +654,16 @@ test("history navigation reuses source projection only in the permission navigat
 test("finance trace imports only registered reads and presentation metadata", () => {
   const file = "web/src/dev-workbench/components/flow-state/FinanceTraceView.jsx";
   const source = read(file);
-  const imports = [...source.matchAll(/import\s*\{([^}]+)\}\s*from\s*['"]@\/erp\/api\/operationalFactApi\.mjs['"]/gu)];
+  const imports = [...source.matchAll(/import\s*\{([^}]+)\}\s*from\s*['"]@\/common\/api\/financeReadApi\.mjs['"]/gu)];
   assert.equal(imports.length, 1);
   assert.deepEqual(imports[0][1].split(',').map((name) => name.trim()).filter(Boolean).sort(), [
     "getFinanceFact", "listFinanceCreditNotes", "listFinanceFacts", "listFinancePayments", "listFinanceSourceAdjustments",
   ]);
-  assert.equal((source.match(/from\s*['"]@\/erp\/api\/operationalFactApi\.mjs['"]/gu) || []).length, 1);
   const apiImports = [...source.matchAll(/(?:from\s+|import\s*(?:\(\s*)?)["']([^"']+)["']/gu)]
     .map((match) => match[1])
     .map((specifier) => specifier.startsWith("@/") ? path.posix.join("web/src", specifier.slice(2)) : path.posix.join(path.posix.dirname(file), specifier))
-    .filter((specifier) => specifier.startsWith("web/src/erp/api/"));
-  assert.deepEqual(apiImports, ["web/src/erp/api/operationalFactApi.mjs"]);
+    .filter((specifier) => /^(?:web\/src\/(?:common|erp)\/api\/)/u.test(specifier));
+  assert.deepEqual(apiImports, ["web/src/common/api/financeReadApi.mjs"]);
   assert.doesNotMatch(source, /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b/u);
   assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", "@/erp/api/operationalFactApi.mjs"), false);
   const presentation = read("web/src/erp/components/finance/financePaymentPresentation.jsx");
@@ -740,10 +743,45 @@ test("dev workbench boundary: ERP imports stay on explicit adapters and presenta
 
   for (const { file, source } of workbenchSources) {
     for (const specifier of listERPImports(source)) {
+      assert.doesNotMatch(specifier, /(?:^|\/)erp\/api\//u, `${file} must use shared API clients`);
       assert(
         isAllowedERPImport(file, specifier),
         `${file} imports non-approved ERP internals: ${specifier}`,
       );
+    }
+  }
+});
+
+test("shared API clients are independent of both application directories", () => {
+  for (const file of listFiles("web/src/common/api")) {
+    const source = read(file);
+    assert.deepEqual(listERPImports(source), [], file);
+    assert.doesNotMatch(source, /(?:from\s+|import\s*\()['"][^'"]*dev-workbench\//u, file);
+  }
+});
+
+test("workbench entry does not pull in ERP business pages or API modules through samples", () => {
+  const modules = new Set(listFiles("web/src").filter((file) => /\.(?:js|jsx|mjs|ts|tsx)$/u.test(file)));
+  const extensions = [".js", ".jsx", ".mjs", ".ts", ".tsx"];
+  const pending = ["web/src/dev-workbench/standalone.jsx"];
+  const seen = new Set();
+  for (const file of pending) {
+    if (seen.has(file)) continue;
+    seen.add(file);
+    assert.doesNotMatch(file, /^web\/src\/erp\/(?:api|pages)\//u);
+    const imports = read(file).matchAll(/(?:from\s+|import\s*(?:\(\s*)?)["']([^"']+)["']/gu);
+    for (const [, specifier] of imports) {
+      const spec = specifier.split("?", 1)[0];
+      let base;
+      if (spec.startsWith("@/")) base = path.posix.join("web/src", spec.slice(2));
+      else if (spec.startsWith(".")) base = path.posix.join(path.posix.dirname(file), spec);
+      else continue;
+      const imported = [
+        base,
+        ...extensions.map((extension) => base + extension),
+        ...extensions.map((extension) => path.posix.join(base, "index" + extension)),
+      ].find((candidate) => modules.has(candidate));
+      if (imported) pending.push(imported);
     }
   }
 });
@@ -784,7 +822,6 @@ function assertBusinessSamplePresentationGraph(readSource = read) {
     ...selectValueSamplePresentationImports,
     ...businessSampleFormStateDependencies,
     "components/business-list/BusinessFormBody.jsx",
-    "components/business-list/BusinessFormPageContext.js",
     "components/business-list/BusinessFormSectionContext.js",
     "components/business-list/BusinessFormSectionScope.jsx",
     "components/business-list/BusinessFormSectionTitle.jsx",
@@ -879,6 +916,17 @@ test("business component samples retain a closed presentation dependency graph",
   }
 });
 
+test("source samples use reference controls with local reads and no business adapter", () => {
+  const file = "web/src/dev-workbench/components/DevUISourceExamples.jsx";
+  const source = read(file);
+  assert.match(source, /descriptor=\{supplierDescriptor\}.*readByIDs=\{readSupplierIDs\}/su);
+  for (const name of ["RemoteReferenceSelect", "RemoteReferencePicker"]) {
+    assert.match(source, new RegExp(String.raw`\b${name}Control\b`, "u"));
+    assert.equal(isAllowedERPImport(file, `@/erp/components/${name}.jsx`), false);
+    assert.doesNotMatch(read(`web/src/erp/components/${name}Control.jsx`), /\/api\/|remoteReferences\.mjs|\bfetch\(/u);
+  }
+});
+
 test("toolbar sample reuses callback-driven exports within an isolated local context", () => {
   const file = "web/src/dev-workbench/components/DevUIBusinessToolbarExample.jsx";
   const source = read(file);
@@ -970,7 +1018,6 @@ test("feedback sample modal dependencies remain presentation-only", () => {
     "./BusinessFormPage.jsx",
     "./BusinessFormSectionScope.jsx",
     "./BusinessFormSectionContext.js",
-    "./businessLineItemDisclosure.mjs",
     "../../hooks/useBusinessPageContext.js",
     "../../common/utils/feedbackConfig.mjs",
     "@/common/components/modal/AppModal",
@@ -994,7 +1041,6 @@ test("feedback sample modal dependencies remain presentation-only", () => {
     "web/src/erp/hooks/useBusinessPageContext.js",
     "web/src/erp/components/business-list/BusinessFormSectionScope.jsx",
     "web/src/erp/components/business-list/BusinessFormSectionContext.js",
-    "web/src/erp/components/business-list/businessLineItemDisclosure.mjs",
   ]) {
     const source = read(file);
     for (const match of source.matchAll(

@@ -3,64 +3,6 @@ import { chooseUIDesignScene, openUIDesignMobileTasks, visibleUIDesignFrame } fr
 import { chooseSelectOption } from './selectControlActions.mjs'
 import { writeFile } from 'node:fs/promises'
 
-async function verifyOrderDirection({ assert, frame, exception, exceptionExpanded = true }) {
-  const chain = frame.locator('.fulfillment-chain-preview')
-  const stages = chain.locator('.fulfillment-chain-overview > li')
-  assert.deepEqual(await stages.locator('.fulfillment-chain-marker').allTextContents(), ['1', '2', '3', '4', '5', '6', '7'])
-  assert.deepEqual(await stages.locator('.fulfillment-chain-node > strong').allTextContents(), ['订单准备', '采购入库', '生产加工', '成品入库', '检验与包装', '放行与发货', '对账结清'])
-  const geometry = await chain.evaluate((node) => {
-    const items = [...node.querySelectorAll('.fulfillment-chain-overview > li')]
-    const markers = items.map((item) => item.querySelector('.fulfillment-chain-marker').getBoundingClientRect())
-    const branch = node.querySelector('.fulfillment-chain-exceptions')
-    const marker = branch?.querySelector('.fulfillment-chain-marker')
-    return {
-      width: node.clientWidth,
-      scrollWidth: node.scrollWidth,
-      stages: items.map((item, index) => {
-        const box = item.getBoundingClientRect()
-        const line = getComputedStyle(item, '::before')
-        const noArrow = getComputedStyle(item, '::after').content === 'none'
-        const next = markers[index + 1]
-        const header = item.querySelector('.fulfillment-chain-node')
-        const title = header.querySelector('strong').getBoundingClientRect()
-        const status = header.querySelector(':scope > small').getBoundingClientRect()
-        const chevron = header.querySelector('.fulfillment-chain-chevron svg').getBoundingClientRect()
-        const center = (rect) => rect.top + rect.height / 2
-        return {
-          x: markers[index].x,
-          y: markers[index].y,
-          chevronAligned: Math.max(...[markers[index], title, status].map((rect) => Math.abs(center(rect) - center(chevron)))) <= 1 && Math.abs(header.getBoundingClientRect().right - chevron.right) <= 1,
-          forward: noArrow && (next ? next.top > markers[index].bottom && Math.abs(next.left - markers[index].left) <= 1 &&
-            Math.abs(box.top + parseFloat(line.top) - (markers[index].top + markers[index].height / 2)) <= 1 &&
-            Math.abs(box.bottom - parseFloat(line.bottom) - (next.top + next.height / 2)) <= 1 && parseFloat(line.width) === 1 : line.content === 'none'),
-        }
-      }),
-      branch: branch ? {
-        separate: branch.parentElement === node,
-        border: getComputedStyle(branch).borderTopStyle,
-        markerBorder: getComputedStyle(marker).borderTopStyle,
-        markerRadius: Number.parseFloat(getComputedStyle(marker).borderRadius),
-        markerWidth: marker.getBoundingClientRect().width,
-        label: branch.querySelector('.fulfillment-chain-branch')?.textContent,
-      } : null,
-    }
-  })
-  assert(geometry.scrollWidth <= geometry.width + 1, JSON.stringify(geometry))
-  assert.equal(await chain.locator('.fulfillment-chain-order').count(), 0)
-  assert.doesNotMatch(await chain.innerText(), /阶段顺序/u)
-  assert(geometry.stages.every((stage) => stage.chevronAligned), JSON.stringify(geometry))
-  assert(geometry.stages.every((stage) => stage.forward), JSON.stringify(geometry))
-  if (exception) {
-    assert.equal(geometry.branch?.separate, true)
-    assert.equal(geometry.branch.border, 'dashed')
-    assert.equal(geometry.branch.markerBorder, 'dashed')
-    assert(geometry.branch.markerRadius < geometry.branch.markerWidth / 2)
-    assert.equal(geometry.branch.label, '分支')
-    if (exceptionExpanded) assert.match(await chain.locator('.fulfillment-chain-exceptions').innerText(), /方案、审批、执行与复检记录/)
-  } else assert.equal(geometry.branch, null)
-  return geometry
-}
-
 export function createDevTaskGovernanceScenarios({ assert, outputDir, path }) {
   return [false, true].map((mobile) => ({
     name: `dev-ui-task-fulfillment-${mobile ? 'mobile' : 'desktop'}`,
@@ -114,36 +56,27 @@ export function createDevTaskGovernanceScenarios({ assert, outputDir, path }) {
           await frame.locator('#board-search').press('Enter')
           await frame.locator(`.task-handling-table button[data-id="${id}"]`).click()
         }
-        const orderAction = frame.getByRole('button', { name: '查看整单进度', exact: true })
-        await orderAction.waitFor()
-        assert.equal(await frame.locator('.fulfillment-chain-preview li').count(), 0, '无关联任务时不重复绘制当前任务')
-        await orderAction.click()
-        const chain = frame.locator('.fulfillment-chain-preview')
-        await chain.getByRole('heading', { name: '整单进度', exact: true }).waitFor()
-        const taskMarker = await chain.locator('.fulfillment-chain-task-marker').evaluate((node) => ({ width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height, radius: parseFloat(getComputedStyle(node).borderRadius), symbol: node.textContent }))
-        assert.ok(taskMarker.width === 26 && taskMarker.height === 26 && taskMarker.radius >= 13 && ['●', '!', '✓'].includes(taskMarker.symbol), JSON.stringify(taskMarker))
-        const geometry = await verifyOrderDirection({ assert, frame, exception: id === 'H07' })
-        if (id === 'H05' || id === 'H07') {
-          const label = `ui-order-direction-${mobile ? 'mobile' : 'desktop'}-${id === 'H07' ? 'exception' : 'main'}`
-          if (mobile) {
-            await chain.getByRole('heading', { name: '整单进度', exact: true }).scrollIntoViewIfNeeded()
-            await page.screenshot({ path: path.join(outputDir, `${label}.png`), scale: 'device' })
-            await chain.locator('.fulfillment-chain-overview > li').last().scrollIntoViewIfNeeded()
-            await page.screenshot({ path: path.join(outputDir, `${label}-end.png`), scale: 'device' })
-          } else await chain.screenshot({ path: path.join(outputDir, `${label}.png`) })
-          await writeFile(path.join(outputDir, `${label}.json`), JSON.stringify(geometry, null, 2))
-          await chain.locator('.fulfillment-chain-node[aria-expanded="true"]').click()
-          assert.equal(await chain.locator('.fulfillment-chain-stage').count(), 0, '阶段内容可收起')
-          const first = chain.locator('.fulfillment-chain-overview > li').first()
-          await first.locator('.fulfillment-chain-node').click()
-          await first.getByText('当前示例未提供本阶段任务。', { exact: true }).waitFor()
-          await first.getByText('本阶段环节与岗位', { exact: true }).click()
-          assert.equal(await first.locator('details').getAttribute('open'), '')
-          await verifyOrderDirection({ assert, frame, exception: id === 'H07', exceptionExpanded: false })
+        const chain=frame.getByRole('region',{name:'任务进度',exact:true})
+        await chain.getByRole('button',{name:'定位本任务',exact:true}).waitFor()
+        const anchor=chain.locator('[data-group-key][aria-current="step"]')
+        const anchorButton=anchor.locator(':scope > button')
+        assert.equal(await anchorButton.getAttribute('aria-expanded'),'true')
+        const current=anchor.locator('[data-task-row][aria-current="step"]')
+        assert.equal(await current.count(),1)
+        await chain.getByRole('button',{name:'定位本任务',exact:true}).click()
+        const toggleTask=current.locator('button').first()
+        assert.equal(await toggleTask.getAttribute('aria-expanded'),'true')
+        assert.equal(await toggleTask.evaluate(node=>node===document.activeElement),true)
+        if (await chain.locator('[data-group-key]:not([aria-current]) > button').count()) {
+          const other=chain.locator('[data-group-key]:not([aria-current]) > button').first()
+          await other.press('Enter')
+          assert.equal(await other.getAttribute('aria-expanded'),'true')
+          assert.equal(await toggleTask.getAttribute('aria-expanded'),'true')
         }
-        await frame.getByRole('button', { name: '返回本任务', exact: true }).click()
-        await orderAction.waitFor()
-        assert.equal(await chain.locator('li').count(), 0, '返回后恢复本任务关联范围')
+        const ids=await chain.locator('[data-task-row]').evaluateAll(nodes=>nodes.map(node=>node.dataset.taskRow))
+        assert.equal(new Set(ids).size,ids.length)
+        await chain.scrollIntoViewIfNeeded()
+        await page.screenshot({path:path.join(outputDir,`task-progress-unified-${id}-${mobile?'mobile':'desktop'}.png`),animations:'disabled'})
         if (mobile) {
           const footer = frame.locator('.rm-action-bar')
           assert.equal(await footer.locator('[data-action="mobile-attachments"]').count(), 1)

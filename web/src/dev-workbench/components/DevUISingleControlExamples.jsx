@@ -1,4 +1,5 @@
-import React, { useId, useRef, useState } from 'react'
+import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { App, Button, Spin } from 'antd'
 import SearchInput from '@/common/components/SearchInput'
 import FilterSelect from '@/common/components/select/FilterSelect.jsx'
 import AppTable from '@/common/components/table/AppTable'
@@ -8,6 +9,11 @@ import AnchoredControlPopover, {
   FilterPopoverButton,
 } from '@/common/components/overlay/AnchoredControlPopover.jsx'
 import FilterPopoverPanel from '@/common/components/overlay/FilterPopoverPanel.jsx'
+import SupplementalHelp from '@/common/components/help/SupplementalHelp'
+import { useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
+import { MESSAGE_CONFIG } from '@/common/utils/feedbackConfig.mjs'
+import BusinessCopyButton, { BusinessCopyField } from '@/erp/components/business-list/BusinessCopyButton.jsx'
+import { formatDeliverySnapshotCopy } from '@/erp/utils/sourcePartySnapshots.mjs'
 import DevControlUsageTable from './DevControlUsageTable.jsx'
 
 const MATERIALS = [
@@ -26,6 +32,7 @@ const COLUMNS = [
     title: '编码',
     dataIndex: 'code',
     sorter: (left, right) => left.code.localeCompare(right.code),
+    render: (code, record) => <span data-sample-part={record.id === 1 ? 'example-row-id' : undefined}>{code}</span>,
   },
   { title: '材料', dataIndex: 'name' },
   {
@@ -35,14 +42,20 @@ const COLUMNS = [
   },
 ]
 
-export function SearchInputExample() {
+export function SearchInputExample({ usageExample }) {
   const [query, setQuery] = useState('')
+  const input = useRef(null)
+  useLayoutEffect(() => {
+    if (usageExample === 'search-submit') setQuery((current) => current || 'DEMO-001')
+    if (usageExample === 'search-hint') input.current?.focus({ preventScroll: true })
+  }, [usageExample])
   const rows = MATERIALS.filter(({ code, name }) =>
     `${code} ${name}`.toLowerCase().includes(query.toLowerCase())
   )
   return (
     <div className="erp-control-example-stack">
       <SearchInput
+        ref={input}
         aria-label="搜索样例材料"
         placeholder="材料名或编码"
         searchHint="可搜索材料名称及 DEMO 编码"
@@ -59,16 +72,27 @@ export function SearchInputExample() {
   )
 }
 
-export function FilterSelectExample() {
+export function FilterSelectExample({ usageExample, onDialogClose }) {
   const [assignee, setAssignee] = useState('')
+  const [open, setOpen] = useState(false)
+  useLayoutEffect(() => {
+    if (!usageExample) return
+    setOpen(usageExample !== 'assignee-clear')
+    if (usageExample === 'assignee-clear') setAssignee((current) => current || TASK_ASSIGNEES[0])
+  }, [usageExample])
   const count = TASK_ASSIGNEES.filter((name) => !assignee || name === assignee).length
   return (
-    <div className="erp-control-input-field">
+    <div className="erp-control-input-field erp-control-filter-select-example">
       <FilterSelect
         label="办理人"
         labelPlacement="stacked"
         placeholder="输入姓名搜索"
         showSearch
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next)
+          if (!next && usageExample?.startsWith('assignee-') && usageExample !== 'assignee-clear') onDialogClose?.()
+        }}
         optionFilterProp="label"
         value={assignee}
         onChange={setAssignee}
@@ -81,34 +105,109 @@ export function FilterSelectExample() {
   )
 }
 
-export function TableExample() {
+export function TableExample({ usageExample }) {
   const [keys, setKeys] = useState([])
+  const [loading, setLoading] = useState(false)
+  useLayoutEffect(() => {
+    if (usageExample) setLoading(usageExample === 'table-loading')
+  }, [usageExample])
+  const paged = usageExample === 'table-actions'
   return (
     <div className="erp-control-example-stack">
-      <AppTable
-        rowKey="id"
-        columns={COLUMNS}
-        dataSource={MATERIALS}
-        rowSelection={{ selectedRowKeys: keys, onChange: setKeys }}
-        pagination={false}
-      />
-      <output aria-label="表格已选记录">已选 {keys.length} 条</output>
+      {loading && (
+        <div className="erp-control-example-row erp-control-example-compact" data-sample-part="table-loading" role="status">
+          <Spin size="small" />
+          <span>正在读取，保留现有列和记录</span>
+          <Button onClick={() => setLoading(false)}>完成读取</Button>
+        </div>
+      )}
+      <div data-sample-part="table-surface" aria-busy={loading}>
+        <AppTable
+          rowKey="id"
+          columns={COLUMNS}
+          dataSource={MATERIALS}
+          rowSelection={{ selectedRowKeys: keys, onChange: setKeys, preserveSelectedRowKeys: true }}
+          pagination={paged ? { pageSize: 2, showSizeChanger: false } : false}
+        />
+      </div>
+      <div><output aria-label="表格已选记录">已选 {keys.length} 条</output></div>
     </div>
   )
 }
 
-export function CountedFilterExample() {
+const DEMO_SHIPMENTS = [
+  { id: 1, shipmentNo: 'SH-DEMO-01', tracking: 'WL-DEMO-01' },
+  { id: 2, shipmentNo: 'SH-DEMO-02', tracking: 'WL-DEMO-02', recipient: '样例收货人', phone: '010-00000000', address: '样例工业园 2 号' },
+  { id: 3, shipmentNo: 'SH-DEMO-03' },
+]
+const copyColumns = (messageApi) => [
+  { title: '出货单号', dataIndex: 'shipmentNo' },
+  {
+    title: '物流单号',
+    dataIndex: 'tracking',
+    render: (value) => value ? <BusinessCopyField label="物流单号" value={value} messageApi={messageApi} /> : '—',
+  },
+  {
+    title: '收货信息',
+    key: 'delivery',
+    render: (record) => {
+      const value = formatDeliverySnapshotCopy(record)
+      return value ? (
+        <BusinessCopyButton label="收货信息" value={value} showLabel messageApi={messageApi} />
+      ) : '—'
+    },
+  },
+]
+
+export function BusinessCopyExample() {
+  const host = useOverlayScope()?.host
+  return (
+    <App message={{ ...MESSAGE_CONFIG, getContainer: host ? () => host : undefined }}>
+      <BusinessCopyTable />
+    </App>
+  )
+}
+
+function BusinessCopyTable() {
+  const { message } = App.useApp()
+  const columns = useMemo(() => copyColumns(message), [message])
+  const [selected, setSelected] = useState([1])
+  return (
+    <div className="erp-control-example-stack">
+      <div data-sample-part="copy-table">
+        <AppTable
+          rowKey="id"
+          dataSource={DEMO_SHIPMENTS}
+          columns={columns}
+          pagination={false}
+          rowSelection={{ type: 'radio', selectedRowKeys: selected, onChange: setSelected }}
+          onRow={(record) => ({ onClick: () => setSelected([record.id]) })}
+        />
+      </div>
+      <div><output aria-label="当前选中出货单">{DEMO_SHIPMENTS.find(({ id }) => selected.includes(id))?.shipmentNo ?? '未选中'}</output></div>
+    </div>
+  )
+}
+
+export function CountedFilterExample({ usageExample }) {
   const [selected, setSelected] = useState(false)
+  useLayoutEffect(() => {
+    if (usageExample === 'chip-selected') setSelected(true)
+  }, [usageExample])
   return (
     <div className="erp-control-example-row erp-control-example-compact">
       <FilterChip
         count={2}
+        data-sample-part="counted-filter"
         selected={selected}
         onClick={() => setSelected((current) => !current)}
       >
         待核对
       </FilterChip>
-      <FilterChip disabled>已取消</FilterChip>
+      <span data-sample-part="counted-filter-help">
+        <SupplementalHelp label="待核对数量" content="2 条是当前查询范围内仍待核对的演示记录。" />
+      </span>
+      <FilterChip disabled data-sample-part="disabled-filter">已取消</FilterChip>
       <output aria-label="筛选按钮状态">
         {selected ? '仅查看待核对' : '查看全部记录'}
       </output>
@@ -202,7 +301,7 @@ export function FilterPopoverExample({ usageId, usageRules }) {
     </div>
   )
   return (
-    <>
+    <div className="erp-control-popover-example">
       {preview}
       {usageRules && (
         <DevControlUsageTable
@@ -214,6 +313,6 @@ export function FilterPopoverExample({ usageId, usageRules }) {
           onLocate={locateUsage}
         />
       )}
-    </>
+    </div>
   )
 }

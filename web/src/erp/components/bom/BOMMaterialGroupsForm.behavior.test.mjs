@@ -65,7 +65,6 @@ test('BOM 点击部位或聚焦字段后从顶部操作，复制保留源快照�
 
 test('BOM 物料动作只影响本组，确认显示部位数量；切换对象会关闭旧确认', async (t) => {
   const { ui, form, material, status } = await example(t)
-  await ui.click(ui.button('全部展开'))
   await ui.click(material('短毛绒'))
   assert.equal(status(), '物料：短毛绒 · 2 个部位')
   assert.equal(Boolean(ui.button('复制部位')), false)
@@ -89,15 +88,12 @@ test('BOM 物料动作只影响本组，确认显示部位数量；切换对象�
   assert.equal(status(), '点击物料或部位后操作')
 })
 
-test('BOM 最后一个部位保留原限制，收起和重置清除不可见或失效选择', async (t) => {
+test('BOM 最后一个部位保留原限制，重置清除旧选择', async (t) => {
   const { ui, form, part, status } = await example(t)
-  await ui.click(ui.button('全部展开'))
   await ui.click(part(3))
   assert.equal(ui.button('移除部位').disabled, true)
   assert.match(ui.button('移除部位').title, /仅剩一个部位/u)
-  await ui.click(ui.button('全部收起'))
-  assert.equal(status(), '点击物料或部位后操作')
-  await ui.click(ui.button('全部展开'))
+  assert.equal(part(3).closest('[hidden]'), null)
   await ui.click(part(2))
   await act(() => form.resetFields())
   assert.equal(status(), '点击物料或部位后操作')
@@ -106,7 +102,7 @@ test('BOM 最后一个部位保留原限制，收起和重置清除不可见或�
 
 test('单组 BOM 仍能选择物料并移除整组，添加物料恢复原字段布局', async (t) => {
   const { ui, form, material } = await example(t, { singleGroup: true })
-  assert.equal(document.querySelectorAll('.erp-line-item-disclosure-heading').length, 0)
+  assert.equal(document.querySelectorAll('.erp-line-item-group-heading').length, 0)
   await ui.click(material('短毛绒'))
   await ui.click(ui.button('移除物料'))
   await ui.click(ui.button('移除整组'))
@@ -117,12 +113,11 @@ test('单组 BOM 仍能选择物料并移除整组，添加物料恢复原字段
   assert.equal(document.querySelectorAll('thead th').length, 12)
 })
 
-test('只读 BOM 不提供选择和业务动作，仍可展开所有分组和查看原字段', async (t) => {
-  const { ui, form } = await example(t, { readOnly: true })
+test('只读 BOM 不提供选择和业务动作，各分组直接显示原字段', async (t) => {
+  const { form } = await example(t, { readOnly: true })
   assert.equal(document.querySelectorAll('input[type="radio"]').length, 0)
   assert.equal(document.querySelectorAll('.erp-bom-selection-actions').length, 0)
   assert.equal(document.querySelectorAll('thead th').length, 12)
-  await ui.click(ui.button('全部展开'))
   assert.equal(document.querySelector('textarea[aria-label="部位 3"]').disabled, true)
   assert.equal(form.getFieldValue('items').length, 3)
 })

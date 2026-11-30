@@ -46,10 +46,10 @@ export function EmergencyPanel({
         </div>
       </section>
 
-      <details className="erp-dev-disclosure erp-dev-recovery-emergency">
-        <summary>
+      <section className="erp-dev-reading-section erp-dev-recovery-emergency">
+        <h3>
           <SafetyCertificateOutlined aria-hidden="true" /> AI 不可用时的应急接管
-        </summary>
+        </h3>
         <div className="erp-dev-recovery-emergency__content">
           <Paragraph>
             继续使用 clean exact SHA、GitLab
@@ -62,7 +62,7 @@ export function EmergencyPanel({
             演练结果须有正式回执；普通成功部署不自动算作演练。
           </Paragraph>
         </div>
-      </details>
+      </section>
     </section>
   )
 }

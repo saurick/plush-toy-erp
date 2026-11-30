@@ -61,12 +61,28 @@ test('候选选择和 Excel 文件导入的真实消费者均在统一核对范�
   const consumers = (pattern) => [...components].filter(([, text]) => pattern.test(text)).map(([path]) => path).sort()
   const message = '新增导入入口须同时纳入业务范围、全选、数量提示与浏览器核对，不能只验证共享组件'
   assert.deepEqual(consumers(/<SourceImportPickerModal\b/u), [
-    'dev-workbench/components/DevUIBusinessExamples.jsx',
-    'erp/components/RemoteReferencePicker.jsx',
+    'erp/components/RemoteReferencePickerControl.jsx',
     'erp/components/sales-orders/SalesOrderExcelImport.jsx',
     'erp/components/shipments/ShipmentEditor.jsx',
   ], message)
+  assert.deepEqual(consumers(/<RemoteReferencePickerControl\b/u), [
+    'dev-workbench/components/DevUISourceExamples.jsx',
+    'erp/components/RemoteReferencePicker.jsx',
+  ], message)
   assert.deepEqual(consumers(/<RemoteReferencePicker\b/u), ['erp/components/purchase-orders/PurchaseOrderForm.jsx'], message)
+
+  const control = components.get('erp/components/RemoteReferencePickerControl.jsx')
+  const workbench = components.get('dev-workbench/components/DevUISourceExamples.jsx')
+  const production = components.get('erp/components/RemoteReferencePicker.jsx')
+  assert.match(control, /import SourceImportPickerModal from ['"]\.\/business-list\/SourceImportPickerModal\.jsx['"]/u)
+  assert.match(workbench, /import RemoteReferencePickerControl from ['"]@\/erp\/components\/RemoteReferencePickerControl\.jsx['"]/u)
+  assert.match(workbench, /<RemoteReferencePickerControl\b[^>]*\breferenceType="materials"[^>]*\bdescriptor=\{descriptor\}/u)
+  assert.match(workbench, /\{\s*list:\s*readMaterials\s*\}/u)
+  assert.match(production, /import RemoteReferencePickerControl from ['"]\.\/RemoteReferencePickerControl\.jsx['"]/u)
+  assert.match(production, /<RemoteReferencePickerControl\b[^>]*\bparams=\{params\}[^>]*\bdescriptor=\{remoteReferences\[referenceType\]\}[^>]*\bcanRead=\{canReadReference\(adminProfile, referenceType\)\}/u)
+  assert.match(purchaseOrderForm, /import RemoteReferencePicker from ['"]\.\.\/RemoteReferencePicker\.jsx['"]/u)
+  assert.match(purchaseOrderForm, /<RemoteReferencePicker\b[^>]*\breferenceType="materials"[^>]*\bparams=\{materialParams\}/u)
+
   assert.deepEqual(consumers(/<BOMExcelImportPreview\b/u), [
     'erp/components/bom/BOMEditor.jsx',
     'erp/pages/BOMVersionsPage.jsx',

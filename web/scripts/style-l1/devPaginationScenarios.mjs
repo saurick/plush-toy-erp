@@ -12,7 +12,9 @@ export function createDevPaginationScenarios({ assert, assertNoHorizontalOverflo
       page.on('request', (request) => {
         if (new URL(request.url()).pathname.startsWith('/rpc/')) businessRequests.push(request.url())
       })
-      await page.getByRole('link', { name: '操作分页示例', exact: true }).click()
+      const guide = page.getByRole('region', { name: '组件使用指南', exact: true })
+      await guide.locator('summary').getByText('操作样例与真实页面', { exact: true }).click()
+      await guide.getByRole('link', { name: '操作分页示例', exact: true }).click()
       await page.waitForURL((url) => url.searchParams.get('control') === 'pagination')
       const stage = page.locator('.erp-control-library-stage')
       const pager = stage.locator('.app-pagination')

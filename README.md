@@ -76,9 +76,10 @@ make run
 | [docs/](docs/README.md) | 手册、业务合同、设计与操作说明 |
 | [config/](config/README.md) | 行业模板、客户配置与配置 schema |
 | [deployments/](deployments/README.md) | 客户部署合同、运维适配与脱敏证据 |
-| [scripts/](scripts/README.md) | 初始化、生成、验证与 Git hooks |
+| [scripts/](scripts/README.md) | 初始化、生成、验证与 Git 检查脚本 |
+| `.githooks/` | Git 提交与推送的钩子入口，见 [Hook 对应关系](scripts/README.md#hook-对应关系) |
 | [.agents/skills/](.agents/skills/README.md) | Codex 项目专项操作流程 |
-| `.vscode/` | 编辑器设置，排除 `output/` 等生成与验证目录 |
+| `.vscode/` | VS Code 工作区设置与推荐扩展 |
 
 ## 当前边界
 

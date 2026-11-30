@@ -1,7 +1,9 @@
+import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import fs from 'node:fs/promises'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { stylePaginatedRpcData } from './rpcMockResult.mjs'
+import { assertTaskFactsSourceNumber } from './businessRecordDetailsAssertions.mjs'
 import { ProcessKey } from '../../src/common/consts/statuses.generated.mjs'
 
 const SOURCES = [
@@ -132,7 +134,7 @@ export function createMobileTaskHandlingCoverageScenarios({ assert, path, output
         await page.route('**/rpc/workflow', async (route) => {
           const { id, method, params = {} } = route.request().postDataJSON()
           if (method === 'explain_action_access' && params.task_id === task.id) return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data: { task_id: task.id, source_access: { applicable: true, resolved: true, allowed: true }, actions: ['complete', 'block', 'reject', 'resume', 'urge'].map((action_key) => ({ action_key, allowed: false })) } } } })
-          if (method === 'get_task_handling_chain' && params.task_id === task.id) return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data: { items: params.offset ? [] : [task], truncated: false } } } })
+          if (method === 'get_task_handling_chain' && params.task_id === task.id) return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data: { items: params.offset ? [] : [task], truncated: false, ...(params.view === 'order' ? workflowOrderScopeFixture() : {}) } } } })
           if (method === 'get_task_process_context' && params.task_id === task.id) {
             const processKey = { sales_order: ProcessKey.SALES_ORDER_ACCEPTANCE, production_order: ProcessKey.SALES_ORDER_ACCEPTANCE, production_fact: ProcessKey.SALES_ORDER_ACCEPTANCE, shipment: ProcessKey.FINISHED_GOODS_DELIVERY, finance_payment: ProcessKey.FINANCE_PAYMENT_APPROVAL, inventory_operation: ProcessKey.INVENTORY_ADJUSTMENT_APPROVAL }[task.source_type] || ProcessKey.MATERIAL_SUPPLY
             return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data: { process_context: { source: { type: task.source_type, id: task.source_id, no: task.source_no }, process_instance: { id: task.process_instance_id, process_key: processKey, process_version: 'v1', status: source.pending ? 'active' : 'completed', started_at: task.created_at }, nodes: [], current_nodes: [], completed_nodes: [], current_responsibilities: [], linked_node: null } } } } })
@@ -149,6 +151,7 @@ export function createMobileTaskHandlingCoverageScenarios({ assert, path, output
         await card.waitFor()
         await clickTaskCardContent(card, card.getByText(task.task_name, { exact: true }))
         const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
+        await steps.waitFor()
         const tabs = steps.getByRole('tab')
         assert.equal(await tabs.count(), 3)
         const titles = await tabs.allTextContents()
@@ -171,10 +174,15 @@ export function createMobileTaskHandlingCoverageScenarios({ assert, path, output
         const sourceView = inventory
           ? businessPanel.locator('.erp-inventory-ledger-page')
           : information.getByTestId('mobile-task-business-source')
-        await sourceView.getByText(source.no, { exact: true }).first().waitFor()
+        const sourceValue = business === 'production-inbound' ? '样式生产事实' : source.no
+        const verifyCurrentSource = async () => {
+          await sourceView.getByText(sourceValue, { exact: true }).first().waitFor()
+          if (business === 'production-inbound') await assertTaskFactsSourceNumber(page, sourceView, assert, source.no)
+        }
+        await verifyCurrentSource()
         const fields = await sourceView.locator(inventory ? '.ant-descriptions-item-label, .ant-descriptions-item-content' : 'dt, dd').allTextContents()
         assert.ok(fields.length >= 6, `${source.key} 保留来自原业务记录的完整只读资料`)
-        assert.ok(fields.some((value) => value.includes(source.no)))
+        assert.ok(fields.some((value) => value.includes(sourceValue)))
         await tabs.nth(1).click()
         await businessPanel.waitFor()
         if (!inventory) {
@@ -222,7 +230,7 @@ export function createMobileTaskHandlingCoverageScenarios({ assert, path, output
         }
         await tabs.nth(0).click()
         assert.equal(await tabs.nth(0).getAttribute('aria-selected'), 'true')
-        if (!inventory) await sourceView.getByText(source.no, { exact: true }).first().waitFor()
+        if (!inventory) await verifyCurrentSource()
         await tabs.nth(1).click()
         if (inventory) await sourceView.waitFor()
         else {
@@ -230,7 +238,7 @@ export function createMobileTaskHandlingCoverageScenarios({ assert, path, output
           await sourceView.waitFor()
         }
         assert.equal(await steps.evaluate((node, previous) => node === previous, strip), true, '步骤导航保持挂载')
-        assert.ok((await sourceView.innerText()).includes(source.no), '步骤往返仍显示当前来源业务')
+        await verifyCurrentSource()
         const mutations = page.handlingRequests.filter((method) => /^(?:save_|post_|create_|execute_|submit_|ship_|start_|complete_|reject_|resume_|block_|urge_|reassign_|cancel_|update_|delete_|release_|confirm_)/u.test(method))
         assert.deepEqual(mutations, [], '浏览和步骤切换不得写业务或任务状态')
         assert.equal(new URL(page.url()).pathname, '/m/all/tasks')

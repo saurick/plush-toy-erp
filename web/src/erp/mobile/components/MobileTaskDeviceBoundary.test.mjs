@@ -11,7 +11,12 @@ test('没有来源表单时手机复杂编制展示电脑办理提示，已办�
   let mounted = 0
   let back = 0
   let receipts = 0
-  const task = { task_name: '准备产品资料', task_group: 'engineering_data', task_status_key: 'ready' }
+  const task = {
+    task_name: '准备产品资料',
+    task_group: 'engineering_data',
+    task_status_key: 'ready',
+    complete_condition: '补齐产品资料后提交。',
+  }
   const renderSourceAction = () => { mounted += 1; return h('form', { 'data-full-editor': true }) }
   const props = { task, selectedAction: 'done', onBack: () => { back += 1 }, onViewReceipt: () => { receipts += 1 } }
   const render = (changes) => ui.render(h(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, h(Screen, { ...props, ...changes })))
@@ -19,6 +24,7 @@ test('没有来源表单时手机复杂编制展示电脑办理提示，已办�
   assert.equal(mounted, 0)
   assert.equal(Boolean(ui.container.querySelector('form')), false)
   assert.match(ui.container.textContent, /请在电脑办理/)
+  assert.ok(ui.container.querySelector('main').textContent.includes(task.complete_condition))
   assert.equal(ui.container.querySelector('[data-step-key="result"]').disabled, true)
   for (const task_status_key of ['done', 'rejected', 'withdrawn']) {
     await render({ task: { ...task, task_status_key }, canViewReceipt: true })
@@ -26,6 +32,7 @@ test('没有来源表单时手机复杂编制展示电脑办理提示，已办�
     await ui.act(() => ui.container.querySelector('[data-step-key="result"]').click())
     await ui.act(() => ui.container.querySelector('[data-step-key="detail"]').click())
     assert.doesNotMatch(ui.container.textContent, /请在电脑办理/)
+    assert.equal(ui.container.textContent.includes(task.complete_condition), false)
   }
   assert.equal(back, 3)
   assert.equal(receipts, 3)
@@ -45,7 +52,14 @@ test('手机复杂编制保留共享来源表单的只读资料和结果入口',
   })
   const { default: Screen } = await import('./MobileTaskActionScreen.jsx')
   let receipts = 0
-  const task = { id: 1, version: 1, task_name: '准备产品资料', task_group: 'engineering_data', task_status_key: 'ready' }
+  const task = {
+    id: 1,
+    version: 1,
+    task_name: '准备产品资料',
+    task_group: 'engineering_data',
+    task_status_key: 'ready',
+    complete_condition: '补齐产品资料后提交。',
+  }
   await ui.render(h(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, h(Screen, {
     task,
     selectedAction: 'done',
@@ -59,6 +73,7 @@ test('手机复杂编制保留共享来源表单的只读资料和结果入口',
     }),
   })))
   assert.match(ui.container.querySelector('[aria-label="工程资料"]').textContent, /订单产品与 BOM 明细/u)
+  assert.ok(ui.container.querySelector('main').textContent.includes(task.complete_condition))
   assert.equal(Boolean(ui.container.querySelector('form, input, textarea, select')), false)
   const footer = ui.container.querySelector('.mobile-task-action-footer')
   const notice = footer.querySelector('[role="note"][aria-label="编辑方式"]')

@@ -33,7 +33,7 @@ func (r *workflowRepo) ListWorkflowTaskFlowEvents(ctx context.Context, taskID, l
 	result := []*biz.WorkflowTaskFlowEvent{}
 	reader := &businessProgressRepo{data: r.data}
 	err := reader.read(ctx, func(tx *stdsql.Tx) error {
-		cte, args := workflowHandlingChainSQL(taskID, biz.WorkflowHandlingChainTaskView, scope)
+		cte, args := workflowHandlingChainSQL(taskID, biz.WorkflowHandlingChainTaskView, scope, false)
 		var anchorID int
 		if err := tx.QueryRowContext(ctx, cte+fmt.Sprintf(" SELECT id FROM visible_tasks WHERE id=$%d", len(args)), args...).Scan(&anchorID); err != nil {
 			if errors.Is(err, stdsql.ErrNoRows) {

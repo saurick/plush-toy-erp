@@ -19,8 +19,11 @@ import {
   assertScenarioDemoBrowserDataset,
   buildManualAcceptanceBrowserPlan,
   buildManualAcceptanceCurrentBatchReadiness,
+  buildManualAcceptanceShipmentEvidence,
   normalizeLocalBrowserURL,
   partitionTargetRuntimeEvents,
+  prepareListQuantityScope,
+  requireDesktopEntry,
   isRetryableFormalLoginRateLimitFailure,
   isRetryableTargetRateLimitFailure,
   runFormalLoginWithRateLimitRetry,
@@ -36,6 +39,7 @@ import {
   buildCurrentBatchDOMRecords,
   collectCanonicalQuantity,
   readListDOMSnapshot,
+  readManualAcceptanceShipmentEvidence,
   readMobileTaskTotal,
   resolveCurrentBatchListFilter,
   sourceDocumentSearchPrefix,
@@ -442,6 +446,14 @@ async function datasetApplyEvidenceFixture({
     })),
     financeFacts,
   };
+  const formShipments = Array.from({ length: 9 }, (_, index) => ({
+    id: 130_000 + index, shipmentNo: `SIM-SDF-SHIP-FORM-${index + 1}`, status: "DRAFT", lineCount: 3,
+  }));
+  reports.facts.formCoverage = { shipment: formShipments[0], shipments: formShipments.slice(1) };
+  reports.facts.shipmentCoverage = [
+    { salesOrderId: 12, lines: [{}, { shipmentNo: formShipments[0].shipmentNo }] },
+    { salesOrderId: 13, lines: [{ shipmentNo: "SIM-SDF-SHIP-FROZEN" }, { shipmentNo: "SIM-SDF-SHIP-FROZEN" }] },
+  ];
   reports.facts.financeFieldContract = financeFieldContract;
   reports.readiness.customerKey = "yoyoosun";
   reports.readiness.runtimePreflight = {
@@ -464,7 +476,7 @@ async function datasetApplyEvidenceFixture({
     financeFieldEvidenceComplete: true,
   };
   reports.readiness.financeFieldContract = financeFieldContract;
-  reports.attachments.summary = { attachments: 27, ownerObjects: 7 };
+  reports.attachments.summary = { attachments: 34, baseAttachments: 27, imageAttachments: 7, targets: 14 };
 
   const stages = [];
   for (const stageKey of MANUAL_ACCEPTANCE_DATASET_STAGE_KEYS) {
@@ -1692,7 +1704,13 @@ test("browser dataset binding requires the complete stage chain including baseli
     );
     assert.equal(binding.datasetSemanticDigest, fixture.datasetSemanticDigest);
     assert.equal(binding.baseline.exactEmptyBusinessBaseline, true);
-    assert.equal(binding.attachments.summary.attachments, 27);
+    assert.equal(binding.shipments.referenceCount, 51);
+    assert.equal(binding.shipments.formCount, 9);
+    assert.equal(binding.shipments.coverageCount, 1);
+    assert.equal(binding.shipments.registeredCount, 61);
+    assert.deepEqual(binding.shipments.coverageRecords, [{ identifier: "SIM-SDF-SHIP-FROZEN", salesOrderID: 13 }]);
+    assert.equal(binding.currentBatchDOMRecords.shipments.length, 60);
+    assert.equal(binding.attachments.summary.attachments, 34);
     assert.match(binding.attachments.componentDigest, /^[0-9a-f]{64}$/u);
     assert.equal(binding.taskGroupCoverage.complete, true);
     assert.deepEqual(
@@ -3411,6 +3429,68 @@ test("data-bound pages prove current DOM data before reading the generic page su
   );
   assert.ok(dataEvidenceIndex > 0);
   assert.ok(visibleSummaryIndex > dataEvidenceIndex);
+  assert.match(verifySource, /target\.key === "entry"\) await requireDesktopEntry\(page\)/u);
+  assert.doesNotMatch(verifySource, /target\.key === "entry" && !visible\.systemNameVisible/u);
+});
+
+test("the shared desktop entry check verifies the company title and actual entry and logout controls", async () => {
+  const checked = [];
+  const page = {
+    getByRole(role, options) {
+      return { async waitFor() { checked.push([role, options]); } };
+    },
+  };
+  await requireDesktopEntry(page);
+  assert.deepEqual(checked, [
+    ["heading", { name: "东莞市永绅玩具有限公司", exact: true }],
+    ["button", { name: "电脑版", exact: true }],
+    ["button", { name: "退出登录", exact: true }],
+  ]);
+});
+
+test("record quantity verification selects unrestricted history through the visible filter", async () => {
+  const actions = [];
+  const button = (label) => ({ async click() { actions.push(label); } });
+  const missing = { filter() { return this; }, first() { return this; }, async count() { return 0; } };
+  const panel = {
+    getByRole(role, { name, exact }) {
+      assert.equal(exact, true);
+      if (role === "group") {
+        assert.equal(name, "记录范围");
+        return {
+          getByRole(kind, options) {
+            assert.deepEqual([kind, options], ["button", { name: "不限", exact: true }]);
+            return button("不限");
+          },
+        };
+      }
+      assert.equal(role, "button");
+      if (name === "清空筛选") return missing;
+      assert.equal(name, "收起");
+      return button("收起");
+    },
+  };
+  const page = {
+    getByRole(role, { name, exact }) {
+      if (role === "dialog") {
+        assert.equal(name, "筛选条件");
+        assert.equal(exact, true);
+        return panel;
+      }
+      assert.equal(role, "button");
+      assert.ok(name.test("筛选"));
+      return { filter() { return this; }, first() { return button("筛选"); } };
+    },
+    async waitForURL(predicate) {
+      assert.equal(predicate(new URL("http://127.0.0.1/products?scope=history")), false);
+      assert.equal(predicate(new URL("http://127.0.0.1/products?scope=all")), true);
+      actions.push("scope=all");
+    },
+    locator() { return missing; },
+  };
+  const scope = await prepareListQuantityScope(page, { key: "products" });
+  assert.deepEqual(actions, ["筛选", "不限", "收起", "scope=all"]);
+  assert.equal(scope.lifecycle, "all");
 });
 
 test("historical readiness evidence cannot override a current DOM minimum failure", () => {
@@ -3637,6 +3717,114 @@ test("canonical UI quantities require distinct exact records, never a representa
       false,
     );
   }
+});
+
+test("shipment binding deduplicates repeated coverage references and rejects conflicting source orders", () => {
+  const reference = Array.from({ length: 51 }, (_, index) => ({
+    id: 100 + index, shipment_no: `TEST-ORDER-SHIP-${index + 1}`, items: Array(index === 0 ? 25 : 1).fill({}),
+  }));
+  const forms = Array.from({ length: 9 }, (_, index) => ({
+    id: 200 + index, shipmentNo: `TEST-ORDER-SHIP-FORM-${index + 1}`, lineCount: 3,
+  }));
+  const facts = {
+    referenceRecords: { shipments: reference },
+    formCoverage: { shipment: forms[0], shipments: forms.slice(1) },
+    shipmentCoverage: [
+      { salesOrderId: 10, lines: [{ shipmentNo: reference[0].shipment_no }, { shipmentNo: forms[0].shipmentNo }] },
+      { salesOrderId: 20, lines: [{ shipmentNo: "TEST-ORDER-SHIP-FROZEN" }, { shipmentNo: "TEST-ORDER-SHIP-FROZEN" }] },
+    ],
+  };
+  const expected = buildManualAcceptanceShipmentEvidence(facts);
+  assert.deepEqual([expected.referenceCount, expected.formCount, expected.coverageCount, expected.registeredCount], [51, 9, 1, 61]);
+  assert.deepEqual(expected.coverageRecords, [{ identifier: "TEST-ORDER-SHIP-FROZEN", salesOrderID: 20 }]);
+  assert.equal(expected.longShipmentID, 100);
+  facts.shipmentCoverage.push({ salesOrderId: 21, lines: [{ shipmentNo: "TEST-ORDER-SHIP-FROZEN" }] });
+  assert.throws(() => buildManualAcceptanceShipmentEvidence(facts), /关联多个来源订单/u);
+});
+
+test("shipment browser separates real search totals from exact registered ID and number evidence", async () => {
+  const prefix = "TEST-ORDER-SHIP-";
+  const longShipmentNo = `${prefix}001`;
+  const frozen = `${prefix}FROZEN`;
+  const expected = {
+    records: [{ key: "1", identifier: longShipmentNo }, { key: "2", identifier: `${prefix}002` }],
+    coverageRecords: [{ identifier: frozen, salesOrderID: 20 }],
+    referenceCount: 1, formCount: 1, coverageCount: 1, registeredCount: 3,
+    longShipmentID: 1, longShipmentNo, longLineCount: 25,
+  };
+  const row = (key, identifier) => ({ key, shipmentNo: identifier, cells: [identifier], text: identifier });
+  function fixtures(correctCoverageID) {
+    const coverage = { key: "3", ...expected.coverageRecords[0], lineCount: 1 };
+    const pages = [
+      [row("1", longShipmentNo), row("50", frozen)],
+      [
+        row("2", `${prefix}002`),
+        correctCoverageID ? row("3", frozen) : { ...row("3", `${prefix}OTHER`), cells: [`${prefix}OTHER`, frozen] },
+        row("60", `${prefix}MANUAL`),
+      ],
+    ];
+    let position = 0;
+    const searches = [];
+    const empty = { filter() { return this; }, first() { return this; }, async count() { return 0; } };
+    const button = { async click() {} };
+    const exact = {
+      filter({ has }) { assert.equal(has, longShipmentNo); return this; },
+      async waitFor() { assert.equal(searches.at(-1), longShipmentNo); },
+      async click() {},
+    };
+    const candidate = {
+      url: () => "http://127.0.0.1:15200/rpc/operational_fact",
+      request: () => ({ method: () => "POST", postDataJSON: () => ({ method: "list_shipments", params: { keyword: prefix } }) }),
+      ok: () => true,
+      json: async () => ({ result: { code: 0, data: { total: 5 } } }),
+    };
+    const page = {
+      async evaluate(fn, params) {
+        if (fn === readListDOMSnapshot) return { rows: pages[position], totalTexts: ["共 5 条"] };
+        assert.deepEqual(params, expected.coverageRecords);
+        return [coverage];
+      },
+      async waitForFunction(fn, arg) {
+        if (fn === shipmentListReady) assert.equal(arg, 5);
+      },
+      async waitForResponse(predicate) {
+        assert.equal(predicate(candidate), true);
+        return candidate;
+      },
+      locator(selector) {
+        if (selector.includes(".ant-pagination-next"))
+          return {
+            ...empty,
+            last() { return this; },
+            async count() { return position < pages.length - 1 ? 1 : 0; },
+            async click() { position += 1; },
+          };
+        if (selector.includes("tr[data-row-key")) {
+          assert.equal(selector, '.ant-table-tbody > tr[data-row-key="1"]');
+          return exact;
+        }
+        return empty;
+      },
+      getByPlaceholder() { return { fill: async (value) => { searches.push(value); }, press: async () => {} }; },
+      getByText: (text) => text,
+      getByRole(role, { name }) {
+        if (role === "region") {
+          assert.equal(name, "查看出货明细");
+          return { getByText: (text) => ({ async waitFor() { assert.equal(text, "25 行"); } }), getByRole: () => button };
+        }
+        return name.test("查看明细") ? button : empty;
+      },
+    };
+    return { page, searches };
+  }
+  const existing = fixtures(true);
+  const result = await readManualAcceptanceShipmentEvidence(existing.page, expected);
+  assert.deepEqual(existing.searches, [prefix, longShipmentNo]);
+  assert.deepEqual(result.quantityScope.matchedIdentifiers, [longShipmentNo, `${prefix}002`, frozen]);
+  assert.equal(result.specializedEvidence.pageCandidateTotal, 5);
+  assert.equal(result.specializedEvidence.matchedCount, 3);
+  assert.equal(result.specializedEvidence.coverageRecords[0].key, "3");
+  await assert.rejects(readManualAcceptanceShipmentEvidence(fixtures(false).page, expected), /搜索候选 5 张，精确匹配 2 张/u);
 });
 
 test("canonical quantity traversal reads actual DOM pagination and stops when the minimum is proven", async () => {
@@ -4032,6 +4220,7 @@ test("shipping approval task matching reads its standalone copy value and exact 
     getBoundingClientRect: () => ({ width: 100, height: 30 }),
     getAttribute: (key) => (key === "data-row-key" ? "1735" : null),
     querySelector: (selector) => {
+      if (selector.includes('data-copyable-column="shipment_no"')) return null;
       assert.equal(
         selector,
         '[data-copyable-column="task_code"] .erp-business-table-copyable-cell__content',

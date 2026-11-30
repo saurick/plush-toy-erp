@@ -77,25 +77,6 @@
   min-height: var(--erp-control-height);
 }
 
-.erp-line-editor__details-toggle.ant-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: max(32px, var(--erp-touch-target, 0px));
-  min-width: max(32px, var(--erp-touch-target, 0px));
-  height: max(var(--erp-control-height), var(--erp-touch-target, 0px));
-  padding-inline: 0;
-  color: var(--erp-text-muted);
-}
-
-.erp-line-editor__details-arrow {
-  font-size: 12px;
-}
-
-.erp-line-editor__details-toggle[aria-expanded='true'] .erp-line-editor__details-arrow {
-  transform: rotate(90deg);
-}
-
 .erp-line-editor__quantity {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(80px, 0.8fr);

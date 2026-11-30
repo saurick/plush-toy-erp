@@ -1,8 +1,16 @@
+import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { PermissionCode } from '../../src/common/consts/permissions.generated.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
+async function openTaskDetail(page, task, mobile) {
+  if (mobile) await page.getByTestId('mobile-role-bottom-nav').getByRole('tab', { name: /^任务管理/u }).click()
+  else await page.getByRole('button', { name: /^常规待办，/u }).click()
+  await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
+  return mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
+}
+
 export function createTaskDetailVariantScenarios({ assert, path, outputDir, customerRuntimeEffectiveSession }) {
-  return ['rework', 'shipment'].flatMap((kind) => ['desktop', 'mobile'].flatMap((surface) => ['light', 'dark'].map((themeMode) => {
+  const variants = ['rework', 'shipment'].flatMap((kind) => ['desktop', 'mobile'].flatMap((surface) => ['light', 'dark'].map((themeMode) => {
     const mobile = surface === 'mobile'
     const role = kind === 'rework' ? 'production' : 'sales'
     const actions = Object.values(PermissionCode)
@@ -30,9 +38,9 @@ export function createTaskDetailVariantScenarios({ assert, path, outputDir, cust
       display_context: { available: true, source_no: kind === 'rework' ? 'STYLE-RW-001' : 'STYLE-SHIP-001', items: [] },
     }
     const related = kind === 'rework' ? [
-      { ...current, id: 8802, task_name: '登记成品收仓', owner_role_key: 'warehouse', task_group: 'handoff_finished_goods_inbound', source_type: 'production_wip_batch', source_no: 'STYLE-WIP-001' },
-      { ...current, id: 8803, task_name: '安排并办理本工序', task_group: 'handoff_handwork_execute', source_type: 'production_wip_batch', source_no: 'STYLE-WIP-002' },
-      { ...current, id: 8799, task_name: '前轮检验已记录', task_status_key: 'done', completed_at: 1790085620, owner_role_key: 'quality' },
+      { ...current, id: 8802, task_name: '登记成品收仓', owner_role_key: 'warehouse', task_group: 'handoff_finished_goods_inbound', source_type: 'production_wip_batch', source_no: 'STYLE-WIP-001', discovery: { stage_key: 'finished_inbound' } },
+      { ...current, id: 8803, task_name: '安排并办理本工序', task_group: 'handoff_handwork_execute', source_type: 'production_wip_batch', source_no: 'STYLE-WIP-002', discovery: { stage_key: 'handwork_execute' } },
+      { ...current, id: 8799, task_name: '前轮检验已记录', task_status_key: 'done', completed_at: 1790085620, owner_role_key: 'quality', discovery: { stage_key: 'finished_quality' } },
       { ...current, id: 8800, task_name: '前轮安排已撤回', task_status_key: 'withdrawn', completed_at: null },
     ] : []
     let processReads = 0
@@ -71,7 +79,7 @@ export function createTaskDetailVariantScenarios({ assert, path, outputDir, cust
           if (body.method === 'get_task_process_context') { processReads++; return route.fallback() }
           if (body.method === 'get_task_handling_chain') {
             chainReads++
-            return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data: { items: fixtureTasks, truncated: false } } } })
+            return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data: { items: fixtureTasks, truncated: false, ...(body.params.view === 'order' ? workflowOrderScopeFixture() : {}) } } } })
           }
           if (body.method === 'get_task') {
             const task = fixtureTasks.find((item) => item.id === body.params.task_id)
@@ -92,51 +100,23 @@ export function createTaskDetailVariantScenarios({ assert, path, outputDir, cust
         })
       },
       verify: async (page) => {
-        if (mobile) await page.getByTestId('mobile-role-bottom-nav').getByRole('tab', { name: /^任务管理/u }).click()
-        else await page.getByRole('button', { name: /^常规待办，/u }).click()
-        await page.getByRole('button', { name: `查看${current.task_name}详情`, exact: true }).click()
-        const detail = mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
-        const chain = detail.locator('.workflow-business-chain[data-view="task"]')
-        if (kind === 'rework') await chain.getByRole('region', { name: '关联待办', exact: true }).waitFor()
-        else {
-          await detail.getByRole('button', { name: '查看整单进度', exact: true }).waitFor()
-          await chain.waitFor({ state: 'detached' })
-        }
-        assert.equal(await chain.locator('li[aria-current="step"]').count(), 0, '当前任务只在上方摘要展示一次')
-        assert.equal(await chain.getByText(current.task_name, { exact: true }).count(), 0)
+        const detail = await openTaskDetail(page, current, mobile)
+        const chain = detail.getByRole('region', { name: '任务进度', exact: true })
+        await chain.getByRole('button', { name: '定位本任务', exact: true }).waitFor()
+        assert.equal(await chain.locator('[data-task-row="'+current.id+'"]').count(), 1)
         assert.equal(await detail.locator('.workflow-task-current').count(), 1)
-        assert.equal(processReads, 0, '无正式流程关联时不请求或编造流程步骤')
-        assert.equal(chainReads, 1)
+        assert.equal(processReads, 0)
+        assert.equal(chainReads, 2)
         const records = detail.getByTestId('workflow-task-event-trail')
         await records.getByRole('heading', { name: '本任务处理记录', exact: true }).waitFor()
         assert.equal(await records.locator('select, [role="combobox"]').count(), 0)
         assert.equal(await records.getByRole('group', { name: '处理记录范围', exact: true }).count(), 0)
         await records.getByRole('button', { name: '查看任务已创建记录详情', exact: true }).waitFor()
         await records.screenshot({ path: path.resolve(outputDir, `task-detail-${kind}-${surface}-${themeMode}-records.png`) })
-        if (kind === 'rework') {
-          const history = chain.locator('.workflow-business-chain__history')
-          assert.notEqual(await history.getAttribute('open'), null)
-          assert.match(await history.locator('summary').innerText(), /关联已处理任务 2 项/u)
-          assert.doesNotMatch(await history.locator('summary').innerText(), /最近在前|从早到晚/u)
-          assert.equal(await history.locator('li').count(), 2)
-          const nodes = await chain.locator('.workflow-business-chain__task').evaluateAll((items) => items.map((item) => {
-            const marker = item.querySelector('.workflow-process-stage__marker')
-            const box = marker.getBoundingClientRect()
-            const style = getComputedStyle(marker)
-            const title = item.querySelector('.workflow-business-chain__task-heading > :first-child').getBoundingClientRect()
-            const row = item.getBoundingClientRect()
-            return { status: item.dataset.status, symbol: marker.textContent, width: box.width, height: box.height, radius: parseFloat(style.borderRadius), border: style.borderStyle, centerOffset: Math.abs((box.top + box.bottom - title.top - title.bottom) / 2), within: box.left >= row.left && box.right <= title.left, after: getComputedStyle(item, '::after').content, before: getComputedStyle(item, '::before').content }
-          }))
-          assert.deepEqual(nodes.map((item) => item.symbol), ['●', '●', '✓', '−'])
-          assert.ok(nodes.every((item) => item.width === 26 && item.height === 26 && item.radius >= 13 && item.border === 'solid' && item.centerOffset <= 1 && item.within && item.after === 'none' && item.before === 'none'), JSON.stringify(nodes))
+                if (kind === 'rework') {
+          await chain.getByRole('button', { name: '定位本任务', exact: true }).click()
+          assert.equal(await chain.locator('[data-progress-current="'+current.id+'"]').evaluate(node => node === node.ownerDocument.activeElement), true)
           await chain.screenshot({ path: path.resolve(outputDir, `task-progress-nodes-${surface}-${themeMode}.png`) })
-          await history.locator('summary').press('Enter')
-          assert.equal(await history.getAttribute('open'), null)
-          await detail.getByRole('button', { name: '查看整单进度', exact: true }).click()
-          await detail.getByRole('heading', { name: '整单进度', exact: true }).waitFor()
-          await detail.getByRole('button', { name: '返回本任务', exact: true }).click()
-          assert.equal(await history.getAttribute('open'), null, '全流程返回保留关联历史的手动收起')
-          await history.locator('summary').click()
         }
         await waitForFiniteAnimations(page)
         await detail.screenshot({ path: path.resolve(outputDir, `task-detail-${kind}-${surface}-${themeMode}.png`) })
@@ -156,11 +136,7 @@ export function createTaskDetailVariantScenarios({ assert, path, outputDir, cust
           await detail.screenshot({ path: path.resolve(outputDir, `task-detail-${kind}-${surface}-${themeMode}-overview.png`) })
           await page.setViewportSize({ width: 320, height: 844 })
           assert.ok(await detail.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
-          if (kind === 'rework') {
-            const nodes = await chain.locator('.workflow-business-chain__task').evaluateAll((items) => items.map((item) => ({ row: item.getBoundingClientRect().toJSON(), marker: item.querySelector('.workflow-process-stage__marker').getBoundingClientRect().toJSON(), content: item.querySelector('.workflow-business-chain__task-content').getBoundingClientRect().toJSON(), overflow: item.scrollWidth - item.clientWidth })))
-            assert.ok(nodes.every((item) => item.overflow <= 1 && item.marker.right <= item.content.left && item.content.right <= item.row.right + 1), JSON.stringify(nodes))
-            await chain.screenshot({ path: path.resolve(outputDir, `task-progress-nodes-${surface}-${themeMode}-320.png`) })
-          }
+          assert.equal(await chain.evaluate(el=>el.scrollWidth<=el.clientWidth+1), true)
           await detail.screenshot({ path: path.resolve(outputDir, `task-detail-${kind}-${surface}-${themeMode}-320.png`) })
           await page.setViewportSize({ width: 390, height: 844 })
         } else {
@@ -176,4 +152,70 @@ export function createTaskDetailVariantScenarios({ assert, path, outputDir, cust
       },
     }
   })))
+  const classificationVariants = variants.filter(({ name }) => /^task-detail-rework-.*-light$/u.test(name))
+    .flatMap((base) => [false, true].map((followup) => {
+      const mobile = base.path.startsWith('/m/')
+      const [rework] = base.workflowTaskFixtures
+      const task = followup ? {
+        ...rework,
+        id: 8811,
+        task_code: 'FOLLOWUP-8811',
+        task_name: '核对加工图样',
+        task_group: 'business_followup',
+        source_type: 'production_order',
+        source_no: 'STYLE-PRO-001',
+        payload: { description: '请核对加工所需的图样。' },
+        discovery: { stage_key: 'followup' },
+        display_context: { available: true, source_no: 'STYLE-PRO-001', items: [] },
+      } : rework
+      const peer = { ...task, id: 8812, task_code: 'FOLLOWUP-8812', task_name: '确认交付备注', task_status_key: 'blocked' }
+      const completedPeer = { ...task, id: 8813, task_code: 'FOLLOWUP-8813', task_name: '核对包装要求', task_status_key: 'done', completed_at: 1790085620 }
+      const sourceKey = 'production:1'
+      const name = `task-related-classification-${followup ? 'followup' : 'mixed'}-${mobile ? 'mobile' : 'desktop'}`
+      return {
+        ...base,
+        name,
+        workflowTaskFixtures: followup ? [task] : base.workflowTaskFixtures,
+        beforeNavigate: async (page) => {
+          await base.beforeNavigate(page)
+          if (!followup) return
+          await page.route('**/rpc/workflow', async (route) => {
+            const { id, method, params } = route.request().postDataJSON()
+            if (params?.task_id !== task.id) return route.fallback()
+            const scope = params.view === 'order' ? { source_key: sourceKey, sources: [{ key: sourceKey, kind: 'production_order', no: task.source_no }] } : {}
+            const data = method === 'get_task' ? { task }
+              : method === 'get_task_handling_chain' ? { items: [task, peer, completedPeer], truncated: false, ...scope }
+              : null
+            if (!data) return route.fallback()
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
+          })
+        },
+        verify: async (page) => {
+          const detail = await openTaskDetail(page, task, mobile)
+          const chain = detail.getByRole('region', { name: '任务进度', exact: true })
+          await chain.getByRole('button', { name: '定位本任务', exact: true }).waitFor()
+          const follow = chain.locator('[data-group-key="followup"]')
+          if (followup) {
+            await follow.getByText('同单跟进', { exact: true }).waitFor()
+            assert.equal(await follow.locator('[data-task-row="8812"]').count(), 1)
+            const history=follow.locator('section').filter({hasText:'已处理任务'}).first()
+            await history.getByText('核对包装要求', {exact:true}).waitFor()
+            assert.equal(await chain.locator('[data-task-row="8813"]').count(), 1)
+            await chain.getByRole('button', {name:'定位本任务'}).click()
+          } else {
+            await chain.locator('[data-group-key]:not([data-current])').first().waitFor()
+            assert.equal(await chain.locator('[data-group-key] > button[aria-expanded="true"]').count(),2)
+          }
+          if (mobile) await page.setViewportSize({width:320,height:844})
+          const columns = chain.locator('.workflow-task-progress-tree__columns').first()
+          assert.equal(await columns.isVisible(), !mobile)
+          assert.equal(await chain.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true)
+          const ids=await chain.locator('[data-task-row]').evaluateAll(rows=>rows.map(row=>row.dataset.taskRow))
+          assert.equal(new Set(ids).size,ids.length)
+          await chain.screenshot({path:path.resolve(outputDir, `unified-progress-${name}.png`)})
+
+        },
+      }
+    }))
+  return [...variants, ...classificationVariants]
 }

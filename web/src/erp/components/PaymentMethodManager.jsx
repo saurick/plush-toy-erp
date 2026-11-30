@@ -3,7 +3,6 @@ import { LeftOutlined, PlusOutlined, ReloadOutlined, RightOutlined } from '@ant-
 import { Alert, Button, Input, Space, Spin, Tooltip, Typography } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SearchInput from '@/common/components/SearchInput.jsx'
-import Table from '@/common/components/table/AppTable.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import { getActionErrorMessage } from '../../common/utils/errorMessage.js'
 import { isRpcAbortError } from '../../common/utils/jsonRpc.js'
@@ -11,6 +10,7 @@ import { createPaymentMethod, deletePaymentMethod, listPaymentMethodOptions, upd
 import BusinessModal from './business-list/BusinessModal.jsx'
 import { BusinessActionTooltip } from './business-list/BusinessListLayout.jsx'
 import MaintenanceSelectionBar from './business-list/MaintenanceSelectionBar.jsx'
+import MaintenanceSelectionTable from './business-list/MaintenanceSelectionTable.jsx'
 import './paymentMethodInput.css'
 
 const PAGE_SIZE = 20
@@ -214,7 +214,17 @@ export default function PaymentMethodManager({ onClose, onChanged, onCreated, in
           {readError ? <Alert type="error" showIcon message={readError} action={<Button size="small" disabled={busy || loading} onClick={refresh}>重试</Button>} /> : null}
           {actionError ? <Alert type="error" showIcon message={actionError} /> : null}
           <div className="erp-payment-method-manager__list" aria-busy={loading}>
-            <Table rowKey="id" size="small" columns={COLUMNS} dataSource={current.items} pagination={false} rowSelection={{ type: 'radio', columnTitle: null, selectedRowKeys: selectedItem ? [selectedItem.id] : [], getCheckboxProps: (item) => ({ disabled: selectionLocked, 'aria-label': `选择 ${item.method}` }), onChange: (_keys, selectedRows) => selectItem(selectedRows[0] || null) }} rowClassName={(item) => `erp-payment-method-manager__row${selectedItem?.id === item.id ? ' ant-table-row-selected' : ''}`} onRow={selectionLocked ? undefined : (item) => ({ onClick: () => selectItem(item) })} locale={{ emptyText: initialLoading || readError ? null : <Empty description={keyword ? '没有匹配的付款方式' : view === 'inactive' ? '没有停用的付款方式' : '暂无付款方式，可点击新增'} /> }} />
+            <MaintenanceSelectionTable
+              columns={COLUMNS}
+              dataSource={current.items}
+              pagination={false}
+              selected={selectedItem}
+              onSelect={selectItem}
+              selectionDisabled={selectionLocked}
+              getSelectionLabel={(item) => `选择 ${item.method}`}
+              rowClassName={() => 'erp-payment-method-manager__row'}
+              locale={{ emptyText: initialLoading || readError ? null : <Empty description={keyword ? '没有匹配的付款方式' : view === 'inactive' ? '没有停用的付款方式' : '暂无付款方式，可点击新增'} /> }}
+            />
             {initialLoading ? <Space className="erp-payment-method-manager__loading" role="status"><Spin size="small" />正在读取</Space> : null}
           </div>
         </div>

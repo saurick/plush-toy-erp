@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   canOpenMobileTaskBusiness,
+  canReadTaskBusinessSource,
   resolveMobileTaskBusinessEntry,
   selectMobileRelatedBusinessTask,
   mobileTaskRelatedCommands,
@@ -63,6 +64,13 @@ test('a source follow-up opens its exact record without broad keyword matching',
   assert.equal(resolveMobileTaskBusinessEntry(followup), '/erp/purchase/accessories?purchase_order_id=92')
   assert.equal(resolveMobileTaskBusinessEntry({ ...followup, source_type: 'purchase_return' }), '')
   assert.equal(resolveMobileTaskBusinessEntry({ ...followup, source_id: 0 }), '')
+  const review = { id: 33, task_group: 'order_review', source_type: 'sales_order', source_id: 71, process_instance_id: 61 }
+  for (const task of [followup, review]) {
+    assert.equal(canReadTaskBusinessSource(task, profile, allowed), true)
+    assert.equal(canReadTaskBusinessSource(task, profile, { ...allowed, allowed: false }), false)
+    assert.equal(canReadTaskBusinessSource(task, profile, { ...allowed, resolved: false }), false)
+    assert.equal(canOpenMobileTaskBusiness(task, profile, allowed), false)
+  }
 })
 
 test('related forms require their own menu and capability and cannot substitute a task or source', () => {

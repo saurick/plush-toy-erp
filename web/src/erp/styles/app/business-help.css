@@ -120,8 +120,7 @@
   padding-bottom: 8px;
 }
 
-.erp-business-page-help__item > summary {
-  cursor: pointer;
+.erp-business-page-help__item > h3 {
   color: var(--erp-text, #1f2937);
   line-height: 1.7;
   overflow-wrap: anywhere;
@@ -133,17 +132,9 @@
   color: var(--erp-text-muted, #64748b);
 }
 
-.erp-business-page-help__boundary > summary {
+.erp-business-page-help__boundary > h3 {
   width: fit-content;
-  cursor: pointer;
   font-weight: 600;
-}
-
-.erp-business-page-help__boundary > summary:focus-visible,
-.erp-business-page-help__item > summary:focus-visible {
-  border-radius: 4px;
-  outline: 2px solid var(--erp-primary-soft, #dcefe0);
-  outline-offset: 3px;
 }
 
 .erp-business-page-help__boundary > p {

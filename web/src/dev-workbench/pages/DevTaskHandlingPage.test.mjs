@@ -4,6 +4,7 @@ import { createElement as h } from 'react'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import {
   TASK_HANDLING_ROWS,
+  TASK_HANDLING_PAGE_SIZE,
   buildTaskHandlingRows,
   taskHandlingActions,
   validateTaskHandlingSearch,
@@ -42,21 +43,17 @@ async function mount(t, url = '/__dev/task-handling') {
     await ui.act(() => el.click())
     await ui.flush()
   }
-  const filter = () => ui.container.querySelector('.erp-dev-task-matrix button[aria-haspopup="dialog"]')
+  const filters = () => ui.container.querySelector('[role="group"][aria-label="任务清单筛选"]')
+  const group = (label) => filters()?.querySelector(`[role="group"][aria-label="${label}"]`)
   const choose = async (label, option) => {
-    const trigger = filter()
-    assert(trigger)
-    if (trigger.getAttribute('aria-expanded') === 'false') await click(trigger)
-    const panel = document.getElementById(trigger.getAttribute('aria-controls'))
-    const group = panel?.querySelector(`[role="group"][aria-label="${label}"]`)
-    assert.ok(group, `缺少筛选组：${label}`)
-    const choice = [...group.querySelectorAll('button')].find(
+    const field = group(label)
+    assert.ok(field, `缺少筛选组：${label}`)
+    const choice = [...field.querySelectorAll('button')].find(
       (el) => el.textContent.trim() === option
     )
     assert.ok(choice, `缺少筛选项：${label} / ${option}`)
     await click(choice)
     assert.equal(choice.getAttribute('aria-pressed'), 'true')
-    assert.equal(trigger.getAttribute('aria-expanded'), 'true')
   }
   const clearSelect = async (label) => {
     const control = ui.container
@@ -82,64 +79,82 @@ async function mount(t, url = '/__dev/task-handling') {
     choose,
     clearSelect,
     button,
-    filter,
+    filters,
+    group,
     go,
     params: () => new URLSearchParams(location.search),
   }
 }
 
-test('任务办理默认收起筛选，组合筛选、清空和历史导航恢复时保留页头', async (t) => {
+test('任务清单直接显示三组筛选，组合筛选、清空和历史导航恢复时保留页头', async (t) => {
   const v = await mount(t)
   const header = v.container.querySelector('.erp-dev-task-handling__header')
   const tabs = [...v.container.querySelectorAll('[role="tab"]')]
+  const toolbar = header.querySelector('.erp-dev-page-header__navigation [role="tablist"]')
+  const main = v.container.querySelector('main')
+  assert.equal(v.container.querySelectorAll('[aria-label="任务办理视图"][role="tablist"]').length, 1)
+  assert.equal(main.querySelector('[role="tablist"]'), null)
   assert.deepEqual(tabs.map((tab) => tab.textContent), ['任务清单', '操作与填写规则'])
   assert.deepEqual(tabs.map((tab) => tab.getAttribute('aria-selected')), ['true', 'false'])
+  for (const tab of tabs) {
+    const panel = document.getElementById(tab.getAttribute('aria-controls'))
+    assert.equal(toolbar.contains(tab), true)
+    assert.equal(main.contains(panel), true)
+    assert.equal(panel.getAttribute('role'), 'tabpanel')
+    assert.equal(panel.getAttribute('aria-labelledby'), tab.id)
+    assert.equal(panel.hidden, tab.getAttribute('aria-selected') !== 'true')
+  }
   assert.doesNotMatch(v.container.textContent, /场景原型|演练任务|重置演练/u)
-  const filterTrigger = v.filter()
-  assert.equal(filterTrigger.getAttribute('aria-expanded'), 'false')
-  assert.equal(Boolean(document.querySelector('.erp-dev-task-filter-panel')), false)
-  assert.equal(Boolean(v.button('清空筛选')), false)
+  const filters = v.filters()
+  assert.deepEqual(
+    [...filters.querySelectorAll('[role="group"]')].map((group) => group.getAttribute('aria-label')),
+    ['办理岗位', '办理类型', '手机支持']
+  )
+  assert.equal(Boolean(v.button('筛选')), false)
+  assert.equal(Boolean(v.button('收起', filters)), false)
+  const clear = v.button('清空筛选', filters)
+  assert.equal(clear.disabled, true)
   await v.choose('办理岗位', '业务')
   assert.equal(v.params().get('role'), 'sales')
+  assert.equal(clear.disabled, false)
   assert.equal(v.container.querySelector('[role="alert"]'), null)
   await v.choose('办理类型', '单据与明细编辑')
   await v.choose('手机支持', '仅查看')
-  assert.equal(v.container.querySelector('.erp-dev-task-filter-summary').textContent, '业务 · 单据与明细编辑 · 仅查看')
+  assert.deepEqual(
+    [...filters.querySelectorAll('button[aria-pressed="true"]')].map((button) => button.textContent.trim()),
+    ['业务', '单据与明细编辑', '仅查看']
+  )
   assert.equal(v.container.querySelector('[role="alert"]'), null)
   await v.choose('手机支持', '不限')
   assert.equal(v.params().has('mobile'), false)
   await v.go(-1)
   await v.flush()
   assert.equal(v.params().get('mobile'), 'desktop')
+  assert.equal(v.group('手机支持').querySelector('button[aria-pressed="true"]').textContent.trim(), '仅查看')
   await v.go(1)
   await v.flush()
   assert.equal(v.params().has('mobile'), false)
+  assert.equal(v.group('手机支持').querySelector('button[aria-pressed="true"]').textContent.trim(), '不限')
   assert.equal(
     v.container.querySelector('.erp-dev-task-handling__header') === header,
     true
   )
   await v.choose('手机支持', '仅查看')
-  const panel = document.getElementById(filterTrigger.getAttribute('aria-controls'))
-  const clear = v.button('清空筛选', panel.querySelector('header'))
   assert.equal(clear.disabled, false)
   await v.click(clear)
   assert.equal(clear.disabled, true)
-  assert.equal(filterTrigger.getAttribute('aria-expanded'), 'true')
+  assert.equal(document.activeElement === filters, true)
   assert.equal(v.params().has('role'), false)
   assert.equal(v.params().has('kind'), false)
   assert.equal(v.params().has('mobile'), false)
   assert.deepEqual(
-    [...panel.querySelectorAll('button[aria-pressed="true"]')].map((button) => button.textContent.trim()),
+    [...filters.querySelectorAll('button[aria-pressed="true"]')].map((button) => button.textContent.trim()),
     ['不限', '不限', '不限']
   )
-  assert.equal(Boolean(v.container.querySelector('.erp-dev-task-filter-summary')), false)
   assert.equal(
     v.container.querySelectorAll('.erp-dev-task-catalog .ant-table-row').length,
-    TASK_HANDLING_ROWS.length
+    TASK_HANDLING_PAGE_SIZE
   )
-  await v.click(v.button('收起', panel.querySelector('footer')))
-  assert.equal(filterTrigger.getAttribute('aria-expanded'), 'false')
-  assert.equal(document.activeElement === filterTrigger, true)
 })
 
 test('有筛选的独立深链直接打开，动作清空不回选且保留环节', async (t) => {
@@ -155,24 +170,48 @@ test('有筛选的独立深链直接打开，动作清空不回选且保留环�
   assert.equal(v.container.querySelector('[data-relation-action]'), null)
   assert(v.container.querySelector('[aria-label="关联动作"]'))
   const [listTab, rulesTab] = v.container.querySelectorAll('[role="tab"]')
+  const listPanel = document.getElementById(listTab.getAttribute('aria-controls'))
   const savedSearch = v.params().toString()
   await v.click(rulesTab)
   assert.equal(rulesTab.getAttribute('aria-selected'), 'true')
+  assert.equal(listPanel.hidden, true)
   assert(v.container.querySelector('[aria-label="任务处理填写规则"]'))
   await v.click(listTab)
   assert.equal(listTab.getAttribute('aria-selected'), 'true')
+  assert.equal(document.getElementById(listTab.getAttribute('aria-controls')) === listPanel, true)
+  assert.equal(listPanel.hidden, false)
   assert.equal(v.params().toString(), savedSearch)
-  assert.equal(v.container.querySelector('[data-row-key="sewing_execute"] button').getAttribute('aria-expanded'), 'true')
+  assert(v.container.querySelector('[data-task-detail]'))
+  assert.equal(v.container.querySelector('.erp-dev-task-catalog'), null)
   assert.equal(v.container.querySelector('[data-relation-action]'), null)
   await v.go(`/__dev/task-handling?${v.params()}`)
   await v.flush()
   assert.equal(v.container.querySelector('[data-relation-action]'), null)
 })
 
+test('任务协作只说明后端条件，审批动作明确属于对应办理事项', async (t) => {
+  const v = await mount(t)
+  const [listTab, rulesTab] = v.container.querySelectorAll('[role="tab"]')
+  await v.click(rulesTab)
+  const conditions = v.container.querySelector('[aria-label="通用任务协作条件"]')
+  assert.deepEqual([...conditions.querySelectorAll('dt')].map((node) => node.textContent), ['标记任务受阻', '解除任务阻塞', '转交任务', '催办任务'])
+  assert.equal(conditions.querySelector('button'), null, 'the workbench never grants live task operations')
+  assert.match(conditions.textContent, /任务处于受阻状态.*后端允许改派.*不能代为办理/su)
+  await v.click(listTab)
+  await v.choose('办理类型', '审核决策')
+  const approval = v.container.querySelector('[data-row-key="process/sales_order_acceptance/order_approval"]')
+  assert.match(approval.textContent, /审批通过 \/ 审批退回/u)
+  assert.doesNotMatch(approval.textContent, /标记任务受阻/u)
+  const material = v.container.querySelector('[data-row-key="source/sales_order/finance_review"]')
+  assert.match(material.textContent, /批准并生成采购订单 \/ 确认退回工程/u)
+})
+
 test('非法、重复和跨环节动作参数停止显示，清空不是字符串 undefined', () => {
   for (const query of [
     'role=no-such-role',
     'role=sales&role=finance',
+    'page=0',
+    'page=2&page=3',
     'surprise=1',
     'stage=engineering_data&action=wrong',
     'tab=preview',
@@ -369,18 +408,27 @@ test('合并后的异常审批可展开与刷新，岗位筛选保留适用范�
   assert(v.container.querySelector('[aria-label="当前任务节点"]'))
 })
 
-test('已移除的演示参数提供明确恢复入口，重新选择后直接显示清单', async (t) => {
+test('已移除的演示参数提供明确恢复入口，重新选择或回退后显示清单', async (t) => {
   const v = await mount(
     t,
     '/__dev/task-handling?tab=preview&scene=bom&identity=handler&condition=ready'
   )
   assert(v.container.querySelector('[role="alert"]'))
+  assert.equal(v.container.querySelector('[aria-label="任务办理视图"][role="tablist"]'), null)
+  assert.equal(v.container.querySelector('[role="tabpanel"]'), null)
   await v.click(v.button('重新选择'))
   assert.equal(v.params().toString(), '')
   assert.equal(v.container.querySelector('[role="alert"]'), null)
   assert.equal(v.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, '任务清单')
   assert.equal(
     v.container.querySelectorAll('.erp-dev-task-catalog .ant-table-row').length,
-    TASK_HANDLING_ROWS.length
+    TASK_HANDLING_PAGE_SIZE
   )
+  await v.click(v.button('操作与填写规则'))
+  await v.go('/__dev/task-handling?kind=missing')
+  await v.flush()
+  assert(v.container.querySelector('[role="alert"]'))
+  await v.go(-1)
+  await v.flush()
+  assert.equal(v.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, '任务清单')
 })

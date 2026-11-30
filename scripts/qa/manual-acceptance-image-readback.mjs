@@ -3,7 +3,13 @@ import { createHash } from "node:crypto";
 import {
   MANUAL_ACCEPTANCE_BUSINESS_ROLE_KEYS,
   manualAcceptanceAccountSetForTarget,
+  manualAcceptanceLocalBusinessAccounts,
 } from "./manual-acceptance-account-identities.mjs";
+import { verifyManualAcceptanceTaskInformation } from "./manual-acceptance-task-information.mjs";
+import { FORM_MEDIA_CASES, formMediaCodes } from "./manual-acceptance-source-data.mjs";
+import { buildManualAcceptanceImageEvidence } from "./manual-acceptance-image-evidence.mjs";
+import { MANUAL_ACCEPTANCE_ATTACHMENT_SCALE } from "./manual-acceptance-attachment-data.mjs";
+import { MANUAL_ACCEPTANCE_PRODUCT_STYLES } from "./manual-acceptance-product-images.mjs";
 import {
   assertManualAcceptanceRuntimeIdentityPrecondition,
   resolveManualAcceptanceTarget,
@@ -62,6 +68,7 @@ export async function verifyManualAcceptanceImageReadback({
 }) {
   sameBatch(sourceReport, factReport);
   sameBatch(sourceReport, attachmentReport);
+  if (taskReport) sameBatch(sourceReport, taskReport);
   const policy = resolveManualAcceptanceTarget(sourceReport);
   const boundedFetch = (url, init) =>
     fetchImpl(url, {
@@ -73,9 +80,10 @@ export async function verifyManualAcceptanceImageReadback({
     attestation: targetAttestation,
     fetchImpl: boundedFetch,
   });
-  const users = manualAcceptanceAccountSetForTarget(
-    policy.target,
-  ).roleUsernames;
+  const users = {
+    ...manualAcceptanceAccountSetForTarget(policy.target).roleUsernames,
+    ...Object.fromEntries(manualAcceptanceLocalBusinessAccounts(sourceReport).map(({ account, username }) => [account, username])),
+  };
   let sequence = 0;
   async function rpc(domain, method, params, token) {
     const response = await boundedFetch(
@@ -134,26 +142,45 @@ export async function verifyManualAcceptanceImageReadback({
     sourceReport.runtime.configRevision,
   );
 
-  const albums = sourceReport.productImages?.records;
+  const sourceAlbums = sourceReport.productImages?.records;
   assert.ok(
-    Array.isArray(albums) && albums.length > 0,
+    Array.isArray(sourceAlbums) && sourceAlbums.length > 0,
     "missing verified product albums",
   );
-  assert.equal(albums.length, sourceReport.productImages.actual);
-  const byProduct = new Map(albums.map((row) => [row.productId, row]));
-  assert.equal(byProduct.size, albums.length);
+  assert.equal(sourceAlbums.length, sourceReport.productImages.actual);
+  assert.equal(sourceAlbums.length, sourceReport.scale.products);
   assert.equal(
-    albums.reduce((total, row) => total + row.photos.length, 0),
+    sourceAlbums.reduce((total, row) => total + row.photos.length, 0),
     sourceReport.productImages.photoCount,
   );
+  const media = factReport.formCoverage?.masterData?.media;
+  assert.equal(media?.length, FORM_MEDIA_CASES.length, "form product albums are incomplete");
+  const formAlbums = FORM_MEDIA_CASES.map(({ key, name, imageStyleName }) => {
+    const productCode = formMediaCodes(sourceReport.prefix, key).code;
+    const row = media.find((product) => product.key === key);
+    assert.equal(row?.code, productCode);
+    const styleKey = MANUAL_ACCEPTANCE_PRODUCT_STYLES.find((style) => style.name === (imageStyleName || name))?.key;
+    return { productId: row.productId, productCode, styleKey, attachmentId: row.image.id, sha256: row.image.sha256, photos: row.photos };
+  });
+  const albums = [...sourceAlbums, ...formAlbums];
+  const byProduct = new Map(albums.map((row) => [row.productId, row]));
+  assert.equal(byProduct.size, albums.length);
+  assert.equal(new Set(albums.map(({ productCode }) => productCode)).size, albums.length);
+  const attachmentIDs = new Set();
   for (const album of albums) {
-    assert.ok(
-      album.photos.length >= 4,
-      `${album.productCode} is missing album photos`,
-    );
+    const style = MANUAL_ACCEPTANCE_PRODUCT_STYLES.find((row) => row.key === album.styleKey);
+    assert.ok(style, `${album.productCode} has no registered image style`);
+    assert.deepEqual(album.photos.map((photo) => photo.viewKey), ["front", ...style.views.map((view) => view.key)],
+      `${album.productCode} is missing an album view or has an unexpected view`);
     assert.equal(album.photos[0].attachmentId, album.attachmentId);
+    assert.equal(album.photos[0].sha256, album.sha256);
     assert.equal(album.photos[0].slotKey, "primary");
     assert.equal(album.photos[1].slotKey, "secondary");
+    assert.equal(new Set(album.photos.map((photo) => photo.slotKey)).size, album.photos.length);
+    for (const photo of album.photos) {
+      assert.ok(!attachmentIDs.has(photo.attachmentId), `${album.productCode} shares an attachment`);
+      attachmentIDs.add(photo.attachmentId);
+    }
   }
   const code = (id) => {
     const product = byProduct.get(id);
@@ -188,10 +215,12 @@ export async function verifyManualAcceptanceImageReadback({
       { id: attachmentId },
     );
     assert.equal(attachment?.id, attachmentId);
+    assert.ok(!attachment.withdrawn_at, `${role} attachment was withdrawn`);
     for (const [key, value] of Object.entries(expected))
       assert.equal(attachment[key], value, `${role} image ${key}`);
     const bytes = Buffer.from(attachment.content_base64 || "", "base64");
     assert.ok(bytes.length > 0, `${role} image is empty`);
+    if (expected.file_size) assert.equal(bytes.length, expected.file_size);
     assert.equal(
       createHash("sha256").update(bytes).digest("hex"),
       expected.sha256,
@@ -202,8 +231,55 @@ export async function verifyManualAcceptanceImageReadback({
     "engineering",
     albums.map((row) => row.productId),
   );
+  function photoMetadata(album, photo) {
+    return {
+      owner_type: "product", owner_id: album.productId, attachment_type: "product_image", slot_key: photo.slotKey,
+      file_name: photo.fileName, mime_type: photo.mimeType, file_size: photo.fileSize, sha256: photo.sha256,
+    };
+  }
+  for (const group of chunks(albums, 4)) {
+    await Promise.all(group.map(async (album) => {
+      const { attachments } = await call("engineering", "attachment", "list_attachments", { owner_type: "product", owner_id: album.productId });
+      const indexed = new Map(attachments.map((attachment) => [attachment.id, attachment]));
+      for (const photo of album.photos) {
+        const metadata = photoMetadata(album, photo);
+        const listed = indexed.get(photo.attachmentId);
+        assert.ok(listed && !listed.withdrawn_at, `${album.productCode} lost photo ${photo.viewKey}`);
+        for (const [key, value] of Object.entries(metadata))
+          assert.equal(listed[key], value, `${album.productCode} photo ${key}`);
+        await download("engineering", photo.attachmentId, metadata);
+      }
+    }));
+  }
   const source = sourceReport.referenceRecords;
   const fact = factReport.referenceRecords;
+  const productsByOutsourcingItem = new Map();
+  const releasedOrders = fact.productionOrders.filter((order) => order.released_at);
+  for (const group of chunks(releasedOrders, 6)) {
+    const aggregates = await Promise.all(
+      group.map(({ id }) =>
+        call("production", "production_wip", "get_production_wip", {
+          production_order_id: id,
+        }),
+      ),
+    );
+    for (const aggregate of aggregates) {
+      const items = new Map(
+        aggregate.production_order_items.map((item) => [item.id, item.product_id]),
+      );
+      const batches = new Map(
+        aggregate.production_wip_batches.map((batch) => [batch.id, batch.production_order_item_id]),
+      );
+      for (const allocation of aggregate.outsourcing_allocations) {
+        const productID = items.get(batches.get(allocation.production_wip_batch_id));
+        assert.ok(productID, `missing product for outsourcing allocation ${allocation.id}`);
+        const itemID = allocation.outsourcing_order_item_id;
+        const products = productsByOutsourcingItem.get(itemID) || new Set();
+        products.add(productID);
+        productsByOutsourcingItem.set(itemID, products);
+      }
+    }
+  }
   const documents = [];
   for (const [sourceType, role, rows, productsFor] of [
     [
@@ -221,10 +297,10 @@ export async function verifyManualAcceptanceImageReadback({
         "outsourcing_order",
         source.outsourcingOrders,
       ),
-      (row) =>
-        row.items
-          ?.filter((item) => item.subjectType === "PRODUCT")
-          .map((item) => item.subjectId),
+      (row) => row.items?.flatMap((item) => [
+        ...(item.subjectType === "PRODUCT" ? [item.subjectId] : []),
+        ...(productsByOutsourcingItem.get(item.outsourcingOrderItemId) || []),
+      ]),
     ],
   ]) {
     assert.ok(rows?.length, `${sourceType} needs image-bearing samples`);
@@ -256,7 +332,7 @@ export async function verifyManualAcceptanceImageReadback({
           assert.equal(
             preview.product_count,
             expected.length,
-            `${sourceType} product count`,
+            `${sourceType} ${row.orderNo || row.key || row.id} product count`,
           );
         if (!preview.product_count) {
           assert.equal(sourceType, "outsourcing_order");
@@ -510,36 +586,55 @@ export async function verifyManualAcceptanceImageReadback({
 
   const attachmentRoles = {
     sales_order: "sales",
+    purchase_order: "purchase",
     product_sku: "engineering",
     bom_header: "engineering",
     outsourcing_order: "purchase",
     quality_inspection: "quality",
     shipment: "warehouse",
+    production_fact: "production",
+    finance_fact: "finance",
+    workflow_task: "pmc",
   };
+  const attachments = attachmentReport.steps;
+  assert.equal(attachments.length, attachmentReport.summary.attachments);
+  assert.equal(attachments.length, MANUAL_ACCEPTANCE_ATTACHMENT_SCALE.attachments);
+  assert.equal(new Set(attachments.map((row) => row.attachmentId)).size, attachments.length);
   const imageEvidence = attachmentReport.steps.filter(
     (step) => step.imageEvidence,
   );
   assert.equal(
     imageEvidence.length,
-    7,
+    buildManualAcceptanceImageEvidence({ sourceReport, factReport }).length,
     "business attachment image samples are incomplete",
   );
-  for (const step of imageEvidence)
+  assert.equal(attachments.length - imageEvidence.length, MANUAL_ACCEPTANCE_ATTACHMENT_SCALE.baseAttachments);
+  for (const step of attachments) {
+    assert.ok(attachmentRoles[step.ownerType], `unregistered attachment owner ${step.ownerType}`);
     await download(attachmentRoles[step.ownerType], step.attachmentId, {
       owner_type: step.ownerType,
       owner_id: step.ownerId,
       sha256: step.sha256,
-      attachment_type: step.attachmentType,
+      file_name: step.fileName,
+      mime_type: step.mimeType,
+      file_size: step.fileSize,
+      attachment_type: step.attachmentType || "manual_acceptance_evidence",
     });
+  }
   assert.ok(
     imageEvidence.some((row) => row.attachmentType === "print_appendix"),
   );
+  const taskInformation = await verifyManualAcceptanceTaskInformation({
+    sourceReport, factReport, taskReport, call, download, images: byProduct,
+  });
   return {
     passed: true,
     dataVersion: sourceReport.dataVersion,
     runId: sourceReport.runId,
     products: albums.length,
-    photos: sourceReport.productImages.photoCount,
+    photos: attachmentIDs.size,
+    sourceProducts: sourceAlbums.length,
+    formProducts: formAlbums.length,
     documents,
     shipmentsChecked: shipments.length,
     shipmentSamples: samplesBy(shipments, "status"),
@@ -559,6 +654,8 @@ export async function verifyManualAcceptanceImageReadback({
         attachmentType,
       }),
     ),
+    attachmentsChecked: attachments.length,
+    ...(taskInformation ? { taskInformation } : {}),
     browserAndPdfPending: true,
   };
 }

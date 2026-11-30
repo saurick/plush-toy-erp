@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"path/filepath"
 	"reflect"
@@ -35,18 +34,22 @@ type rpcShapeFunction struct {
 }
 
 type rpcShapeReader struct {
-	root      string
-	positions *token.FileSet
-	types     map[string]ast.Expr
-	functions map[string]rpcShapeFunction
-	constants map[string]ast.Expr
-	busy      map[string]int
+	root        string
+	positions   *token.FileSet
+	sourceFiles map[*token.File]rpcSourceFile
+	types       map[string]ast.Expr
+	functions   map[string]rpcShapeFunction
+	constants   map[string]ast.Expr
+	busy        map[string]int
 }
 
 type rpcShapeEnv map[string]*rpcWireShape
 
 func newRPCShapeReader(root string) (*rpcShapeReader, error) {
-	r := &rpcShapeReader{root: root, positions: token.NewFileSet(), types: map[string]ast.Expr{}, functions: map[string]rpcShapeFunction{}, constants: map[string]ast.Expr{}, busy: map[string]int{}}
+	r := &rpcShapeReader{
+		root: root, positions: token.NewFileSet(), sourceFiles: map[*token.File]rpcSourceFile{},
+		types: map[string]ast.Expr{}, functions: map[string]rpcShapeFunction{}, constants: map[string]ast.Expr{}, busy: map[string]int{},
+	}
 	for _, directory := range []string{"service", "biz", "buildinfo", "projectmanuals", "core/qualitycheck"} {
 		pkg := filepath.Base(directory)
 		paths, err := filepath.Glob(filepath.Join(root, "server/internal", directory, "*.go"))
@@ -57,7 +60,7 @@ func newRPCShapeReader(root string) (*rpcShapeReader, error) {
 			if strings.HasSuffix(path, "_test.go") {
 				continue
 			}
-			file, err := parser.ParseFile(r.positions, path, nil, 0)
+			file, err := r.parseSourceFile(path)
 			if err != nil {
 				return nil, err
 			}
@@ -87,12 +90,6 @@ func newRPCShapeReader(root string) (*rpcShapeReader, error) {
 		}
 	}
 	return r, nil
-}
-
-func (r *rpcShapeReader) ref(n ast.Node) rpcSourceRef {
-	p := r.positions.Position(n.Pos())
-	path, _ := filepath.Rel(r.root, p.Filename)
-	return rpcSourceRef{Path: filepath.ToSlash(path), Line: p.Line}
 }
 
 func (r *rpcShapeReader) goType(e ast.Expr, pkg string) string {
@@ -346,10 +343,8 @@ func (r *rpcShapeReader) jsonShape(shape *rpcWireShape, depth int) *rpcWireShape
 		if child == nil {
 			continue
 		}
-		copy := *child
-		copy.Source = r.ref(field)
 		if len(field.Names) == 0 && tag == "" {
-			for k, v := range copy.Fields {
+			for k, v := range child.Fields {
 				c.Fields[k] = v
 			}
 			continue
@@ -367,6 +362,9 @@ func (r *rpcShapeReader) jsonShape(shape *rpcWireShape, depth int) *rpcWireShape
 			} else if value := shape.Fields[key]; value != nil {
 				c.Fields[key] = r.jsonShape(value, depth+1)
 			} else {
+				copy := *child
+				copy.Source = r.ref(n)
+				copy.Source.Symbol += "." + n.Name
 				c.Fields[key] = &copy
 			}
 		}

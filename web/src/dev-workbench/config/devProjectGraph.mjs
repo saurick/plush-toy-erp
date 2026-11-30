@@ -1,11 +1,25 @@
+import { mermaidFlowNode } from '../../common/components/diagram/mermaidGraph.mjs'
 import {
   DEV_PROJECT_GRAPH_EXAMPLES,
   DEV_PROJECT_GRAPH_MODELS,
 } from './devRelationshipPerspectives.mjs'
+import {
+  DEV_SYSTEM_ARCHITECTURE_KEY,
+  DEV_SYSTEM_ARCHITECTURE_SUMMARY,
+  DEV_SYSTEM_ARCHITECTURE_FULL,
+} from './devSystemArchitecture.mjs'
 
 const QUERY_KEYS = ['model', 'example', 'node', 'references', 'loops']
+const ARCHITECTURE_QUERY_KEYS = ['architecture', 'architectureNode', 'architectureEvidence', 'architectureFullEvidence']
 const singleValue = (params, key) => params.getAll(key).length === 1 ? params.get(key) : ''
 const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key)
+
+export const projectGraphEdgeKey = ({ from, to }) => `${from}>${to}`
+
+export function projectGraphLineKind(edge, highlightReturns) {
+  if (edge.kind === 'reference' || (edge.kind === 'return' && highlightReturns)) return edge.kind
+  return 'base'
+}
 
 export function resolveProjectGraphSelection(search) {
   const params = new URLSearchParams(search)
@@ -16,10 +30,11 @@ export function resolveProjectGraphSelection(search) {
   const exampleKey = params.getAll('example').length === 1 && requestedExample === '' ? '' : model.examples.includes(requestedExample) ? requestedExample : model.examples[0]
   const example = DEV_PROJECT_GRAPH_EXAMPLES[exampleKey]
   const requestedNode = singleValue(params, 'node')
+  const isFirstOverview = exampleKey === 'overview' && QUERY_KEYS.every((key) => !params.has(key))
   return {
     modelKey,
     exampleKey,
-    nodeId: example?.nodes.some((node) => node.id === requestedNode) ? requestedNode : '',
+    nodeId: isFirstOverview ? 'b' : example?.nodes.some((node) => node.id === requestedNode) ? requestedNode : '',
     references: Boolean(example?.referenceEdge && singleValue(params, 'references') === '1'),
     highlightReturns: !example?.edges.some((edge) => edge.kind === 'return') || singleValue(params, 'loops') !== '0',
   }
@@ -43,11 +58,54 @@ export function updateProjectGraphSearch(search, changes) {
   }))
   const next = new URLSearchParams(search)
   QUERY_KEYS.forEach((key) => next.delete(key))
+  if (selected.exampleKey !== DEV_SYSTEM_ARCHITECTURE_KEY || previous.exampleKey !== selected.exampleKey) {
+    ARCHITECTURE_QUERY_KEYS.forEach((key) => next.delete(key))
+  }
   next.set('model', selected.modelKey)
   next.set('example', selected.exampleKey)
   if (selected.nodeId) next.set('node', selected.nodeId)
   if (selected.references) next.set('references', '1')
   if (!selected.highlightReturns) next.set('loops', '0')
+  return next
+}
+
+export function resolveSystemArchitectureSelection(search) {
+  const params = new URLSearchParams(search)
+  const graph = resolveProjectGraphSelection(params)
+  if (graph.exampleKey !== DEV_SYSTEM_ARCHITECTURE_KEY) return null
+  const full = singleValue(params, 'architecture') === 'full'
+  const requestedFullNode = singleValue(params, 'architectureNode')
+  const fullNode = full && DEV_SYSTEM_ARCHITECTURE_FULL.nodes.some(({ id }) => id === requestedFullNode)
+    ? requestedFullNode
+    : ''
+  const nodeId = full ? fullNode : graph.nodeId
+  const evidenceKey = full ? 'architectureFullEvidence' : 'architectureEvidence'
+  return { full, nodeId, evidenceOpen: Boolean(nodeId) && singleValue(params, evidenceKey) === '1' }
+}
+
+export function updateSystemArchitectureSearch(search, changes) {
+  const next = new URLSearchParams(search)
+  const previous = resolveSystemArchitectureSelection(next)
+  if (!previous) return next
+  const full = changes.full ?? previous.full
+  if (full !== previous.full) {
+    if (full) next.set('architecture', 'full')
+    else next.delete('architecture')
+    next.delete('architectureNode')
+    next.delete('architectureFullEvidence')
+  }
+  const nodeKey = full ? 'architectureNode' : 'node'
+  const evidenceKey = full ? 'architectureFullEvidence' : 'architectureEvidence'
+  if (owns(changes, 'nodeId')) {
+    const { nodes } = full ? DEV_SYSTEM_ARCHITECTURE_FULL : DEV_SYSTEM_ARCHITECTURE_SUMMARY
+    if (nodes.some(({ id }) => id === changes.nodeId)) next.set(nodeKey, changes.nodeId)
+    else next.delete(nodeKey)
+    if (changes.nodeId !== previous.nodeId) next.delete(evidenceKey)
+  }
+  if (owns(changes, 'evidenceOpen')) {
+    if (changes.evidenceOpen && resolveSystemArchitectureSelection(next).nodeId) next.set(evidenceKey, '1')
+    else next.delete(evidenceKey)
+  }
   return next
 }
 
@@ -92,35 +150,51 @@ const escapeLabel = (value) => String(value)
   .replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;')
 
-export function buildProjectGraph(exampleKey, { references = false, highlightReturns = true } = {}) {
-  if (!owns(DEV_PROJECT_GRAPH_EXAMPLES, exampleKey)) throw new Error('项目图示例未登记')
-  const example = DEV_PROJECT_GRAPH_EXAMPLES[exampleKey]
-  const edges = references && example.referenceEdge ? [...example.edges, example.referenceEdge] : example.edges
-  const lines = [`flowchart ${example.direction}`]
-  for (const node of example.nodes) lines.push(`  ${node.id}["${escapeLabel(node.label)}"]`)
+export function buildProjectGraphChart({ direction, nodes, edges, directed }, { highlightReturns = true } = {}) {
+  const lines = [`flowchart ${direction}`]
+  for (const node of nodes) lines.push(`  ${mermaidFlowNode(node.id, escapeLabel(node.label), node.shape)}`)
   for (const edge of edges) {
-    let connector = example.directed ? '-->' : '---'
-    if (edge.kind === 'reference') connector = example.directed ? '-.->' : '-.-'
+    let connector = directed ? '-->' : '---'
+    if (edge.kind === 'reference') connector = directed ? '-.->' : '-.-'
     if (edge.label) connector = `${connector}|"${escapeLabel(edge.label)}"|`
     lines.push(`  ${edge.from} ${connector} ${edge.to}`)
   }
   const returns = edges.flatMap((edge, index) => edge.kind === 'return' ? [index] : [])
   if (highlightReturns && returns.length) lines.push(`  linkStyle ${returns.join(',')} stroke-width:3px,stroke-dasharray:5 4`)
+  return lines.join('\n')
+}
+
+export function buildProjectGraph(exampleKey, { references = false, highlightReturns = true } = {}) {
+  if (!owns(DEV_PROJECT_GRAPH_EXAMPLES, exampleKey)) throw new Error('项目图示例未登记')
+  const example = DEV_PROJECT_GRAPH_EXAMPLES[exampleKey]
+  const edges = references && example.referenceEdge ? [...example.edges, example.referenceEdge] : example.edges
   const graph = { ...example, edges }
-  return { ...graph, chart: lines.join('\n'), classification: classifyProjectGraph(graph) }
+  return { ...graph, chart: buildProjectGraphChart(graph, { highlightReturns }), classification: classifyProjectGraph(graph) }
+}
+
+export function getProjectGraphRelations(graph, nodeId) {
+  const identify = (edge, peerId) => ({ edge, node: graph.nodes.find(({ id }) => id === peerId) })
+  if (!graph.directed) {
+    const related = graph.edges.filter(({ from, to }) => from === nodeId || to === nodeId)
+    return [{ label: '直接关联', entries: related.map((edge) => identify(edge, edge.from === nodeId ? edge.to : edge.from)) }]
+  }
+  return [
+    { label: '直接来源', entries: graph.edges.filter(({ to }) => to === nodeId).map((edge) => identify(edge, edge.from)) },
+    { label: '直接去向', entries: graph.edges.filter(({ from }) => from === nodeId).map((edge) => identify(edge, edge.to)) },
+  ]
 }
 
 export function getProjectGraphNodeContext(graph, nodeId) {
   const node = graph.nodes.find(({ id }) => id === nodeId)
   if (!node) return null
-  const labels = (ids) => [...new Set(ids)].map((id) => graph.nodes.find((entry) => entry.id === id).label)
+  const relations = getProjectGraphRelations(graph, nodeId)
+  const labels = ({ entries }) => [...new Map(entries.map(({ node: peer }) => [peer.id, peer.label])).values()].join('、')
   if (!graph.directed) {
     return {
       ...node,
-      relationships: `相关模块：${labels(graph.edges.flatMap(({ from, to }) => from === nodeId ? [to] : to === nodeId ? [from] : [])).join('、') || '无'}`,
+      relationships: `相关模块：${labels(relations[0]) || '无'}`,
     }
   }
-  const incoming = labels(graph.edges.filter(({ to }) => to === nodeId).map(({ from }) => from))
-  const outgoing = labels(graph.edges.filter(({ from }) => from === nodeId).map(({ to }) => to))
-  return { ...node, relationships: `接自：${incoming.join('、') || '起点'}；指向：${outgoing.join('、') || '终点'}` }
+  const [incoming, outgoing] = relations.map(labels)
+  return { ...node, relationships: `接自：${incoming || '起点'}；指向：${outgoing || '终点'}` }
 }

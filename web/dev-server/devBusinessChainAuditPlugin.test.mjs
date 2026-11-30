@@ -186,6 +186,7 @@ test('audit reads frozen failures and evidence while keeping current source dist
   assert.equal(result.report.findings[0].id, 'F1')
   assert.equal(result.definitionComparison.status, 'unverified')
   assert.equal(result.definitionDiagram, null)
+  assert.deepEqual(result.execution, { status: 'missing' })
   assert.equal(
     (await service.artifact(batch, 'evidence/readback.json')).bytes.toString(),
     '{"code":40304}'
@@ -195,6 +196,41 @@ test('audit reads frozen failures and evidence while keeping current source dist
     'unverified'
   )
   assert.equal(chainAuditFreshness(result.report, null), 'unknown')
+})
+
+test('first-screen execution metadata only uses matching verified lifecycle receipts', async (t) => {
+  const { directory, service, write } = await fixture(t)
+  const lifecycle = {
+    scope: 'fulfillment-branches',
+    source: { commit: COMMIT },
+    status: 'failed',
+    simulatedOnly: true,
+    finishedAt: reportFixture().generatedAt,
+    outputDir: '/private/isolated/workspace',
+    containers: { db: 'hidden-database' },
+  }
+  await write('lifecycle.json', JSON.stringify(lifecycle))
+  const { execution } = await service.report(batch)
+  assert.deepEqual(execution, {
+    status: 'verified',
+    environment: '执行机本地 · 隔离 PostgreSQL · 模拟数据',
+    finishedAt: lifecycle.finishedAt,
+    command: 'node scripts/qa/transaction-browser-isolated.mjs --run --fulfillment-branches',
+    outcome: 'failed',
+  })
+
+  for (const patch of [
+    { scope: 'unregistered' },
+    { source: { commit: 'b'.repeat(40) } },
+    { finishedAt: '2026-10-06T10:00:01Z' },
+    { simulatedOnly: false },
+  ]) {
+    await write('lifecycle.json', JSON.stringify({ ...lifecycle, ...patch }))
+    assert.deepEqual((await service.report(batch)).execution, { status: 'unverified' })
+  }
+  await write('lifecycle.json', JSON.stringify(lifecycle))
+  await writeFile(path.join(directory, 'lifecycle.json'), JSON.stringify({ ...lifecycle, status: 'passed' }))
+  assert.deepEqual((await service.report(batch)).execution, { status: 'unverified' })
 })
 
 test('purchase receipt index requires a purchase step evidence reference and a matching manifest entry', async (t) => {

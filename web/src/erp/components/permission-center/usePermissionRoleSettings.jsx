@@ -680,8 +680,8 @@ export function usePermissionRoleSettings({
                 access={roleAccessForCurrentDraft}
                 loading={roleAccessForCurrentDraftLoading}
               />
-              <details className="erp-role-permission-impact">
-                <summary>查看功能与页面操作的对应关系</summary>
+              <section className="erp-role-permission-impact">
+                <h3>功能与页面操作的对应关系</h3>
                 <Paragraph type="secondary">
                   查看已选功能对应的页面与操作；最终能否进入以上方页面访问结果为准。
                 </Paragraph>
@@ -689,7 +689,7 @@ export function usePermissionRoleSettings({
                   permissions={[...permissionDetailMap.values()]}
                   permissionKeys={selectedRolePermissionKeys}
                 />
-              </details>
+              </section>
             </div>
           ),
         },

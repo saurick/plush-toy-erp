@@ -205,12 +205,12 @@ test('businessUsabilityCatalog: 关键字段说明复用共享气泡且页面帮
   assert.match(componentSource, /<BusinessModal/u)
   assert.match(
     componentSource,
-    /<details className="erp-business-page-help__boundary">/u
+    /<section className="erp-business-page-help__boundary">/u
   )
-  assert.match(componentSource, /<summary>使用限制<\/summary>/u)
+  assert.match(componentSource, /<h3>使用限制<\/h3>/u)
   assert.match(
     componentSource,
-    /<details className="erp-business-page-help__item" key=\{item.key\}>/u
+    /<section className="erp-business-page-help__item" key=\{item.key\}>/u
   )
   assert.match(componentSource, /showHeading=\{false\}/u)
   assert.doesNotMatch(componentSource, /<details[^>]*\bopen(?:=|\s|>)/u)

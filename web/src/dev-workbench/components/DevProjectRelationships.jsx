@@ -1,126 +1,624 @@
-import React, { useCallback, useMemo } from 'react'
-import { Checkbox, Tag } from 'antd'
-import { useSearchParams } from 'react-router-dom'
+import React, {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
+import {
+  ApartmentOutlined,
+  ArrowLeftOutlined,
+  BranchesOutlined,
+  MenuUnfoldOutlined,
+  NodeIndexOutlined,
+} from '@ant-design/icons'
+import { Button, Checkbox, Tag } from 'antd'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
+import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
 import Select from '@/common/components/select/AppSelect'
-import FilterSelect from '@/common/components/select/FilterSelect'
-import Directory, { DirectoryBranch, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
-import DevProjectGraphView from './DevProjectGraphView.jsx'
+import DevRelationshipCanvas from './DevRelationshipCanvas.jsx'
+import DevRelationshipCatalog from './DevRelationshipCatalog.jsx'
+import {
+  RelationshipCard,
+  RelationshipInspector,
+  RelationshipLegend,
+  RelationshipTrace,
+} from './DevRelationshipReading.jsx'
+import DevSystemArchitecture from './DevSystemArchitecture.jsx'
+import {
+  DEV_SYSTEM_ARCHITECTURE_FULL,
+  DEV_SYSTEM_ARCHITECTURE_SECTIONS,
+} from '../config/devSystemArchitecture.mjs'
 import {
   DEV_PROJECT_GRAPH_EXAMPLES,
-  DEV_PROJECT_GRAPH_GROUPS,
   DEV_PROJECT_GRAPH_MODELS,
+  DEV_PROJECT_GRAPH_READING,
   DEV_PROJECT_GRAPH_TOPIC_GROUPS,
 } from '../config/devRelationshipPerspectives.mjs'
 import {
   buildProjectGraph,
   resolveProjectGraphSelection,
+  resolveSystemArchitectureSelection,
   updateProjectGraphSearch,
+  updateSystemArchitectureSearch,
 } from '../config/devProjectGraph.mjs'
+import '../styles/dev-project-relationships.css'
 
-export default function DevProjectRelationships() {
-  const [params, setParams] = useSearchParams()
+const FULL_ARCHITECTURE_READING = {
+  relation: '调用与数据关系',
+  reference: '引用与约束',
+}
+const readingOptions = [
+  {
+    value: 'map',
+    label: (
+      <>
+        <NodeIndexOutlined aria-hidden="true" /> 全图对照
+      </>
+    ),
+  },
+  {
+    value: 'trace',
+    label: (
+      <>
+        <BranchesOutlined aria-hidden="true" /> 逐点追踪
+      </>
+    ),
+  },
+]
+const sectionOptions = DEV_SYSTEM_ARCHITECTURE_SECTIONS.map(({ id, name }) => ({
+  value: id,
+  label: name,
+}))
+const modelForExample = (example) =>
+  Object.keys(DEV_PROJECT_GRAPH_MODELS).find((key) =>
+    DEV_PROJECT_GRAPH_MODELS[key].examples.includes(example)
+  )
+const catalogMedia = () => window.matchMedia('(max-width: 680px)')
+const subscribeCatalogWidth = (notify) => {
+  const media = catalogMedia()
+  media.addEventListener('change', notify)
+  return () => media.removeEventListener('change', notify)
+}
+const isCatalogNarrow = () => catalogMedia().matches
+
+function revealNode(root, readMode, full, origin) {
+  const selector =
+    readMode === 'trace'
+      ? '.erp-dev-relations__trace [data-current-node]'
+      : '.erp-dev-relations__map [data-current-node], .erp-dev-relations__architecture-map [data-current-node]'
+  const heading = root?.querySelector(selector)
+  if (!heading || heading.closest('[hidden]')) return
+  if (
+    origin === 'peer' ||
+    (readMode === 'map' &&
+      (full || root.clientWidth <= 815) &&
+      origin === 'mark')
+  ) {
+    heading.scrollIntoView({ block: 'nearest' })
+  }
+  if (origin === 'peer') heading.focus({ preventScroll: true })
+}
+
+function RelationshipNotes({ graph, model, full, references }) {
+  return (
+    <div className="erp-dev-relations__notes">
+      <section
+        className="erp-dev-relations__model erp-dev-reading-section"
+      >
+        <h3>图模型说明</h3>
+        <div>
+          <strong>
+            {full ? '系统架构 · 分区与跨区关系' : graph.classification.label}
+          </strong>
+          <p>
+            {full
+              ? '分区绘出本区连线。选择节点后，可以沿直接关系跨分区查看。'
+              : graph.caption}
+          </p>
+          <p>
+            {references
+              ? '叠加跨目录引用后，主数据出现两个来源，整体成为一般有向无环图。'
+              : model.definition}
+          </p>
+        </div>
+      </section>
+      <div className="erp-dev-relations__sources">
+        <span>结构示例 · 实际结果请到对应工具核对</span>
+        <nav aria-label="本图依据">
+          <span>本图依据</span>
+          {graph.destinations.map(({ label, route }) => (
+            <Link key={route} to={route}>
+              {label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+    </div>
+  )
+}
+
+export default function DevProjectRelationships({ active = true }) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const params = new URLSearchParams(location.search)
   const selected = resolveProjectGraphSelection(params)
+  const { modelKey, exampleKey, references, highlightReturns } = selected
+  const architecture = resolveSystemArchitectureSelection(params)
+  const full = Boolean(architecture?.full)
+  const selectedId = architecture?.nodeId ?? selected.nodeId
   const modelCatalog = params.get('catalog') === 'models'
-  const model = DEV_PROJECT_GRAPH_MODELS[selected.modelKey]
-  const graph = useMemo(() => selected.exampleKey ? buildProjectGraph(selected.exampleKey, {
-    references: selected.references,
-    highlightReturns: selected.highlightReturns,
-  }) : null, [selected.exampleKey, selected.references, selected.highlightReturns])
-  const updateSelection = useCallback((changes) => setParams((previous) => updateProjectGraphSearch(previous, changes)), [setParams])
-  const selectNode = useCallback((nodeId) => updateSelection({ nodeId }), [updateSelection])
-  const selectExample = (exampleKey) => {
-    if (exampleKey === undefined) {
-      updateSelection({ exampleKey: '' })
+  const readMode = params.get('reading') === 'trace' ? 'trace' : 'map'
+  const model = DEV_PROJECT_GRAPH_MODELS[modelKey]
+  const graph = useMemo(
+    () =>
+      exampleKey
+        ? buildProjectGraph(exampleKey, { references, highlightReturns })
+        : null,
+    [exampleKey, references, highlightReturns]
+  )
+  const whole = full ? DEV_SYSTEM_ARCHITECTURE_FULL : graph
+  const reading = full
+    ? FULL_ARCHITECTURE_READING
+    : DEV_PROJECT_GRAPH_READING[exampleKey]
+  const group = DEV_PROJECT_GRAPH_TOPIC_GROUPS.find(({ examples }) =>
+    examples.includes(exampleKey)
+  )
+  const [query, setQuery] = useState('')
+  const [mobileCatalogOpen, setMobileCatalogOpen] = useState(false)
+  const narrowCatalog = useSyncExternalStore(
+    subscribeCatalogWidth,
+    isCatalogNarrow
+  )
+  const catalogId = useId()
+  const searchRef = useRef(null)
+  const catalogButton = useRef(null)
+  const reader = useRef(null)
+  const architectureButton = useRef(null)
+  const lastFull = useRef(full)
+  const pendingFocus = useRef('')
+  const overviewScroll = useRef(null)
+  const canvasPresentations = useRef(new Map())
+  const navState = location.state?.projectRelationships ?? {}
+  const trailKey = full ? 'fullTrail' : 'trail'
+  const trail = navState[trailKey] ?? []
+  const { relatedReturn } = navState
+  const priorRelated = useRef(relatedReturn)
+  const getCanvasPresentation = (key) => {
+    const presentations = canvasPresentations.current
+    if (!presentations.has(key)) {
+      presentations.set(key, { position: { left: 0, top: 0 } })
+    }
+    return presentations.get(key)
+  }
+
+  const focusTrace = () =>
+    requestAnimationFrame(() => {
+      reader.current
+        ?.querySelector('.erp-dev-relations__trace [aria-pressed="true"]')
+        ?.focus({ preventScroll: true })
+    })
+
+  const navigateTo = (next, patch, replace = false) => {
+    navigate(
+      {
+        pathname: location.pathname,
+        search: next.toString(),
+        hash: location.hash,
+      },
+      {
+        preventScrollReset: true,
+        state: {
+          ...location.state,
+          projectRelationships: { ...navState, ...patch },
+        },
+        replace,
+      }
+    )
+  }
+
+  const updateGraph = (changes, patch) =>
+    navigateTo(updateProjectGraphSearch(params, changes), patch)
+  const updateNode = (next, id) =>
+    architecture
+      ? updateSystemArchitectureSearch(next, { nodeId: id })
+      : updateProjectGraphSearch(next, { nodeId: id })
+
+  useLayoutEffect(() => {
+    if (!active) return
+    let focus = pendingFocus.current
+    pendingFocus.current = ''
+    const source = priorRelated.current
+    priorRelated.current = relatedReturn
+    if (
+      source &&
+      !relatedReturn &&
+      location.search.slice(1) === source.search
+    ) {
+      setQuery(source.query)
+      window.scrollTo({ top: source.scroll })
+      focus = 'related'
+    } else if (!source && relatedReturn) {
+      setQuery('')
+    }
+    if (!full && lastFull.current && architectureButton.current) {
+      const position = overviewScroll.current ?? navState.overviewScroll
+      if (position == null) {
+        architectureButton.current.scrollIntoView({ block: 'nearest' })
+      } else {
+        window.scrollTo({ top: position })
+      }
+      architectureButton.current.focus({ preventScroll: true })
+    }
+    lastFull.current = full
+    if (focus === 'related') {
+      const visible =
+        readMode === 'trace'
+          ? '.erp-dev-relations__trace'
+          : '.erp-dev-relations__map'
+      reader.current
+        ?.querySelector(`${visible} [data-related-example]`)
+        ?.focus({ preventScroll: true })
       return
     }
-    if (exampleKey === selected.exampleKey) return
-    const modelKey = Object.keys(DEV_PROJECT_GRAPH_MODELS).find((key) => DEV_PROJECT_GRAPH_MODELS[key].examples.includes(exampleKey))
-    updateSelection({ modelKey, exampleKey })
+    if (focus === 'heading') {
+      reader.current?.querySelector('h2')?.focus({ preventScroll: true })
+      return
+    }
+    if (focus === 'architecture') {
+      architectureButton.current?.scrollIntoView({ block: 'nearest' })
+      return
+    }
+    if (focus === 'index' || focus === 'fullscreen') return
+    revealNode(reader.current, readMode, full, focus)
+  }, [
+    active,
+    full,
+    readMode,
+    location.key,
+    location.search,
+    relatedReturn,
+    navState.overviewScroll,
+  ])
+
+  const showCatalog = () => {
+    setMobileCatalogOpen(true)
+    requestAnimationFrame(() =>
+      searchRef.current?.focus({ preventScroll: true })
+    )
   }
-  const judgment = selected.references && graph?.referenceEdge
-    ? '叠加跨目录引用后，节点出现多个来源；仍然没有有向回路，但整体已是一般 DAG，不再是严格目录树。'
-    : '树／森林描述层级结构；按父 → 子定向时属于 DAG 的特例。DAG 允许多个前置汇合，有向图也可以包含回路。'
+  const hideCatalog = () => {
+    setMobileCatalogOpen(false)
+    requestAnimationFrame(() =>
+      catalogButton.current?.focus({ preventScroll: true })
+    )
+  }
+
+  const selectExample = (key, asModel = false, returnContext = null) => {
+    if (narrowCatalog && mobileCatalogOpen) hideCatalog()
+    if (asModel ? key === modelKey : key === exampleKey) return
+    const nextModel = asModel ? key : key ? modelForExample(key) : modelKey
+    const nextExample = asModel
+      ? DEV_PROJECT_GRAPH_MODELS[key].examples[0]
+      : key
+    const next = updateProjectGraphSearch(params, {
+      modelKey: nextModel,
+      exampleKey: nextExample,
+      nodeId:
+        (readMode === 'trace' &&
+          DEV_PROJECT_GRAPH_EXAMPLES[nextExample]?.nodes[0]?.id) ||
+        '',
+    })
+    if (returnContext) {
+      pendingFocus.current = 'heading'
+      setQuery('')
+    }
+    navigateTo(next, {
+      trail: [],
+      fullTrail: [],
+      relatedReturn: returnContext && {
+        ...returnContext,
+      },
+    })
+  }
+
+  const selectNode = (id, origin = 'mark') => {
+    if (id === selectedId) {
+      revealNode(reader.current, readMode, full, origin)
+      return
+    }
+    pendingFocus.current = origin
+    navigateTo(updateNode(params, id), {
+      [trailKey]: selectedId ? [...trail, selectedId].slice(-12) : trail,
+    })
+  }
+  const previousNode = () => {
+    pendingFocus.current = 'peer'
+    navigateTo(updateNode(params, trail.at(-1)), {
+      [trailKey]: trail.slice(0, -1),
+    })
+  }
+  const clearNode = () => {
+    pendingFocus.current = 'peer'
+    navigateTo(updateNode(params, ''), { [trailKey]: [] })
+  }
+
+  const changeReading = (nextMode) => {
+    const next =
+      nextMode === 'trace' && !selectedId
+        ? updateNode(params, whole.nodes[0].id)
+        : new URLSearchParams(params)
+    if (nextMode === 'trace') next.set('reading', 'trace')
+    else next.delete('reading')
+    navigateTo(next)
+  }
+
+  const changeCatalog = (mode) => {
+    const next = new URLSearchParams(params)
+    if (mode === 'models') next.set('catalog', 'models')
+    else next.delete('catalog')
+    navigateTo(next)
+  }
+
+  const toggleArchitecture = () => {
+    if (!full) overviewScroll.current = window.scrollY
+    const next = updateSystemArchitectureSearch(params, { full: !full })
+    if (!full && readMode === 'trace') {
+      next.set('architectureNode', DEV_SYSTEM_ARCHITECTURE_FULL.nodes[0].id)
+    }
+    if (!full) pendingFocus.current = 'architecture'
+    navigateTo(next, { fullTrail: [], overviewScroll: overviewScroll.current })
+  }
+
+  const jumpToSection = (id) => {
+    const section = reader.current?.querySelector(
+      `[data-architecture-section="${id}"]`
+    )
+    section?.scrollIntoView({ block: 'start' })
+    section?.querySelector('h3')?.focus({ preventScroll: true })
+  }
+
+  const inspector = {
+    graph: whole,
+    selectedId,
+    reading,
+    highlightReturns,
+    onSelect: selectNode,
+    onPrevious: trail.length ? previousNode : undefined,
+    onRelated: (key) =>
+      selectExample(key, false, {
+        search: params.toString(),
+        query,
+        trail,
+        scroll: window.scrollY,
+      }),
+    onClear: readMode === 'map' && !full ? clearNode : undefined,
+  }
+
+  if (!active) return null
 
   return (
-    <section className="erp-dev-project-relationships" aria-label="项目关系图">
-      <div className="erp-dev-project-relationships__workspace">
-        <Directory className="erp-dev-project-relationships__catalog erp-directory-list" aria-label={modelCatalog ? '图模型分类' : '项目关系主题'} title={<strong>关系图目录</strong>}>
-          <FilterSelect
-            emptyValue="topics"
-            aria-label="关系图目录方式"
-            virtual={false}
-            value={modelCatalog ? 'models' : 'topics'}
-            options={[{ value: 'topics', label: '按项目主题' }, { value: 'models', label: '按图模型' }]}
-            onChange={(value) => setParams((previous) => {
-              const next = new URLSearchParams(previous)
-              if (value === 'models') next.set('catalog', 'models')
-              else next.delete('catalog')
-              return next
-            })}
-          />
-          {(modelCatalog ? DEV_PROJECT_GRAPH_GROUPS : DEV_PROJECT_GRAPH_TOPIC_GROUPS).map((group) => (
-            <section key={group.label}>
-              <h2 className="erp-directory-group-title">{group.label}</h2>
-              <DirectoryBranch>
-                {(modelCatalog ? group.models : group.examples).map((key) => (
-                  <DirectoryItem
-                    key={key}
-                    aria-pressed={(modelCatalog ? selected.modelKey : selected.exampleKey) === key}
-                    onClick={() => {
-                      if (modelCatalog) {
-                        if (selected.modelKey !== key) updateSelection({ modelKey: key })
-                      } else selectExample(key)
-                    }}
+    <section className="erp-dev-relations" aria-label="项目关系图">
+      <div
+        className="erp-dev-relations__workspace"
+        data-mobile-catalog={mobileCatalogOpen}
+      >
+        <DevRelationshipCatalog
+          catalogId={catalogId}
+          modelCatalog={modelCatalog}
+          selected={selected}
+          query={query}
+          setQuery={setQuery}
+          searchRef={searchRef}
+          onModeChange={changeCatalog}
+          onSelect={selectExample}
+          onHide={narrowCatalog ? hideCatalog : undefined}
+        />
+        <div className="erp-dev-relations__reader" ref={reader}>
+          <header className="erp-dev-relations__heading">
+            <div className="erp-dev-relations__breadcrumb">
+              {narrowCatalog ? (
+                <Button
+                  ref={catalogButton}
+                  type="link"
+                  size="small"
+                  className="erp-dev-relations__catalog-toggle"
+                  aria-controls={catalogId}
+                  aria-expanded={mobileCatalogOpen}
+                  onClick={mobileCatalogOpen ? hideCatalog : showCatalog}
+                  icon={<MenuUnfoldOutlined aria-hidden="true" />}
+                >
+                  目录
+                </Button>
+              ) : null}
+              <span>
+                {full
+                  ? `${group.label} / ${graph.name}`
+                  : (group?.label ?? '图模型')}
+              </span>
+              {relatedReturn ? (
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<ArrowLeftOutlined aria-hidden="true" />}
+                  onClick={() => {
+                    navigateTo(new URLSearchParams(relatedReturn.search), {
+                      trail: relatedReturn.trail,
+                      relatedReturn: null,
+                    })
+                  }}
+                >
+                  返回项目整体关系
+                </Button>
+              ) : null}
+            </div>
+            <div className="erp-dev-relations__title">
+              <h2 tabIndex={-1}>
+                {full ? '完整架构图' : (graph?.name ?? model.name)}
+              </h2>
+              <Tag data-project-graph-classification>
+                {full
+                  ? `${DEV_SYSTEM_ARCHITECTURE_SECTIONS.length} 个分区 · ${whole.nodes.length} 个节点 · ${whole.edges.length} 条关系`
+                  : architecture
+                    ? '系统架构'
+                    : (graph?.classification.label ?? model.summary)}
+              </Tag>
+            </div>
+            <p className="erp-dev-relations__question">
+              {full
+                ? '从使用入口到工程交付，按分区读职责，沿节点查看跨区关系。'
+                : (reading?.question ?? model.definition)}
+            </p>
+            <div className="erp-dev-relations__reading-controls">
+              {graph ? (
+                <SlidingSegmented
+                  size="small"
+                  hierarchy="secondary"
+                  options={readingOptions}
+                  value={readMode}
+                  aria-label="阅读方式"
+                  onChange={changeReading}
+                />
+              ) : null}
+              <div className="erp-dev-relations__options">
+                {modelCatalog && (model.examples.length > 1 || !graph) ? (
+                  <div className="erp-dev-relations__example">
+                    <span>项目示例</span>
+                    <Select
+                      placeholder="请选择项目示例"
+                      aria-label="项目示例"
+                      value={exampleKey || undefined}
+                      virtual={false}
+                      options={model.examples.map((key) => ({
+                        value: key,
+                        label: DEV_PROJECT_GRAPH_EXAMPLES[key].name,
+                      }))}
+                      onChange={(key) => selectExample(key ?? '')}
+                    />
+                  </div>
+                ) : null}
+                {graph?.referenceEdge ? (
+                  <Checkbox
+                    checked={references}
+                    onChange={(event) =>
+                      updateGraph({ references: event.target.checked })
+                    }
                   >
-                    <span>{(modelCatalog ? DEV_PROJECT_GRAPH_MODELS : DEV_PROJECT_GRAPH_EXAMPLES)[key].name}</span>
-                  </DirectoryItem>
-                ))}
-              </DirectoryBranch>
-            </section>
-          ))}
-        </Directory>
-        <section className="erp-dev-project-relationships__detail" aria-label="图模型与项目示例">
-          {graph ? (
-            <div className="erp-dev-project-relationships__heading">
-              <h2>{graph.name}</h2>
-              <Tag className="erp-dev-accent-tag" data-project-graph-classification>{graph.classification.label}</Tag>
-            </div>
-          ) : null}
-          {modelCatalog || graph?.referenceEdge || graph?.edges.some((edge) => edge.kind === 'return') ? (
-            <div className="erp-dev-project-relationships__controls">
-              {modelCatalog && (model.examples.length > 1 || !graph) ? (
-                <label>
-                  项目示例
+                    叠加跨目录引用
+                  </Checkbox>
+                ) : null}
+                {graph?.edges.some(({ kind }) => kind === 'return') ? (
+                  <Checkbox
+                    checked={highlightReturns}
+                    onChange={(event) =>
+                      updateGraph({ highlightReturns: event.target.checked })
+                    }
+                  >
+                    标出退回回路
+                  </Checkbox>
+                ) : null}
+                {architecture ? (
+                  <Button
+                    ref={architectureButton}
+                    size="small"
+                    icon={
+                      full ? (
+                        <ArrowLeftOutlined aria-hidden="true" />
+                      ) : (
+                        <ApartmentOutlined aria-hidden="true" />
+                      )
+                    }
+                    onClick={toggleArchitecture}
+                  >
+                    {full ? '返回总览' : '查看完整架构图'}
+                  </Button>
+                ) : null}
+                {full && readMode === 'map' ? (
                   <Select
-                    placeholder="项目示例"
-                    aria-label="项目示例"
-                    value={selected.exampleKey || undefined}
+                    aria-label="定位分区"
+                    placeholder="定位分区"
+                    value={null}
                     virtual={false}
-                    options={model.examples.map((key) => ({ value: key, label: DEV_PROJECT_GRAPH_EXAMPLES[key].name }))}
-                    onChange={selectExample}
+                    options={sectionOptions}
+                    onChange={jumpToSection}
                   />
-                </label>
-              ) : null}
-              {graph?.referenceEdge ? (
-                <Checkbox checked={selected.references} onChange={(event) => updateSelection({ references: event.target.checked })}>叠加跨目录引用</Checkbox>
-              ) : null}
-              {graph?.edges.some((edge) => edge.kind === 'return') ? (
-                <Checkbox checked={selected.highlightReturns} onChange={(event) => updateSelection({ highlightReturns: event.target.checked })}>标出退回回路</Checkbox>
-              ) : null}
+                ) : null}
+              </div>
             </div>
-          ) : null}
-          {graph ? <DevProjectGraphView graph={graph} selectedNodeId={selected.nodeId} onNodeSelect={selectNode} /> : <Empty description="请选择项目示例" />}
+          </header>
           {graph ? (
-            <details className="erp-dev-disclosure erp-dev-project-relationships__evidence">
-              <summary>图模型说明</summary>
-              <p><strong>{model.title}</strong> · {model.definition}</p>
-              <p>{judgment}</p>
-            </details>
-          ) : null}
-        </section>
+            <>
+              <div hidden={readMode !== 'map'}>
+                {full ? (
+                  <DevSystemArchitecture
+                    selectedId={selectedId}
+                    reading={reading}
+                    onSelect={selectNode}
+                    onBack={toggleArchitecture}
+                    inspectorProps={inspector}
+                    visible={readMode === 'map'}
+                    getCanvasPresentation={getCanvasPresentation}
+                    onHiddenFullscreen={focusTrace}
+                  />
+                ) : (
+                  <RelationshipCard
+                    title="关系总图"
+                    graph={graph}
+                    legend={
+                      <RelationshipLegend
+                        graph={graph}
+                        reading={reading}
+                        highlightReturns={highlightReturns}
+                      />
+                    }
+                  >
+                    <div className="erp-dev-relations__map">
+                      <DevRelationshipCanvas
+                        key={exampleKey}
+                        exampleKey={exampleKey}
+                        graph={graph}
+                        selectedId={selectedId}
+                        onSelect={selectNode}
+                        highlightReturns={highlightReturns}
+                        visible={readMode === 'map'}
+                        presentation={getCanvasPresentation(exampleKey)}
+                        onHiddenFullscreen={focusTrace}
+                      />
+                      <RelationshipInspector {...inspector} />
+                    </div>
+                  </RelationshipCard>
+                )}
+              </div>
+              {readMode === 'trace' ? (
+                <RelationshipTrace
+                  graph={whole}
+                  sections={full ? DEV_SYSTEM_ARCHITECTURE_SECTIONS : undefined}
+                  selectedId={selectedId}
+                  onSelect={selectNode}
+                  inspector={
+                    <RelationshipInspector
+                      {...inspector}
+                      presentation="trace"
+                    />
+                  }
+                />
+              ) : null}
+              <RelationshipNotes
+                graph={graph}
+                model={model}
+                references={references}
+                full={full}
+              />
+            </>
+          ) : (
+            <div className="erp-dev-relations__empty">
+              <Empty description="请选择项目示例" />
+            </div>
+          )}
+        </div>
       </div>
-      <p className="erp-dev-project-relationships__boundary">结构示例；实际结果请到对应工具核对。</p>
     </section>
   )
 }

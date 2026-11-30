@@ -1,4 +1,6 @@
 import { AttachmentPolicy } from '../../common/consts/attachments.generated.mjs'
+import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
+import { hasActionPermission } from './masterDataOrderView.mjs'
 
 export const DOCUMENT_PRODUCT_SOURCES = AttachmentPolicy.documentProductPreviewSources
 export const DOCUMENT_PRODUCT_GALLERY_COLUMN = Object.freeze({
@@ -8,6 +10,15 @@ export const DOCUMENT_PRODUCT_GALLERY_COLUMN = Object.freeze({
   defaultFirst: true,
   exportable: false,
 })
+
+export function canReadDocumentProductGallery(profile, source) {
+  const permissions = {
+    [DOCUMENT_PRODUCT_SOURCES.SALES_ORDER]: [PermissionCode.SALES_ORDER_READ, PermissionCode.SALES_ORDER_ITEM_READ],
+    [DOCUMENT_PRODUCT_SOURCES.PRODUCTION_ORDER]: [PermissionCode.PMC_PLAN_READ],
+    [DOCUMENT_PRODUCT_SOURCES.OUTSOURCING_ORDER]: [PermissionCode.OUTSOURCING_ORDER_READ],
+  }[source]
+  return Boolean(permissions && [PermissionCode.PRODUCT_READ, ...permissions].every((permission) => hasActionPermission(profile, permission)))
+}
 
 export function normalizeGalleryProducts(items = []) {
   const products = new Map()

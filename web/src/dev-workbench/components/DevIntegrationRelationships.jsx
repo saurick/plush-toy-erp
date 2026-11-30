@@ -57,10 +57,10 @@ export function DevIntegrationAccess({ boundary, method = false, guide }) {
         <p role="status">接入边界说明缺失，请核对正式接口文档。</p>
       )}
       {method && guide ? (
-        <details className="erp-dev-disclosure erp-dev-integration__guide-notes">
-          <summary>接入方式与规则</summary>
+        <section className="erp-dev-reading-section erp-dev-integration__guide-notes">
+          <h3>接入方式与规则</h3>
           {guide.choiceTableSource ? <Markdown source={guide.choiceTableSource} /> : null}
-        </details>
+        </section>
       ) : null}
     </section>
   )
@@ -70,15 +70,15 @@ export default function DevIntegrationRelationshipExamples({ examples, value, on
   const selected = examples?.rows.find((row) => row.label === value) ||
     examples?.rows[0]
   return (
-    <details
-      className="erp-dev-disclosure erp-dev-integration__table erp-dev-integration__relationships"
+    <section
+      className="erp-dev-reading-section erp-dev-integration__table erp-dev-integration__relationships"
       aria-label="接入关系展示示例"
       open
     >
-      <summary>
+      <h3>
         <span>接入关系展示示例</span>
         <Tag color="warning">设计示例 · 未实施</Tag>
-      </summary>
+      </h3>
       {selected ? (
         <div className="erp-dev-integration__relationship-content">
           <SlidingSegmented
@@ -100,6 +100,6 @@ export default function DevIntegrationRelationshipExamples({ examples, value, on
       ) : (
         <p role="status">尚未登记接入关系展示说明。</p>
       )}
-    </details>
+    </section>
   )
 }

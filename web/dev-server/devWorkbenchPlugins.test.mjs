@@ -4,11 +4,14 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
+import { loadDevPorts } from '../../scripts/dev-ports.mjs'
 import {
   DEV_WORKBENCH_SERVE_PLUGIN_NAMES,
   createDevWorkbenchServePlugins,
 } from './devWorkbenchPlugins.mjs'
 import { createERPViteConfig } from '../vite.shared.mjs'
+import workbenchConfig from '../vite.workbench.config.mjs'
+import { PRODUCT_CHANGE_API } from '../src/dev-workbench/config/devProductCoreChangeRecords.mjs'
 import {
   DEV_DATABASE_MIGRATION_RECOVERY_PLUGIN_NAME,
   createDevDatabaseMigrationRecoveryController,
@@ -85,6 +88,27 @@ test('Vite scopes HTTPS proxy configuration to development serving and the exact
   }
 })
 
+test('独立工作台开发入口使用独立页面并保留专库 API，ERP 恢复状态独立', async (t) => {
+  const previousPort = process.env.ERP_VITE_PORT
+  t.after(() => {
+    if (previousPort === undefined) delete process.env.ERP_VITE_PORT
+    else process.env.ERP_VITE_PORT = previousPort
+  })
+  delete process.env.ERP_VITE_PORT
+  const ports = loadDevPorts(path.resolve(import.meta.dirname, '../..'))
+  const local = await workbenchConfig({ command: 'serve', mode: 'development' })
+  assert.equal(local.appType, 'custom')
+  assert.equal(local.server.port, ports.auxStart + 2)
+  assert.equal(local.define['import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT'], ports.auxStart)
+  assert.deepEqual(local.optimizeDeps.entries, ['workbench.html'])
+  assert.ok(local.plugins.some((plugin) => plugin.name === 'plush-local-workbench-page'))
+  assert.ok(local.plugins.some((plugin) => plugin.name === 'plush-dev-product-changes'))
+  assert.ok(!local.plugins.some((plugin) => plugin.name === DEV_DATABASE_MIGRATION_RECOVERY_PLUGIN_NAME))
+  const build = await workbenchConfig({ command: 'build', mode: 'workbench' })
+  assert.equal(build.define['import.meta.env.PLUSH_STANDALONE_WORKBENCH'], true)
+  assert.ok(!build.plugins.some((plugin) => plugin.name === 'plush-local-workbench-page'))
+})
+
 test('development serve registry is exact with and without a customer, and absent from all builds', async (t) => {
   const previousCustomerKey = process.env.ERP_DEV_CUSTOMER_KEY
   t.after(() => {
@@ -107,6 +131,7 @@ test('development serve registry is exact with and without a customer, and absen
     'plush-dev-business-chain-audit',
     'plush-dev-permission-relationships',
     'plush-dev-project-skills',
+    'plush-dev-product-changes',
     'plush-dev-delivery-bridge',
   ])
   assert.deepEqual(
@@ -158,6 +183,7 @@ test('development serve registry is exact with and without a customer, and absen
       'plush-dev-business-chain-audit',
       'plush-dev-permission-relationships',
       'plush-dev-project-skills',
+      'plush-dev-product-changes',
       'plush-dev-delivery-bridge',
     ])
     for (const config of [developmentBuild, productionBuild]) {
@@ -238,6 +264,12 @@ test('database migration recovery plugin blocks ERP traffic until verified runti
     url: '/__dev/api/database-migration/summary',
   })
   assert.equal(migrationApi.nextCalled, true)
+  for (const method of ['GET', 'POST']) {
+    const productChanges = await runRecoveryMiddleware(middleware, { method, url: PRODUCT_CHANGE_API })
+    assert.equal(productChanges.nextCalled, true)
+  }
+  const otherChangeApi = await runRecoveryMiddleware(middleware, { url: `${PRODUCT_CHANGE_API}/other` })
+  assert.equal(otherChangeApi.statusCode, 503)
 
   const rpc = await runRecoveryMiddleware(middleware, { url: '/rpc' })
   assert.equal(rpc.statusCode, 503)

@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { WorkCenterPaginationPolicy } from '../../src/common/consts/policies.generated.mjs'
 import { ShipmentFinanceReleaseStatus } from '../../src/common/consts/statuses.generated.mjs'
 import { getAllowedMobileRoleKeys } from '../../src/erp/utils/mobileRolePermissions.mjs'
@@ -16,7 +17,7 @@ import {
   requireWorkflowTaskMutationParams,
   workflowTaskMutationSignature,
 } from '../../src/erp/utils/workflowTaskMutation.mjs'
-import { sortWorkbenchMockTasks, buildWorkflowTaskBoardMock, workflowTaskMockNumberKeyword } from '../../src/mocks/workflowTaskBoardMock.mjs'
+import { sortWorkbenchMockTasks, buildWorkflowTaskBoardMock, buildWorkflowTaskDocumentPageMock, matchesWorkflowTaskMockListFilters, workflowTaskMockNumberKeyword } from '../../src/mocks/workflowTaskBoardMock.mjs'
 import { purchaseReceiptMutationSignature } from '../../src/erp/utils/purchaseReceiptMutation.mjs'
 import {
   stylePaginatedRpcData,
@@ -2480,6 +2481,7 @@ stock_count: 1,
               exception_id: 0,
             })),
           truncated: false,
+          ...(params.view === 'order' ? workflowOrderScopeFixture() : {}),
         }
         break
       }
@@ -2652,12 +2654,22 @@ stock_count: 1,
               effectiveSession,
               'workflow.task.supervise'
             )
+        const matchesRole = (task, targetViewKey) =>
+          (mobileReview
+            ? reviewRoles.includes(task.owner_role_key)
+            : (targetViewKey === 'risk' && supervisorRiskAllowed) ||
+              task.owner_role_key === roleKey ||
+              (task.assignee_id > 0 && Number(task.assignee_id) === Number(adminProfile?.id))) &&
+          workflowMockCanViewTask(adminProfile, effectiveSession, task)
+        const approvalTaskVisible = (task) => isWorkflowApprovalTask(task) &&
+          workflowMockPermissionAllowed(adminProfile, effectiveSession, task.required_capability_key)
         const matchesView = (
           task,
           targetViewKey,
           selectedStatus = statusKey
         ) => {
-          if (params.source_type && task.source_type !== params.source_type)
+          if (params.document_view && !matchesWorkflowTaskMockListFilters(task, params, snapshotAt)) return false
+          if (!params.document_view && params.source_type && task.source_type !== params.source_type)
             { return false }
           if (params.due === 'noDue' && task.due_at) return false
           if (
@@ -2703,33 +2715,15 @@ stock_count: 1,
             return false
           }
           const terminal = terminalStatuses.has(task.task_status_key)
-          const assignedToCurrentAdmin =
-            Number(task.assignee_id || 0) > 0 &&
-            Number(task.assignee_id) === Number(adminProfile?.id || 0)
-          const roleMatched = mobileReview
-            ? reviewRoles.includes(task.owner_role_key)
-            : (targetViewKey === 'risk' && supervisorRiskAllowed) ||
-              task.owner_role_key === roleKey ||
-              assignedToCurrentAdmin
           const viewMatched =
             targetViewKey === 'history'
               ? terminal
               : targetViewKey === 'risk'
                 ? !terminal && isWorkbenchMockRiskTask(task, snapshotAt)
                 : targetViewKey === 'approval'
-                  ? !terminal &&
-                    isWorkflowApprovalTask(task) &&
-                    workflowMockPermissionAllowed(
-                      adminProfile,
-                      effectiveSession,
-                      task.required_capability_key
-                    )
+                  ? !terminal && approvalTaskVisible(task)
                   : !terminal
-          return (
-            roleMatched &&
-            viewMatched &&
-            workflowMockCanViewTask(adminProfile, effectiveSession, task)
-          )
+          return matchesRole(task, targetViewKey) && viewMatched
         }
         const matchingTasks = workflowTasks
           .filter((task) => matchesView(task, viewKey))
@@ -2749,6 +2743,22 @@ stock_count: 1,
             }
             return right.id - left.id
           })
+        if (params.document_view) {
+          data = buildWorkflowTaskDocumentPageMock({
+            candidates: matchingTasks,
+            visibleTasks: workflowTasks.filter((task) => {
+              if (!matchesRole(task, viewKey)) return false
+              if (viewKey === 'approval') return approvalTaskVisible(task)
+              if (viewKey === 'risk' && !mobileReview && !matchesRole(task, 'todo')) {
+                return !terminalStatuses.has(task.task_status_key) && isWorkbenchMockRiskTask(task, snapshotAt)
+              }
+              return true
+            }),
+            params,
+            snapshotAt,
+          })
+          break
+        }
         const startIndex = beforeID
           ? matchingTasks.findIndex((task) => task.id === beforeID) + 1
           : 0
@@ -2852,6 +2862,7 @@ stock_count: 1,
           break
         }
         if (
+          !params.document_view &&
           params.todo_only !== true &&
           !params.owner_role_key &&
           !params.assignee &&
@@ -3177,6 +3188,9 @@ stock_count: 1,
             delete task.payload.blocked_reason
             delete task.payload.rejected_reason
             task.completed_at = nowUnix()
+            if (task.task_group === 'business_followup') {
+              task.payload.feedback = String(mutationParams.payload?.feedback || mutationParams.reason).trim()
+            }
           }
           task.blocked_reason =
             nextStatusKey === 'blocked' || nextStatusKey === 'rejected'

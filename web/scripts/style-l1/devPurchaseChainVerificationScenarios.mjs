@@ -1,4 +1,3 @@
-import { installMissingTestingCoverage } from './devTestingOverviewAssertions.mjs'
 import { expect } from 'playwright/test'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import {
@@ -25,7 +24,7 @@ export function createDevPurchaseChainVerificationScenarios({
         writes.set(page, [])
         page.on('request', (request) => {
           if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method()))
-            writes.get(page).push(request.url())
+            { writes.get(page).push(request.url()) }
         })
         await page.route('**/__dev/api/qa/coverage', (route) =>
           route.fulfill({ json: { status: 'missing' } })
@@ -52,6 +51,11 @@ export function createDevPurchaseChainVerificationScenarios({
         await detail.getByRole('tab', { name: '办理规则', exact: true }).click()
         await expect(detail).toContainText('品质')
         await expect(detail).toContainText('检验')
+        const workflowLink = detail.getByRole('link', { name: '查看本链业务流程与岗位规则', exact: true })
+        const workflowURL = new URL(await workflowLink.getAttribute('href'), page.url())
+        assert.equal(workflowURL.searchParams.get('path'), 'docs/workflow/业务与协同流程地图.md')
+        assert.equal(decodeURIComponent(workflowURL.hash), '#采购到货质检与入库')
+        await expect(detail.getByText(/server\/internal\//u)).toHaveCount(0)
         await page.reload()
         await expect(detail.getByRole('tab', { name: '办理规则', exact: true, selected: true })).toBeVisible()
         assert.equal(new URL(page.url()).searchParams.get('step'), quality)
@@ -101,10 +105,9 @@ export function createDevPurchaseChainVerificationScenarios({
     },
     {
       name: 'dev-purchase-replay-evidence',
-      path: '/__dev/quality',
+      path: '/__dev/testing?view=guide',
       viewport: { width: 1280, height: 800 },
       beforeNavigate: async (page) => {
-        await installMissingTestingCoverage(page)
         const file = PURCHASE_INBOUND_REPLAY_FILE
         const sourceCommit = 'a'.repeat(40)
         const batch = 'purchase-replay-fixture'
@@ -115,6 +118,11 @@ export function createDevPurchaseChainVerificationScenarios({
           number: 7,
           label: '仓库确认本次合格行入库',
           status: 'failed',
+          statusLabel: '阻断',
+          fromLabel: '质检',
+          toLabel: '仓库',
+          responsibleRole: '仓库',
+          level: '页面夹具',
           observed: '隔离演练读回库存存在差异。',
           evidence: [{ path: file, label: '重复确认回执' }],
           preconditions: [],
@@ -129,9 +137,9 @@ facts: [],
           return route.fulfill({ status: 405, json: {} })
         })
         await page.route('**/__dev/api/qa/business-chain-audit', (route) => route.fulfill({ json: { batches: [
-          { id: 'latest-other-chain', status: 'ready', chainKeys: ['order_to_shipment'] },
-          { id: batch, status: 'ready', chainKeys: [PURCHASE_INBOUND_CHAIN], purchaseInboundEvidence: [file] },
-          { id: recoveryBatch, status: 'ready', chainKeys: [PURCHASE_INBOUND_CHAIN], purchaseInboundEvidence: [PURCHASE_INBOUND_RECOVERY_FILE] },
+          { id: 'latest-other-chain', status: 'ready', generatedAt, chainKeys: ['order_to_shipment'] },
+          { id: batch, status: 'ready', generatedAt, chainKeys: [PURCHASE_INBOUND_CHAIN], purchaseInboundEvidence: [file] },
+          { id: recoveryBatch, status: 'ready', generatedAt, chainKeys: [PURCHASE_INBOUND_CHAIN], purchaseInboundEvidence: [PURCHASE_INBOUND_RECOVERY_FILE] },
         ] } }))
         await page.route('**/__dev/api/qa/business-chain-audit/report?*', (route) => {
           const requested = new URL(route.request().url()).searchParams.get('batch')
@@ -143,11 +151,21 @@ facts: [],
               batch: requested,
               freshness: 'historical',
               report: {
+                title: '采购入库回执夹具',
                 generatedAt,
-                scope: { sourceCommit, data: '一次性本机 PostgreSQL' },
+                scope: { sourceCommit, customer: 'Demo', data: '一次性本机 PostgreSQL', mode: '页面夹具', terminal: '库存读回', chainCount: 1, stepCount: 1, registeredScenarioCount: 0, notIncluded: [] },
                 verdict: '隔离演练在重放后主动冲回入库。',
                 findings: [],
-                chains: [{ key: PURCHASE_INBOUND_CHAIN, label: '采购入库', status: 'failed', steps: [{ ...step, evidence }], evidence }],
+                chains: [{ key: PURCHASE_INBOUND_CHAIN, label: '采购入库', summary: '一次性隔离验证', status: 'failed', statusLabel: '阻断', stepCount: 1, steps: [{ ...step, evidence }], scenarios: [], evidence }],
+                metrics: { stepStates: { failed: 1 } },
+                evidence,
+                coverageLimits: [],
+                lineage: [],
+                createEdit: [],
+                mobileActions: [],
+                pages: [],
+                printing: { templates: [] },
+                pdfValidation: { templates: [] },
               },
               files: [{ path: evidenceFile }],
             },
@@ -238,7 +256,7 @@ facts: [],
         const recovery = page.getByRole('dialog', { name: '查响应丢失恢复回执', exact: true })
         const recoveryAssertions = recovery.getByRole('table', { name: '响应丢失恢复断言' })
         await expect(recoveryAssertions.getByText('页面显示已过账', { exact: true })).toBeVisible()
-        await expect(recovery.getByText('purchase-recovery-fixture', { exact: true })).toBeVisible()
+        await expect(recovery.getByRole('region', { name: '采购入库响应丢失恢复回执' }).getByText('purchase-recovery-fixture', { exact: true })).toBeVisible()
         await expect(recovery.getByRole('link', { name: '下载响应丢失恢复原始回执' })).toBeVisible()
         assert.equal(await recovery.getByRole('table', { name: '重复确认断言' }).count(), 0)
         assert.equal(page.url(), origin)
@@ -246,20 +264,20 @@ facts: [],
         await recovery.getByRole('button', { name: '查看同批链路步骤', exact: true }).click()
         await expect(recovery.getByRole('region', { name: '步骤明细' })).toBeVisible()
         await expect(recoveryAssertions).toBeHidden()
-        await expect(recovery.getByRole('heading', { name: '链路实测报告', exact: true })).toBeFocused()
+        await expect(recovery.getByRole('region', { name: '步骤明细' }).getByRole('heading', { name: /步骤$/u })).toBeFocused()
         await page.keyboard.press('Escape')
         await recovery.waitFor({ state: 'hidden' })
 
         const reportIndex = '**/__dev/api/qa/business-chain-audit'
         await page.route(reportIndex, (route) => route.fulfill({ json: { batches: [
-          { id: 'old-contract', status: 'ready', chainKeys: [PURCHASE_INBOUND_CHAIN] },
+          { id: 'old-contract', status: 'ready', generatedAt: '2026-11-28T00:00:00Z', chainKeys: [PURCHASE_INBOUND_CHAIN] },
         ] } }), { times: 1 })
         await recoveryTrigger.click()
         await expect(recovery.getByText('当前报告服务缺少采购回执索引。重载开发服务后可查阅该项回执。', { exact: true })).toBeVisible()
         await page.keyboard.press('Escape')
         await recovery.waitFor({ state: 'hidden' })
         await page.route(reportIndex, (route) => route.fulfill({ json: { batches: [
-          { id: 'no-recovery-evidence', status: 'ready', chainKeys: [PURCHASE_INBOUND_CHAIN], purchaseInboundEvidence: [] },
+          { id: 'no-recovery-evidence', status: 'ready', generatedAt: '2026-11-28T00:00:00Z', chainKeys: [PURCHASE_INBOUND_CHAIN], purchaseInboundEvidence: [] },
         ] } }), { times: 1 })
         await recoveryTrigger.click()
         await expect(recovery.getByText('尚未采集所选采购入库用例的回执。', { exact: true })).toBeVisible()

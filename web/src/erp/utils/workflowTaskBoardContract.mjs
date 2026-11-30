@@ -1,5 +1,6 @@
 import { WorkCenterPaginationPolicy } from '../../common/consts/policies.generated.mjs'
 import { WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
+import { getBusinessDocumentTypeKey } from '../config/businessModules.mjs'
 
 export const WORKFLOW_TASK_BOARD_LANE_KEYS = Object.freeze([
   'actionable',
@@ -24,6 +25,41 @@ function invalidTaskBoardResponse() {
   throw Object.assign(new Error('任务列表暂时无法显示，请刷新后重试'), {
     isInvalidResponse: true,
   })
+}
+
+export function workflowTaskDocumentKey(task) {
+  return Number.isSafeInteger(task?.source_id) && task.source_id > 0 && task.source_type
+    ? JSON.stringify([getBusinessDocumentTypeKey(task.source_type), task.source_id])
+    : ''
+}
+
+export function requireWorkflowTaskDocumentResponse(response, request) {
+  const { document_view: view, document_offset: offset = 0, limit } = request
+  const statuses = WORKFLOW_TASK_BOARD_STATUS_KEYS_BY_LANE[
+    view === 'groups' ? 'all' : view === 'history' ? 'finished' : 'exception'
+  ]
+  if (
+    !isNonNegativeSafeInteger(response?.snapshot_at) ||
+    !isNonNegativeSafeInteger(response?.total) ||
+    !Array.isArray(response?.rows) ||
+    response.rows.length !== Math.min(limit, Math.max(0, response.total - offset))
+  ) return invalidTaskBoardResponse()
+
+  const ids = new Set()
+  for (const row of response.rows) {
+    const task = row?.task
+    const source = workflowTaskDocumentKey(task)
+    const key = view === 'groups' && source ? source : task?.id
+    if (
+      !Number.isSafeInteger(task?.id) || task.id <= 0 ||
+      !statuses.has(task.task_status_key) ||
+      ids.has(key) ||
+      !Number.isSafeInteger(row.task_count) || row.task_count < 1 ||
+      ((view !== 'groups' || !source) && row.task_count !== 1)
+    ) return invalidTaskBoardResponse()
+    ids.add(key)
+  }
+  return response
 }
 
 export function requireWorkflowTaskBoardResponse(response, request = {}) {

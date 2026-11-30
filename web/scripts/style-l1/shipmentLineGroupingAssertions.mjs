@@ -29,7 +29,7 @@ export async function assertShipmentLineGrouping(page, editor, outputDir) {
   await preview.click()
   const closePreview = page.getByRole('button', { name: '关闭图片预览', exact: true })
   await closePreview.waitFor({ state: 'visible' })
-  assert.equal(await headings.locator('.erp-line-item-disclosure-heading__toggle').getAttribute('aria-expanded'), 'true', '产品图片预览不收起分组')
+  assert.equal(await headings.locator('.erp-line-item-group-heading').isVisible(), true, '产品图片预览保留分组')
   await closePreview.click()
   await closePreview.waitFor({ state: 'hidden' })
   const third = rows.nth(2)

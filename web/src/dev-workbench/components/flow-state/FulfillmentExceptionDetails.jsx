@@ -101,15 +101,15 @@ export default function FulfillmentExceptionDetails({
         <p>{guide.source}</p>
       )}
       {plan ? (
-        <details
-          className="erp-dev-disclosure erp-dev-fulfillment-guide__instructions"
+        <section
+          className="erp-dev-reading-section erp-dev-fulfillment-guide__instructions"
           key={`${guide.key}:${plan.key}`}
         >
-          <summary>完成条件与撤销规则</summary>
+          <h3>完成条件与撤销规则</h3>
           <p>{plan.closure}</p>
           <p>{plan.recovery}</p>
           {guide.approval ? <p>{guide.approval.withdrawal}</p> : null}
-        </details>
+        </section>
       ) : null}
     </section>
   )

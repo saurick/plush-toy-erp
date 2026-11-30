@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Form, Input } from 'antd'
 import Modal from '@/common/components/modal/AppModal'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
@@ -6,26 +6,45 @@ import ERPAppearanceHelp from '@/common/components/theme/ERPAppearanceHelp'
 import { BusinessHelpLabel, BusinessPageHelpTrigger } from '@/erp/components/help/BusinessContextHelp'
 import BusinessTextArea from '@/erp/components/business-list/BusinessTextArea.jsx'
 
-export default function DevSupplementalHelpExample() {
+export default function DevSupplementalHelpExample({ usageExample }) {
   const [draft, setDraft] = useState('保留这段演示草稿')
   const [open, setOpen] = useState(false)
+  const [densityOpen, setDensityOpen] = useState(false)
+  const fieldHelp = useRef(null)
+  useLayoutEffect(() => {
+    if (usageExample === 'help-body' || usageExample === 'help-toggle') fieldHelp.current?.querySelector('button')?.click()
+    if (usageExample === 'help-density') setDensityOpen(true)
+  }, [usageExample])
+  const remarkLabel = (
+    <span data-sample-part="field-help" ref={fieldHelp}>
+      <BusinessHelpLabel
+        label="备注"
+        renderContent={(close) => (
+          <div>
+            <p data-sample-part="field-help-text">备注补充本次操作的背景，说明的展开和收起不会改变输入。</p>
+            <Button size="small" data-sample-part="field-help-close" onClick={() => close()}>收起说明</Button>
+          </div>
+        )}
+      />
+    </span>
+  )
   return (
     <div className="erp-supplemental-help-example">
       <Form layout="vertical" className="erp-business-action-form erp-supplemental-help-example__fields">
         <Form.Item label="参考编号"><Input aria-label="演示参考编号" placeholder="例如 PO-01" /></Form.Item>
-        <Form.Item label={<BusinessHelpLabel label="备注" description="备注补充本次操作的背景，说明的展开和收起不会改变输入。" />}>
+        <Form.Item label={remarkLabel}>
           <BusinessTextArea aria-label="演示备注" value={draft} onChange={(event) => setDraft(event.target.value)} />
         </Form.Item>
       </Form>
       <div className="erp-supplemental-help-example__examples">
-        <span>表格密度 <ERPAppearanceHelp kind="density" /></span>
+        <span data-sample-part="density-help">表格密度 <ERPAppearanceHelp kind="density" open={densityOpen} onOpenChange={setDensityOpen} /></span>
         <span>说明内可操作 <SupplementalHelp label="演示内容" title="演示内容" renderContent={(close) => <div><p>说明可保留相关链接与关闭按钮。</p><Button onClick={() => close()}>收起说明</Button></div>} /></span>
         <Button onClick={() => setOpen(true)}>在弹窗中查看</Button>
       </div>
       <div className="erp-supplemental-help-example__examples">
-        <span>完整页面帮助 <BusinessPageHelpTrigger pageKey="accessories-purchase" /></span>
+        <span data-sample-part="page-help">完整页面帮助 <BusinessPageHelpTrigger pageKey="accessories-purchase" /></span>
       </div>
-      <Alert type="warning" showIcon message="演示警告：请先补齐必填内容。" />
+      <Alert type="warning" data-sample-part="help-warning" showIcon message="演示警告：请先补齐必填内容。" />
       <Modal
         title="弹窗内的补充说明"
         open={open}

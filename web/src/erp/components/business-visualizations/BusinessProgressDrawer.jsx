@@ -7,10 +7,6 @@ import React, {
   useState,
 } from 'react'
 import { Alert, Button, Spin, Tag } from 'antd'
-import {
-  DownOutlined,
-  RightOutlined,
-} from '@ant-design/icons'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
@@ -68,8 +64,6 @@ export default function BusinessProgressDrawer({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [tab, setTab] = useState('overview')
-  const [productionOpen, setProductionOpen] = useState(true)
-  const [stagesExpanded, setStagesExpanded] = useState(false)
   const recordsRef = useRef(null)
   const headingRef = useRef(null)
   const contextRef = useRef(new Map())
@@ -122,11 +116,7 @@ export default function BusinessProgressDrawer({
   useLayoutEffect(() => {
     const previous = contextRef.current.get(requestKey)
     setTab(selection?.section || previous?.section || 'overview')
-    setProductionOpen(
-      previous?.productionOpen ?? selection?.productionOpen ?? true
-    )
-    setStagesExpanded(previous?.stagesExpanded ?? selection?.stagesExpanded ?? false)
-  }, [requestKey, selection?.section, selection?.productionOpen, selection?.stagesExpanded])
+  }, [requestKey, selection?.section])
   const data =
     state?.key === requestKey && state?.profile === adminProfile
       ? state.data
@@ -195,8 +185,7 @@ export default function BusinessProgressDrawer({
           : productionSections[0]?.key
         : section
     if (!next) return
-    rememberContext({ section: next, productionOpen: true })
-    setProductionOpen(true)
+    rememberContext({ section: next })
     setTab(next)
     onSectionChange?.(next)
   }
@@ -226,8 +215,6 @@ export default function BusinessProgressDrawer({
     const saved = contextRef.current.get(requestKey)
     return {
       section: activeTab,
-      productionOpen,
-      stagesExpanded,
       taskQuery: saved?.taskQuery || selection?.taskQuery,
       detailScroll: {
         ...selection?.detailScroll,
@@ -236,15 +223,7 @@ export default function BusinessProgressDrawer({
       },
     }
   }
-  const orderFocus = data?.row.view === 'orders' ? {
-    mobile,
-    stagesExpanded,
-    onToggleStages: () => {
-      const next = !stagesExpanded
-      rememberContext({ stagesExpanded: next })
-      setStagesExpanded(next)
-    },
-  } : undefined
+  const orderFocus = data?.row.view === 'orders' ? { mobile } : undefined
   const title = selectedView === 'production' ? '生产单进度' : '订单进度'
   const backLabel = sourceOrderNo ? '返回订单进度' : '返回进度看板'
   const Surface = mobile ? Drawer : BusinessModal
@@ -489,62 +468,22 @@ export default function BusinessProgressDrawer({
                 />
               )
             ) : mobile && navigationTab === 'execution' ? (
-              <div className="mobile-progress-detail-groups">
-                {productionSections.map((item) => {
-                  const expanded = productionOpen && activeTab === item.key
-                  const triggerID = `${tabID}-group-${item.key}`
-                  const panelID = `${triggerID}-panel`
-                  const count = sectionRecords(item.key).length
-                  const unit =
-                    item.key === 'production'
-                      ? '单'
-                      : item.key === 'batches'
-                        ? '批次'
-                        : '项'
-                  return (
-                    <section
-                      className="mobile-progress-detail-group"
-                      key={item.key}
-                    >
-                      <button
-                        type="button"
-                        id={triggerID}
-                        className="mobile-progress-detail-group-trigger"
-                        aria-expanded={expanded}
-                        aria-controls={panelID}
-                        aria-label={`${item.label}，${count} ${unit}`}
-                        onClick={() => {
-                          if (expanded) {
-                            setProductionOpen(false)
-                            rememberContext({ productionOpen: false })
-                          } else changeSection(item.key)
-                        }}
-                      >
-                        <strong>{item.label}</strong>
-                        <span>
-                          {count}
-                          {data.has_more?.[item.key] ? '+' : ''} {unit}
-                        </span>
-                        {expanded ? (
-                          <DownOutlined aria-hidden="true" />
-                        ) : (
-                          <RightOutlined aria-hidden="true" />
-                        )}
-                      </button>
-                      {expanded && (
-                        <div
-                          id={panelID}
-                          className="mobile-progress-detail-group-body"
-                          role="region"
-                          aria-labelledby={triggerID}
-                        >
-                          {renderRecords(item.key)}
-                        </div>
-                      )}
-                    </section>
-                  )
-                })}
-              </div>
+              <section className="mobile-progress-execution" aria-label="生产执行记录">
+                <SlidingTabList
+                  aria-label="生产执行记录分类"
+                  options={productionSections.map(({ key, label }) => ({
+                    value: key,
+                    label: `${label} ${sectionRecords(key).length}${data.has_more?.[key] ? '+' : ''}`,
+                    tabId: `${tabID}-execution-${key}`,
+                    panelId: `${tabID}-execution-panel`,
+                  }))}
+                  value={activeTab}
+                  onChange={changeSection}
+                />
+                <div id={`${tabID}-execution-panel`} role="tabpanel" aria-labelledby={`${tabID}-execution-${activeTab}`}>
+                  {renderRecords(activeTab)}
+                </div>
+              </section>
             ) : (
               <div className="erp-progress-detail-records">
                 {renderRecords(activeTab)}

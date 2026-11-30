@@ -36,7 +36,7 @@ test('交接详情保留岗位、独立结果和验证摘要，读取失败可�
   assert.match(harness.container.textContent, /检验|IQC/u)
   assert.match(harness.container.textContent, /普通测试报告读取失败/u)
   assert(!harness.container.textContent.includes('sensitive internal detail'))
-  assert(!harness.container.textContent.includes('TestPurchaseReceiptPostgresIncomingAcceptance'))
+  assert(harness.container.textContent.includes('TestPurchaseReceiptPostgresIncomingAcceptance'))
   assert(harness.container.textContent.includes('检查项'))
   const tabs = harness.container.querySelector('[role="tablist"]')
   await harness.act(() => [...harness.container.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent === '办理规则').click())

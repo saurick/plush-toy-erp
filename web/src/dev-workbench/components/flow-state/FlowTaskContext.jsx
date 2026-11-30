@@ -6,7 +6,7 @@ import { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
-import { listWorkflowTasks } from '@/erp/api/workflowApi.mjs'
+import { listWorkflowTasks } from '@/common/api/workflowReadApi.mjs'
 import { getWorkflowTaskDisplayName } from '@/erp/utils/processRuntimePresentation.mjs'
 import {
   getWorkflowTaskOwnerRoleLabel,

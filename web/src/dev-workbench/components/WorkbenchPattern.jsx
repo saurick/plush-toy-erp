@@ -1,4 +1,6 @@
-import React, { useId } from 'react'
+import React, { useId, useLayoutEffect, useRef } from 'react'
+import { Progress } from 'antd'
+import { Link } from 'react-router-dom'
 import {
   CheckCircleOutlined,
   CloseCircleOutlined,
@@ -18,7 +20,9 @@ export function WorkbenchReading({ items = [], catalog, value, onChange, label =
       <Directory className="erp-workbench-reading__catalog" aria-label={label} title={catalog ? null : <strong>{title}</strong>}>
         {catalog || (
           <div className="erp-directory-list">
-            {items.map((item) => (
+            {items.map((item) => item.to ? (
+              <Link key={item.value} to={item.to} className="erp-directory-item">{item.label}</Link>
+            ) : (
               <DirectoryItem key={item.value} aria-pressed={value === item.value} onClick={() => onChange(item.value)}>
                 {item.label}
               </DirectoryItem>
@@ -117,6 +121,68 @@ export function WorkbenchFacts({ items, className = '', ...props }) {
   )
 }
 
+export function WorkbenchExecutionTrack({ items, value, onChange, label }) {
+  const track = useRef(null)
+  const selected = useRef(null)
+  useLayoutEffect(() => {
+    if (!selected.current || !track.current) return
+    const viewport = track.current.getBoundingClientRect()
+    const item = selected.current.getBoundingClientRect()
+    if (item.left < viewport.left) track.current.scrollLeft += item.left - viewport.left
+    else if (item.right > viewport.right) track.current.scrollLeft += item.right - viewport.right
+  }, [value])
+
+  return (
+    <ol ref={track} className="erp-workbench-execution-track" aria-label={label}>
+      {items.map(({ key, label: stepLabel, evidence, disconnected }) => (
+        <li key={key} ref={value === key ? selected : undefined} data-disconnected={disconnected || undefined}>
+          <DirectoryItem aria-pressed={value === key} onClick={() => onChange(key)}>
+            <strong>{stepLabel}</strong>
+            <span>{evidence}</span>
+          </DirectoryItem>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+export function WorkbenchEvidenceMeter({ percent, children }) {
+  return (
+    <div className="erp-workbench-evidence-meter">
+      {Number.isFinite(percent) ? (
+        <span aria-hidden="true"><Progress percent={percent} size="small" status="normal" showInfo={false} /></span>
+      ) : null}
+      <span>{children}</span>
+    </div>
+  )
+}
+
+export function useWorkbenchDrawerFocus() {
+  const selection = useRef(null)
+  useLayoutEffect(() => () => { selection.current = null }, [])
+  const restore = (entry) => window.requestAnimationFrame(() => {
+    if (selection.current !== entry) return
+    selection.current = null
+    if (entry.trigger.isConnected) entry.trigger.focus({ preventScroll: true })
+  })
+  return {
+    remember: (trigger) => { selection.current = { trigger, entered: false, closing: false } },
+    close: () => {
+      const entry = selection.current
+      if (!entry) return
+      entry.closing = true
+      // A drawer closed during its entrance may unmount before notifying the close transition.
+      if (!entry.entered) restore(entry)
+    },
+    afterOpenChange: (open) => {
+      const entry = selection.current
+      if (!entry) return
+      if (open) entry.entered = true
+      else if (entry.closing) restore(entry)
+    },
+  }
+}
+
 const NOTICE_ICONS = {
   success: CheckCircleOutlined,
   warning: ExclamationCircleOutlined,
@@ -154,10 +220,10 @@ export function WorkbenchNotice({
         ) : null}
       </div>
       {details ? (
-        <details className="erp-workbench-notice__details">
-          <summary>{detailsLabel}</summary>
+        <section className="erp-workbench-notice__details">
+          <h3>{detailsLabel}</h3>
           <div>{details}</div>
-        </details>
+        </section>
       ) : null}
     </div>
   )

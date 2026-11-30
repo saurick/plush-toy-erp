@@ -4,7 +4,7 @@
 
 ## 入口与职责
 
-精确部署身份以 [target.json](target.json) 为准。它登记研发工具服务，不新增业务数据库、Compose project 或业务 deployment target。
+精确部署身份以 [target.json](target.json) 为准。它登记研发工具服务。需求变更台账的 PostgreSQL 有独立的 Compose 项目与迁移目录。
 
 | 项目 | 真源与边界 |
 | --- | --- |
@@ -41,6 +41,36 @@ curl --noproxy '*' --resolve workbench.saurick.me:443:10.252.70.1 \
 独立制品的“本轮验证”提示从服务器验证核对证据，“数据库迁移”展示三个发布目标的真实回执；本机迁移准备和本机专项运行继续留在 Vite 开发入口。该显示范围由独立构建的固定标记决定，不接受浏览器参数切换。安全与恢复页同样可核对三个目标的当次备份与隔离恢复。
 
 文档构建沿用源码包的分发边界：客户反馈输入备忘保留在完整仓库，不进入工作台的静态文档资源。
+
+<a id="workbench-change-database"></a>
+
+## 需求变更专用数据库
+
+需求变更台账通过现有工作台服务读写。数据位于独立 PostgreSQL 18 容器的 `plush_workbench_changes` 库，使用专有数据卷、运行账号和 Atlas 迁移目录。容器只监听本机 `127.0.0.1:15459`。迁移入口核对 Compose 容器和连接所指的 PostgreSQL 实例身份，再应用 [台账迁移](changes/migrations)。
+
+本机在 `server/` 执行 `make workbench`。它先启动或复用专用库并应用待执行迁移，然后通过 `pnpm start:workbench` 在 `15202` 加载工作台页面和源码热更新。这个 Vite 进程与 ERP 前端、后端分别启停，ERP 停机时台账仍可读写。需要业务的迁移、诊断和接口查询通过既有受控入口访问 ERP。终端同时显示工作台和 PostgreSQL 日志。按 `Ctrl+C` 停止工作台前端并退出日志，专用库继续运行。
+
+ERP 主开发前端用 `pnpm start`（默认 `5175`），客户开发前端用 `pnpm start:yoyoosun`（默认 `15200`）。已经运行的同工作区独立工作台可以在当前终端重启。端口上的 ERP 或其他进程需要从自己的入口停止。
+
+日常使用 `15202`。ERP 本地 `/__dev` 仍服务于数据库故障恢复、已有 ERP 会话下的业务查询，以及原浏览器地址的台账迁入。
+
+单独管理数据库时，在 `server/` 执行以下命令。工具链使用项目 Node、已安装的 `web` 依赖、Docker Compose 和 Atlas。
+
+```bash
+make workbench_db
+make workbench_db ARGS=status
+make workbench_db ARGS=backup
+```
+
+1. `make workbench_db` 启动或复用专用容器，校验并应用待执行迁移，随后在当前终端跟随 PostgreSQL 日志。按 `Ctrl+C` 返回命令行，数据库继续运行。脚本中可用 `make workbench_db ARGS=start` 完成启动后立即返回。
+2. `ARGS=status` 核对当前库和迁移版本。容器停止或连接失败时，需求变更页提示重试。
+3. `ARGS=backup` 生成 PostgreSQL 自定义格式的备份。恢复演练使用同版本工具，将备份还原到单独的空库，核对记录、决定版本及附件引用后再确定实际恢复范围。
+
+专用库已运行时，可以从仓库根目录用 `pnpm --dir web start:workbench` 单独启动 `15202` 工作台前端。台账继续使用同一专用库。如果浏览器在旧 `15200` 地址还有早期本地记录，在原浏览器打开 `http://127.0.0.1:15200/__dev/product-core?view=changes` 一次即可迁入，随后在 `15202` 查阅。
+
+部署时可在仓库根目录直接运行 `node web/dev-server/productChangeDbCli.mjs start`，同样支持 `status` 和 `backup`。
+
+状态目录默认是 `~/.local/state/plush-workbench/changes`，也可用 `XDG_STATE_HOME` 或 `PLUSH_WORKBENCH_CHANGE_STATE_DIR` 指定。`PLUSH_WORKBENCH_CHANGE_PORT` 是首次初始化时的可选入口。目录包含受限权限的 `postgres.env`、`runtime.dsn` 和 `backups/`。日常连接使用 `plush_changes_app`，迁移与备份使用专用管理账号。独立工作台可用 `PLUSH_WORKBENCH_CHANGE_DSN_FILE` 指定服务用户可读的 `0600` 运行凭据文件。同一实例重启时沿用原状态目录与卷。跨主机迁移需带上独立备份或卷，并用对应凭据恢复连接。
 
 ## 登录与凭据
 

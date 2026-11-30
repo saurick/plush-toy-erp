@@ -86,15 +86,15 @@ export function createDevWorkbenchThemeScenarios({ assertNoHorizontalOverflow })
       await assertPaint(page, selected, { backgroundColor: '--erp-primary-soft', color: '--erp-primary-strong' }, { visibleBackground: true })
       await assertNoHorizontalOverflow(page, `workbench-accent-${mode}-docs`)
 
-      await page.goto(new URL('/__dev/testing?view=guide&guide=tools', docsURL).href)
-      const tools = page.getByRole('navigation', { name: '测试指引目录' })
-        .getByRole('button', { name: '工具与框架', exact: true })
-      await tools.waitFor()
+      await page.goto(new URL('/__dev/testing?view=commands', docsURL).href)
       for (const accent of ['pink', 'blue']) {
         await selectAppearance(page, mode, accent)
-        await assertPaint(page, '.erp-dev-testing-guide-reading .erp-directory-item[aria-pressed="true"]', {
-          backgroundColor: '--erp-primary-soft', color: '--erp-primary-strong',
+        await assertPaint(page, '.erp-dev-testing-filter__item--active', {
+          borderTopColor: '--erp-primary', backgroundColor: '--erp-primary-soft', color: '--erp-primary-strong',
         })
+        const command = page.locator('.erp-dev-testing-command-block__details').first()
+        if (await command.getAttribute('open') === null) await command.locator('summary').click()
+        await assertPaint(page, '.erp-dev-testing-command-block pre:visible', { color: '--erp-text', backgroundColor: '--erp-surface-bg-soft' })
       }
       await assertNoHorizontalOverflow(page, `workbench-accent-${mode}-testing`)
 

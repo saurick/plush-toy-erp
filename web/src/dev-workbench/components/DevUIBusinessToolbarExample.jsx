@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, Calendar, Checkbox, List, Tag } from 'antd'
 import { EyeOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import AppSelect from '@/common/components/select/AppSelect'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
+import { canRestoreOverlayFocus, useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import {
   BusinessDataTable,
   BusinessOperationPanel,
@@ -94,9 +95,13 @@ function MarkedPart({ role, highlight, children }) {
   )
 }
 
-function ExamplePage({ business, scenario, annotations, active }) {
+const columnTools = (page) => page?.querySelector('[data-toolbar-part="tools"] button[aria-haspopup="menu"]')
+
+function ExamplePage({ business, scenario, annotations, active, usageExample, onLocalLocate, onDialogClose }) {
   const example = TOOLBAR_EXAMPLES.find(({ key }) => key === business)
   const pageRef = useRef(null)
+  const columnDialogWasOpen = useRef(false)
+  const overlayScope = useOverlayScope()
   const [context] = useState(() => ({
     adminProfile: null,
     moduleWorkspace: null,
@@ -114,8 +119,10 @@ function ExamplePage({ business, scenario, annotations, active }) {
   const [details, setDetails] = useState(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [columnsOpen, setColumnsOpen] = useState(false)
+  const [columnsOpenedFromUsage, setColumnsOpenedFromUsage] = useState(false)
   const [columnSettings, setColumnSettings] = useState({})
   const [highlight, setHighlight] = useState(business === 'tasks' ? 'view' : 'content')
+  const activePart = annotations && !usageExample ? highlight : ''
   const [feedback, setFeedback] = useState(
     '选择分类或记录，体验真实工具栏与表格。'
   )
@@ -134,6 +141,27 @@ function ExamplePage({ business, scenario, annotations, active }) {
     setFiltersOpen(false)
     setColumnsOpen(false)
   }, [business, scenario])
+  useEffect(() => {
+    if (active && usageExample === 'toolbar-view' && business === 'inventory') setView('balances')
+    if (active && ['toolbar-actions', 'toolbar-columns'].includes(usageExample) && business === 'purchase') setView('orders')
+    if (active && usageExample === 'toolbar-columns' && business === 'purchase') {
+      const tools = columnTools(pageRef.current)
+      tools?.scrollIntoView({ block: 'nearest' })
+      setColumnsOpenedFromUsage(true)
+      setColumnsOpen(true)
+    }
+  }, [active, business, usageExample])
+  useLayoutEffect(() => {
+    const wasOpen = columnDialogWasOpen.current
+    columnDialogWasOpen.current = active && columnsOpen
+    if (!wasOpen || columnsOpen || !active || !canRestoreOverlayFocus(overlayScope)) return
+
+    // The search shortcut can open the dialog before the tools button mounts.
+    const focused = document.activeElement
+    if (focused !== document.body &&
+        !(overlayScope?.host.contains(focused) && focused?.closest('.erp-business-action-modal--columns'))) return
+    columnTools(pageRef.current)?.focus()
+  }, [active, columnsOpen, overlayScope])
   const views = toolbarViews(business, scenario)
   const currentView = views.some(({ value }) => value === view)
     ? view
@@ -219,7 +247,7 @@ function ExamplePage({ business, scenario, annotations, active }) {
     setSelected(null)
   }
   const mark = (role, children, props = {}) => (
-    <MarkedPart role={role} highlight={annotations ? highlight : ''} {...props}>
+    <MarkedPart role={role} highlight={activePart} {...props}>
       {children}
     </MarkedPart>
   )
@@ -240,7 +268,8 @@ function ExamplePage({ business, scenario, annotations, active }) {
     ...(showSelection ? ['record'] : []),
   ]
   const locatePart = (role) => {
-    const next = highlight === role ? '' : role
+    const next = activePart === role ? '' : role
+    onLocalLocate?.()
     setHighlight(next)
     if (next) {
       pageRef.current?.querySelector(`[data-toolbar-part="${next}"]`)?.scrollIntoView({
@@ -454,7 +483,10 @@ function ExamplePage({ business, scenario, annotations, active }) {
                             `已导出本地演示结果，共 ${filtered.length} 条。`
                           )
                         }}
-                        onOpenColumnOrder={() => setColumnsOpen(true)}
+                        onOpenColumnOrder={() => {
+                          setColumnsOpenedFromUsage(false)
+                          setColumnsOpen(true)
+                        }}
                       />
                     )
                   }
@@ -485,7 +517,7 @@ function ExamplePage({ business, scenario, annotations, active }) {
                     <ToolbarButton
                       aria-label="查看明细"
                       data-toolbar-part="record"
-                      data-highlighted={annotations && highlight === 'record'}
+                      data-highlighted={activePart === 'record'}
                       icon={<EyeOutlined />}
                       disabled={!visibleSelection}
                       onClick={() => setDetails(visibleSelection)}
@@ -586,8 +618,10 @@ function ExamplePage({ business, scenario, annotations, active }) {
               label="工具栏职责标注"
               title="当前组合部位"
               hint="点整行可高亮样例部位"
-              rows={roles.map((role) => [...RESPONSIBILITIES[role], role])}
-              activeTarget={highlight}
+              rows={roles.map((role) => role === 'content' && views.length === 1
+                ? ['内容范围', 'conditional', '这里只有一类记录。采购和库存样例可查看多类内容切换。', role]
+                : [...RESPONSIBILITIES[role], role])}
+              activeTarget={activePart}
               onLocate={locatePart}
             />
           )}
@@ -604,13 +638,16 @@ function ExamplePage({ business, scenario, annotations, active }) {
             order={settings.order}
             hiddenColumns={settings.hidden}
             moduleTitle={`演示${example.label}`}
-            onClose={() => setColumnsOpen(false)}
+            scopeLabel="仅本次样例"
+            focusTriggerAfterClose={!columnsOpenedFromUsage}
+            onClose={() => { setColumnsOpen(false); onDialogClose?.() }}
             onChange={(order, hidden) => {
               setColumnSettings((previous) => ({
                 ...previous,
                 [settingsKey]: { order, hidden },
               }))
               setColumnsOpen(false)
+              onDialogClose?.()
               setFeedback('演示列设置已更新，仅保留在本次样例中。')
             }}
           />
@@ -620,13 +657,26 @@ function ExamplePage({ business, scenario, annotations, active }) {
   )
 }
 
-export default function DevUIBusinessToolbarExample() {
+export default function DevUIBusinessToolbarExample({ usageExample, onLocalLocate, onDialogClose }) {
   const [business, setBusiness] = useState('inventory')
   const [visited, setVisited] = useState(['inventory'])
   const [scenarios, setScenarios] = useState({})
   const [annotations, setAnnotations] = useState(true)
   const [revision, setRevision] = useState(0)
   const scenario = scenarios[business] || 'current'
+  useEffect(() => {
+    const target = ['toolbar-actions', 'toolbar-columns'].includes(usageExample) ? 'purchase'
+      : ['toolbar-categories', 'toolbar-growth'].includes(usageExample) ? 'inventory'
+      : usageExample === 'toolbar-view' && !['inventory', 'tasks'].includes(business) ? 'inventory'
+      : null
+    if (target) {
+      setVisited((previous) => previous.includes(target) ? previous : [...previous, target])
+      setBusiness(target)
+    }
+    if (usageExample === 'toolbar-categories' || usageExample === 'toolbar-growth') {
+      setScenarios((previous) => ({ ...previous, inventory: usageExample === 'toolbar-categories' ? 'categories' : 'data' }))
+    }
+  }, [business, usageExample])
   return (
     <>
       <DevUIBusinessTabComparison />
@@ -645,6 +695,7 @@ export default function DevUIBusinessToolbarExample() {
                 previous.includes(value) ? previous : [...previous, value]
               )
               setBusiness(value)
+              onLocalLocate?.()
             }}
           />
           <AppSelect
@@ -652,9 +703,10 @@ export default function DevUIBusinessToolbarExample() {
             allowClear={false} // 不可清空：场景切换必须保留一个当前演示场景。
             value={scenario}
             options={TOOLBAR_SCENARIOS}
-            onChange={(value) =>
+            onChange={(value) => {
+              onLocalLocate?.()
               setScenarios((previous) => ({ ...previous, [business]: value }))
-            }
+            }}
             className="erp-dev-toolbar-example__scenario"
           />
           <Checkbox
@@ -671,13 +723,14 @@ export default function DevUIBusinessToolbarExample() {
               setVisited(['inventory'])
               setScenarios({})
               setAnnotations(true)
+              onLocalLocate?.()
               setRevision((value) => value + 1)
             }}
           >
             恢复示例
           </Button>
         </div>
-        <p className="erp-dev-toolbar-example__explanation">
+        <p className="erp-dev-toolbar-example__explanation" data-sample-part="toolbar-growth-result">
           {toolbarGrowthExplanation(business, scenario)}
         </p>
         {visited.map((key) => (
@@ -687,6 +740,9 @@ export default function DevUIBusinessToolbarExample() {
             scenario={scenarios[key] || 'current'}
             annotations={annotations}
             active={business === key}
+            usageExample={usageExample}
+            onLocalLocate={onLocalLocate}
+            onDialogClose={onDialogClose}
           />
         ))}
       </section>

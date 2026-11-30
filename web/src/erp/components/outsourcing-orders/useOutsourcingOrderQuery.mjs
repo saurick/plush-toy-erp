@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import useBusinessSearchParams from '../../hooks/useBusinessSearchParams.js'
+import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { resolveBusinessStatusCounts } from '../../utils/businessStatusCounts.mjs'
@@ -36,6 +37,7 @@ import {
 
 export function useOutsourcingOrderQuery({ adminProfile }) {
   const [searchParams, setSearchParams] = useBusinessSearchParams()
+  const { sourceOnly, reportSourceReadError } = useBusinessPageContext()?.taskBusiness || {}
 
   const [rows, setRows] = useState([])
 
@@ -179,7 +181,7 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
     setStatusCounts(null)
     try {
       const [data, routeOrder] = await Promise.all([
-        listOutsourcingOrders(
+        sourceOnly ? null : listOutsourcingOrders(
           {
             ...outsourcingListParams,
             include_status_counts: true,
@@ -193,6 +195,7 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
       if (!request.isCurrent()) {
         return
       }
+      reportSourceReadError?.(null)
       const listedRows = data?.outsourcing_orders || []
       const exactPage = resolveExactRecordPage({
         records: listedRows,
@@ -224,7 +227,8 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
         return
       }
       setResolvedLinkedContext({ routeKey: requestRouteKey, keyword: '' })
-      message.error(getActionErrorMessage(error, '加载委外订单失败'))
+      if (reportSourceReadError) reportSourceReadError(error)
+      else message.error(getActionErrorMessage(error, '加载委外订单失败'))
     } finally {
       if (request.isCurrent()) {
         setLoading(false)
@@ -236,8 +240,10 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
     loadRouteOrder,
     outsourcingListParams,
     pagination,
+    reportSourceReadError,
     routeOutsourcingFactID,
     routeOutsourcingOrderID,
+    sourceOnly,
   ])
 
   useEffect(() => {

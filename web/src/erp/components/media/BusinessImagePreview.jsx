@@ -15,7 +15,7 @@ import { useOverlayContainer, useOverlayDialog } from '@/common/components/overl
 import { canRestoreOverlayFocus } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import './businessImagePreview.css'
 import { isUsableImageDimensions } from '../../utils/imageDisplay.mjs'
-import { listProductImages } from '../../api/attachmentApi.mjs'
+import { listProductImages } from '@/common/api/attachmentReadApi.mjs'
 import {
   selectSavedProductImages,
   selectSavedSupplementalProductImages,

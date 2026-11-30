@@ -7,6 +7,7 @@ import { PRODUCTION_WIP_ROUTE_CODE } from '../../web/src/erp/utils/productionWip
 import { BUSINESS_ROUTE_PATHS as ROUTES } from '../../web/src/erp/utils/masterDataOrderView.mjs';
 import { RpcErrorCode as CODE } from '../../web/src/common/consts/errorCodes.generated.js';
 import { login, navigate, closePage, settleRPCPage } from './transaction-browser-ui.mjs';
+import { runFulfillmentCatalog } from './transaction-fulfillment-catalog.mjs';
 
 const { expect } = createRequire(new URL('../../web/package.json', import.meta.url))('playwright/test');
 const today = () => new Date().toISOString().slice(0, 10);
@@ -520,14 +521,24 @@ export async function runFulfillmentBranches(context) {
   for (const key of ['purchase_correction', 'stock_reservation', 'source_rejections', 'outsourcing_return', 'shipment_corrections', 'finance_adjustments', 'production_over_issue', 'production_scrap']) {
     const flow = { key, passed: false, browserReadback: [] }; report.branchFlows.push(flow);
     const start = client.calls.length;
-    const result = await executors[key](context); flow.readback = result.readback;
-    await captureBranch(browser, options, report, flow, result.page);
-    try { flow.passed = true; assertFulfillmentBranchFlow(flow); } catch (error) { flow.passed = false; throw error; }
-    for (const entry of FULFILLMENT_REMAINING_STEPS.filter(row => row.caseKey === key)) report.steps.push({ ...entry, passed: true,
-      requestIDs: client.calls.slice(start).map(row => row.requestID), readback: flow.readback });
+    try {
+      const result = await executors[key](context);
+      flow.readback = result.readback;
+      await captureBranch(browser, options, report, flow, result.page);
+      flow.passed = true;
+      assertFulfillmentBranchFlow(flow);
+      for (const entry of FULFILLMENT_REMAINING_STEPS.filter((row) => row.caseKey === key)) {
+        report.steps.push({ ...entry, passed: true, requestIDs: client.calls.slice(start).map((row) => row.requestID), readback: flow.readback });
+      }
+    } catch (error) {
+      flow.passed = false;
+      if (!report.catalogAudit) throw error;
+      flow.error = context.formatError(error);
+      flow.requestIDs = client.calls.slice(start).map((row) => row.requestID);
+    }
   }
   report.branchFlows.sort((a, b) => Object.keys(FULFILLMENT_BRANCH_CASES).indexOf(a.key) - Object.keys(FULFILLMENT_BRANCH_CASES).indexOf(b.key));
-  for (const flow of report.flows) {
+  for (const flow of report.flows.filter(({ passed }) => passed)) {
     for (const fact of flow.finance) {
       const actual = (await client.rpc('finance', 'operational_fact', 'get_finance_fact', { id: fact.factID })).finance_fact;
       assert.equal(actual.status, 'SETTLED'); assert.equal(context.actions.exactMoneyCents(actual.outstanding_amount), 0);
@@ -536,4 +547,14 @@ export async function runFulfillmentBranches(context) {
     assert.equal(context.actions.inventory(client, flow.ids.finishedLotID).quantity, 0);
   }
   report.originalCasesUnchanged = true;
+}
+
+export function runCatalogHandoffs(context) {
+  return runFulfillmentCatalog({
+    ...context,
+    helpers: {
+      createPurchase, submitDocument, rejectTask, openingStock, returnContract, releasedSource, normalIssue,
+      formatError: context.formatError,
+    },
+  });
 }

@@ -3,9 +3,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import {
   createTransactionClient,
   prepareTransactionFixture,
+  prepareTransactionPurchase,
 } from "./transaction-real-backend-fixture.mjs";
 import {
   login,
@@ -35,11 +37,115 @@ import { PurchaseSourceActions } from "../../web/src/common/consts/purchaseSourc
 import { PermissionCode } from "../../web/src/common/consts/permissions.generated.mjs";
 import { assertPurchaseSourcePricesOmitted, verifyPurchaseSourceRevocation } from "./purchase-source-permissions-browser.mjs";
 import { assertPurchaseRelatedSourceEvidence, runPurchaseRelatedSourcePermissions } from "./purchase-related-source-permissions-browser.mjs";
+import {
+  PURCHASE_INBOUND_EXPECTED_STOCK,
+  PURCHASE_INBOUND_STEP,
+  purchaseInboundRecoverySteps,
+} from "./lib/purchase-inbound-replay-evidence.mjs";
 
 const require = createRequire(
   new URL("../../web/package.json", import.meta.url),
 );
 const { chromium, expect } = require("playwright/test");
+
+function purchaseLotStock(client, lotID) {
+  assert.ok(Number.isSafeInteger(lotID) && lotID > 0);
+  return client.query(
+    `SELECT json_build_object('quantity',COALESCE((SELECT sum(quantity) FROM inventory_balances WHERE lot_id=${lotID}),0),'transactions',(SELECT count(*) FROM inventory_txns WHERE lot_id=${lotID}))`,
+  );
+}
+
+function purchaseLotLedger(client, lotID) {
+  assert.ok(Number.isSafeInteger(lotID) && lotID > 0);
+  return client.query(
+    `SELECT COALESCE(json_agg(json_build_object('id',p.id,'quantity',p.quantity,'direction',p.direction,'sourceID',p.source_id,'sourceType',p.source_type) ORDER BY p.id),'[]'::json)
+      FROM (SELECT id,quantity,direction,source_id,source_type FROM inventory_txns WHERE lot_id=${lotID} ORDER BY id LIMIT 50) p`,
+  );
+}
+
+async function verifyInboundResponseRecovery({ client, options, report, fixture, open }) {
+  const { receipt, inspection } = await prepareTransactionPurchase(
+    client, { ...options, runID: `${options.runID}-ir`, purchaseDraftOnly: false }, fixture.configHash,
+  );
+  const [item] = receipt.items;
+  assert.equal(Number(item.quantity), PURCHASE_INBOUND_EXPECTED_STOCK.quantity);
+  const { units } = await client.rpc("warehouse", "masterdata", "list_units", { limit: 100 });
+  const unit = units.find(({ id }) => id === item.unit_id);
+  assert.ok(unit?.name, "the receipt must resolve its registered inventory unit");
+  await client.rpc("quality", "quality", "pass_quality_inspection", {
+    id: inspection.id,
+    result: "PASS",
+    inspected_at: new Date().toISOString().slice(0, 10),
+    defect_rate_operator: "APPROX",
+    defect_rate_percent: "0",
+    decision_note: "模拟检查符合要求",
+    check_items: [{ name: "外观", requirement: "符合确认样", observation: "模拟外观合格", result: "PASS", scope: "FULL" }],
+  });
+  const original = (await client.rpc("warehouse", "purchase", "get_purchase_receipt", { id: receipt.id })).purchase_receipt;
+  const capture = {
+    receiptID: receipt.id,
+    receiptNo: receipt.receipt_no,
+    unitName: unit.name,
+    original: { status: original.status, canPost: original.can_post === true },
+    before: purchaseLotStock(client, item.lot_id),
+    fault: null,
+    reopened: null,
+    after: null,
+    ledger: [],
+  };
+  report.inboundRecovery = capture;
+  const flow = { key: "purchase_inbound_response_recovery", passed: false };
+  report.flows.push(flow);
+  const assertStep = (key) => {
+    const step = purchaseInboundRecoverySteps(capture).find((entry) => entry.key === key);
+    assert.equal(step.status, "passed", `${step.label}: ${JSON.stringify(step.assertions)}`);
+  };
+  assertStep("ready");
+
+  const route = `${BUSINESS_ROUTE_PATHS.purchaseReceipts}?receipt_id=${receipt.id}`;
+  const page = await open("warehouse", route, receipt.id);
+  await pageAction(page, "确认材料入库");
+  const confirm = page.locator(".ant-popover:visible").getByRole("button", { name: "确认材料入库", exact: true });
+  await expect(confirm).toBeVisible();
+  const responseStart = report.browserRPC.length;
+  const fault = await dropRealResponse(page, options, "purchase", "post_purchase_receipt");
+  try {
+    await confirm.click();
+    await expect.poll(() => Boolean(fault.state.captured)).toBe(true);
+    await fault.remove();
+    await expect.poll(() => fault.state.failureObserved === true).toBe(true);
+  } finally {
+    flow.transportFault = faultEvidence(fault.state);
+    capture.fault = {
+      ...flow.transportFault,
+      requestID: fault.state.requestID ?? null,
+      receiptID: fault.state.params?.id ?? null,
+      browserFailureObserved: fault.state.failureObserved === true && !report.browserRPC.slice(responseStart)
+        .some(({ role, method }) => role === "warehouse" && method === "post_purchase_receipt"),
+    };
+  }
+  assertStep("response");
+
+  const { purchase_receipt: reopened } = await clickRPC(
+    page, "get_purchase_receipt", () => page.reload({ waitUntil: "domcontentloaded" }),
+  );
+  const row = page.locator(`.ant-table-row[data-row-key="${receipt.id}"]:visible`);
+  await expect(row.getByText(receipt.receipt_no, { exact: true })).toBeVisible();
+  capture.reopened = {
+    id: reopened.id,
+    number: reopened.receipt_no,
+    status: reopened.status,
+    itemPosted: reopened.items.some((entry) => entry.id === item.id && entry.lot_id === item.lot_id
+      && entry.unit_id === item.unit_id && entry.posted === true),
+    visiblePosted: await row.getByText("已过账", { exact: true }).isVisible(),
+  };
+  capture.after = purchaseLotStock(client, item.lot_id);
+  capture.ledger = purchaseLotLedger(client, item.lot_id);
+  assertStep("reopen");
+  assertStep("ledger");
+  flow.passed = true;
+}
+
 export const PURCHASE_CHAIN_MAIN_STEPS = Object.freeze([
   "purchase_order:starts_process:purchase_approval",
   "purchase_approval:creates_task:purchase_task",
@@ -47,7 +153,7 @@ export const PURCHASE_CHAIN_MAIN_STEPS = Object.freeze([
   "purchase_approval:creates_fact_draft:purchase_receipt",
   "purchase_receipt:creates_fact_draft:purchase_quality",
   "purchase_quality:posts_fact:purchase_accepted",
-  "purchase_accepted:posts_fact:purchase_lot",
+  PURCHASE_INBOUND_STEP,
   "purchase_lot:creates_fact_draft:purchase_payable_draft",
   "purchase_payable_draft:posts_fact:purchase_payable",
 ]);
@@ -128,6 +234,9 @@ export function assertPurchaseChainBrowserEvidence(report) {
     assert.equal(report.checks[key], true, key);
   assert.ok(report.flows[0].transportFault.injected);
   assert.equal(report.flows[0].transportFault.backendCode, 0);
+  if (report.inboundRecovery) {
+    assert.ok(purchaseInboundRecoverySteps(report.inboundRecovery).every(({ status }) => status === "passed"));
+  }
 }
 
 export async function runPurchaseChainBrowser(environment) {
@@ -136,6 +245,7 @@ export async function runPurchaseChainBrowser(environment) {
     fourK: true,
     outputDir: path.join(environment.outputDir, "purchase-chain"),
   };
+  const reportPath = path.join(options.outputDir, "report.json");
   const client = createTransactionClient(options);
   const report = {
     status: "running",
@@ -152,6 +262,11 @@ export async function runPurchaseChainBrowser(environment) {
     fixtureBoundary:
       "模拟主数据与采购草稿由正式 API 准备；采购保存、提交、审批、收货、质检、入库、应付创建和过账由各岗位真实浏览器执行。",
     scope: "desktop_purchase_chain",
+  };
+  const writeReport = async () => {
+    const staged = `${reportPath}.tmp`;
+    await fs.writeFile(staged, JSON.stringify(report, null, 2) + "\n", { mode: 0o600 });
+    await fs.rename(staged, reportPath);
   };
   const sessions = new Map();
   let browser, activePage;
@@ -170,6 +285,12 @@ export async function runPurchaseChainBrowser(environment) {
         sessions.set(role, await login(browser, options, role, report));
       activePage = sessions.get(role).page;
       return activePage;
+    };
+    const finishRole = async (role) => {
+      const { page, context } = sessions.get(role);
+      await closePage(page, context);
+      sessions.delete(role);
+      if (activePage === page) activePage = null;
     };
     const facts = () =>
       client.query(
@@ -231,13 +352,11 @@ export async function runPurchaseChainBrowser(environment) {
         screenshot,
       });
     };
-    const popup = (page, method) =>
-      clickRPC(page, method, () =>
-        page
-          .locator(".ant-popover:visible")
-          .getByRole("button", { name: "确认", exact: true })
-          .click(),
-      );
+    const popup = async (page, method, label) => {
+      const confirm = page.locator(".ant-popover:visible").getByRole("button", { name: label, exact: true });
+      await expect(confirm).toBeVisible();
+      return clickRPC(page, method, () => confirm.click());
+    };
     browser = await chromium.launch({ headless: true });
     let page = await open(
       "purchase",
@@ -312,19 +431,15 @@ export async function runPurchaseChainBrowser(environment) {
     );
     page = await pageFor("boss");
     await navigate(page, `${options.baseURL}/erp/task-board`);
-    await page
-      .getByPlaceholder("订单 / 产品 / 物料 / 款号", { exact: true })
-      .fill(order.purchase_order_no);
-    await page
-      .getByPlaceholder("订单 / 产品 / 物料 / 款号", { exact: true })
-      .press("Enter");
+    const approvalSearch = page.getByPlaceholder("搜单号、产品、物料", { exact: true });
+    await approvalSearch.fill(order.purchase_order_no);
+    await approvalSearch.press("Enter");
     await openDesktopTaskRow(page, task, order.purchase_order_no);
     const panel = page.locator(".erp-task-action-drawer:visible");
-    await panel
-      .getByRole("button", { name: "选择处理方式", exact: true })
-      .click();
+    await panel.getByRole("button", { name: "任务办理", exact: true }).click();
     await panel.getByRole("radio").filter({ hasText: "审批通过" }).click();
-    await panel.locator("textarea").fill("模拟核对采购价格和数量后通过");
+    const approvalReason = "模拟核对采购价格和数量后通过";
+    await panel.getByRole("textbox", { name: "审批意见（选填）", exact: true }).fill(approvalReason);
     await panel
       .getByRole("button", { name: "核对并确认", exact: true })
       .click();
@@ -334,9 +449,7 @@ export async function runPurchaseChainBrowser(environment) {
         .filter({ hasText: /^确认通过$/u })
         .click(),
     );
-    await expect(
-      panel.getByText("办理结果已确认", { exact: true }),
-    ).toBeVisible();
+    await expect(panel.getByRole("region", { name: "办理结果", exact: true })).toContainText(approvalReason);
     assert.equal(orderRow().lifecycle_status, "approved");
     assert.deepEqual(facts(), beforeApproval);
     report.checks.approvalNoFacts = true;
@@ -344,6 +457,8 @@ export async function runPurchaseChainBrowser(environment) {
       order: orderRow(),
       facts: facts(),
     });
+    await finishRole("boss");
+    await finishRole("purchase");
 
     page = await open(
       "warehouse",
@@ -391,10 +506,7 @@ export async function runPurchaseChainBrowser(environment) {
       `SELECT row_to_json(p) FROM purchase_order_items p WHERE id=${item.purchase_order_item_id}`,
     );
     assert.equal(sourceItem.purchase_order_id, order.id);
-    const stock = () =>
-      client.query(
-        `SELECT json_build_object('quantity',COALESCE((SELECT sum(quantity) FROM inventory_balances WHERE lot_id=${item.lot_id}),0),'transactions',(SELECT count(*) FROM inventory_txns WHERE lot_id=${item.lot_id}))`,
-      );
+    const stock = () => purchaseLotStock(client, item.lot_id);
     assert.deepEqual(stock(), { quantity: 0, transactions: 0 });
     await capture(
       3,
@@ -474,20 +586,52 @@ export async function runPurchaseChainBrowser(environment) {
       ),
       stock: stock(),
     });
+    await finishRole("quality");
     page = await open("warehouse", "/erp/warehouse/inbound", receipt.id);
     await pageAction(page, "确认材料入库");
-    await popup(page, "post_purchase_receipt");
-    assert.deepEqual(stock(), { quantity: 10, transactions: 1 });
+    await popup(page, "post_purchase_receipt", "确认材料入库");
+    await settleRPCPage(page);
+    const replay = {
+      receiptID: receipt.id,
+      firstRequestID: report.browserRPC.findLast((call) =>
+        call.role === "warehouse" && call.method === "post_purchase_receipt" && call.code === 0
+      )?.requestID ?? null,
+      initial: stock(),
+      replayStarted: false,
+      replayRequestID: null,
+      replayCode: null,
+      after: null,
+      snapshotUnchanged: null,
+      ledger: [],
+    };
+    report.inboundReplay = replay;
+    assert.deepEqual(replay.initial, PURCHASE_INBOUND_EXPECTED_STOCK);
     const posted = snapshot();
-    await client.rpc("warehouse", "purchase", "post_purchase_receipt", {
+    replay.replayStarted = true;
+    const repeated = await client.raw("warehouse", "purchase", "post_purchase_receipt", {
       id: receipt.id,
     });
-    assert.deepEqual(snapshot(), posted);
+    replay.replayCode = repeated.code;
+    replay.replayRequestID = client.calls.at(-1).requestID;
+    assert.equal(repeated.code, 0, "重复确认入库的业务结果须成功");
+    const after = snapshot();
+    const observedStock = stock();
+    replay.after = observedStock;
+    replay.ledger = purchaseLotLedger(client, item.lot_id);
+    replay.snapshotUnchanged = isDeepStrictEqual(after, posted);
+    assert.deepEqual(replay.after, PURCHASE_INBOUND_EXPECTED_STOCK);
+    assert.deepEqual(after, posted);
     report.checks.inboundReplayExact = true;
     await capture(6, "warehouse", ["post_purchase_receipt"], {
       receiptID: receipt.id,
       stock: stock(),
     });
+    // Confirmed inbound evidence remains available if a later browser stage terminates.
+    await writeReport();
+    await finishRole("warehouse");
+    await verifyInboundResponseRecovery({ client, options, report, fixture, open });
+    await writeReport();
+    await finishRole("warehouse");
 
     page = await open("finance", "/erp/warehouse/inbound", receipt.id);
     report.sourcePermissions.push(await verifyPurchaseSourceRevocation({
@@ -598,7 +742,7 @@ export async function runPurchaseChainBrowser(environment) {
         'button[data-business-action-key="finance-fact-confirm"]:visible',
       )
       .click();
-    await popup(page, "post_finance_fact");
+    await popup(page, "post_finance_fact", "确认应付账款");
     const finished = payableRows();
     assert.equal(finished[0].status, "POSTED");
     const afterPost = snapshot();
@@ -622,10 +766,12 @@ export async function runPurchaseChainBrowser(environment) {
       payableCount: finished.length,
     };
     report.flows[0].passed = true;
+    await finishRole("finance");
+    await browser.close();
+    await writeReport();
+    browser = await chromium.launch({ headless: true });
     await runPurchaseRelatedSourcePermissions({ client, options, report, fixture, receipt, inspection, open, failed, snapshot });
-    for (const { page: owned, context } of sessions.values())
-      await closePage(owned, context);
-    sessions.clear();
+    for (const role of sessions.keys()) await finishRole(role);
     report.fixtureRPC = client.calls;
     const expectedDenied = new Set(report.relatedSourcePermissions.flatMap((proof) => proof.deniedRequestIDs));
     report.unexpectedRPC = report.browserRPC.filter((c) => c.code !== 0 && !(c.code === CODE.PERMISSION_DENIED && expectedDenied.has(c.requestID)));
@@ -647,10 +793,7 @@ export async function runPurchaseChainBrowser(environment) {
     if (browser) await browser.close();
     report.fixtureRPC = client.calls;
     report.finishedAt = new Date().toISOString();
-    await fs.writeFile(
-      path.join(options.outputDir, "report.json"),
-      JSON.stringify(report, null, 2) + "\n",
-    );
+    await writeReport();
   }
   return report;
 }

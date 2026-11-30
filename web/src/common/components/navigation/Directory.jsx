@@ -1,41 +1,27 @@
-import React, { forwardRef } from 'react'
-import { Button } from 'antd'
+import React, { forwardRef, useId } from 'react'
 import './directory.css'
 
 const defaultTitle = <strong>目录</strong>
 
-export function DirectoryHeader({ children = defaultTitle, actions, allExpanded, onToggleAll, className = '' }) {
+export function DirectoryHeader({ children = defaultTitle, actions, className = '' }) {
   return (
     <div className={`erp-directory-header ${className}`.trim()}>
       {children}
-      {onToggleAll || actions ? (
-        <div className="erp-directory-header__actions">
-          {onToggleAll ? (
-            <Button size="small" type="default" onClick={onToggleAll}>
-              {allExpanded ? '收起全部' : '展开全部'}
-            </Button>
-          ) : null}
-          {actions}
-        </div>
-      ) : null}
+      {actions ? <div className="erp-directory-header__actions">{actions}</div> : null}
     </div>
   )
 }
 
 const Directory = forwardRef(({
-  as: Root = 'nav', title = defaultTitle, actions, allExpanded, onToggleAll, headerClassName, className = '', children, ...props
-}, ref) => {
-  return (
-    <Root {...props} ref={ref} className={`erp-directory ${className}`.trim()}>
-      {title || actions || onToggleAll ? (
-        <DirectoryHeader className={headerClassName} allExpanded={allExpanded} onToggleAll={onToggleAll} actions={actions}>
-          {title}
-        </DirectoryHeader>
-      ) : null}
-      {children}
-    </Root>
-  )
-})
+  as: Root = 'nav', title = defaultTitle, actions, headerClassName, className = '', children, ...props
+}, ref) => (
+  <Root {...props} ref={ref} className={`erp-directory ${className}`.trim()}>
+    {title || actions ? (
+      <DirectoryHeader className={headerClassName} actions={actions}>{title}</DirectoryHeader>
+    ) : null}
+    {children}
+  </Root>
+))
 Directory.displayName = 'Directory'
 
 export default Directory
@@ -49,16 +35,40 @@ export function DirectoryItem({ className = '', href, expanded, children, ...pro
       type={href ? undefined : 'button'}
       href={href}
       className={`erp-directory-item ${className}`.trim()}
-      aria-expanded={expanded}
+      aria-expanded={expanded ?? props['aria-expanded']}
     >
-      {expanded !== undefined ? (
-        <span className="erp-directory-disclosure" aria-hidden="true" />
-      ) : null}
+      {expanded !== undefined ? <span className="erp-directory-disclosure" aria-hidden="true" /> : null}
       {children}
     </Element>
   )
 }
 
-export function DirectoryBranch({ as: Branch = 'div', className = '', ...props }) {
-  return <Branch {...props} className={`erp-directory-branch ${className}`.trim()} />
+export function DirectoryGroup({
+  as: Group = 'div', branchAs: Branch = 'div', className = '', label, itemProps,
+  expanded = true, onToggle, children, ...props
+}) {
+  const branchId = useId()
+  const { className: labelClass = '', ...labelProps } = itemProps ?? {}
+  const collapsed = Boolean(onToggle && !expanded)
+
+  return (
+    <Group {...props} className={`erp-directory-group ${className}`.trim()}>
+      {onToggle ? (
+        <DirectoryItem
+          {...labelProps}
+          className={`erp-directory-group__toggle ${labelClass}`.trim()}
+          expanded={expanded}
+          aria-controls={branchId}
+          onClick={onToggle}
+        >
+          {label}
+        </DirectoryItem>
+      ) : (
+        <div {...labelProps} className={`erp-directory-group__label ${labelClass}`.trim()}>{label}</div>
+      )}
+      <Branch className="erp-directory-branch" id={onToggle ? branchId : undefined} hidden={collapsed}>
+        {collapsed ? null : children}
+      </Branch>
+    </Group>
+  )
 }

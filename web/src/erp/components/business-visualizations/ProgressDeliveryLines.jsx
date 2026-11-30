@@ -29,7 +29,8 @@ export default function ProgressDeliveryLines({ rows, snapshotAt, onOpen, select
             key={row.id}
             className={`erp-progress-row erp-progress-line-row${selectedID === row.id ? ' is-selected' : ''}`}
             data-progress-line-id={row.id}
-            onDoubleClick={(event) => openWorkflowTaskRow(event, () => onOpen(row, 'lines'))}
+            data-row-action
+            onClick={(event) => openWorkflowTaskRow(event, () => onOpen(row, 'lines'))}
           >
             <td className="erp-progress-line-identity">
               <div className="erp-progress-identity">

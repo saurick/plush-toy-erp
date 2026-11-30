@@ -89,7 +89,7 @@ function Scene({ topic, mobile, point, select }) {
   }
 }
 
-export default function DevWorkCenterDesign({ topic: entry }) {
+export default function DevWorkCenterDesign({ topic: entry, active = true }) {
   const topic = getWorkCenterDesignTopic(entry.key)
   const [params, setParams] = useSearchParams()
   const root = useRef(null)
@@ -103,12 +103,12 @@ export default function DevWorkCenterDesign({ topic: entry }) {
     setParams(next)
   }
   useEffect(() => {
-    if (params.has('point') && !topic.points.some((item) => item.key === params.get('point'))) {
+    if (active && params.has('point') && !topic.points.some((item) => item.key === params.get('point'))) {
       const next = new URLSearchParams(params)
       next.delete('point')
       setParams(next, { replace: true })
     }
-  }, [params, setParams, topic])
+  }, [active, params, setParams, topic])
   const select = (key, from = 'sample') => {
     origin.current = from
     if (key === selected.key) {

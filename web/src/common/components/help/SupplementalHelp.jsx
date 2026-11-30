@@ -1,6 +1,6 @@
 import React, { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { InfoCircleOutlined } from '@ant-design/icons'
-import { Button, Popover, theme } from 'antd'
+import { Button, ConfigProvider, Popover, theme } from 'antd'
 import { canRestoreOverlayFocus, OverlayDialogOpenContext, useOverlayPopupAlign, useOverlayScope } from '../overlay/OverlayScopeContext.mjs'
 import './supplementalHelp.css'
 
@@ -24,6 +24,7 @@ export default function SupplementalHelp({
   'aria-label': ariaLabel,
 }) {
   const [localOpen, setLocalOpen] = useState(false)
+  const { getPopupContainer } = useContext(ConfigProvider.ConfigContext)
   const dialogOpen = useContext(OverlayDialogOpenContext)
   const scope = useOverlayScope()
   const open = (controlledOpen ?? localOpen) && !disabled && dialogOpen !== false && scope?.visible !== false
@@ -37,7 +38,7 @@ export default function SupplementalHelp({
   const controlled = controlledOpen !== undefined
   const id = useId()
   const { token } = theme.useToken()
-  const [layout, setLayout] = useState({ placement, maxHeight: 400, maxWidth: 420, shiftX: 0, narrow: false })
+  const [layout, setLayout] = useState({ placement, maxHeight: 400, maxWidth: 420, narrow: false })
 
   const changeOpen = useCallback((nextOpen) => {
     if (!controlled) setLocalOpen(nextOpen)
@@ -58,8 +59,9 @@ export default function SupplementalHelp({
   const dismiss = useCallback(() => closeRef.current({ restoreFocus: false }), [])
 
   const updateLayout = useCallback(() => {
-    const box = triggerRef.current?.getBoundingClientRect()
-    if (!box) return
+    const trigger = triggerRef.current
+    if (!trigger) return
+    const box = trigger.getBoundingClientRect()
     const pane = scope?.enabled ? scope.host.getBoundingClientRect() : null
     const bounds = {
       left: Math.max(0, pane?.left || 0),
@@ -67,17 +69,28 @@ export default function SupplementalHelp({
       top: Math.max(0, pane?.top || 0),
       bottom: Math.min(window.innerHeight, pane?.bottom ?? window.innerHeight),
     }
+    for (let node = getPopupContainer?.(trigger); node && node !== document.body; node = node.parentElement) {
+      const style = getComputedStyle(node)
+      const rect = node.getBoundingClientRect()
+      if (/^(auto|scroll|hidden|clip)$/u.test(style.overflowX)) {
+        const left = rect.left + node.clientLeft
+        bounds.left = Math.max(bounds.left, left)
+        bounds.right = Math.min(bounds.right, left + node.clientWidth)
+      }
+      if (/^(auto|scroll|hidden|clip)$/u.test(style.overflowY)) {
+        const top = rect.top + node.clientTop
+        bounds.top = Math.max(bounds.top, top)
+        bounds.bottom = Math.min(bounds.bottom, top + node.clientHeight)
+      }
+    }
     const narrow = bounds.right - bounds.left <= 767
     const below = bounds.bottom - box.bottom - 16
     const above = box.top - bounds.top - 16
     const nextPlacement = narrow ? (below >= above ? 'bottom' : 'top') : placement
     const maxWidth = Math.max(160, Math.min(width || 420, bounds.right - bounds.left - 32))
-    const popupWidth = Math.min(width || contentRef.current?.closest('.ant-popover')?.getBoundingClientRect().width || maxWidth, maxWidth)
-    const centeredLeft = box.left + box.width / 2 - popupWidth / 2
-    const shiftX = narrow ? Math.max(bounds.left + 16, Math.min(bounds.right - popupWidth - 16, centeredLeft)) - centeredLeft : 0
     const maxHeight = Math.max(80, Math.min(500, (narrow ? Math.max(above, below) : bounds.bottom - bounds.top - 32) - 64))
-    setLayout((previous) => previous.placement === nextPlacement && previous.maxHeight === maxHeight && previous.maxWidth === maxWidth && previous.shiftX === shiftX && previous.narrow === narrow ? previous : { placement: nextPlacement, maxHeight, maxWidth, shiftX, narrow })
-  }, [placement, scope?.enabled, scope?.host, width])
+    setLayout((previous) => previous.placement === nextPlacement && previous.maxHeight === maxHeight && previous.maxWidth === maxWidth && previous.narrow === narrow ? previous : { placement: nextPlacement, maxHeight, maxWidth, narrow })
+  }, [getPopupContainer, placement, scope?.enabled, scope?.host, width])
   const show = () => {
     updateLayout()
     changeOpen(true)
@@ -129,7 +142,8 @@ export default function SupplementalHelp({
   }, [open, close, dismiss])
 
   const align = useOverlayPopupAlign(layout.narrow ? {
-    offset: [layout.shiftX, (token.marginXXS + token.sizePopupArrow / 2) * (layout.placement === 'top' ? -1 : 1)],
+    offset: [0, (token.marginXXS + token.sizePopupArrow / 2) * (layout.placement === 'top' ? -1 : 1)],
+    overflow: { shiftX: true, shiftY: true },
   } : undefined)
   return (
     <Popover

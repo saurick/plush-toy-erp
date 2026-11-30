@@ -7,14 +7,14 @@ import { RpcErrorCode } from '../../web/src/common/consts/errorCodes.generated.j
 import { BUSINESS_ROUTE_PATHS } from '../../web/src/erp/utils/masterDataOrderView.mjs'
 import { browserRPCURL } from './browser-write-target.mjs'
 import { prepareTransactionPurchase } from './transaction-real-backend-fixture.mjs'
-import { clickRPC, modal, pageAction, selectRow, settleRPCPage } from './transaction-browser-ui.mjs'
+import { clickRPC, pageAction, selectRow, settleRPCPage } from './transaction-browser-ui.mjs'
 import { verifyPurchaseSourceRevocation } from './purchase-source-permissions-browser.mjs'
 
 const require = createRequire(new URL('../../web/package.json', import.meta.url))
 const { expect } = require('playwright/test')
 
 export const PURCHASE_RELATED_SOURCE_CASES = Object.freeze([
-  { key: 'receipt-return', actionKey: 'receiptReturn', role: 'warehouse', menu: '仓储管理 → 入库办理 → 采购收货 → 生成采购退货', button: '生成采购退货', title: '从入库单生成采购退货', quantity: '退货数量', submit: '生成退货草稿', table: 'purchase_returns', result: 'purchase_return', chain: 'purchase_posting_corrections', step: 'posted_purchase_receipt:returns:purchase_return_correction' },
+  { key: 'receipt-return', actionKey: 'receiptReturn', role: 'warehouse', menu: '仓储管理 → 入库办理 → 采购收货 → 更多操作 → 生成采购退货', button: '生成采购退货', title: '从入库单生成采购退货', fromMore: true, quantity: '退货数量', submit: '生成退货草稿', table: 'purchase_returns', result: 'purchase_return', chain: 'purchase_posting_corrections', step: 'posted_purchase_receipt:returns:purchase_return_correction' },
   { key: 'receipt-adjustment', actionKey: 'receiptAdjustment', role: 'warehouse', menu: '仓储管理 → 入库办理 → 采购收货 → 登记入库调整', button: '登记入库调整', title: '登记采购入库调整', quantity: '调整数量', submit: '生成调整草稿', table: 'purchase_receipt_adjustments', result: 'purchase_receipt_adjustment', chain: 'purchase_posting_corrections', step: 'posted_purchase_receipt:creates_fact_draft:purchase_adjustment_correction' },
   { key: 'quality-return', actionKey: 'qualityReturn', role: 'purchase', menu: '质检管理 → 质量检验 → 已入库后追加检验不合格 → 不合格处置', button: '不合格处置', title: '退供应商', quantity: '本次退货数量', submit: '生成退货草稿', table: 'purchase_returns', result: 'purchase_return', readMethod: 'list_purchase_returns', chain: 'purchase_posting_corrections', step: 'posted_purchase_receipt:returns:purchase_return_correction' },
   { key: 'rejection-disposition', actionKey: 'rejectionDisposition', role: 'purchase', menu: '质检管理 → 质量检验 → 首次来料不合格 → 不合格处置', button: '不合格处置', title: '首次来料不合格退厂处置', quantity: '处置数量', submit: '生成处置草稿', table: 'purchase_rejection_dispositions', result: 'purchase_rejection_disposition', readMethod: 'list_purchase_rejection_dispositions', chain: 'purchase_quality_disposition', step: 'rejected_purchase_quality:creates_fact_draft:purchase_disposition' },
@@ -117,15 +117,15 @@ export async function runPurchaseRelatedSourcePermissions({ client, options, rep
     const proof = await verifyPurchaseSourceRevocation({
       client, page, role: entry.role, action, permission, params, failed, outputDir: options.outputDir,
       proofKey: entry.key, button: entry.button, title: entry.title, selectionID: source.id,
+      formPage: !fromQuality,
+      fromMore: entry.fromMore,
       fieldLabel, initialValue: entry.actionKey === 'rejectionDisposition' ? '首次来料检验不合格' : '', closeText, verifyOwnPermission: true,
-      exercise: async ({ setPermissions, original, refreshProfile }) => {
-        await selectRow(page, source.id)
+      exercise: async ({ setPermissions, original, refreshProfile, openEditor }) => {
         if (entry.readMethod) {
-          await verifyLateRead({ page, options, entry, permission, setPermissions, original, refreshProfile })
           await selectRow(page, source.id)
+          await verifyLateRead({ page, options, entry, permission, setPermissions, original, refreshProfile })
         }
-        await pageAction(page, entry.button)
-        let editor = await modal(page, entry.title)
+        const editor = await openEditor()
         await expect(editor.getByLabel(fieldLabel, { exact: true })).toHaveValue(entry.actionKey === 'rejectionDisposition' ? '首次来料检验不合格' : '')
         await fill(editor)
         const before = snapshot()
@@ -142,14 +142,12 @@ export async function runPurchaseRelatedSourcePermissions({ client, options, rep
           await refreshProfile()
         }
         const deniedRequestIDs = report.browserRPC.slice(offset).filter((call) => call.method === action.method && call.code === RpcErrorCode.PERMISSION_DENIED).map((call) => call.requestID)
-        await selectRow(page, source.id)
-        await pageAction(page, entry.button)
-        editor = await modal(page, entry.title)
-        await expect(editor.getByLabel(entry.quantity, { exact: true })).toHaveValue('')
-        await fill(editor)
+        const restored = await openEditor()
+        await expect(restored.getByLabel(entry.quantity, { exact: true })).toHaveValue('')
+        await fill(restored)
         const ledger = client.query(`SELECT json_build_object('inventory',(SELECT count(*) FROM inventory_txns),'finance',(SELECT count(*) FROM finance_facts))`)
         const createdOffset = report.browserRPC.length
-        const result = await clickRPC(page, action.method, () => editor.getByRole('button', { name: entry.submit, exact: true }).click())
+        const result = await clickRPC(page, action.method, () => restored.getByRole('button', { name: entry.submit, exact: true }).click())
         const created = result[entry.result]
         assert(created?.id > 0)
         const row = client.query(`SELECT row_to_json(p) FROM ${entry.table} p WHERE id=${Number(created.id)}`)
@@ -161,7 +159,7 @@ export async function runPurchaseRelatedSourcePermissions({ client, options, rep
         await page.screenshot({ path: path.join(options.outputDir, createdScreenshot), fullPage: false })
         const requestIDs = report.browserRPC.slice(createdOffset).filter((call) => call.method === action.method && call.code === 0).map((call) => call.requestID)
         if (entry.actionKey === 'rejectionDisposition') {
-          await editor.getByRole('button', { name: closeText, exact: true }).click()
+          await restored.getByRole('button', { name: closeText, exact: true }).click()
         } else if (!fromQuality) {
           const records = page.getByRole('dialog', { name: /^退货与调整记录/u })
           await expect(records).toBeVisible()

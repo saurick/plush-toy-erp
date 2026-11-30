@@ -11,15 +11,15 @@
 }
 
 .erp-dev-workspace-nav {
+  --erp-main-sidebar-divider: var(--dev-nav-border);
+  --erp-main-sidebar-menu-flex: 1 1 auto;
+
   position: fixed;
   z-index: 30;
   top: 0;
   left: 0;
-  display: flex;
   width: var(--erp-sidebar-width);
   height: 100vh;
-  min-height: 0;
-  flex-direction: column;
   overflow: hidden;
   border-right: 1px solid var(--dev-nav-border);
   border-radius: 0;
@@ -44,12 +44,6 @@
 .erp-dev-route-transition__loading.loading-page--inline {
   min-height: 100%;
   padding: 24px;
-}
-
-.erp-dev-workspace-nav__brand {
-  display: flex;
-  align-items: center;
-  border-bottom: 1px solid var(--dev-nav-border);
 }
 
 .erp-dev-workspace-nav__brand-mark {
@@ -162,9 +156,7 @@
 
 .erp-dev-workspace-nav__routes {
   display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
-  overflow-y: auto;
 }
 
 .erp-dev-workspace-nav__primary {
@@ -244,7 +236,6 @@
 
 .erp-dev-workspace-nav__actions {
   display: grid;
-  border-top: 1px solid var(--dev-nav-border);
 }
 
 .erp-dev-workspace-nav__theme-toggle.erp-appearance-trigger.ant-btn {
@@ -348,10 +339,10 @@
   }
 
   .erp-dev-workspace-nav {
+    --erp-main-sidebar-display: grid;
+
     z-index: 30;
     top: 8px;
-    display: grid;
-    min-height: 0;
     margin: 0 auto 12px;
   }
 

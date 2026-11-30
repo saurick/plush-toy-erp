@@ -96,15 +96,23 @@ test('node and edge inspection supports focus, pointer, touch-style click, Escap
     const selected = []
     const cleanup = bindMermaidNodeActions(canvas, [{ id: 'N0', label: '待审核', description: '同源说明', data: { 'graph-node': 'submitted' }, expanded: true, controls: 'rules' }], (id) => selected.push(id), 'N0', {
       edges: [{ id: 'E0', label: '查看批准条件', description: '必须具备审核权限', key: 'approve', selectId: 'N0', data: { 'graph-edge': 'approve', from: 'submitted', to: 'approved' } }],
-      onInspect: (item) => inspected.push(item?.description ?? null),
+      onInspect: (item, _trigger, input) => inspected.push([item?.description ?? null, input]),
     })
     const node = canvas.querySelector('g.node')
     assert.equal(node.getAttribute('data-graph-node'), 'submitted')
     assert.equal(node.getAttribute('aria-controls'), 'rules')
     const edge = canvas.querySelector('.edgeLabel')
-    for (const type of ['pointerenter', 'focus', 'click']) edge.dispatchEvent(new window.Event(type, { bubbles: true }))
+    edge.dispatchEvent(new window.PointerEvent('pointerenter', { pointerType: 'touch' }))
+    edge.dispatchEvent(new window.PointerEvent('pointerenter', { pointerType: 'mouse' }))
+    edge.dispatchEvent(new window.FocusEvent('focus'))
+    edge.dispatchEvent(new window.PointerEvent('click', { bubbles: true, pointerType: 'touch', detail: 1 }))
     edge.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    assert.deepEqual(inspected, ['必须具备审核权限', '必须具备审核权限', '必须具备审核权限', null])
+    assert.deepEqual(inspected, [
+      ['必须具备审核权限', 'hover'],
+      ['必须具备审核权限', 'focus'],
+      ['必须具备审核权限', 'touch'],
+      [null, undefined],
+    ])
     assert.deepEqual(selected, ['N0'])
     assert.equal(canvas.querySelector('path').getAttribute('data-graph-wire'), 'approve')
     cleanup()

@@ -86,14 +86,14 @@ export default function FulfillmentSubflow({
               </Button>
         ) : null}
             {selected.details.length > 1 ? (
-              <details className="erp-dev-disclosure erp-dev-fulfillment-guide__instructions">
-                <summary>节点规则</summary>
+              <section className="erp-dev-reading-section erp-dev-fulfillment-guide__instructions">
+                <h3>节点规则</h3>
                 {selected.details.slice(1).map((detail) => (
                   <p key={detail.text}>
                     {detail.label}：{detail.text}
                   </p>
             ))}
-              </details>
+              </section>
         ) : null}
           </div>
       ) : <Empty description="本环节没有同时满足条件的动作" detail="结构图保留上下游位置，移除筛选可恢复查看。" />}

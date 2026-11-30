@@ -1,10 +1,9 @@
-import { installMissingTestingCoverage } from './devTestingOverviewAssertions.mjs'
 import { styleRpcResult } from './rpcMockResult.mjs'
 
 export function createSearchCompositionScenarios({ assert, assertNoHorizontalOverflow, outputDir, path }) {
   const cases = [
-    { name: 'design-reference', path: '/__dev/ui-design?view=specification&read=reference', label: '搜索设计图解', queryKey: 'q' },
-    { name: 'design-guide', path: '/__dev/ui-design?view=rationale&read=guide', label: '搜索设计图解', queryKey: 'q', themeMode: 'dark' },
+    { name: 'design-reference', path: '/__dev/ui-design?view=specification&read=reference', label: '搜索图解、章节或正文', queryKey: 'q' },
+    { name: 'design-guide', path: '/__dev/ui-design?view=rationale&read=guide', label: '搜索图解、章节或正文', queryKey: 'q', themeMode: 'dark' },
     { name: 'controls', path: '/__dev/ui-design?page=controls&control=components', label: '搜索组件设计', queryKey: 'controlq', width: 1280 },
     { name: 'skills', path: '/__dev/project-skills', label: '搜索任务或 Skill', queryKey: 'q' },
     { name: 'docs', path: '/__dev/docs', label: '搜索项目文档' },
@@ -13,7 +12,8 @@ export function createSearchCompositionScenarios({ assert, assertNoHorizontalOve
     { name: 'integration', path: '/__dev/integration', label: '搜索接口名称、方法名或用途', queryKey: 'q' },
     { name: 'product', path: '/__dev/product-core', label: '搜索产品能力', queryKey: 'q' },
     { name: 'usability', path: '/__dev/business-usability', label: '搜索页面说明', queryKey: 'q' },
-    { name: 'testing-map', path: '/__dev/testing', label: '搜索项目测试流程', beforeNavigate: installMissingTestingCoverage },
+    { name: 'commands', path: '/__dev/testing?view=commands', label: '搜索命令、来源、验收词', queryKey: 'q' },
+    { name: 'presets', path: '/__dev/testing?view=guide&guide=presets', label: '搜索常用检查', queryKey: 'q' },
     { name: 'rules', path: '/__dev/testing?view=coverage&coverage=rules', label: '搜索关键规则', queryKey: 'ruleQuery' },
     { name: 'quality', path: '/__dev/quality-gates?view=governance', label: '搜索门禁名称或风险', queryKey: 'q' },
     { name: 'version-history', path: '/__dev/version-center?view=history', label: '搜索版本、SHA 或操作 ID', queryKey: 'history_q' },

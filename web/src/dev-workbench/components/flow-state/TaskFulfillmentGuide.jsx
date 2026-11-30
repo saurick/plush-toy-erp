@@ -7,7 +7,7 @@ import FilterSelect from '@/common/components/select/FilterSelect'
 import { DEV_FLOW_FINANCE_RELATIONS_TAB, DEV_FLOW_STATE_QUERY_KEYS as queryKeys, readDevFlowRelationFilters, patchDevFlowRelationFilters } from '../../pages/devFlowStateQuery.mjs'
 import { devFlowExplorerChainURL } from '../../config/devRoutes.mjs'
 import { FLOW_READING_CONTEXT_KEYS } from '../../pages/devFlowViewContext.mjs'
-import { buildFulfillmentRelations, buildChainActionRelations, relationMatches, relationFiltersActive } from '../../config/devFulfillmentRelations.mjs'
+import { buildFulfillmentRelations, relationMatches, relationFiltersActive } from '../../config/devFulfillmentRelations.mjs'
 import { BusinessChainRoleFilter } from './BusinessRelationFilters.jsx'
 import BusinessActionRelations from './BusinessActionRelations.jsx'
 import { WorkflowTaskDiscoveryCatalog as catalog } from '../../../common/consts/workflowTaskDiscovery.generated.mjs'
@@ -47,24 +47,6 @@ const structureTabs = [
 ]
 const exceptionOptions = catalog.exception_guides.map(({ key, label }) => ({ value: key, label }))
 
-function ExceptionActionRelations({ actions, selectedKey, restoreOpen, onSelect, onOpenRules }) {
-  const [open, setOpen] = React.useState(() => restoreOpen || actions.some((action) => action.key === selectedKey))
-
-  return (
-    <details className="erp-dev-disclosure" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>关联动作与规则</summary>
-      {open ? (
-        <BusinessActionRelations
-          actions={actions}
-          selectedKey={selectedKey}
-          onSelect={onSelect}
-          onOpenRules={onOpenRules}
-        />
-      ) : null}
-    </details>
-  )
-}
-
 export default function TaskFulfillmentGuide({
   businessCatalog,
   steps = catalog.fulfillment_flow,
@@ -86,7 +68,6 @@ export default function TaskFulfillmentGuide({
   const showMain = view === 'main'
   const showFinance = view === DEV_FLOW_FINANCE_RELATIONS_TAB
   const guideKey = searchParams.get(queryKeys.exception)
-  const restoredFrame = location.state?.flowRestoreFrame
   const selection = guideKey
     ? selectFulfillmentException({
         guideKey,
@@ -98,13 +79,6 @@ export default function TaskFulfillmentGuide({
   const openActionRules = onOpenView ? (action) => onOpenView('states', {
     [queryKeys.flow]: action.machineKeys.length === 1 ? action.machineKeys[0] : null,
     [queryKeys.relationAction]: action.key,
-    ...(selection?.guide ? {
-      [queryKeys.chain]: action.chainKey,
-      [queryKeys.node]: null,
-      [queryKeys.role]: null,
-      [queryKeys.relationMachine]: null,
-      [queryKeys.relationPermission]: null,
-    } : {}),
   }) : undefined
   const current =
     steps.find(
@@ -118,8 +92,7 @@ export default function TaskFulfillmentGuide({
     : null
   const canReturn = Boolean(selection && current)
   const relatedChainKey = selection?.guide ? selection.guide.business_chain : current?.business_chain
-  const relatedChain = businessCatalog.businessChains.find((chain) => chain.key === relatedChainKey)
-  const exceptionActions = selection?.guide && relatedChain ? buildChainActionRelations(businessCatalog, relatedChain) : []
+  const relatedChainKnown = businessCatalog.businessChains.some((chain) => chain.key === relatedChainKey)
   const detailStep = selection
     ? steps.find((step) => step.stage === selection.origin?.stage) ||
       selection.origin
@@ -356,11 +329,11 @@ export default function TaskFulfillmentGuide({
                   /> : null}
                 </>
               )}
-              <details
-                className="erp-dev-disclosure erp-dev-fulfillment-guide__instructions"
+              <section
+                className="erp-dev-reading-section erp-dev-fulfillment-guide__instructions"
                 key={current.stage}
               >
-                <summary>办理规则与受阻处理</summary>
+                <h3>办理规则与受阻处理</h3>
                 <p>{current.result}</p>
                 {current.handoffs?.map((text) => (
                   <p key={text}>{text}</p>
@@ -389,18 +362,10 @@ export default function TaskFulfillmentGuide({
                     </div>
                   </div>
                 ) : null}
-              </details>
+              </section>
             </div>
           ) : null}
-          {exceptionActions.length ? <ExceptionActionRelations
-            key={`actions:${selection.guide.key}`}
-            restoreOpen={restoredFrame?.search === searchParams.toString() && restoredFrame.focus === '查看动作规则'}
-            onOpenRules={openActionRules}
-            actions={exceptionActions}
-            selectedKey={searchParams.get(queryKeys.relationAction)}
-            onSelect={(key) => update((next) => next.set(queryKeys.relationAction, key))}
-          /> : null}
-          {!scoped && !selection?.invalid && relatedChain ? (
+          {!scoped && !selection?.invalid && relatedChainKnown ? (
             <>
               <DevReadingLink
                 to={devFlowExplorerChainURL(relatedChainKey)}
@@ -408,18 +373,19 @@ export default function TaskFulfillmentGuide({
               >
                 在流程探索中查看链路
               </DevReadingLink>
-              <ChainCapabilityLinks chainKey={relatedChainKey} fromLabel="业务链路" />
-              <details className="erp-dev-disclosure">
-                <summary>数据与验证</summary>
-                <ChainEvidenceLinks chainKey={relatedChainKey} fromLabel="业务链路" />
-              </details>
+              {!selection ? (
+                <>
+                  <ChainCapabilityLinks chainKey={relatedChainKey} fromLabel="业务链路" />
+                  <section className="erp-dev-reading-section">
+                    <h3>数据与验证</h3>
+                    <ChainEvidenceLinks chainKey={relatedChainKey} fromLabel="业务链路" />
+                  </section>
+                </>
+              ) : null}
             </>
           ) : null}
         </section>
       ) : null}
-      <p className="erp-dev-fulfillment-guide__boundary">
-        流程示意，非实际进度；任务完成不代替正式业务结果。
-      </p>
     </section>
   )
 }

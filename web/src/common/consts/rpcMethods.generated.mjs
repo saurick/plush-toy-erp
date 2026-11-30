@@ -333,6 +333,7 @@ export const RpcMethod = Object.freeze({
     CANCEL_PURCHASE_ORDER: 'cancel_purchase_order',
     CLOSE_PURCHASE_ORDER: 'close_purchase_order',
     COMPLETE_PURCHASE_ORDER_TERMS: 'complete_purchase_order_terms',
+    GET_MATERIAL_PREPARATION_CHECK: 'get_material_preparation_check',
     GET_PURCHASE_ORDER: 'get_purchase_order',
     GET_PURCHASE_ORDER_RECEIPT_PROGRESS: 'get_purchase_order_receipt_progress',
     LIST_PURCHASE_FOLLOWUPS: 'list_purchase_followups',

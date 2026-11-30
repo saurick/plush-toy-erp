@@ -1,4 +1,5 @@
 import { isWorkflowApprovalTask } from '../erp/utils/workflowTaskActionContract.mjs'
+import { buildWorkflowTaskDocumentPageMock, matchesWorkflowTaskMockListFilters } from './workflowTaskBoardMock.mjs'
 
 const WORKFLOW_ROLE_TASK_VIEW_KEYS = new Set([
   'todo',
@@ -11,6 +12,21 @@ const WORKFLOW_ROLE_TASK_QUERY_KEYS = new Set([
   'role_key',
   'limit',
   'cursor',
+  'document_view',
+  'document_anchor',
+  'document_offset',
+  'keyword',
+  'status_key',
+  'sort_key',
+  'due',
+  'source_type',
+  'period',
+  'date_from',
+  'date_to',
+  'module_key',
+  'stage_key',
+  'chain_key',
+  'assignee',
 ])
 const WORKFLOW_TASK_STATUS_KEYS = new Set([
   'ready',
@@ -113,18 +129,15 @@ export function buildWorkflowRoleTaskPageMock({
     }
   }
 
+  const roleCanSee = (task, viewKey) =>
+    (viewKey === 'risk' && crossRoleRiskAllowed) ||
+    normalizedText(task.owner_role_key) === query.roleKey ||
+    (Number.isSafeInteger(adminID) && adminID > 0 && Number(task.assignee_id || 0) === adminID)
+
   const visibleForView = (viewKey, beforeID = 0) =>
     normalizedTasks
       .filter((task) => !beforeID || task.id < beforeID)
-      .filter((task) => {
-        if (viewKey === 'risk' && crossRoleRiskAllowed) return true
-        return (
-          normalizedText(task.owner_role_key) === query.roleKey ||
-          (Number.isSafeInteger(adminID) &&
-            adminID > 0 &&
-            Number(task.assignee_id || 0) === adminID)
-        )
-      })
+      .filter((task) => roleCanSee(task, viewKey))
       .filter((task) => {
         if (viewKey === 'todo') {
           return ['ready', 'blocked'].includes(task.task_status_key)
@@ -146,9 +159,37 @@ export function buildWorkflowRoleTaskPageMock({
         )
       })
 
-  const visible = visibleForView(query.viewKey, cursor.beforeID).sort(
-    (left, right) => right.id - left.id
-  )
+  const visible = visibleForView(query.viewKey, cursor.beforeID)
+    .filter((task) => matchesWorkflowTaskMockListFilters(task, params, cursor.snapshotAt))
+    .sort((left, right) => {
+      if (query.viewKey === 'history') {
+        const delta = Number(right.completed_at || 0) - Number(left.completed_at || 0)
+        if (delta) return delta
+      } else if (params.sort_key === 'due') {
+        const delta = (left.due_at || Infinity) - (right.due_at || Infinity)
+        if (delta) return delta
+      } else if (['newest', 'oldest'].includes(params.sort_key)) {
+        const delta = Number(right.created_at || 0) - Number(left.created_at || 0)
+        if (delta) return params.sort_key === 'oldest' ? -delta : delta
+      }
+      return right.id - left.id
+    })
+
+  if (params.document_view) {
+    return buildWorkflowTaskDocumentPageMock({
+      candidates: visible,
+      visibleTasks: normalizedTasks.filter((task) => {
+        if (!roleCanSee(task, query.viewKey)) return false
+        if (query.viewKey === 'approval') return isWorkflowApprovalTask(task)
+        if (query.viewKey === 'risk' && !roleCanSee(task, 'todo')) {
+          return ['ready', 'blocked'].includes(task.task_status_key) && isRiskTask(task, cursor.snapshotAt)
+        }
+        return true
+      }),
+      params,
+      snapshotAt: cursor.snapshotAt,
+    })
+  }
 
   const hasMore = visible.length > query.limit
   const items = visible.slice(0, query.limit)
@@ -159,13 +200,7 @@ export function buildWorkflowRoleTaskPageMock({
   const counts =
     includeCounts && !query.cursor
       ? (() => {
-          const roleVisibleTasks = normalizedTasks.filter(
-            (task) =>
-              normalizedText(task.owner_role_key) === query.roleKey ||
-              (Number.isSafeInteger(adminID) &&
-                adminID > 0 &&
-                Number(task.assignee_id || 0) === adminID)
-          )
+          const roleVisibleTasks = normalizedTasks.filter((task) => roleCanSee(task, 'todo') && matchesWorkflowTaskMockListFilters(task, params, cursor.snapshotAt))
           const ready = roleVisibleTasks.filter(
             (task) => task.task_status_key === 'ready'
           ).length
@@ -183,9 +218,9 @@ export function buildWorkflowRoleTaskPageMock({
           ).length
           const todo = ready + blocked
           const history = done + rejected + withdrawn
-          const riskTasks = visibleForView('risk')
+          const riskTasks = visibleForView('risk').filter((task) => matchesWorkflowTaskMockListFilters(task, params, cursor.snapshotAt))
           return {
-            approval: visibleForView('approval').length,
+            approval: visibleForView('approval').filter((task) => matchesWorkflowTaskMockListFilters(task, params, cursor.snapshotAt)).length,
             blocked,
             done,
             history,
@@ -214,6 +249,9 @@ export function buildWorkflowRoleTaskPageMock({
     ...(counts
       ? {
           counts,
+          status_counts: visibleForView(query.viewKey)
+            .filter((task) => matchesWorkflowTaskMockListFilters(task, { ...params, status_key: '' }, cursor.snapshotAt))
+            .reduce((statusCounts, task) => ({ ...statusCounts, [task.task_status_key]: (statusCounts[task.task_status_key] || 0) + 1 }), {}),
           risk_scope: crossRoleRiskAllowed ? 'supervised' : 'role',
         }
       : {}),

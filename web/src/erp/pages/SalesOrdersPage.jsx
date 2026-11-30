@@ -170,6 +170,7 @@ function salesOwnerOptionFromText(text) {
 export default function SalesOrdersPage() {
   const modal = useModal()
   const outletContext = useBusinessPageContext()
+  const { sourceOnly, reportSourceReadError } = outletContext?.taskBusiness || {}
   const showProcessSubmissionReceipt = useProcessSubmissionReceipt()
   const reportBusinessResult = useWorkflowTaskBusinessResult()
   const navigate = useBusinessNavigate()
@@ -621,7 +622,7 @@ export default function SalesOrdersPage() {
     try {
       const routeSelectedID = Number(routeSalesOrderID || 0)
       const [result, routeOrder] = await Promise.all([
-        listSalesOrders(
+        sourceOnly ? null : listSalesOrders(
           {
             ...orderListParams,
             include_status_counts: true,
@@ -636,6 +637,7 @@ export default function SalesOrdersPage() {
       if (!request.isCurrent()) {
         return false
       }
+      reportSourceReadError?.(null)
       const listedOrders = Array.isArray(result?.sales_orders)
         ? result.sales_orders
         : []
@@ -672,7 +674,8 @@ export default function SalesOrdersPage() {
       if (isRpcAbortError(error) || !request.isCurrent()) {
         return false
       }
-      showPageLoadError(error, '加载销售订单')
+      if (reportSourceReadError) reportSourceReadError(error)
+      else showPageLoadError(error, '加载销售订单')
       return false
     } finally {
       if (request.isCurrent()) {
@@ -684,8 +687,10 @@ export default function SalesOrdersPage() {
     beginLatestRequest,
     orderListParams,
     pagination,
+    reportSourceReadError,
     routeSalesOrderID,
     setSavedProgressReturn,
+    sourceOnly,
   ])
 
   useEffect(() => {

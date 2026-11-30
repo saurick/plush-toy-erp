@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   fitMermaidZoom,
+  fitNativeDiagramZoom,
   getMermaidDirection,
   toggleMermaidDirection,
   withMermaidDirection,
@@ -143,6 +144,16 @@ test('fit all accounts for tall, wide and naturally small diagrams', () => {
     }),
     1
   )
+})
+
+test('native diagram fit caps enlargement and rounds down without a zoom floor', () => {
+  const shape = { width: 480, height: 640 }
+  assert.equal(fitNativeDiagramZoom({ ...shape, viewportWidth: 960, viewportHeight: 960 }), 1)
+  assert.equal(fitNativeDiagramZoom({ ...shape, viewportWidth: 300, viewportHeight: 500 }), 0.62)
+  assert.equal(fitNativeDiagramZoom({ ...shape, viewportWidth: 300, viewportHeight: 300 }), 0.46)
+  assert.equal(fitNativeDiagramZoom({ ...shape, viewportWidth: 300 }), 0.62)
+  assert.equal(fitNativeDiagramZoom({ ...shape, viewportWidth: 300, viewportHeight: 4 }), 0.00625)
+  assert.equal(fitNativeDiagramZoom({ ...shape, viewportWidth: 300, viewportHeight: -4 }), 1)
 })
 
 test('page styles do not impose a minimum canvas size that defeats shared zoom', () => {

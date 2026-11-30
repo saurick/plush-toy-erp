@@ -387,6 +387,20 @@ test('显式重启必须在两次归属核对一致后仅向目标 PID 发送 SI
   assert.deepEqual(killed, [123])
 })
 
+test('工作台与 ERP 前端不能停止对方的监听进程', async () => {
+  const workbench = { ...owned, command: 'node /repo/web/node_modules/vite/bin/vite.js --config vite.workbench.config.mjs' }
+  for (const [listener, options, message] of [
+    [workbench, {}, /独立工作台/u],
+    [owned, { workbench: true }, /ERP 开发前端/u],
+  ]) {
+    await assert.rejects(stopWebInstance(15200, '/repo/web', {
+      ...options,
+      inspect: async () => [listener],
+      kill: () => assert.fail('不同运行入口不得发送停止信号'),
+    }), message)
+  }
+})
+
 test('其他程序、混合占用、PID 重用和检查失败不能进入停服', async () => {
   for (const snapshots of [
     [[{ ...owned, owned: false }]],

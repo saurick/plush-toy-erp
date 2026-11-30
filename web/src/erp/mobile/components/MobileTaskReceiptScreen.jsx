@@ -258,7 +258,7 @@ export default function MobileTaskReceiptScreen({
         ) : null}
 
         <WorkflowTaskReceipt task={task} events={history.items} state={recorded ? history.state : 'ready'} sourceReadback={sourceReadback} receipt={!recorded ? { ...businessReceipt, actionTitle: actionLabel, recordNo, successMessage: confirmed ? message : '', statusLabel: confirmed || recorded ? taskStatus : `已知状态：${taskStatus}`, reasonLabel: approvalAction ? '审批意见' : '办理说明', reason: feedbackText || reasonText, additionalReason: reasonText } : null} />
-        {Array.isArray(evidenceRefs) && evidenceRefs.length > 0 ? <details className="mobile-detail-section"><summary>办理凭据</summary>{evidenceRefs.map((reference) => <p key={reference}>{reference}</p>)}</details> : null}
+        {Array.isArray(evidenceRefs) && evidenceRefs.length > 0 ? <section className="mobile-detail-section"><h3>办理凭据</h3>{evidenceRefs.map((reference) => <p key={reference}>{reference}</p>)}</section> : null}
 
         {recorded ? (
           <>

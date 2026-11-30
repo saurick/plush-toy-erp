@@ -19,13 +19,14 @@
 | 模块 | 职责 |
 | --- | --- |
 | `devQaTestingPlugin.mjs` | 执行固定检查与隔离压力测试，复用同一幂等 operation、仓库身份与 QA 互斥锁 |
-| `devQaTestingProcessMap.mjs`、`devQaTestSources.mjs` | 只读组合项目门禁、链路与验收步骤，按测试目录分页查找用例和受控源码行 |
 | `devQaPressureReports.mjs` | 从固定报告目录读取有界、无符号链接的生命周期与业务证据，输出脱敏指标和源码匹配状态 |
 | `devQaCoveragePlugin.mjs` | 执行固定覆盖率采集并提供脱敏 operation 状态 |
+| `devQaTestingProcessMap.mjs` | 经 `devQaTestingPlugin.mjs` 读取全项目测试流程。可按分支读取步骤，搜索结果分页显示 |
 | `devBusinessChainAuditPlugin.mjs` | 只读列举本地链路实跑批次、读取结构化报告、按证据清单校验摘要并下载文件；不执行业务写入或复跑 |
 | `devPermissionRelationshipsPlugin.mjs` | 在独立工作台访问边界内，只读查询登记开发库的账号、岗位、权限和审批关系；复用正式 Go repository、权限解释与 DTO，不使用 ERP 登录身份 |
+| `devProductChangeRecordsPlugin.mjs` | 经现有工作台访问控制读取需求台账，接收同源登记、修正、追加决定与旧记录迁入 |
+| `devProductChangeDatabase.mjs` | 使用工作台专用 PostgreSQL，事务保存记录与决定版本，按请求去重并拒绝过期修订 |
 | `devQualityGatePlugin.mjs` | 复用正式 full / strict runner 与回执，自动选择显式 loopback base 或本机托管 PostgreSQL，提供异步运行、取消、超时、清理读回和只读治理 |
-| `devQualityGateTestDirectory.mjs` | 复用正式 Node / Web 发现器，只读投影测试文件与分组；不执行测试，缺源码和失效登记分别保留 |
 | `devDataPreparationPlugin.mjs` | 提供单一数据准备 operation 真源；同一 Scenario profile 显式绑定本地或 133，冻结当前数据合同、release、数据库、migration、客户配置与回滚点，长期数据与隔离验收不互相替代 |
 
 ### 迁移、发布与访问控制
@@ -43,26 +44,32 @@
 
 ## 边界
 
-- Vite 插件只在 `command=serve` 且 `mode=development` 时注册。独立工作台服务复用工具 middleware，使用自己的静态制品、登录与就绪边界，不运行 Vite。
+- Vite 插件只在 `command=serve` 且 `mode=development` 时注册。本机独立工作台复用开发工具 Bridge，实例摘要标识为 `plush-workbench-dev`，启动只依赖工作台自身和专用库。测试部署的独立工作台复用工具 middleware，使用自己的静态制品、登录与就绪边界。
 - 工作台登录页与全部页面统一使用 `/favicon-dev.svg` 的紫底白色闪电，不按路由切换图标。独立部署时，图标可在登录前通过受信 HTTPS 代理读取；其他工具资源和 API 仍要求工作台会话。
 - 正式 ERP、移动端、产品配置和 Server runtime 不得依赖本目录。
 - 浏览器不得提交任意命令、路径、DSN、目标、SSH 参数或环境变量；写操作必须使用固定动作、幂等、确认、审计和读回。
+
+### 需求变更台账
+
+`GET /__dev/api/product-change-records` 读取台账。`POST` 接收 `create`、`correct`、`decide` 或 `import`。编辑携带已读修订号，保存返回数据库读回的记录。重复的保存请求只写一次，过期修订返回冲突。旧浏览器记录按原内容去重后整批迁入，历史和确认时间随记录保存。客户端可按状态、更新日期、模块、类型及关键词查询这些记录。启动、迁移和备份见[需求变更专用数据库](../../server/deploy/workbench/README.md#workbench-change-database)。
 
 ### 数据准备和模拟场景
 
 - 数据准备摘要只输出数据集版本、安全数据库名、migration、客户配置 revision 和读回时间；不输出凭据、DSN、主机、端口、命令、路径或内部幂等键。本地与 133 的读取失败分别建模，结果未证明时不自动重试或创建 operation。
 - 本地 Core profile 固定执行当前数据合同的角色账号、8 个标准单位与 4 个仓库引用，只允许登记的长期开发库和服务端生成的精确确认；它不再从工作台调用旧 `SIM-PLUSH-CORE` 全量 seed，材料、产品、工序、BOM、Source、Task 与 Fact 由同一 Scenario 数据合同补齐并独立读回。旧批次回执只作历史追溯，不参与当前执行、恢复选择或环境结论。
 - 数据版本、批次和基础数量取自 `server/internal/manualacceptance/contract.json`；Bridge 使用已验证的合同模块，工作台浏览器校验读取同一公开模拟合同，避免前端保留旧版本常量而拒绝当前回执。流程数量按已验证的正式流程实例 ID 去重，不由岗位数或展示任务数推导。
+- 数据准备摘要的 `fullAcceptance` 只读扫描 runner 默认的 `output/qa/local-acceptance-lifecycle/<批次>/receipt.json`。同批次、同 SHA 的工作台记录引用同一份回执摘要。公开数据仅含已核验的批次身份、范围、时间、结果、清理计数和环境类别。完整回归通过状态须由干净工作区同提交的完整终态回执证明。任务信息与出货专项保留可查。 [完整回归报告设计](../../docs/engineering/研发效能工作台设计.md#确认与恢复)
 - 133 Scenario 只能在对应目标卡中准备和二次确认；执行前重新读取固定 target attestation，并创建绑定 exact release / database / migration 的新备份回滚点。备份通过 `erp_backup` 只读角色生成并校验，只向页面返回 alias、hash、大小和时间。
 
 ### 接口证据与问题定位
 
+- 历史验证记录只读打开 ignored `output/dev-workbench/verification-rounds.sqlite`。`GET /__dev/api/qa/testing/rounds` 列出旧轮次，`GET /rounds/<id>` 和 `GET /rounds/<id>/evidence` 读取原候选与相关回执。存储缺失返回空目录。
 - 接口与集成复用质量门禁的只读 `GET /__dev/api/qa/quality-gates/integration-evidence`；`devIntegrationEvidence.mjs` 只投影既有隔离数据库运行回执和 digest 绑定的 Go JSON。场景与方法关联读取正式 API 文档，源码身份不一致显示历史；缺失、失败、跳过、损坏报告分别保留边界，不接受浏览器传入路径、报告或执行参数。
 - 同一场景证据响应的 `ruleTests` 按关键规则目录投影具名 PostgreSQL 用例，供测试页关联规则、测试和门禁；不新增运行存储或执行入口。普通 Go 用例继续读取覆盖基线，数据库回执还须保留执行前后源码身份和清理读回。
 - 业务数据一致性复用 testing operation 的固定 `business-consistency` 动作，执行登记的前端与 Go 用例并更新覆盖报告，沿用 CSRF、幂等、QA 锁和执行前后源码身份。测试页只接受完整登记、有效执行数和当前身份的证据；PostgreSQL 结果仍由隔离运行回执证明，专项不会迁移共享数据库。
 - 接口合同变更复用同一 middleware 的只读 `GET /__dev/api/qa/quality-gates/rpc-contract-review?range=worktree|staged`；只允许单一范围参数，由固定公共契约生成入口读取 HEAD、工作区或 index，不生成、不暂存。
 
-  样例实际执行通过原 testing operation 的固定 `rpc-examples` 动作调用 `--verify-examples`，沿用 CSRF、幂等、QA 锁及源码身份；回执验证与边界见[公共契约规范](../../docs/engineering/跨层公共契约与生成规范.md#接口差异与执行证据--rpc-review)。
+  样例实际执行通过原 testing operation 的固定 `rpc-examples` 动作调用 `--verify-examples`，沿用 CSRF、幂等、QA 锁及源码身份。每次固定操作的原始回执与摘要保存在私有 `output/dev-workbench/contracts/runs/<操作号>/`，供本轮与复测历史独立读回。全局最新样例仍在 `output/dev-workbench/contracts/examples.json`。回执验证与边界见[公共契约规范](../../docs/engineering/跨层公共契约与生成规范.md#接口差异与执行证据--rpc-review)。
 - 质量门禁没有显式 database base 时只允许本机 Docker 的固定 `postgres:18.6` 托管模式：每次随机凭据、仅绑定 `127.0.0.1` 动态端口、按 operation 与 repository label 精确清理；不得删除外部容器或占用者。
 - ERP production build、production preview 和业务部署不包含本目录模块、`/__dev` 路由或本机私有路径。独立工具部署使用单独的工作台制品与服务，见 [部署合同](../../server/deploy/workbench/README.md)。
 

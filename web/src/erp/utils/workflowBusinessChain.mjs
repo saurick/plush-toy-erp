@@ -19,11 +19,10 @@ function taskPresentation(task) {
   const name = getWorkflowTaskDisplayName(task)
   const roleLabel = getWorkflowTaskOwnerRoleLabel(task)
   const personLabel = String(task.discovery?.assignee_name || '').trim()
-  const assigned = task.assignee_id > 0 || Boolean(personLabel)
-  const statusLabel = getWorkflowTaskStatusMeta(task).label
-  const responsibilityLabel = task.task_status_key === WorkflowTaskStatus.READY
-    ? assigned ? [roleLabel, personLabel || '已分配', '待办理'].join(' · ') : `${roleLabel} · 未指定办理人 · 待办理`
-    : [roleLabel, personLabel, statusLabel].filter(Boolean).join(' · ')
+  const ready = task.task_status_key === WorkflowTaskStatus.READY
+  const statusLabel = ready ? '待办理' : getWorkflowTaskStatusMeta(task).label
+  const owner = personLabel || (ready ? (task.assignee_id > 0 ? '已分配' : '未指定办理人') : '')
+  const responsibilityLabel = [roleLabel, owner, statusLabel].filter(Boolean).join(' · ')
   const seen = new Set()
   const references = [
     { label: '批次', value: String(task.batch_no || '').trim() },
@@ -86,7 +85,52 @@ export function buildWorkflowBusinessChain(data, currentTaskID) {
     }
   }
   const overview = OVERVIEW_GROUPS.map(([key, label, stages]) => summarize(key, label, mainGroups.filter((group) => stages.includes(group.key))))
-  if (unknownGroups.length) overview.push(summarize('unclassified', '环节待核对', unknownGroups))
+  if (unknownGroups.length) overview.push(summarize('unclassified', '其他订单任务', unknownGroups))
   if (exceptionGroups.length) overview.push({ ...summarize('exceptions', '异常处理', exceptionGroups), exception: true })
   return { tasks, main: mainGroups, exceptions: exceptionGroups, overview, truncated: data.truncated }
+}
+
+// Both scopes may return the same task. Keep its order stage and its relationship to the anchor.
+export function buildWorkflowTaskProgress({ taskItems = [], orderItems = [], anchor, source }) {
+  const relatedIDs = new Set(taskItems.map((item) => item.id))
+  const orderIDs = new Set(orderItems.map((item) => item.id))
+  const items = new Map(taskItems.map((item) => [item.id, item]))
+  for (const item of orderItems) {
+    const known = items.get(item.id)
+    if (!known || (item.progressReadSequence ?? 0) >= (known.progressReadSequence ?? 0)) items.set(item.id, item)
+  }
+  const model = buildWorkflowBusinessChain({
+    items: Array.from(items.values(), (item) => ({ ...item, related: relatedIDs.has(item.id) && item.id !== anchor.id, inOrder: orderIDs.has(item.id) })),
+  }, anchor.id)
+  const groups = []
+  const emptyStages = []
+  const add = (group, tasks, label = group.label, key = group.key) => {
+    if (!tasks.length) return
+    groups.push({
+      ...group,
+      label,
+      key,
+      tasks,
+      current: tasks.some((item) => item.current),
+      open: tasks.filter((item) =>
+        [WorkflowTaskStatus.READY, WorkflowTaskStatus.BLOCKED].includes(item.task_status_key)
+      ).length,
+    })
+  }
+  for (const [index, group] of model.overview.entries()) {
+    if (group.exception) {
+      for (const branch of group.groups) add({ ...branch, key: `exception-${branch.key}`, exception: true }, branch.tasks)
+    } else if (group.key === 'unclassified') {
+      const follow = group.tasks.filter((item) => item.task_group === 'business_followup' || item.discovery?.stage_key === 'followup')
+      const follows = new Set(follow.map((item) => item.id))
+      const sameDocument = Boolean(source?.key) && follow.every((item) => item.inOrder)
+      add(group, follow, sameDocument ? '同单跟进' : '关联跟进', 'followup')
+      add(group, group.tasks.filter((item) => !follows.has(item.id)), '其他任务')
+    } else {
+      const stage = { ...group, number: index + 1 }
+      if (!stage.tasks.length && source?.kind === 'sales_order') emptyStages.push(stage)
+      else add(stage, stage.tasks)
+    }
+  }
+  return { groups: groups.sort((a, b) => Number(b.current) - Number(a.current)), emptyStages, tasks: model.tasks }
 }

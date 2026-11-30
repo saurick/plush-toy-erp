@@ -1,4 +1,5 @@
 import React, { forwardRef, useLayoutEffect, useSyncExternalStore } from 'react'
+import { CHAIN_DESIGN_NODE_SIZE, CHAIN_EDGE_LABEL_SIZE } from '../../config/devBusinessChainDesignView.mjs'
 import DiagramViewControls from '@/common/components/diagram/DiagramViewControls.jsx'
 
 export const INITIAL_BUSINESS_CHAIN_VIEW = Object.freeze({ x: 0, y: 0, scale: 1, mode: 'fit-all' })
@@ -62,18 +63,21 @@ const panOffsets = {
 
 // The scene is supplied by the parent and does not subscribe to the camera.
 export const BusinessChainDesignViewport = forwardRef(({
-  camera, panTarget, surface, width, height, children, style, layoutRouteLabels, hasOutlets, ...regionProps
+  camera, panTarget, surface, width, height, children, style, layoutRouteLabels, denseSections, editingView, ...regionProps
 }, ref) => {
   const { x, y, scale } = useSyncExternalStore(camera.subscribe, camera.getSnapshot)
-  const labelScale = hasOutlets ? scale : 1
+  const nodeHeight = CHAIN_DESIGN_NODE_SIZE.height * scale
+  const labelDetail = !denseSections ? 'full'
+    : nodeHeight < CHAIN_EDGE_LABEL_SIZE.height ? 'structure'
+      : nodeHeight < CHAIN_EDGE_LABEL_SIZE.height * 1.5 ? 'inline' : 'full'
   useLayoutEffect(() => {
     layoutRouteLabels(surface.current)
-  }, [surface, layoutRouteLabels, labelScale])
+  }, [surface, layoutRouteLabels, editingView])
   return (
     <div
       {...regionProps}
       ref={ref}
-      style={{ ...style, backgroundSize: `${20 * scale}px ${20 * scale}px`, backgroundPosition: `${x}px ${y}px` }}
+      style={{ ...style, backgroundImage: labelDetail === 'structure' ? 'none' : undefined, backgroundSize: `${20 * scale}px ${20 * scale}px`, backgroundPosition: `${x}px ${y}px` }}
     >
       <button
         ref={panTarget}
@@ -90,10 +94,16 @@ export const BusinessChainDesignViewport = forwardRef(({
       <div
         ref={surface}
         className="erp-chain-design__surface"
+        data-edge-label-detail={labelDetail}
         style={{ width, height, '--chain-view-scale': scale, transform: `translate(${x}px, ${y}px) scale(${scale})` }}
       >
         {children}
       </div>
+      {labelDetail === 'structure' && (
+        <span className="erp-chain-design__structure-hint">
+          {editingView ? '放大查看节点和连线条件' : '点链路名称查看明细，或放大查看连线条件'}
+        </span>
+      )}
     </div>
   )
 })

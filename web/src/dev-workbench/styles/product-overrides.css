@@ -189,14 +189,6 @@
     max-height: 360px;
   }
 
-  .erp-dev-testing-tier-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .erp-dev-testing-presets {
-    grid-template-columns: 1fr;
-  }
-
   .erp-dev-testing-validation-plan__identity {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -205,14 +197,6 @@
   .erp-dev-testing-coverage-grid,
   .erp-dev-testing-coverage-policy-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .erp-dev-testing-tier__head {
-    flex-direction: column;
-  }
-
-  .erp-dev-testing-tier__head .ant-btn {
-    width: 100%;
   }
 
   .erp-dev-ui-design-preview__frame {
@@ -235,7 +219,6 @@
   .erp-dev-ui-design-header,
   .erp-dev-ui-design-sidebar,
   .erp-dev-ui-design-reader,
-  .erp-dev-testing-header,
   .erp-dev-testing-reader {
     border-radius: 12px;
   }
@@ -292,19 +275,6 @@
     grid-template-columns: 1fr;
     width: 100%;
     min-width: 0;
-  }
-
-  .erp-dev-testing-filter {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .erp-dev-testing-command-tools {
-    grid-template-columns: 1fr;
-  }
-
-  .erp-dev-testing-filter__item {
-    width: 100%;
   }
 
   .erp-dev-testing-reader__toolbar .ant-segmented {
@@ -492,7 +462,6 @@
     grid-template-columns: 1fr;
   }
 
-  .erp-dev-testing-header,
   .erp-dev-ui-design-header {
     align-items: stretch;
     flex-direction: column;
@@ -914,10 +883,7 @@
   color: var(--erp-text);
 }
 
-[data-erp-theme='dark'] .erp-dev-testing-header,
-[data-erp-theme='dark'] .erp-dev-testing-reader,
-[data-erp-theme='dark'] .erp-dev-testing-tier,
-[data-erp-theme='dark'] .erp-dev-testing-command-block {
+[data-erp-theme='dark'] .erp-dev-testing-reader {
   border-color: var(--erp-border);
   background: var(--erp-surface-bg);
   color: var(--erp-text);
@@ -934,8 +900,6 @@
 }
 
 [data-erp-theme='dark'] .erp-dev-testing-reader__toolbar,
-[data-erp-theme='dark'] .erp-dev-testing-preset,
-[data-erp-theme='dark'] .erp-dev-testing-command-tools,
 [data-erp-theme='dark'] .erp-dev-testing-validation {
   border-color: var(--erp-border);
   background: var(--erp-surface-bg-soft);
@@ -944,8 +908,6 @@
 
 [data-erp-theme='dark'] .erp-dev-testing-title.ant-typography,
 [data-erp-theme='dark'] .erp-dev-testing-metric__value,
-[data-erp-theme='dark'] .erp-dev-testing-preset__label,
-[data-erp-theme='dark'] .erp-dev-testing-tier__title,
 [data-erp-theme='dark'] .erp-dev-testing-validation h2.ant-typography,
 [data-erp-theme='dark'] .erp-dev-testing-validation h3.ant-typography,
 [data-erp-theme='dark'] .erp-dev-testing-validation strong,
@@ -956,10 +918,6 @@
 [data-erp-theme='dark'] .erp-dev-testing-summary.ant-typography,
 [data-erp-theme='dark'] .erp-dev-testing-metric__label,
 [data-erp-theme='dark'] .erp-dev-testing-metric__note,
-[data-erp-theme='dark'] .erp-dev-testing-preset__desc,
-[data-erp-theme='dark'] .erp-dev-testing-command-block__path,
-[data-erp-theme='dark'] .erp-dev-testing-tier__type,
-[data-erp-theme='dark'] .erp-dev-testing-tier__desc,
 [data-erp-theme='dark'] .erp-dev-testing-validation p,
 [data-erp-theme='dark'] .erp-dev-testing-validation small,
 [data-erp-theme='dark'] .erp-dev-testing-validation-plan__note,
@@ -967,45 +925,9 @@
   color: var(--erp-text-muted);
 }
 
-[data-erp-theme='dark'] .erp-dev-testing-metric__icon,
-[data-erp-theme='dark'] .erp-dev-testing-tier__level,
-[data-erp-theme='dark'] .erp-dev-testing-command-tags :where(code) {
+[data-erp-theme='dark'] .erp-dev-testing-metric__icon {
   background: var(--erp-interactive-bg-hover);
   color: var(--erp-primary-strong);
-}
-
-[data-erp-theme='dark'] .erp-dev-testing-preset__head {
-  color: var(--erp-primary-strong);
-}
-
-[data-erp-theme='dark'] .erp-dev-testing-filter__item {
-  border-color: var(--erp-border);
-  background: var(--erp-surface-bg-soft);
-  color: var(--erp-text-muted);
-}
-
-[data-erp-theme='dark'] .erp-dev-testing-preset:hover,
-[data-erp-theme='dark'] .erp-dev-testing-preset:focus-visible,
-[data-erp-theme='dark'] .erp-dev-testing-filter__item:hover,
-[data-erp-theme='dark'] .erp-dev-testing-filter__item:focus-visible {
-  border-color: var(--erp-interactive-border-hover);
-  background: var(--erp-interactive-bg-hover);
-  color: var(--erp-primary-strong);
-}
-
-[data-erp-theme='dark'] .erp-dev-testing-filter__item--active {
-  border-color: var(--erp-primary);
-  background: var(--erp-primary-soft);
-  color: var(--erp-primary-strong);
-}
-
-[data-erp-theme='dark'] .erp-dev-testing-command-block__head {
-  border-bottom-color: var(--erp-border);
-}
-
-[data-erp-theme='dark'] .erp-dev-testing-command-block pre {
-  background: var(--erp-surface-bg-soft);
-  color: var(--erp-text);
 }
 
 [data-erp-theme='dark'] .erp-dev-testing-validation-plan__identity > span,

@@ -1236,6 +1236,25 @@ test('quality gate middleware is loopback-only and plugin remains serve-only', a
   assert.equal(createDevQualityGatePlugin().apply, 'serve')
 })
 
+test('quality gate summary remains available after retiring the source-only test directory', async () => {
+  let reads = 0
+  const middleware = createDevQualityGateMiddleware({
+    service: { summary: async () => { reads++; return { status: 'ok' } } },
+  })
+  const base = '/__dev/api/qa/quality-gates'
+  const retired = middlewareResponse()
+  await middleware(middlewareRequest({ method: 'GET', url: `${base}/test-directory` }), retired, () => assert.fail('expected a quality API response'))
+  assert.equal(retired.statusCode, 405)
+  assert.equal(JSON.parse(retired.body).status, 'failed')
+  assert.equal(reads, 0)
+
+  const summary = middlewareResponse()
+  await middleware(middlewareRequest({ method: 'GET', url: base }), summary, () => assert.fail('expected the quality summary'))
+  assert.equal(summary.statusCode, 200)
+  assert.deepEqual(JSON.parse(summary.body), { status: 'ok' })
+  assert.equal(reads, 1)
+})
+
 test('quality gate middleware enforces same-origin, CSRF, JSON and request size', async () => {
   const csrfToken = 'c'.repeat(48)
   let actions = 0

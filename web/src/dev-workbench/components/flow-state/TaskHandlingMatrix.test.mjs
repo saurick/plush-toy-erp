@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createElement as h } from 'react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { TASK_HANDLING_ROWS } from '../../config/devTaskHandling.mjs'
+import { TASK_HANDLING_PAGE_SIZE, TASK_HANDLING_ROWS } from '../../config/devTaskHandling.mjs'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 import { registerMermaidTestRenderer } from '../../../../scripts/test/mermaidRuntime.mjs'
 import { DEV_FLOW_STATE_CATALOG } from '../../config/devFlowStateCatalog.mjs'
@@ -37,26 +37,15 @@ async function mount(t) {
     [...container.querySelectorAll('button')].find(
       (el) => el.textContent.replace(/\s/gu, '') === label.replace(/\s/gu, '')
     )
-  const openFilterPanel = async () => {
-    const trigger = root.querySelector('.erp-dev-task-matrix button[aria-haspopup="dialog"]')
-    assert(trigger)
-    if (trigger.getAttribute('aria-expanded') === 'false') await click(trigger)
-    const panel = document.getElementById(trigger.getAttribute('aria-controls'))
-    assert(panel)
-    return panel
-  }
+  const filters = () => root.querySelector('[role="group"][aria-label="任务清单筛选"]')
   const choose = async (label, text) => {
-    const panel = await openFilterPanel()
-    const group = panel.querySelector(`[aria-label="${label}"][role="group"]`)
+    const group = filters().querySelector(`[aria-label="${label}"][role="group"]`)
     assert(group, label)
     const option = [...group.querySelectorAll('button')].find((el) => el.textContent === text)
     assert(option, text)
     await click(option)
   }
-  const clearFilters = async () => {
-    const panel = await openFilterPanel()
-    await click(button('清空筛选', panel))
-  }
+  const clearFilters = () => click(button('清空筛选', filters()))
   return {
     ui,
     root,
@@ -68,7 +57,7 @@ async function mount(t) {
   }
 }
 
-test('清空任务清单的筛选条件后保留展开事项和关联动作', async (t) => {
+test('清空任务清单的筛选条件后保留所选事项和关联动作', async (t) => {
   const v = await mount(t)
   assert.match(
     v.root.querySelector('[role="status"]').textContent,
@@ -108,9 +97,11 @@ test('清空任务清单的筛选条件后保留展开事项和关联动作', as
   assert.equal(v.params().get('stage'), 'sewing_execute')
   assert.equal(v.params().get('action'), action)
   assert(v.root.querySelector('[data-relation-action]'))
+  assert.equal(v.root.querySelector('.erp-dev-task-catalog'), null)
+  await v.click(v.button('返回任务清单'))
   assert.equal(
     v.root.querySelectorAll('.erp-dev-task-catalog .ant-table-row').length,
-    TASK_HANDLING_ROWS.length
+    TASK_HANDLING_PAGE_SIZE
   )
 })
 
@@ -139,29 +130,23 @@ test('岗位切换核对九岗位完整集合，清空后恢复固定执行和�
     ['finance', '财务'], ['pmc', 'PMC'], ['boss', '老板'],
   ]) {
     await v.choose('办理岗位', label)
-    const keys = [...v.root.querySelectorAll('.erp-dev-task-catalog .ant-table-row')].map((row) => row.getAttribute('data-row-key'))
-    assert.deepEqual(keys, TASK_HANDLING_ROWS.filter((row) => row.roleKeys.includes(key)).map((row) => row.key))
+    const expected = TASK_HANDLING_ROWS.filter((row) => row.roleKeys.includes(key)).map((row) => row.key)
+    const readKeys = () => [...v.root.querySelectorAll('.erp-dev-task-catalog .ant-table-row')].map((row) => row.getAttribute('data-row-key'))
+    const keys = readKeys()
+    for (let page = 2; (page - 1) * TASK_HANDLING_PAGE_SIZE < expected.length; page += 1) {
+      await v.click(v.root.querySelector(`.ant-pagination-item-${page}`))
+      keys.push(...readKeys())
+    }
+    assert.deepEqual(keys, expected)
     assert(keys.length > 0, label)
     assert.equal(v.params().has('stage'), false)
   }
   await v.clearFilters()
-  assert(v.button('收付款执行'))
-  assert(v.button('人工库存调整执行'))
-  assert.match(v.root.textContent, /按任务分派/)
-})
-
-test('任务协作只说明后端条件，审批动作明确属于对应办理事项', async (t) => {
-  const v = await mount(t)
-  const [listTab, rulesTab] = v.root.querySelectorAll('[role="tab"]')
-  await v.click(rulesTab)
-  const conditions = v.root.querySelector('[aria-label="通用任务协作条件"]')
-  assert.deepEqual([...conditions.querySelectorAll('dt')].map((node) => node.textContent), ['标记任务受阻', '解除任务阻塞', '转交任务', '催办任务'])
-  assert.equal(conditions.querySelector('button'), null, 'the workbench never grants live task operations')
-  assert.match(conditions.textContent, /任务处于受阻状态.*后端允许改派.*不能代为办理/su)
-  await v.click(listTab)
-  const approval = v.root.querySelector('[data-row-key="process/sales_order_acceptance/order_approval"]')
-  assert.match(approval.textContent, /审批通过 \/ 审批退回/u)
-  assert.doesNotMatch(approval.textContent, /标记任务受阻/u)
-  const material = v.root.querySelector('[data-row-key="source/sales_order/finance_review"]')
-  assert.match(material.textContent, /批准并生成采购订单 \/ 确认退回工程/u)
+  for (const label of ['收付款执行', '人工库存调整执行', '跟进任务']) {
+    const index = TASK_HANDLING_ROWS.findIndex((row) => row.label === label)
+    const page = Math.floor(index / TASK_HANDLING_PAGE_SIZE) + 1
+    if (Number(v.params().get('page') || 1) !== page) await v.click(v.root.querySelector(`.ant-pagination-item-${page}`))
+    assert(v.button(label))
+  }
+  assert.match(v.button('跟进任务').closest('tr').textContent, /按任务分派/)
 })

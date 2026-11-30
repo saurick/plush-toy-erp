@@ -8,8 +8,8 @@ import {
   getProcessNodeStatusLabel,
   getProcessStatusLabel,
   getWorkflowTaskDisplayName,
-  requireWorkflowProcessContext,
 } from './processRuntimePresentation.mjs'
+import { requireWorkflowProcessContext } from '../../common/api/workflowProcessContext.mjs'
 import { formatWorkflowTaskEventTime } from './workflowTaskEventPresentation.mjs'
 
 function context(overrides = {}) {

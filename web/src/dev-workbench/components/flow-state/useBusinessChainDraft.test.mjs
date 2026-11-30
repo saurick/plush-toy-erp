@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createElement as h } from 'react'
+import { createElement as h, useEffect } from 'react'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../../config/devFlowStateCatalog.mjs'
 import { buildBusinessChainDesignLibrary } from '../../config/devBusinessChainDesign.mjs'
-import useBusinessChainDraft, { CHAIN_DESIGN_WORKING_KEY as workingKey } from './useBusinessChainDraft.mjs'
+import useBusinessChainDraft, { CHAIN_DESIGN_WORKING_KEY as workingKey, createBusinessChainReadingDraft } from './useBusinessChainDraft.mjs'
 
 const library = buildBusinessChainDesignLibrary(catalog)
 const canvas = (x = 32) => ({ nodes: [{ id: 'node:sales_order', x, y: 32 }], edges: [] })
@@ -15,8 +15,18 @@ async function setup(t, { working, durable, initialRange, startBlank } = {}) {
   if (durable) window.localStorage.setItem(workingKey, JSON.stringify(durable))
   if (working) window.sessionStorage.setItem(workingKey, JSON.stringify(working))
   let value
-  function Probe() { value = useBusinessChainDraft(library, initialRange, startBlank); return null }
-  await harness.render(h(Probe))
+  const initialDraft = createBusinessChainReadingDraft(library, initialRange ?? null)
+  function Probe({ blank }) {
+    value = useBusinessChainDraft(library)
+    const { open, openBlank } = value
+    useEffect(() => {
+      if (blank) openBlank()
+      else open(initialDraft)
+    }, [blank, open, openBlank])
+    return null
+  }
+  let revision = 0
+  await harness.render(h(Probe, { blank: startBlank }))
   return {
     get value() { return value },
     async run(action) {
@@ -25,7 +35,7 @@ async function setup(t, { working, durable, initialRange, startBlank } = {}) {
       await harness.flush()
       return result
     },
-    reload: () => harness.render(h(Probe, { key: 'reload' })),
+    reload: (blank = false) => harness.render(h(Probe, { blank, key: ++revision })),
   }
 }
 
@@ -34,13 +44,10 @@ test('首次进入和新建空白视图使用泳道与正常主线', async (t) =
     await t.test(JSON.stringify(options), async (t) => {
       const editor = await setup(t, options)
       assert.equal(editor.value.draft.presentation.layout, 'lanes')
-      assert.deepEqual(editor.value.draft.presentation.layers, ['normal'])
+      assert.deepEqual(editor.value.draft.presentation.layers, ['mainline'])
       assert.equal(editor.value.draft.presentation.mode, options.initialRange === 'all' ? 'overview' : 'mainline')
-      assert.equal(editor.value.needsNewConfirmation, false)
-      assert.equal(await editor.run((api) => api.startNew()), '')
-      assert.equal(editor.value.draft.nodes.length, 0)
-      assert.equal(editor.value.draft.presentation.mode, 'mainline')
-      assert.equal(editor.value.needsNewConfirmation, false)
+      assert.equal(editor.value.sessionOnly, Boolean(options.startBlank))
+      assert.equal(editor.value.draft.nodes.length === 0, !options.initialRange)
     })
   }
 })
@@ -50,9 +57,8 @@ test('已有自动记录恢复布局和坐标，忽略旧备注与收藏标识',
     await t.test(layout || '未记录布局', async (t) => {
       const draft = { ...canvas(), presentation: { mode: 'all', role: 'warehouse', ...(layout ? { layout } : {}), showBranches: true } }
       const editor = await setup(t, { durable: { currentId: 'previous-view', draft: { ...draft, ideas: [{ text: '旧备注' }] } }, initialRange: 'all' })
-      const restored = { ...draft, presentation: { mode: 'all', highlightedRoles: ['warehouse'], ...(layout ? { layout } : {}), layers: ['normal', 'exception', 'correction', 'impact'] } }
+      const restored = { ...draft, presentation: { mode: 'all', highlightedRoles: ['warehouse'], ...(layout ? { layout } : {}), layers: ['mainline', 'supply', 'exception', 'correction', 'impact'] } }
       assert.deepEqual(editor.value.draft, restored)
-      assert.equal(editor.value.needsNewConfirmation, true)
       assert.deepEqual(JSON.parse(window.localStorage.getItem(workingKey)), { draft: restored })
       await editor.run((api) => api.changePresentation({ highlightedRoles: ['warehouse', 'finance'] }))
       const working = editor.value.draft
@@ -70,7 +76,7 @@ test('旧的单份工作草稿可恢复，损坏的收藏记录不参与加载�
   await editor.reload()
   assert.deepEqual(editor.value.draft, draft)
   assert.equal(editor.value.issue, '')
-  await editor.run((api) => api.startNew())
+  await editor.run((api) => api.change(canvas(64)))
   assert.equal(window.localStorage.getItem(legacyCollectionKey), '{broken')
 })
 
@@ -106,10 +112,12 @@ test('撤销重做按编辑顺序恢复，新编辑清空重做，刷新和新�
   assert.deepEqual([editor.value.past.length, editor.value.future.length], [0, 0])
   await editor.run((api) => api.change(revised))
   await editor.run((api) => api.undo())
-  await editor.run((api) => api.startNew())
+  const recent = window.localStorage.getItem(workingKey)
+  await editor.reload(true)
   assert.deepEqual([editor.value.past.length, editor.value.future.length], [0, 0])
   await editor.run((api) => api.redo())
   assert.equal(editor.value.draft.nodes.length, 0)
+  assert.equal(window.localStorage.getItem(workingKey), recent)
 })
 
 test('重做沿用最近 40 次编辑的撤销上限', async (t) => {
@@ -143,9 +151,10 @@ test('标签页自己的探索优先于其他标签页最近的自动记录', as
   assert.deepEqual(editor.value.draft, own.draft)
 })
 
-test('本地自动记录失败回滚标签页缓存，重试保留最新编辑且新建失败不替换现场', async (t) => {
-  const editor = await setup(t, { working: { draft: canvas(32) } })
+test('空白页首次写入最近草稿失败时回滚标签页缓存，重试保留最新编辑', async (t) => {
+  const editor = await setup(t, { durable: { draft: canvas(32) }, startBlank: true })
   const previous = window.localStorage.getItem(workingKey)
+  const blank = window.sessionStorage.getItem(workingKey)
   const storage = window.localStorage
   const original = storage.setItem
   const restore = () => Object.defineProperty(storage, 'setItem', { configurable: true, value: original })
@@ -155,15 +164,52 @@ test('本地自动记录失败回滚标签页缓存，重试保留最新编辑�
   assert.match(editor.value.issue, /自动保留失败/u)
   assert.deepEqual(editor.value.draft, canvas(96))
   assert.equal(window.localStorage.getItem(workingKey), previous)
-  assert.equal(window.sessionStorage.getItem(workingKey), previous)
-  const history = [...editor.value.past]
-  assert.match(await editor.run((api) => api.startNew()), /自动保留失败/u)
-  assert.deepEqual(editor.value.past, history)
-  assert.deepEqual(editor.value.draft, canvas(96))
+  assert.equal(window.sessionStorage.getItem(workingKey), blank)
+  assert.equal(editor.value.sessionOnly, true)
   restore()
   await editor.run((api) => api.retryPersistence())
   assert.equal(editor.value.issue, '')
-  assert.deepEqual(JSON.parse(window.localStorage.getItem(workingKey)).draft, editor.value.draft)
+  assert.deepEqual(JSON.parse(window.localStorage.getItem(workingKey)), { draft: canvas(96) })
+  assert.equal(window.sessionStorage.getItem(workingKey), window.localStorage.getItem(workingKey))
+})
+
+test('空白页修改展示和排布后刷新，仍偏好本标签页且不更新最近草稿', async (t) => {
+  const editor = await setup(t, { durable: { draft: canvas(64) }, startBlank: true })
+  const recent = window.localStorage.getItem(workingKey)
+  await editor.run((api) => api.changePresentation({ direction: 'TB' }))
+  await editor.run((api) => api.change({ ...api.draft, presentation: { ...api.draft.presentation, layout: 'flow' } }))
+  assert.equal(window.localStorage.getItem(workingKey), recent)
+  const blank = JSON.parse(window.sessionStorage.getItem(workingKey))
+  await editor.reload()
+  assert.equal(editor.value.sessionOnly, true)
+  assert.equal(editor.value.draft.nodes.length, 0)
+  assert.equal(editor.value.draft.presentation.direction, 'TB')
+  assert.equal(editor.value.draft.presentation.layout, 'flow')
+  assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)), blank)
+  assert.equal(window.localStorage.getItem(workingKey), recent)
+})
+
+test('页内草稿各自保留撤销记录，切换和刷新都不改变最近草稿', async (t) => {
+  const editor = await setup(t, { durable: { draft: canvas(32) } })
+  await editor.run((api) => api.change(canvas(64)))
+  const originalId = editor.value.activeId
+  const id = await editor.run((api) => api.openBlank())
+  assert.equal(editor.value.past.length, 0)
+  await editor.run((api) => api.change(canvas(96)))
+  const recent = window.localStorage.getItem(workingKey)
+  await editor.run((api) => api.selectDraft(originalId))
+  assert.deepEqual(editor.value.past, [canvas(32)])
+  assert.deepEqual(editor.value.draft, canvas(64))
+  await editor.reload()
+  assert.equal(editor.value.activeId, originalId)
+  assert.equal(editor.value.past.length, 0)
+  await editor.run((api) => api.selectDraft(id))
+  assert.deepEqual(editor.value.draft, canvas(96))
+  assert.equal(window.localStorage.getItem(workingKey), recent)
+  await editor.run((api) => api.closeDraft())
+  assert.equal(editor.value.activeId, originalId)
+  assert.deepEqual(editor.value.draft, canvas(64))
+  assert.equal(window.localStorage.getItem(workingKey), recent)
 })
 
 test('岗位、显示范围和方向随视图保存，切换方向保留布局编辑的撤销及重做', async (t) => {

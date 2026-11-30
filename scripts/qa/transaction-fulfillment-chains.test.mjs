@@ -12,6 +12,7 @@ import { transactionBrowserBudget, verifyTransactionRequestLogs } from './transa
 import { verifyGoTestJson } from './verify-go-test-json.mjs';
 import { createDevBusinessChainAuditService } from '../../web/dev-server/devBusinessChainAuditPlugin.mjs';
 import { FULFILLMENT_BRANCH_CASES, FULFILLMENT_REMAINING_STEPS, assertFulfillmentBranchFlow } from './transaction-fulfillment-branches.mjs';
+import { FULFILLMENT_CATALOG_CASES, FULFILLMENT_CATALOG_STEPS } from './transaction-fulfillment-catalog.mjs';
 
 const hash = text => createHash('sha256').update(text).digest('hex');
 function flow(key, offset = 0) {
@@ -86,17 +87,15 @@ function fullFixture() {
   return x;
 }
 
-test('the 28 remaining handoffs exactly complete the same seven chain definitions', () => {
+test('the previous branch scope remains readable with its acquired observations and newer gaps', () => {
   const x = fullFixture();
   assert.doesNotThrow(() => assertFulfillmentChainEvidence(x.browser));
-  const expected = x.browser.definitionSnapshot.chains.filter(row => Object.hasOwn(FULFILLMENT_STEPS, row.key))
-    .flatMap(chain => chain.steps.filter(step => !FULFILLMENT_STEPS[chain.key].includes(step.key)).map(step => `${chain.key}/${step.key}`));
-  assert.deepEqual(FULFILLMENT_REMAINING_STEPS.map(row => `${row.chainKey}/${row.key}`).sort(), expected.sort());
+  assert.equal(FULFILLMENT_REMAINING_STEPS.length, 28);
   const badPath = structuredClone(x.browser); badPath.branchFlows[0].browserReadback[0].screenshot = '../../private.png';
   assert.throws(() => assertFulfillmentChainEvidence(badPath));
   const report = buildFulfillmentChainReport(x);
-  assert.equal(report.metrics.stepStates.passed, 68); assert.equal(report.metrics.stepStates.not_run, 0);
-  assert.ok(report.chains.every(row => row.status === 'passed'));
+  assert.equal(report.metrics.stepStates.passed, 68); assert.equal(report.metrics.stepStates.not_run, 6);
+  assert.equal(report.chains.find(({ key }) => key === 'production_to_inventory').status, 'not_run');
   const text = fulfillmentBusinessReport({ ...x, report });
   assert.match(text, /部分核销/u); assert.doesNotMatch(text, /原未执行交接.*未执行，来源/u);
   for (const mutate of [
@@ -104,6 +103,66 @@ test('the 28 remaining handoffs exactly complete the same seven chain definition
     b => { b.steps.at(-1).caseKey = 'order_to_settlement'; }, b => { b.steps.at(-1).requestIDs = ['unexecuted']; },
     b => { b.includeBranches = false; }, b => { b.steps.push({ ...b.steps.at(-1) }); },
   ]) { const b = structuredClone(x.browser); mutate(b); assert.throws(() => assertFulfillmentChainEvidence(b)); }
+});
+
+function catalogFixture() {
+  const x = fullFixture();
+  x.browser.catalogAudit = true;
+  x.browser.catalogFlows = Object.keys(FULFILLMENT_CATALOG_CASES).map((key) => ({ key, passed: true, browserReadback: [] }));
+  x.browser.failedSteps = [];
+  x.browser.flowErrors = [];
+  x.lifecycle.runID = x.browser.runID;
+  for (const row of FULFILLMENT_CATALOG_STEPS) {
+    x.browser.steps.push({ ...row, passed: true, requestIDs: ['request-1'], readback: { marker: row.key } });
+  }
+  bindFixture(x);
+  return x;
+}
+
+function bindFixture(x) {
+  x.browserJSON = JSON.stringify(x.browser);
+  x.lifecycle.fulfillmentEvidence.browserDigest = hash(x.browserJSON);
+}
+
+test('one project batch binds every current registered step to its owning executed case', () => {
+  const x = catalogFixture();
+  assert.doesNotThrow(() => assertFulfillmentChainEvidence(x.browser));
+  const report = buildFulfillmentChainReport(x);
+  assert.equal(report.chains.length, 11);
+  assert.equal(report.metrics.stepStates.passed, 97);
+  assert.equal(report.metrics.stepStates.not_run, 0);
+  assert.match(fulfillmentBusinessReport({ ...x, report }), /97 个环节/u);
+  for (const mutate of [
+    b => { b.steps.pop(); },
+    b => { b.steps.at(-1).caseKey = 'order_to_settlement'; },
+    b => { b.steps.at(-1).requestIDs = ['not-in-this-run']; },
+  ]) {
+    const candidate = structuredClone(x.browser);
+    mutate(candidate);
+    assert.throws(() => assertFulfillmentChainEvidence(candidate));
+  }
+});
+
+test('failed project batches keep the failed and unexecuted steps visible without borrowing successes', () => {
+  const x = catalogFixture();
+  const omitted = x.browser.steps.pop();
+  const failed = x.browser.steps.pop();
+  x.browser.status = x.lifecycle.status = 'failed';
+  const flow = x.browser.catalogFlows.find(({ key }) => key === failed.caseKey);
+  flow.passed = false;
+  flow.error = '收货读回与预期不符';
+  x.browser.failedSteps.push({ key: failed.key, chainKey: failed.chainKey, caseKey: failed.caseKey, requestIDs: failed.requestIDs, error: flow.error });
+  bindFixture(x);
+  const report = buildFulfillmentChainReport(x);
+  assert.equal(report.chains.length, 11);
+  assert.deepEqual([report.metrics.stepStates.passed, report.metrics.stepStates.failed, report.metrics.stepStates.not_run], [95, 1, 1]);
+  const steps = report.chains.find(({ key }) => key === failed.chainKey).steps;
+  assert.equal(steps.find(({ key }) => key === failed.key).status, 'failed');
+  assert.equal(steps.find(({ key }) => key === omitted.key).status, 'not_run');
+  assert.equal(report.findings.length, 1);
+  x.browser.failedSteps[0].requestIDs = ['some-other-batch'];
+  bindFixture(x);
+  assert.throws(() => buildFulfillmentChainReport(x));
 });
 
 test('branch evidence rejects accounting drift, duplicated inbound, fabricated quota and lost rejection history', () => {
@@ -185,8 +244,8 @@ test('only executed handoffs become passed; cleanup, bound artifacts and non-ski
 test('publisher fixes a readable existing-workbench batch and refuses overwrite', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'plush-fulfillment-report-test-'));
   try {
-    for (const build of [fixture, fullFixture]) {
-      const x = build(), directory = path.join(root, 'output/qa', x.browser.includeBranches ? 'full' : 'main');
+    for (const build of [fixture, fullFixture, catalogFixture]) {
+      const x = build(), directory = path.join(root, 'output/qa', build.name);
       await fs.mkdir(path.join(directory, 'browser/fulfillment-chains'), { recursive: true });
       await fs.writeFile(path.join(directory, 'lifecycle.json'), JSON.stringify(x.lifecycle));
       for (const [file, text] of [['postgres.jsonl', x.postgresJSON], ['observability.jsonl', x.observabilityJSON], ['requests.jsonl', x.requestJSON]]) await fs.writeFile(path.join(directory, file), text);
@@ -197,7 +256,7 @@ test('publisher fixes a readable existing-workbench batch and refuses overwrite'
       for (const file of manifest.files) assert.equal(hash(await fs.readFile(path.join(published.directory, file.path))), file.sha256);
       const service = createDevBusinessChainAuditService({ projectRoot: root, readIdentity: async () => x.lifecycle.source });
       const loaded = await service.report(published.batch);
-      assert.equal(loaded.report.chains.length, 7);
+      assert.equal(loaded.report.chains.length, x.browser.catalogAudit ? 11 : 7);
       for (const file of ['report.md', 'requests.log', 'postgres.log', 'observability.log']) assert.ok((await service.artifact(published.batch, file)).bytes.length > 0);
       await assert.rejects(publishFulfillmentChainEvidence({ root, directory }));
       const markdown = await fs.readFile(path.join(published.directory, 'report.md'), 'utf8');

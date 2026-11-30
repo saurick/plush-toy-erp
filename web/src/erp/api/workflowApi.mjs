@@ -2,14 +2,15 @@ import {
   RpcDomain,
   RpcMethod,
 } from '../../common/consts/rpcMethods.generated.mjs'
-import { AUTH_SCOPE } from '@/common/auth/auth'
-import { ADMIN_BASE_PATH } from '@/common/utils/adminRpc'
-import { JsonRpc, requireRpcData as dataOf } from '@/common/utils/jsonRpc'
-import { requireWorkflowProcessContext } from '../utils/processRuntimePresentation.mjs'
+import { AUTH_SCOPE } from '../../common/auth/auth.js'
+import { ADMIN_BASE_PATH } from '../../common/utils/adminRpc.js'
+import { JsonRpc, requireRpcData as dataOf } from '../../common/utils/jsonRpc.js'
+import { reportWorkflowProcessContextContractFailure } from '../../common/api/workflowReadApi.mjs'
 import { requireWorkflowTaskMutationParams } from '../utils/workflowTaskMutation.mjs'
-import { requireWorkflowTaskBoardResponse } from '../utils/workflowTaskBoardContract.mjs'
+import { requireWorkflowTaskBoardResponse, requireWorkflowTaskDocumentResponse } from '../utils/workflowTaskBoardContract.mjs'
 import { notifyWorkflowTasksChanged } from '../utils/workflowTaskChanges.mjs'
 import {
+  requireTaskSourceProcess,
   requireTrackingDetail,
   requireTrackingPage,
 } from '../utils/workflowTracking.mjs'
@@ -21,15 +22,10 @@ import {
   requireWorkflowRoleTaskResponse,
   requireWorkflowTaskAssignmentOptionsQuery,
   requireWorkflowTaskAssignmentOptionsResponse,
-  requireWorkflowTaskEventsResponse,
-  requireWorkflowTaskHandlingChainResponse,
   requireWorkflowTaskLinkResponse,
   requireWorkflowTaskMutationResult,
-  requireWorkflowTaskResponse,
   requireWorkflowWorkbenchQuery,
   requireWorkflowWorkbenchResponse,
-  workflowTaskEventsRequest,
-  workflowTaskHandlingChainRequest,
   workflowTaskLinkRequest,
 } from '../utils/workflowApiContract.mjs'
 import {
@@ -38,18 +34,19 @@ import {
   requireFollowupReceipt,
 } from '../utils/workflowFollowup.mjs'
 
+export {
+  getWorkflowTask,
+  getWorkflowTaskHandlingChain,
+  getWorkflowTaskProcessContext,
+  listWorkflowTaskEvents,
+  listWorkflowTasks,
+} from '../../common/api/workflowReadApi.mjs'
+
 const workflowRpc = new JsonRpc({
   url: RpcDomain.WORKFLOW,
   basePath: ADMIN_BASE_PATH,
   authScope: AUTH_SCOPE.ADMIN,
 })
-
-function reportWorkflowProcessContextContractFailure() {
-  console.warn('[workflow] 响应合同校验失败', {
-    method: 'get_task_process_context',
-    reason: 'response_contract_invalid',
-  })
-}
 
 function requireWorkflowMutationParams(operation, params = {}) {
   return requireWorkflowTaskMutationParams(operation, params, {
@@ -61,15 +58,6 @@ function requireNotifiedWorkflowMutationResult(operation, params, result) {
   const task = requireWorkflowTaskMutationResult(operation, params, result)
   notifyWorkflowTasksChanged()
   return task
-}
-
-export async function listWorkflowTasks(params = {}, options = {}) {
-  const result = await workflowRpc.call(
-    RpcMethod.workflow.LIST_TASKS,
-    params,
-    options
-  )
-  return dataOf(result)
 }
 
 export async function listWorkflowTracking(params = {}, options = {}) {
@@ -90,56 +78,15 @@ export async function getWorkflowTracking(ref, options = {}) {
   return requireTrackingDetail(dataOf(result).tracking, ref)
 }
 
-export async function getWorkflowTask(taskID, options = {}) {
-  if (!Number.isSafeInteger(taskID) || taskID <= 0) {
-    throw new TypeError('任务参数无效')
-  }
-  const result = await workflowRpc.call(
-    RpcMethod.workflow.GET_TASK,
-    { task_id: taskID },
-    options
-  )
-  return requireWorkflowTaskResponse(result, taskID)
-}
-
-export async function listWorkflowTaskEvents(taskId, options = {}) {
-  const request = workflowTaskEventsRequest(taskId, options)
-  const result = await workflowRpc.call(
-    RpcMethod.workflow.LIST_TASK_EVENTS,
-    request.params,
-    request.requestOptions
-  )
-  return requireWorkflowTaskEventsResponse(result, request)
-}
-
-export async function getWorkflowTaskProcessContext(taskId, options = {}) {
-  const normalizedTaskId = Number(taskId)
-  if (!Number.isSafeInteger(normalizedTaskId) || normalizedTaskId <= 0) {
-    throw new Error('任务流程参数无效')
-  }
-  const result = await workflowRpc.call(
-    RpcMethod.workflow.GET_TASK_PROCESS_CONTEXT,
-    { task_id: normalizedTaskId },
-    options
-  )
+export async function getWorkflowTaskSourceProcess(task, options = {}) {
+  if (!Number.isSafeInteger(task?.id) || task.id <= 0) throw new TypeError('任务流程参数无效')
+  const result = await workflowRpc.call(RpcMethod.workflow.GET_TASK_PROCESS_CONTEXT, { task_id: task.id, scope: 'source' }, options)
   try {
-    return requireWorkflowProcessContext(dataOf(result)?.process_context)
+    return requireTaskSourceProcess(dataOf(result), task)
   } catch (error) {
-    // Keep diagnostics actionable without logging task/source identifiers or
-    // the response body. The caller still receives the business-facing error.
     reportWorkflowProcessContextContractFailure()
     throw error
   }
-}
-
-export async function getWorkflowTaskHandlingChain(taskId, options = {}) {
-  const request = workflowTaskHandlingChainRequest(taskId, options)
-  const result = await workflowRpc.call(
-    RpcMethod.workflow.GET_TASK_HANDLING_CHAIN,
-    request.params,
-    request.options
-  )
-  return requireWorkflowTaskHandlingChainResponse(result)
 }
 
 export async function getWorkflowTaskLink(taskID, options = {}) {
@@ -227,6 +174,17 @@ export async function getWorkflowTaskBoard(params = {}, options = {}) {
     options
   )
   return requireWorkflowTaskBoardResponse(dataOf(result), params)
+}
+
+export async function getWorkflowTaskDocumentPage(params, projection, options = {}) {
+  const mobile = Boolean(params.role_key)
+  const request = {
+    ...(mobile ? requireWorkflowRoleTaskQuery(params) : params),
+    ...projection,
+  }
+  const method = mobile ? RpcMethod.workflow.LIST_ROLE_TASKS : RpcMethod.workflow.GET_TASK_BOARD
+  const result = await workflowRpc.call(method, request, options)
+  return requireWorkflowTaskDocumentResponse(dataOf(result), request)
 }
 
 export async function getWorkflowTaskCalendar(params, options = {}) {

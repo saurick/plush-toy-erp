@@ -12,11 +12,14 @@ import { normalizeAPIOrigin } from '../../scripts/local-runtime-preflight-core.m
 import { canListenOnPort } from './localPort.mjs'
 
 export const DEV_WEB_INSTANCE_PATH = '/__dev/api/web-instance'
+export const WORKBENCH_VITE_CONFIG = 'vite.workbench.config.mjs'
 
 const RUNTIME_SOURCE_PATHS = [
   'web/dev-server',
   'web/vite.config.mjs',
+  'web/vite.workbench.config.mjs',
   'web/vite.shared.mjs',
+  'web/scripts/startWorkbenchDev.mjs',
   'web/scripts/startWebDev.mjs',
   'web/scripts/openDevBrowser.js',
   'web/scripts/startYoyoosunDev.mjs',
@@ -118,7 +121,7 @@ export async function readWebInstance(port) {
       if (body.length > 2048) return null
     }
     const instance = JSON.parse(body)
-    return instance.kind === 'plush-web-dev' &&
+    return ['plush-web-dev', 'plush-workbench-dev'].includes(instance.kind) &&
       Number.isInteger(instance.pid) &&
       instance.pid > 0
       ? instance
@@ -175,6 +178,7 @@ export async function stopWebInstance(
     kill = (pid) => process.kill(pid, 'SIGTERM'),
     available = canListenOnPort,
     pause = delay,
+    workbench = false,
   } = {}
 ) {
   const listeners = await inspect(port, webRoot)
@@ -184,6 +188,11 @@ export async function stopWebInstance(
   }
   if (listeners.some((entry) => !entry.owned)) {
     throw new Error(`端口 ${port} 属于其他程序或工作区，未停止任何服务`)
+  }
+  const workbenchConfig = /(?:^|\s)--config(?:=|\s+)(?:\S*\/)?vite\.workbench\.config\.mjs(?:\s|$)/u
+  if (listeners.some(({ command }) => workbenchConfig.test(command) !== workbench)) {
+    const occupant = workbench ? 'ERP 开发前端' : '独立工作台'
+    throw new Error(`端口 ${port} 已由${occupant}使用，请在对应终端管理该进程`)
   }
   const current = await inspect(port, webRoot)
   if (JSON.stringify(current) !== JSON.stringify(listeners)) {

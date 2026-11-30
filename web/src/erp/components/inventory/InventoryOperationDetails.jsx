@@ -2,10 +2,12 @@ import React from 'react'
 import { Descriptions } from 'antd'
 import Table from '@/common/components/table/AppTable'
 import ProductIdentity from '../master-data/ProductIdentity.jsx'
+import { getTaskOverviewProducts } from '../../utils/workflowTaskIdentity.mjs'
 
-export default function InventoryOperationDetails({ operation }) {
+export default function InventoryOperationDetails({ operation, overviewTask }) {
   const count = operation?.operation_type === 'CYCLE_COUNT'
   const transfer = operation?.operation_type === 'TRANSFER'
+  const overviewProducts = getTaskOverviewProducts(overviewTask, 'inventory_operation', operation?.id)
   return (
     <>
       <Descriptions
@@ -31,7 +33,7 @@ export default function InventoryOperationDetails({ operation }) {
         className: 'erp-product-identity-cell',
         render: (value, row) => {
           const name = value || '名称暂不可用'
-          return row.subject_type === 'PRODUCT' && row.subject_id > 0
+          return row.subject_type === 'PRODUCT' && row.subject_id > 0 && !overviewProducts.get(row.subject_id)?.hasImage
             ? <ProductIdentity productId={row.subject_id} name={name} compact />
             : name
         },

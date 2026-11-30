@@ -2,12 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Button,
-  Space,
   Spin,
   Tag,
   Typography,
 } from 'antd'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation, useOutletContext } from 'react-router-dom'
 import { ReloadOutlined } from '@ant-design/icons'
 import { useDevTestingReading, useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import {
@@ -21,10 +20,12 @@ import {
   purchaseInboundReplaySteps,
 } from '../../../../scripts/qa/lib/purchase-inbound-replay-evidence.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import { WorkbenchFacts } from '../components/WorkbenchPattern.jsx'
-import { DEV_PAGE_TITLE_BY_ROUTE, DEV_BUSINESS_CHAIN_AUDIT_ROUTE } from '../config/devRoutes.mjs'
+import { WorkbenchExecutionTrack, WorkbenchFacts, WorkbenchReading, WorkbenchSection, WorkbenchToolbar, useWorkbenchDrawerFocus } from '../components/WorkbenchPattern.jsx'
+import DevPageHeader from '../components/DevPageHeader.jsx'
+import { DEV_PAGE_TITLE_BY_ROUTE, DEV_BUSINESS_CHAIN_AUDIT_ROUTE, DEV_QUALITY_ROUTE } from '../config/devRoutes.mjs'
 import Select from '@/common/components/select/AppSelect'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import Table from '@/common/components/table/AppTable'
 import SearchInput from '@/common/components/SearchInput'
 import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
@@ -43,13 +44,15 @@ import {
   CHAIN_AUDIT_STATES,
   CHAIN_DEFINITION_STATES,
   CHAIN_AUDIT_TABS,
-  DEV_CHAIN_AUDIT_API,
   PURCHASE_INBOUND_EVIDENCE_FILES,
   buildChainAuditDiagram,
   chainAuditArtifactURL,
+  describeChainAuditResult,
   filterChainAuditSteps,
   listPurchaseInboundEvidence,
+  resolveChainAuditView,
 } from '../config/devBusinessChainAudit.mjs'
+import { readChainAuditReport, readChainVerificationBatches } from '../config/devBusinessChainVerification.mjs'
 import { buildPurchaseInboundReplaySequence } from '../config/devPurchaseInboundChecks.mjs'
 import '../styles/dev-business-chain-audit.css'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
@@ -258,7 +261,7 @@ function ChainReportContext({ data, chain }) {
       <p className="erp-dev-chain-audit__verdict">{report.verdict}</p>
       <WorkbenchFacts
         items={[
-        { label: '批次', value: data.batch },
+        { label: '批次', value: <code>{data.batch}</code> },
         { label: '生成时间', value: formatTime(report.generatedAt) },
         { label: '客户与配置', value: report.scope.customer },
         { label: '数据环境', value: report.scope.data },
@@ -416,78 +419,129 @@ function ChainReportContext({ data, chain }) {
   )
 }
 
-function ChainResults({ data, chain, updateQuery }) {
-  const selectedIndex = data.report.chains.findIndex((item) => item.key === chain)
-  const [page, setPage] = useState(() => selectedIndex < 0 ? 1 : Math.floor(selectedIndex / 10) + 1)
-  return (
-    <Table
-      className="erp-dev-chain-audit__results"
-      rowKey="key"
-      size="middle"
-      dataSource={data.report.chains}
-      pagination={{
-        ...DEV_PAGINATION,
-        current: selectedIndex < 0 ? page : Math.floor(selectedIndex / 10) + 1,
-        pageSize: 10,
-        hideOnSinglePage: true,
-        onChange: (value) => { setPage(value); updateQuery({ chain: null, step: null }) },
-      }}
-      columns={[
+function ChainRun({ data, batchPicker, evidenceStatus, findingsAction }) {
+  const { execution, report } = data
+  const verified = execution?.status === 'verified'
+  const gap = execution?.status === 'unverified' ? '运行回执未能核验' : '运行回执未登记'
+  const runDetails = (
+    <details className="erp-dev-chain-audit__overview">
+      <summary>批次与运行命令</summary>
+      <WorkbenchFacts items={[
+        { label: '批次', value: <code>{data.batch}</code> },
+        { label: verified ? '完成时间' : '报告生成', value: <DevTimestamp value={verified ? execution.finishedAt : report.generatedAt} /> },
         {
-          title: '链路',
-          dataIndex: 'label',
-          width: '38%',
-          render: (label, row) => (
-            <Button
-              type="link"
-              className="erp-dev-chain-audit__chain-link"
-              aria-current={chain === row.key ? 'true' : undefined}
-              onClick={() => updateQuery({ chain: row.key, step: null })}
-            >
-              {label}
-            </Button>
-          ),
+          label: '运行命令',
+          value: verified ? (
+            <span className="erp-dev-chain-audit__command">
+              <Text code copyable={{ text: execution.command, tooltips: ['复制命令', '命令已复制'] }}>{execution.command}</Text>
+              <Text type="secondary">项目根目录</Text>
+            </span>
+          ) : '未证明',
         },
-        { title: '结果', dataIndex: 'status', width: 110, render: (value) => <ChainAuditState status={value} /> },
-        { title: '首个未通过环节', key: 'first', render: (_, row) => row.steps.find((step) => step.status !== 'passed')?.label || '本批次步骤均通过' },
       ]}
-    />
+      />
+    </details>
+  )
+  return (
+    <WorkbenchSection flat aria-label="本批执行">
+      <WorkbenchToolbar tools={<>{batchPicker}{runDetails}</>}>
+        <WorkbenchFacts items={[
+          { label: '结果', value: <strong>{describeChainAuditResult(data)}</strong> },
+          { label: '执行环境', value: verified ? execution.environment : gap },
+          { label: '证据状态', value: <span className="erp-dev-chain-audit__context" role="status"><span>{evidenceStatus}</span>{findingsAction}</span> },
+        ]}
+        />
+      </WorkbenchToolbar>
+    </WorkbenchSection>
   )
 }
 
-function ChainSteps({ data, chain, status, keyword, stepKey, updateQuery }) {
+function ChainResults({ data, chain, keyword, onSearch, onSelect, searchRef }) {
+  const query = keyword.trim().toLocaleLowerCase()
+  const matches = data.report.chains.filter(({ label }) => label.toLocaleLowerCase().includes(query))
+  return (
+    <div className="erp-dev-chain-audit__results">
+      <SearchInput
+        ref={searchRef}
+        allowClear
+        value={keyword}
+        maxLength={120}
+        placeholder="搜链路名称"
+        aria-label="查找链路"
+        onSearch={onSearch}
+      />
+      <div className="erp-directory-list">
+        {matches.map((row) => {
+          const firstUnpassed = row.steps.find((step) => step.status !== 'passed')
+          const statusID = `chain-audit-status-${row.key}`
+          const firstUnpassedID = firstUnpassed ? `chain-audit-first-${row.key}` : undefined
+          return (
+            <DirectoryItem key={row.key} className="erp-directory-item--stacked" aria-label={row.label} aria-describedby={[statusID, firstUnpassedID].filter(Boolean).join(' ')} aria-current={chain === row.key ? 'true' : undefined} onClick={() => onSelect(row.key)}>
+              <span className="erp-dev-chain-audit__chain-name"><span>{row.label}</span><span id={statusID}><ChainAuditState status={row.status} /></span></span>
+              {firstUnpassed ? <small id={firstUnpassedID}>首个未通过：{firstUnpassed.label}</small> : null}
+            </DirectoryItem>
+          )
+        })}
+      </div>
+      {!matches.length ? <Empty description="所选批次没有匹配的链路" /> : null}
+    </div>
+  )
+}
+
+function ChainSteps({ data, chain, status, keyword, stepKey, stepFocus, updateQuery, headingRef, onBackToChains }) {
   const searchRef = useRef(null)
+  const drawerFocus = useWorkbenchDrawerFocus()
   const rows = useMemo(() => filterChainAuditSteps(data.report, { chain, status, keyword, stepKey }), [data.report, chain, status, keyword, stepKey])
   const [selectedStepID, setSelectedStepID] = useState(null)
   const selectedStep = rows.find(({ rowKey }) => rowKey === selectedStepID)
   const selectedChain = data.report.chains.find((item) => item.key === chain)
+  const focusedStep = rows.find(({ key }) => key === stepFocus) || rows.find(({ status }) => status !== 'passed') || rows[0]
   const showChainLabel = chain === 'all' && data.report.chains.length > 1
+  const openStep = (rowKey, trigger) => {
+    drawerFocus.remember(trigger)
+    setSelectedStepID(rowKey)
+  }
+  const closeStep = () => {
+    drawerFocus.close()
+    setSelectedStepID(null)
+  }
   return (
-    <section className="erp-dev-chain-audit__stack" aria-label="步骤明细">
-      <div className="erp-dev-chain-audit__toolbar">
+    <div className="erp-dev-chain-audit__steps-content">
+      <WorkbenchToolbar
+        className="erp-dev-chain-audit__steps-heading"
+        tools={(
+          <>
+            {selectedChain && focusedStep ? <a href="#chain-audit-execution-track">执行轨迹</a> : null}
+            {stepKey ? <Button size="small" onClick={() => updateQuery({ step: null })}>取消交接定位</Button> : null}
+            {chain !== 'all' ? (
+              <Button
+                size="small"
+                onClick={() => {
+                  updateQuery({ chain: null, step: null, stepFocus: null })
+                  searchRef.current?.focus({ preventScroll: true })
+                }}
+              >
+                查看全部链路
+              </Button>
+            ) : null}
+            <Button className="erp-dev-chain-audit__back-to-chains" size="small" type="link" onClick={onBackToChains}>返回链路列表</Button>
+          </>
+        )}
+      >
+        <h2 ref={headingRef} tabIndex={-1}>{selectedChain ? `${selectedChain.label} · 步骤` : '全部链路步骤'}</h2>
+      </WorkbenchToolbar>
+      <WorkbenchToolbar className="erp-dev-chain-audit__toolbar">
         <SearchInput ref={searchRef} allowClear placeholder="搜环节或岗位" searchHint="可搜索：环节、岗位、实际读回" aria-label="搜索环节、岗位或实际读回" value={keyword} onSearch={(value) => updateQuery({ q: value || null })} />
         <FilterChipGroup
           allowClear
           emptyValue="all"
-          label="步骤结果"
           aria-label="筛选步骤结果"
           value={status}
           options={[{ value: 'all', label: '全部结果' }, ...Object.entries(CHAIN_AUDIT_STATES).map(([value, item]) => ({ value, label: item.label }))]}
           onChange={(value) => updateQuery({ status: value === 'all' ? null : value })}
         />
         <Text type="secondary">{rows.length} 个步骤</Text>
-        {stepKey ? <Button onClick={() => updateQuery({ step: null })}>取消交接定位</Button> : null}
-        {chain !== 'all' ? (
-          <Button
-            onClick={() => {
-              updateQuery({ chain: null, step: null })
-              searchRef.current?.focus({ preventScroll: true })
-            }}
-          >
-            查看全部链路
-          </Button>
-        ) : null}
-      </div>
+      </WorkbenchToolbar>
       {stepKey && !data.report.chains.some((item) => (chain === 'all' || item.key === chain) && item.steps.some((step) => step.key === stepKey)) ? (
         <Alert type="warning" showIcon message="所选批次没有这一步的执行记录；旧的合并步骤不能证明当前拆分后的交接。" />
       ) : null}
@@ -495,30 +549,57 @@ function ChainSteps({ data, chain, status, keyword, stepKey, updateQuery }) {
         <Alert type="warning" showIcon message="所选批次没有这条链路" />
       ) : null}
       <Table
+        key={JSON.stringify([data.batch, chain, status, keyword, stepKey])}
         className="erp-dev-chain-audit__steps"
         rowKey="rowKey"
         size="middle"
         dataSource={rows}
         pagination={{ ...DEV_PAGINATION, pageSize: 10, hideOnSinglePage: true }}
+        tableLayout="fixed"
         columns={[
-          { title: '环节', key: 'step', width: '34%', render: (_, row) => <>{showChainLabel ? <Text type="secondary">{row.chainLabel}</Text> : null}<Button type="link" aria-haspopup="dialog" onClick={() => setSelectedStepID(row.rowKey)}>{row.number}. {row.label}</Button></> },
-          { title: '结果', dataIndex: 'status', width: 110, render: (value) => <ChainAuditState status={value} /> },
+          { title: '环节', key: 'step', width: '34%', render: (_, row) => <>{showChainLabel ? <Text type="secondary">{row.chainLabel}</Text> : null}<Button className="erp-dev-chain-audit__step-link" type="link" aria-haspopup="dialog" onClick={(event) => openStep(row.rowKey, event.currentTarget)}>{row.number}. {row.label}</Button></> },
+          { title: '结果', dataIndex: 'status', width: 82, render: (value) => <ChainAuditState status={value} /> },
           { title: '实际操作与读回', dataIndex: 'observed' },
         ]}
       />
-      <Drawer title="链路执行步骤" width={900} open={Boolean(selectedStep)} onClose={() => setSelectedStepID(null)} destroyOnHidden>
+      {selectedChain && focusedStep ? (
+        <WorkbenchSection flat id="chain-audit-execution-track" aria-label="所选链路执行轨迹" tabIndex={-1}>
+          <WorkbenchExecutionTrack
+            label="所选链路执行轨迹"
+            items={rows.map((row, index) => ({
+              key: row.key,
+              label: `${row.number}. ${row.label}`,
+              evidence: <ChainAuditState status={row.status} />,
+              disconnected: index > 0 && rows[index - 1].number + 1 !== row.number,
+            }))}
+            value={focusedStep.key}
+            onChange={(key) => updateQuery({ stepFocus: key })}
+          />
+          <WorkbenchFacts items={[
+            { label: '当前步骤', value: focusedStep.label },
+            { label: '实际操作与读回', value: focusedStep.observed },
+          ]}
+          />
+          <Button type="link" className="erp-dev-chain-audit__step-link" aria-haspopup="dialog" onClick={(event) => openStep(focusedStep.rowKey, event.currentTarget)}>
+            查看步骤证据
+          </Button>
+        </WorkbenchSection>
+      ) : null}
+      <Drawer title="链路执行步骤" width={900} open={Boolean(selectedStep)} onClose={closeStep} afterOpenChange={drawerFocus.afterOpenChange} destroyOnHidden>
         {selectedStep ? renderStepDetails(selectedStep, data) : null}
       </Drawer>
       {selectedChain ? <ChainAuditEvidenceLinks data={data} items={selectedChain.evidence} /> : null}
-    </section>
+    </div>
   )
 }
 
 export default function DevBusinessChainAuditPage() {
   const { state: navigationState } = useLocation()
+  const mobileMenuTrigger = useOutletContext()
   const [searchParams, setSearchParams] = useDevTestingReportSearch()
   const reading = useDevTestingReading()
-  const reportHeading = useRef(null)
+  const stepHeading = useRef(null)
+  const chainSearch = useRef(null)
   const [revision, setRevision] = useState(0)
   const [catalog, setCatalog] = useState({
     loading: true,
@@ -534,6 +615,7 @@ export default function DevBusinessChainAuditPage() {
   const requestedBatch = searchParams.get('batch') || ''
   const chain = searchParams.get('chain') || 'all'
   const stepKey = searchParams.get('step') || ''
+  const stepFocus = searchParams.get('stepFocus') || ''
   const scoped = stepKey && chain !== 'all'
   const [requestedEvidence, ...extraEvidence] = searchParams.getAll('purchaseEvidence')
   const purchaseEvidence = chain === PURCHASE_INBOUND_CHAIN && stepKey === PURCHASE_INBOUND_STEP
@@ -551,16 +633,13 @@ export default function DevBusinessChainAuditPage() {
     batches.find((item) => item.status === 'ready')?.id ||
     batches[0]?.id ||
     ''
-  const view = CHAIN_AUDIT_TABS.some(
-    (item) => item.value === searchParams.get('view')
-  )
-    ? searchParams.get('view')
-    : 'chains'
+  const view = resolveChainAuditView(searchParams)
   const status = Object.hasOwn(CHAIN_AUDIT_STATES, searchParams.get('status'))
     ? searchParams.get('status')
     : 'all'
   const keyword = searchParams.get('q') || ''
-  const detailsOpen = searchParams.get('details') === 'report' || view !== 'chains'
+  const chainQuery = searchParams.get('chainQuery') || ''
+  const linkedOverview = view === 'evidence' && searchParams.get('view') !== 'evidence'
   useEffect(() => {
     if (!batch || searchParams.get('batch') === batch) return
     const next = new URLSearchParams(searchParams)
@@ -575,28 +654,40 @@ export default function DevBusinessChainAuditPage() {
     )
     if (next.get('chain') !== PURCHASE_INBOUND_CHAIN || next.get('step') !== PURCHASE_INBOUND_STEP) next.delete('purchaseEvidence')
     if (next.toString() !== searchParams.toString()) {
-      setSearchParams(next, { replace: true, state: navigationState })
+      setSearchParams(next, { preventScrollReset: true, state: navigationState })
     }
+  }
+  const selectView = (value) => {
+    if (value !== view) updateQuery({ view: value === 'chains' ? null : value, details: null })
+  }
+  const selectChain = (key) => {
+    updateQuery({ chain: key, step: null, stepFocus: null })
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      stepHeading.current?.focus({ preventScroll: true })
+      stepHeading.current?.scrollIntoView({ block: 'start' })
+    }
+  }
+  const focusChainSearch = () => chainSearch.current?.focus()
+  const openBatchSteps = () => {
+    updateQuery({ purchaseEvidence: null })
+    window.requestAnimationFrame(() => stepHeading.current?.focus())
   }
 
   useEffect(() => {
     const controller = new AbortController()
     setCatalog((previous) => ({ ...previous, loading: true, error: '' }))
-    readAuditJSON(DEV_CHAIN_AUDIT_API, controller.signal)
-      .then((result) => {
-        if (!Array.isArray(result.batches)) {
-          throw new Error('批次目录格式不完整')
-        }
+    readChainVerificationBatches({ signal: controller.signal })
+      .then((batches) => {
         if (!controller.signal.aborted) {
-          setCatalog({ batches: result.batches, loading: false, error: '' })
+          setCatalog({ batches, loading: false, error: '' })
         }
       })
-      .catch((error) => {
+      .catch(() => {
         if (!controller.signal.aborted) {
           setCatalog((previous) => ({
             ...previous,
             loading: false,
-            error: error.message,
+            error: '链路批次目录读取失败',
           }))
         }
       })
@@ -607,25 +698,15 @@ export default function DevBusinessChainAuditPage() {
     if (!batch) return undefined
     const controller = new AbortController()
     setLoaded({ batch, loading: true, data: null, error: '' })
-    readAuditJSON(
-      `${DEV_CHAIN_AUDIT_API}/report?${new URLSearchParams({ batch })}`,
-      controller.signal
-    )
+    readChainAuditReport({ batch, signal: controller.signal })
       .then((data) => {
-        if (
-          data.batch !== batch ||
-          !Array.isArray(data.report?.chains) ||
-          !Array.isArray(data.files)
-        ) {
-          throw new Error('报告格式不完整')
-        }
         if (!controller.signal.aborted) {
           setLoaded({ batch, loading: false, data, error: '' })
         }
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
-          setLoaded({ batch, loading: false, data: null, error: error.message })
+          setLoaded({ batch, loading: false, data: null, error: error.status === 404 ? '报告或证据文件不存在' : '链路报告读取失败，请核对批次与证据清单' })
         }
       })
     return () => controller.abort()
@@ -633,43 +714,43 @@ export default function DevBusinessChainAuditPage() {
 
   const data = loaded.batch === batch ? loaded.data : null
   const error = loaded.batch === batch ? loaded.error : ''
-  const report = data?.report
+  const report = !catalog.error ? data?.report : null
   const freshness = data?.freshness === 'historical' ? '历史报告' : data?.freshness === 'unknown' ? '源码身份未知' : '源码匹配未证明'
   const definition = data?.definitionComparison?.status === 'changed' ? '定义已变化，需复验' : data?.definitionComparison?.status !== 'unchanged' ? '定义待核对' : ''
-  const reportDetails = report && (
-    <div className="erp-dev-chain-audit__stack">
-      <DevTaskNav compact idPrefix="chain-audit" ariaLabel="链路实测报告视图" items={CHAIN_AUDIT_TABS} value={view} onChange={(value) => updateQuery({ view: value === 'chains' ? null : value, details: 'report' })} />
-      <div role="tabpanel" id={`chain-audit-panel-${view}`} aria-labelledby={`chain-audit-tab-${view}`} className="erp-dev-chain-audit__content">
-        {view === 'chains' ? <ChainReportContext data={data} chain={chain} /> : null}
-        {view === 'findings' ? <><ChainAuditFindings data={data} /><AuditSection title="阻断路径图"><ChainAuditDiagram diagram={report.diagrams?.failure} label="报告记录的异常阻断路径" /></AuditSection></> : null}
-        {view === 'evidence' ? <DevChainAuditEvidence data={data} /> : null}
-      </div>
-    </div>
-  )
-  return (
-    <div className="erp-dev-chain-audit" data-dev-chain-audit>
-      {!reading ? <DevReadingReturn ready={!catalog.loading && (!batch || !loaded.loading)} /> : null}
-      <header className="erp-dev-chain-audit__header">
-        <Title ref={reportHeading} tabIndex={-1} level={2}>{DEV_PAGE_TITLE_BY_ROUTE[DEV_BUSINESS_CHAIN_AUDIT_ROUTE]}</Title>
-        <Space wrap>
-          {batches.length > 1 || (!batch && batches.length) || (batch && !batches.some((item) => item.id === batch)) ? (
-            <Select
-              label="批次"
-              id="chain-audit-batch"
-              aria-label="实跑批次"
-              value={batch || undefined}
-              loading={catalog.loading}
-              placeholder="选择实跑批次"
-              className="erp-dev-chain-audit__batch-select"
-              options={batches.map((item) => ({ value: item.id, label: `${item.generatedAt ? formatTime(item.generatedAt) : item.id}${item.status === 'invalid' ? ' · 报告不完整' : ''}`, title: item.id }))}
-              onChange={(value) => updateQuery({ batch: value ?? '', ...(stepKey ? {} : { chain: null }), q: null, status: null })}
-            />
-          ) : null}
-          {report && !catalog.error ? <Button aria-haspopup="dialog" onClick={() => updateQuery({ details: 'report' })}>报告详情</Button> : null}
+  const batchPicker = batches.length > 1 || (!batch && batches.length) || (batch && !batches.some((item) => item.id === batch)) ? (
+    <Select
+      label="批次"
+      aria-label="实跑批次"
+      value={batch || undefined}
+      loading={catalog.loading}
+      placeholder="选择实跑批次"
+      className="erp-dev-chain-audit__batch-select"
+      options={batches.map((item) => ({ value: item.id, label: `${item.generatedAt ? formatTime(item.generatedAt) : item.id}${item.status === 'invalid' ? ' · 报告不完整' : ''}`, title: item.id }))}
+      onChange={(value) => updateQuery({ batch: value ?? '', ...(stepKey ? {} : { chain: null }), q: null, status: null, stepFocus: null })}
+    />
+  ) : null
+  const header = (
+    <DevPageHeader
+      className="erp-dev-testing-header erp-dev-chain-audit-header"
+      title={reading ? null : (
+        <div className="erp-dev-testing-header__copy">
+          {mobileMenuTrigger}
+          <Title level={1}>{DEV_PAGE_TITLE_BY_ROUTE[DEV_BUSINESS_CHAIN_AUDIT_ROUTE]}</Title>
+        </div>
+      )}
+      navigation={<DevTaskNav compact idPrefix="chain-audit" ariaLabel="链路实测报告视图" items={CHAIN_AUDIT_TABS} value={view} onChange={selectView} />}
+      tools={(
+        <>
+          {!reading ? <Link className="erp-dev-reading-link" to={DEV_QUALITY_ROUTE}>返回测试总览</Link> : null}
           <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={() => setRevision((value) => value + 1)} loading={catalog.loading}>重新读取</Button>
-        </Space>
-      </header>
-      {!reading ? <ChainCapabilityLinks chainKey={chain} fromLabel="链路实测报告" report /> : null}
+        </>
+      )}
+    />
+  )
+  const content = (
+    <div className={reading ? 'erp-dev-chain-audit erp-dev-chain-audit--reading' : 'erp-dev-chain-audit'} data-dev-chain-audit>
+      {!reading ? <DevReadingReturn ready={!catalog.loading && (!batch || !loaded.loading)} /> : null}
+      {!report && batchPicker ? <WorkbenchToolbar tools={batchPicker} /> : null}
       {catalog.error ? <Alert type="error" showIcon message={catalog.error} description="目录读取失败，已停止展示上次报告。可点击重新读取。" /> : null}
       {!catalog.error && error ? <Alert type="error" showIcon message={error} description="未将缺失或损坏的报告判为通过。" /> : null}
       {!catalog.error && !batch && !catalog.loading ? (
@@ -680,40 +761,57 @@ export default function DevBusinessChainAuditPage() {
         )
       ) : null}
       {!catalog.error && !error && ((catalog.loading && !batch) || (batch && !data)) ? <Spin aria-label="正在读取链路报告" /> : null}
-      {!catalog.error && report ? (
-        <>
-          <p className="erp-dev-chain-audit__context" role="status">
-            {catalog.batches.length <= 1 ? <span>{formatTime(report.generatedAt)}</span> : null}
-            <span>{[freshness, definition].filter(Boolean).join(' · ')}</span>
-            {report.findings.length ? <Button type="link" onClick={() => updateQuery({ view: 'findings', details: 'report' })}>{report.findings.length} 项问题</Button> : null}
-          </p>
-          {purchaseEvidence ? (
-            <>
-              {listPurchaseInboundEvidence(report, data.files).includes(purchaseEvidence)
-                ? <PurchaseInboundEvidence key={`${batch}:${purchaseEvidence}`} data={data} file={purchaseEvidence} showSource />
-                : <Empty description="所选批次未登记这项采购入库回执。" />}
-              <div>
-                <Button
-                  onClick={() => {
-                    reportHeading.current?.focus({ preventScroll: true })
-                    updateQuery({ purchaseEvidence: null })
-                  }}
-                >
-                  查看同批链路步骤
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <ChainResults data={data} chain={chain} updateQuery={updateQuery} />
-              <ChainSteps data={data} chain={chain} status={status} keyword={keyword} stepKey={stepKey} updateQuery={updateQuery} />
-            </>
-          )}
-        </>
+      {report ? (
+        <ChainRun
+          data={data}
+          batchPicker={batchPicker}
+          evidenceStatus={[freshness, definition].filter(Boolean).join(' · ')}
+          findingsAction={report.findings.length && view !== 'findings' ? (
+            <Button type="link" onClick={() => selectView('findings')}>{report.findings.length} 项问题</Button>
+          ) : null}
+        />
       ) : null}
-      <Drawer title="报告详情" width={960} open={detailsOpen && Boolean(report) && !catalog.error} onClose={() => updateQuery({ details: null, view: null })} rootClassName="erp-dev-chain-audit-drawer" destroyOnHidden>
-        {reportDetails}
-      </Drawer>
+      <div role="tabpanel" id={`chain-audit-panel-${view}`} aria-labelledby={`chain-audit-tab-${view}`} className="erp-dev-chain-audit__content">
+        {report && view === 'chains' ? (
+          <div className="erp-dev-chain-audit__stack">
+            {purchaseEvidence ? (
+              <div>
+                {listPurchaseInboundEvidence(report, data.files).includes(purchaseEvidence)
+                  ? <PurchaseInboundEvidence key={`${batch}:${purchaseEvidence}`} data={data} file={purchaseEvidence} showSource />
+                  : <Empty description="所选批次未登记这项采购入库回执。" />}
+                <Button onClick={openBatchSteps}>查看同批链路步骤</Button>
+              </div>
+            ) : (
+              <WorkbenchReading
+                className="erp-dev-chain-audit__reading"
+                label="链路结果"
+                detailLabel="步骤明细"
+                catalog={<ChainResults data={data} chain={chain} keyword={chainQuery} searchRef={chainSearch} onSearch={(value) => updateQuery({ chainQuery: value || null })} onSelect={selectChain} />}
+              >
+                <ChainSteps data={data} chain={chain} status={status} keyword={keyword} stepKey={stepKey} stepFocus={stepFocus} updateQuery={updateQuery} headingRef={stepHeading} onBackToChains={focusChainSearch} />
+              </WorkbenchReading>
+            )}
+            {!reading ? <ChainCapabilityLinks chainKey={chain} fromLabel="链路实测报告" report /> : null}
+          </div>
+        ) : null}
+        {report && view === 'findings' ? (
+          <>
+            <ChainAuditFindings data={data} />
+            <AuditSection title="阻断路径图"><ChainAuditDiagram diagram={report.diagrams?.failure} label="报告记录的异常阻断路径" /></AuditSection>
+          </>
+        ) : null}
+        {report && view === 'evidence' ? (
+          <div className="erp-dev-chain-audit__stack">
+            <details className="erp-dev-chain-audit__overview" open={linkedOverview || undefined}>
+              <summary>报告概况与定义核对</summary>
+              <ChainReportContext data={data} chain={chain} />
+            </details>
+            <DevChainAuditEvidence data={data} />
+          </div>
+        ) : null}
+      </div>
     </div>
   )
+
+  return reading ? <>{header}{content}</> : <>{header}<main className="erp-dev-testing-shell erp-dev-testing-surface">{content}</main></>
 }

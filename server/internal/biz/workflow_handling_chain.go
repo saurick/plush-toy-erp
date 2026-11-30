@@ -26,6 +26,12 @@ type WorkflowHandlingChainItem struct {
 type WorkflowHandlingChain struct {
 	Items     []WorkflowHandlingChainItem
 	Truncated bool
+	Sources   []WorkflowHandlingChainSource
+	SourceKey string
+}
+
+type WorkflowHandlingChainSource struct {
+	Key, Kind, No string
 }
 
 type WorkflowHandlingChainReader interface {
@@ -46,19 +52,19 @@ func (uc *WorkflowUsecase) GetHandlingChain(ctx context.Context, taskID int, vie
 // Pagination continues the same permission-scoped relation; each read reflects
 // current source state and consumers deduplicate tasks when appending pages.
 type WorkflowHandlingChainPageReader interface {
-	GetWorkflowHandlingChainPage(context.Context, int, WorkflowHandlingChainView, *WorkflowTaskVisibilityScope, int) (*WorkflowHandlingChain, error)
+	GetWorkflowHandlingChainPage(context.Context, int, WorkflowHandlingChainView, *WorkflowTaskVisibilityScope, int, string) (*WorkflowHandlingChain, error)
 }
 
-func (uc *WorkflowUsecase) GetHandlingChainPage(ctx context.Context, taskID int, view WorkflowHandlingChainView, scope *WorkflowTaskVisibilityScope, offset int) (*WorkflowHandlingChain, error) {
-	if offset == 0 {
+func (uc *WorkflowUsecase) GetHandlingChainPage(ctx context.Context, taskID int, view WorkflowHandlingChainView, scope *WorkflowTaskVisibilityScope, offset int, sourceKey string) (*WorkflowHandlingChain, error) {
+	if offset == 0 && sourceKey == "" {
 		return uc.GetHandlingChain(ctx, taskID, view, scope)
 	}
-	if uc == nil || scope == nil || taskID <= 0 || offset < 0 || (view != WorkflowHandlingChainTaskView && view != WorkflowHandlingChainOrderView && view != WorkflowHandlingChainLinkView) {
+	if uc == nil || scope == nil || taskID <= 0 || offset < 0 || (sourceKey != "" && view != WorkflowHandlingChainOrderView) || (view != WorkflowHandlingChainTaskView && view != WorkflowHandlingChainOrderView && view != WorkflowHandlingChainLinkView) {
 		return nil, ErrBadParam
 	}
 	reader, ok := uc.repo.(WorkflowHandlingChainPageReader)
 	if !ok {
 		return nil, ErrBadParam
 	}
-	return reader.GetWorkflowHandlingChainPage(ctx, taskID, view, scope, offset)
+	return reader.GetWorkflowHandlingChainPage(ctx, taskID, view, scope, offset, sourceKey)
 }

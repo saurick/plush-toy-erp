@@ -129,7 +129,7 @@ test('chapter title styling preserves native headings and Markdown anchors', asy
   assert(container.querySelector('div#form-heading[role="heading"][aria-level="3"]'))
 })
 
-test('marked sections keep their contents and anchors when rendered as disclosures', async (t) => {
+test('historical heading markers preserve direct access to contents and anchors', async (t) => {
   const dom = installTestDOM()
   const [{ createRoot }, { Markdown }] = await Promise.all([
     import('react-dom/client'),
@@ -154,24 +154,13 @@ test('marked sections keep their contents and anchors when rendered as disclosur
     '## 规则',
     '直接可读的下一节',
   ].join('\n\n')
-  const renderCollapsedSection = (heading, children) => createElement(
-    'details',
-    { key: heading.props.id },
-    createElement('summary', null, heading),
-    children,
-  )
-
   await act(async () => root.render(createElement(Markdown, { source })))
-  assert.equal(container.querySelector('details'), null)
-  assert(container.querySelector('h2#明细'))
-
-  await act(async () => root.render(createElement(Markdown, { source, renderCollapsedSection })))
-  assert.equal(container.querySelectorAll('details').length, 1)
-  assert(container.querySelector('details:not([open]) > summary > h2#明细 > #section-link'))
-  assert(container.querySelector('details h3#规则 > #detail-link'))
-  assert.match(container.querySelector('details').textContent, /可查找的正文/u)
+  assert.equal(container.querySelector('details, summary'), null)
+  assert(container.querySelector('h2#明细 > #section-link'))
+  assert(container.querySelector('h3#规则 > #detail-link'))
+  assert.match(container.textContent, /可查找的正文/u)
   assert.match(container.querySelector('pre').textContent, /<!-- dev-docs:collapse -->/u)
-  assert.equal(container.querySelector('details').nextElementSibling?.id, '规则-1')
+  assert(container.querySelector('h2#规则-1'))
   assert.equal(container.textContent.split(marker).length - 1, 1)
 })
 

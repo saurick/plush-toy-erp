@@ -1,3 +1,5 @@
+import { getBusinessDocumentTypeKey } from '../config/businessModules.mjs'
+
 const text = (value) => (typeof value === 'string' ? value.trim() : '')
 const PURCHASE_ORDER_SOURCE_TYPES = new Set([
   'purchase_order',
@@ -170,6 +172,23 @@ export function getWorkflowTaskIdentityCode(item) {
       : '款号未填写'
   }
   return item.code ? `产品编号 ${item.code}` : '产品编号未填写'
+}
+
+export function getTaskOverviewProducts(task, source, documentID) {
+  const products = new Map()
+  if (!source || !Number.isSafeInteger(documentID) || documentID <= 0 || task?.source_id !== documentID ||
+      getBusinessDocumentTypeKey(task.source_type) !== getBusinessDocumentTypeKey(source)) return products
+
+  for (const item of getWorkflowTaskIdentity(task).items) {
+    if (!item.productID) continue
+    const product = products.get(item.productID) || { names: new Set(), numbers: new Set(), hasImage: false }
+    if (item.name) product.names.add(item.name)
+    if (item.code) product.numbers.add(item.code)
+    if (item.styleNo) product.numbers.add(item.styleNo)
+    product.hasImage ||= Boolean(item.imageAttachmentID || item.hasProductImages)
+    products.set(item.productID, product)
+  }
+  return products
 }
 
 export function retainWorkflowTaskIdentity(previous, next) {

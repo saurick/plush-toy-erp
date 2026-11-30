@@ -981,12 +981,6 @@
   gap: 4px;
 }
 
-.erp-line-item-details--expandable {
-  padding: 10px 12px;
-  border: var(--erp-line-details-border-width, 1px) solid var(--erp-border-strong);
-  background: var(--erp-line-details-background, var(--erp-surface-bg-muted));
-}
-
 .erp-line-item-details__identity {
   min-width: 0;
   margin-inline-start: auto;
@@ -1002,8 +996,8 @@
 
 .erp-line-item-supplement {
   position: sticky;
-  left: calc(var(--erp-line-item-disclosure-width, 0px) + var(--erp-line-item-sequence-width, 44px) + 12px);
-  width: calc(100cqi - var(--erp-line-item-disclosure-width, 0px) - var(--erp-line-item-sequence-width, 44px) - 24px);
+  left: calc(var(--erp-line-item-sequence-width, 44px) + 12px);
+  width: calc(100cqi - var(--erp-line-item-sequence-width, 44px) - 24px);
   max-width: 100%;
 }
 
@@ -1016,10 +1010,6 @@
   font-size: var(--erp-font-body);
   font-weight: 600;
   line-height: 24px;
-}
-
-.erp-line-item-details--expandable .erp-line-item-details__heading {
-  flex-wrap: wrap;
 }
 
 .erp-line-item-details__label,
@@ -1916,13 +1906,8 @@
   overflow: auto;
 }
 
-.erp-role-permission-impact > summary {
-  cursor: pointer;
+.erp-role-permission-impact > h3 {
   color: var(--erp-text-muted);
-}
-
-.erp-role-permission-impact[open] > summary {
-  margin-bottom: 12px;
 }
 
 .erp-role-effective-access__revision {

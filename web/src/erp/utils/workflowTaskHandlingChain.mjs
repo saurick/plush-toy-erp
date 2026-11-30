@@ -49,6 +49,7 @@ export function buildEngineeringMaterialStageModel(task, request) {
     !source ||
     Number(request?.id) !== source.requestID ||
     Number(request?.sales_order_id) !== source.orderID ||
+    !request.order_status ||
     !Object.hasOwn(ENGINEERING_MATERIAL_STATUS, request.status) ||
     request.status === 'PREVIEW'
   ) {
@@ -70,7 +71,6 @@ export function buildEngineeringMaterialReviewStageModel(request, { task, revisi
   const rejected = request.status === MaterialRequestStatus.REJECTED
   if (
     !hasTime(request.submitted_at) ||
-    !request.order_status ||
     (request.status === MaterialRequestStatus.SUBMITTED && bossApproved) ||
     (request.status !== MaterialRequestStatus.APPROVED && financeApproved) ||
     ([MaterialRequestStatus.BOSS_APPROVED, MaterialRequestStatus.APPROVED].includes(request.status) && !bossApproved) ||

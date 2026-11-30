@@ -1221,9 +1221,6 @@ export function createBusinessAttachmentScenarios({
         errorLayout.alertWidth >= errorLayout.parentWidth - 2,
         JSON.stringify(errorLayout)
       )
-      const detailsToggle = editor.locator('.erp-line-editor__details-toggle').first()
-      await detailsToggle.waitFor()
-      if (await detailsToggle.getAttribute('aria-expanded') === 'false') await detailsToggle.click()
       const sourceButton = editor.getByRole('button', {
         name: '核对原表：订单 第 2 行',
         exact: true,

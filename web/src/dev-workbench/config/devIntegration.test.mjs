@@ -361,6 +361,7 @@ test('integration view selection preserves explicit tabs and direct graph links'
     ['', 'inventory'],
     ['?view=inventory', 'inventory'],
     ['?view=guide', 'guide'],
+    ['?view=evidence', 'evidence'],
     ['?view=unknown', 'inventory'],
     ['?view=guide&view=inventory', 'inventory'],
     ['?node=access', 'guide'],
@@ -423,7 +424,8 @@ test('all current interfaces have independent Chinese names, purposes and exact 
     assert(entry.domain === 'bom' || /\p{Script=Han}/u.test(entry.domainLabel), entry.domain)
     assert(entry.description.length > entry.label.length, entry.key)
     assert.match(entry.inspection.entry.path, /^server\/internal\/service\/.+\.go$/u)
-    assert(entry.inspection.entry.line > 0)
+    assert.match(entry.inspection.entry.symbol, /^[\p{L}\w]+(?:\.[\p{L}\w]+)?$/u, entry.key)
+    assert(!Object.hasOwn(entry.inspection.entry, 'line'), entry.key)
   }
   const password = entries.find((entry) => entry.key === 'admin.change_password')
   assert.equal(password.label, '修改本人密码')

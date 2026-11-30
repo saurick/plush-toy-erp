@@ -25,7 +25,6 @@
 .erp-dev-fulfillment-guide__detail-actions > .ant-btn { padding-inline: 0; }
 .erp-dev-fulfillment-guide__links { display: flex; gap: 6px 12px; flex-wrap: wrap; font-size: var(--erp-font-small); }
 .erp-dev-fulfillment-guide__links > span { color: var(--erp-text-muted); }
-.erp-dev-fulfillment-guide__boundary { color: var(--erp-text-muted); font-size: var(--erp-font-caption); }
 [data-flow-print-current] .erp-dev-fulfillment-guide { display: block; padding: 0; border: 0; }
 [data-flow-print-current] .erp-dev-fulfillment-guide :is(.ant-segmented, .erp-dev-fulfillment-guide__exception-select, .erp-dev-fulfillment-guide__exception-toolbar, .erp-dev-fulfillment-guide__detail-actions) { display: none; }
 [data-flow-print-current] .erp-dev-fulfillment-guide .erp-dev-chain__stage-main { display: grid; }
@@ -35,9 +34,6 @@
 [data-flow-print-current] :is(.erp-dev-fulfillment-guide__panel, .erp-dev-fulfillment-guide__exception, .erp-dev-fulfillment-guide__subflow, .erp-dev-fulfillment-guide__detail-content) { display: block; }
 [data-flow-print-current] .erp-dev-fulfillment-guide__focus { break-inside: avoid; margin: 8px 0; }
 [data-flow-print-current] .erp-dev-fulfillment-guide:has(.erp-dev-chain) .erp-dev-fulfillment-guide__panel { break-before: page; }
-[data-flow-print-current] .erp-dev-fulfillment-guide__instructions:not([open]) { display: none; }
-[data-flow-print-current] .erp-dev-fulfillment-guide__boundary { break-before: avoid-page; }
-[data-flow-print-current] .erp-dev-fulfillment-guide details:not([open]) { display: none; }
 .erp-dev-flow-reading-nav { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding: 8px 0; }
 .erp-dev-flow-instance-reading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 8px 0; }
 .erp-dev-flow-instance-reading small { color: var(--erp-text-muted); }

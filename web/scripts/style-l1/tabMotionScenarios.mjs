@@ -634,11 +634,8 @@ export function createTabMotionScenarios({ outputDir }) {
           }
           const search = controls.getByRole('textbox', { name: '搜索组件设计' })
           const choose = async (name, groupName) => {
-            if (groupName) {
-              const group = directory.getByRole('button', { name: groupName, exact: true })
-              if (await group.getAttribute('aria-expanded') === 'false') await group.click()
-            }
-            await directory.getByRole('button', { name, exact: true }).click()
+            const group = groupName ? directory.getByRole('region', { name: groupName, exact: true }) : directory
+            await group.getByRole('button', { name, exact: true }).click()
             await controls.getByRole('heading', { name, exact: true }).waitFor()
           }
           const chooseTheme = async (name) => {

@@ -19,6 +19,8 @@ import {
   operationUpdateAction,
 } from '../../config/qualityGatePresentation.mjs'
 
+import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+
 const { Text } = Typography
 
 export function TechnicalDetails({ operation }) {
@@ -249,11 +251,12 @@ export function ManagedDatabaseLifecycleGuide({ description }) {
 }
 
 export function GateExecutionFlow({ summary, operation, profile, standalone = false }) {
-  const [expandedStage, setExpandedStage] = useState('')
+  const [selectedStageID, setSelectedStageID] = useState('')
   const trackLabel = standalone ? '服务端诊断执行轨道' : '本机诊断执行轨道'
   const stages = operation ? deriveStages(summary, operation) : previewStages(summary, profile)
   const groups = flowGroups(summary, profile, stages)
   const longestId = longestStageId(stages)
+  const selectedStage = stages.find(({ id }) => id === selectedStageID)
 
   if (stages.length === 0) return <Empty state="loading" description="正在读取正式门禁阶段" />
 
@@ -283,7 +286,6 @@ export function GateExecutionFlow({ summary, operation, profile, standalone = fa
                 const status = STAGE_STATUS[displayStatus] || STAGE_STATUS.not_run
                 const index = stages.findIndex((item) => item.id === stage.id) + 1
                 const hasDetails = Boolean(operation || stage.substeps.length)
-                const expanded = expandedStage === stage.id
                 const longest = longestId === stage.id && Number.isFinite(stage.durationMs)
                 return (
                   <React.Fragment key={stage.id}>
@@ -307,23 +309,15 @@ export function GateExecutionFlow({ summary, operation, profile, standalone = fa
                           <Button
                             type="link"
                             size="small"
-                            aria-label={`${expanded ? '收起' : '查看'}${stage.label}详情`}
-                            aria-expanded={expanded}
-                            aria-controls={`quality-stage-detail-${stage.id}`}
-                            onClick={() => setExpandedStage(expanded ? '' : stage.id)}
+                            aria-label={`查看${stage.label}详情`}
+                            aria-haspopup="dialog"
+                            onClick={() => setSelectedStageID(stage.id)}
                           >
-                            {expanded ? '收起' : '详情'}
+                            查看详情
                           </Button>
                         ) : null}
                       </td>
                     </tr>
-                    {expanded ? (
-                      <tr className="erp-dev-quality-flow__expanded">
-                        <td colSpan={4} id={`quality-stage-detail-${stage.id}`}>
-                          <StageDetails stage={stage} operation={operation} />
-                        </td>
-                      </tr>
-                    ) : null}
                   </React.Fragment>
                 )
               })}
@@ -331,6 +325,9 @@ export function GateExecutionFlow({ summary, operation, profile, standalone = fa
           ))}
         </table>
       </div>
+      <Drawer title={selectedStage?.label || '阶段详情'} width={760} open={Boolean(selectedStage)} onClose={() => setSelectedStageID('')} destroyOnHidden>
+        {selectedStage ? <StageDetails stage={selectedStage} operation={operation} /> : null}
+      </Drawer>
     </section>
   )
 }

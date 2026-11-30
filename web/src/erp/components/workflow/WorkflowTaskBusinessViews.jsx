@@ -4,6 +4,7 @@ import { Button, Spin } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import useBusinessPageContext, { BusinessPageContext } from '../../hooks/useBusinessPageContext.js'
 import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
+import { getTaskOverviewProducts } from '../../utils/workflowTaskIdentity.mjs'
 import BusinessRecordDetails from '../business-list/BusinessRecordDetails.jsx'
 import { taskBusinessActionNode } from '../business-list/taskBusinessActions.mjs'
 import {
@@ -67,24 +68,45 @@ export function WorkflowTaskSelectionActions({ taskBusiness, hasSelection, actio
 export function WorkflowTaskSourceDetails({ columns, record, busy, children }) {
   const pageContext = useBusinessPageContext()
   const { taskBusiness } = pageContext
-  const { information } = taskBusiness
+  const { information, retrySource, sourceFailure } = taskBusiness
   const replacesSourceDetails = taskBusiness.mode === 'bom' && Boolean(information)
+  const sourceMismatch = taskBusiness.sourceOnly && record && record.id !== taskBusiness.task.source_id
+  const failure = sourceFailure || (sourceMismatch ? { state: 'error', description: '读取到的单据与任务关联记录不一致' } : null)
+  const overviewTask = information && taskBusiness.mode === 'source' ? taskBusiness.overviewTask : undefined
+  const taskOverviewProducts = React.useMemo(
+    () => getTaskOverviewProducts(overviewTask, taskBusiness.task?.source_type, record?.id),
+    [overviewTask, taskBusiness.task?.source_type, record?.id]
+  )
+  const detailsContext = React.useMemo(() => ({ ...pageContext, taskOverviewProducts }), [pageContext, taskOverviewProducts])
   const sourceDetails = (
-    <section className="mobile-task-business-source" data-testid="mobile-task-business-source" data-record-id={record?.id} aria-busy={busy}>
-      <Spin spinning={busy && Boolean(record)}>
-        {record ? (
-          <><BusinessRecordDetails columns={columns} record={record} task={taskBusiness.task} presentation="mobile-task" title={isTerminalWorkflowTask(taskBusiness.task) ? '来源业务当前资料' : '本次业务资料'} />{children}</>
-        ) : <Empty state={busy ? 'loading' : 'empty'} description={busy ? '正在读取任务业务资料' : '未读取到任务对应单据，请返回任务后重新读取。'} />}
-      </Spin>
+    <section
+      className="mobile-task-business-source"
+      data-in-task-information={Boolean(information)}
+      data-testid="mobile-task-business-source"
+      data-record-id={failure ? undefined : record?.id}
+      aria-busy={busy}
+    >
+      <BusinessPageContext.Provider value={detailsContext}>
+        <Spin spinning={busy && Boolean(record)}>
+          {failure ? (
+            <Empty variant="inline" state={failure.state} description={failure.description} detail={failure.detail}>
+              {failure.state === 'error' ? <Button size="small" onClick={retrySource}>重新读取</Button> : null}
+            </Empty>
+          ) : record ? (
+            <><BusinessRecordDetails columns={columns} record={record} task={taskBusiness.task} overviewTask={overviewTask} presentation="mobile-task" inTaskInformation={Boolean(information)} title={isTerminalWorkflowTask(taskBusiness.task) ? '来源业务当前资料' : '本次业务资料'} />{children}</>
+          ) : (
+            <Empty variant="inline" state={busy ? 'loading' : 'empty'} description={busy ? '正在读取任务业务资料' : '未读取到任务对应的来源单据'}>
+              {!busy && retrySource ? <Button size="small" onClick={retrySource}>重新读取</Button> : null}
+            </Empty>
+          )}
+        </Spin>
+      </BusinessPageContext.Provider>
     </section>
   )
   React.useLayoutEffect(() => {
     if (!information?.release || replacesSourceDetails) return
     information.release(information.scopeKey)
-    information.stage(
-      information.scopeKey,
-      <BusinessPageContext.Provider value={pageContext}>{sourceDetails}</BusinessPageContext.Provider>
-    )
+    information.stage(information.scopeKey, sourceDetails)
   })
 
   if (replacesSourceDetails) return null

@@ -53,7 +53,7 @@ import {
   filterShipmentProductSKUOptions,
 } from '../../utils/businessLineItems.mjs'
 import { numeric20Scale6Units } from '../../utils/numeric20Scale6.mjs'
-import { inventoryLotOption, referenceLabel, uniqueReferenceOptions } from '../../utils/referenceSelectOptions.mjs'
+import { inventoryLotOption, productReferenceLabel, referenceLabel, uniqueReferenceOptions } from '../../utils/referenceSelectOptions.mjs'
 import {
   calculateShipmentLineNetWeightG,
   hasFinalShipmentWeight,
@@ -112,22 +112,24 @@ export function salesOrderCustomerText(order = {}) {
 export function sourceLineProductText(
   item = {},
   productOptions = [],
-  skuOptions = []
+  skuOptions = [],
+  overviewNumbers = null
 ) {
+  const extraNumber = (code) => overviewNumbers?.has(String(code ?? '').trim()) ? '' : code
   const productSnapshot = [
-    item.product_code_snapshot,
+    extraNumber(item.product_code_snapshot),
     item.product_name_snapshot,
   ]
     .filter(Boolean)
     .join(' ')
-  const productText = [item.product_code, item.product_name]
+  const productText = [extraNumber(item.product_code), item.product_name]
     .filter(Boolean)
     .join(' ')
   const skuText = [item.sku_code, item.sku_name].filter(Boolean).join(' ')
   return [
     productSnapshot ||
       productText ||
-      referenceLabel(productOptions, item.product_id, '产品'),
+      productReferenceLabel(productOptions, item.product_id, { overviewNumbers }),
     item.product_sku_id
       ? skuText || referenceLabel(skuOptions, item.product_sku_id, 'SKU')
       : '',

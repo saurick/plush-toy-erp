@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { buildManualAcceptanceSourceDataPlan } from "./manual-acceptance-source-data.mjs";
+import { buildManualAcceptanceSourceDataPlan, FORM_MEDIA_CASES } from "./manual-acceptance-source-data.mjs";
 import {
   MANUAL_ACCEPTANCE_PRODUCT_STYLES,
   buildManualAcceptanceProductAlbum,
@@ -97,6 +97,49 @@ test("every product has matched main, alternate and detail photos in both volume
     () => buildManualAcceptanceProductImage({ name: "未登记款式" }),
     /not registered/u,
   );
+  for (const product of FORM_MEDIA_CASES) {
+    const album = buildManualAcceptanceProductAlbum(product);
+    assert.equal(album[0].slot, "primary");
+    assert.ok(album.some(({ slot }) => slot === product.key));
+  }
+});
+
+test("all product photos must be valid before any missing product is created", async () => {
+  const b = backend();
+  await assert.rejects(
+    reconcileManualAcceptanceProductImages({
+      products: [
+        { code: "YS9-CP-001", name: "云朵小熊" },
+        { code: "YS9-CP-002", name: "未登记款式" },
+      ],
+      rpc: b.rpc,
+      apply: true,
+      ensureProduct: () => assert.fail("created a product before checking all photo fixtures"),
+    }),
+    /not registered/u,
+  );
+  assert.deepEqual(b.calls, []);
+});
+
+test("a failed photo readback stops creation of the next product", async () => {
+  const created = [];
+  const b = backend();
+  await assert.rejects(
+    reconcileManualAcceptanceProductImages({
+      products: [
+        { code: "YS9-CP-001", name: "云朵小熊" },
+        { code: "YS9-CP-002", name: "星星挂兔" },
+      ],
+      rpc: (request) => request.method === "download_attachment" ? {} : b.rpc(request),
+      apply: true,
+      ensureProduct: (product) => {
+        created.push(product.code);
+        return { ...product, id: created.length };
+      },
+    }),
+    /product image attachment is missing/u,
+  );
+  assert.deepEqual(created, ["YS9-CP-001"]);
 });
 
 test("an explicit repair replaces only the exact downloaded repository placeholder and replays safely", async () => {

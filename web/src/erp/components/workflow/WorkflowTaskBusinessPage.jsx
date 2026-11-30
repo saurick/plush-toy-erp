@@ -1,5 +1,7 @@
 import React from 'react'
+import { createPortal } from 'react-dom'
 import { Spin } from 'antd'
+import AppEmpty from '@/common/components/empty/AppEmpty.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { lazyWithDynamicImportRetry } from '@/common/utils/lazyImportRetry.mjs'
 import { BUSINESS_ROUTE_PATHS } from '../../utils/masterDataOrderView.mjs'
@@ -49,12 +51,18 @@ const FACT_MODULES = new Map([
 
 export default function WorkflowTaskBusinessPage() {
   const context = useBusinessPageContext()
-  const { mode, task } = context.taskBusiness
+  const { information, sourceOnly, mode, task } = context.taskBusiness
   const Page = PAGES.get(context.taskFormPath)
-  if (isEngineeringMaterialTask(task) && mode === 'source') return <WorkflowTaskMaterialForm />
-  if (task.task_group === 'handoff_receipt_replacement' && mode === 'source') return <WorkflowTaskReceiptReplacementForm />
+  const loading = sourceOnly && information?.host
+    ? createPortal(<AppEmpty variant="inline" state="loading" description="正在读取来源单据…" />, information.host)
+    : <Spin />
+  if (sourceOnly && !Page && information?.host) {
+    return createPortal(<AppEmpty variant="inline" description="此来源单据的详情入口暂不可用" />, information.host)
+  }
+  if (!sourceOnly && isEngineeringMaterialTask(task) && mode === 'source') return <WorkflowTaskMaterialForm />
+  if (!sourceOnly && task.task_group === 'handoff_receipt_replacement' && mode === 'source') return <WorkflowTaskReceiptReplacementForm />
   return (
-    <React.Suspense fallback={<Spin />}>
+    <React.Suspense fallback={loading}>
       {mode === 'payment' ? <PaymentEntry task={task} profile={context.adminProfile} />
         : Page ? <Page key={context.taskFormScope} {...(Page === Facts ? { moduleKey: FACT_MODULES.get(context.taskFormPath) } : {})} {...(Page === ProductionExceptions ? { adminProfile: context.adminProfile } : {})} /> : <p>当前任务的业务资料暂不可用，请重新读取任务。</p>}
     </React.Suspense>

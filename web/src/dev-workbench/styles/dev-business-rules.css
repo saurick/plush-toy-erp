@@ -1,23 +1,15 @@
 .erp-dev-business-rules {
+  display: grid;
   min-width: 0;
+  gap: var(--dev-workbench-section-gap, 8px);
 }
 
 .erp-dev-business-rules__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-  margin-block: 16px;
+  min-block-size: calc(var(--erp-business-control-height, 34px) + 4px);
 }
 
-.erp-dev-business-rules__toolbar > .ant-select {
-  width: 165px;
-}
-
-.erp-dev-business-rules__toolbar > .ant-input-affix-wrapper {
-  flex: 1;
-  min-width: 220px;
-  max-width: 480px;
+.erp-dev-business-rules__toolbar .erp-search-input {
+  width: min(100%, 280px);
 }
 
 .erp-dev-business-rules__standard,
@@ -26,13 +18,6 @@
   margin: 6px 0 0;
   color: var(--erp-text-muted);
   font-size: 13px;
-}
-
-.erp-dev-business-rules__run {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
 }
 
 .erp-dev-business-rules__detail,

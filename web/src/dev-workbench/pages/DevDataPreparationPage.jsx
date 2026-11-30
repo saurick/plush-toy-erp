@@ -4,7 +4,6 @@ import {
   Alert,
   Button,
   Card,
-  Collapse,
   Descriptions,
   Input,
   List,
@@ -16,9 +15,11 @@ import {
 } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Modal from '@/common/components/modal/AppModal'
+import Select from '@/common/components/select/AppSelect.jsx'
 import DevCustomerScopeSelector from '../components/DevCustomerScopeSelector.jsx'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
+import { useDevTestingMobileNavigation } from '../components/DevTestingMobileNavigation.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
 import DevTimestamp from '../components/DevTimestamp.jsx'
 import {
@@ -29,8 +30,10 @@ import {
   dataPreparationStatusPresentation,
 } from '../config/devDataPreparation.mjs'
 import AcceptanceBranchMap from './data-preparation/AcceptanceBranchMap.jsx'
+import { FullAcceptanceCurrentStatus, FullAcceptanceReceiptFacts, FullAcceptanceReceiptList } from './data-preparation/FullAcceptanceReceipts.jsx'
 import { DATA_VIEW_ITEMS, useDataPreparation } from './data-preparation/useDataPreparation.jsx'
-import { WorkbenchEmpty, WorkbenchFacts, WorkbenchNotice, WorkbenchReading, WorkbenchSection, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchEmpty, WorkbenchExecutionTrack, WorkbenchFacts, WorkbenchNotice, WorkbenchReading, WorkbenchSection, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
+import { useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 
 const { Text, Title } = Typography
 
@@ -214,16 +217,16 @@ const READBACK_PRESENTATIONS = Object.freeze({
   [DEV_DATA_PREPARATION_PROFILE_KEYS.fullAcceptance]: (readback) => ({
     column: 1,
     notice:
-      '本回执证明当前代码合同下的本地技术回归与清理结果，不等于目标环境发布或客户 UAT。',
+      '原始批次回执未能读取时，工作台只显示执行操作记录和登记计划。',
     items: [
       {
         key: 'report',
-        label: `${readback.catalogTargetCount} 项页面回归`,
+        label: '操作记录结果',
         children: readback.reportStatus === 'passed' ? '通过' : '失败',
       },
       {
         key: 'chains',
-        label: '业务链 / 步骤 / 场景',
+        label: '计划业务链 / 步骤 / 场景',
         children: `${readback.chainCount} / ${readback.stepCount} / ${readback.scenarioCount}`,
       },
       {
@@ -257,29 +260,22 @@ function OperationIssues({ issues = [] }) {
   )
 }
 
-function OperationReadback({ operation, acceptancePlan }) {
+function OperationReadback({ operation, acceptancePlan, lifecycleReceipt }) {
   const { readback } = operation
   if (!readback) {
-    return (
-      <Empty
-        description="终态读回尚未生成"
-      />
-    )
+    return lifecycleReceipt ? <FullAcceptanceReceiptFacts receipt={lifecycleReceipt} /> : <Empty description="终态读回尚未生成" />
   }
 
   const presentation = READBACK_PRESENTATIONS[readback.profileKey](readback)
 
   return (
     <Space direction="vertical" size={12} className="erp-dev-data-readback">
-      <Descriptions
-        size="small"
-        bordered
-        column={presentation.column}
-        items={presentation.items}
-      />
-      {presentation.notice ? (
-        <Alert type="info" showIcon message={presentation.notice} />
-      ) : null}
+      {lifecycleReceipt ? <FullAcceptanceReceiptFacts receipt={lifecycleReceipt} /> : (
+        <>
+          <Descriptions size="small" bordered column={presentation.column} items={presentation.items} />
+          {presentation.notice ? <Alert type="info" showIcon message={presentation.notice} /> : null}
+        </>
+      )}
       {readback.profileKey ===
         DEV_DATA_PREPARATION_PROFILE_KEYS.fullAcceptance &&
       readback.stageTimings.length > 0 ? (
@@ -288,7 +284,7 @@ function OperationReadback({ operation, acceptancePlan }) {
           aria-label="造数阶段耗时"
         >
           <div className="erp-dev-data-stage-timings__head">
-            <Text strong>9 个现有造数阶段</Text>
+            <Text strong>{readback.stageTimings.length} 个造数阶段</Text>
             <Text type="secondary">
               总耗时是墙钟时间；各阶段按唯一串行 runner 的真实开始和结束记录。
             </Text>
@@ -333,16 +329,10 @@ function OperationReadback({ operation, acceptancePlan }) {
   )
 }
 
-function OperationDetail({ operation, acceptancePlan }) {
+function OperationSummary({ operation }) {
   const profileCopy = DEV_DATA_PREPARATION_PROFILE_COPY[operation.profileKey]
-  const fullAcceptance = operation.profileKey === DEV_DATA_PREPARATION_PROFILE_KEYS.fullAcceptance
-  const snapshotStatus = operation.generation
-    ? '已保存'
-    : operation.issues.some(({ code }) => code === 'generation_snapshot_unverified')
-      ? '校验未通过'
-      : '本记录未保存快照'
   return (
-    <div className="erp-dev-data-operation-detail">
+    <>
       <div className="erp-dev-data-operation-overview">
         <div>
           <Text strong>{profileCopy.title}</Text>
@@ -367,9 +357,48 @@ function OperationDetail({ operation, acceptancePlan }) {
         </Space>
       </div>
       <OperationIssues issues={operation.issues} />
-      {operation.terminal ? <OperationReadback operation={operation} acceptancePlan={acceptancePlan} /> : null}
-      <details className="erp-dev-disclosure erp-dev-data-operation-technical">
-        <summary>排查信息</summary>
+    </>
+  )
+}
+
+function OperationEventTrack({ operation }) {
+  const [params, setParams] = useDevTestingReportSearch()
+  const events = operation.events.map((event, index) => ({ ...event, key: `${operation.id}:${index}` }))
+  const selected = events.find(({ key }) => key === params.get('dataEvent')) || events.at(-1)
+  if (!selected) return null
+  const selectEvent = (key) => setParams((current) => {
+    const next = new URLSearchParams(current)
+    next.set('dataEvent', key)
+    return next
+  }, { preventScrollReset: true, replace: true })
+
+  return (
+    <WorkbenchSection flat title="执行轨迹" headingLevel={3}>
+      <WorkbenchExecutionTrack
+        label="执行状态事件"
+        items={events.map(({ key, status, at }) => ({ key, label: dataPreparationStatusPresentation(status).label, evidence: <DevTimestamp value={at} /> }))}
+        value={selected.key}
+        onChange={selectEvent}
+      />
+      <WorkbenchFacts items={[{ label: '当前事件', value: selected.message }]} />
+    </WorkbenchSection>
+  )
+}
+
+function OperationDetail({ operation, acceptancePlan, lifecycleReceipt }) {
+  const fullAcceptance = operation.profileKey === DEV_DATA_PREPARATION_PROFILE_KEYS.fullAcceptance
+  const snapshotStatus = operation.generation
+    ? '已保存'
+    : operation.issues.some(({ code }) => code === 'generation_snapshot_unverified')
+      ? '校验未通过'
+      : '本记录未保存快照'
+  return (
+    <div className="erp-dev-data-operation-detail">
+      <OperationSummary operation={operation} />
+      <OperationEventTrack operation={operation} />
+      {operation.terminal || lifecycleReceipt ? <OperationReadback operation={operation} acceptancePlan={acceptancePlan} lifecycleReceipt={lifecycleReceipt} /> : null}
+      <section className="erp-dev-reading-section erp-dev-data-operation-technical">
+        <h3>排查信息</h3>
         <Descriptions
           size="small"
           column={fullAcceptance ? 1 : { xs: 1, md: 2 }}
@@ -419,6 +448,16 @@ function OperationDetail({ operation, acceptancePlan }) {
                 </Text>
               ),
             },
+            ...(operation.profileKey === 'full-acceptance' ? [{
+              key: 'operationId',
+              label: '操作回执 ID',
+              children: <Text code copyable>{operation.id}</Text>,
+            }] : []),
+            ...(fullAcceptance && !lifecycleReceipt ? [{
+              key: 'commit',
+              label: '操作记录代码版本',
+              children: <Text code copyable>{operation.repository.commit}</Text>,
+            }] : []),
             {
               key: 'datasetIdentity',
               label: '数据合同标识',
@@ -444,99 +483,92 @@ function OperationDetail({ operation, acceptancePlan }) {
             }] : []),
           ]}
         />
-        <List
-          size="small"
-          aria-label="状态事件"
-          dataSource={operation.events}
-          renderItem={(event) => (
-            <List.Item>
-              <Space wrap>
-                <DevTimestamp value={event.at} />
-                <Text>{event.message}</Text>
-              </Space>
-            </List.Item>
-          )}
-        />
-      </details>
+      </section>
     </div>
   )
 }
 
-function DataPreparationHistory({ summary, profileKey, onBack, stale }) {
+function DataPreparationHistory({ summary, profileKey, stale, scope }) {
   const daily = profileKey === DEV_DATA_PREPARATION_PROFILE_KEYS.scenarioDemo
   const belongs = (operation) => daily
     ? operation.profileKey !== DEV_DATA_PREPARATION_PROFILE_KEYS.fullAcceptance
     : operation.profileKey === profileKey
   const operations = summary.currentOperations.filter(belongs)
   const references = [...summary.unresolvedOperations, ...summary.historicalOperations].filter(belongs)
-  const items = operations.map((operation) => ({
-    key: operation.id,
-    label: (
-      <div className="erp-dev-data-history-label">
-        {daily ? (
-          <>
-            <span>{DEV_DATA_PREPARATION_PROFILE_COPY[operation.profileKey].title}</span>
-            <Tag>{operationTargetLabel(operation.targetSummary.targetKey)}</Tag>
-          </>
-        ) : null}
-        <StatusTag status={operation.status} />
-        <DevTimestamp value={operation.updatedAt} action={operationUpdateAction(operation)} />
-      </div>
-    ),
-    children: <OperationDetail operation={operation} acceptancePlan={summary.acceptancePlan} />,
-  }))
-  const shownItems = daily ? items : items.slice(0, 1)
-  const moreItems = daily ? [] : items.slice(1)
-  const moreCount = moreItems.length + references.length
-  const referenceList = references.length ? (
-    <WorkbenchSection
-      flat
-      headingLevel={3}
-      title={daily ? '历史记录' : undefined}
-      description="这里保留以前的执行结果。标记为“结果未证明”的记录需按原目标和日志核对。"
-    >
-      <List
-        size="small"
-        dataSource={references}
-        renderItem={(operation) => (
-          <List.Item>
-            <details className="erp-dev-disclosure erp-dev-data-history">
-              <summary>
-                <Space wrap size={[8, 4]}>
-                  {daily ? <span>{DEV_DATA_PREPARATION_PROFILE_COPY[operation.profileKey].title}</span> : null}
-                  <Tag>{operationTargetLabel(operation.targetKey)}</Tag>
-                  <StatusTag status={operation.status} />
-                  <DevTimestamp value={operation.updatedAt} />
-                </Space>
-              </summary>
-              <WorkbenchNotice title="原记录" description={<Text code copyable>{operation.id}</Text>} />
-            </details>
-          </List.Item>
-        )}
-      />
-    </WorkbenchSection>
-  ) : null
+  const acceptance = daily ? null : summary.fullAcceptance
+  const independentReceipts = acceptance?.receipts.filter(({ operationId }) => operationId === null) || []
+  const operationReceipts = new Map(acceptance?.receipts.map((receipt) => [receipt.operationId, receipt]))
+  const [params, setParams] = useDevTestingReportSearch()
+  const operationId = params.get('dataReceipt')
+  const setOperationId = (id) => setParams((current) => {
+    const next = new URLSearchParams(current)
+    if (id) next.set('dataReceipt', id)
+    else next.delete('dataReceipt')
+    next.delete('dataEvent')
+    return next
+  }, { preventScrollReset: true })
+  const selected = operations.find(({ id }) => id === operationId) || operations[0]
   return (
-    <WorkbenchSection flat title="执行记录" description={stale ? '显示上次读取的记录。' : undefined}>
-      {shownItems.length ? <Collapse size={daily ? undefined : 'small'} items={shownItems} /> : null}
-      {daily ? referenceList : moreCount ? (
-        <details className="erp-dev-disclosure erp-dev-regression-records-more">
-          <summary>{shownItems.length ? '更多记录' : '历史记录'} · {moreCount} 条</summary>
-          {moreItems.length ? <Collapse accordion size="small" items={moreItems} /> : null}
-          {referenceList}
-        </details>
+    <WorkbenchSection flat title={scope ? '验证范围' : '执行记录'} description={stale ? '显示上次读取的记录。' : undefined}>
+      {!scope && acceptance ? <FullAcceptanceCurrentStatus report={acceptance} repository={summary.repository} /> : null}
+      {operations.length > 1 ? (
+        <Select
+          aria-label="选择执行记录"
+          value={selected.id}
+          options={operations.map((operation) => ({ value: operation.id, label: `${DEV_DATA_PREPARATION_PROFILE_COPY[operation.profileKey].title} · ${operationTargetLabel(operation.targetSummary.targetKey)} · ${operation.id}` }))}
+          onChange={setOperationId}
+        />
       ) : null}
-      {!items.length && !references.length ? (
-        daily ? (
-          <WorkbenchEmpty title="暂无执行记录" description="补齐手测数据后，可在这里查看结果。" action={<Button onClick={onBack}>返回准备数据</Button>} />
-        ) : <Text type="secondary">暂无执行记录</Text>
-      ) : null}
+      {scope ? (
+        <>
+          {selected ? <OperationSummary operation={selected} /> : null}
+          {scope}
+        </>
+      ) : (
+        <>
+          {selected ? <OperationDetail key={selected.id} operation={selected} acceptancePlan={summary.acceptancePlan} lifecycleReceipt={operationReceipts.get(selected.id)} /> : null}
+          <FullAcceptanceReceiptList receipts={independentReceipts} />
+          {references.length ? (
+            <WorkbenchSection flat headingLevel={3} title="历史记录" description="标记为结果未证明的记录需按原目标和日志核对。">
+              <List
+                size="small"
+                dataSource={references}
+                pagination={references.length > 8 ? { pageSize: 8 } : false}
+                renderItem={(operation) => {
+                  const lifecycleReceipt = operationReceipts.get(operation.id)
+                  const identity = (
+                    <Space wrap size={[8, 4]}>
+                      {daily ? <span>{DEV_DATA_PREPARATION_PROFILE_COPY[operation.profileKey].title}</span> : null}
+                      <Tag>{operationTargetLabel(operation.targetKey)}</Tag>
+                      <StatusTag status={operation.status} />
+                      <DevTimestamp value={operation.updatedAt} />
+                      <Text code copyable>{operation.id}</Text>
+                    </Space>
+                  )
+                  return (
+                    <List.Item key={operation.id}>
+                      {lifecycleReceipt ? (
+                        <Space direction="vertical" size={4}>
+                          {identity}
+                          <FullAcceptanceReceiptFacts receipt={lifecycleReceipt} />
+                        </Space>
+                      ) : identity}
+                    </List.Item>
+                  )
+                }}
+              />
+            </WorkbenchSection>
+          ) : null}
+          {!operations.length && !references.length && !independentReceipts.length ? <WorkbenchEmpty title="暂无执行记录" description={daily ? '补齐手测数据后，可在这里查看结果。' : undefined} /> : null}
+        </>
+      )}
     </WorkbenchSection>
   )
 }
 
 function DataPreparationWorkspace({ profileKey }) {
   const daily = profileKey === DEV_DATA_PREPARATION_PROFILE_KEYS.scenarioDemo
+  const { menuTrigger, menuDrawer } = useDevTestingMobileNavigation()
   const copy = DEV_DATA_PREPARATION_PROFILE_COPY[profileKey]
   const {
     actionError, availability, canPrepare, canExecute, confirmOpen, confirmation,
@@ -600,13 +632,14 @@ function DataPreparationWorkspace({ profileKey }) {
         <WorkbenchNotice
           tone={terminalResult.status === 'passed' ? 'success' : 'warning'}
           title={`最近一次 · ${outcome.label}`}
+          detailsLabel="本次执行回执"
+          details={<OperationDetail operation={terminalResult} acceptancePlan={summary?.acceptancePlan} />}
           description={
             <Space wrap size={[8, 4]}>
-              <span>{terminalResult.status === 'passed' ? copy.successDescription : '请查看执行记录中的原因。'}</span>
+              <span>{terminalResult.status === 'passed' ? copy.successDescription : '在本次执行回执内查看原因。'}</span>
               <DevTimestamp value={terminalResult.updatedAt} />
             </Space>
           }
-          action={<Button onClick={() => selectDataView('receipts')}>查看执行记录</Button>}
         />
       ) : null}
     </>
@@ -614,7 +647,7 @@ function DataPreparationWorkspace({ profileKey }) {
   const checking = loading ? <WorkbenchNotice tone="loading" title="正在检查回归条件" /> : null
 
   return (
-    <div className={daily ? 'erp-dev-hub-page erp-dev-workspace-page erp-dev-tool-page erp-dev-data-page' : 'erp-dev-data-page erp-dev-regression-workspace'}>
+    <div className={daily ? 'erp-dev-hub-page erp-dev-workspace-page erp-dev-tool-page erp-dev-data-page erp-dev-testing-page--local' : 'erp-dev-data-page erp-dev-regression-workspace'}>
       {daily ? (
         <>
           <DevPageNav />
@@ -622,6 +655,7 @@ function DataPreparationWorkspace({ profileKey }) {
             className="erp-dev-hub-header"
             title={
               <div className="erp-dev-hub-header__copy">
+                {menuTrigger}
                 <span className="erp-dev-hub-header__icon"><DatabaseOutlined aria-hidden="true" /></span>
                 <Title level={1} className="erp-dev-hub-title">测试数据</Title>
               </div>
@@ -645,7 +679,7 @@ function DataPreparationWorkspace({ profileKey }) {
         {daily ? (
           <>
             {loadErrorNotice}
-            {loading && !summary ? <Card><Skeleton active paragraph={{ rows: 3 }} /></Card> : null}
+            {onScope && loading && !summary ? <Card><Skeleton active paragraph={{ rows: 3 }} /></Card> : null}
             <div id="dev-data-panel-scope" role="tabpanel" aria-labelledby="dev-data-tab-scope" hidden={!onScope}>
               {summary ? (
                 <WorkbenchSection flat title="准备手测数据" description={copy.purpose}>
@@ -675,7 +709,7 @@ function DataPreparationWorkspace({ profileKey }) {
                   {operationNotices}
                 </WorkbenchSection>
               ) : null}
-              {coverage ? (
+              {onScope && coverage ? (
                 <>
                   <hr className="erp-dev-data-coverage-divider" />
                   <WorkbenchSection flat title="覆盖内容" description={copy.scope}>{coverage}</WorkbenchSection>
@@ -683,8 +717,12 @@ function DataPreparationWorkspace({ profileKey }) {
               ) : null}
             </div>
             <div id="dev-data-panel-receipts" role="tabpanel" aria-labelledby="dev-data-tab-receipts" hidden={onScope}>
+              {!onScope && loading && !summary ? <WorkbenchNotice tone="loading" title="正在读取执行记录" /> : null}
               {!onScope && summary ? (
-                <DataPreparationHistory summary={summary} profileKey={profileKey} onBack={() => selectDataView('scope')} />
+                <>
+                  {coverage ? <DataPlanDetails>{coverage}</DataPlanDetails> : null}
+                  <DataPreparationHistory summary={summary} profileKey={profileKey} stale={loading || Boolean(loadError)} />
+                </>
               ) : null}
             </div>
           </>
@@ -723,6 +761,7 @@ function DataPreparationWorkspace({ profileKey }) {
         )}
       </Content>
 
+      {daily ? menuDrawer : null}
       <Modal
         title={daily ? `补齐手测数据 · ${targetLabel}` : '确认完整回归'}
         open={confirmOpen}
@@ -759,10 +798,6 @@ function DataPreparationWorkspace({ profileKey }) {
   )
 }
 
-export function FullAcceptanceWorkspace() {
-  return <DataPreparationWorkspace profileKey={DEV_DATA_PREPARATION_PROFILE_KEYS.fullAcceptance} />
-}
-
 function DataPlanDetails({ children }) {
   return (
     <section className="erp-dev-reading-section">
@@ -773,18 +808,24 @@ function DataPlanDetails({ children }) {
   )
 }
 
-export function DataPreparationReport({ profileKey = DEV_DATA_PREPARATION_PROFILE_KEYS.fullAcceptance }) {
+export function DataPreparationReport({ profileKey = DEV_DATA_PREPARATION_PROFILE_KEYS.fullAcceptance, section }) {
   const daily = profileKey === DEV_DATA_PREPARATION_PROFILE_KEYS.scenarioDemo
-  const [selectedChain, setSelectedChain] = React.useState('')
+  const [params, setParams] = useDevTestingReportSearch()
+  const selectedChain = params.get('planChain') || ''
+  const setSelectedChain = (key) => setParams((current) => {
+    const next = new URLSearchParams(current)
+    next.set('planChain', key)
+    return next
+  }, { preventScrollReset: true, replace: true })
   const [state, setState] = React.useState(null)
   React.useEffect(() => {
     const controller = new AbortController()
-    createDevDataPreparationClient().summary({ signal: controller.signal }).then(
+    createDevDataPreparationClient().summary({ force: !daily, signal: controller.signal }).then(
       (summary) => { if (!controller.signal.aborted) setState({ summary }) },
       () => { if (!controller.signal.aborted) setState({ error: true }) }
     )
     return () => controller.abort()
-  }, [])
+  }, [daily])
   if (!state) return <WorkbenchNotice tone="loading" title="正在读取执行记录" />
   if (state.error) return <WorkbenchNotice tone="error" title={daily ? '测试数据记录读取失败' : '完整回归记录读取失败'} />
   const { summary } = state
@@ -795,7 +836,18 @@ export function DataPreparationReport({ profileKey = DEV_DATA_PREPARATION_PROFIL
           <AcceptancePlanReview plan={summary.acceptancePlan} selectedChainKey={selectedChain} onSelectChain={setSelectedChain} />
         </DataPlanDetails>
       ) : null}
-      <DataPreparationHistory summary={summary} profileKey={profileKey} />
+      <DataPreparationHistory
+        summary={summary}
+        profileKey={profileKey}
+        scope={section === 'scope' ? (
+          summary.acceptancePlan ? (
+            <>
+              <AcceptancePlanFacts plan={summary.acceptancePlan} />
+              <AcceptancePlanReview plan={summary.acceptancePlan} selectedChainKey={selectedChain} onSelectChain={setSelectedChain} regression />
+            </>
+          ) : <WorkbenchEmpty title="暂无已登记验证范围" />
+        ) : undefined}
+      />
     </>
   )
 }

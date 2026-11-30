@@ -4,7 +4,7 @@ import { getInventoryOperation } from '../../api/inventoryApi.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import InventoryOperationDetails from './InventoryOperationDetails.jsx'
 
-export default function InventoryOperationTaskReview({ task, onReady }) {
+export default function InventoryOperationTaskReview({ task, onReady, overviewTask }) {
   const id = task?.source_type === 'inventory_operation' ? Number(task.source_id) : 0
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
@@ -27,5 +27,5 @@ export default function InventoryOperationTaskReview({ task, onReady }) {
   if (!id) return null
   if (error) return <Alert type="error" message={error} action={<Button onClick={() => setRevision((value) => value + 1)}>重新读取</Button>} />
   if (!result || Number(result.id) !== id) return <Spin tip="正在读取库存作业明细"><div style={{ minHeight: 80 }} /></Spin>
-  return <InventoryOperationDetails operation={result} />
+  return <InventoryOperationDetails operation={result} overviewTask={overviewTask} />
 }

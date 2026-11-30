@@ -1100,6 +1100,68 @@ function validateOperationReference(operation) {
   return operation
 }
 
+function validateFullAcceptanceReceipts(report, repository, operations) {
+  const label = 'full acceptance receipts'
+  assertExactKeys(report, ['currentStatus', 'receipts', 'unreadableCount'], label)
+  if (
+    !['repository_unavailable', 'workspace_dirty', 'missing', 'running', 'passed', 'failed', 'not_proven'].includes(report.currentStatus) ||
+    !Array.isArray(report.receipts) || !Number.isSafeInteger(report.unreadableCount) || report.unreadableCount < 0
+  ) throw new Error(`${label} are invalid`)
+
+  const fullOperationIds = new Set(operations.filter(({ profileKey }) => profileKey === 'full-acceptance').map(({ id }) => id))
+  const runIds = new Set()
+  const positiveCount = (count) => Number.isSafeInteger(count) && count > 0
+  for (const receipt of report.receipts) {
+    assertExactKeys(receipt, [
+      'operationId', 'runId', 'commit', 'scope', 'status', 'sourceVerified',
+      'startedAt', 'completedAt', 'environment', 'dataset', 'browser', 'writes',
+      'taskInformation', 'cleanup', 'residualDatabaseCount',
+    ], label)
+    const full = receipt.scope === 'full'
+    if (
+      typeof receipt.runId !== 'string' || !RUN_ID_PATTERN.test(receipt.runId) || runIds.has(receipt.runId) ||
+      typeof receipt.commit !== 'string' || !COMMIT_PATTERN.test(receipt.commit) ||
+      !['full', 'task-information'].includes(receipt.scope) || !['passed', 'failed', 'not_proven'].includes(receipt.status) ||
+      typeof receipt.sourceVerified !== 'boolean' || ![null, 'isolated-development-postgres'].includes(receipt.environment) ||
+      !['complete', 'incomplete', 'not_proven'].includes(receipt.cleanup) ||
+      !Number.isSafeInteger(receipt.residualDatabaseCount) || receipt.residualDatabaseCount < 0 ||
+      (receipt.operationId !== null && (!full || !fullOperationIds.has(receipt.operationId))) ||
+      (full ? receipt.taskInformation !== null : receipt.browser !== null || receipt.writes !== null)
+    ) throw new Error(`${label} contain an invalid batch`)
+
+    assertIsoTimestamp(receipt.startedAt, label)
+    assertIsoTimestamp(receipt.completedAt, label)
+    if (receipt.completedAt < receipt.startedAt || (receipt.cleanup === 'complete' && receipt.residualDatabaseCount !== 0)) {
+      throw new Error(`${label} contain an invalid completion`)
+    }
+    runIds.add(receipt.runId)
+    for (const [part, keys] of [
+      [receipt.browser, ['pages', 'formalAccounts', 'mobileAccounts']],
+      [receipt.writes, ['flows']],
+      [receipt.taskInformation, ['accounts', 'taskInformationChecks', 'shipments']],
+    ]) {
+      if (part === null) continue
+      assertExactKeys(part, keys, label)
+      if (!keys.every((key) => positiveCount(part[key]))) throw new Error(`${label} contain invalid counts`)
+    }
+    if (receipt.dataset !== null) {
+      assertExactKeys(receipt.dataset, ['completedStages', 'dataVersion'], label)
+      if (!positiveCount(receipt.dataset.completedStages) || (receipt.dataset.dataVersion !== null &&
+        (typeof receipt.dataset.dataVersion !== 'string' || !/^20\d{2}\.\d{2}\.\d{2}-v[1-9]\d{0,3}$/u.test(receipt.dataset.dataVersion)))) {
+        throw new Error(`${label} contain invalid dataset evidence`)
+      }
+    }
+    if (receipt.status === 'passed' && (!receipt.sourceVerified || !receipt.environment || receipt.cleanup !== 'complete' ||
+      !receipt.dataset || !(full ? receipt.browser && receipt.writes : receipt.taskInformation))) {
+      throw new Error(`${label} contain incomplete passing evidence`)
+    }
+  }
+  if (report.currentStatus === 'passed' && (!repository || repository.dirty || !report.receipts.some((receipt) =>
+    receipt.scope === 'full' && receipt.status === 'passed' && receipt.commit === repository.commit))) {
+    throw new Error(`${label} do not prove the current commit`)
+  }
+}
+
 export function validateDevDataPreparationSummary(summary) {
   assertExactKeys(
     summary,
@@ -1107,6 +1169,7 @@ export function validateDevDataPreparationSummary(summary) {
       'boundaries',
       'acceptancePlan',
       'datasetContract',
+      'fullAcceptance',
       'generatedAt',
       'historicalOperations',
       'issues',
@@ -1181,6 +1244,9 @@ export function validateDevDataPreparationSummary(summary) {
   summary.currentOperations.forEach(validateDevDataPreparationOperation)
   summary.historicalOperations.forEach(validateOperationReference)
   summary.unresolvedOperations.forEach(validateOperationReference)
+  validateFullAcceptanceReceipts(summary.fullAcceptance, summary.repository, [
+    ...summary.currentOperations, ...summary.historicalOperations, ...summary.unresolvedOperations,
+  ])
   if (
     summary.historicalOperations.some(
       (operation) => operation.contract.classification !== 'historical'

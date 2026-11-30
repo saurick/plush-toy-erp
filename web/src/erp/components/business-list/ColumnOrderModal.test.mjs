@@ -20,15 +20,29 @@ test('column headers use the visible title without changing export labels', () =
   )
 })
 
-test('column settings move focus inside after the opening transition', () => {
-  assert.match(source, /afterOpenChange=\{\(visible\) => \{/u)
-  assert.match(source, /window\.requestAnimationFrame/u)
-  assert.match(
-    source,
-    /querySelector\('input:not\(:disabled\)'\)/u
-  )
-  assert.match(source, /querySelector\('button:not\(:disabled\)'\)/u)
-  assert.match(source, /focus\(\{ preventScroll: true \}\)/u)
+test('opening column settings places focus on the first enabled visibility control', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { ColumnOrderModal } = await import('./ColumnOrderModal.jsx')
+  const { HTMLElement } = ui.runtimeWindow
+  const { getClientRects } = HTMLElement.prototype
+  t.mock.method(HTMLElement.prototype, 'getClientRects', function getVisibleColumnRects() {
+    if (this.matches('.erp-business-column-order-modal') && this.closest('.ant-modal-wrap')?.style.display !== 'none') return [{}]
+    return getClientRects.call(this)
+  })
+  const style = document.createElement('style')
+  style.textContent = '.erp-business-column-order-modal { visibility: visible; }'
+  document.head.appendChild(style)
+  await ui.render(h(ColumnOrderModal, {
+    open: true,
+    columns: [{ dataIndex: 'number', title: '单号' }, { dataIndex: 'color', title: '颜色' }],
+    order: ['number', 'color'],
+    hiddenColumns: ['color'],
+  }))
+  const dialog = document.querySelector('.erp-business-action-modal--columns')
+  assert(dialog)
+  const firstEnabled = dialog.querySelector('input[type="checkbox"]:not(:disabled)')
+  assert(firstEnabled?.closest('label').textContent.includes('颜色'))
+  assert(firstEnabled === document.activeElement)
 })
 
 test('表头保留字段问号等 React 标题，列设置和导出仍使用纯文字名称', async (t) => {

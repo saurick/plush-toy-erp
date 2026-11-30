@@ -18,10 +18,10 @@ const CHECK_LABELS = {
   webHealth: 'Web 检查',
 }
 
-export function OperationEvidence({ operation, loading }) {
+export function OperationEvidence({ id, title, operation, loading }) {
   const { evidence, trace, gitlabRecord } = operation
   return (
-    <Card size="small" title="检查结果与追溯" loading={loading}>
+    <Card id={id} role="region" aria-label={title} tabIndex={-1} size="small" title={title} loading={loading}>
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
         {trace ? (
           <Space wrap>

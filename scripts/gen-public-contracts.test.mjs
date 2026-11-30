@@ -31,6 +31,7 @@ test('public contracts: all generated files agree with current backend declarati
   assert.deepEqual(syncTaskDesignCatalog(catalog, { check: true }), [])
   assert.deepEqual(syncRPCDocumentation(catalog, { check: true }), [])
   const api = fs.readFileSync(new URL('../server/docs/api.md', import.meta.url), 'utf8')
+  assert.doesNotMatch(api, /server\/[^`\s]+\.go:\d+/u)
   const calls = readIntegrationCallDetails(api, catalog.rpc)
   const authored = new Set([...api.split('<!-- BEGIN GENERATED RPC FIELD CONTRACTS -->')[0].matchAll(/^#### .*`([a-z_]+\.[a-z_]+)`/gmu)].map((match) => match[1]))
   for (const [domain, methods] of Object.entries(catalog.rpcCalls)) {
@@ -57,6 +58,7 @@ test('public contracts: all generated files agree with current backend declarati
   }
   assert(catalog.rpcInspection.admin.change_password.emptyData)
   assert.equal(catalog.rpcInspection.admin.change_password.entry.path, 'server/internal/service/jsonrpc_dispatch_admin.go')
+  assert(catalog.rpcInspection.admin.change_password.entry.symbol)
   const outputs = renderCatalog(catalog)
   assert.match(outputs['rpcInspection.generated.mjs'], /仅供 DEV 工作台/u)
   assert(!outputs['rpcMethods.generated.mjs'].includes('old_password'))
@@ -98,8 +100,8 @@ test('public contracts: RPC documentation preserves authored examples and descri
   const catalog = {
     rpc: { orders: { GET: 'get', LIST: 'list' } },
     rpcCalls: { orders: {
-      get: { parameters: [{ name: 'id', type: 'integer', required: '必填', description: '解析器 strictID', source: { path: 'server/internal/service/orders.go', line: 1 } }, { name: 'note', type: 'string', nullable: true, required: '可选', description: '解析器 optionalText', source: { path: 'server/internal/service/orders.go', line: 2 } }], response: [{ name: 'result.data.order.id', type: 'integer', source: { path: 'server/internal/service/orders.go', line: 3 } }], dataType: 'object', example: { params: { id: 1 }, data: { order: { id: 1 } } } },
-      list: { parameters: [], response: [{ name: 'result.data.orders', type: 'array', source: { path: 'server/internal/service/orders.go', line: 4 } }], dataType: 'object', example: { params: {}, data: { orders: [] }, basis: 'handler-fixture', test: 'TestOrders', source: { path: 'server/internal/service/orders_test.go', line: 5 } } },
+      get: { parameters: [{ name: 'id', type: 'integer', required: '必填', description: '解析器 strictID', source: { path: 'server/internal/service/orders.go', symbol: 'readOrder' } }, { name: 'note', type: 'string', nullable: true, required: '可选', description: '解析器 optionalText', source: { path: 'server/internal/service/orders.go', symbol: 'readOrder' } }], response: [{ name: 'result.data.order.id', type: 'integer', source: { path: 'server/internal/service/orders.go', symbol: 'Order.ID' } }], dataType: 'object', example: { params: { id: 1 }, data: { order: { id: 1 } } } },
+      list: { parameters: [], response: [{ name: 'result.data.orders', type: 'array', source: { path: 'server/internal/service/orders.go', symbol: 'listOrdersResult' } }], dataType: 'object', example: { params: {}, data: { orders: [] }, basis: 'handler-fixture', test: 'TestOrders', source: { path: 'server/internal/service/orders_test.go', symbol: 'TestOrders' } } },
     } },
   }
   const original = `user-owned-before\n### 订单 \`orders\`\n\n| 方法 | 中文名称 | 用途 |\n| --- | --- | --- |\n| \`get\` | 查看订单 | 查看订单用途 |\n| \`list\` | 查询订单 | 查询订单用途 |\n\n#### 查看订单 \`orders.get\`\n\n##### 请求参数\n\n| 字段 | 类型 | 必填条件 | 说明 |\n| --- | --- | --- | --- |\n| \`id\` | integer | 必填 | 读取到的订单 ID。 |\n\n\`\`\`json\n{"jsonrpc":"2.0","method":"get","params":{"id":42},"id":"authored"}\n\`\`\`\n\n##### 返回结果\n\n| 返回字段 | 类型 | 说明 |\n| --- | --- | --- |\n| \`result.code\` | integer | 业务结果码。 |\n| \`result.data\` | object / null | 业务投影。 |\n\n\`\`\`json\n{"result":{"code":0,"data":{"order":{"id":42}}}}\n\`\`\`\nuser-owned-after\n`
@@ -113,14 +115,19 @@ test('public contracts: RPC documentation preserves authored examples and descri
   assert.equal((generated.match(/^##### 请求参数/gmu) || []).length, 2)
   assert.equal((generated.match(/^##### 返回结果/gmu) || []).length, 2)
   assert.match(generated, /TestOrders.*orders_test\.go/u)
+  assert(generated.includes('orders.go#Order.ID'))
+  assert(generated.includes('orders.go#listOrdersResult'))
   assert.equal(renderRPCDocumentation(catalog, generated), generated)
+  assert.equal(renderRPCDocumentation(catalog, generated.replace('orders.go#Order.ID', 'orders.go:3')), generated)
+  const annotated = generated.replace('读取到的订单 ID。 |', '读取到的订单 ID。 依据：`server/internal/service/orders.go#readOrder`。 |')
+  assert.equal(renderRPCDocumentation(catalog, annotated), annotated)
   const changed = structuredClone(catalog)
   changed.rpcCalls.orders.get.parameters[1].required = '条件必填'
-  changed.rpcCalls.orders.get.parameters[1].source.line = 10
+  changed.rpcCalls.orders.get.parameters[1].source.symbol = 'readOrderNote'
   const updated = renderRPCDocumentation(changed, generated)
   assert(updated.includes('| `note` | string &#124; null | 条件必填 |'))
-  assert(updated.includes('orders.go:10'))
-  assert(!updated.includes('orders.go:2'))
+  assert(updated.includes('orders.go#readOrderNote'))
+  assert(!updated.includes('orders.go#readOrder`'))
 })
 
 test('public contracts: RPC documentation checks never write and reject invalid generation boundaries or missing names', () => {

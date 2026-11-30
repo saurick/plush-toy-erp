@@ -11,6 +11,7 @@ import {
   projectBusinessChainDraft,
   businessChainNodeContext,
   businessChainNodeOutline,
+  businessChainRoutePoints,
   orientBusinessChainPoint,
   placeBusinessChainLabel,
   routeBusinessChainEdges,
@@ -20,28 +21,34 @@ import {
   arrangeBusinessChainMap,
   projectBusinessChainMap,
   showBusinessChainWhole,
-  toggleBusinessChainMapRegion,
 } from './devBusinessChainMap.mjs'
+import { CHAIN_READING_LAYERS, projectBusinessChainReading } from './devBusinessChainReading.mjs'
 
 const library = buildBusinessChainDesignLibrary(catalog)
 const key = ({ from, to }) => JSON.stringify([from, to])
 
-function routePoints(path) {
-  const points = []
-  for (const [, command, value, y] of path.matchAll(/([MHV])\s+(-?[\d.]+)(?:\s+(-?[\d.]+))?/gu)) {
-    const previous = points.at(-1)
-    if (command === 'M') points.push({ x: Number(value), y: Number(y) })
-    if (command === 'H') points.push({ x: Number(value), y: previous.y })
-    if (command === 'V') points.push({ x: previous.x, y: Number(value) })
-  }
-  return points
+function segmentsCross(a, b) {
+  const between = (point, start, end) => point > Math.min(start, end) && point < Math.max(start, end)
+  if (a.horizontal === b.horizontal) return false
+  const [horizontal, vertical] = a.horizontal ? [a, b] : [b, a]
+  return between(vertical.start.x, horizontal.start.x, horizontal.end.x) &&
+    between(horizontal.start.y, vertical.start.y, vertical.end.y)
+}
+
+function fixtureRoutes(entries, direction = 'LR') {
+  return routeBusinessChainEdges({
+    nodes: [],
+    edges: entries.map(([key, , kind = 'known']) => ({ key, kind })),
+    routePoints: new Map(entries.map(([key, points]) => [key, points.map(([x, y]) => ({ x, y }))])),
+  }, direction)
 }
 
 function assertRouteClearsCards(points, nodes, message) {
   const { width, height } = CHAIN_DESIGN_NODE_SIZE
   for (const [index, next] of points.slice(1).entries()) {
     const { x, y } = points[index]
-    assert(x !== next.x || y !== next.y, `${message} has an empty segment`)
+    if (x === next.x && y === next.y) continue
+    assert(x === next.x || y === next.y, `${message} has a diagonal segment`)
     for (const node of nodes) {
       const inside = Math.max(x, next.x) > node.x && Math.min(x, next.x) < node.x + width &&
         Math.max(y, next.y) > node.y && Math.min(y, next.y) < node.y + height
@@ -63,8 +70,9 @@ test('连线说明沿本线寻找完整空位，避开卡片、圆点和已排�
   assert.deepEqual(placeBusinessChainLabel([long], 108, 15, [{ ...line, segment: long }]), placed)
   assert.equal(placeBusinessChainLabel([long], 108, 15, [line]), null, '不能在另一条重合的线上标注')
   const vertical = { start: { x: 80, y: 0 }, end: { x: 80, y: 100 }, horizontal: false, length: 100 }
+  assert.deepEqual(placeBusinessChainLabel([vertical], 108, 15, []), { left: 26, top: 42.5, right: 134, bottom: 57.5 })
   const shifted = placeBusinessChainLabel([vertical], 108, 15, [card, { left: -50, top: 36, right: 80, bottom: 70 }])
-  assert.equal(shifted.right, 76)
+  assert.equal(shifted.right, 134)
   assert.equal(shifted.bottom, 32)
 })
 
@@ -208,8 +216,8 @@ for (const direction of ['LR', 'TB']) {
           )
         }
       }
-      for (const edge of routeBusinessChainEdges(graph, direction)) {
-        assertRouteClearsCards(routePoints(edge.d), nodes, `${chain.label} ${edge.key}`)
+      for (const [key, points] of businessChainRoutePoints(graph)) {
+        assertRouteClearsCards(points.map((point) => orientBusinessChainPoint(point, direction)), nodes, `${chain.label} ${key}`)
       }
       const visibleId = graph.nodes[0].id
       draft.nodes.find((node) => node.id === visibleId).x = 1234
@@ -223,33 +231,214 @@ for (const direction of ['LR', 'TB']) {
   })
 }
 
-test('全流程地图展开采购链路后，两种方向的连线都在节点附近避让，保留异常分支', () => {
-  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'all')
-  const arranged = arrangeBusinessChainMap(draft, library, 'overview', 'lanes')
-  const expanded = toggleBusinessChainMapRegion(arranged, library, 'purchase_to_inventory')
-  const graph = projectBusinessChainMap(expanded, library, 'overview')
+test('采购链路的步骤图在两种方向中都为连线避让节点，保留异常分支', () => {
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'purchase_to_inventory')
+  const arranged = arrangeBusinessChainMap(draft, library, 'mainline', 'lanes')
+  const graph = projectBusinessChainMap(arranged, library, 'mainline')
   const byId = new Map(graph.nodes.map((node) => [node.id, node]))
   const { width, height } = CHAIN_DESIGN_NODE_SIZE
 
   for (const direction of ['LR', 'TB']) {
     const nodes = graph.nodes.map((node) => ({ ...node, ...orientBusinessChainPoint(node, direction) }))
-    const routes = routeBusinessChainEdges(graph, direction).filter((edge) => !edge.overview)
-    assert(routes.some((edge) => edge.kind === 'exception'))
-    const arrivals = routes.filter((edge) => edge.to === 'step:purchase_receipt:creates_fact_draft:purchase_quality')
+    const routes = businessChainRoutePoints(graph)
+    assert(graph.edges.some((edge) => edge.kind === 'exception'))
+    const arrivals = graph.edges.filter((edge) => edge.to === 'step:purchase_receipt:creates_fact_draft:purchase_quality')
     assert.equal(arrivals.length, 2)
-    const turns = arrivals.map((edge) => orientBusinessChainPoint(routePoints(edge.d)[1], direction).x)
+    const turns = arrivals.map((edge) => routes.get(edge.key)[1].x)
     assert.notEqual(turns[0], turns[1], `${direction} 逐行待检 IQC 的两条到货连线应错开`)
-    for (const edge of routes) {
-      const points = routePoints(edge.d)
+    for (const edge of graph.edges) {
+      const points = routes.get(edge.key)
       const endpoints = [byId.get(edge.from), byId.get(edge.to)]
       const left = Math.min(...endpoints.map(({ x }) => x)) - 48
       const right = Math.max(...endpoints.map(({ x }) => x + width)) + 48
       const top = Math.min(...endpoints.map(({ y }) => y)) - 48
       const bottom = Math.max(...endpoints.map(({ y }) => y + height)) + 48
-      const coordinates = points.map((point) => orientBusinessChainPoint(point, direction))
       const message = `${direction} ${edge.key}`
-      assert(coordinates.every(({ x, y }) => x >= left && x <= right && y >= top && y <= bottom), message)
-      assertRouteClearsCards(points, nodes, message)
+      assert(points.every(({ x, y }) => x >= left && x <= right && y >= top && y <= bottom), message)
+      assertRouteClearsCards(points.map((point) => orientBusinessChainPoint(point, direction)), nodes, message)
     }
+  }
+})
+
+test('生产备料往返采用各自的登记动作，阶段排布主线直走且回接独立绕行', () => {
+  const adjust = 'step:production_preparation:creates_source:production_plan_adjustment'
+  const recheck = 'step:production_plan_adjustment:returns:production_preparation'
+  for (const layout of ['flow', 'lanes']) {
+    const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'production_to_inventory')
+    const arranged = arrangeBusinessChainMap(draft, library, 'mainline', layout)
+    const projected = projectBusinessChainMap(arranged, library, 'mainline')
+    const graph = projectBusinessChainReading(projected, library, {
+      scope: 'whole', mode: 'mainline', layout, layers: ['mainline', 'exception'],
+    })
+    assert.equal(graph.nodes.length, 13)
+    assert.equal(graph.edges.length, 12)
+    for (const direction of ['LR', 'TB']) {
+      const routes = routeBusinessChainEdges(graph, direction)
+      const forward = routes.find(({ from, to }) => from === adjust && to === recheck)
+      const back = routes.find(({ from, to }) => from === recheck && to === adjust)
+      assert.equal(forward.readingLabel, '按新计划重查')
+      assert.equal(back.readingLabel, '仍需调整')
+      assert.equal(forward.segments.length, 1)
+      assert.doesNotMatch(forward.d, / Q /u)
+      assert.equal(back.d.match(/ Q /gu).length, 2)
+      const out = back.segments[1]
+      const straight = forward.segments[0]
+      assert.equal(out.horizontal, straight.horizontal)
+      assert(out.horizontal ? out.start.y < straight.start.y - 20 : out.start.x < straight.start.x - 20)
+      if (layout === 'flow') assert(routes.filter((edge) => edge !== back).every((edge) => edge.segments.length === 1))
+    }
+  }
+})
+
+test('生产明细沿登记的备料结果回接，保留两段方向和条件', () => {
+  const labels = ['重新核对备料', '备料核对结果', '调整数量或换料']
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'production_to_inventory')
+  for (const layout of ['flow', 'lanes']) {
+    const mode = 'all'
+    const projected = projectBusinessChainMap(arrangeBusinessChainMap(draft, library, mode, layout), library, mode)
+    const graph = projectBusinessChainReading(projected, library, { scope: 'whole', mode, layout, layers: ['mainline', 'exception'] })
+    for (const direction of ['LR', 'TB']) {
+      const routes = routeBusinessChainEdges(graph, direction).filter(({ loopDirection }) => loopDirection === 'return')
+      assert.equal(routes.length, 2)
+      for (const [index, from] of labels.slice(0, -1).entries()) {
+        const route = routes.find((edge) => library.byId.get(edge.from).label === from)
+        assert.equal(library.byId.get(route.to).label, labels[index + 1])
+        const ends = graph.nodes.filter(({ id }) => id === route.from || id === route.to)
+          .map((node) => orientBusinessChainPoint(node, direction))
+        const left = Math.min(...ends.map(({ x }) => x))
+        const top = Math.min(...ends.map(({ y }) => y))
+        const right = Math.max(...ends.map(({ x }) => x)) + CHAIN_DESIGN_NODE_SIZE.width
+        const bottom = Math.max(...ends.map(({ y }) => y)) + CHAIN_DESIGN_NODE_SIZE.height
+        assert(route.segments.some(({ start, horizontal }) => horizontal
+          ? start.y < top || start.y > bottom : start.x < left || start.x > right), `${layout} ${direction} ${from}`)
+        assert.equal(route.paths.length, 1)
+        assert.equal(route.readingLabel, index ? '仍需调整' : undefined)
+      }
+    }
+  }
+})
+
+test('订单评审的两条同侧进线分开接入，箭头前的路径不交叉', () => {
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'sales_to_production')
+  const mode = 'all'
+  const layout = 'lanes'
+  const projected = projectBusinessChainMap(arrangeBusinessChainMap(draft, library, mode, layout), library, mode)
+  const graph = projectBusinessChainReading(projected, library, {
+    scope: 'whole', mode, layout, layers: ['mainline', 'exception'],
+  })
+  for (const direction of ['LR', 'TB']) {
+    const routes = routeBusinessChainEdges(graph, direction)
+    const find = (name) => routes.find(({ from, to }) =>
+      library.byId.get(from).label === name && library.byId.get(to).label === '订单评审')
+    const main = find('生效销售订单')
+    const engineering = find('工程资料')
+    const a = main.segments.at(-1).end
+    const b = engineering.segments.at(-1).end
+    const axis = direction === 'LR' ? 'x' : 'y'
+    const offset = direction === 'LR' ? 'y' : 'x'
+    assert.equal(a[axis], b[axis], `${direction} 两个箭头接在同一侧`)
+    assert(b[offset] > a[offset], `${direction} 工程支路贴近来向的接点`)
+    assert(!main.segments.some((first) => engineering.segments.some((second) => segmentsCross(first, second))), direction)
+  }
+})
+
+test('交叉只断一侧，按关系与长度保留优先线，接近箭头时换边', () => {
+  const short = ['short', [[0, 60], [100, 60]]]
+  const long = ['long', [[50, 0], [50, 140]]]
+  for (const direction of ['LR', 'TB']) {
+    const [main, branch] = fixtureRoutes([short, long], direction)
+    assert.equal(main.paintD, undefined)
+    assert.equal(branch.paintD.match(/\bM /gu).length, 2)
+    assert.equal(branch.d.match(/\bM /gu).length, 1)
+    assert.equal(branch.paintD.split(/ [HVQ] /u).at(-1), branch.d.split(/ [HVQ] /u).at(-1))
+  }
+  const [lower, higher] = fixtureRoutes([[...short, 'exception'], long])
+  assert(lower.paintD)
+  assert.equal(higher.paintD, undefined)
+
+  const [horizontal, vertical] = fixtureRoutes([
+    ['long', [[0, 60], [306, 60]]],
+    ['short', [[300, 0], [300, 120]]],
+  ])
+  assert.equal(horizontal.paintD, undefined, '最后六单位需要留给箭头')
+  assert(vertical.paintD, '短线有足够空间时可换边')
+})
+
+test('同一点有多条线时保持同一方向连续，端点接触和共线不留断口', () => {
+  const main = ['a', [[0, 50], [100, 50]]]
+  const cross = ['b', [[50, 0], [50, 100]]]
+  const parallel = ['c', [[20, 50], [80, 50]]]
+  const triple = fixtureRoutes([main, cross, parallel])
+  assert.deepEqual(triple.filter(({ paintD }) => paintD).map(({ key }) => key), ['b'])
+  const [first, second] = fixtureRoutes([cross, main])
+  assert(first.paintD, '等长按关系键保持稳定')
+  assert.equal(second.paintD, undefined)
+  const corner = ['end', [[100, 50], [100, 100]]]
+  assert(fixtureRoutes([main, parallel, corner]).every(({ paintD }) => !paintD))
+})
+
+test('圆角相交保留一侧完整原线，另一侧的断口保持原曲线和终点', () => {
+  const bend = ['a', [[0, 40], [40, 40], [40, 0]]]
+  for (const x of [34, 37]) {
+    const [upper, lower] = fixtureRoutes([bend, ['b', [[x, 0], [x, 100]]]])
+    assert.equal(upper.paintD, undefined)
+    assert.equal(upper.d, 'M 0 40 H 34 Q 40 40 40 34 V 0')
+    assert.equal(lower.paintD.match(/\bM /gu).length, 2)
+    assert(lower.paintD.endsWith(' V 100'))
+  }
+  const [upper, lower] = fixtureRoutes([bend, ['b', [[34, 0], [34, 43], [100, 43]]]])
+  assert.equal(upper.paintD, undefined)
+  assert.equal(lower.d, 'M 34 0 V 37 Q 34 43 40 43 H 100')
+  assert.equal(lower.paintD.match(/\bM /gu).length, 2)
+  assert(lower.paintD.endsWith(' 43 40 43 H 100'))
+})
+
+test('库存阶段的相邻交叉留出短断口，同时保留连续的来线和原箭头', () => {
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'inventory_adjustment')
+  const mode = 'mainline'
+  const layout = 'flow'
+  const projected = projectBusinessChainMap(arrangeBusinessChainMap(draft, library, mode, layout), library, mode)
+  const graph = projectBusinessChainReading(projected, library, {
+    scope: 'whole', mode, layout, layers: CHAIN_READING_LAYERS.map(({ value }) => value),
+  })
+  const routes = routeBusinessChainEdges(graph, 'TB')
+  const find = (source, target) => routes.find(({ from, to }) =>
+    library.byId.get(from).label === source && library.byId.get(to).label === target)
+  const adjusted = find('取消已过账库存操作', '提交人工库存调整')
+  const rejected = find('驳回人工库存调整', '调拨确认过账')
+  assert.equal(adjusted.d.match(/\bM /gu).length, 1)
+  assert.equal(adjusted.paintD.match(/\bM /gu).length, 3, '保留原断口并补上近邻处的非对称断口')
+  assert.equal(rejected.paintD.match(/\bM /gu).length, 3, '相邻的已开口关系仍使用原来的断口')
+  for (const { d, paintD } of [adjusted, rejected]) {
+    assert.equal(paintD.split(/ [HVQ] /u).at(-1), d.split(/ [HVQ] /u).at(-1))
+  }
+})
+
+test('密集全图避让交叉并控制绕行，断口保留连续命中路径', () => {
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'all')
+  const mode = 'all'
+  const layout = 'lanes'
+  const projected = projectBusinessChainMap(arrangeBusinessChainMap(draft, library, mode, layout), library, mode)
+  const graph = projectBusinessChainReading(projected, library, {
+    scope: 'whole', mode, layout, layers: CHAIN_READING_LAYERS.map(({ value }) => value), viewportSize: { width: 1280, height: 720 },
+  })
+  const routes = routeBusinessChainEdges(graph)
+  assert.equal(routes.length, 207)
+  let count = 0
+  let length = 0
+  for (const [index, route] of routes.entries()) {
+    for (const segment of route.segments) {
+      length += segment.length
+      for (const other of routes.slice(index + 1)) count += other.segments.filter((part) => segmentsCross(part, segment)).length
+    }
+  }
+  assert(count < 60, `交叉 ${count} 次`)
+  assert(length < 65000, `走线长度 ${length}`)
+  const gapped = routes.filter(({ paintD }) => paintD)
+  assert(gapped.length > 0)
+  for (const { d, paintD } of gapped) {
+    assert.equal(d.match(/\bM /gu).length, 1)
+    assert(paintD.match(/\bM /gu).length > 1)
+    assert.equal(paintD.split(/ [HVQ] /u).at(-1), d.split(/ [HVQ] /u).at(-1))
   }
 })

@@ -142,7 +142,7 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
     },
     {
       name: 'dev-ui-feedback-boundaries',
-      path: '/__dev/ui-design?page=controls',
+      path: '/__dev/ui-design?page=controls&control=business-form-modal',
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       verify: async (page) => {
@@ -185,7 +185,8 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
           await directory.getByText(title, { exact: true }).click()
           await controls.getByRole('heading', { name: title, exact: true }).waitFor()
         }
-        await directory.getByRole('button', { name: '组合样例', exact: true }).click()
+        const examples = directory.getByRole('button', { name: '组合样例', exact: true })
+        if (await examples.getAttribute('aria-expanded') === 'false') await examples.click()
         await choose('危险操作确认')
         const danger = stage.getByRole('button', { name: '危险操作确认', exact: true })
         const dangerDialog = page.locator('.ant-modal-confirm:visible')
@@ -224,7 +225,8 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
         assert.equal(await drawer.isVisible(), true)
         await page.keyboard.press('Escape')
         await drawer.waitFor({ state: 'hidden' })
-        await directory.getByRole('button', { name: '操作与反馈', exact: true }).click()
+        const feedbackGroup = directory.getByRole('button', { name: '操作与反馈', exact: true })
+        if (await feedbackGroup.getAttribute('aria-expanded') === 'false') await feedbackGroup.click()
         await choose('会话提示')
         await controls.getByRole('cell', { name: /按 Esc 或点击遮罩可关闭/u }).waitFor()
         const sessionTrigger = stage.getByRole('button', { name: '打开会话提示', exact: true })
@@ -290,7 +292,7 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
         await page.reload()
         await page.locator('.erp-design-prose').getByText('localAction', { exact: true }).waitFor()
         await page.goBack()
-        const search = page.getByRole('textbox', { name: '搜索设计图解' })
+        const search = page.getByRole('textbox', { name: '搜索图解、章节或正文' })
         await search.fill('Toast')
         await search.press('Enter')
         await page.waitForURL((url) => url.searchParams.get('q') === 'Toast')

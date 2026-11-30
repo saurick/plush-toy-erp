@@ -4,12 +4,19 @@ import { pathToFileURL } from 'node:url'
 import test from 'node:test'
 import {
   buildProjectGraph,
+  buildProjectGraphChart,
   classifyProjectGraph,
   getProjectGraphNodeContext,
+  getProjectGraphRelations,
+  projectGraphEdgeKey,
   resolveProjectGraphSelection,
+  resolveSystemArchitectureSelection,
   updateProjectGraphSearch,
+  updateSystemArchitectureSearch,
 } from './devProjectGraph.mjs'
 import { DEV_PROJECT_GRAPH_EXAMPLES } from './devRelationshipPerspectives.mjs'
+import { DEV_SYSTEM_ARCHITECTURE_FULL, DEV_SYSTEM_ARCHITECTURE_SECTIONS } from './devSystemArchitecture.mjs'
+import { layoutProjectGraph } from './devProjectGraphLayout.mjs'
 
 test('project graph classifies DAG merges, directed return loops and undirected adjacency independently', () => {
   const ci = buildProjectGraph('ci')
@@ -45,7 +52,10 @@ test('project graph node details match direction and never reuse a missing selec
 })
 
 test('project graph query restoration rejects incompatible examples, duplicate keys and stale nodes', () => {
-  assert.deepEqual(resolveProjectGraphSelection('view=relationships'), { modelKey: 'dag', exampleKey: 'overview', nodeId: '', references: false, highlightReturns: true })
+  assert.deepEqual(resolveProjectGraphSelection('view=relationships'), { modelKey: 'dag', exampleKey: 'overview', nodeId: 'b', references: false, highlightReturns: true })
+  const clearedOverview = updateProjectGraphSearch('view=relationships', { nodeId: '' })
+  assert.equal(clearedOverview.get('example'), 'overview')
+  assert.equal(resolveProjectGraphSelection(clearedOverview).nodeId, '')
   const valid = resolveProjectGraphSelection('model=tree&example=tree&node=master&references=1')
   assert.equal(valid.nodeId, 'master')
   assert.equal(valid.references, true)
@@ -89,6 +99,69 @@ test('project graph return highlighting changes presentation without removing ed
   assert(!plain.chart.includes('linkStyle'))
 })
 
+test('project graph SVG layouts include every registered node and edge in both directions', () => {
+  const examples = Object.keys(DEV_PROJECT_GRAPH_EXAMPLES).map((key) => [key, buildProjectGraph(key)])
+  const sections = DEV_SYSTEM_ARCHITECTURE_SECTIONS.map((section) => [section.id, { ...section, directed: true }])
+  for (const [key, graph] of [...examples, ...sections]) {
+    for (const viewport of [322, 1160]) {
+      for (const direction of ['TB', 'LR']) {
+        const { width, height, nodes, edges } = layoutProjectGraph(graph, key, viewport, direction)
+        assert.deepEqual(Object.keys(nodes).sort(), graph.nodes.map(({ id }) => id).sort(), key)
+        for (const node of Object.values(nodes)) {
+          assert(node.x - node.width / 2 >= 0 && node.x + node.width / 2 <= width, key)
+          assert(node.y - node.height / 2 >= 0 && node.y + node.height / 2 <= height, key)
+        }
+        for (const edge of graph.edges) {
+          const path = edges[projectGraphEdgeKey(edge)]?.path
+          assert.match(path, /^M [\d.]/u, `${key} ${projectGraphEdgeKey(edge)}`)
+          assert.doesNotMatch(path, /NaN|Infinity/u)
+        }
+      }
+    }
+  }
+  const plain = layoutProjectGraph(buildProjectGraph('tree'), 'tree', 560, 'TB')
+  const linked = layoutProjectGraph(buildProjectGraph('tree', { references: true }), 'tree', 560, 'TB')
+  assert.deepEqual(plain, linked, '树的引用开关复用固定几何，添加的线由关系定义决定')
+})
+
+test('full architecture node lists account for every actual edge and evidence source', () => {
+  const full = DEV_SYSTEM_ARCHITECTURE_FULL
+  const visited = full.nodes.flatMap(({ id }) => getProjectGraphRelations(full, id)[1].entries)
+  assert.equal(full.nodes.length, 31)
+  assert.deepEqual(new Set(visited.map(({ edge }) => projectGraphEdgeKey(edge))), new Set(full.edges.map(projectGraphEdgeKey)))
+  assert.equal(visited.length, 32)
+  assert.equal(full.nodes.reduce((sum, node) => sum + node.sources.length, 0), 58)
+})
+
+test('system architecture keeps summary selection and evidence while drilling into a separate full node', () => {
+  const summary = 'view=relationships&example=architecture&node=application&architectureEvidence=1'
+  assert.deepEqual(resolveSystemArchitectureSelection(summary), { full: false, nodeId: 'application', evidenceOpen: true })
+
+  const expanded = updateSystemArchitectureSearch(summary, { full: true })
+  assert.deepEqual(resolveSystemArchitectureSelection(expanded), { full: true, nodeId: '', evidenceOpen: false })
+  const selected = updateSystemArchitectureSearch(expanded, { nodeId: 'workflow', evidenceOpen: true })
+  assert.deepEqual(resolveSystemArchitectureSelection(selected), { full: true, nodeId: 'workflow', evidenceOpen: true })
+  assert.equal(selected.get('node'), 'application')
+  assert.equal(selected.get('architectureEvidence'), '1')
+
+  const returned = updateSystemArchitectureSearch(selected, { full: false })
+  assert.deepEqual(resolveSystemArchitectureSelection(returned), { full: false, nodeId: 'application', evidenceOpen: true })
+  assert.equal(returned.has('architectureNode'), false)
+  assert.equal(returned.has('architectureFullEvidence'), false)
+})
+
+test('system architecture rejects stale ids and removes view state when leaving the example', () => {
+  const stale = 'example=architecture&node=application&architecture=full&architectureNode=workflow&architectureNode=inventory&architectureFullEvidence=1'
+  assert.deepEqual(resolveSystemArchitectureSelection(stale), { full: true, nodeId: '', evidenceOpen: false })
+  const unknown = updateSystemArchitectureSearch(stale, { nodeId: 'missing', evidenceOpen: true })
+  assert.equal(unknown.has('architectureNode'), false)
+  assert.equal(unknown.has('architectureFullEvidence'), false)
+  const changed = updateProjectGraphSearch(stale, { exampleKey: 'ci' })
+  assert.equal(changed.has('architecture'), false)
+  assert.equal(changed.has('node'), false)
+  assert.equal(resolveSystemArchitectureSelection(changed), null)
+})
+
 test('project graph examples and display variants produce valid bounded Mermaid diagrams', async () => {
   const require = createRequire(new URL('../../../package.json', import.meta.url))
   const { Window } = require('happy-dom')
@@ -97,7 +170,15 @@ test('project graph examples and display variants produce valid bounded Mermaid 
   try {
     const { default: mermaid } = await import(pathToFileURL(require.resolve('mermaid')).href)
     mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' })
-    const graphs = [...Object.keys(DEV_PROJECT_GRAPH_EXAMPLES).map((key) => buildProjectGraph(key)), buildProjectGraph('tree', { references: true }), buildProjectGraph('workflow', { highlightReturns: false })]
+    const graphs = [
+      ...Object.keys(DEV_PROJECT_GRAPH_EXAMPLES).map((key) => buildProjectGraph(key)),
+      ...DEV_SYSTEM_ARCHITECTURE_SECTIONS.map((section) => ({
+        ...section,
+        chart: buildProjectGraphChart({ ...section, directed: true }),
+      })),
+      buildProjectGraph('tree', { references: true }),
+      buildProjectGraph('workflow', { highlightReturns: false }),
+    ]
     for (const graph of graphs) {
       await assert.doesNotReject(() => mermaid.parse(graph.chart), graph.name)
       const parsed = await mermaid.mermaidAPI.getDiagramFromText(graph.chart)

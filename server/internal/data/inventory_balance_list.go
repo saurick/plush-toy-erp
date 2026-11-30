@@ -99,6 +99,10 @@ func (r *inventoryRepo) listInventoryBalances(ctx context.Context, filter biz.In
 	return out, total, nil
 }
 
+func materialIssuableQuantitySQL(quantity, lotStatus string) string {
+	return "CASE WHEN " + lotStatus + "='ACTIVE' THEN " + quantity + " ELSE 0 END"
+}
+
 func inventoryBalanceListPageSQL(ctx context.Context, dialectName string, filter biz.InventoryBalanceFilter, predicates []predicate.InventoryBalance) (string, []any) {
 	if dialectName == "" {
 		dialectName = dialect.Postgres
@@ -198,7 +202,7 @@ func inventoryBalanceListPageSQL(ctx context.Context, dialectName string, filter
 	}
 	return `WITH scoped AS (` + candidateSQL + `), stock AS (
  SELECT scoped.*,
- CASE WHEN subject_type='MATERIAL' THEN CASE WHEN lot_status='ACTIVE' THEN quantity ELSE 0 END END AS issuable_quantity,
+ CASE WHEN subject_type='MATERIAL' THEN ` + materialIssuableQuantitySQL("quantity", "lot_status") + ` END AS issuable_quantity,
  CASE WHEN lot_status<>'ACTIVE' THEN quantity ELSE 0 END AS restricted_quantity,
  CASE WHEN subject_type='PRODUCT' THEN 6 WHEN stock_category='MAIN' THEN 1
  WHEN stock_category='AUXILIARY' THEN 2 WHEN stock_category='PACKAGING' THEN 3

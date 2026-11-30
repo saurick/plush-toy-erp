@@ -1182,9 +1182,7 @@ export function createMobileTaskScenarios({
               { cause: error }
             )
           })
-          await identity.locator('summary').click()
           await expectText(identity, '云朵小熊')
-          await identity.locator('summary').click()
           const actionDiagnostic = await page.evaluate(async (taskName) => {
             const call = async (domain, method, params = {}) => {
               const response = await fetch(`/rpc/${domain}`, {
@@ -1363,7 +1361,6 @@ export function createMobileTaskScenarios({
           timeout: 10_000,
         })
         await expectText(mobileTaskEventTrail, '本任务处理记录')
-        await mobileTaskEventTrail.locator('summary').click()
         await expectText(mobileTaskEventTrail, '任务已创建')
         assert.equal(
           await mobileTaskEventTrail.locator('dl').count(),
@@ -1379,7 +1376,6 @@ export function createMobileTaskScenarios({
         )
         await expectText(processContextCard, '任务处理链')
         await assertTextAbsent(mobileExecutionTrail, '执行轨迹')
-        await mobileExecutionTrail.locator('details > summary').click()
         await expectText(mobileExecutionTrail, '提交销售订单')
         await expectText(mobileExecutionTrail, '订单审批')
         await expectText(mobileExecutionTrail, '工程资料')

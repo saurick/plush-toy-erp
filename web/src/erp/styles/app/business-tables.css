@@ -35,7 +35,7 @@
   color: var(--erp-text);
 }
 
-.erp-permission-expand-actions {
+.erp-permission-checklist__tools {
   display: flex;
   flex-wrap: wrap;
   margin-left: auto;

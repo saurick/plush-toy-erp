@@ -12,6 +12,10 @@ import (
 const workflowTaskBoardMaxOffset = 2_147_483_647
 
 func getWorkflowTaskBoardQuery(pm map[string]any) (biz.WorkflowTaskBoardQuery, *v1.JsonrpcResult) {
+	document, documentRes := parseWorkflowTaskDocumentQuery(pm)
+	if documentRes != nil {
+		return biz.WorkflowTaskBoardQuery{}, documentRes
+	}
 	progress, failure := getOptionalWorkflowTaskBoardString(pm, "progress_view", 16)
 	if failure != nil {
 		return biz.WorkflowTaskBoardQuery{}, failure
@@ -96,6 +100,7 @@ func getWorkflowTaskBoardQuery(pm map[string]any) (biz.WorkflowTaskBoardQuery, *
 		*target = value
 	}
 	return biz.WorkflowTaskBoardQuery{
+		Document:     document,
 		ProgressView: progress, ProgressAnchor: anchor,
 		Period: period, DateFrom: dateFrom, DateTo: dateTo,
 		DueDateFrom: dueDateFrom, DueDateTo: dueDateTo,
@@ -114,6 +119,21 @@ func getWorkflowTaskBoardQuery(pm map[string]any) (biz.WorkflowTaskBoardQuery, *
 		Limit:                       limit,
 		Offset:                      offset,
 	}, nil
+}
+
+func parseWorkflowTaskDocumentQuery(pm map[string]any) (biz.WorkflowTaskDocumentQuery, *v1.JsonrpcResult) {
+	view, res := getOptionalWorkflowTaskBoardString(pm, "document_view", 16)
+	if res != nil {
+		return biz.WorkflowTaskDocumentQuery{}, res
+	}
+	anchor, anchorOK := getOptionalWorkflowTaskBoardInteger(pm, "document_anchor", 0, 1)
+	offset, offsetOK := getOptionalWorkflowTaskBoardInteger(pm, "document_offset", 0, 0)
+	query := biz.WorkflowTaskDocumentQuery{View: view, Anchor: anchor, Offset: offset}
+	if !anchorOK || !offsetOK || offset > workflowTaskBoardMaxOffset || !query.Valid() ||
+		(view == "" && (pm["document_view"] != nil || pm["document_offset"] != nil)) {
+		return biz.WorkflowTaskDocumentQuery{}, &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "单据任务汇总查询条件无效"}
+	}
+	return query, nil
 }
 
 func getOptionalWorkflowTaskBoardString(pm map[string]any, key string, maxRunes int) (string, *v1.JsonrpcResult) {
@@ -211,6 +231,9 @@ func workflowTaskBoardToMap(board *biz.WorkflowTaskBoard) map[string]any {
 	if board == nil {
 		return nil
 	}
+	if board.Document != nil {
+		return workflowTaskDocumentPageToMap(board.Document)
+	}
 	if page := board.Progress; page != nil {
 		rows := make([]any, 0, len(page.Rows))
 		for _, row := range page.Rows {
@@ -248,4 +271,15 @@ func workflowTaskBoardToMap(board *biz.WorkflowTaskBoard) map[string]any {
 		"owner_role_keys": toAnySliceString(board.OwnerRoleKeys),
 		"assignees":       workflowTaskPeopleToAny(board.Assignees),
 	}
+}
+
+func workflowTaskDocumentPageToMap(page *biz.WorkflowTaskDocumentPage) map[string]any {
+	rows := make([]any, 0, len(page.Rows))
+	for _, row := range page.Rows {
+		rows = append(rows, map[string]any{
+			"task":       workflowTaskToMap(row.Task),
+			"task_count": row.Count,
+		})
+	}
+	return map[string]any{"snapshot_at": page.SnapshotAt.Unix(), "total": page.Total, "rows": rows}
 }

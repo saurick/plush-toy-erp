@@ -356,17 +356,14 @@ export function createPermissionUnifiedScenarios({
           false
         )
 
-        // Filters and group expansion survive both directions without remounting.
+        // The same filter results survive both directions without remounting.
         await search.fill('对账')
         await search.press('Enter')
         await page.getByRole('switch', { name: '只看已选' }).click()
-        await page
-          .getByRole('button', { name: '全部收起', exact: true })
-          .click()
-        const collapsed = await page
-          .locator('.erp-permission-checklist__toggle[aria-expanded="false"]')
+        const sections = await page
+          .locator('.erp-permission-checklist__section:visible')
           .count()
-        assert(collapsed > 0)
+        assert(sections > 0)
         await enter.click()
         assert.equal(await search.inputValue(), '对账')
         assert.equal(
@@ -377,17 +374,17 @@ export function createPermissionUnifiedScenarios({
         )
         assert.equal(
           await page
-            .locator('.erp-permission-checklist__toggle[aria-expanded="false"]')
+            .locator('.erp-permission-checklist__section:visible')
             .count(),
-          collapsed
+          sections
         )
         await exit.click()
         assert.equal(await search.inputValue(), '对账')
         assert.equal(
           await page
-            .locator('.erp-permission-checklist__toggle[aria-expanded="false"]')
+            .locator('.erp-permission-checklist__section:visible')
             .count(),
-          collapsed
+          sections
         )
         await search.fill('')
         await search.press('Enter')
@@ -1126,26 +1123,8 @@ export function createPermissionUnifiedScenarios({
         await page.getByRole('checkbox', { name: '查看进度看板', exact: true }).uncheck()
         const expected = cleared.filter((key) => key !== 'erp.business_dashboard.read')
         assert.deepEqual(await readSelection(page), expected, '单项调整保留其余功能')
-        await page
-          .getByRole('button', { name: '全部收起', exact: true })
-          .click()
-        assert.equal(
-          await page.locator('.erp-permission-row:visible').count(),
-          0
-        )
-        await page
-          .locator(
-            '[data-permission-module="finance"] .erp-permission-checklist__header'
-          )
-          .getByRole('button', { name: /财务/ })
-          .click()
-        await page
-          .locator('[data-permission-module="finance"] .erp-permission-row')
-          .first()
-          .waitFor()
-        await page
-          .getByRole('button', { name: '全部展开', exact: true })
-          .click()
+        assert.ok(await page.locator('.erp-permission-row:visible').count() > 0)
+        await page.locator('[data-permission-module="finance"] .erp-permission-row').first().waitFor()
         await page.getByRole('tab', { name: /岗位导航/ }).click()
         assert.equal(await page.getByRole('dialog').count(), 0)
         assert.equal(
@@ -1330,9 +1309,6 @@ export function createPermissionUnifiedScenarios({
             .evaluate((node) => node.inert),
           false
         )
-        await frame
-          .getByRole('button', { name: '全部展开', exact: true })
-          .click()
         const overflow = await frame
           .locator('body')
           .evaluate((node) => node.scrollWidth - node.clientWidth)

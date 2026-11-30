@@ -1,5 +1,7 @@
-import React, { useId, useRef, useState } from 'react'
-import { Button, Checkbox, Input } from 'antd'
+import React, { useId, useLayoutEffect, useRef, useState } from 'react'
+import { Button, Checkbox, Form, Input } from 'antd'
+import dayjs from 'dayjs'
+import { Link } from 'react-router-dom'
 import { BusinessTextPolicy } from '../../common/consts/policies.generated.mjs'
 import Select from '@/common/components/select/AppSelect'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
@@ -8,13 +10,17 @@ import {
   DateInput,
   DateTimeInput,
   DateRangeFilter,
+  InheritedDateInput,
 } from '@/erp/components/business-list/BusinessDateInputs.jsx'
 import { buildWorkflowDeadlineQuickOptions } from '@/erp/utils/workflowTaskTiming.mjs'
 import { buildHistorySourceSelectOptions } from '@/erp/utils/historySourceSelectOptions.mjs'
+import SearchInput from '@/common/components/SearchInput'
+import FilterSelect from '@/common/components/select/FilterSelect'
+import { BusinessHelpLabel } from '@/erp/components/help/BusinessContextHelp'
 
 const STATES = [
   { value: 'normal', label: '正常' },
-  { value: 'disabled', label: '禁用' },
+  { value: 'disabled', label: '禁用', className: 'erp-control-sample-option--disabled' },
   { value: 'error', label: '错误' },
 ]
 const INITIAL_DATES = {
@@ -23,6 +29,27 @@ const INITIAL_DATES = {
   type: 'order',
   start: '2026-10-08',
   end: '2026-10-15',
+}
+const DEMO_DELIVERY_MONTH = dayjs('2026-11-08')
+
+export function InheritedDeliveryExample() {
+  const [form] = Form.useForm()
+  const [header, setHeader] = useState('2026-11-08')
+  return (
+    <Form form={form} layout="vertical" initialValues={{ secondLine: '2026-11-12' }}>
+      <Form.Item label="整单交期" htmlFor="demo-order-delivery" data-sample-part="delivery-header">
+        <DateInput id="demo-order-delivery" value={header} onChange={setHeader} defaultPickerValue={DEMO_DELIVERY_MONTH} />
+      </Form.Item>
+      <div className="erp-control-input-grid">
+        <Form.Item label="第 1 行交期" name="firstLine" data-sample-part="delivery-inherited">
+          <InheritedDateInput label="第 1 行交期" inheritedValue={header} defaultPickerValue={DEMO_DELIVERY_MONTH} />
+        </Form.Item>
+        <Form.Item label="第 2 行交期" name="secondLine" data-sample-part="delivery-override">
+          <InheritedDateInput label="第 2 行交期" inheritedValue={header} defaultPickerValue={DEMO_DELIVERY_MONTH} />
+        </Form.Item>
+      </div>
+    </Form>
+  )
 }
 const DEADLINE_OPTIONS = buildWorkflowDeadlineQuickOptions()
 const GROUPED_SOURCE_OPTIONS = buildHistorySourceSelectOptions([
@@ -53,6 +80,7 @@ const STATISTIC_CURRENCIES = [
   { value: 'CNY', label: '人民币' },
   { value: 'USD', label: '美元' },
 ]
+const DEMO_NOTE = '核对样品尺寸。\n确认下一批材料交期。\n已把结果记录在草稿。'
 
 export function SelectOperationParameterExample() {
   const [currency, setCurrency] = useState('CNY')
@@ -63,13 +91,14 @@ export function SelectOperationParameterExample() {
         <label htmlFor={fieldId}>统计币种</label>
         <Select
           id={fieldId}
+          className="erp-control-currency-example"
           value={currency}
           options={STATISTIC_CURRENCIES}
           allowClear={false} // 不可清空：统计必须始终使用一个有效币种。
           onChange={setCurrency}
         />
       </div>
-      <p>统计始终需要一个有效币种。</p>
+      <p data-sample-part="currency-required">统计始终需要一个有效币种。</p>
     </div>
   )
 }
@@ -104,9 +133,13 @@ export function SelectLongValueExample() {
   )
 }
 
-export function GroupedSelectExample() {
+export function GroupedSelectExample({ usageExample }) {
   const [source, setSource] = useState('purchase_orders')
   const [sources, setSources] = useState(['materials', 'sales_orders'])
+  const [open, setOpen] = useState(false)
+  useLayoutEffect(() => {
+    setOpen(usageExample === 'grouped-options')
+  }, [usageExample])
   return (
     <div className="erp-control-example-stack">
       <div className="erp-control-input-grid">
@@ -117,6 +150,8 @@ export function GroupedSelectExample() {
             aria-label="单选记录类型"
             placeholder="选择记录类型"
             virtual={false}
+            open={open}
+            onOpenChange={setOpen}
             value={source}
             onChange={setSource}
             options={GROUPED_SOURCE_OPTIONS}
@@ -153,14 +188,19 @@ export function GroupedSelectExample() {
   )
 }
 
-export function BasicInputExample({ field }) {
+export function BasicInputExample({ field, usageExample }) {
   const [state, setState] = useState('normal')
   const [name, setName] = useState('布偶熊')
   const [category, setCategory] = useState('toy')
   const [note, setNote] = useState('')
   const [categorySave, setCategorySave] = useState('')
+  const [keyword, setKeyword] = useState('')
+  const [recordState, setRecordState] = useState('')
   const categoryErrorId = useId()
   const categoryRef = useRef(null)
+  const helpRef = useRef(null)
+  const nameId = 'control-product-name'
+  const showSearchExamples = !field && usageExample === 'input-search'
   const categoryRequired = field === 'select'
   const categoryInvalid = categorySave === 'missing'
   const disabled = state === 'disabled'
@@ -168,24 +208,43 @@ export function BasicInputExample({ field }) {
   const hasField = (key) => !field || field === key
   const categoryName =
     { toy: '毛绒玩具', accessory: '挂件' }[category] ?? '未选择类别'
+  useLayoutEffect(() => {
+    if (!usageExample) return
+    if (usageExample === 'input-help') helpRef.current?.querySelector('button')?.click()
+    if (usageExample.startsWith('note-')) {
+      setState(usageExample === 'note-disabled' ? 'disabled' : 'normal')
+      if (usageExample !== 'note-length') setNote((current) => current || DEMO_NOTE)
+    }
+    if (usageExample === 'name-error') setState('error')
+    if (usageExample === 'name-clear') {
+      setState('normal')
+      setName((current) => current || '布偶熊')
+    }
+    if (usageExample === 'category-clear') {
+      setState('normal')
+      setCategory((current) => current || 'toy')
+    }
+  }, [usageExample])
   return (
     <div className="erp-control-example-stack">
-      <Segmented
-        aria-label="基础输入状态"
-        value={state}
-        onChange={(value) => {
+      <div className="erp-control-example-compact">
+        <Segmented
+          aria-label="基础输入状态"
+          value={state}
+          onChange={(value) => {
           setState(value)
           setCategorySave('')
         }}
-        options={STATES}
-      />
+          options={STATES}
+        />
+      </div>
       {field !== 'note' && (
         <div className="erp-control-input-grid">
           {hasField('name') && (
             <div className="erp-control-input-field">
-              <label htmlFor="control-product-name">产品名称</label>
+              <label htmlFor={nameId}>产品名称</label>
               <Input
-                id="control-product-name"
+                id={nameId}
                 placeholder="填写产品名称"
                 allowClear
                 value={name}
@@ -193,6 +252,14 @@ export function BasicInputExample({ field }) {
                 status={status}
                 onChange={(event) => setName(event.target.value)}
               />
+              {!field && (
+                <span data-sample-part="input-help" className="erp-control-example-inline" ref={helpRef}>
+                  <BusinessHelpLabel
+                    label="产品名称"
+                    renderContent={() => <p data-sample-part="input-help-content">填写业务中使用的名称。在列表中可按这个名称搜索。</p>}
+                  />
+                </span>
+              )}
             </div>
           )}
           {hasField('select') && (
@@ -226,6 +293,7 @@ export function BasicInputExample({ field }) {
                   请选择产品类别
                 </span>
               )}
+              {!field && <small data-sample-part="input-key-rule">类别留空时按未分类显示。必填表单在保存时提示补齐。</small>}
             </div>
           )}
         </div>
@@ -246,8 +314,32 @@ export function BasicInputExample({ field }) {
           />
         </div>
       )}
+      {['name-clear', 'name-placeholder'].includes(usageExample) && (
+        <div className="erp-control-input-field">
+          <label htmlFor="control-placeholder-example">空值时的占位</label>
+          <Input id="control-placeholder-example" aria-label="占位示例" placeholder="填写产品名称" data-sample-part="name-placeholder" />
+        </div>
+      )}
       {status && (
-        <p role="alert">错误外观由示例状态触发；正式页面按字段校验结果设置。</p>
+        <p role="alert" data-sample-part="input-error">请核对填写内容。切到「禁用」可核对当前值是否保留。</p>
+      )}
+      {showSearchExamples && (
+        <div className="erp-control-example-row">
+          <div data-sample-part="input-search">
+            <SearchInput aria-label="搜索产品样例" value={keyword} onSearch={setKeyword} allowClear placeholder="产品名称" searchHint="可搜索产品名称和编码" />
+          </div>
+          <div data-sample-part="input-filter">
+            <FilterSelect label="产品状态" value={recordState} onChange={setRecordState} options={[{ value: 'active', label: '启用' }, { value: 'inactive', label: '停用' }]} />
+          </div>
+        </div>
+      )}
+      {!field && usageExample === 'input-reference' && (
+        <div className="erp-control-example-row">
+          <Link className="erp-control-usage-locate" data-sample-part="input-reference" to="/__dev/ui-design?page=controls&control=source-picker&controlSection=usage">
+            打开来源选择样例
+          </Link>
+          <span>在来源样例中搜索材料、翻页并确认带入的记录。</span>
+        </div>
       )}
       {field !== 'note' && (
         <output aria-label="基础输入结果">
@@ -287,29 +379,45 @@ export function BasicInputExample({ field }) {
   )
 }
 
-export function DateInputExample({ field }) {
+export function DateInputExample({ field, usageExample }) {
   const [state, setState] = useState('normal')
   const [values, setValues] = useState(INITIAL_DATES)
   const [resetKey, setResetKey] = useState(0)
+  const [deadlineOpen, setDeadlineOpen] = useState(false)
+  const pickerRef = useRef(null)
   const update = (key, value) =>
     setValues((current) => ({ ...current, [key]: value }))
   const disabled = state === 'disabled'
   const status = state === 'error' ? 'error' : undefined
+  useLayoutEffect(() => {
+    if (usageExample === 'date-error') setState('error')
+    if (usageExample === 'deadline-quick') {
+      setState('normal')
+      pickerRef.current?.querySelector('input')?.click()
+    }
+    if (usageExample?.startsWith('range-')) {
+      const trigger = pickerRef.current?.querySelector('.erp-filter-date-trigger')
+      const showPanel = usageExample !== 'range-applied'
+      if (trigger && (trigger.getAttribute('aria-expanded') === 'true') !== showPanel) trigger.click()
+    }
+  }, [usageExample])
   return (
     <div className="erp-control-example-stack">
       {field !== 'range' && (
-        <Segmented
-          aria-label="日期输入状态"
-          value={state}
-          onChange={setState}
-          options={STATES}
-        />
+        <div className="erp-control-example-compact">
+          <Segmented
+            aria-label="日期输入状态"
+            value={state}
+            onChange={setState}
+            options={STATES}
+          />
+        </div>
       )}
       {field !== 'range' && (
         <div className="erp-control-input-grid">
           {field === 'date' && (
             <div className="erp-control-input-field">
-              <label htmlFor="control-date">单个日期</label>
+              <label htmlFor="control-date">采购交期</label>
               <DateInput
                 key={`date-${resetKey}`}
                 id="control-date"
@@ -319,10 +427,11 @@ export function DateInputExample({ field }) {
                 onChange={(value) => update('date', value)}
               />
               <output aria-label="日期当前值">{values.date || '未设置'}</output>
+              {status && <p data-sample-part="date-error" role="alert">请核对采购交期。选择「禁用」可核对已填日期。</p>}
             </div>
           )}
           {field === 'time' && (
-            <div className="erp-control-input-field">
+            <div className="erp-control-input-field" ref={pickerRef}>
               <label htmlFor="control-deadline">跟进截止时间</label>
               <DateTimeInput
                 key={`deadline-${resetKey}`}
@@ -332,10 +441,11 @@ export function DateInputExample({ field }) {
                 status={status}
                 quickOptions={DEADLINE_OPTIONS}
                 quickOptionsLabel="快捷截止"
+                onOpenChange={setDeadlineOpen}
                 showNow={false}
                 onChange={(value) => update('deadline', value)}
               />
-              <output aria-label="截止时间当前值">
+              <output aria-label="截止时间当前值" data-sample-part={deadlineOpen ? undefined : 'deadline-result'}>
                 {values.deadline || '未设置'}
               </output>
             </div>
@@ -343,7 +453,7 @@ export function DateInputExample({ field }) {
         </div>
       )}
       {field === 'range' && (
-        <section className="erp-control-input-field" aria-label="日期范围示例">
+        <section className="erp-control-input-field" aria-label="日期范围示例" ref={pickerRef}>
           <DateRangeFilter
             key={`range-${resetKey}`}
             options={[

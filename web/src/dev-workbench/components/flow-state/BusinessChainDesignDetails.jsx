@@ -168,6 +168,7 @@ export default function BusinessChainDesignDetails({
   const processTasks = related.filter(
     (item) => item.processNode && item.type === 'task'
   )
+  const follow = onAdd || onInspect
   const inspect = (item) => (
     <Button onClick={() => onInspect(item.id)}>{item.label}</Button>
   )
@@ -177,12 +178,12 @@ export default function BusinessChainDesignDetails({
         {CHAIN_DESIGN_DOMAINS[node.domain]} · {CHAIN_DESIGN_TYPES[node.type]} ·{' '}
         {node.chainLabel}
       </p>
-      {!onCanvas ? <p className="erp-chain-design__muted">当前画布未显示此节点。可按需加入画布或展开上下游。</p> : null}
+      {!onCanvas ? <p className="erp-chain-design__muted">{onAdd ? '当前画布未显示此节点。可按需加入画布或展开上下游。' : '可聚焦此节点查看具体位置和上下游。'}</p> : null}
       {node.definition && ['rules', 'related'].includes(tab) ? <p>{node.definition}</p> : null}
       {node.representedBy ? (
         <p>
           同一动作在流程中的位置：
-          <Button onClick={() => onAdd(node.representedBy)}>
+          <Button onClick={() => follow(node.representedBy)}>
             {library.byId.get(node.representedBy).label}
           </Button>
         </p>
@@ -204,7 +205,7 @@ export default function BusinessChainDesignDetails({
             const item = library.byId.get(id)
             return (
               <div key={id}>
-                <Button onClick={() => onAdd(item.representedBy || id)}>
+                <Button onClick={() => follow(item.representedBy || id)}>
                   {item.label}
                 </Button>
                 <small>{item.variantLabel || item.chainLabel}</small>
@@ -238,13 +239,12 @@ export default function BusinessChainDesignDetails({
       />
       {tab === 'neighbors' ? (
         <div className="erp-chain-design__related">
-          <div className="erp-chain-design__actions">
-            <Button onClick={() => onExpand('upstream')}>展开上游</Button>
-            <Button onClick={() => onExpand('downstream')}>展开下游</Button>
-            <Button onClick={() => onExpand('both', true)}>
-              展开完整上下游
-            </Button>
-          </div>
+          {onExpand && (
+            <div className="erp-chain-design__actions">
+              <Button onClick={() => onExpand('upstream')}>显示直接上游</Button>
+              <Button onClick={() => onExpand('downstream')}>显示直接下游</Button>
+            </div>
+          )}
           {['upstream', 'downstream'].map((direction) => {
             const edges = businessChainNeighbors(library, node.id, direction)
             return (
@@ -269,13 +269,15 @@ export default function BusinessChainDesignDetails({
                       >
                         {inspect(item)}
                         <p>{edge.evidence.condition}</p>
-                        <Button
-                          size="small"
-                          onClick={() => onExpand(direction, false, item.id)}
-                          aria-label={`展开关联：${item.label}`}
-                        >
-                          {present.has(item.id) ? '显示关联线' : '加入并连接'}
-                        </Button>
+                        {onExpand && (
+                          <Button
+                            size="small"
+                            onClick={() => onExpand(direction, item.id)}
+                            aria-label={`显示直接关系：${item.label}`}
+                          >
+                            {onAdd && !present.has(item.id) ? '加入并连接' : '显示关联线'}
+                          </Button>
+                        )}
                       </div>
                     )
                   })
@@ -318,9 +320,11 @@ export default function BusinessChainDesignDetails({
                 >
                   {inspect(item)}
                   <p>{item.chainLabel}</p>
-                  <Button onClick={() => onAdd(item.id)}>
-                    {present.has(item.id) ? '定位任务' : '加入任务节点'}
-                  </Button>
+                  {onAdd ? (
+                    <Button onClick={() => onAdd(item.id)}>
+                      {present.has(item.id) ? '定位任务' : '加入任务节点'}
+                    </Button>
+                  ) : null}
                 </div>
               ))}
             </section>

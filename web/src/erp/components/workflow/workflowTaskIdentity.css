@@ -49,12 +49,11 @@
   overflow-wrap: anywhere;
 }
 
-.erp-task-identity__more > summary {
+.erp-task-identity__more > h3 {
   display: list-item;
   width: fit-content;
   padding: 8px 0;
   color: var(--erp-primary, #24823a);
-  cursor: pointer;
 }
 
 .erp-task-identity__more .erp-task-identity__item {
@@ -63,7 +62,7 @@
 }
 
 @media (pointer: coarse) {
-  .erp-task-identity__more > summary {
+  .erp-task-identity__more > h3 {
     min-height: 44px;
   }
 }

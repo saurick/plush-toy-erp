@@ -34,12 +34,10 @@ function useBusinessLineItems(config, open, record) {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(BUSINESS_DETAILS_PAGE_SIZE)
   const [retryKey, setRetryKey] = useState(0)
-  const [expandedPages, setExpandedPages] = useState({})
 
   useEffect(() => {
     setPage(1)
     setPageSize(BUSINESS_DETAILS_PAGE_SIZE)
-    setExpandedPages({})
     if (!open || !record) {
       setLoadState({ status: 'idle', items: EMPTY_LINE_ITEMS })
       return undefined
@@ -84,11 +82,6 @@ function useBusinessLineItems(config, open, record) {
     },
     pageStart,
     pageItems,
-    expandedGroups: expandedPages[`${pageSize}:${page}`],
-    changeExpandedGroups: (groups) => setExpandedPages((previous) => ({
-      ...previous,
-      [`${pageSize}:${page}`]: groups,
-    })),
     retry: () => setRetryKey((value) => value + 1),
   }
 }
@@ -149,8 +142,6 @@ function BusinessLineItems({ config, record, state, contentRef }) {
               startIndex={pageStart}
               title={sectionTitle}
               total={loadState.items.length}
-              expandedGroups={state.expandedGroups}
-              onExpandedGroupsChange={state.changeExpandedGroups}
             />
           ) : (
             <div className="erp-business-detail-items__items">

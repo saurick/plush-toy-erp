@@ -97,8 +97,7 @@
 .workflow-exceptions__loading {
   min-height: 180px;
 }
-.workflow-exceptions__tasks > summary {
-  cursor: pointer;
+.workflow-exceptions__tasks > h3 {
   padding: 12px 0;
   min-height: 44px;
 }
@@ -350,11 +349,10 @@
   grid-column: 1 / -1;
 }
 
-.workflow-exceptions__photos > summary {
+.workflow-exceptions__photos > h3 {
   min-height: 44px;
   padding: 10px 0;
   border-top: 1px solid var(--erp-border);
-  cursor: pointer;
   font-weight: 600;
 }
 

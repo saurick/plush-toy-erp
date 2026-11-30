@@ -1,9 +1,7 @@
-import React, { Suspense, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from 'react'
+import React, { Suspense, cloneElement, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button, ConfigProvider, Typography } from 'antd'
-import {
-  ReloadOutlined,
-} from '@ant-design/icons'
-import { Link, useSearchParams } from 'react-router-dom'
+import { ReloadOutlined } from '@ant-design/icons'
+import { Link, useLocation, useNavigationType, useSearchParams, useSubmit } from 'react-router-dom'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SlidingTabs from '@/common/components/navigation/SlidingTabs'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
@@ -23,16 +21,18 @@ import { lazyWithDynamicImportRetry } from '@/common/utils/lazyImportRetry.mjs'
 import { getBusinessPagePresentation } from '@/erp/config/businessUsabilityCatalog.mjs'
 import { useERPTheme } from '@/common/theme/erpTheme'
 import ERPThemeScope from '@/common/theme/ERPThemeScope'
+import OverlayScopeProvider from '@/common/components/overlay/OverlayScopeProvider.jsx'
 import { BusinessOperationPanel, BusinessSearchInput } from '@/erp/components/business-list/BusinessListLayout.jsx'
 import BusinessChainDesignPicker from './flow-state/BusinessChainDesignPicker.jsx'
+import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
 import { businessChainRoleHighlight } from '../config/devBusinessChainDesignView.mjs'
 import { CONTROL_USAGE_LOCATIONS } from '../config/devControlUsageLocations.mjs'
 import DevUIFeedbackExamples from './DevUIFeedbackExamples.jsx'
 import DevSharedComponentGuide, {
-  DATE_SAMPLE_KEYS, DevDateControlSelection, DevUIConsumerName, SHARED_COMPONENT_SEARCH_TEXT,
+  DATE_SAMPLE_KEYS, DevDateControlSelection, DevUIConsumerName, SHARED_COMPONENT_RULES,
 } from './DevSharedComponentGuide.jsx'
 import DevControlUsageTable from './DevControlUsageTable.jsx'
-import Directory, { DirectoryBranch, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
+import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import DevUIDirectoryExample from './DevUIDirectoryExample.jsx'
 import DevUIPaginationExample from './DevUIPaginationExample.jsx'
 import DevUIPageStateExamples from './DevUIPageStateExamples.jsx'
@@ -41,11 +41,13 @@ import {
   BasicInputExample,
   DateInputExample,
   GroupedSelectExample,
+  InheritedDeliveryExample,
   SelectLongValueExample,
   SelectOperationParameterExample,
 } from './DevUIInputExamples.jsx'
 import {
   CountedFilterExample,
+  BusinessCopyExample,
   FilterPopoverExample,
   FilterSelectExample,
   SearchInputExample,
@@ -61,6 +63,12 @@ import '../styles/dev-ui-controls.css'
 
 const DevUIBusinessExamples = lazyWithDynamicImportRetry(
   () => import('./DevUIBusinessExamples.jsx')
+)
+const DevSupplierSelectExample = lazyWithDynamicImportRetry(
+  () => import('./DevUISourceExamples.jsx').then(({ SupplierSelectExample }) => ({ default: SupplierSelectExample }))
+)
+const DevSourcePickerExample = lazyWithDynamicImportRetry(
+  () => import('./DevUISourceExamples.jsx')
 )
 const DevUIBusinessToolbarExample = lazyWithDynamicImportRetry(
   () => import('./DevUIBusinessToolbarExample.jsx')
@@ -82,13 +90,17 @@ const HISTORY_PAGE = getBusinessPagePresentation('history-records')
 const COMPONENT_GUIDE = {
   key: 'components',
   title: '组件使用指南',
-  description: '收录通用控件、共享业务组件和可复用的页面组合。',
 }
 
+const COLUMN_SETTINGS_KEYWORDS = ['调整表格列', '调整列', '列设置', '列顺序', '显示和隐藏列']
 const SEARCH_ALIASES = {
-  'source-picker': '批量选料',
+  'business-toolbar': COLUMN_SETTINGS_KEYWORDS.join(' '),
+  'inherited-date': '行交期沿用整单 沿用整单交期',
+  'source-picker': '单选供应商或批量选料',
   'text-area': '编辑备注后查阅规则',
+  filters: '高亮命中词 手机列表搜索',
 }
+const DIRECT_COLUMN_USAGE = { example: 'toolbar-columns', anchors: [] }
 
 const TOPICS = [
   {
@@ -196,7 +208,7 @@ const TOPICS = [
       '连续点复制成功 Toast，核对叠放上限和单条关闭。',
       '触发持续通知或区域错误，试一次恢复。',
     ],
-    source: 'message / notification · Alert',
+    componentRefs: ['message', 'notification', 'Alert'],
     consumer: { ...PURCHASE_PAGE, task: '查看采购操作结果，核对短消息和需要恢复的错误提示。' },
   },
   {
@@ -226,7 +238,7 @@ const TOPICS = [
       ['动作结果', 'conditional', '确认后执行。成功后展示实际结果，并阻止重复作废。'],
     ],
     checks: ['打开确认框，核对作废后果和默认焦点。', '取消后核对草稿仍在。', '确认后核对作废结果和入口禁用。'],
-    source: 'App modal.confirm',
+    componentRefs: ['App modal.confirm'],
     consumer: { ...PURCHASE_PAGE, task: '打开订单状态操作的确认框，核对后果和取消后的原记录状态。' },
   },
   {
@@ -249,7 +261,7 @@ const TOPICS = [
       },
     ],
     summary: '整页编辑、校验与离开保护',
-    description: '直接使用整页表单与明细组合，编辑本地草稿，核对增删、长文本、校验、离开保护和保存恢复。',
+    description: '本地虚构数据',
     usageRules: [
       ['整页编辑', 'required', '保留输入、分区和返回上下文，局部专项动作使用业务编辑弹窗。'],
       ['草稿明细', 'conditional', '有明细时复用分组、增删与错误定位。来源、校验和保存由调用方负责。'],
@@ -260,10 +272,10 @@ const TOPICS = [
       ['失败与离开', 'conditional', '保存失败保留输入，修改后未保存时先确认离开。演示保存更新本地样例。'],
     ],
     checks: [
-      '打开草稿，核对整单与明细备注至少两行；输入多行再清空，检查高度和计数恢复。清空名称保存，核对字段错误。',
-      '关闭草稿后切换普通明细、紧凑字段明细与联系人，核对表头、外框、复制与移除规格；联系人复制不复制主联系人身份。',
-      '移除明细查看空态，再添加；修改后返回列表，先继续编辑，再放弃修改。',
-      '选择首次失败后重试，编辑并保存；核对输入保留及重试结果。',
+      '切换普通明细、紧凑字段明细和联系人，修改字段后切回，核对输入保留。复制联系人后，核对主联系人仍在原条目。',
+      '在备注中输入多行再清空，核对高度和计数恢复。清空草稿名称后保存，查看错误定位。',
+      '移除明细查看空态，再添加。修改后切换样例，分别核对继续编辑和放弃修改。',
+      '在「模拟保存结果」中选「首次失败后重试」，点「保存」查看失败提示，再次保存后继续编辑。',
     ],
     componentRefs: [
       'BusinessFormPage', 'BusinessFormSection', 'BusinessLineItemsSection',
@@ -277,14 +289,31 @@ const TOPICS = [
     directoryGroup: 'overlays',
     title: '来源选择',
     component: 'SourceImportPickerModal',
+    variants: [
+      { value: 'materials', label: '批量选料', keywords: 'RemoteReferencePicker RemoteReferencePickerControl 从材料库添加 批量材料' },
+      {
+        value: 'supplier',
+        label: '单选供应商',
+        keywords: 'RemoteReferenceSelect RemoteReferenceSelectControl 采购供应商',
+        description: '在采购草稿中搜索供应商，选中一项即回填当前资料，清空后可重新选择。',
+        usageRules: [
+          ['供应商候选', 'required', '按编号或名称查找，选中即填入表单。'],
+          ['清空供应商', 'default', '主动清空后保留空值；材料清单的临时选项独立管理。'],
+        ],
+        checks: ['按名称或编号查找供应商，选中后核对当前值。', '清空供应商，切到批量选料核对其已确认材料。'],
+        consumer: { ...PURCHASE_PAGE, task: '新建或编辑采购订单，搜索、更换并清空供应商，在提交前核对字段。' },
+      },
+    ],
     summary: '搜索、跨页多选与关闭恢复',
     description: '使用正式来源选择弹窗操作本地材料清单，核对搜索、跨页选择、停用限制、空态和读取恢复。',
     usageRules: [
       ['来源与确认', 'required', '明确选择范围和何时应用。字段映射、去重及业务写入由调用方负责。'],
       ['搜索与分页', 'default', '共用搜索和分页，翻页时保留选择。'],
       ['大量远程资料', 'conditional', '使用 RemoteReferencePicker 或 RemoteReferenceSelect，沿用读取、分页、取消及权限。'],
-      ['停用、加载与失败', 'conditional', '对应选择或确认不可用时说明限制。读取失败保留上次清单并允许重读。'],
-      ['关闭与清空', 'default', '取消保留已确认结果，重开清理临时选择，主动清空后保留空值。'],
+      ['停用材料', 'conditional', '停用记录保留名称及不可选择原因。'],
+      ['加载与失败', 'conditional', '读取期间禁用确认。失败后说明原因，保留已经读取的清单并允许重读。'],
+      ['关闭与清空', 'default', '取消保留已确认结果，重开清理临时选择。'],
+      ['清空已添加材料', 'optional', '在来源弹窗外清空已确认的演示结果。'],
     ],
     checks: [
       '选择第一页和第二页的材料，核对已选汇总；停用材料不可选。',
@@ -293,7 +322,7 @@ const TOPICS = [
     ],
     componentRefs: [
       'SourceImportPickerModal', 'BusinessModal', 'SearchInput', 'AppTable', 'AppPagination',
-      'RemoteReferencePicker', 'RemoteReferenceSelect',
+      'RemoteReferencePicker', 'RemoteReferenceSelect', 'RemoteReferencePickerControl', 'RemoteReferenceSelectControl',
     ],
     consumer: { ...PURCHASE_PAGE, task: '进入编辑页的“从材料库添加”，核对远程搜索、跨页选择与清空；取消返回，不提交业务数据。' },
   },
@@ -363,7 +392,7 @@ const TOPICS = [
       'BusinessToolbarWorkspace', 'BusinessOperationPanel', 'BusinessDataTable',
       'BusinessViewSwitch', 'BusinessStatusFilter', 'ColumnOrderModal',
     ],
-    source: '规范：交互设计说明 #business-toolbar-composition',
+    ruleHeading: 'business-toolbar-composition',
     consumer: { ...PURCHASE_PAGE, task: '对照库存查询、采购订单、工作台和历史记录；此样例仅使用本地虚构数据，业务权限与提交由真实页面负责。' },
   },
   {
@@ -371,6 +400,23 @@ const TOPICS = [
     directoryGroup: 'tables',
     title: '数据表格',
     component: 'AppTable',
+    componentRefs: ['BusinessCopyField', 'BusinessCopyButton', 'ClipboardCopyButton'],
+    variants: [
+      { value: 'selection', label: '排序与选行' },
+      {
+        value: 'copy',
+        label: '单项与整组复制',
+        keywords: 'BusinessCopyField BusinessCopyButton ClipboardCopyButton 复制单号或收货信息 复制物流单号 复制收货信息 出货单',
+        description: '复制一项物流单号，或一次复制同一单据的收货资料。',
+        usageRules: [
+          ['复制单项', 'default', '在字段旁复制物流单号。'],
+          ['复制整组', 'optional', '经常一起使用的收货资料用一个动作复制；缺值时隐藏复制入口。'],
+          ['保留选中行', 'required', '复制只作用于当前字段或资料，不改变列表选择。'],
+        ],
+        checks: ['保持第一行选中，复制第二行物流单号和收货信息。', '关闭复制提示，核对选中行不变；第三行缺值，没有复制入口。'],
+        consumer: { ...getBusinessPagePresentation('shipments'), task: '选中一份出货单，再复制另一行的物流单号与整组收货信息，核对被选中的记录不变。' },
+      },
+    ],
     description: '用共享表格查看样例材料，操作排序和行选择。',
     usageRules: [
       ['列与行标识', 'required', '调用方提供列定义和稳定的行标识。'],
@@ -399,8 +445,7 @@ const TOPICS = [
       '切换表格内与独立分页，再试单页、空列表和恢复初始内容。',
       '切换加载中与加载失败，核对禁用、内容保留和重试恢复。',
     ],
-    componentRefs: ['common/components/table/AppTable', 'common/components/pagination/AppPagination'],
-    source: 'common/utils/pagination.mjs',
+    componentRefs: ['AppTable', 'AppPagination'],
     consumer: { ...MATERIAL_PAGE, task: '操作主列表的页码、每页条数和筛选，核对记录范围与读取恢复。' },
   },
   {
@@ -420,7 +465,6 @@ const TOPICS = [
     ],
     checks: ['修改名称和类别，核对当前结果；输入多行备注，观察字数和高度。', '清空内容，再恢复初始值。', '切换禁用与错误，核对值保留、计数和状态外观。'],
     componentRefs: ['Input', 'BusinessTextArea', 'AppSelect', 'FilterSelect', 'Button'],
-    source: 'Ant Design · common/components/select · common/theme/erpAntdTheme.mjs · erp/styles/app/control-*.css',
     consumer: { ...MATERIAL_PAGE, task: '打开新建或编辑，核对字段输入、选择、清空与禁用；取消返回。' },
   },
   {
@@ -471,7 +515,7 @@ const TOPICS = [
       '打开页面帮助，核对完整内容；警告不随说明开关隐藏。',
     ],
     componentRefs: ['SupplementalHelp', 'BusinessHelpLabel', 'ERPAppearanceHelp'],
-    source: '规范：交互设计说明 #input-hints',
+    ruleHeading: 'input-hints',
     consumer: { ...TASK_PAGE, task: '在任务详情查看进度或处理记录的范围说明，再核对字段说明、完整页面帮助和原有警告。' },
   },
   {
@@ -508,7 +552,6 @@ const TOPICS = [
       ['关闭清空', 'conditional', <>仅用于始终需要有效值的操作参数，设置 <code>{'allowClear={false}'}</code>。</>],
     ],
     checks: ['清空后点保存样例，再重新选值并保存。', '切换禁用或错误，核对原值和提示仍可读。'],
-    source: 'historySourceSelectOptions · useSelectPopupWidth · control-foundation.css',
     consumer: { ...HISTORY_PAGE, task: '展开记录类型，核对基础资料与业务单据两类，以及清空和重新选择后的结果。' },
   },
   {
@@ -561,7 +604,7 @@ const TOPICS = [
       '勾选采购和仓库，核对各自与共同参与的步骤。再选「全链路视角」清除高亮。',
     ],
     componentRefs: ['BusinessChainDesignPicker'],
-    source: '交互设计说明 #workbench-patterns',
+    ruleHeading: 'workbench-patterns',
     consumer: { title: '流程探索', task: '切换链路并选择高亮岗位，核对画布范围、节点高亮与数量。' },
   },
   {
@@ -577,6 +620,21 @@ const TOPICS = [
     ],
     checks: ['选一个日期，核对当前值。', '清空，再试错误和禁用状态。'],
     consumer: { ...PURCHASE_PAGE, task: '编辑采购交期，核对选日和清空。' },
+  },
+  {
+    key: 'inherited-date',
+    directoryGroup: 'inputs',
+    title: '整单与行交期',
+    component: 'InheritedDateInput',
+    componentRefs: ['DateInput'],
+    description: '有些行跟随整单交期，其余行保留各自的交期。',
+    usageRules: [
+      ['整单与未指定行', 'required', '未指定交期的行随整单交期变化。'],
+      ['单独修改', 'optional', '为单行选择日期后，整单交期变化不改写该行。'],
+      ['清空行交期', 'default', '清空单独日期后，重新沿用当前整单交期。'],
+    ],
+    checks: ['更改整单交期，核对第 1 行随动、第 2 行保留原日期。', '单独修改第 1 行，再清空，核对恢复继承。'],
+    consumer: { ...PURCHASE_PAGE, task: '新建或编辑采购、销售或委外订单，核对整单、独立行交期与清空结果。' },
   },
   {
     key: 'date-time',
@@ -611,7 +669,7 @@ const TOPICS = [
     directoryGroup: 'navigation',
     title: '目录导航',
     component: 'Directory',
-    description: '体验同一组件的分级目录和一级目录，点选条目定位正文。',
+    description: '点选条目定位正文。分级目录可以开合分支，一级目录直接平铺。',
     variants: [
       { value: 'nested', label: '分级目录', keywords: '分组 展开 收起 子项 章节' },
       {
@@ -623,12 +681,12 @@ const TOPICS = [
     ],
     usageRules: [
       ['目录条目', 'required', '点击内容条目直接打开对应内容，当前项保持高亮，键盘焦点独立可见。'],
-      ['层级与开合', 'conditional', '子项统一缩进并显示细竖线。分类标题下的条目直接展示，能单独开合的分组在标题旁显示箭头。'],
-      ['章节定位', 'conditional', '点击章节跳到正文，滚动时跟随高亮。小节由标题栏批量开合，收起时高亮所属主章。'],
+      ['层级与归类', 'conditional', '较长目录按用途分组，按需开合有子项的分支。子项统一缩进并显示细竖线。'],
+      ['章节定位', 'conditional', '从“本章开头”或小节定位正文。收起当前分支时保留正文并高亮所属主章。'],
     ],
-    checks: ['切换一级目录，核对条目对齐，并点选条目定位正文。', '在分级目录选中小节，再收起和展开，核对高亮位置。'],
-    componentRefs: ['DirectoryHeader', 'DirectoryItem', 'DirectoryBranch'],
-    consumer: { title: '组件设计、项目文档', task: '在组件设计目录点击组标题，核对箭头和独立开合。在项目文档核对章节跳转、滚动高亮和批量开合。' },
+    checks: ['切换一级目录，核对条目对齐，并点选条目定位正文。', '在分级目录点选小节，再收起所在分支，核对正文位置和主章高亮。'],
+    componentRefs: ['DirectoryHeader', 'DirectoryItem', 'DirectoryGroup'],
+    consumer: { title: '项目文档、版本发布', task: '在项目文档核对分支开合和章节定位。在版本发布的操作记录详情中核对一级目录跳转和滚动高亮。' },
   },
   {
     key: 'tabs',
@@ -718,7 +776,7 @@ const TOPICS = [
       '用方向键和快速反向切换，核对禁用项与减少动态效果。',
     ],
     componentRefs: ['SlidingTabs', 'SlidingSegmented', 'FilterChipGroup'],
-    source: 'control-affordance.css；规范：交互设计说明 #business-toolbar-composition',
+    ruleHeading: 'business-toolbar-composition',
     consumer: { ...TASK_PAGE, task: '在任务列表切换任务范围，进入「全部任务」后点「查流程与异常」，核对页签挂载和返回。' },
   },
   {
@@ -756,7 +814,7 @@ const TOPICS = [
       '输入期间结果不变；提交不存在的关键词后，出现无结果与清除入口。',
       '打开总筛选，核对尖角指向。电脑上调整记录范围及负责人，从面板右上角清空，再收起。',
     ],
-    componentRefs: ['AnchoredControlPopover', 'FilterPopoverPanel', 'BusinessOperationPanel', 'FilterSelect', 'FilterChip', 'BusinessSearchInput', 'SearchInput', 'HorizontalScroll', 'MobileListSearch', 'MobileFilterPopover', 'MobileFilterChoices'],
+    componentRefs: ['AnchoredControlPopover', 'FilterPopoverPanel', 'BusinessOperationPanel', 'FilterSelect', 'FilterChip', 'BusinessSearchInput', 'SearchInput', 'SearchMatch', 'HorizontalScroll', 'MobileListSearch', 'MobileListSearchHost', 'MobileFilterPopover', 'MobileFilterChoices'],
     consumer: { ...TASK_PAGE, task: '组合任务范围与关键词，再清空和返回，核对当前条件及结果。' },
   },
   {
@@ -778,7 +836,6 @@ const TOPICS = [
       '禁用项不触发；加载项保留原按钮尺寸。',
     ],
     componentRefs: ['Button'],
-    source: 'Ant Design · control-affordance.css',
     consumer: { ...PURCHASE_PAGE, task: '比较未选、已选和只读记录的操作入口；动作权限与状态由真实页面决定。' },
   },
   {
@@ -837,13 +894,11 @@ const TOPICS = [
       '切换大数量、读取中和失败，核对显示及重试。',
     ],
     componentRefs: ['NavigationCountBadge'],
-    source: '服务端任务管理总数',
     consumer: { ...TASK_PAGE, task: '比较侧栏任务数字与实际清单范围，不能用演示数字判断真实待办。' },
   },
-].map(({ componentRefs = [], source, ...topic }) => ({
+].map(({ componentRefs = [], ...topic }) => ({
   ...topic,
   componentRefs,
-  source: [...new Set([topic.component, ...componentRefs, source].filter(Boolean))].join(' · '),
 }))
 
 const PRIMARY_COMPONENTS = new Map(
@@ -869,10 +924,13 @@ function findDirectoryEntries(query) {
     const related = topic.componentRefs
       .map((reference) => reference.split('/').at(-1))
       .filter((name) => !PRIMARY_COMPONENTS.has(name.toLowerCase()))
-    const searchable = [topic.title, topic.component, topic.summary, topic.description, ...related, SEARCH_ALIASES[topic.key]]
+    const searchable = [
+      topic.title, topic.component, topic.summary, topic.description, ...related, SEARCH_ALIASES[topic.key],
+      topic.consumer?.title, topic.consumer?.task, ...topic.usageRules.flat(), ...topic.checks,
+    ]
       .join(' ').toLowerCase()
-    const variant = topic.variants?.find(({ label, keywords }) => {
-      const terms = [label, keywords].join(' ').toLowerCase()
+    const variant = topic.variants?.find(({ label, keywords, description, consumer, checks }) => {
+      const terms = [label, keywords, description, consumer?.title, consumer?.task, ...(checks ?? [])].join(' ').toLowerCase()
       return words.some((word) => terms.includes(word)) &&
         words.every((word) => searchable.includes(word) || terms.includes(word))
     })
@@ -919,10 +977,22 @@ const RISK_LABELS = {
   normal: '已结束',
 }
 
-function CountExample() {
+function CountExample({ usageExample }) {
   const [count, setCount] = useState(3)
   const [state, setState] = useState('ready')
   const [opened, setOpened] = useState(false)
+  useLayoutEffect(() => {
+    if (usageExample === 'count-scope') {
+      setState('ready')
+      setCount(3)
+      setOpened(true)
+    }
+    if (usageExample === 'count-large') {
+      setState('large')
+      setCount(128)
+    }
+    if (usageExample === 'count-error') setState('error')
+  }, [usageExample])
   return (
     <div className="erp-control-example-stack">
       <SlidingSegmented
@@ -934,17 +1004,17 @@ function CountExample() {
         }}
         options={[
           { label: '3 项', value: 'ready' },
-          { label: '零项', value: 'zero' },
-          { label: '大数量', value: 'large' },
-          { label: '读取中', value: 'loading' },
+          { label: '零项', value: 'zero', className: 'erp-control-sample-option--zero' },
+          { label: '大数量', value: 'large', className: 'erp-control-sample-option--large' },
+          { label: '读取中', value: 'loading', className: 'erp-control-sample-option--loading' },
           { label: '失败', value: 'error' },
         ]}
       />
-      <Button className="erp-control-count-entry" onClick={() => setOpened(true)}>
+      <Button className="erp-control-count-entry" data-sample-part="count-entry" onClick={() => setOpened(true)}>
         任务管理
         <NavigationCountBadge count={state === 'loading' ? null : count} loading={state === 'loading'} error={state === 'error'} />
       </Button>
-      {state === 'error' && <Button onClick={() => setState('ready')}>重新读取数量</Button>}
+      {state === 'error' && <Button data-sample-part="count-retry" onClick={() => setState('ready')}>重新读取数量</Button>}
       {opened && (
         <div className="erp-control-count-list" aria-label="待我处理样例">
           <h3>待我处理 · {state === 'loading' ? '读取中' : `${count} 项${state === 'error' ? '（待更新）' : ''}`}</h3>
@@ -961,7 +1031,7 @@ function CountExample() {
       )}
       <div className="erp-control-count-comparison">
         <span>普通待办 <NavigationCountBadge count={3} /></span>
-        <span>明确风险 <NavigationCountBadge count={3} risk label="风险任务" /></span>
+        <span data-sample-part="count-risk">明确风险 <NavigationCountBadge count={3} risk label="风险任务" /></span>
       </div>
     </div>
   )
@@ -978,9 +1048,14 @@ const NAVIGATION_BATCH_FILTERS = [
   { label: '冻结', value: 'frozen', count: 2 },
 ]
 
-function NavigationExample({ only }) {
+function NavigationExample({ only, usageExample }) {
   const [entry, setEntry] = useState('desktop')
   const [batchFilter, setBatchFilter] = useState('all')
+  const canClear = usageExample === 'batch-clear'
+  useLayoutEffect(() => {
+    if (usageExample === 'entry-feedback') setEntry('mobile')
+    if (usageExample === 'batch-clear') setBatchFilter('available')
+  }, [usageExample])
   const currentBatchFilter = NAVIGATION_BATCH_FILTERS.find(
     ({ value }) => value === batchFilter
   )
@@ -1004,7 +1079,7 @@ function NavigationExample({ only }) {
                     key: 'products',
                     label: '产品明细',
                     children: (
-                      <dl className="erp-control-example-values">
+                      <dl className="erp-control-example-values" data-sample-part="order-tab-result">
                         <div>
                           <dt>产品</dt>
                           <dd>布偶熊</dd>
@@ -1024,7 +1099,7 @@ function NavigationExample({ only }) {
                     key: 'tasks',
                     label: '关联任务',
                     children: (
-                      <p>
+                      <p data-sample-part="order-tab-result">
                         当前：关联任务。订单身份仍在原位置。
                         <br />
                         核对包装样例 · 待处理
@@ -1046,9 +1121,9 @@ function NavigationExample({ only }) {
                 aria-label="登录工作入口样例"
                 value={entry}
                 onChange={setEntry}
-                options={NAVIGATION_ENTRY_OPTIONS}
+                options={only === 'segmented' ? [...NAVIGATION_ENTRY_OPTIONS, { label: '专用终端（暂不可用）', value: 'unavailable', disabled: true }] : NAVIGATION_ENTRY_OPTIONS}
               />
-              <p role="status">
+              <p role="status" data-sample-part="entry-feedback">
                 示例入口：{entry === 'desktop' ? '电脑版' : '手机版'}
               </p>
             </div>
@@ -1056,7 +1131,7 @@ function NavigationExample({ only }) {
           {(!only || only === 'filter-chip-group') && (
             <div>
               <h4>筛选 · 缩小批次结果</h4>
-              <div className="erp-control-example-context">
+              <div className="erp-control-example-context" data-sample-part="batch-filter-label">
                 库存批次 · 同一类记录
               </div>
               <FilterChipGroup
@@ -1064,8 +1139,10 @@ function NavigationExample({ only }) {
                 value={batchFilter}
                 onChange={setBatchFilter}
                 options={NAVIGATION_BATCH_FILTERS}
+                allowClear={canClear}
+                emptyValue="all"
               />
-              <p role="status">
+              <p role="status" data-sample-part="batch-filter-result">
                 库存批次：{currentBatchFilter.label}，共{' '}
                 {currentBatchFilter.count} 条（示例）
               </p>
@@ -1093,7 +1170,7 @@ function ControlledTabListExample() {
             { label: '生产执行', value: 'production' },
           ]}
         />
-        <p role="status">
+        <p role="status" data-sample-part="controlled-tab-content">
           当前查看：{view === 'orders' ? '订单交付' : '生产执行'}
         </p>
         <dl className="erp-control-example-values">
@@ -1177,18 +1254,20 @@ const PICKER_EXAMPLE_ROLE_GROUPS = [
   { key: 'absent', label: '本图暂无节点', options: [{ value: 'finance', label: '财务' }] },
 ]
 
-function BusinessChainPickerExample() {
+function BusinessChainPickerExample({ usageExample, onDialogClose }) {
   const [scope, setScope] = useState('outsourcing_to_inventory')
   const [highlightedRoles, setHighlightedRoles] = useState([])
   const selectedRoles = PICKER_EXAMPLE_ROLE_GROUPS.flatMap(({ options }) => options).filter(({ value }) => highlightedRoles.includes(value))
+  const opened = { 'chain-scope': 'scope', 'chain-role': 'role' }[usageExample]
+  const onOpenChange = (next) => { if (opened && !next) onDialogClose?.() }
 
   return (
     <div className="erp-control-example-stack">
       <div className="erp-control-example-row erp-control-example-compact" data-chain-picker-example="">
-        <BusinessChainDesignPicker kind="scope" value={scope} groups={PICKER_EXAMPLE_FLOW_GROUPS} onChange={setScope} />
-        <BusinessChainDesignPicker kind="role" value={highlightedRoles} groups={PICKER_EXAMPLE_ROLE_GROUPS} onChange={setHighlightedRoles} />
+        <BusinessChainDesignPicker kind="scope" value={scope} groups={PICKER_EXAMPLE_FLOW_GROUPS} onChange={setScope} open={opened ? opened === 'scope' : undefined} onOpenChange={onOpenChange} />
+        <BusinessChainDesignPicker kind="role" value={highlightedRoles} groups={PICKER_EXAMPLE_ROLE_GROUPS} onChange={setHighlightedRoles} open={opened ? opened === 'role' : undefined} onOpenChange={onOpenChange} />
       </div>
-      <div className="erp-control-table-scroll">
+      <div className="erp-control-table-scroll" data-sample-part="chain-role-steps">
         <table className="erp-control-table" data-table-lines="appearance" aria-label="岗位高亮示例步骤">
           <thead><tr><th>示例步骤</th><th>高亮岗位</th></tr></thead>
           <tbody>
@@ -1208,17 +1287,102 @@ const FILTER_EXAMPLE_OWNERS = [...new Set(RECORDS.map(({ owner }) => owner))].ma
 const FILTER_USAGE_ANCHORS = {
   result: '[data-filter-example-result]',
   quick: '[aria-label="演示风险筛选"]',
-  'mobile-quick': '[aria-label="演示风险筛选"]',
+  'mobile-quick': '[aria-label="演示风险筛选"] .erp-filter-chip[aria-pressed="true"]',
   search: '.erp-business-operation-panel__search, .erp-mobile-list-search-trigger',
   secondary: '.erp-business-operation-panel__filter .erp-anchored-control-trigger',
   clear: '.erp-business-operation-panel__filter .erp-anchored-control-trigger',
 }
 const FILTER_DIALOG_PARTS = ['secondary', 'clear']
+const FILTER_PANEL_TARGETS = {
+  secondary: ['.erp-business-filter-popover .erp-filter-popover-panel__fields :is(.erp-filter-chip, .ant-select-selector)'],
+  clear: ['.erp-business-filter-popover .erp-filter-popover-panel [aria-label="清空筛选"]'],
+}
 
 function markSampleUsage(target, reveal = true) {
   target.setAttribute('data-sample-usage-highlight', '')
   if (reveal) target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   return () => target.removeAttribute('data-sample-usage-highlight')
+}
+
+function watchSampleUsage(roots, anchors, { reveal = true, focus } = {}) {
+  const highlighted = new Map()
+  let revealed = !reveal
+  let focused = false
+  let pendingFormTarget
+  let frame
+  const focusTarget = () => {
+    if (focused || !focus) return
+    const input = roots.map((root) => root.querySelector(focus))
+      .find((element) => element?.getClientRects().length)
+    if (input) {
+      focused = true
+      input.focus({ preventScroll: true })
+    }
+  }
+  const revealWhenReady = (target) => {
+    const body = target.closest('.erp-control-business-editor .erp-business-form-page__body')
+    if (!body) {
+      revealed = true
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      return
+    }
+    if (pendingFormTarget === target) return
+    cancelAnimationFrame(frame)
+    pendingFormTarget = target
+    // Opening the editor can reflow its line items into cards before their field positions settle.
+    let previous
+    const checkLayout = () => {
+      if (!target.getClientRects().length) {
+        pendingFormTarget = null
+        return
+      }
+      const bounds = target.getBoundingClientRect()
+      const position = `${body.clientWidth}:${body.scrollHeight}:${bounds.top - body.getBoundingClientRect().top + body.scrollTop}:${bounds.height}`
+      if (position !== previous) {
+        previous = position
+        frame = requestAnimationFrame(checkLayout)
+        return
+      }
+      pendingFormTarget = null
+      target.scrollIntoView({ block: 'center', inline: 'nearest' })
+      revealed = true
+      focusTarget()
+    }
+    frame = requestAnimationFrame(checkLayout)
+  }
+  const sync = () => {
+    const targets = new Set(anchors.flatMap((selector) => roots
+      .flatMap((root) => [...root.querySelectorAll(selector)])
+      .filter((element) => {
+        if (!element.getClientRects().length) return false
+        const { visibility, clipPath } = getComputedStyle(element)
+        return visibility !== 'hidden' && clipPath !== 'inset(50%)'
+      })))
+    highlighted.forEach((clear, element) => {
+      if (!targets.has(element)) {
+        clear()
+        highlighted.delete(element)
+      }
+    })
+    for (const target of targets) {
+      if (!highlighted.has(target)) highlighted.set(target, markSampleUsage(target, false))
+    }
+    if (!revealed && targets.size) revealWhenReady(targets.values().next().value)
+    if (!pendingFormTarget) focusTarget()
+  }
+  sync()
+  const observer = new MutationObserver(sync)
+  roots.forEach((root) => observer.observe(root, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['class', 'hidden', 'aria-hidden', 'aria-selected', 'aria-pressed', 'data-empty-state', 'data-sample-part'],
+  }))
+  return () => {
+    cancelAnimationFrame(frame)
+    observer.disconnect()
+    highlighted.forEach((clear) => clear())
+  }
 }
 
 function FiltersExample({ usageId, usageRules }) {
@@ -1236,13 +1400,17 @@ function FiltersExample({ usageId, usageRules }) {
   const panelRuleRef = useRef(null)
   const mobile = device === 'mobile'
   const pointsToPanel = FILTER_DIALOG_PARTS.includes(usagePart)
+  const activeMobileQuick = usagePart === 'mobile-quick' ? risk : null
   useLayoutEffect(() => {
     if (!usagePart) return
     const anchor = exampleRef.current?.querySelector(FILTER_USAGE_ANCHORS[usagePart])
     if (!anchor) return
     if (!pointsToPanel) return markSampleUsage(anchor)
-    if (open) anchor.scrollIntoView({ block: 'center', inline: 'nearest' })
-  }, [usagePart, pointsToPanel, open])
+    if (!open) return
+    const stage = exampleRef.current.closest('.erp-control-library-stage')
+    anchor.scrollIntoView({ block: 'center', inline: 'nearest' })
+    if (stage) return watchSampleUsage([stage], FILTER_PANEL_TARGETS[usagePart], { reveal: false })
+  }, [usagePart, pointsToPanel, open, activeMobileQuick])
   useLayoutEffect(() => {
     const rule = panelRuleRef.current
     if (!rule) return
@@ -1401,7 +1569,6 @@ function FiltersExample({ usageId, usageRules }) {
     <div
       className="erp-control-example-stack erp-control-filter-example"
       ref={exampleRef}
-      data-filter-usage={usagePart ?? undefined}
     >
       <SlidingSegmented
         aria-label="筛选样例设备"
@@ -1475,24 +1642,27 @@ function ActionsExample() {
       <div className="erp-control-example-row erp-control-example-compact">
         <Button
           type="primary"
+          data-sample-part="action-save"
           onClick={() => setMessage('演示反馈：已保存。没有写入业务数据。')}
         >
           保存
         </Button>
         <Button
           icon={<ReloadOutlined />}
+          data-sample-part="action-refresh"
           onClick={() => setMessage('演示反馈：已刷新。')}
         >
           刷新
         </Button>
         <Button
           type="text"
+          data-sample-part="action-cancel"
           onClick={() => setMessage('演示反馈：已取消当前操作。')}
         >
           取消
         </Button>
-        <Button disabled>无可操作记录</Button>
-        <Button loading>保存中</Button>
+        <Button disabled data-sample-part="action-disabled">无可操作记录</Button>
+        <Button loading data-sample-part="action-loading">保存中</Button>
       </div>
       <div className="erp-control-example-result" role="status">
         {message}
@@ -1514,15 +1684,25 @@ const SELECT_DEMOS = {
 }
 
 const BUSINESS_FORM_DEMOS = {
-  form: <DevUIBusinessExamples type="business-form" />,
+  form: <DevUIBusinessExamples discardOnLeave />,
   'wide-lines': <DevSelectValueExample />,
 }
+const SOURCE_PICKER_DEMOS = {
+  materials: <DevSourcePickerExample />,
+  supplier: <DevSupplierSelectExample />,
+}
+const TABLE_DEMOS = {
+  selection: <TableExample />,
+  copy: <BusinessCopyExample />,
+}
 
-function SampleVariants({ variant, examples }) {
+function SampleVariants({ variant, examples, usageExample, active, onDialogClose }) {
   const [visited, setVisited] = useState([variant])
   if (!visited.includes(variant)) setVisited([...visited, variant])
   return visited.map((key) => (
-    <div key={key} hidden={key !== variant}>{examples[key]}</div>
+    <div key={key} hidden={key !== variant}>
+      {cloneElement(examples[key], { usageExample: key === variant ? usageExample : undefined, active: active && key === variant, onDialogClose })}
+    </div>
   ))
 }
 
@@ -1536,35 +1716,36 @@ const SAMPLE_COMPONENTS = {
   ),
   drawer: ({ usageId, usageRules }) => <DevUIFeedbackExamples sample="drawer" usageId={usageId} usageRules={usageRules} />,
   'alert-dialog': ({ usageId, usageRules }) => <DevUIFeedbackExamples sample="alert" usageId={usageId} usageRules={usageRules} />,
-  feedback: () => <DevUIFeedbackExamples sample="feedback" />,
-  'attachment-drawer': () => <DevUIFeedbackExamples sample="attachment-drawer" />,
-  'danger-confirm': () => <DevUIFeedbackExamples sample="danger-confirm" />,
-  'business-form': ({ variant }) => <SampleVariants variant={variant} examples={BUSINESS_FORM_DEMOS} />,
-  'source-picker': () => <DevUIBusinessExamples type="source-picker" />,
+  feedback: ({ usageExample }) => <DevUIFeedbackExamples sample="feedback" usageExample={usageExample} />,
+  'attachment-drawer': ({ usageExample }) => <DevUIFeedbackExamples sample="attachment-drawer" usageExample={usageExample} />,
+  'danger-confirm': ({ usageExample, onDialogClose }) => <DevUIFeedbackExamples sample="danger-confirm" usageExample={usageExample} onDialogClose={onDialogClose} />,
+  'business-form': (props) => <SampleVariants {...props} examples={BUSINESS_FORM_DEMOS} />,
+  'source-picker': (props) => <SampleVariants {...props} examples={SOURCE_PICKER_DEMOS} />,
   'product-image-preview': DevProductImagePreviewExample,
   'product-attachment-thumbnail': DevProductAttachmentThumbnailExample,
   'business-image-placeholder': DevBusinessImagePlaceholderExample,
   'business-toolbar': DevUIBusinessToolbarExample,
-  table: TableExample,
+  table: (props) => <SampleVariants {...props} examples={TABLE_DEMOS} />,
   pagination: DevUIPaginationExample,
   inputs: BasicInputExample,
-  input: () => <BasicInputExample field="name" />,
-  'text-area': () => <BasicInputExample field="note" />,
+  input: ({ usageExample }) => <BasicInputExample field="name" usageExample={usageExample} />,
+  'text-area': ({ usageExample }) => <BasicInputExample field="note" usageExample={usageExample} />,
   help: DevSupplementalHelpExample,
-  select: ({ variant }) => <SampleVariants variant={variant} examples={SELECT_DEMOS} />,
+  select: ({ variant, usageExample }) => <SampleVariants variant={variant} examples={SELECT_DEMOS} usageExample={usageExample} />,
   'filter-select': FilterSelectExample,
   'search-input': SearchInputExample,
   'chain-view-picker': BusinessChainPickerExample,
-  date: () => <DateInputExample field="date" />,
-  'date-time': () => <DateInputExample field="time" />,
-  'date-range': () => <DateInputExample field="range" />,
+  date: ({ usageExample }) => <DateInputExample field="date" usageExample={usageExample} />,
+  'inherited-date': InheritedDeliveryExample,
+  'date-time': ({ usageExample }) => <DateInputExample field="time" usageExample={usageExample} />,
+  'date-range': ({ usageExample }) => <DateInputExample field="range" usageExample={usageExample} />,
   directory: DevUIDirectoryExample,
   navigation: NavigationExample,
-  tabs: () => <NavigationExample only="tabs" />,
+  tabs: ({ usageExample }) => <NavigationExample only="tabs" usageExample={usageExample} />,
   'tab-list': ControlledTabListExample,
-  segmented: () => <NavigationExample only="segmented" />,
+  segmented: ({ usageExample }) => <NavigationExample only="segmented" usageExample={usageExample} />,
   'filter-chip': CountedFilterExample,
-  'filter-chip-group': () => <NavigationExample only="filter-chip-group" />,
+  'filter-chip-group': ({ usageExample }) => <NavigationExample only="filter-chip-group" usageExample={usageExample} />,
   filters: FiltersExample,
   'filter-popover': FilterPopoverExample,
   actions: ActionsExample,
@@ -1573,76 +1754,97 @@ const SAMPLE_COMPONENTS = {
   counts: CountExample,
 }
 
-function DirectoryEntry({ topic, active, onClick }) {
+function DirectoryEntry({ topic, variant, active, onClick }) {
   return (
     <DirectoryItem
       aria-current={active ? 'page' : undefined}
+      data-control-entry={`directory:${topic.key}`}
       onClick={onClick}
     >
-      <span>{topic.title}</span>
+      <span>{topic.title}{variant ? ` · ${variant.label}` : ''}</span>
     </DirectoryItem>
   )
 }
 
-function ControlSample({ Component, onReady, sampleRef, usageLocation, ...props }) {
+function withControlParams(search, values) {
+  const next = new URLSearchParams(search)
+  Object.entries(values).forEach(([key, value]) =>
+    value ? next.set(key, value) : next.delete(key)
+  )
+  return next
+}
+
+function ControlSampleScope({ sampleRef, active, scopeKey, children }) {
+  const { getPopupContainer } = useContext(ConfigProvider.ConfigContext)
+  return (
+    <OverlayScopeProvider
+      enabled={false}
+      visible={active}
+      portalScoped
+      inlinePopups
+      portalContainer={getPopupContainer?.()}
+      containerRef={sampleRef}
+      scopeKey={scopeKey}
+    >
+      {children}
+    </OverlayScopeProvider>
+  )
+}
+
+function ControlSample({ Component, active, onReady, sampleRef, usageLocation, ...props }) {
   const { getPopupContainer } = useContext(ConfigProvider.ConfigContext)
   useLayoutEffect(() => {
     onReady?.()
   }, [onReady])
   useLayoutEffect(() => {
     const stage = sampleRef.current
-    if (!usageLocation || !stage) return
+    if (!active || !usageLocation || !stage) return
     const portal = getPopupContainer?.()
     const roots = portal && portal !== document.body && !stage.contains(portal) ? [stage, portal] : [stage]
-    const locate = (selector) => selector && roots.flatMap((root) => [...root.querySelectorAll(selector)])
-      .find((element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden')
-    let highlighted
-    let clearHighlight
-    const syncHighlight = (reveal) => {
-      const target = locate(usageLocation.anchor) || locate(usageLocation.fallback)
-      if (target === highlighted) return
-      clearHighlight?.()
-      highlighted = target
-      clearHighlight = target ? markSampleUsage(target, reveal) : undefined
-    }
-    syncHighlight(true)
-    const observer = new MutationObserver(() => syncHighlight(false))
-    roots.forEach((root) => observer.observe(root, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['hidden', 'aria-hidden'],
-    }))
-    return () => {
-      observer.disconnect()
-      clearHighlight?.()
-    }
-  }, [getPopupContainer, sampleRef, usageLocation, props.variant])
-  return <Component {...props} usageExample={usageLocation?.example} />
+    const trigger = usageLocation.reveal && stage.querySelector(usageLocation.reveal)
+    trigger?.scrollIntoView({ block: 'center', inline: 'nearest' })
+    return watchSampleUsage(roots, usageLocation.anchors, { reveal: !trigger, focus: usageLocation.focus })
+  }, [active, getPopupContainer, sampleRef, usageLocation, props.variant])
+  return <Component {...props} active={active} usageExample={usageLocation?.example} />
 }
 
-export default function DevControlStandards() {
-  const [params, setParams] = useSearchParams()
+export default function DevControlStandards({ active, revision }) {
+  const [routeParams, setParams] = useSearchParams()
+  const { pathname, key: routeKey } = useLocation()
+  const submitSearch = useSubmit()
+  const navigationType = useNavigationType()
+  const previousParams = useRef(routeParams)
+  if (active) previousParams.current = routeParams
+  const params = previousParams.current
   const { accent, appearance, effectiveTheme } = useERPTheme()
   const [mode, setMode] = useState(effectiveTheme)
   const [locatedUsage, setLocatedUsage] = useState(null)
-  const isGuide = params.get('control') === COMPONENT_GUIDE.key
+  const current = TOPICS.find((topic) => topic.key === params.get('control')) ?? COMPONENT_GUIDE
+  const isGuide = current === COMPONENT_GUIDE
   const openUsage = !isGuide && params.get('controlSection') === 'usage'
-  const current = isGuide ? COMPONENT_GUIDE : TOPICS.find((topic) => topic.key === params.get('control')) ?? TOPICS[0]
   const variant = current.variants?.find(({ value }) => value === params.get('example')) ?? current.variants?.[0]
   const details = { ...current, ...variant }
   const Sample = SAMPLE_COMPONENTS[current.key]
   const query = params.get('controlq') || ''
-  const searching = Boolean(query.trim())
   const matches = findDirectoryEntries(query)
-  const guideMatches = query.trim().toLowerCase().split(/\s+/u).every((word) =>
-    (`${COMPONENT_GUIDE.title} ${SHARED_COMPONENT_SEARCH_TEXT}`).toLowerCase().includes(word)
-  )
+  const words = query.trim().toLowerCase().split(/\s+/u).filter(Boolean)
+  const guideRule = isGuide && params.get('controlRule')
+  const guideMatches = words.length && !PRIMARY_COMPONENTS.has(words.join(''))
+    ? SHARED_COMPONENT_RULES.filter(({ text }) => words.every((word) => text.includes(word)))
+    : []
+  const searchLanding = isGuide && query && !guideRule
+  const groups = DIRECTORY_GROUPS.map((group) => ({
+    ...group,
+    entries: matches.filter(({ topic }) => topic.directoryGroup === group.key),
+  })).filter(({ entries }) => entries.length)
+  const libraryRef = useRef(null)
   const contentRef = useRef(null)
   const sampleRef = useRef(null)
-  const directoryRef = useRef(null)
   const groupsRef = useRef(null)
-  const groupIdPrefix = useId()
+  const searchRef = useRef(null)
+  const entryOrigin = useRef(null)
+  const returning = useRef(false)
+  const previousRoute = useRef({ key: routeKey, control: current.key })
   const headingId = useId()
   const usageId = useId()
   const focusUsage = useCallback(() => {
@@ -1650,93 +1852,138 @@ export default function DevControlStandards() {
     usage?.scrollIntoView({ block: 'start', inline: 'nearest' })
     usage?.focus({ preventScroll: true })
   }, [usageId])
-  const [directory, setDirectory] = useState(() => ({
-    control: current.key,
-    searching,
-    expanded: new Set(DIRECTORY_GROUPS.map(({ key }) => key)),
-  }))
-  if (directory.control !== current.key || directory.searching !== searching) {
-    const expanded = new Set(directory.expanded)
-    if (current.directoryGroup && (directory.control !== current.key || !searching)) {
-      expanded.add(current.directoryGroup)
-    }
-    setDirectory({ control: current.key, searching, expanded })
-  }
-  const toggleGroup = (key) => {
-    setDirectory((previous) => {
-      const expanded = new Set(previous.expanded)
-      if (expanded.has(key)) expanded.delete(key)
-      else expanded.add(key)
-      return { ...previous, expanded }
-    })
-  }
-  const setAllGroupsExpanded = (expanded) => {
-    setDirectory((previous) => ({
-      ...previous,
-      expanded: new Set(expanded ? DIRECTORY_GROUPS.map(({ key }) => key) : []),
-    }))
-  }
-  const allGroupsExpanded = directory.expanded.size === DIRECTORY_GROUPS.length
-  const currentGroupExpanded = directory.expanded.has(current.directoryGroup)
   const update = (values) => {
-    const next = new URLSearchParams(params)
-    Object.entries(values).forEach(([key, value]) =>
-      value ? next.set(key, value) : next.delete(key)
-    )
-    setParams(next, { replace: Object.keys(values).length === 1 && Object.hasOwn(values, 'controlq') })
+    const next = withControlParams(window.location.search, values)
+    if (Object.hasOwn(values, 'controlq')) {
+      // Commit the URL and local results together before another directory action.
+      submitSearch(next, { action: pathname, method: 'get', replace: Object.keys(values).length === 1, flushSync: true })
+    } else {
+      setParams(next)
+    }
   }
-  const selectEntry = (topic, example) => {
+  const rememberEntry = (trigger) => {
+    entryOrigin.current = {
+      key: trigger?.dataset.controlEntry,
+      top: contentRef.current?.scrollTop,
+      outerTop: libraryRef.current?.scrollTop,
+      directoryTop: groupsRef.current?.scrollTop,
+      guideRule,
+      query,
+    }
+  }
+  const selectEntry = (topic, example, section, trigger) => {
     setLocatedUsage(null)
-    update({ control: topic.key, example, controlSection: '' })
+    if (isGuide) rememberEntry(trigger)
+    update({ control: topic.key, example, controlSection: section, controlRule: '' })
   }
-  const activeUsage = locatedUsage?.control === current.key &&
+  const selectMatch = (topic, match, trigger) => {
+    const task = query.replace(/\s+/gu, '')
+    const directColumns = topic.key === 'business-toolbar' &&
+      COLUMN_SETTINGS_KEYWORDS.some((keyword) => task.includes(keyword))
+    const section = directColumns ? 'columns' : ''
+    selectEntry(topic, match?.value, section, trigger)
+  }
+  const selectGuideRule = (rule, trigger) => {
+    if (isGuide && !guideRule) rememberEntry(trigger)
+    update({ control: COMPONENT_GUIDE.key, example: '', controlSection: '', controlRule: rule })
+  }
+  const openEntry = (values) => {
+    update({ control: COMPONENT_GUIDE.key, example: '', controlSection: '', controlRule: '', ...values })
+  }
+  const openDirectoryGuide = () => {
+    returning.current = true
+    const origin = entryOrigin.current
+    const sourceRule = !isGuide && origin?.query === query ? origin.guideRule : ''
+    openEntry({ controlRule: sourceRule })
+  }
+  const activeUsage = locatedUsage?.control === current.key && locatedUsage?.revision === revision &&
     (!locatedUsage.variant || locatedUsage.variant === variant?.value) ? locatedUsage : null
+  const columnsRequested = current.key === 'business-toolbar' && params.get('controlSection') === 'columns'
+  const locationExamples = CONTROL_USAGE_LOCATIONS[current.key]
   const clearUsage = useCallback(() => setLocatedUsage(null), [])
-  const locateRule = (item) => {
+  const closeUsage = () => {
+    if (activeUsage) {
+      setLocatedUsage((current) => current === activeUsage ? null : current)
+      const { trigger, focus } = activeUsage
+      const focused = document.activeElement
+      if (active && focus && trigger?.isConnected &&
+        (focused === document.body || focused?.matches(focus))) trigger.focus({ preventScroll: true })
+    }
+    if (active && columnsRequested) update({ controlSection: '' })
+  }
+  const locateRule = (item, trigger) => {
     if (activeUsage?.item === item) {
       setLocatedUsage(null)
       return
     }
-    const locations = CONTROL_USAGE_LOCATIONS[current.key]
-    const selected = locations.items?.[item]
-    const location = typeof selected === 'string' ? { anchor: selected } : selected
-    const nextVariant = location?.variant ?? locations.variant
-    setLocatedUsage({
-      control: current.key,
-      item,
-      anchor: location?.anchor ?? locations.anchor,
-      fallback: location?.fallback ?? locations.anchor,
-      example: location?.example,
-      variant: nextVariant,
-    })
+    const location = locationExamples[item]
+    const { variant: nextVariant, anchors, example, focus, reveal } = location
+    setLocatedUsage({ control: current.key, revision, item, anchors, example, focus, reveal, trigger, variant: nextVariant })
     if (nextVariant && variant?.value !== nextVariant) update({ example: nextVariant })
   }
   useLayoutEffect(() => {
-    if (!openUsage && contentRef.current) contentRef.current.scrollTop = 0
+    if (!openUsage && contentRef.current) {
+      contentRef.current.scrollTop = 0
+      libraryRef.current.scrollTop = 0
+    }
   }, [current.key, openUsage])
   useLayoutEffect(() => {
     const groups = groupsRef.current
-    const active = groups.querySelector('[aria-current]')
-    if (active) active.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (!groups || !active) return
+    const selected = groups.querySelector('[aria-current]')
+    if (selected) selected.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     else groups.scrollTop = 0
-  }, [current.key, currentGroupExpanded, query])
+  }, [active, current.key, query])
+  useLayoutEffect(() => {
+    if (!active) return
+    const previousView = previousRoute.current
+    const returnedByHistory = navigationType === 'POP' && previousView.key !== routeKey
+    previousRoute.current = { key: routeKey, control: current.key }
+    const returnedToEntry = returning.current
+    returning.current = false
+    if (!isGuide) return
+    if (previousView.control !== current.key) setLocatedUsage(null)
+    if (guideRule || (!returnedToEntry && !returnedByHistory)) return
+    const previous = entryOrigin.current
+    const origin = previous?.query === query ? previous : null
+    if (origin?.top !== undefined) contentRef.current.scrollTop = origin.top
+    if (origin?.outerTop !== undefined) libraryRef.current.scrollTop = origin.outerTop
+    if (origin?.directoryTop !== undefined) groupsRef.current.scrollTop = origin.directoryTop
+    const trigger = origin?.key && [...libraryRef.current.querySelectorAll('[data-control-entry]')]
+      .find((entry) => entry.dataset.controlEntry === origin.key && entry.getClientRects().length)
+    if (trigger) trigger.focus({ preventScroll: true })
+    else searchRef.current?.focus({ preventScroll: true })
+  }, [active, current.key, guideRule, isGuide, navigationType, query, routeKey])
   const isNavigation = current.key === 'navigation'
+  const isBusinessForm = current.key === 'business-form'
+  const stackedSample = isBusinessForm || current.key === 'business-toolbar'
+  const headingDescription = isBusinessForm ? current.description : details.description
+  const sampleVariant = variant && (
+    <SlidingSegmented
+      aria-label="样例变体"
+      className={isBusinessForm ? undefined : 'erp-control-library-variants'}
+      value={variant.value}
+      options={current.variants}
+      onChange={(value) => {
+        setLocatedUsage(null)
+        update({ example: value })
+      }}
+    />
+  )
   const rules = !isGuide && !current.usageInSample && (
     <DevControlUsageTable
       id={usageId}
-      rows={current.usageRules.map(([item, requirement, description]) => [item, requirement, description, item])}
+      rows={details.usageRules.map(([item, requirement, description]) => [item, requirement, description, item])}
       hint="点整行可定位并高亮样例部位"
+      dialogTargets={Object.keys(locationExamples).filter((item) => locationExamples[item].dialog)}
       activeTarget={activeUsage?.item}
-      dialogTargets={Object.entries(CONTROL_USAGE_LOCATIONS[current.key]?.items ?? {})
-        .filter(([, location]) => location?.example)
-        .map(([item]) => item)}
       onLocate={locateRule}
     >
       {isNavigation || current.key === 'business-toolbar' ? (
         <p>
           {isNavigation ? (
             <>
-              <Link to="/__dev/ui-design?page=controls&control=business-toolbar">库存工具栏样例</Link>
+              <Link to={{ search: `?${withControlParams(params, { control: 'business-toolbar', example: '', controlSection: '', controlRule: '' })}` }}>库存工具栏样例</Link>
               {' · '}
               <Link to="/__dev/ui-design?page=login">登录页样例</Link>
               {' · '}
@@ -1747,75 +1994,84 @@ export default function DevControlStandards() {
           </Link>
         </p>
       ) : null}
-      {DATE_SAMPLE_KEYS.has(current.key) && <DevDateControlSelection topics={TOPICS} />}
+      {DATE_SAMPLE_KEYS.has(current.key) && (
+        <section key={current.key} className="erp-dev-reading-section">
+          <h3>日期控件选用</h3>
+          <DevDateControlSelection topics={TOPICS} />
+        </section>
+      )}
     </DevControlUsageTable>
   )
 
   return (
-    <section className="erp-control-library" aria-label="组件设计">
-      <aside className="erp-control-library-directory" ref={directoryRef}>
+    <section ref={libraryRef} className="erp-control-library" aria-label="组件设计">
+      <div className="erp-control-library-toolbar">
         <SearchInput
+          ref={searchRef}
           aria-label="搜索组件设计"
-          placeholder="用途或组件名"
-          searchHint="可搜索：组件代码名、使用场景或样例名称"
+          placeholder="用途、组件名或真实使用页"
+          searchHint="可搜索：组件代码名、使用任务、使用页或正式规则"
           value={query}
           allowClear
-          onSearch={(value) => update({ controlq: value })}
+          onSearch={(value) => {
+            if (value && value !== query) update({ controlq: value, control: 'components', controlRule: '', controlSection: '', example: '' })
+            else update({ controlq: value })
+            if (!value) searchRef.current?.focus({ preventScroll: true })
+          }}
         />
+      </div>
+      <aside className="erp-control-library-directory">
         <Directory
           aria-label="组件设计目录"
-          allExpanded={allGroupsExpanded}
-          onToggleAll={searching ? undefined : () => setAllGroupsExpanded(!allGroupsExpanded)}
           title={<Typography.Text strong>组件目录</Typography.Text>}
         >
           <div className="erp-directory-list">
             <DirectoryEntry
               topic={COMPONENT_GUIDE}
-              active={isGuide}
-              onClick={() => update({ control: COMPONENT_GUIDE.key, example: '', controlq: '' })}
+              active={isGuide && !guideRule}
+              onClick={openDirectoryGuide}
             />
           </div>
           <div className="erp-directory-list erp-control-library-groups" ref={groupsRef}>
-            {DIRECTORY_GROUPS.map(({ key, label }) => {
-              const entries = matches.filter(({ topic }) => topic.directoryGroup === key)
-              if (!entries.length) return null
-              const expanded = searching || directory.expanded.has(key)
-              const entriesId = groupIdPrefix + key
-              return (
-                <section key={key} aria-label={label}>
-                  {searching ? (
-                    <h2 className="erp-directory-group-title">{label}</h2>
-                  ) : (
-                    <h2 className="erp-control-library-group-heading">
-                      <DirectoryItem
-                        expanded={expanded}
-                        aria-current={current.directoryGroup === key && !expanded ? 'location' : undefined}
-                        aria-controls={entriesId}
-                        onClick={() => toggleGroup(key)}
-                      >
-                        <span>{label}</span>
-                      </DirectoryItem>
-                    </h2>
-                  )}
-                  <DirectoryBranch id={entriesId} hidden={!expanded}>
-                    {expanded && entries.map(({ topic, variant: match }) => (
-                      <DirectoryEntry
-                        key={topic.key}
-                        topic={topic}
-                        active={current.key === topic.key}
-                        onClick={() => selectEntry(topic, match?.value)}
-                      />
-                    ))}
-                  </DirectoryBranch>
-                </section>
-              )
-            })}
-            {!matches.length && !guideMatches && (
+            {groups.map(({ key, label, entries }) => (
+              <DirectoryGroup
+                as="section"
+                data-control-group={key}
+                aria-label={label}
+                key={key}
+                label={<span>{label}</span>}
+              >
+                {entries.map(({ topic, variant: match }) => (
+                  <DirectoryEntry
+                    key={topic.key}
+                    topic={topic}
+                    variant={match}
+                    active={current.key === topic.key}
+                    onClick={(event) => selectMatch(topic, match, event.currentTarget)}
+                  />
+                ))}
+              </DirectoryGroup>
+            ))}
+            {guideMatches.length > 0 && (
+              <DirectoryGroup label="正式用法">
+                {guideMatches.map((rule) => (
+                  <DirectoryItem
+                    key={rule.key}
+                    data-control-entry={`rule:${rule.key}`}
+                    aria-current={guideRule === rule.key ? 'location' : undefined}
+                    onClick={(event) => selectGuideRule(rule.key, event.currentTarget)}
+                  >
+                    <span>{rule.title}</span>
+                  </DirectoryItem>
+                ))}
+              </DirectoryGroup>
+            )}
+            {!matches.length && !guideMatches.length && (
               <div className="erp-control-library-no-results">
                 <p>没有匹配的组件或样例</p>
                 <Button onClick={() => {
                   update({ controlq: '' })
-                  directoryRef.current?.querySelector('input')?.focus()
+                  searchRef.current?.focus()
                 }}
                 >
                   清除搜索
@@ -1828,13 +2084,15 @@ export default function DevControlStandards() {
       <div className="erp-control-library-content" ref={contentRef}>
         <header className="erp-control-library-heading">
           <div>
-            <h2 id={headingId}>{current.title}</h2>
+            <h2 id={headingId}>{isGuide && query && !guideRule ? '组件搜索结果' : current.title}</h2>
             {current.component && (
               <code className="erp-control-library-component-name" lang="en">{current.component}</code>
             )}
-            <p>{details.description}</p>
+            {isGuide && !query && !guideRule && <p>收录通用控件、ERP 共享组件和可复用的页面组合。</p>}
+            {headingDescription && <p>{headingDescription}</p>}
           </div>
           <div className="erp-control-library-theme">
+            {isBusinessForm ? sampleVariant : null}
             {!isGuide && (
               <>
                 <span>样例外观</span>
@@ -1851,24 +2109,38 @@ export default function DevControlStandards() {
             )}
           </div>
         </header>
-        {isGuide ? (
-          <DevSharedComponentGuide topics={TOPICS} labelledBy={headingId} />
+        {isGuide && (searchLanding ? (
+          <p role="status">
+            {matches.length || guideMatches.length
+              ? `${matches.length} 个样例 · ${guideMatches.length} 条正式用法。`
+              : '没有匹配的组件、样例或用法。'}
+          </p>
         ) : (
+          <DevSharedComponentGuide
+            topics={TOPICS}
+            labelledBy={headingId}
+            rule={guideRule || undefined}
+            onNavigate={rememberEntry}
+          />
+        ))}
+        {!isGuide && (
           <>
             {isNavigation ? rules : null}
             <div
-              className={`erp-control-library-layout${current.key === 'business-toolbar' ? ' erp-control-library-layout--toolbar' : ''}`}
-              data-usage-rules={rules && !isNavigation && current.key !== 'business-toolbar' ? '' : undefined}
+              className={`erp-control-library-layout${stackedSample ? ' erp-control-library-layout--stacked' : ''}`}
+              data-usage-rules={rules && !isNavigation && !stackedSample ? '' : undefined}
             >
               <section
                 className="erp-control-library-demo"
                 aria-label="交互样例"
                 ref={sampleRef}
               >
-                <div className="erp-control-library-caption">
-                  <strong>交互样例</strong>
-                  <span>本地虚构数据 · 可反复操作</span>
-                </div>
+                {!isBusinessForm && (
+                  <div className="erp-control-library-caption">
+                    <strong>交互样例</strong>
+                    <span>本地虚构数据 · 可反复操作</span>
+                  </div>
+                )}
                 <ERPThemeScope
                   mode={mode}
                   accent={accent}
@@ -1876,37 +2148,30 @@ export default function DevControlStandards() {
                   workbench
                   className="erp-control-library-stage"
                 >
-                  {variant && (
-                    <SlidingSegmented
-                      aria-label="样例变体"
-                      className="erp-control-library-variants"
-                      value={variant.value}
-                      options={current.variants}
-                      onChange={(value) => {
-                        setLocatedUsage(null)
-                        update({ example: value })
-                      }}
-                    />
-                  )}
-                  <Suspense fallback={<Loading title="正在加载组件示例" />}>
-                    <ControlSample
-                      key={current.key}
-                      Component={Sample}
-                      variant={variant?.value}
-                      usageId={usageId}
-                      usageRules={current.usageRules}
-                      onEditorExample={() => update({ control: 'business-form-modal', example: '', controlSection: 'usage' })}
-                      sampleRef={sampleRef}
-                      usageLocation={activeUsage}
-                      onLocalLocate={clearUsage}
-                      onReady={openUsage ? focusUsage : undefined}
-                    />
-                  </Suspense>
+                  {!isBusinessForm ? sampleVariant : null}
+                  <ControlSampleScope sampleRef={sampleRef} active={active} scopeKey={`${current.key}:${revision}`}>
+                    <Suspense fallback={<Loading title="正在加载组件示例" />}>
+                      <ControlSample
+                        key={`${current.key}:${revision}`}
+                        Component={Sample}
+                        active={active}
+                        variant={variant?.value}
+                        usageId={usageId}
+                        usageRules={details.usageRules}
+                        onEditorExample={() => update({ control: 'business-form-modal', example: '', controlSection: 'usage' })}
+                        sampleRef={sampleRef}
+                        usageLocation={activeUsage ?? (columnsRequested ? DIRECT_COLUMN_USAGE : undefined)}
+                        onDialogClose={closeUsage}
+                        onLocalLocate={clearUsage}
+                        onReady={active && openUsage ? focusUsage : undefined}
+                      />
+                    </Suspense>
+                  </ControlSampleScope>
                 </ERPThemeScope>
               </section>
               {!isNavigation && current.key !== 'business-toolbar' ? rules : null}
               <aside className="erp-control-library-checks">
-                <h3>按这 {details.checks.length} 步核对</h3>
+                <h3>{isBusinessForm ? '操作核对' : `按这 ${details.checks.length} 步核对`}</h3>
                 <ol>
                   {details.checks.map((check) => (
                     <li key={check}>{check}</li>
@@ -1918,14 +2183,25 @@ export default function DevControlStandards() {
               </aside>
             </div>
             {current.key === 'business-toolbar' ? rules : null}
-            <details className="erp-dev-disclosure erp-control-library-source">
-              <summary>共享实现与尺寸</summary>
-              <p>{current.source}</p>
+            <section className="erp-dev-reading-section erp-control-library-source">
+              <h3>共享控件与尺寸</h3>
+              {current.component || current.componentRefs.length ? (
+                <p>{[...new Set([current.component, ...current.componentRefs].filter(Boolean))].join(' · ')}</p>
+              ) : null}
               <p>
                 桌面常规控件 32–38px；手机可触区至少
                 44px。页面只安排位置，外观与动效沿用共享样式；样例不写业务数据或外观偏好。
               </p>
-            </details>
+              {current.ruleHeading ? (
+                <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/product/ui-design/交互设计说明.md', headingId: current.ruleHeading })}>
+                  查看本控件的使用规则
+                </Link>
+              ) : (
+                <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/engineering/前端实现与交互约定.md', headingId: '共享控件样式边界--shared-control-style-boundary' })}>
+                  查看共享控件规范
+                </Link>
+              )}
+            </section>
           </>
         )}
       </div>

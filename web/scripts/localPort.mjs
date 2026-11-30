@@ -1,5 +1,11 @@
 import net from 'node:net'
-import { findAvailableDevAuxPort } from '../../scripts/dev-ports.mjs'
+import { findAvailableDevAuxPort, resolveDevAuxPort, validateDevAuxPort } from '../../scripts/dev-ports.mjs'
+
+export function resolveWorkbenchDevPort(ports, rawPort) {
+  return rawPort
+    ? validateDevAuxPort(ports, rawPort, '工作台端口')
+    : resolveDevAuxPort(ports, 2, '工作台端口')
+}
 
 export function isCodexDevSession(env = process.env) {
   return (
@@ -36,7 +42,12 @@ export async function selectWebDevPort({
   if (String(env.ERP_VITE_PORT || '').trim()) {
     return resolveERPDevServerPort(env.ERP_VITE_PORT, ports)
   }
-  return isolated ? findPort(ports) : ports.web
+  if (!isolated) return ports.web
+  const workbenchPort = resolveWorkbenchDevPort(ports)
+  return findPort(ports, {
+    startOffset: 1,
+    isPortAvailable: (port) => port !== workbenchPort && canListenOnPort(port),
+  })
 }
 
 export function resolveERPHMRClientPort(rawPort, serverPort) {
@@ -84,7 +95,8 @@ export async function canListenOnPort(port) {
 
 export async function resolveAvailablePort(
   startPort,
-  maxPortProbeCount = defaultMaxPortProbeCount
+  maxPortProbeCount = defaultMaxPortProbeCount,
+  { skipPort } = {}
 ) {
   const basePort = Number(startPort)
 
@@ -93,7 +105,7 @@ export async function resolveAvailablePort(
     if (port > 65535) {
       break
     }
-    if (await canListenOnPort(port)) {
+    if (port !== skipPort && await canListenOnPort(port)) {
       return String(port)
     }
   }

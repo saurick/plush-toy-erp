@@ -168,7 +168,7 @@ test('shared current summary keeps cause, responsibility and lifecycle time with
   assert.doesNotMatch(container.textContent, /由岗位人员处理|物料规格待补齐|当前卡点/u)
 })
 
-test('numbered previous steps expose one detail at a time and preserve it across a node version refresh', async (t) => {
+test('numbered previous steps show recorded times and retain their nodes on refresh', async (t) => {
   const model = {
     ...stageModel,
     items: stageModel.items.map((item, index) => ({
@@ -185,17 +185,10 @@ key: `${index + 1}:1`,
   assert.doesNotMatch(history.querySelector('.workflow-process-stage__history-heading').textContent, /从早到晚|最近在前/u)
   assert.deepEqual([...history.querySelectorAll('.workflow-process-stage__marker')].map((node) => node.textContent), ['2', '1'])
   const details = [...history.querySelectorAll('.workflow-process-stage__step')]
-  assert.ok(details.every((node) => !node.open))
-  assert.match(details[1].querySelector('summary').textContent, /已完成.*2026\/09\/28 02:12:45/u)
-  await act(async () => details[1].querySelector('summary').click())
-  assert.equal(details[1].open, true)
-  assert.match(details[1].querySelector('dl').textContent, /处理结果已完成开始时间2026\/09\/28 02:12:44结束时间2026\/09\/28 02:12:45/u)
+  assert.ok(details.every((node) => node.querySelector('dl')))
+  assert.match(details[1].querySelector('dl').textContent, /开始时间2026\/09\/28 02:12:44结束时间2026\/09\/28 02:12:45/u)
   await render({ ...props, model: { ...model, items: model.items.map((item) => ({ ...item, key: `${item.id}:2` })) } })
   assert.equal(container.querySelectorAll('.workflow-process-stage__step')[1] === details[1], true)
-  assert.equal(details[1].open, true)
-  await act(async () => details[0].querySelector('summary').click())
-  assert.equal(details[1].open, false)
-  assert.equal(details[0].open, true)
   assert.match(details[0].querySelector('dl').textContent, /处理时间时间未记录/u)
   await render(props, 'another-task')
   assert.ok([...container.querySelectorAll('.workflow-process-stage__step')].every((node) => !node.open))

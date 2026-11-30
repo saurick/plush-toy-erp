@@ -11,7 +11,6 @@ import {
 } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import { lineItemFieldIndex } from '../business-list/businessLineItemDisclosure.mjs'
 import BusinessLineItemGroupControls from '../business-list/BusinessLineItemGroupControls.jsx'
 import { BusinessLineItemGroupHeading } from '../business-list/BusinessLineItemsTable.jsx'
 import useBusinessLineItemGroups from '../business-list/useBusinessLineItemGroups.js'
@@ -49,7 +48,6 @@ function ArrivalRecord({
   form,
   disabled,
   onRemove,
-  hidden,
   quantityUnitOptions,
 }) {
   const number = field.name + 1
@@ -86,8 +84,6 @@ function ArrivalRecord({
       sequence={number}
       identity={row.material}
       lineItemIndex={field.name}
-      hidden={hidden}
-      detailsToggleLabel="补充说明"
       actions={
         <Popconfirm
           title="移除这条到货记录？"
@@ -216,7 +212,6 @@ export default function PurchaseOrderInboundDraftModal({
     indexes: values.flatMap((item, index) => Number(item?.purchase_order_item_id) === Number(row.key) ? [index] : []),
   })).filter((group) => group.indexes.length > 0)
   const disclosure = useBusinessLineItemGroups({ form, groups: disclosureGroups, name: 'arrival_items' })
-  const revealArrivalIndex = disclosure.revealIndex
   const [dirty, setDirty] = useState(false)
   const quantityUnitOptions = useQuantityUnits(open)
   const [emptyError, setEmptyError] = useState(false)
@@ -242,17 +237,15 @@ export default function PurchaseOrderInboundDraftModal({
     const timer = window.setTimeout(() => {
       if (initialFocusRef.current) return
       initialFocusRef.current = true
-      revealArrivalIndex(0)
       window.requestAnimationFrame(() => form.scrollToField(['arrival_items', 0, 'quantity'], {
         block: 'nearest',
         focus: true,
       }))
     }, 200)
     return () => window.clearTimeout(timer)
-  }, [disabled, form, open, revealArrivalIndex, values.length])
+  }, [disabled, form, open, values.length])
 
   const focusQuantity = (index, { highlight = false } = {}) => {
-    disclosure.revealIndex(index)
     window.requestAnimationFrame(() => {
       if (index < 0) {
         materialPickerRef.current?.focus()
@@ -322,7 +315,6 @@ export default function PurchaseOrderInboundDraftModal({
       errors = error.errorFields
     }
     if (errors?.length) {
-      revealArrivalIndex(lineItemFieldIndex(errors[0].name, 'arrival_items'))
       await new Promise((resolve) => window.requestAnimationFrame(resolve))
       form.scrollToField(errors[0].name, { block: 'nearest', focus: true })
     }
@@ -474,7 +466,7 @@ export default function PurchaseOrderInboundDraftModal({
                     focusQuantity(index, { highlight: true })
                   }
                   return (
-                    <div className="erp-purchase-arrival__materials" ref={disclosure.rootRef} onFocusCapture={disclosure.onFocusCapture}>
+                    <div className="erp-purchase-arrival__materials" ref={disclosure.rootRef}>
                       {groups
                         .filter((group) => group.fields.length)
                         .map(({ row, fields: materialFields }) => {
@@ -493,9 +485,6 @@ export default function PurchaseOrderInboundDraftModal({
                             >
                               <BusinessLineItemGroupHeading
                                 standalone
-                                collapsed={disclosure.isCollapsed(String(row.key))}
-                                onToggle={disclosureGroups.length > 1 ? () => disclosure.toggle(String(row.key)) : undefined}
-                                label={row.material}
                                 count={materialFields.length}
                                 countLabel="条记录"
                                 controller={disclosure}
@@ -527,12 +516,11 @@ export default function PurchaseOrderInboundDraftModal({
                                   </div>
                                 </div>
                               </BusinessLineItemGroupHeading>
-                              <div className="erp-line-item-disclosure-body" hidden={disclosureGroups.length > 1 && disclosure.isCollapsed(String(row.key))} data-line-item-collapsed={disclosureGroups.length > 1 && disclosure.isCollapsed(String(row.key)) ? 'true' : undefined}>
+                              <div className="erp-purchase-arrival__records">
                                 <BusinessCompactFieldTable
                                   scrollControlsInToolbar
                                   stickyHeader={false}
                                   showSequence
-                                  expandableDetails
                                   label={`${row.material}到货记录`}
                                   className="erp-purchase-arrival__table"
                                   columns={[
@@ -559,7 +547,6 @@ export default function PurchaseOrderInboundDraftModal({
                                       quantityUnitOptions={quantityUnitOptions}
                                       form={form}
                                       disabled={disabled}
-                                      hidden={disclosureGroups.length > 1 && disclosure.isCollapsed(String(row.key))}
                                       onRemove={() => {
                                       remove(field.name)
                                       markChanged()

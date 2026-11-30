@@ -323,8 +323,7 @@ test('搜索、视角与分组条件取交集；数量按相同候选口径计�
     { nodes: [{ id: anchor, x: 601, y: 273 }], edges: [] },
     library,
     anchor,
-    'both',
-    true
+    'both'
   )
   assert.deepEqual(
     view.nodes.find(({ id }) => id === anchor),

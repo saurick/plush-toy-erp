@@ -10,7 +10,6 @@ import { Button, Form, Grid, Spin } from 'antd'
 import { FullscreenExitOutlined, FullscreenOutlined } from '@ant-design/icons'
 import { createPortal } from 'react-dom'
 import { useBlocker, useLocation, } from 'react-router-dom'
-import { revealBusinessLineItemErrors } from './businessLineItemDisclosure.mjs'
 import useBusinessPageContext, { TaskBusinessStepVisibleContext } from '../../hooks/useBusinessPageContext.js'
 import { message, useModal } from '@/common/utils/antdApp'
 import { hasVisibleOverlayPopup, useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
@@ -453,7 +452,6 @@ export default function BusinessFormPage({
       validationErrors = error.errorFields
     } finally {
       if (validationErrors.length > 0) {
-        revealBusinessLineItemErrors(form, validationErrors)
         formBodyRef.current?.revealValidationErrors()
         // 页面保存器可能自行处理校验异常；仍需等待错误显示后定位。
         await new Promise((resolve) => window.requestAnimationFrame(resolve))

@@ -45,6 +45,17 @@ test('standalone design embeds the current shared directory styles', () => {
   assert.equal(blocks[0][1], css)
 })
 
+test('hierarchical directories render branches through the shared owner', () => {
+  const src = path.join(root, 'web/src')
+  const branchOwners = readdirSync(src, { recursive: true })
+    .filter((file) => /\.[jt]sx$/u.test(file))
+    .filter((file) => /className="erp-directory-branch"/u.test(readFileSync(path.join(src, file), 'utf8')))
+  assert.deepEqual(branchOwners, [path.join('common', 'components', 'navigation', 'Directory.jsx')])
+  const html = read(UI_DESIGN_ASSET.path)
+  assert.equal([...html.matchAll(/class="erp-directory-branch"/gu)].length, 1)
+  assert.doesNotMatch(html, /erp-directory-group-title/u)
+})
+
 test('compact prototype note fields render multiline textareas with two initial rows', () => {
   const html = read(UI_DESIGN_ASSET.path)
   const control = html.match(/function compactActionControl\([\s\S]*?\n {4}\}/u)?.[0]
@@ -496,7 +507,8 @@ test('UI design keeps persistent page headings concise like the formal ERP', () 
   assert.match(html, /view-mode-row--secondary/u)
   assert.match(viewerHeading[1], /navigation=\{\s*<Tabs/u)
   assert.doesNotMatch(viewer, /erp-dev-workbench-toolbar/u)
-  assert.match(workbenchHeading[1], /dev-design-tabs/u)
+  assert.match(workbenchHeading[1], /\bheaderTabs\b/u)
+  assert.match(html, /const headerTabs=headerViews[.]length \? `<div class="segment dev-design-tabs" role="tablist"/u)
   assert.match(workbenchHeading[1], /dev-design-heading-actions/u)
   assert.match(
     html,

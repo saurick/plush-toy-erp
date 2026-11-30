@@ -60,8 +60,8 @@ export default function BackupRetentionPanel({ retention, stale }) {
               render: (_, row) => (
                 <div>
                   <Text>{row.location}</Text>
-                  <details className="erp-dev-disclosure erp-dev-delivery-inline-details">
-                    <summary>备份详情</summary>
+                  <section className="erp-dev-reading-section erp-dev-delivery-inline-details">
+                    <h3>备份详情</h3>
                     <Text code>{row.name}</Text>
                     <Text>{formatDeliveryBytes(row.sizeBytes)}</Text>
                     {row.reasons.map((reason) => (
@@ -70,7 +70,7 @@ export default function BackupRetentionPanel({ retention, stale }) {
                     {row.cleanedAt ? (
                       <DevTimestamp value={row.cleanedAt} action="清理于" />
                     ) : null}
-                  </details>
+                  </section>
                 </div>
               ),
             },

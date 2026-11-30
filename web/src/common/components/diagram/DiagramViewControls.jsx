@@ -54,10 +54,9 @@ export default function DiagramViewControls({
   exitFullscreenLabel = `退出${label}全屏`,
   disabled = false,
   fitDisabled = false,
-  compact = false,
 }) {
   const nextLayout = ['LR', 'RL'].includes(nextLayoutDirection) ? '横向' : '纵向'
-  const controls = (
+  return (
     <div
       className="erp-diagram-view-controls"
       role="group"
@@ -127,7 +126,7 @@ export default function DiagramViewControls({
         <OneToOneOutlined aria-hidden="true" />
       </DiagramControlButton>
       <DiagramControlButton
-        buttonRef={compact ? undefined : fullscreenButtonRef}
+        buttonRef={fullscreenButtonRef}
         tooltip={fullscreen ? '退出全屏' : '进入全屏'}
         data-diagram-fullscreen-action={fullscreen ? 'close' : 'open'}
         aria-label={fullscreen ? exitFullscreenLabel : fullscreenLabel}
@@ -138,10 +137,4 @@ export default function DiagramViewControls({
       </DiagramControlButton>
     </div>
   )
-  return compact ? (
-    <details className="erp-diagram-view-controls__disclosure">
-      <summary ref={fullscreenButtonRef}>图表工具</summary>
-      {controls}
-    </details>
-  ) : controls
 }

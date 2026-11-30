@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { createRPCContractReview, readRPCExampleReceipt, rpcExampleExecutionMethods, verifyRPCDocumentedExamples } from './rpc-contract-review-node.mjs'
+import { createRPCContractReview, readRPCExampleOperationEvidence, readRPCExampleReceipt, rpcExampleExecutionMethods, verifyRPCDocumentedExamples } from './rpc-contract-review-node.mjs'
 
 const IDENTITY = { commit: 'a'.repeat(40), dirty: true, fingerprint: 'b'.repeat(64) }
 const EXAMPLES = { 'orders.list': { verification: { test: 'TestRPCDocumentedFixture', case: 'orders.list' } } }
@@ -70,6 +70,44 @@ test('RPC sample collection fails on source drift, invalid registration, zero ex
   write(linked, 'server/cmd/public-contracts/testdata/rpc_examples.json', JSON.stringify(EXAMPLES))
   fs.symlinkSync(path.join(root, 'output'), path.join(linked, 'output'))
   await assert.rejects(verifyRPCDocumentedExamples(linked, { run: () => ({ status: 0, stdout: events() }), readIdentity: async () => IDENTITY }), /证据目录无效/u)
+})
+
+test('RPC sample reruns preserve the old failed operation and separately bind each new receipt', async (t) => {
+  const root = directory(t)
+  write(root, 'server/cmd/public-contracts/testdata/rpc_examples.json', JSON.stringify(EXAMPLES))
+  const firstId = 'b7ac9db2-1501-4132-9b18-b344b1a9899c'
+  const rerunId = 'f94bdca2-652e-43c2-8958-7b8a9f7a72ef'
+  const nextId = '6cb92710-a840-46cb-98a0-63414b2caa75'
+  const output = JSON.stringify({ Action: 'output', Package: 'server/internal/service', Output: 'panic: duplicate permission usage: fixture.example\n' }) + '\n'
+  const run = (status, stdout, operationId = null) => verifyRPCDocumentedExamples(root, {
+    run: () => ({ status, stdout, stderr: '' }),
+    readIdentity: async () => IDENTITY,
+    operationId,
+  })
+  const operation = (id, report, status) => ({
+    id, action: 'rpc-examples', createdAt: report.startedAt, finishedAt: report.finishedAt, repository: IDENTITY, status,
+  })
+  const firstReport = await run(1, output)
+  const legacy = path.join(root, firstReport.receipt)
+  const { operationId, ...legacyReport } = firstReport
+  assert.equal(operationId, null)
+  fs.writeFileSync(legacy, JSON.stringify(legacyReport))
+  const first = operation(firstId, firstReport, 'failed')
+  assert.equal(readRPCExampleOperationEvidence(root, [first]).get(firstId).counts.missing, 1)
+  const passed = await run(0, events(), rerunId)
+  const second = operation(rerunId, passed, 'completed')
+  const third = operation(nextId, await run(1, events('fail'), nextId), 'failed')
+  const receipts = readRPCExampleOperationEvidence(root, [first, second, third])
+  assert.equal(receipts.get(firstId).counts.missing, 1)
+  assert.match(receipts.get(firstId).diagnosis, /fixture\.example/u)
+  assert.equal(receipts.get(firstId).digest, firstReport.reportDigest)
+  assert.equal(receipts.get(rerunId).counts.passed, 1)
+  assert.equal(receipts.get(nextId).counts.failed, 1)
+  assert.equal(readRPCExampleReceipt(root, IDENTITY, EXAMPLES).status, 'failed')
+  assert.equal(readRPCExampleOperationEvidence(root, [{ ...second, repository: { ...IDENTITY, fingerprint: 'c'.repeat(64) } }]).size, 0)
+  assert.equal(readRPCExampleOperationEvidence(root, [{ ...second, createdAt: '2099-01-01T00:00:00.000Z' }]).size, 0)
+  fs.appendFileSync(path.join(root, 'output/dev-workbench/contracts/runs', rerunId, 'examples.go.jsonl'), '{}\n')
+  assert.deepEqual([...readRPCExampleOperationEvidence(root, [first, second, third]).keys()], [firstId, nextId])
 })
 
 test('RPC review compares HEAD and exact index without changing source, refs or the shared index', async (t) => {

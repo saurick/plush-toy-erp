@@ -4,13 +4,28 @@
   min-width: 0;
   flex: 1;
   grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   color: var(--erp-text);
+}
+
+.erp-control-library-toolbar {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--erp-border);
+}
+
+.erp-control-library-toolbar .erp-search-input {
+  flex: 1 1 260px;
+  max-width: 440px;
 }
 
 .erp-control-library-directory {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 12px;
   min-height: 0;
   min-width: 0;
   padding: 16px 12px;
@@ -26,14 +41,14 @@
   min-height: 0;
 }
 
+.erp-control-library-catalog tr[data-control-guide-match] > td {
+  background: var(--erp-primary-softer);
+}
+
 .erp-control-library-groups {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-
-.erp-control-library-group-heading {
-  margin: 0;
 }
 
 .erp-control-library-component-name {
@@ -118,7 +133,7 @@
   gap: 24px;
 }
 
-.erp-control-library-layout--toolbar {
+.erp-control-library-layout--stacked {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -199,13 +214,31 @@
 .erp-control-business-editor:not([hidden]) {
   display: flex;
   min-width: 0;
-  height: 500px;
+  block-size: clamp(430px, calc(100dvh - 240px), 680px);
+}
+
+.erp-control-business-editor__simulation {
+  display: grid;
+  min-inline-size: 0;
+  gap: 6px;
+}
+
+.erp-control-business-editor__simulation output {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+  overflow-wrap: anywhere;
 }
 
 .erp-control-business-editor .erp-business-form-page[data-fullscreen='true'] {
   position: fixed;
   z-index: 900;
   inset: 0;
+}
+
+@container business-editor (max-width: 420px) {
+  .erp-control-business-editor .erp-business-form-page__header > h1 {
+    flex-basis: 100%;
+  }
 }
 
 .erp-control-table-scroll {
@@ -242,6 +275,7 @@
   grid-row: 1 / span 2;
 }
 
+.erp-control-library-layout--stacked > .erp-control-usage,
 .erp-control-library-layout[data-usage-rules] > .erp-control-usage {
   margin-block-start: 0;
 }
@@ -293,12 +327,22 @@
 }
 
 .erp-control-usage-locate {
+  max-inline-size: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--erp-primary-strong);
+  font: inherit;
+  overflow-wrap: anywhere;
+  text-align: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
+  cursor: pointer;
 }
 
-.erp-control-usage-table tr[data-usage-selected] .erp-control-usage-locate {
-  font-weight: 700;
+.erp-control-usage-locate:focus-visible {
+  outline: 2px solid var(--erp-primary-strong);
+  outline-offset: 2px;
 }
 
 .erp-control-usage-table :is(th, td):nth-child(2) {
@@ -323,29 +367,110 @@
   color: var(--erp-warning-text);
 }
 
-.erp-control-usage-highlight,
-.erp-control-library-demo [data-sample-usage-highlight],
+/* The sample annotation leaves the shared control's own paint and keyboard focus intact. */
+[data-usage-popover-part='fields'] .erp-filter-popover-panel__fields {
+  border-radius: 8px;
+}
+
+[data-sample-usage-highlight],
+.erp-dev-toolbar-example [data-toolbar-part] {
+  scroll-margin: 8px;
+  --erp-control-usage-offset: 1px;
+}
+
+:is(
+  .erp-control-usage-highlight,
+  [data-sample-usage-highlight],
+  .erp-feedback-alert-part--frame,
+  .erp-feedback-alert-part--heading :is([data-app-alert-title], [data-app-alert-confirm]),
+  .erp-feedback-alert-part--message [data-app-alert-message],
+  .erp-feedback-alert-part--action [data-app-alert-confirm],
+  [data-usage-popover-part='trigger'] .erp-filter-popover-panel > header > strong,
+  [data-usage-popover-part='fields'] .erp-filter-popover-panel__fields,
+  [data-usage-popover-part='actions'] :is(.erp-filter-popover-panel > header button, .erp-filter-popover-panel > footer button),
+  .erp-dev-toolbar-example [data-toolbar-part][data-highlighted='true']
+):not(:focus-visible) {
+  outline: 2px dashed var(--erp-control-usage-color, var(--erp-primary-strong));
+  outline-offset: var(--erp-control-usage-offset, 1px);
+}
+
+.erp-control-usage-highlight:where(.ant-drawer-content, .ant-drawer-header, .ant-modal-header, .ant-modal-body, .ant-modal-footer),
 .erp-feedback-alert-part--frame,
-.erp-feedback-alert-part--heading :is([data-app-alert-title], [data-app-alert-confirm]),
-.erp-feedback-alert-part--message [data-app-alert-message],
-.erp-feedback-alert-part--action [data-app-alert-confirm],
-[data-usage-popover-part='fields'] .erp-filter-popover-panel__fields,
-[data-usage-popover-part='actions'] :is(.erp-filter-popover-panel > header button, .erp-filter-popover-panel > footer button),
-.erp-control-library-stage:has(.erp-control-filter-example[data-filter-usage='secondary']) .erp-business-filter-popover .erp-filter-popover-panel__fields,
-.erp-control-library-stage:has(.erp-control-filter-example[data-filter-usage='clear']) .erp-business-filter-popover .erp-filter-popover-panel [aria-label='清空筛选'] {
-  --erp-control-usage-tint: color-mix(in srgb, var(--erp-accent) 18%, transparent);
-  --erp-control-usage-fill: linear-gradient(var(--erp-control-usage-tint), var(--erp-control-usage-tint));
-  box-shadow: inset 0 0 0 100vmax var(--erp-control-usage-tint);
-  outline: 2px solid var(--erp-primary);
-  outline-offset: -2px;
+[data-sample-usage-highlight]:where(
+  .ant-select-item-group,
+  .ant-select-item-option,
+  thead th,
+  [role='columnheader'],
+  [role='tab'],
+  [role='tablist'],
+  .ant-tabs-tab,
+  .ant-pagination-item,
+  .ant-pagination-simple-pager,
+  .erp-filter-date-trigger,
+  .erp-filter-date-feedback,
+  .erp-filter-date-panel .erp-filter-chip,
+  .erp-filter-date-actions > button,
+  .erp-business-date-picker-quick-options > button,
+  .erp-business-form-page__footer,
+  .erp-control-business-editor [data-sample-part~='form-line-actions'],
+  .erp-control-business-editor [data-form-section='备注'] .ant-input-textarea-affix-wrapper,
+  .erp-control-input-field .erp-filter-field > legend,
+  .erp-chain-design__picker-panel .erp-filter-chip,
+  .erp-chain-design__role-options,
+  .erp-directory-item,
+  .erp-control-directory-reader__section,
+  .erp-mobile-list-search-trigger,
+  .erp-horizontal-scroll > .erp-filter-chip,
+  .erp-business-image-preview__tools > button,
+  .erp-business-image-preview__header > button,
+  .erp-product-gallery-preview__photos > button,
+  .erp-product-gallery-preview__products > button,
+  .erp-business-image-thumbnail > button > img,
+  .ant-modal-body,
+  .ant-popover-inner,
+  .erp-supplemental-help-trigger,
+  [data-sample-part~='field-help-close'],
+  [data-sample-part~='field-help'] .erp-business-help-label,
+  .erp-source-import-picker__selection-tag,
+  .erp-search-submit,
+  .erp-source-import-picker__search,
+  .erp-source-import-picker__footer-actions > button,
+  .erp-business-filter-popover .erp-filter-popover-panel__fields .erp-filter-chip,
+  .erp-business-filter-popover .erp-filter-popover-panel__fields .ant-select-selector,
+  .erp-business-filter-popover .erp-filter-popover-panel [aria-label='清空筛选'],
+  [data-sample-part~='danger-result'],
+  .erp-feedback-note
+) {
+  --erp-control-usage-offset: -3px;
 }
 
-.erp-control-library-demo :is(.ant-table, thead)[data-sample-usage-highlight] :is(th, td) {
-  box-shadow: inset 0 0 0 100vmax var(--erp-control-usage-tint);
+[data-sample-usage-highlight]:where(.erp-source-import-picker__selection-items > .ant-typography, .erp-task-line-card__label) {
+  --erp-control-usage-offset: -2px;
 }
 
-.erp-control-usage-highlight:where(.ant-modal-content) {
-  background-image: var(--erp-control-usage-fill);
+[data-sample-usage-highlight]:where(.ant-select-open) {
+  --erp-control-usage-offset: 0px;
+}
+
+[data-sample-usage-highlight]:where(
+  .erp-filter-date-actions > .ant-btn-primary:not(:disabled),
+  .erp-source-import-picker__footer-actions > .ant-btn-primary:not(:disabled)
+) {
+  --erp-control-usage-color: currentColor;
+}
+
+[data-sample-usage-highlight]:is(.ant-input-clear-icon, .ant-select-clear) {
+  opacity: 1;
+}
+
+@media (max-width: 760px) {
+  [data-sample-usage-highlight]:where(.ant-input-clear-icon) {
+    --erp-control-usage-offset: -3px;
+  }
+
+  .erp-control-business-editor .erp-business-form-page__main:has(> .erp-mobile-back-top) .erp-business-form-page__body {
+    scroll-padding-block-end: 60px;
+  }
 }
 
 .erp-control-example-validation {
@@ -353,7 +478,7 @@
 }
 
 .erp-control-library-catalog {
-  max-width: 100%;
+  max-inline-size: min(100%, 940px);
   line-height: 1.8;
   overflow-wrap: anywhere;
 }
@@ -403,12 +528,41 @@
   gap: 8px;
 }
 
+:is(.erp-control-filter-select-example, .erp-control-reference-field) {
+  max-inline-size: 320px;
+}
+
 .erp-control-long-select--narrow {
   width: min(100%, 220px);
 }
 
 .erp-control-input-field > :is(.ant-picker, .ant-select) {
   width: 100%;
+}
+
+.erp-control-input-field > label,
+.erp-control-example-inline {
+  justify-self: start;
+}
+
+.erp-control-popover-example {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(230px, max-content) minmax(0, 1fr);
+  align-items: start;
+}
+
+.erp-control-mobile-records {
+  max-block-size: 230px;
+  overflow: auto;
+  margin: 8px;
+  padding-inline-start: 28px;
+}
+
+@media (max-width: 1100px) {
+  .erp-control-popover-example {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .erp-control-input-field output {
@@ -542,7 +696,7 @@
 @media (max-width: 760px) {
   .erp-control-library {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: max-content max-content;
+    grid-template-rows: max-content max-content max-content;
     overflow-y: auto;
   }
 

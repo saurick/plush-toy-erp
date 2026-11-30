@@ -34,7 +34,7 @@ export default function EngineeringMaterialRequestModal(props) {
           description={
             mobile || readOnly
               ? undefined
-              : '工程资料齐全后自动送老板审核，财务审核通过后按厂商生成采购订单。展开材料可核对产品与部位用量。'
+              : '工程资料齐全后自动送老板审核，财务审核通过后按厂商生成采购订单。在对应材料查看「部位用量」，核对产品与部位用量。'
           }
           size="lineItems"
           width={mobile ? '100%' : undefined}

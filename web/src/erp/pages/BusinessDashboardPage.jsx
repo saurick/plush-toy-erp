@@ -15,6 +15,7 @@ import SearchInput from '@/common/components/SearchInput'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { listBusinessProgress } from '../api/businessProgressApi.mjs'
+import { loadDocumentGalleryProducts } from '../api/documentProductGalleryApi.mjs'
 import { WORK_CENTER_PAGE_SIZE_OPTIONS } from '../utils/workCenterPagination.mjs'
 import useLatestRequestCoordinator from '../hooks/useLatestRequestCoordinator.js'
 import { canOpenRelatedDocumentPath } from '../utils/relatedDocumentNavigation.mjs'
@@ -574,12 +575,13 @@ export default function BusinessDashboardPage() {
                             key={`${row.view}:${row.id}`}
                             className={`erp-progress-row${selected ? ' is-selected' : ''}`}
                             data-progress-order-id={row.id}
-                            onDoubleClick={(event) =>
+                            data-row-action
+                            onClick={(event) =>
                               openWorkflowTaskRow(event, () => openDetail(row))
                             }
                           >
                             <td className="erp-progress-identity-cell">
-                              <ProgressIdentity row={row} showStatus={false} />
+                              <ProgressIdentity row={row} showStatus={false} loadGalleryProducts={loadDocumentGalleryProducts} />
                             </td>
                             <td className="erp-progress-status-cell" data-label={statusLabel}>
                               <ProgressDocumentStatus status={row.status} />

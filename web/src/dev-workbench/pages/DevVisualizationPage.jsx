@@ -1,92 +1,258 @@
-import React, { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { Typography } from 'antd'
-import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowLeftOutlined } from '@ant-design/icons'
+import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import source from '../../../../docs/engineering/可视化表达规范.md?raw'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
-import { WorkbenchNotice, WorkbenchReading, WorkbenchSection } from '../components/WorkbenchPattern.jsx'
-import { VisualizationExamples, VISUALIZATION_EXAMPLES } from '../components/DevVisualizationExamples.jsx'
-import { readVisualizationChoices, resolveVisualizationChoice } from '../config/devVisualization.mjs'
+import { WorkbenchNotice, WorkbenchSection } from '../components/WorkbenchPattern.jsx'
+import DevVisualizationCatalog, { visualizationCatalogPrompt } from '../components/DevVisualizationCatalog.jsx'
+import { VisualizationExample, VISUALIZATION_EXAMPLES } from '../components/DevVisualizationExamples.jsx'
+import { readVisualizationChoices, resolveVisualizationChoice, resolveVisualizationExample } from '../config/devVisualization.mjs'
 import { DEV_PAGE_TITLE_BY_ROUTE, DEV_VISUALIZATION_ROUTE } from '../config/devRoutes.mjs'
 import { buildDevDocsLocation } from './devDocsNavigation.mjs'
 import '../styles/dev-visualization.css'
 
-const { Title, Text } = Typography
-const receiptViews = [
-  { value: 'flow', label: '看收货规则' },
-  { value: 'progress', label: '看这笔进度' },
-]
 const choices = readVisualizationChoices(source)
 const catalogReady = choices.length === Object.keys(VISUALIZATION_EXAMPLES).length &&
-  choices.every((choice) => Object.hasOwn(VISUALIZATION_EXAMPLES, choice.value))
-const exampleCount = Object.values(VISUALIZATION_EXAMPLES).reduce((count, examples) => count + examples.length, 0)
+  choices.every(({ value }) => Object.hasOwn(VISUALIZATION_EXAMPLES, value) && VISUALIZATION_EXAMPLES[value].length > 0)
+const catalog = choices.map((choice) => ({
+  ...choice,
+  prompt: visualizationCatalogPrompt(choice.value),
+  examples: VISUALIZATION_EXAMPLES[choice.value],
+}))
+
+function readEntryPosition(key) {
+  const current = window.history.state
+  return (current?.key ?? 'default') === key ? current?.visualizationReading : undefined
+}
+
+function useVisualizationReading({ key, state }, category, urlQuery, rootRef) {
+  const source = state?.visualizationCatalog
+  const [queryEdit, setQueryEdit] = useState(null)
+  const lastCategory = useRef(undefined)
+  const live = useRef(null)
+  const query = queryEdit?.key === key ? queryEdit.value : readEntryPosition(key)?.query ?? source?.query ?? urlQuery
+
+  const persist = useCallback(() => {
+    const current = window.history.state
+    if ((current?.key ?? 'default') === key) {
+      // Update this entry without replacing the router's user state, key, or index.
+      window.history.replaceState({ ...current, visualizationReading: live.current }, '')
+    }
+  }, [key])
+
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    const scroller = document.scrollingElement
+    const saved = readEntryPosition(key) ?? (!category ? source : undefined)
+    live.current = { ...saved, query: saved?.query ?? source?.query ?? urlQuery }
+    const previousCategory = lastCategory.current
+    lastCategory.current = category
+
+    const previousFocus = document.activeElement
+    const keepTab = category && category === previousCategory && previousFocus?.getAttribute('role') === 'tab'
+    if (saved || previousCategory !== undefined) {
+      const findMarker = (marker) => [...root.querySelectorAll('[data-visualization-focus]')]
+        .find((element) => element.dataset.visualizationFocus === marker && element.getClientRects().length)
+      const savedElement = document.getElementById(saved?.focusId)
+      const savedFocus = root.contains(savedElement) && savedElement.getClientRects().length ? savedElement : findMarker(saved?.focus)
+      const focusTarget = savedFocus ?? findMarker(category ? 'back' : 'search')
+      if (!keepTab || saved) {
+        focusTarget?.focus({ preventScroll: true })
+        scroller.scrollTo({ top: saved?.top ?? 0, behavior: 'instant' })
+      }
+    }
+
+    const capture = (target) => ({
+      focus: target.dataset.visualizationFocus,
+      focusId: target.id || undefined,
+      top: scroller.scrollTop,
+    })
+    let pending
+    const saveScroll = () => {
+      live.current.top = scroller.scrollTop
+      clearTimeout(pending)
+      pending = setTimeout(persist, 160)
+    }
+    const saveFocus = ({ target }) => {
+      Object.assign(live.current, capture(target))
+      persist()
+    }
+    const saveOnExit = () => {
+      live.current.top = scroller.scrollTop
+      persist()
+    }
+    window.addEventListener('scroll', saveScroll, { passive: true })
+    window.addEventListener('pagehide', saveOnExit)
+    root.addEventListener('focusin', saveFocus)
+    if (root.contains(document.activeElement)) Object.assign(live.current, capture(document.activeElement))
+    saveOnExit()
+    return () => {
+      clearTimeout(pending)
+      window.removeEventListener('scroll', saveScroll)
+      window.removeEventListener('pagehide', saveOnExit)
+      root.removeEventListener('focusin', saveFocus)
+    }
+  }, [key, category, source, urlQuery, rootRef, persist])
+
+  const changeQuery = (value) => {
+    live.current.query = value
+    persist()
+    setQueryEdit({ key, value })
+  }
+  const rememberReadingPosition = ({ currentTarget }) => {
+    Object.assign(live.current, {
+      top: document.scrollingElement.scrollTop,
+      focus: currentTarget.dataset.visualizationFocus,
+      focusId: currentTarget.id || undefined,
+      query,
+    })
+    persist()
+    return { ...live.current }
+  }
+  return { query, changeQuery, rememberReadingPosition, source }
+}
 
 export default function DevVisualizationPage() {
-  const [params, setParams] = useSearchParams()
-  const current = resolveVisualizationChoice(choices, params.get('type'))
-  const value = current?.value
-  const [visited, setVisited] = useState(() => new Set(value ? [value] : []))
+  const location = useLocation()
+  const navigate = useNavigate()
+  const params = new URLSearchParams(location.search)
+  const current = params.has('type') || params.has('example')
+    ? resolveVisualizationChoice(catalog, params.get('type'))
+    : undefined
+  const category = current?.value ?? null
+  const examples = current?.examples ?? []
+  const active = resolveVisualizationExample(examples, params.get('example'))
+  const [visited, setVisited] = useState(() => new Set())
+  const [lastExample, setLastExample] = useState({})
+  const rootRef = useRef(null)
+  const { query, changeQuery, rememberReadingPosition, source: directoryPosition } = useVisualizationReading(location, category, params.get('q') ?? '', rootRef)
 
+  const activeValue = active?.value
   useEffect(() => {
-    if (!value) return
-    setVisited((previous) => previous.has(value) ? previous : new Set(previous).add(value))
-  }, [value])
+    if (!activeValue) return
+    setVisited((previous) => previous.has(activeValue) ? previous : new Set(previous).add(activeValue))
+    setLastExample((previous) => previous[category] === activeValue ? previous : { ...previous, [category]: activeValue })
+  }, [activeValue, category])
 
-  const choose = (nextValue) => {
-    if (nextValue === value) return
-    setParams((previous) => {
-      const next = new URLSearchParams(previous)
-      next.set('type', nextValue)
-      return next
-    })
+  const exampleLink = (nextCategory, nextExample) => {
+    const next = new URLSearchParams(location.search)
+    next.set('type', nextCategory)
+    next.set('example', nextExample)
+    if (query) next.set('q', query)
+    else next.delete('q')
+    return { search: `?${next}`, hash: location.hash }
   }
+  const choose = (nextCategory, nextExample, event) => {
+    if (category === nextCategory && activeValue === nextExample) return
+    const leaving = event ? rememberReadingPosition(event) : undefined
+    const visualizationCatalog = category ? directoryPosition : leaving
+    navigate(exampleLink(nextCategory, nextExample), { state: { visualizationCatalog }, preventScrollReset: true })
+  }
+  const open = (event, nextCategory, nextExample) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    choose(nextCategory, nextExample, event)
+  }
+  const directory = new URLSearchParams(location.search)
+  directory.delete('type')
+  directory.delete('example')
+  if (query) directory.set('q', query)
+  else directory.delete('q')
 
   return (
-    <div className="erp-dev-workspace-page erp-dev-tool-page erp-dev-visualization">
+    <div className="erp-dev-workspace-page erp-dev-tool-page erp-dev-visualization" ref={rootRef}>
       <DevPageNav />
       <DevPageHeader
-        title={<Title level={1}>{DEV_PAGE_TITLE_BY_ROUTE[DEV_VISUALIZATION_ROUTE]}</Title>}
-        tools={<Link to={buildDevDocsLocation({ path: 'docs/engineering/可视化表达规范.md', headingId: 'visualization-choices' })}>规则源文档</Link>}
+        title={<h1>{DEV_PAGE_TITLE_BY_ROUTE[DEV_VISUALIZATION_ROUTE]}</h1>}
+        tools={
+          <Link
+            to={buildDevDocsLocation({ path: 'docs/engineering/可视化表达规范.md', headingId: 'visualization-choices' })}
+            data-visualization-focus="rules"
+            onClick={rememberReadingPosition}
+          >
+            规则源文档
+          </Link>
+        }
       />
       <main>
-        {catalogReady ? (
-          <WorkbenchSection
-            title="项目图例"
-            tools={<Text type="secondary">{choices.length} 类 · {exampleCount} 个图例</Text>}
-          >
-            <WorkbenchReading
-              label="图例类别"
-              detailLabel="当前类别图例"
-              items={choices}
-              value={value}
-              onChange={choose}
-            >
-              <WorkbenchSection
-                flat
-                title={current.label}
-                headingLevel={3}
-                description={current.rule}
-                actions={receiptViews.some((view) => view.value === value) && (
-                  <SlidingSegmented
-                    aria-label="采购收货图例对照"
-                    hierarchy="secondary"
-                    options={receiptViews}
-                    value={value}
-                    onChange={choose}
-                  />
-                )}
-              >
-                {choices.filter((choice) => visited.has(choice.value) || choice.value === value).map((choice) => (
-                  <div key={choice.value} hidden={choice.value !== value}>
-                    <VisualizationExamples type={choice.value} />
-                  </div>
-                ))}
-              </WorkbenchSection>
-            </WorkbenchReading>
-          </WorkbenchSection>
-        ) : (
+        {!catalogReady ? (
           <WorkbenchNotice tone="error" title="图例目录暂不可用" description="选用规则与图例登记需要核对。" />
+        ) : (
+          <>
+            {!active ? (
+              <DevVisualizationCatalog
+                catalog={catalog}
+                query={query}
+                onQueryChange={changeQuery}
+                exampleLink={exampleLink}
+                onOpen={open}
+                lastExample={lastExample}
+              />
+            ) : null}
+            <div hidden={!active}>
+              <WorkbenchSection
+                aria-label="当前图例"
+                className="erp-dev-visualization__detail"
+              >
+                {active ? (
+                  <>
+                    <Link
+                      className="erp-dev-visualization__back"
+                      to={{ search: directory.toString(), hash: location.hash }}
+                      state={{ visualizationCatalog: directoryPosition }}
+                      preventScrollReset
+                      onClick={rememberReadingPosition}
+                      data-visualization-focus="back"
+                    >
+                      <ArrowLeftOutlined aria-hidden="true" />
+                      返回图例目录
+                    </Link>
+                    <p className="erp-dev-visualization__detail-context">{current.label} / {active.label}</p>
+                    <h2 className="erp-dev-visualization__detail-title">{active.title}</h2>
+                    <div hidden={examples.length < 2}>
+                      <SlidingTabList aria-label="同类图例" className="erp-navigation-tabs erp-navigation-tabs--options">
+                        {examples.map(({ value, label }) => (
+                          <button
+                            key={value}
+                            type="button"
+                            id={`visualization-tab-${value}`}
+                            role="tab"
+                            aria-selected={value === activeValue}
+                            aria-controls={`visualization-example-${value}`}
+                            data-visualization-focus={`tab-${value}`}
+                            onClick={(event) => choose(category, value, event)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </SlidingTabList>
+                    </div>
+                    <p className="erp-dev-visualization__rule">
+                      <strong>何时选用</strong>
+                      <span>{current.rule}</span>
+                    </p>
+                  </>
+                ) : null}
+                <div className="erp-dev-visualization__examples">
+                  {catalog.flatMap((group) => group.examples
+                    .filter(({ value }) => visited.has(value) || group.value === category)
+                    .map((example) => (
+                      <VisualizationExample
+                        key={example.value}
+                        example={example}
+                        active={example.value === activeValue}
+                        mounted={visited.has(example.value) || example.value === activeValue}
+                        tabbed={group.value === category && examples.length > 1}
+                        onNavigate={choose}
+                      />
+                    ))
+                  )}
+                </div>
+              </WorkbenchSection>
+            </div>
+          </>
         )}
       </main>
     </div>

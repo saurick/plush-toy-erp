@@ -5,10 +5,8 @@ import SearchMatch from '@/common/components/SearchMatch'
 import ProductIdentity, { ProductThumbnail } from '../master-data/ProductIdentity.jsx'
 import BusinessProductGallery from '../media/BusinessProductGallery.jsx'
 import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
-import { canReadDocumentProductGallery } from '../business-list/BusinessDocumentProductGallery.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
-import { loadDocumentGalleryProducts } from '../../api/documentProductGalleryApi.mjs'
-import { DOCUMENT_PRODUCT_SOURCES } from '../../utils/businessProductGallery.mjs'
+import { canReadDocumentProductGallery, DOCUMENT_PRODUCT_SOURCES } from '../../utils/businessProductGallery.mjs'
 import ProgressMetricHint from './ProgressMetricHint.jsx'
 import { VisualizationStatus } from './BusinessVisualizationFrame.jsx'
 import { WorkflowTaskBlockedTag } from '../workflow/WorkflowTaskBlocker.jsx'
@@ -25,15 +23,18 @@ import {
   progressStatusLabel,
 } from '../../utils/businessProgress.mjs'
 
-export function ProgressProductIdentity({ row, compact = false, children }) {
+export function ProgressProductIdentity({ row, compact = false, children, loadGalleryProducts }) {
   const { adminProfile } = useBusinessPageContext() || {}
   const source = row.view === 'production' ? DOCUMENT_PRODUCT_SOURCES.PRODUCTION_ORDER : DOCUMENT_PRODUCT_SOURCES.SALES_ORDER
-  const loadProducts = useCallback((options) => loadDocumentGalleryProducts(source, row.id, { ...options, includeCanceledSalesLines: false }), [source, row.id])
+  const loadProducts = useCallback(
+    (options) => loadGalleryProducts(source, row.id, { ...options, includeCanceledSalesLines: false }),
+    [loadGalleryProducts, source, row.id]
+  )
   const identity = progressIdentityPresentation(row)
   const placeholder = identity.hasProduct && !(row.product_id > 0)
     ? <BusinessImagePlaceholder item={{ name: row.product }} />
     : undefined
-  const multiple = row.linked_product_count > 1 && canReadDocumentProductGallery(adminProfile, source)
+  const multiple = row.linked_product_count > 1 && canReadDocumentProductGallery(adminProfile, source) && Boolean(loadGalleryProducts)
   const gallery = multiple ? (
     <BusinessProductGallery
       key={`${source}:${row.id}:${row.updated_at}`}
@@ -90,7 +91,7 @@ export function ProgressDocumentNumber({ number, view, children, className }) {
   )
 }
 
-export function ProgressIdentity({ row, showStatus = true }) {
+export function ProgressIdentity({ row, showStatus = true, loadGalleryProducts }) {
   const identity = progressIdentityPresentation(row)
   const content = (
     <span className="erp-progress-identity">
@@ -102,7 +103,7 @@ export function ProgressIdentity({ row, showStatus = true }) {
       </span>
     </span>
   )
-  return <ProgressProductIdentity row={row} compact>{content}</ProgressProductIdentity>
+  return <ProgressProductIdentity row={row} compact loadGalleryProducts={loadGalleryProducts}>{content}</ProgressProductIdentity>
 }
 
 export function ProgressDue({ row, snapshotAt }) {

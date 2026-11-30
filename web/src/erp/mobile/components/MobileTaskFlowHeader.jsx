@@ -35,6 +35,7 @@ export function MobileTaskFlowHeaderView({
   onOpenReceipt = null,
   processUnavailableLabel = '当前不可办理',
   receiptUnavailableLabel = '办理后开放',
+  showSteps = true,
   title = '任务信息',
   trailing = null,
 }) {
@@ -65,6 +66,7 @@ export function MobileTaskFlowHeaderView({
         className="mobile-task-flow-steps"
         aria-label="任务处理步骤"
         data-testid="mobile-task-flow-steps"
+        hidden={!showSteps}
       >
         {MOBILE_TASK_FLOW_STEPS.map((step) => {
           const current = step.key === currentStep

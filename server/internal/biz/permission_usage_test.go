@@ -52,9 +52,10 @@ func TestBuiltinPermissionUsageSurfacesAreCompleteAndMenuAligned(t *testing.T) {
 				}
 			}
 
-			if usage.BackendOnly {
-				if surface.PageKey != "" || surface.PageLabel != "" || surface.PagePath != "" {
-					t.Errorf("backend-only permission %q advertises product page %#v", usage.PermissionKey, surface)
+			if usage.BackendOnly || surface.ControlType == permissionControlBackend {
+				if surface.ControlType != permissionControlBackend || (!usage.BackendOnly && len(surface.BackendMethods) == 0) ||
+					surface.PageKey != "" || surface.PageLabel != "" || surface.PagePath != "" || surface.SectionKey != "" || surface.SectionLabel != "" {
+					t.Errorf("permission %q has invalid backend-only control %#v", usage.PermissionKey, surface)
 				}
 				continue
 			}

@@ -7,6 +7,7 @@ export async function assertChainDesignKeyboard(page, editor, assert) {
     exact: true,
   })
   const card = editor.locator('.erp-chain-design__card')
+  const edit = editor.getByRole('tab', { name: '编辑视图', exact: true })
   const pan = editor.getByRole('button', {
     name: '平移画布，使用方向键移动视图',
     exact: true,
@@ -23,7 +24,7 @@ export async function assertChainDesignKeyboard(page, editor, assert) {
   // Reload starts a fresh history for the same automatically recorded canvas.
   await page.reload()
   await expect(canvas).toBeVisible()
-  await editor.getByRole('button', { name: '展开节点库', exact: true }).click()
+  await edit.click()
   const baseline = await working()
   await editor
     .getByRole('button', { name: '适应画布全图', exact: true })
@@ -58,7 +59,7 @@ export async function assertChainDesignKeyboard(page, editor, assert) {
   assert.deepEqual(await working(), removed, '⌘Shift+Z 重做节点及相邻线的移除')
   await chooseExplorerAction(editor, '撤销')
   await chooseExplorerAction(editor, '重做')
-  assert.deepEqual(await working(), removed, '菜单里的重做复用同一份历史')
+  assert.deepEqual(await working(), removed, '编辑工具栏的重做复用同一份历史')
   await pan.focus()
   await page.keyboard.press('Control+z')
   assert.deepEqual(await working(), baseline)
@@ -175,7 +176,7 @@ export async function assertChainDesignKeyboard(page, editor, assert) {
     '输入法组合输入不触发移除、撤销或重做'
   )
   const search = editor.getByRole('textbox', {
-    name: '搜索链路或业务节点',
+    name: '搜索节点库',
     exact: true,
   })
   await search.fill('')
@@ -221,6 +222,7 @@ export async function assertChainDesignKeyboard(page, editor, assert) {
   await page.keyboard.press('Control+z')
   assert.deepEqual(await working(), baseline)
   await page.reload()
+  await edit.click()
   await pan.focus()
   await page.keyboard.press('Meta+Shift+z')
   assert.deepEqual(await working(), baseline, '重新打开自动记录后不沿用上次的重做历史')

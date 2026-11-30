@@ -1,10 +1,10 @@
 // 流程说明按实际执行入口维护；它不执行检查，也不表示当前版本已通过。
 export const QUALITY_GATE_FLOWS = Object.freeze({
   overview: {
+    document: { path: 'scripts/qa/README.md', headingId: 'quality-gate-guide-sync', label: '查看质量门禁规则' },
     title: '从改动到质量证据',
     description:
       '先认识五个入口。日常选测、提交快照、推送范围和服务器提交，检查的对象各不相同。',
-    source: ['scripts/qa/README.md', 'docs/product/自动化测试策略.md'],
     default: 'COMMIT',
     chart:
       'flowchart LR\n DEV["按改动选测"] --> COMMIT["提交检查"] --> PREP["推送准备"] --> PUSH["推送复核"] --> CI["服务器 CI"]\n DEV -. "需要完整诊断" .-> FULL["full / strict"]\n FULL -. "仅作本地证据" .-> LOCAL["本地回执"]\n CI --> PROOF["质量证据"]',
@@ -15,7 +15,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['识别影响范围与风险', '选择同名、相关合同和浏览器跟进项'],
         result: '得到选测计划；实际执行后另读结果。',
         failure: '没有匹配、环境缺失或未执行都保留为缺口。',
-        sources: ['scripts/qa/affected.mjs'],
         more: 'affected',
       },
       COMMIT: {
@@ -28,10 +27,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '通过后形成本地提交。',
         failure: '任何必要检查失败就停止提交；修复后重新暂存。',
-        sources: [
-          'scripts/git-hooks/pre-commit.sh',
-          'scripts/git-hooks/commit-msg.sh',
-        ],
         more: 'commit',
       },
       PREP: {
@@ -44,10 +39,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '得到允许本次推送的准备回执。',
         failure: '远端变化、过期或范围变化要重新准备。',
-        sources: [
-          'scripts/qa/prepare-push.sh',
-          'scripts/qa/pre-push-receipt.mjs',
-        ],
         more: 'push',
       },
       PUSH: {
@@ -60,7 +51,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '复核通过才继续实际推送。',
         failure: '身份不符或必要检查失败立即阻断。',
-        sources: ['scripts/git-hooks/pre-push.sh'],
         more: 'push',
       },
       CI: {
@@ -73,7 +63,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '完整 CI 的结果绑定同一提交。',
         failure: '区分未触发、上游阻断、测试失败和证据缺失。',
-        sources: ['.gitlab-ci.yml'],
         more: 'ci',
       },
       FULL: {
@@ -86,7 +75,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '形成本地诊断回执。',
         failure: '退出失败或清理不完整都不能通过。',
-        sources: ['scripts/qa/full.sh', 'scripts/qa/strict.sh'],
         more: 'full',
       },
       LOCAL: {
@@ -95,7 +83,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['绑定工作区指纹、配置和环境', '记录执行数、结果及耗时'],
         result: '只证明对应本地范围。',
         failure: '不能用旧回执或本地绿色替代服务器当前提交的 CI。',
-        sources: ['scripts/qa/dev-workbench-receipt.mjs'],
         more: '',
       },
       PROOF: {
@@ -104,17 +91,16 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['身份一致', '必要分类有实际执行', '零意外跳过、清理完整'],
         result: '提供质量判断与后续发布资格依据。',
         failure: '测试通过不自动发布，也不证明客户验收。',
-        sources: ['scripts/qa/ci-quality-aggregate.mjs'],
         more: '',
       },
     },
     label: '总览',
   },
   affected: {
+    document: { path: 'scripts/qa/README.md', headingId: '按影响面选择--affected-tests', label: '查看按改动选测规则' },
     title: '开发期：从改动选择检查',
     description:
       '先产生计划，再执行计划。路径匹配表示应该检查，不表示已经检查。',
-    source: ['scripts/qa/affected.mjs'],
     default: 'PLAN',
     chart:
       'flowchart LR\n INPUT["改动范围"] --> PLAN["影响与风险"] --> CHOICE{"验证范围"}\n CHOICE -->|"可定向"| TARGET["定向检查"]\n CHOICE -->|"需更广覆盖"| WIDE["完整验证"]\n TARGET --> FOLLOW["专项跟进"]\n WIDE --> FOLLOW\n FOLLOW --> RESULT["核对结果"]',
@@ -125,7 +111,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['固定本轮范围', '保留其他任务内容'],
         result: '明确选测依据。',
         failure: '指定文件只限定选测，实际命令仍读取所在工作区。',
-        sources: ['scripts/qa/affected.mjs'],
         more: '',
       },
       PLAN: {
@@ -138,7 +123,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '列出为何选择每个检查。',
         failure: '未知路径不能当成没有风险。',
-        sources: ['scripts/qa/affected.mjs'],
         more: '',
       },
       CHOICE: {
@@ -147,7 +131,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['定向验证', '必要的更广覆盖'],
         result: '范围选择应有依据。',
         failure: '不因文件少就省略关键数据库或权限验证。',
-        sources: ['scripts/qa/README.md', 'docs/product/自动化测试策略.md'],
         more: '',
       },
       TARGET: {
@@ -156,7 +139,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['相关 Node / Go 测试', '共享合同与生成物检查'],
         result: '对应路径的定向证据。',
         failure: '局部通过只覆盖已执行范围。',
-        sources: ['scripts/qa/affected.mjs'],
         more: '',
       },
       WIDE: {
@@ -165,7 +147,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['评估 full / strict', '补齐相关手工或专项跟进'],
         result: '形成完整验证需求。',
         failure: '计划写着 full 不等于已经运行 full。',
-        sources: ['scripts/qa/affected.mjs'],
         more: 'full',
       },
       FOLLOW: {
@@ -174,7 +155,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['浏览器与布局', '数据库升级与恢复', '权限与事实边界'],
         result: '相关证据分别核验。',
         failure: '缺环境、未运行、意外跳过单列。',
-        sources: ['scripts/qa/README.md', 'docs/product/自动化测试策略.md'],
         more: '',
       },
       RESULT: {
@@ -183,21 +163,16 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['执行摘要', 'pass / fail / skip', '代码、范围与环境身份'],
         result: '形成可回查证据。',
         failure: '零执行或缺 summary 不能判通过。',
-        sources: ['scripts/qa/run-test-gate.mjs'],
         more: '',
       },
     },
     label: '开发选测',
   },
   commit: {
+    document: { path: 'scripts/README.md', headingId: 'git-commit-entry', label: '查看本地提交规则' },
     title: '提交 Hook：只检查将要提交的快照',
     description:
       '同一份暂存快照贯穿全部检查；工作区里未暂存的修复不会替代提交内容。',
-    source: [
-      '.githooks/pre-commit',
-      'scripts/git-hooks/pre-commit.sh',
-      '.githooks/commit-msg',
-    ],
     default: 'CHECK',
     chart:
       'flowchart LR\n SCOPE["范围核对"] --> SNAP["暂存快照"] --> BASE["基础合同"] --> CHECK["按路径检查"] --> PASS{"检查通过？"}\n PASS -->|"否"| FIX["修复与重暂存"]\n PASS -->|"是"| MSG["标题检查"] --> DONE["本地提交"]\n FIX -. "再次提交" .-> SNAP',
@@ -208,7 +183,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['HEAD、index 与候选范围', 'Hook 前后检查范围未被改变'],
         result: '同一已审查候选进入提交。',
         failure: '范围漂移、混入其他暂存内容时阻断。',
-        sources: ['scripts/git-hooks/commit-scope.py', '.githooks/pre-commit'],
         more: '',
       },
       SNAP: {
@@ -217,7 +191,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['checkout-index 导出一次性快照', '所有后续检查读取此快照'],
         result: '检查对象与实际提交一致。',
         failure: '工作区修复未暂存时，旧快照仍会失败。',
-        sources: ['scripts/git-hooks/pre-commit.sh'],
         more: '',
       },
       BASE: {
@@ -231,10 +204,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '基础合同检查完成。',
         failure: '缺工具、生成物不同步或发现密钥均阻断。',
-        sources: [
-          'scripts/git-hooks/pre-commit.sh',
-          'scripts/qa/gate-profiles.mjs',
-        ],
         more: '',
       },
       CHECK: {
@@ -248,7 +217,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '所选静态检查通过；不等于全部自动化测试通过。',
         failure: '相关依赖缺失、lint 错误或合同失败即停止。',
-        sources: ['scripts/git-hooks/pre-commit.sh'],
         more: '',
       },
       PASS: {
@@ -257,7 +225,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['核对退出状态', '禁止把未选中混成已通过'],
         result: '继续检查提交标题。',
         failure: '失败保留原始错误与暂存现场。',
-        sources: ['scripts/git-hooks/pre-commit.sh'],
         more: '',
       },
       FIX: {
@@ -266,7 +233,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['定位实际失败文件与快照', '修正源文件并重新核对候选'],
         result: '再次提交时重新检查。',
         failure: '不能用工作区新内容冒充当前 index 已修复。',
-        sources: ['scripts/git-hooks/commit-scope.py'],
         more: '',
       },
       MSG: {
@@ -278,7 +244,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '标题合规后形成提交。',
         failure: '标题不合规就停止；不启动推送。',
-        sources: ['scripts/git-hooks/commit-msg.sh', '.githooks/commit-msg'],
         more: '',
       },
       DONE: {
@@ -287,21 +252,16 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['提交固定源码身份'],
         result: '本地提交成功。',
         failure: '不表示推送、CI、发布或客户验收成功。',
-        sources: ['scripts/git-hooks/commit-scope.py'],
         more: '',
       },
     },
     label: '提交 Hook',
   },
   push: {
+    document: { path: 'scripts/qa/README.md', headingId: '推送准备与回执', label: '查看推送准备与回执规则' },
     title: '推送：准备回执与连接后的复核',
     description:
       '默认 GitLab origin/main 使用短检查；其他目标、新远端 ref、多 ref 或显式 full 走对应保守合同。',
-    source: [
-      'scripts/qa/pre-push-receipt.mjs',
-      'scripts/qa/prepare-push.sh',
-      'scripts/git-hooks/pre-push.sh',
-    ],
     default: 'SHORT',
     chart:
       'flowchart LR\n ID["代码与远端"] --> ROUTE{"目标类型"}\n ROUTE -->|"标准 main"| SHORT["短检查"]\n ROUTE -->|"非标准 / 显式 full"| SAFE["保守验证"]\n SHORT --> RECEIPT["短期回执"]\n SAFE --> RECEIPT\n RECEIPT --> HOOK["真实输入复核"] --> VALID{"回执有效？"}\n VALID -->|"是"| LIVE["实时复查"] --> SEND["继续推送"]\n VALID -->|"否"| STOP["停止并重准备"]',
@@ -316,7 +276,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '固定待检查范围。',
         failure: '网络仅对明确瞬态错误有界重试；权限和合同错误直接停止。',
-        sources: ['scripts/qa/pre-push-receipt.mjs'],
         more: '',
       },
       ROUTE: {
@@ -329,7 +288,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '选择正确的准备合同。',
         failure: '不能用标准目标的短回执覆盖其他推送。',
-        sources: ['scripts/qa/pre-push-receipt.mjs'],
         more: '',
       },
       SHORT: {
@@ -343,7 +301,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         result: '短检查通过后才签回执。',
         failure:
           '不执行真实数据库、浏览器、全量 Web 或构建；缺 summary、零执行、skip 或超时都失败。',
-        sources: ['scripts/qa/pre-push-receipt.mjs', 'scripts/qa/affected.mjs'],
         more: '',
       },
       SAFE: {
@@ -352,7 +309,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['重新计算实际范围', '按正式规则进入对应完整验证'],
         result: '证据覆盖本次实际范围。',
         failure: '新 ref 以 empty-tree..HEAD 计算，不能消费标准短回执。',
-        sources: ['scripts/qa/pre-push-receipt.mjs'],
         more: 'full',
       },
       RECEIPT: {
@@ -365,7 +321,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '仅证明本次推送准备。',
         failure: '计划、代码、环境或远端漂移后必须重新准备。',
-        sources: ['scripts/qa/pre-push-receipt.mjs'],
         more: '',
       },
       HOOK: {
@@ -374,7 +329,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['读取实际 stdin', '重算真实推送范围与检查清单'],
         result: '拿真实输入验证准备回执。',
         failure: '没有回执或身份不符立即阻断。',
-        sources: ['scripts/git-hooks/pre-push.sh'],
         more: '',
       },
       VALID: {
@@ -383,7 +337,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['签名与有效期', '代码、环境、范围和计划一致'],
         result: '有效回执覆盖的短测试不重跑。',
         failure: '有效期或任一身份失败都不放行。',
-        sources: ['scripts/qa/pre-push-receipt.mjs'],
         more: '',
       },
       LIVE: {
@@ -392,7 +345,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['git-log', '严格 secrets'],
         result: '实时检查通过后允许传输。',
         failure: '不能只凭先前回执跳过这些实时检查。',
-        sources: ['scripts/qa/pre-push-receipt.mjs'],
         more: '',
       },
       SEND: {
@@ -401,7 +353,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['Git 完成实际推送', '之后核对同 SHA 的服务器 CI'],
         result: '推送与 CI 是不同结果。',
         failure: '推送回执不授予发布资格。',
-        sources: ['scripts/git-hooks/pre-push.sh'],
         more: 'ci',
       },
       STOP: {
@@ -410,7 +361,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['保留失败原因', '解决对应变化', '重新 prepare-push'],
         result: '形成新的有效回执后再推送。',
         failure: '不绕过 Hook，不复用失效回执。',
-        sources: ['scripts/qa/pre-push-receipt.mjs'],
         more: '',
       },
     },
@@ -429,10 +379,10 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
     label: '推送准备与复核',
   },
   full: {
+    document: { path: 'scripts/qa/README.md', headingId: '门禁选择与完整检查', label: '查看完整门禁规则' },
     title: '本地 full：并行检查后逐项收口',
     description:
       '这是本地完整诊断的实际阶段关系。shared、Web、Server 可以并行，其余收口按脚本顺序执行。',
-    source: ['scripts/qa/full.sh', 'scripts/qa/run-gate-with-receipt.mjs'],
     default: 'WEB',
     nodes: {
       ENV: {
@@ -441,7 +391,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['核对工具版本与 profile', '拒绝跳过变量与外部浏览器目标'],
         result: '运行条件满足后开始检查。',
         failure: '环境缺失不是测试通过，直接停止。',
-        sources: ['scripts/qa/full.sh'],
         more: '',
       },
       SECRET: {
@@ -450,7 +399,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['严格扫描当前范围'],
         result: '敏感信息检查通过后启动并行阶段。',
         failure: '发现密钥或扫描工具缺失就停止。',
-        sources: ['scripts/qa/secrets.sh'],
         more: '',
       },
       SHARED: {
@@ -463,7 +411,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '共享规则得到检查。',
         failure: '合同失败保留首个实际错误。',
-        sources: ['scripts/qa/fast.sh', 'scripts/qa/run-node-tests.mjs'],
         more: '',
       },
       WEB: {
@@ -477,7 +424,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '静态、测试与构建分别留证。',
         failure: '测试绿色不能代替生产构建；任一步失败都阻断。',
-        sources: ['scripts/qa/full.sh', 'web/scripts/runUnitTests.mjs'],
         more: '',
       },
       SERVER: {
@@ -490,10 +436,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '后端与数据库证据按范围形成。',
         failure: '空库不能替代存量升级；缺环境或 skip 不通过。',
-        sources: [
-          'scripts/qa/full.sh',
-          'scripts/qa/disposable-database-runner.mjs',
-        ],
         more: '',
       },
       JOIN: {
@@ -502,7 +444,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['收集各阶段退出状态', '保留真实并行耗时'],
         result: '全部成功才继续后置阶段。',
         failure: '并行耗时不能相加当总运行时间。',
-        sources: ['scripts/qa/lib/stage-timing.sh'],
         more: '',
       },
       RESOURCE: {
@@ -511,7 +452,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['resource_sensitive Node 组', '资源冲突、超时与释放合同'],
         result: '资源相关证据完成。',
         failure: '不与前面的高负荷阶段混跑。',
-        sources: ['scripts/qa/node-test-groups.mjs'],
         more: '',
       },
       PG: {
@@ -520,7 +460,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['真实事务、并发、幂等与回滚', '关键业务数据库矩阵'],
         result: '证明登记的数据库行为。',
         failure: '失败、意外 skip 或清理失败不通过。',
-        sources: ['scripts/qa/critical-postgres-tests.sh'],
         more: '',
       },
       BROWSER: {
@@ -533,7 +472,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '形成对应场景的浏览器证据。',
         failure: '静态测试不能替代；失败后保留诊断并清理。',
-        sources: ['scripts/qa/full.sh', 'web/scripts/styleL1.mjs'],
         more: '',
       },
       VULN: {
@@ -542,7 +480,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['严格 govulncheck'],
         result: '依赖安全扫描完成。',
         failure: '网络或扫描失败单列；不能跳过改成通过。',
-        sources: ['scripts/qa/govulncheck.sh'],
         more: '',
       },
       RECEIPT: {
@@ -555,10 +492,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '全部必要证据成立才可通过。',
         failure: '清理不完整、缺 summary 或零执行均不通过。',
-        sources: [
-          'scripts/qa/run-gate-with-receipt.mjs',
-          'scripts/qa/run-gate-with-managed-database.mjs',
-        ],
         more: 'recovery',
       },
     },
@@ -577,10 +510,10 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
     label: '完整门禁 full',
   },
   strict: {
+    document: { path: 'scripts/qa/README.md', headingId: '门禁选择与完整检查', label: '查看严格门禁规则' },
     title: 'strict：严格静态检查后复用一次 full',
     description:
       '严格门禁增加前置检查，并用 strict 配置进入同一 full 主路径。不会把完整门禁重复跑两遍。',
-    source: ['scripts/qa/strict.sh'],
     default: 'REUSE',
     chart:
       'flowchart LR\n PROFILE["strict 配置"] --> SHELL["ShellCheck"] --> FORMAT["shfmt"] --> YAML["YAML lint"] --> REUSE["复用 full"] --> FINAL["严格回执"]\n REUSE -. "展开同一主路径" .-> DETAIL["展开 full"]',
@@ -591,7 +524,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['工具与 profile 完整性', '拒绝所有跳过变量'],
         result: '严格配置满足后继续。',
         failure: '不允许调用方自签跳过证明。',
-        sources: ['scripts/qa/strict.sh'],
         more: '',
       },
       SHELL: {
@@ -600,7 +532,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['Shell 语义与风险检查'],
         result: '严格模式通过。',
         failure: '静态错误阻断后续。',
-        sources: ['scripts/qa/shellcheck.sh'],
         more: '',
       },
       FORMAT: {
@@ -609,7 +540,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['Shell 格式只读核对'],
         result: '格式合规。',
         failure: '不在 Hook / 门禁中偷偷改写源文件。',
-        sources: ['scripts/qa/shfmt.sh'],
         more: '',
       },
       YAML: {
@@ -618,7 +548,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['完整 YAML 静态检查'],
         result: '严格模式通过。',
         failure: '格式与合同问题保留失败。',
-        sources: ['scripts/qa/yamllint.sh'],
         more: '',
       },
       REUSE: {
@@ -631,7 +560,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '同一执行链完成严格覆盖。',
         failure: '不复制第二套测试目录，不重复已完成阶段。',
-        sources: ['scripts/qa/strict.sh', 'scripts/qa/full.sh'],
         more: 'full',
       },
       DETAIL: {
@@ -643,7 +571,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '具体关系见 full 专题。',
         failure: '阶段存在不表示本次已执行。',
-        sources: ['scripts/qa/full.sh'],
         more: 'full',
       },
       FINAL: {
@@ -652,21 +579,16 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['源码、profile、环境与结果', '执行数与零意外 skip'],
         result: '形成当前范围的严格诊断证据。',
         failure: '本地 strict 不能替代服务器当前提交的完整 CI。',
-        sources: ['scripts/qa/run-gate-with-receipt.mjs'],
         more: '',
       },
     },
     label: '严格门禁 strict',
   },
   ci: {
+    document: { path: 'scripts/qa/README.md', headingId: 'ci-变更与提速--ci-change-safety', label: '查看服务器 CI 规则' },
     title: '服务器 CI：文档路径与完整路径',
     description:
       '此图解释项目编排规则。每次真正运行的 Job 依赖、排队、重试和日志，仍以 GitLab 对应流水线为准。',
-    source: [
-      '.gitlab-ci.yml',
-      'scripts/qa/ci-plan.mjs',
-      'scripts/qa/ci-quality-aggregate.mjs',
-    ],
     default: 'LANES',
     chart:
       'flowchart LR\n PLAN["计划与身份"] --> KIND{"此次范围"}\n KIND -->|"仅文档"| DOC["文档检查"] --> DOCPROOF["文档 CI 结果"]\n KIND -->|"完整"| PREP["准备运行包"] --> LANES["领域执行"] --> AGG["证据聚合"] --> GATE["CI Gate"]\n LANES -. "查看机制" .-> RESOURCE["依赖与资源"]',
@@ -677,7 +599,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['核对真实 SHA、来源与 diff', '产生计划和制品身份'],
         result: '决定检查路径。',
         failure: '没有流水线先查触发规则，不当作测试失败。',
-        sources: ['.gitlab-ci.yml', 'scripts/qa/ci-plan.mjs'],
         more: '',
       },
       KIND: {
@@ -686,7 +607,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['仅文档路径', '完整质量路径'],
         result: '每条路径形成自己的证据。',
         failure: '文档通过不能授予完整发布资格。',
-        sources: ['scripts/qa/ci-plan.mjs'],
         more: '',
       },
       DOC: {
@@ -695,7 +615,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['文档边界、链接与图示合同', '对应文档 CI Gate'],
         result: '本次文档质量证据。',
         failure: '不冒充 Web、Go 或数据库完整检查。',
-        sources: ['.gitlab-ci.yml'],
         more: '',
       },
       DOCPROOF: {
@@ -704,7 +623,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['绑定本次提交与文档范围'],
         result: '只证明文档路径。',
         failure: '发布前仍需同 SHA 完整 CI。',
-        sources: ['.gitlab-ci.yml'],
         more: '',
       },
       PREP: {
@@ -717,7 +635,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '后续分片拿到可信输入。',
         failure: '工具版本或产物不匹配属于环境 / 身份失败。',
-        sources: ['.gitlab-ci.yml'],
         more: '',
       },
       LANES: {
@@ -730,7 +647,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '七个领域按正式合同汇总。',
         failure: '上游失败导致的未运行与实际测试失败分别记录。',
-        sources: ['.gitlab-ci.yml', 'scripts/qa/ci-quality-shard.mjs'],
         more: '',
       },
       AGG: {
@@ -743,7 +659,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '得到可核验的整体结论。',
         failure: '全部 Job 看似绿色，也可能因缺失或旧回执而聚合失败。',
-        sources: ['scripts/qa/ci-quality-aggregate.mjs'],
         more: '',
       },
       GATE: {
@@ -752,7 +667,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['固定提交的完整质量判定'],
         result: '用于当前版本质量判断。',
         failure: '通过仍不等于发布、部署或客户验收。',
-        sources: ['.gitlab-ci.yml'],
         more: '',
       },
       RESOURCE: {
@@ -765,20 +679,16 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '允许并行的任务不被误画成固定串行。',
         failure: '具体 Job 状态和时序使用 GitLab 真实 DAG。',
-        sources: ['.gitlab-ci.yml'],
         more: '',
       },
     },
     label: '服务器 CI',
   },
   recovery: {
+    document: { path: 'scripts/qa/README.md', headingId: '工作台如何发起和取消检查', label: '查看运行与恢复规则' },
     title: '失败、取消与资源清理',
     description:
       '失败并不是流程的空白终点。保留原因、结束精确进程、读回资源状态，才能判断接下来该修什么。',
-    source: [
-      'scripts/qa/run-gate-with-managed-database.mjs',
-      'scripts/qa/run-test-gate.mjs',
-    ],
     default: 'CLEAN',
     chart:
       'flowchart LR\n RUN["执行检查"] --> END{"结果"}\n END -->|"正常结束"| CLEAN["清理读回"]\n END -->|"失败 / 超时 / 取消"| STOP["记录并终止"] --> CLEAN\n CLEAN --> PROOF{"证据完整？"}\n PROOF -->|"是"| FINAL["真实终态"]\n PROOF -->|"否"| GAP["保留缺口"]\n FINAL -. "失败后" .-> FIX["修复与复验"]\n GAP --> FIX',
@@ -789,7 +699,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['实际启动正式 runner', '记录真实阶段与结果'],
         result: '持续记录本次执行。',
         failure: '不推测子步骤实时状态。',
-        sources: ['scripts/qa/run-test-gate.mjs'],
         more: '',
       },
       END: {
@@ -798,7 +707,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['通过、失败、超时、取消', '区分未开始与执行失败'],
         result: '留下真实结果分类。',
         failure: '取消和未运行不能记为通过。',
-        sources: ['scripts/qa/run-test-gate.mjs'],
         more: '',
       },
       STOP: {
@@ -807,7 +715,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['保存首个真实失败', '只终止本次精确进程组'],
         result: '停止继续消耗资源。',
         failure: '不终止其他任务的进程或数据库。',
-        sources: ['scripts/qa/run-gate-with-managed-database.mjs'],
         more: '',
       },
       CLEAN: {
@@ -820,10 +727,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '获得可核对的资源释放证据。',
         failure: '缺失清理事件或资源残留均不能通过。',
-        sources: [
-          'scripts/qa/run-gate-with-managed-database.mjs',
-          'scripts/qa/disposable-database-runner.mjs',
-        ],
         more: '',
       },
       PROOF: {
@@ -837,7 +740,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '据真实检查结果判断终态。',
         failure: '清理完成只证明收口；不会把测试失败改成成功。',
-        sources: ['scripts/qa/run-gate-with-receipt.mjs'],
         more: '',
       },
       FINAL: {
@@ -846,7 +748,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['通过仍需全部必要检查成功', '失败、取消各保留自身状态'],
         result: '结束本次操作记录。',
         failure: '不把重试最终成功写成首轮就通过。',
-        sources: ['scripts/qa/dev-quality-gate-operation-store.mjs'],
         more: '',
       },
       GAP: {
@@ -855,7 +756,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['标明具体缺项', '保留诊断与资源归属'],
         result: '当前结果不能证明通过。',
         failure: '不补造回执，不自动放行。',
-        sources: ['scripts/qa/run-gate-with-receipt.mjs'],
         more: '',
       },
       FIX: {
@@ -864,7 +764,6 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: ['代码、环境或清理分别修复', '运行必要受影响检查'],
         result: '产生新的可追溯证据。',
         failure: '原样重跑或加大超时不能替代根因修复。',
-        sources: ['scripts/qa/README.md', 'docs/product/自动化测试策略.md'],
         more: '',
       },
     },
@@ -912,7 +811,6 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
     failure: '任何一步非零退出都会停止提交。',
     flow: 'commit',
     node: 'SCOPE',
-    test: 'scripts/git-hooks/pre-commit.test.mjs',
   },
   'scripts/git-hooks/pre-commit.sh': {
     kind: '实际检查执行器',
@@ -927,7 +825,6 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
     failure: '发现问题即停止；修改工作区后，需要重新核对并暂存才能复验。',
     flow: 'commit',
     node: 'CHECK',
-    test: 'scripts/git-hooks/pre-commit.test.mjs',
   },
   '.githooks/commit-msg': {
     kind: 'Git 包装入口',
@@ -941,7 +838,6 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
     failure: '消息检查或范围核对失败均停止提交。',
     flow: 'commit',
     node: 'MSG',
-    test: 'scripts/git-hooks/commit-msg.test.mjs',
   },
   'scripts/git-hooks/commit-msg.sh': {
     kind: '提交标题校验',
@@ -957,7 +853,6 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
       '格式不合规不会形成提交。中文摘要是项目约定，当前正则并不检查摘要语言。',
     flow: 'commit',
     node: 'MSG',
-    test: 'scripts/git-hooks/commit-msg.test.mjs',
   },
   '.githooks/pre-push': {
     kind: 'Git 包装入口',
@@ -971,7 +866,6 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
     failure: '包装入口或实际执行器失败都会阻断推送。',
     flow: 'push',
     node: 'HOOK',
-    test: 'scripts/git-hooks/pre-push.test.mjs',
   },
   'scripts/git-hooks/pre-push.sh': {
     kind: '回执复核入口',
@@ -986,7 +880,6 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
     failure: '回执读取器缺失、身份不符或实时检查失败即停止。',
     flow: 'push',
     node: 'HOOK',
-    test: 'scripts/git-hooks/pre-push.test.mjs',
   },
   'scripts/git-hooks/commit-scope.py': {
     kind: '共享提交入口',
@@ -1000,7 +893,6 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
     failure: '范围或现场不满足合同就停止对应提交动作。',
     flow: 'commit',
     node: 'SCOPE',
-    test: 'scripts/git-hooks/commit-scope.test.mjs',
   },
   'scripts/qa/prepare-push.sh': {
     kind: '推送前准备入口',
@@ -1014,7 +906,6 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
     failure: '模式不合法、检查失败或清理不完整均不签发合格回执。',
     flow: 'push',
     node: 'ROUTE',
-    test: 'scripts/qa/pre-push-receipt.test.mjs',
   },
   'scripts/qa/pre-push-receipt.mjs': {
     kind: '共享准备 / 复核执行器',
@@ -1028,7 +919,6 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
     failure: '过期、身份漂移、检查不完整均不能放行。',
     flow: 'push',
     node: 'VALID',
-    test: 'scripts/qa/pre-push-receipt.test.mjs',
   },
   'scripts/setup-git-hooks.sh': {
     kind: '本机安装配置脚本',
@@ -1043,7 +933,6 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
       '仓库存在 Hook 文件，不等于当前 checkout 已启用；本页未读取本机启用状态。',
     flow: '',
     node: '',
-    test: '',
   },
 })
 
@@ -1059,9 +948,5 @@ export const QUALITY_GATE_RULE_VIEWS = Object.freeze([
   {
     value: 'flows',
     label: '执行流程',
-  },
-  {
-    value: 'tests',
-    label: '测试结构',
   },
 ])

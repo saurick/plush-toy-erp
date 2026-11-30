@@ -30,8 +30,8 @@ test('对照表逐项显示当前对象和结果维度的编码与含义', async
   for (const key of ['fact.finance', 'fact.production_wip_batch', 'master.lifecycle', 'fact.finance_credit_note']) {
     const flow = catalog.flows.find((item) => item.key === key)
     await harness.render(h(StateRulesView, { catalog, flow, state: null, onSelectState: () => {} }))
-    const dictionaries = [...harness.container.querySelectorAll('details')].filter((element) =>
-      element.querySelector('summary')?.textContent.endsWith('含义'))
+    const dictionaries = [...harness.container.querySelectorAll('.erp-dev-reading-section')].filter((element) =>
+      element.querySelector('h3')?.textContent.endsWith('含义'))
     assert.deepEqual(dictionaries.map((el) => [...el.querySelectorAll('dl > div')].map((row) => [
       row.querySelector('code').textContent,
       row.querySelector('dd').textContent,
@@ -101,7 +101,7 @@ test('规则阅读保留办理条件，不附源码清单或未治理的折叠�
     await harness.render(h(StateRulesView, { catalog, flow, state: null, onSelectState: () => {} }))
     assert.equal(harness.container.querySelectorAll('[data-source-reference]').length, 0, flow.label)
     assert.equal(harness.container.textContent.includes('查看规则依据'), false, flow.label)
-    assert.equal(harness.container.querySelectorAll('details:not(.erp-dev-disclosure)').length, 0, flow.label)
+    assert.equal(harness.container.querySelectorAll('details, summary').length, 0, flow.label)
     for (const path of flow.sourceRefs) {
       assert.equal(harness.container.textContent.includes(path.split('/').at(-1)), false, path)
     }

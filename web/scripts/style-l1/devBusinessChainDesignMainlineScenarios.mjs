@@ -28,7 +28,7 @@ export function createDevBusinessChainDesignMainlineScenarios({
         const nodes = editor.locator('[data-design-node]')
         const card = editor.locator('.erp-chain-design__card')
         const search = editor.getByRole('textbox', {
-          name: '搜索链路或业务节点',
+          name: '搜索节点库',
           exact: true,
         })
         await assertChainNodeFilters(page, editor, assert)
@@ -65,16 +65,17 @@ export function createDevBusinessChainDesignMainlineScenarios({
         ).not.toHaveCount(0)
         await card.getByRole('tab', { name: '上下游', exact: true }).click()
         await card
-          .getByRole('button', { name: '展开下游', exact: true })
+          .getByRole('button', { name: '显示直接下游', exact: true })
           .click()
         await expect(nodes).toHaveCount(2)
         await card
-          .getByRole('button', { name: '展开完整上下游', exact: true })
+          .getByRole('button', { name: '显示直接上游', exact: true })
           .click()
         assert(
-          (await working()).nodes.length > 5,
-          '只加入一个步骤也能展开完整的已登记路径'
+          (await working()).map.visibleIds.length > 2,
+          '从当前步骤加入已登记的直接上游'
         )
+        assert(!(await working()).map.visibleIds.includes('node:purchase_order'), '直接关系不载入远端节点')
         assert.deepEqual(
           (await working()).nodes.find((node) => node.id === anchor.id),
           anchor,
@@ -82,7 +83,7 @@ export function createDevBusinessChainDesignMainlineScenarios({
         )
         const expanded = await working()
         await card
-          .getByRole('button', { name: '展开完整上下游', exact: true })
+          .getByRole('button', { name: '显示直接上游', exact: true })
           .click()
         assert.deepEqual(await working(), expanded, '重复展开不复制节点或连线')
         await card
@@ -166,7 +167,7 @@ export function createDevBusinessChainDesignMainlineScenarios({
             .getByRole('button', { name: '适应画布全图', exact: true })
             .click()
           await expect(
-            editor.getByRole('button', { name: '更多视图操作', exact: true })
+            editor.getByRole('button', { name: '导出当前范围', exact: true })
           ).toBeInViewport()
           const bounds = await canvas.boundingBox()
           assert(

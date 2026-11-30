@@ -68,13 +68,6 @@ export const LEGACY_SOURCE_EXECUTION_FILES = Object.freeze({
       "bind the API to an injectable transport and import the production module directly",
     maxOccurrences: Object.freeze({ "javascript-data-url": 1 }),
   }),
-  "web/src/erp/api/workflowApi.test.mjs": Object.freeze({
-    reason:
-      "the workflow transport contract still uses an isolated source harness",
-    exitCondition:
-      "bind the workflow API to an injectable transport and import it directly",
-    maxOccurrences: Object.freeze({ "javascript-data-url": 1 }),
-  }),
   "web/src/erp/components/orderWorkflowActionGuards.test.mjs": Object.freeze({
     reason:
       "the JSX-adjacent guard is evaluated without a component test runner",

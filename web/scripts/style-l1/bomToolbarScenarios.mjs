@@ -22,7 +22,6 @@ export function createBOMToolbarScenarios(deps, base) {
       const toolbar = owner.getByRole('group', { name: 'BOM 选中对象操作', exact: true })
       const groups = owner.locator('.erp-bom-material-group')
       await toolbar.waitFor()
-      await owner.getByRole('button', { name: '全部展开', exact: true }).click()
       assert.equal(await groups.count(), 3)
       await assertBOMEditorDensity(editor)
       await assertBusinessLineItemsFooterSpacing(editor)

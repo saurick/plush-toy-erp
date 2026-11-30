@@ -12,13 +12,14 @@ import { createDevQualityGatePlugin } from './devQualityGatePlugin.mjs'
 import { createDevWebInstancePlugin } from './devWebInstancePlugin.mjs'
 import { createDevOperatorAuthPlugin } from './devOperatorAuthPlugin.mjs'
 import { createDevProjectSkillsPlugin } from './devProjectSkillsPlugin.mjs'
+import { createDevProductChangeRecordsPlugin } from './devProductChangeRecordsPlugin.mjs'
 import { getCustomerPackageSourcePath } from '../../config/customers/index.mjs'
 import {
   LOCAL_RUNTIME_PREFLIGHT_TIMEOUT_MS,
   runWebRuntimePreflight,
 } from '../../scripts/local-runtime-preflight.mjs'
 
-export { normalizeDevHttpsOrigin } from './devServerSecurity.mjs'
+export { isDevWorkbenchRequest, normalizeDevHttpsOrigin } from './devServerSecurity.mjs'
 
 export const DEV_WORKBENCH_SERVE_PLUGIN_NAMES = Object.freeze([
   'plush-dev-operator-auth',
@@ -33,6 +34,7 @@ export const DEV_WORKBENCH_SERVE_PLUGIN_NAMES = Object.freeze([
   'plush-dev-business-chain-audit',
   'plush-dev-permission-relationships',
   'plush-dev-project-skills',
+  'plush-dev-product-changes',
   'plush-dev-delivery-bridge',
 ])
 
@@ -48,6 +50,7 @@ export function createDevWorkbenchServePlugins({
   runtimeChecks = false,
   workbenchAccess = 'local',
   workbenchHttpsOrigin = '',
+  localWorkbench = false,
 } = {}) {
   if (command !== 'serve' || mode !== 'development') return []
   const recovery = createDevDatabaseMigrationRecoveryController({
@@ -69,7 +72,7 @@ export function createDevWorkbenchServePlugins({
       readAccessMode: () => workbenchAccess,
       httpsOrigin: workbenchHttpsOrigin,
     }),
-    createDevWebInstancePlugin({ isRecoveryActive: recovery.isActive }),
+    createDevWebInstancePlugin({ isRecoveryActive: recovery.isActive, localWorkbench }),
     recovery.plugin,
     createDevCustomerImportDryRunPlugin({
       allowDraftCreation: allowCustomerDraftCreation,
@@ -94,6 +97,7 @@ export function createDevWorkbenchServePlugins({
     createDevBusinessChainAuditPlugin({ projectRoot }),
     createDevPermissionRelationshipsPlugin({ projectRoot }),
     createDevProjectSkillsPlugin({ projectRoot }),
+    createDevProductChangeRecordsPlugin(),
     createDevDeliveryBridgePlugin({ projectRoot }),
   ].filter(Boolean)
 }

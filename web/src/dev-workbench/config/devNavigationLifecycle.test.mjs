@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { DEV_PAGE_TITLE_BY_ROUTE } from './devRoutes.mjs'
+import { createDevLazyRoute, loadDevRouteModule } from './devRouteModules.mjs'
 
 const devPageNavSource = readFileSync(
   new URL('../components/DevPageNav.jsx', import.meta.url),
@@ -26,6 +27,8 @@ test('dev route module registry covers every titled workbench route', () => {
       /createDevLazyRoute\(\s*(DEV_[A-Z_]+_ROUTE)\s*,/gu
     ),
   ].map((match) => match[1])
+  const [, alias] = devRoutesSource.match(/createDevLazyRoute\(\s*DEV_TESTING_ROUTE,\s*\(\) => import\('\.\/pages\/DevTestingPage\.jsx'\),\s*(DEV_QUALITY_ROUTE)\s*\)/u)
+  lazyRouteRegistrations.push(alias)
 
   assert.equal(
     lazyRouteRegistrations.length,
@@ -45,6 +48,14 @@ test('dev route module registry covers every titled workbench route', () => {
   )
 })
 
+test('lazy route aliases share the same registered import', async () => {
+  const module = { default: () => null }
+  createDevLazyRoute('/preview/a', async () => module, '/preview/b')
+  const primary = loadDevRouteModule('/preview/a')
+  assert.equal(loadDevRouteModule('/preview/b'), primary)
+  assert.equal(await primary, module)
+})
+
 test('dev navigation shows the latest route intent while a lazy route is pending', () => {
   assert.match(
     devPageNavSource,
@@ -61,7 +72,7 @@ test('dev navigation shows the latest route intent while a lazy route is pending
   assert.match(devPageNavSource, /aria-busy=\{routePending \|\| undefined\}/u)
   assert.equal(
     devPageNavSource.match(
-      /onClick=\{\(event\) =>\s*handleRouteIntent\(event, (?:item|area)\.route\)\s*\}/gu
+      /onClick=\{\(event\) =>\s*handleRouteIntent\(event, (?:area\.route|item\.route, item\.search)\)\s*\}/gu
     )?.length,
     2
   )
@@ -74,7 +85,11 @@ test('dev navigation ignores active re-clicks and preserves modified-link behavi
   )
   assert.match(
     devPageNavSource,
-    /if \(targetPathname === currentPathname\) \{[\s\S]*event\.preventDefault\(\)[\s\S]*return/u
+    /if \(targetPathname === currentPathname && targetSearch === currentSearch && \(routePending \|\| !location\.hash\)\) \{[\s\S]*event\.preventDefault\(\)[\s\S]*return/u
+  )
+  assert.match(
+    devPageNavSource,
+    /event\.preventDefault\(\)\s*if \(targetPathname === routedPathname\) onActiveRouteClick\?\.\(\)\s*return/u
   )
   assert.match(
     devPageNavSource,

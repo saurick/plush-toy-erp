@@ -21,6 +21,7 @@ import {
 const REPORT_DIRECTORY = 'output/qa/business-chain-audit'
 const MAX_JSON_BYTES = 8 * 1024 * 1024
 const MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
+const ISOLATED_BROWSER_SCOPES = new Set(['purchase-chain', 'fulfillment-chains', 'fulfillment-branches'])
 const CONTENT_TYPES = Object.freeze({
   '.json': 'application/json; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8',
@@ -125,6 +126,12 @@ function verifyBytes(bytes, entry) {
     throw invalid()
   }
 }
+
+async function readVerifiedFile(directory, entry, maxBytes = MAX_JSON_BYTES) {
+  const bytes = await readFile(directory, entry.path, maxBytes)
+  verifyBytes(bytes, entry)
+  return bytes
+}
 function artifactEntry(entry) {
   return (
     safeRelative(entry?.path) &&
@@ -155,8 +162,7 @@ async function readBatch(root, batch) {
   }
   const reportEntry = files.find((file) => file.path === 'report.json')
   if (!reportEntry) throw invalid()
-  const bytes = await readFile(directory, 'report.json')
-  verifyBytes(bytes, reportEntry)
+  const bytes = await readVerifiedFile(directory, reportEntry)
   const report = validateBusinessChainReport(JSON.parse(bytes.toString('utf8')))
   if (Object.hasOwn(report, 'definitionSnapshot')) {
     validateBusinessChainDefinitionSnapshot(
@@ -183,6 +189,33 @@ async function readBatch(root, batch) {
     if (error.code !== 'ENOENT') throw error
   }
   return { directory, report, files }
+}
+
+async function readBatchExecution({ directory, report, files }) {
+  const entry = files.find(({ path: file }) => file === 'lifecycle.json')
+  if (!entry) return { status: 'missing' }
+  try {
+    const bytes = await readVerifiedFile(directory, entry)
+    const lifecycle = JSON.parse(bytes.toString('utf8'))
+    if (
+      lifecycle.simulatedOnly === true &&
+      lifecycle.source?.commit === report.scope.sourceCommit &&
+      lifecycle.finishedAt === report.generatedAt &&
+      ['passed', 'failed'].includes(lifecycle.status) &&
+      ISOLATED_BROWSER_SCOPES.has(lifecycle.scope)
+    ) {
+      return {
+        status: 'verified',
+        environment: '执行机本地 · 隔离 PostgreSQL · 模拟数据',
+        finishedAt: lifecycle.finishedAt,
+        command: `node scripts/qa/transaction-browser-isolated.mjs --run --${lifecycle.scope}`,
+        outcome: lifecycle.status,
+      }
+    }
+  } catch (error) {
+    if (error.code === 'ENOENT') return { status: 'missing' }
+  }
+  return { status: 'unverified' }
 }
 
 export function createDevBusinessChainAuditService({
@@ -241,9 +274,13 @@ export function createDevBusinessChainAuditService({
     },
     async report(batch) {
       const project = await root()
-      const { report, files } = await readBatch(project, batch)
-      const currentRepository = await readIdentity(project).catch(() => null)
-      const currentDefinition = await readDefinition(project)
+      const batchEvidence = await readBatch(project, batch)
+      const { report, files } = batchEvidence
+      const [currentRepository, currentDefinition, execution] = await Promise.all([
+        readIdentity(project).catch(() => null),
+        readDefinition(project),
+        readBatchExecution(batchEvidence),
+      ])
       const { git: _git, scope, ...observations } = report
       const {
         frozenCopy: _frozenCopy,
@@ -254,6 +291,7 @@ export function createDevBusinessChainAuditService({
         batch,
         report: { ...observations, scope: publicScope },
         files,
+        execution,
         currentRepository,
         freshness: chainAuditFreshness(report, currentRepository),
         definitionComparison: compareBusinessChainReportDefinition(
@@ -269,8 +307,7 @@ export function createDevBusinessChainAuditService({
       const { directory, files } = await readBatch(project, batch)
       const entry = files.find((item) => item.path === file)
       if (!entry) throw invalid('该文件不在报告证据清单中', 404)
-      const bytes = await readFile(directory, entry.path, MAX_ARTIFACT_BYTES)
-      verifyBytes(bytes, entry)
+      const bytes = await readVerifiedFile(directory, entry, MAX_ARTIFACT_BYTES)
       return {
         bytes,
         contentType: CONTENT_TYPES[path.extname(file)],

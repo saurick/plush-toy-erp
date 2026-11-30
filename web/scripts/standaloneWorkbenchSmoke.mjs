@@ -12,7 +12,7 @@ import { chromium } from 'playwright'
 import { createStandaloneWorkbenchServer } from '../dev-server/standaloneWorkbench.mjs'
 import { hashWorkbenchPassword } from '../dev-server/workbenchSession.mjs'
 import { createQualityGateStyleSummary } from './style-l1/devQualityGateScenarios.mjs'
-import { readQualityGateTestDirectory } from '../dev-server/devQualityGateTestDirectory.mjs'
+import { buildQualityGateGovernance } from '../../scripts/qa/quality-gate-catalog.mjs'
 import { assertButtonSpacing } from './style-l1/buttonSpacingAssertions.mjs'
 import { assertControlPreviewThemeIsolation } from './style-l1/controlThemeAssertions.mjs'
 import { openERPAppearance } from './style-l1/themeAssertions.mjs'
@@ -48,7 +48,6 @@ let writes = 0
 const requests = []
 const checks = []
 const errors = []
-const testDirectory = await readQualityGateTestDirectory(root)
 const certificateRoot = await mkdtemp(
   path.join(os.tmpdir(), 'workbench-browser-tls-')
 )
@@ -156,15 +155,17 @@ try {
               return
             }
             const quality = pathname === '/__dev/api/qa/quality-gates'
-            const directory = pathname === '/__dev/api/qa/quality-gates/test-directory'
-            response.writeHead(quality || directory ? 200 : 503, {
+            const governance = pathname === '/__dev/api/qa/quality-gates/governance'
+            const summary = createQualityGateStyleSummary('passed')
+            response.writeHead(quality || governance ? 200 : 503, {
               'content-type': 'application/json',
             })
             response.end(
               JSON.stringify(
                 quality
-                  ? createQualityGateStyleSummary('passed')
-                  : directory ? testDirectory : { message: '隔离验收中未提供该数据' }
+                  ? summary
+                  : governance ? buildQualityGateGovernance({ changedFiles: [], operations: [], receipts: {}, repository: summary.repository, filter: 'all', q: '' })
+                    : { message: '隔离验收中未提供该数据' }
               )
             )
           }),
@@ -224,11 +225,16 @@ try {
   await page.getByRole('button', { name: '进入对应流程', exact: true }).click()
   await page.locator('[data-mermaid-node-id="MSG"]').first().waitFor()
   await page.getByRole('region', { name: '门禁节点说明', exact: true }).getByText('提交标题检查', { exact: true }).waitFor()
-  await page.getByRole('button', { name: '返回 Hook 入口', exact: true }).click()
-  await page.getByRole('button', { name: 'scripts/git-hooks/commit-msg.test.mjs · 定位', exact: true }).click()
-  await page.getByRole('button', { name: 'scripts/git-hooks/commit-msg.test.mjs', exact: true }).waitFor()
+  await page.getByRole('link', { name: '查看本地提交规则', exact: true }).waitFor()
+  await page.getByRole('tab', { name: 'Hook 入口', exact: true }).click()
+  await page.getByRole('link', { name: '查看 Git Hook 规则', exact: true }).waitFor()
+  await page.goto(`${origin}/__dev/quality-gates?view=governance&guide=tests`)
+  await page.waitForURL((url) => url.searchParams.get('guide') === 'catalog')
+  await page.getByRole('tab', { name: '门禁目录', exact: true, selected: true }).waitFor()
+  assert.equal(await page.getByRole('tab', { name: '测试结构', exact: true }).count(), 0)
+  assert.equal(requests.some(({ path }) => path === '/__dev/api/qa/quality-gates/test-directory'), false)
   await assertNoHorizontalOverflow(page, 'built quality gate rules')
-  checks.push('built quality rules preserve Hook-to-node-to-test navigation and reuse the formal test directory without writes')
+  checks.push('built quality rules preserve Hook-to-node navigation, provide project rule links, and recover the retired deep link')
   await page.goto(`${origin}/__dev/quality-gates?view=run`)
   await page.getByRole('tab', { name: '诊断历史', exact: true }).waitFor()
 
@@ -261,11 +267,16 @@ try {
   }
   checks.push('built standalone compares purchase/production tab responsibilities and reuses the four-business toolbar with local-only state and downloads')
 
-  const componentCatalog = createDevSharedComponentScenarios({ assert, assertNoHorizontalOverflow, outputDir: output })
-    .find(({ name }) => name === 'dev-ui-shared-component-catalog')
-  await page.goto(`${origin}${componentCatalog.path}`)
-  await componentCatalog.verify(page)
-  checks.push('built component catalog retains local sample links, consumer guidance and document return state without business shortcuts')
+  const componentScenarios = createDevSharedComponentScenarios({ assert, assertNoHorizontalOverflow, outputDir: output })
+  const desktopViewport = page.viewportSize()
+  for (const name of ['dev-ui-shared-component-catalog', 'dev-ui-component-directory-search', 'dev-ui-sample-outline-rendering']) {
+    const scenario = componentScenarios.find((entry) => entry.name === name)
+    await page.setViewportSize(scenario.viewport)
+    await page.goto(`${origin}${scenario.path}`)
+    await scenario.verify(page)
+  }
+  await page.setViewportSize(desktopViewport)
+  checks.push('built component catalog retains guidance, directory search restores keyboard navigation, and sample outlines retain visible edges')
 
   await page.goto(
     `${origin}/__dev/flow-explorer?chain=purchase_to_inventory&step=purchase_quality%3Aposts_fact%3Apurchase_accepted`
@@ -283,7 +294,11 @@ try {
     await purchaseStep.getByRole('button', { name: /运行/u }).count(),
     0
   )
-  assert.equal(await purchaseStep.getByRole('link').count(), 0)
+  const purchaseRules = purchaseStep.getByRole('link', { name: '查看本链业务流程与岗位规则', exact: true })
+  const purchaseRulesURL = new URL(await purchaseRules.getAttribute('href'), page.url())
+  assert.equal(purchaseRulesURL.searchParams.get('path'), 'docs/workflow/业务与协同流程地图.md')
+  assert.equal(decodeURIComponent(purchaseRulesURL.hash), '#采购到货质检与入库')
+  assert.equal(await purchaseRules.getAttribute('target'), '_blank')
   assert.equal(await purchaseStep.getAttribute('data-chain-step-verification'), 'purchase_quality:posts_fact:purchase_accepted')
   await verificationDrawer.getByRole('button', { name: '关闭', exact: true }).click()
   await verificationDrawer.waitFor({ state: 'hidden' })
@@ -320,16 +335,31 @@ try {
   await page.screenshot({ path: path.join(output, 'business-rules-credit-note-4k.png'), fullPage: true })
   checks.push('built business rules preserve classification selection and immutable red-entry references')
 
-  await page.goto(`${origin}/__dev/testing?view=server`)
+  await page.goto(`${origin}/__dev/quality`)
+  await page.getByRole('heading', { name: '测试总览', exact: true }).waitFor()
+  const testingTabs = page.getByRole('tablist', { name: '测试总览视图', exact: true })
+  await testingTabs.getByRole('tab', { name: '链路与覆盖', exact: true, selected: true }).waitFor()
+  await page.getByRole('table', { name: '最近验证结果', exact: true }).waitFor()
+  assert.equal(new URL(page.url()).pathname, '/__dev/quality')
+  const deliveryReadCount = requests.filter(({ path }) => path === '/__dev/api/delivery/summary').length
+  await page.getByRole('group', { name: '测试验证工作入口', exact: true }).getByRole('link', { name: 'CI 与服务器', exact: true }).click()
+  await page.getByRole('heading', { name: 'CI 与服务器', exact: true }).waitFor()
+  const verificationTabs = page.getByRole('tablist', { name: 'CI 与服务器视图', exact: true })
+  const verification = page.getByRole('tabpanel', { name: '流水线与报告', exact: true })
+  assert.equal(new URL(page.url()).searchParams.get('view'), 'server')
+  assert.equal(await page.getByRole('table', { name: '测试验证工具清单' }).count(), 0)
+  await verification.getByText('完整 CI 通过', { exact: true }).waitFor()
+  await verification.getByRole('link', { name: '查看 GitLab 测试报告', exact: true }).waitFor()
+  const qualityReadCount = requests.filter(({ path }) => path === '/__dev/api/qa/quality-gates').length
+  await verificationTabs.getByRole('tab', { name: '浏览器作业', exact: true }).click()
+  assert.equal(new URL(page.url()).searchParams.get('section'), 'browser')
+  const browserJobs = page.getByRole('region', { name: '浏览器回归作业', exact: true })
+  await browserJobs.getByRole('link', { name: 'quality_browser 1/2', exact: true }).waitFor()
+  assert.equal(requests.filter(({ path }) => path === '/__dev/api/qa/quality-gates').length, qualityReadCount)
+  assert.equal(requests.filter(({ path }) => path === '/__dev/api/delivery/summary').length, deliveryReadCount)
+  await verificationTabs.getByRole('tab', { name: '目标环境', exact: true }).click()
+  assert.equal(new URL(page.url()).searchParams.get('section'), 'targets')
   const targetResults = page.getByRole('table', { name: '目标服务器验证结果', exact: true })
-  await targetResults.getByText('历史 CI 通过', { exact: true }).waitFor()
-  assert.equal(await targetResults.getByText('完整 CI 通过', { exact: true }).count(), 0)
-  await targetResults.getByRole('button', { name: '查看 CI', exact: true }).click()
-  const ciDetails = page.getByRole('dialog', { name: 'GitLab CI 证据', exact: true })
-  await ciDetails.getByText('本条是对应提交的 CI 记录，未证明当前工作区通过。', { exact: true }).waitFor()
-  await ciDetails.getByText('完整 CI 通过', { exact: true }).waitFor()
-  await ciDetails.locator('.ant-drawer-close').click()
-  await ciDetails.waitFor({ state: 'hidden' })
   await page
     .getByText('目标服务器状态读取失败，请重新读取。', { exact: true })
     .waitFor()
@@ -338,8 +368,14 @@ try {
       .getByRole('table', { name: '目标服务器验证结果', exact: true })
       .locator('tbody tr')
       .count(),
-    4
+    3
   )
+  assert.equal(await targetResults.getByRole('rowheader', { name: 'GitLab CI', exact: true }).count(), 0)
+  assert.equal(requests.filter(({ path }) => path === '/__dev/api/qa/quality-gates').length, qualityReadCount)
+  await page.goBack()
+  await browserJobs.waitFor()
+  await page.goForward()
+  await targetResults.waitFor()
   for (const width of [1024, 1280, 1920]) {
     await page.setViewportSize({ width, height: 1080 })
     const dimensions = await page.evaluate(() => ({
@@ -358,7 +394,7 @@ try {
     'built verification preserves CI on target failure at three desktop widths'
   )
   await page.goto(`${origin}/__dev/testing?view=coverage`)
-  await page.getByRole('heading', { name: '测试执行', exact: true }).waitFor()
+  await page.getByRole('heading', { name: '本地覆盖报告', exact: true }).waitFor()
   await page.locator('[aria-label="测试覆盖状态"]').waitFor()
   assert.equal(new URL(page.url()).searchParams.get('view'), 'coverage')
   assert.equal(

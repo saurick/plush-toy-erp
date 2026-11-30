@@ -25,11 +25,11 @@ import {
 } from "./lib/repository-identity.mjs";
 import { businessRuleTestResults } from "./verify-go-test-json.mjs";
 import { verifyNodeTestSummary } from "./verify-node-test-summary.mjs";
+import { readNamedNodeTest } from "./lib/node-named-test-evidence.mjs";
 import { buildCoverageReport } from "./test-coverage-report.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const reportName = "business-consistency.latest.json";
-const emptyCounts = () => ({ executed: 0, passed: 0, failed: 0, skipped: 0 });
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 export function consistencyCommands() {
@@ -70,32 +70,9 @@ export function consistencyCommands() {
 }
 
 export function parseConsistencyTap(text, file) {
-  const lines = String(text).split("\n");
   return businessConsistencyTests("web")
     .filter((entry) => entry.file === file)
-    .map((entry) => {
-      const matches = lines.flatMap((line, index) =>
-        /^(?:not ok|ok) \d+ - /u.test(line) &&
-        line.replace(/^(?:not ok|ok) \d+ - /u, "").replace(/ #.*$/u, "") === entry.name
-          ? [index] : [],
-      );
-      const counts = emptyCounts();
-      let status = "missing";
-      if (matches.length === 1) {
-        const end = matches[0];
-        const start = lines.lastIndexOf(`# Subtest: ${entry.name}`, end);
-        const children = start < 0 ? [] : lines.slice(start + 1, end)
-          .filter((line) => /^\s+(?:not ok|ok) \d+ - /u.test(line));
-        for (const line of [...children, lines[end]]) {
-          counts.executed += 1;
-          if (/#\s+(?:SKIP|TODO)\b/iu.test(line)) counts.skipped += 1;
-          else if (line.trimStart().startsWith("not ok")) counts.failed += 1;
-          else counts.passed += 1;
-        }
-        status = counts.failed ? "failed" : counts.skipped ? "skipped" : "passed";
-      }
-      return { id: businessTestKey(entry), status, counts };
-    });
+    .map((entry) => readNamedNodeTest(text, entry));
 }
 
 export function runConsistencyCommand(command) {

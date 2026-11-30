@@ -10,48 +10,39 @@ import {
   DEV_TESTING_COVERAGE_WRITE_COMMAND,
   DEV_TESTING_ROUTE,
   DEV_TESTING_STRATEGY_SOURCE_PATH,
+  getDevTestingEnvironment,
+  resolveDevTestingView,
   buildDevTestingCoverageSectionSummaries,
   formatDevTestingCoverageMetric,
   getDevTestingCoverageStatusMeta,
-  getDevTestingEnvironment,
   isDevTestingEnabled,
   normalizeDevTestingCoverageEnvelope,
   normalizeDevTestingCoverageSnapshot,
   parseDevTestingCoverageSection,
-  parseDevTestingStrategyGuide,
-  resolveDevTestingView,
 } from './devTesting.mjs'
 
-test('devTesting: 测试验证沿用开发态入口和只读测试数据口径', () => {
+test('devTesting: 只通过开发态独立路径暴露', () => {
   assert.equal(DEV_TESTING_ROUTE, '/__dev/testing')
-  assert.equal(DEV_TESTING_STRATEGY_SOURCE_PATH, 'docs/product/自动化测试策略.md')
+  assert.equal(
+    DEV_TESTING_STRATEGY_SOURCE_PATH,
+    'docs/product/自动化测试策略.md'
+  )
   assert.equal(isDevTestingEnabled({ DEV: true }), true)
   assert.equal(isDevTestingEnabled({ DEV: false }), false)
+  assert(!DEV_TESTING_ROUTE.startsWith('/erp/'))
   assert.equal(DEV_TESTING_COVERAGE_API_PATH, '/__dev/api/qa/coverage')
-  assert.equal(DEV_TESTING_COVERAGE_REPORT_SCHEMA, 'plush-test-coverage-report/v1')
-  assert.equal(DEV_TESTING_COVERAGE_COLLECT_COMMAND, 'node scripts/qa/test-coverage-collect.mjs --profile baseline --write')
-  assert.equal(DEV_TESTING_COVERAGE_WRITE_COMMAND, 'node scripts/qa/test-coverage-report.mjs --write')
-  for (const standalone of [false, true]) {
-    assert.equal(getDevTestingEnvironment('coverage', standalone).kind, standalone ? 'server' : 'local')
-  }
-})
-
-test('devTesting: 旧预设书签打开测试指引，维持回执和源码入口', () => {
-  const view = (search, hash) => resolveDevTestingView(new URLSearchParams(search), hash)
-  assert.equal(view('view=commands'), 'guide')
-  assert.equal(view('view=tiers'), 'tiers')
-  assert.equal(view('view=test-sources'), 'test-sources')
-  assert.equal(view('view=coverage&coverage=acceptance', '#coverage-browser'), 'ci')
-  assert.equal(view('view=coverage&coverage=acceptance&reportSource=snapshot', '#coverage-browser'), 'coverage')
-  assert.equal(view('view=https://invalid.example'), 'overview')
-})
-
-test('devTesting: 测试指引读取正式测试策略', () => {
-  const strategy = readFileSync(new URL('../../../../docs/product/自动化测试策略.md', import.meta.url), 'utf8')
-  const guide = parseDevTestingStrategyGuide(strategy)
-  for (const topic of ['methods', 'tools', 'devices', 'growth', 'evidence']) {
-    assert(guide[topic].rows.length > 0, `missing ${topic} in the maintained test strategy`)
-  }
+  assert.equal(
+    DEV_TESTING_COVERAGE_REPORT_SCHEMA,
+    'plush-test-coverage-report/v1'
+  )
+  assert.equal(
+    DEV_TESTING_COVERAGE_COLLECT_COMMAND,
+    'node scripts/qa/test-coverage-collect.mjs --profile baseline --write'
+  )
+  assert.equal(
+    DEV_TESTING_COVERAGE_WRITE_COMMAND,
+    'node scripts/qa/test-coverage-report.mjs --write'
+  )
 })
 
 test('devTesting: 覆盖报告分层归一化且不合并为全系统百分比', () => {
@@ -418,6 +409,35 @@ test('devTesting: 覆盖接口缺失、失败和错误 schema 均 fail closed', 
   )
 })
 
+test('devTesting: 总览、报告和旧轮次深链解析为只读视图', () => {
+  for (const [search, expected] of [
+    ['', 'overview'], ['view=overview', 'overview'], ['view=unknown', 'overview'],
+    ['view=coverage&coverage=rules&round=existing-round', 'coverage'], ['view=pressure&report=history-baseline', 'pressure'],
+    ['view=server', 'server'], ['view=full-acceptance', 'full-acceptance'],
+    ['view=round&round=existing-round', 'archive'], ['view=results', 'archive'],
+    ['view=case-library', 'coverage'], ['view=tiers', 'guide'], ['view=closeout', 'closeout'],
+  ]) assert.equal(resolveDevTestingView(new URLSearchParams(search)), expected)
+})
+
+test('devTesting: 当前执行端、服务器证据与通用资料保留实际来源', () => {
+  for (const standalone of [false, true]) {
+    assert.equal(getDevTestingEnvironment('server', standalone).kind, 'server')
+    for (const view of ['guide', 'usability']) assert.equal(getDevTestingEnvironment(view, standalone).kind, 'reference')
+    for (const view of ['coverage', 'chains']) {
+      assert.equal(getDevTestingEnvironment(view, standalone).label, standalone ? '报告来源：服务器工作台' : '报告来源：本地工作台')
+      assert.match(getDevTestingEnvironment(view, standalone).detail, /原始执行环境和范围按报告内证据核对/u)
+    }
+  }
+})
+
+test('devTesting: 只读核对保留报告、Git 接线和命令来源', () => {
+  const testingPageSource = readFileSync(new URL('../pages/DevTestingPage.jsx', import.meta.url), 'utf8')
+  assert.match(testingPageSource, /buildDevTestingCoverageSectionSummaries\(report\)/u)
+  assert.match(testingPageSource, /DEV_TESTING_GIT_CLOSEOUT_STAGES\.map/u)
+  assert.match(testingPageSource, /页面只复制仓库固定命令/u)
+  assert.doesNotMatch(testingPageSource, /createDevCoverageOperationClient|startTestingAction|generateTestingPlan|VerificationRoundWorkspace/u)
+})
+
 test('coverage section URL parsing rejects unknown and repeated values', () => {
   for (const { value } of DEV_TESTING_COVERAGE_SECTIONS) {
     assert.equal(
@@ -473,11 +493,11 @@ test('coverage tabs expose failures in hidden groups and do not infer success fr
   )
   assert.equal(
     statuses({ codeCoverage: { go: { status: 'passed' } } }).code,
-    'partial'
+    'not_collected'
   )
   assert.equal(
     statuses({ acceptance: { postgres: { status: 'passed' } } }).acceptance,
-    'partial'
+    'not_collected'
   )
   assert.equal(
     statuses({ businessCoverage: { total: 2, executed: 2, passed: 2 } })
@@ -489,18 +509,18 @@ test('coverage tabs expose failures in hidden groups and do not infer success fr
 test('coverage tabs distinguish collected, applicable passes, missing evidence and unknown states', () => {
   const summarizeCode = (go, web) =>
     buildDevTestingCoverageSectionSummaries({
-      codeCoverage: { go: { status: go }, web: { status: web } },
+      codeCoverage: { go, web },
     })[0].status
-  assert.equal(summarizeCode('passed', 'not_applicable'), 'passed')
-  assert.equal(
-    summarizeCode('not_applicable', 'not_applicable'),
-    'not_applicable'
-  )
-  assert.equal(summarizeCode('collected', 'collected'), 'collected')
-  assert.equal(summarizeCode('passed', 'collected'), 'partial')
-  assert.equal(summarizeCode('passed', 'missing'), 'partial')
-  assert.equal(summarizeCode('passed', 'unknown'), 'partial')
-  assert.equal(summarizeCode('blocked', 'failed'), 'failed')
+  const passed = { status: 'passed', counts: { executed: 1, passed: 1 } }
+  const collected = { status: 'collected', metrics: { lines: { collected: true } } }
+  const notApplicable = { status: 'not_applicable', required: false }
+  assert.equal(summarizeCode(passed, notApplicable), 'passed')
+  assert.equal(summarizeCode(notApplicable, notApplicable), 'not_collected')
+  assert.equal(summarizeCode(collected, collected), 'collected')
+  assert.equal(summarizeCode(passed, collected), 'collected')
+  assert.equal(summarizeCode(passed, { status: 'missing', required: true }), 'partial')
+  assert.equal(summarizeCode(passed, { status: 'unknown', required: true }), 'partial')
+  assert.equal(summarizeCode({ status: 'blocked' }, { status: 'failed' }), 'failed')
 })
 
 test('coverage tabs inherit normalized fail-closed evidence rather than raw success labels', () => {
@@ -510,7 +530,10 @@ test('coverage tabs inherit normalized fail-closed evidence rather than raw succ
     report: {
       schemaVersion: DEV_TESTING_COVERAGE_REPORT_SCHEMA,
       snapshot: { kind: 'isolated' },
-      codeCoverage: { go: { ...item, executed: 0, passed: 0 }, web: item },
+      codeCoverage: {
+        go: { ...item, required: true, executed: 0, passed: 0 },
+        web: item,
+      },
       businessCoverage: {
         ...item,
         domains: [
@@ -527,7 +550,7 @@ test('coverage tabs inherit normalized fail-closed evidence rather than raw succ
         ],
       },
       gates: [{ ...item, skipped: 1 }],
-      acceptance: { postgres: item },
+      acceptance: { postgres: item, browser: { status: 'passed', required: true } },
     },
   })
   const statuses = Object.fromEntries(

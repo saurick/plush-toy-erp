@@ -275,14 +275,14 @@ export default function WorkflowTaskIdentity({
     <div className="erp-task-identity" aria-label="任务关联内容">
       <IdentityItem item={identity.first} thumbnail={thumbnail} copyable={copyable} summaryCopyable={summaryCopyable} />
       {identity.remainingItems.length ? (
-        <details key={task?.id} className="erp-task-identity__more">
-          <summary>
-            展开其余 {identity.remainingItems.length} 项关联内容
-          </summary>
+        <section key={task?.id} className="erp-task-identity__more">
+          <h3>
+            其余 {identity.remainingItems.length} 项关联内容
+          </h3>
           {identity.remainingItems.map((item, index) => (
             <IdentityItem key={index} item={item} copyable={copyable} summaryCopyable={summaryCopyable} />
           ))}
-        </details>
+        </section>
       ) : null}
     </div>
   )

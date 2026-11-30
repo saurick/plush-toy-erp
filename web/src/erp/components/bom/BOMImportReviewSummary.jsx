@@ -42,9 +42,9 @@ export default function BOMImportReviewSummary({ form, review, productOptions })
         <span role="status">{issueText}</span>
       )}
       {quantityNotice ? <span>{quantityNotice}</span> : null}
-      <details>
-        <summary className="erp-bom-import-review__context">
-          <span className="erp-bom-import-review__toggle">导入详情</span>
+      <section>
+        <h3 className="erp-bom-import-review__context">
+          <span className="erp-bom-import-review__title">导入详情</span>
           <span>
             已读取 {review.rowCount} 条 BOM 明细 · 原表产品：
             {review.productCode || review.productName || '原表未填写'}
@@ -53,7 +53,7 @@ export default function BOMImportReviewSummary({ form, review, productOptions })
               ? `已关联：${referenceLabel(productOptions, productID, '产品')}`
               : '尚未关联，请在上方选择对应产品档案'}
           </span>
-        </summary>
+        </h3>
         <div className="erp-bom-import-review__details">
           <span>
             来源：{review.fileName} / {review.sheetName}
@@ -70,7 +70,7 @@ export default function BOMImportReviewSummary({ form, review, productOptions })
               : '文件仅在当前浏览器解析；保存时只创建 BOM 草稿，并把来源文件名写入备注，不会自动上传原文件或创建主数据。'}
           </span>
         </div>
-      </details>
+      </section>
     </div>
   )
 }

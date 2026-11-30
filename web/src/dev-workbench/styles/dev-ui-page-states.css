@@ -1,3 +1,7 @@
+.erp-page-state-examples {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .erp-page-state-examples > .erp-control-example-row .ant-select {
   min-width: 164px;
 }

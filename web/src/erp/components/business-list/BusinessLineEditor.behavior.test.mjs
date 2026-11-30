@@ -8,7 +8,6 @@ async function example(t, { mobile = false, readOnly = false } = {}) {
   const [{ Form, Input, Button }, { default: Groups }, { BusinessLineItemRow: Row }, { BusinessPageContext }] = await Promise.all([
     import('antd'), import('./BusinessGroupedLineItems.jsx'), import('./BusinessLineItemsTable.jsx'), import('../../hooks/useBusinessPageContext.js'),
   ])
-  const { revealBusinessLineItemErrors } = await import('./businessLineItemDisclosure.mjs')
   let form
   function Example() {
     [form] = Form.useForm()
@@ -37,7 +36,7 @@ getGroup: (item) => ({ key: item.name, label: item.name }),
   const root = () => document.querySelector('.erp-line-editor')
   const selected = () => root().querySelector('[data-line-editor-selected="true"]')
   const row = (index) => root().querySelectorAll('tbody.erp-editable-line-group')[index]
-  return { ui, form, root, selected, row, revealBusinessLineItemErrors }
+  return { ui, form, root, selected, row }
 }
 
 test('点击或聚焦明细直接选行，顶部操作跟随当前行且保留字段节点与草稿', async (t) => {
@@ -57,14 +56,11 @@ test('点击或聚焦明细直接选行，顶部操作跟随当前行且保留�
   await act(() => name.focus())
   await ui.fill(name, '本单面料')
   assert.equal(selected().textContent.includes('第 1 行 · 本单面料'), true, '键盘进入字段后操作对象跟随所在行')
-  await ui.click(second.querySelector('button[aria-controls]'))
-  assert.equal(selected().textContent.includes('第 1 行 · 本单面料'), true, '展开另一行保持原操作对象')
   await act(() => note.focus())
   await ui.fill(note, '保留当前行备注')
   assert.equal(selected().textContent.includes('第 2 行 · 填充棉'), true)
   assert.equal(row(0).querySelector('[id$="name"]') === name, true)
-  await ui.click(second.querySelector('button[aria-controls]'))
-  assert.equal(second.querySelector('.erp-line-item-table__details-row').hidden, true)
+  assert.equal(second.querySelector('.erp-line-item-table__details-row').hidden, false)
   assert.equal(second.querySelector('[id$="note"]') === note, true)
   assert.equal(form.getFieldValue(['items', 1, 'note']), '保留当前行备注')
   await ui.click(selected().querySelector('button[aria-label="清空明细选择"]'))
@@ -83,17 +79,15 @@ test('点击或聚焦明细直接选行，顶部操作跟随当前行且保留�
   assert.deepEqual(Object.keys(form.getFieldsValue(true)), ['items'])
 })
 
-test('隐藏资料校验在同步定位前展开，重复相同错误仍能定位', async (t) => {
-  const { ui, form, row, revealBusinessLineItemErrors } = await example(t)
+test('资料校验保持错误字段可见并保留节点', async (t) => {
+  const { ui, form, row } = await example(t)
   const second = row(1)
   const input = second.querySelector('[id$="note"]')
-  assert.equal(second.querySelector('.erp-line-item-table__details-row').hidden, true)
+  assert.equal(second.querySelector('.erp-line-item-table__details-row').hidden, false)
   await act(() => form.setFieldValue(['items', 1, 'note'], ''))
   let errors
   await act(async () => { try { await form.validateFields() } catch (error) { errors = error.errorFields } })
-  await act(() => { revealBusinessLineItemErrors(form, errors); assert.equal(second.querySelector('.erp-line-item-table__details-row').hidden, false) })
-  await ui.click(second.querySelector('button[aria-controls]'))
-  await act(() => { revealBusinessLineItemErrors(form, errors); assert.equal(second.querySelector('.erp-line-item-table__details-row').hidden, false) })
+  assert.deepEqual(errors.map((field) => field.name), [['items', 1, 'note']])
   assert.equal(second.querySelector('[id$="note"]') === input, true)
   await ui.fill(input, '已补齐')
   let saved
@@ -102,12 +96,9 @@ test('隐藏资料校验在同步定位前展开，重复相同错误仍能定�
 })
 
 test('只读保留资料导航；手机保留完整表单与就近行操作', async (t) => {
-  const { ui, root, row } = await example(t, { readOnly: true })
+  const { root, row } = await example(t, { readOnly: true })
   assert.equal(root().querySelectorAll('.erp-line-editor__row-marker input[type="radio"]').length, 0)
   assert.equal(root().querySelectorAll('.erp-line-editor__action-host').length, 0)
-  const toggle = row(0).querySelector('button[aria-controls]')
-  assert.equal(toggle.disabled, false)
-  await ui.click(toggle)
   assert.equal(row(0).querySelector('.erp-line-item-table__details-row').hidden, false)
   assert.equal(row(0).querySelector('[id$="note"]').disabled, true)
 })

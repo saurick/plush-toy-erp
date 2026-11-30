@@ -145,3 +145,14 @@ test('navigation lint rejects bypasses while allowing shared controls and ordina
   )
   assert.deepEqual(allowed, [])
 })
+
+test('preview popups retain their anchored presentation', () => {
+  const preview = readFileSync(new URL('../../docs/product/ui-design/index.html', import.meta.url), 'utf8')
+  const popup = /\bclass="[^"]*\b(?:task-copy-menu|business-action-menu|prototype-supplemental-help|prototype-action-popup)\b[^"]*"/u
+  const marker = /\sdata-preview-popup(?:\s|=|>)/u
+  const tags = [...preview.matchAll(/<details\b[^>]*>/gu)]
+  assert(tags.some(([tag]) => popup.test(tag)))
+  for (const [tag] of tags) {
+    assert.equal(marker.test(tag), popup.test(tag), tag)
+  }
+})

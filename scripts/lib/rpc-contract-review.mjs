@@ -85,7 +85,7 @@ function fieldContract(field, request) {
     result.required = field.required || '可选'
     result.nullable = field.nullable === true
     if (field.requiredWhen?.length) result.requiredWhen = field.requiredWhen
-    // Descriptions carry parser defaults; source paths and line numbers do not.
+    // Include parser defaults in contract comparisons and keep source references as review context.
     result.description = field.description || ''
   }
   return stable(result)

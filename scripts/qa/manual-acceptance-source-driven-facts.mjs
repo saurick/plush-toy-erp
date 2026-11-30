@@ -2490,7 +2490,7 @@ async function passCurrentProductionWIPQualityGate(rpc, batchID) {
   );
 }
 
-async function advanceProductionWIPRoute({
+export async function advanceProductionWIPRoute({
   rpc,
   order,
   item,

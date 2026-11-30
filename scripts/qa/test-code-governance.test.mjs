@@ -116,7 +116,7 @@ test("test code governance keeps source-execution debt shrink-only and reports s
     report.sourceExecutionFiles,
     Object.keys(LEGACY_SOURCE_EXECUTION_FILES).sort(),
   );
-  assert.equal(report.sourceExecutionEntries.length, 9);
+  assert.equal(report.sourceExecutionEntries.length, 8);
   assert.deepEqual(report.sourceExecutionPolicyViolations, []);
   assert.deepEqual(report.staleSourceExecutionRules, []);
   assert.deepEqual(report.invalidSourceExecutionAllowlist, []);

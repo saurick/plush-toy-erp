@@ -1338,11 +1338,18 @@ func purchaseOrderDraftReservedQuantities(
 	client *ent.Client,
 	orderItemIDs []int,
 ) (map[int]decimal.Decimal, error) {
-	reservedByItemID := make(map[int]decimal.Decimal, len(orderItemIDs))
-	if len(orderItemIDs) == 0 {
-		return reservedByItemID, nil
+	items, err := purchaseOrderAwaitingInboundItems(ctx, client, orderItemIDs)
+	if err != nil {
+		return nil, err
 	}
-	draftItems, err := client.PurchaseReceiptItem.Query().
+	return purchaseOrderReservedQuantities(items), nil
+}
+
+func purchaseOrderAwaitingInboundItems(ctx context.Context, client *ent.Client, orderItemIDs []int) ([]*ent.PurchaseReceiptItem, error) {
+	if len(orderItemIDs) == 0 {
+		return nil, nil
+	}
+	return client.PurchaseReceiptItem.Query().
 		Where(
 			purchasereceiptitem.PurchaseOrderItemIDIn(orderItemIDs...),
 			purchaseReceiptItemAwaitingInboundPredicate(),
@@ -1351,17 +1358,17 @@ func purchaseOrderDraftReservedQuantities(
 			),
 		).
 		All(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, draftItem := range draftItems {
-		if draftItem.PurchaseOrderItemID == nil {
-			continue
+}
+
+func purchaseOrderReservedQuantities(items []*ent.PurchaseReceiptItem) map[int]decimal.Decimal {
+	quantities := make(map[int]decimal.Decimal)
+	for _, item := range items {
+		if item.PurchaseOrderItemID != nil {
+			id := *item.PurchaseOrderItemID
+			quantities[id] = quantities[id].Add(item.Quantity)
 		}
-		itemID := *draftItem.PurchaseOrderItemID
-		reservedByItemID[itemID] = reservedByItemID[itemID].Add(draftItem.Quantity)
 	}
-	return reservedByItemID, nil
+	return quantities
 }
 
 func validatePurchaseOrderReceiptQuantities(ctx context.Context, tx *inventoryDBTx, receiptID int, items []*ent.PurchaseReceiptItem) error {

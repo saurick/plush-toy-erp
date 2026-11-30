@@ -1,11 +1,11 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { LeftOutlined, ReloadOutlined, RightOutlined } from '@ant-design/icons'
+import { LeftOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Space, Spin, Tag, Timeline } from 'antd'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
-import { ProcessStatus } from '@/common/consts/statuses.generated.mjs'
+import { ProcessResolution, ProcessStatus } from '@/common/consts/statuses.generated.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { getWorkflowTask, getWorkflowTracking } from '../../api/workflowApi.mjs'
 import { getProcessNodeLabel, getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
@@ -24,33 +24,29 @@ import { isWorkflowApprovalTask } from '../../utils/workflowTaskActionContract.m
 import './workflowTracking.css'
 
 function TrackingExceptions({ trackingRef, onOpenTask, refreshKey }) {
-  const [expanded, setExpanded] = useState(false)
   return (
-    <details className="erp-workflow-tracking-exceptions" onToggle={(event) => setExpanded(event.currentTarget.open)}>
-      <summary>本流程异常跟踪</summary>
-      {expanded ? <WorkflowExceptionPanel trackingRef={trackingRef} onOpenTask={onOpenTask} compact refreshKey={refreshKey} /> : null}
-    </details>
+    <section className="erp-workflow-tracking-exceptions">
+      <h3>本流程异常跟踪</h3>
+      <WorkflowExceptionPanel trackingRef={trackingRef} onOpenTask={onOpenTask} compact refreshKey={refreshKey} />
+    </section>
   )
 }
 
 function TrackingAssociation({ summary }) {
-  const [expanded, setExpanded] = useState(false)
   const { items } = getWorkflowTaskIdentity(summary)
   if (!items.length) return null
   return (
-    <details className="erp-workflow-tracking-identity" onToggle={(event) => setExpanded(event.currentTarget.open)}>
-      <summary>关联产品与物料 <span className="erp-workflow-tracking-identity-count">{items.length} 项</span></summary>
-      {expanded ? (
-        <div className="erp-workflow-tracking-identity-body">
-          <WorkflowTaskIdentity task={summary} summaryCopyable={false} />
-          <WorkflowTaskCopySummary task={summary} compact includeTask={false} includeLink={false} />
-        </div>
-      ) : null}
-    </details>
+    <section className="erp-workflow-tracking-identity">
+      <h3>关联产品与物料 <span className="erp-workflow-tracking-identity-count">{items.length} 项</span></h3>
+      <div className="erp-workflow-tracking-identity-body">
+        <WorkflowTaskIdentity task={summary} summaryCopyable={false} />
+        <WorkflowTaskCopySummary task={summary} compact includeTask={false} includeLink={false} />
+      </div>
+    </section>
   )
 }
 
-function TrackingJourney({ data, stepID, onStepChange }) {
+function TrackingJourney({ data, stepID, onStepChange, showResponsibilities = true }) {
   const detailID = useId()
   const detailRef = useRef(null)
   const currentRef = useRef(null)
@@ -87,7 +83,7 @@ function TrackingJourney({ data, stepID, onStepChange }) {
           <div key={step.key} className="erp-workflow-tracking-current-step">
             <div className="erp-workflow-tracking-current-task">
               {step.label ? <strong>{step.label}</strong> : null}
-              <WorkflowResponsibilities items={[step.responsibility]} />
+              {showResponsibilities ? <WorkflowResponsibilities items={[step.responsibility]} /> : null}
               <Tag color={step.blocked ? 'error' : 'blue'}>{step.statusLabel}</Tag>
             </div>
             <dl className="erp-workflow-tracking-step-guidance">
@@ -136,7 +132,28 @@ export function WorkflowTrackingDetailPane(props) {
   return <WorkflowTrackingView {...props} pane />
 }
 
-function WorkflowTrackingView({ trackingRef, onClose, onOpenTask, onAfterClose, refreshKey = '', closeLabel = '返回列表', open = Boolean(trackingRef), overview = null, overviewFooter = null, navigation = null, preferredTaskID, sourceAction, pane = false, paneID, suspended = false, journeyStep, onJourneyStepChange, detailReturnScroll }) {
+export function WorkflowTaskSourceProcess({ process }) {
+  const [stepID, setStepID] = useState(null)
+  const summary = process.process_instance
+    ? { ...process.process_instance, kind: 'process', current_tasks: [] }
+    : { kind: MATERIAL_REVIEW_TRACKING_KIND, title: '来源用料审批', status: ProcessStatus.COMPLETED, resolution_kind: ProcessResolution.SUCCEEDED, current_tasks: [] }
+  const data = { summary, nodes: process.nodes || [], material_review: process.material_review, tasks: [], events: [] }
+
+  return (
+    <div className="erp-workflow-tracking-detail">
+      <section className="erp-workflow-tracking-summary" aria-label="来源单据流程">
+        <div className="erp-workflow-tracking-heading">
+          <h2>{trackingTitle(summary)}</h2>
+          <Tag color={trackingStatusColor(summary)}>{trackingStatus(summary)}</Tag>
+        </div>
+        <WorkflowTaskSource task={{ source_type: process.source.type, source_id: process.source.id, source_no: process.source.no }} />
+        <TrackingJourney data={data} stepID={stepID} onStepChange={setStepID} showResponsibilities={false} />
+      </section>
+    </div>
+  )
+}
+
+function WorkflowTrackingView({ trackingRef, onClose, onOpenTask, onAfterClose, refreshKey = '', closeLabel = '返回列表', open = Boolean(trackingRef), overview = null, overviewFooter = null, navigation = null, preferredTaskID, sourceAction, pane = false, embedded = false, paneID, suspended = false, journeyStep, onJourneyStepChange, detailReturnScroll }) {
   const [result, setResult] = useState(null)
   const [reload, setReload] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -335,19 +352,19 @@ function WorkflowTrackingView({ trackingRef, onClose, onOpenTask, onAfterClose, 
             <TrackingAssociation summary={summary} />
             {kind !== MATERIAL_REVIEW_TRACKING_KIND ? <TrackingExceptions key={`${kind}:${id}:${refreshKey}`} trackingRef={{ kind, id }} onOpenTask={onOpenTask} refreshKey={reload} /> : null}
           </section>
-          <details className="erp-workflow-tracking-history" aria-label="整条流程处理记录">
-            <summary ref={historyHeading} className="erp-workflow-tracking-history-heading">
+          <section className="erp-workflow-tracking-history" aria-label="整条流程处理记录">
+            <h3 ref={historyHeading} tabIndex={-1} className="erp-workflow-tracking-history-heading">
               <strong>{isFlowTracking(summary) ? '全部节点处理记录' : '处理记录'}</strong>
-              <span>{eventItems.length ? `${data.events_truncated ? '最近 ' : ''}${eventItems.length} 条` : '暂无记录'} <RightOutlined aria-hidden="true" /></span>
-            </summary>
+              <span>{eventItems.length ? `${data.events_truncated ? '最近 ' : ''}${eventItems.length} 条` : '暂无记录'}</span>
+            </h3>
             {eventItems.length ? <Timeline items={eventItems} /> : <Empty description={isFlowTracking(summary) ? '暂无人工任务处理记录' : '暂无处理记录'} />}
             {moreError ? <p role="alert">更早记录读取失败，已加载记录仍保留。</p> : null}
             {data.events_truncated ? <Space><Button onClick={loadMore} loading={loadingMore} aria-label={moreError ? '重新读取更早记录' : '加载更早记录'}>{moreError ? '重新读取更早记录' : '加载更早记录'}</Button></Space> : null}
-          </details>
+          </section>
         </div>
   )
   if (pane) { return (
-    <section className="erp-workflow-tracking-pane" id={paneID} aria-label="流程详情" aria-busy={Boolean(trackingRef && !current)}>
+    <section className="erp-workflow-tracking-pane" id={paneID} data-embedded={embedded || undefined} aria-label="流程详情" aria-busy={Boolean(trackingRef && !current)}>
       <div className="erp-workflow-tracking-pane-body" ref={paneBody}>{body}</div>
       {footer ? <div className="erp-workflow-tracking-pane-footer">{footer}</div> : null}
     </section>

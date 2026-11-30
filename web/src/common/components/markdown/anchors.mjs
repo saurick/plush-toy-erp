@@ -94,7 +94,6 @@ export function extractMarkdownHeadings(source = '', levels = [2]) {
   let headingOrdinal = 0
   let fence = null
   let pendingAliases = []
-  let collapseNextHeading = false
 
   for (const line of String(source || '').split(/\r?\n/u)) {
     if (fence) {
@@ -106,14 +105,10 @@ export function extractMarkdownHeadings(source = '', levels = [2]) {
     if (nextFence) {
       fence = nextFence
       pendingAliases = []
-      collapseNextHeading = false
       continue
     }
 
-    if (line.trimEnd() === COLLAPSE_MARKER) {
-      collapseNextHeading = true
-      continue
-    }
+    if (line.trimEnd() === COLLAPSE_MARKER) continue
 
     const anchorId = explicitAnchorId(line)
     if (anchorId) {
@@ -126,13 +121,10 @@ export function extractMarkdownHeadings(source = '', levels = [2]) {
     if (!heading) {
       if (trimmed) {
         pendingAliases = []
-        collapseNextHeading = false
       }
       continue
     }
 
-    const collapsed = collapseNextHeading
-    collapseNextHeading = false
     headingOrdinal += 1
     const level = heading[1].length
     const title = stripMarkdownHeading(heading[2])
@@ -150,7 +142,6 @@ export function extractMarkdownHeadings(source = '', levels = [2]) {
 
     if (normalizedLevels.has(level)) {
       const section = { aliases, id, level, title }
-      if (collapsed) section.collapsed = true
       headings.push(section)
     }
   }

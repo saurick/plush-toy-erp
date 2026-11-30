@@ -1,5 +1,6 @@
 import { pressureDataScale } from './devPressureData.mjs'
 import { createDevOperationUUID } from './devOperationIdentity.mjs'
+import { NAMED_WEB_RULE_ACTION, validateNamedWebRuleId } from '../../../../scripts/qa/lib/named-web-rule-contract.mjs'
 import {
   BUSINESS_CHAIN_RULE_ACTION,
   requireBusinessChainRuleKey,
@@ -281,6 +282,7 @@ export function normalizeDevTestingOperation(operation) {
       'action',
       ...(Object.hasOwn(operation, 'dataScale') ? ['dataScale'] : []),
       ...(Object.hasOwn(operation, 'chainKey') ? ['chainKey'] : []),
+      ...(Object.hasOwn(operation, 'testId') ? ['testId'] : []),
       'createdAt',
       'exitCode',
       'finishedAt',
@@ -299,7 +301,7 @@ export function normalizeDevTestingOperation(operation) {
   if (
     operation.kind !== DEV_TESTING_OPERATION_KIND ||
     !UUID_PATTERN.test(operation.id) ||
-    !ACTION_KEYS.includes(operation.action) ||
+    (!ACTION_KEYS.includes(operation.action) && operation.action !== NAMED_WEB_RULE_ACTION) ||
     !Object.hasOwn(STATUS_META, operation.status) ||
     !['queued', 'running', 'identity-check', 'finished'].includes(
       operation.stage
@@ -320,6 +322,8 @@ export function normalizeDevTestingOperation(operation) {
   } else if (Object.hasOwn(operation, 'chainKey')) {
     throw new Error('chain scope only applies to chain rules')
   }
+  if (operation.action === NAMED_WEB_RULE_ACTION) validateNamedWebRuleId(operation.testId)
+  else if (Object.hasOwn(operation, 'testId')) { throw new Error('test identifier only applies to named web checks') }
   const terminal = DEV_TESTING_OPERATION_TERMINAL_STATUSES.includes(
     operation.status
   )
@@ -364,7 +368,7 @@ function normalizeBusy(busy) {
     typeof busy.profile !== 'string' ||
     (busy.active &&
       (!['coverage', 'testing', 'quality'].includes(busy.kind) ||
-        !['baseline', ...ACTION_KEYS, 'full', 'strict'].includes(
+        !['baseline', ...ACTION_KEYS, NAMED_WEB_RULE_ACTION, 'full', 'strict'].includes(
           busy.profile
         ))) ||
     (!busy.active && (busy.kind || busy.profile))
@@ -569,7 +573,7 @@ export function createDevTestingIdempotencyKey(
   action,
   { randomUUID = () => createDevOperationUUID() } = {}
 ) {
-  if (!ACTION_KEYS.includes(action)) {
+  if (!ACTION_KEYS.includes(action) && action !== NAMED_WEB_RULE_ACTION) {
     throw new Error('固定验证动作无效')
   }
   const value = randomUUID()

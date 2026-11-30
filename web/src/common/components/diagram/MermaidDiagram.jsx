@@ -9,6 +9,7 @@ import React, {
 import { CloseOutlined } from '@ant-design/icons'
 import { Popover } from 'antd'
 import DiagramViewControls from './DiagramViewControls.jsx'
+import useDiagramPan from './useDiagramPan.js'
 import { canRestoreOverlayFocus, useOverlayScope } from '../overlay/OverlayScopeContext.mjs'
 import { isolateOverlaySiblings, lockOverlayScroll } from '../overlay/ScopedOverlayDialog.jsx'
 import {
@@ -26,6 +27,7 @@ import { prepareMermaidSource } from './mermaidSemantics.mjs'
 
 let mermaidRenderSequence = 0
 let mermaidRenderQueue = Promise.resolve()
+const INSPECTION_LEAVE_DELAY = 160
 
 function enqueueMermaidRender(render) {
   const queuedRender = mermaidRenderQueue.then(render, render)
@@ -78,13 +80,15 @@ export function MermaidDiagram({
   flowchartHtmlLabels = true,
   printSize = false,
   nativeSize = false,
+  startAtNativeSize = false,
+  preserveReadingZoom = false,
   interactiveNodes,
   interactiveEdges,
+  inspectSequenceMessages = false,
   selectedNodeId,
   onNodeSelect,
   onNodeInspect,
   onStatusChange,
-  compactControls = false,
 }) {
   const [inspection, setInspection] = useState(null)
   const overlay = useOverlayScope()
@@ -92,20 +96,26 @@ export function MermaidDiagram({
   overlayRef.current = overlay
   const fullscreenVisible = overlay?.visible !== false
   const inspectionTrigger = useRef(null)
-  const inspect = useCallback((item, trigger) => {
+  const inspectionContent = useRef(null)
+  const inspect = useCallback((item, trigger, input) => {
     if (trigger) inspectionTrigger.current = trigger
     onNodeInspect?.(item?.id || null, trigger)
     const target = trigger?.getBoundingClientRect()
     const root = trigger?.closest('.erp-markdown-mermaid')?.getBoundingClientRect()
     const anchor = target && root ? { left: target.left - root.left, top: target.top - root.top, width: target.width, height: target.height } : null
-    setInspection(item ? { ...item, chart, anchor } : null)
+    setInspection((current) => item ? {
+      ...item,
+      chart,
+      anchor,
+      input: input === 'hover' && current?.input === 'focus' && current.id === item.id ? 'focus' : input,
+    } : null)
   }, [chart, onNodeInspect])
   const appearance = useCurrentERPAppearance()
   const fixedTheme = themeMode === 'light' || themeMode === 'dark'
   const theme = fixedTheme ? themeMode : appearance.mode
   const accent = fixedTheme ? null : appearance.accent
   const useFlowchartHtmlLabels = flowchartHtmlLabels !== false
-  const initialZoomMode = printSize ? 'manual' : 'fit-all'
+  const initialZoomMode = printSize || startAtNativeSize ? 'manual' : 'fit-all'
   const displayLabel = String(label || '').trim() || '图表'
   const diagramId = useMemo(() => {
     mermaidRenderSequence += 1
@@ -121,8 +131,11 @@ export function MermaidDiagram({
   const nextDirection = toggleMermaidDirection(activeDirection)
   const renderedChart = withMermaidDirection(chart, direction)
   const diagramRef = useRef(null)
-  const dragRef = useRef(null)
-  const [panning, setPanning] = useState(false)
+  const { panning, resetPan, pointerHandlers } = useDiagramPan()
+
+  useEffect(() => {
+    if (!fullscreenVisible) setInspection(null)
+  }, [fullscreenVisible])
   const fullscreenOpenRef = useRef(null)
   const fullscreenExitRef = useRef(null)
   const fullscreenReturnFocusRef = useRef(null)
@@ -133,6 +146,54 @@ export function MermaidDiagram({
     svg: '',
     error: '',
   })
+  const showInspection = Boolean(
+    fullscreenVisible && (!onNodeInspect || fullscreenOpen) &&
+    inspection?.chart === chart && inspection.description && inspection.anchor
+  )
+  useEffect(() => {
+    if (!showInspection) return undefined
+    const trigger = inspectionTrigger.current
+    const owner = trigger.ownerDocument
+    const popup = () => inspectionContent.current?.closest('.ant-popover')
+    const contains = (element, target) => target instanceof owner.defaultView.Node && element?.contains(target)
+    const inside = (target) => contains(trigger, target) || contains(popup(), target)
+    const dismiss = () => setInspection((current) => current === inspection ? null : current)
+    const isReading = () => trigger.matches(':hover') || popup()?.matches(':hover') ||
+      contains(popup(), owner.activeElement) ||
+      (inspection.input === 'focus' && contains(trigger, owner.activeElement))
+    let closeTimer
+    const closeAfterGap = () => {
+      window.clearTimeout(closeTimer)
+      // Allow the pointer to cross the gap from the mark into the popover.
+      closeTimer = window.setTimeout(() => { if (!isReading()) dismiss() }, INSPECTION_LEAVE_DELAY)
+    }
+    const exit = (event) => {
+      if (inside(event.target) && !inside(event.relatedTarget)) closeAfterGap()
+    }
+    const pointerOut = (event) => {
+      if (inspection.input !== 'touch' && event.pointerType !== 'touch') exit(event)
+    }
+    const outsidePress = (event) => { if (!inside(event.target)) dismiss() }
+    const escape = (event) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault()
+        dismiss()
+      }
+    }
+    owner.addEventListener('pointerout', pointerOut, true)
+    owner.addEventListener('focusout', exit, true)
+    owner.addEventListener('pointerdown', outsidePress, true)
+    owner.addEventListener('keydown', escape)
+    if (inspection.input !== 'touch' && !isReading()) closeAfterGap()
+    return () => {
+      window.clearTimeout(closeTimer)
+      owner.removeEventListener('pointerout', pointerOut, true)
+      owner.removeEventListener('focusout', exit, true)
+      owner.removeEventListener('pointerdown', outsidePress, true)
+      owner.removeEventListener('keydown', escape)
+    }
+  }, [inspection, showInspection])
+
   const restoreFullscreenFocus = useCallback((returnFocusElement) => {
     window.setTimeout(() => {
       if (!canRestoreOverlayFocus(overlayRef.current)) return
@@ -155,7 +216,7 @@ export function MermaidDiagram({
   }, [])
 
   const fitToView = useCallback(
-    (mode = 'fit-all') => {
+    (mode = 'fit-all', resetViewport = true) => {
       const viewport = viewportRef.current
       const canvas = canvasRef.current
       if (!viewport || !canvas) return false
@@ -190,6 +251,7 @@ export function MermaidDiagram({
           mode === 'fit-width' ? renderState.intrinsicHeight : height - padding,
         nativeSize,
       })
+      if (!resetViewport && fittedZoom === zoom) return true
       setNextZoom(fittedZoom, { mode })
       viewport.scrollTo(0, 0)
       return true
@@ -201,6 +263,7 @@ export function MermaidDiagram({
       renderState.intrinsicWidth,
       renderState.intrinsicHeight,
       setNextZoom,
+      zoom,
     ]
   )
 
@@ -215,7 +278,7 @@ export function MermaidDiagram({
     const viewport = viewportRef.current
     if (!viewport) return undefined
     let frame
-    const fit = () => fitToView(zoomMode)
+    const fit = () => fitToView(zoomMode, !preserveReadingZoom)
     const scheduleFit = () => {
       window.cancelAnimationFrame(frame)
       frame = window.requestAnimationFrame(fit)
@@ -235,6 +298,7 @@ export function MermaidDiagram({
     fullscreenOpen,
     zoomMode,
     fitToView,
+    preserveReadingZoom,
   ])
 
   useEffect(() => {
@@ -243,9 +307,8 @@ export function MermaidDiagram({
     setInlineViewportHeight(undefined)
     setDirection('')
     setZoomMode(initialZoomMode)
-    dragRef.current = null
-    setPanning(false)
-  }, [chart, initialZoomMode])
+    resetPan()
+  }, [chart, initialZoomMode, resetPan])
 
   useLayoutEffect(() => {
     if (!fullscreenOpen || !fullscreenVisible) return undefined
@@ -272,7 +335,14 @@ export function MermaidDiagram({
       if (event.key === 'Escape' && (!overlay?.enabled || root.contains(event.target))) {
         event.preventDefault()
         event.stopPropagation()
-        closeFullscreen()
+        if (inspectionContent.current) {
+          if (inspectionContent.current.contains(event.target)) {
+            inspectionTrigger.current?.focus({ preventScroll: true })
+          }
+          setInspection(null)
+        } else {
+          closeFullscreen()
+        }
       }
     }
     document.addEventListener('keydown', closeOnEscape, true)
@@ -368,7 +438,7 @@ export function MermaidDiagram({
   }, [chart, renderedChart, diagramId, theme, useFlowchartHtmlLabels])
 
   useEffect(() => {
-    if (renderState.chart !== chart || !interactiveNodes?.length) {
+    if (renderState.chart !== chart || (!interactiveNodes?.length && !inspectSequenceMessages)) {
       return undefined
     }
     return bindMermaidNodeActions(
@@ -377,10 +447,10 @@ export function MermaidDiagram({
       onNodeSelect ? (id) => {
         onNodeSelect?.(id)
         if (fullscreenOpen) closeFullscreen()
-        else setZoomMode('fit-all')
+        else if (!preserveReadingZoom) setZoomMode('fit-all')
       } : undefined,
       selectedNodeId,
-      { edges: interactiveEdges, onInspect: inspect }
+      { edges: interactiveEdges, inspectSequenceMessages, onInspect: inspect }
     )
   }, [
     chart,
@@ -388,9 +458,11 @@ export function MermaidDiagram({
     renderState.svg,
     interactiveNodes,
     interactiveEdges,
+    inspectSequenceMessages,
     inspect,
     selectedNodeId,
     onNodeSelect,
+    preserveReadingZoom,
     fullscreenOpen,
     closeFullscreen,
   ])
@@ -409,47 +481,6 @@ export function MermaidDiagram({
     setDirection((previous) =>
       toggleMermaidDirection(previous || getMermaidDirection(chart))
     )
-  }
-
-  const startPan = (event) => {
-    const viewport = event.currentTarget
-    if (
-      event.button !== 0 ||
-      event.pointerType === 'touch' ||
-      event.target.closest(
-        'a, button, input, select, textarea, [role="button"]'
-      ) ||
-      (viewport.scrollWidth <= viewport.clientWidth &&
-        viewport.scrollHeight <= viewport.clientHeight)
-    ) {
-      return
-    }
-    event.preventDefault()
-    dragRef.current = {
-      pointerId: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      left: viewport.scrollLeft,
-      top: viewport.scrollTop,
-    }
-    viewport.setPointerCapture(event.pointerId)
-    setPanning(true)
-  }
-
-  const movePan = (event) => {
-    const drag = dragRef.current
-    if (!drag || drag.pointerId !== event.pointerId) return
-    event.currentTarget.scrollLeft = drag.left + drag.x - event.clientX
-    event.currentTarget.scrollTop = drag.top + drag.y - event.clientY
-  }
-
-  const stopPan = (event) => {
-    if (dragRef.current?.pointerId !== event.pointerId) return
-    dragRef.current = null
-    setPanning(false)
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    }
   }
 
   const openFullscreen = () => {
@@ -482,7 +513,6 @@ export function MermaidDiagram({
       data-mermaid-direction={activeDirection || undefined}
       data-mermaid-fullscreen={fullscreenOpen ? 'true' : 'false'}
       data-mermaid-native-size={nativeSize || undefined}
-      data-mermaid-toolbar={compactControls && !fullscreenOpen ? 'compact' : 'full'}
       data-mermaid-zoom-mode={zoomMode}
       popover={fullscreenOpen ? 'manual' : undefined}
       aria-busy={renderState.status === 'loading'}
@@ -505,7 +535,6 @@ export function MermaidDiagram({
             aria-label={`${displayLabel}工具`}
           >
             <DiagramViewControls
-              compact={compactControls && !fullscreenOpen}
               label={displayLabel}
               zoom={zoom}
               zoomMode={zoomMode}
@@ -536,11 +565,7 @@ export function MermaidDiagram({
                 ? `${inlineViewportHeight}px`
                 : undefined,
             }}
-            onPointerDown={startPan}
-            onPointerMove={movePan}
-            onPointerUp={stopPan}
-            onPointerCancel={stopPan}
-            onLostPointerCapture={stopPan}
+            {...pointerHandlers}
             onScroll={() => setInspection(null)}
           >
             <div
@@ -560,14 +585,14 @@ export function MermaidDiagram({
             />
           </div>
           {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
-          {(!onNodeInspect || fullscreenOpen) && inspection?.chart === chart && inspection.description && inspection.anchor ? (
+          {showInspection ? (
             <Popover
               open
               trigger={[]}
               placement="top"
               getPopupContainer={fullscreenOpen ? () => diagramRef.current : undefined}
               content={(
-                <div className="erp-markdown-mermaid__inspection" role="status" aria-live="polite">
+                <div ref={inspectionContent} className="erp-markdown-mermaid__inspection" role="status" aria-live="polite">
                   <strong>{inspection.label}</strong>
                   {inspection.description !== inspection.label ? <span>{inspection.description}</span> : null}
                   <button

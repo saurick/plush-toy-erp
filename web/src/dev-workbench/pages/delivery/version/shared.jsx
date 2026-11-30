@@ -1,6 +1,5 @@
 import { Alert, Tag, Typography } from 'antd'
 import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
-import DevCiWorkflowGuide from '../../../components/DevCiWorkflowGuide.jsx'
 import {
   DEV_DELIVERY_TARGETS,
   DEV_VERSION_CENTER_HISTORY_FILTER_ALL,
@@ -200,17 +199,9 @@ export const MANUAL_TAKEOVER_STEPS = [
   },
 ]
 
-export const MANUAL_GUIDE_CI_SECTION_PREFIX = 'dev-version-guide-ci-'
-
 export function ManualTakeoverGuide() {
   return (
     <div className="erp-dev-version-takeover-guide">
-      <div id="dev-version-guide-ci">
-        <DevCiWorkflowGuide
-          documentMode
-          sectionIdPrefix={MANUAL_GUIDE_CI_SECTION_PREFIX}
-        />
-      </div>
       <Alert
         type="info"
         showIcon

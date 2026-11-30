@@ -1,4 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises'
+import { expect } from 'playwright/test'
 import { dateFilterButton, manualDateInputs, openDateFilter } from './dateFilterActions.mjs'
 import { BusinessTextPolicy } from '../../src/common/consts/policies.generated.mjs'
 import { assertControlPreviewThemeIsolation } from './controlThemeAssertions.mjs'
@@ -8,7 +9,9 @@ import { createDevToolbarExampleScenarios } from './devToolbarExampleScenarios.m
 import { createSelectOverflowScenarios } from './selectOverflowScenarios.mjs'
 import { createGroupedSelectScenarios } from './groupedSelectScenarios.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
-import { isAcceptedFocusBorder } from './colorAssertions.mjs'
+import { getContrastRatio, isAcceptedFocusBorder, parseRgb } from './colorAssertions.mjs'
+import { assertSampleUsageCatalog, assertSampleUsagePaint } from './devSampleUsageAssertions.mjs'
+import { measureSampleOutline, missingOutlineEdges, waitForSampleOutlineGeometry } from './devSampleOutlineAssertions.mjs'
 import {
   findUIDesignChapter,
   readUIDesignChapters,
@@ -31,9 +34,9 @@ export function createDevSharedComponentScenarios({
     assert(cells.every((color) => color === cells[0]), `「${name}」应整行填色`)
     assert.notEqual(cells[0], unselected, `「${name}」选中底色应区别于相邻行`)
   }
-  const assertFilledTarget = async (target) => {
+  const assertMarkedTarget = async (target) => {
     await target.waitFor({ timeout: 5000 })
-    const { outline, image, shadow, innerFillSize, compactFrame } = await target.evaluate(async (element) => {
+    const { outline, focused, shadow, compactFrame } = await target.evaluate(async (element) => {
       // The selected control may be transitioning from its unfocused shadow.
       const fillTransitions = element.getAnimations().filter((animation) => animation.transitionProperty === 'box-shadow')
       await Promise.allSettled(fillTransitions.map((animation) => animation.finished))
@@ -51,15 +54,13 @@ export function createDevSharedComponentScenarios({
       }
       return {
         outline: style.outlineStyle,
-        image: style.backgroundImage,
+        focused: element.matches(':focus-visible'),
         shadow: style.boxShadow,
-        innerFillSize: `${Math.max(innerWidth, innerHeight)}px`,
         compactFrame,
       }
     })
-    assert.equal(outline, 'solid')
-    assert(image.startsWith('linear-gradient(') || (shadow.includes(innerFillSize) && shadow.includes('inset')),
-      `样例目标应有填色，实际为 ${image} ${shadow}`)
+    assert(outline === 'dashed' || focused, '样例目标应有虚线标注，键盘焦点仍由控件绘制')
+    assert(!(shadow.includes('inset') && /\d{4}px/.test(shadow)), '样例标注不应覆盖控件的背景和阴影')
     if (compactFrame) {
       const { rightGap, topGap, radius, oneRow } = compactFrame
       assert(rightGap >= 4 && (!oneRow || rightGap <= 10) && topGap >= 3 && radius > 0,
@@ -138,6 +139,277 @@ export function createDevSharedComponentScenarios({
     ...createDevBusinessComponentScenarios({ assert, assertNoHorizontalOverflow, customerRuntimeEffectiveSession }),
     ...createDevToolbarExampleScenarios({ assert, assertNoHorizontalOverflow, outputDir }),
     {
+      name: 'dev-ui-component-directory-search',
+      path: '/__dev/ui-design?page=controls',
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => {
+        const layout = page.getByRole('region', { name: '组件设计', exact: true })
+        const directory = layout.getByRole('navigation', { name: '组件设计目录', exact: true })
+        const search = layout.getByRole('textbox', { name: '搜索组件设计' })
+        const guide = directory.getByRole('button', { name: '组件使用指南', exact: true })
+        const heading = (name) => layout.getByRole('heading', { name, exact: true, level: 2 })
+        const entry = (name) => directory.getByRole('button', { name, exact: true })
+        const usage = layout.getByRole('region', { name: '用法要求', exact: true })
+        const stage = layout.getByRole('region', { name: '交互样例', exact: true })
+        const submit = async (value) => {
+          await search.fill(value)
+          await search.press('Enter')
+          await page.waitForURL((url) => url.searchParams.get('controlq') === value)
+        }
+        const returnToResults = async (result, query) => {
+          await guide.click()
+          await heading('组件搜索结果').waitFor()
+          await expect(search).toHaveValue(query)
+          await expect(result).toBeFocused()
+        }
+        const openResult = async (query, label, control, variant = null) => {
+          await submit(query)
+          const result = entry(label)
+          await result.press('Enter')
+          await page.waitForURL((url) => url.searchParams.get('control') === control && url.searchParams.get('example') === variant)
+          await expect(result).toHaveAttribute('aria-current', 'page')
+          return result
+        }
+
+        await heading('组件使用指南').waitFor()
+        await expect(directory).toBeVisible()
+        assert.equal(await directory.locator('[data-control-group]').count(), 7)
+        const dispatch = page.getByRole('tab', { name: '组件样例', exact: true, selected: true })
+        await dispatch.waitFor()
+        assert.equal(await layout.getByRole('tablist').count(), 0, '默认目录直接使用组件样例外层页签')
+        for (const title of ['可交互设计', '设计说明', '设计依据']) {
+          await page.getByRole('tab', { name: title, exact: true }).waitFor()
+        }
+
+        for (const query of ['调整表格列', '列设置']) {
+          const result = await openResult(query, '业务工具栏组合', 'business-toolbar')
+          const columns = page.getByRole('dialog', { name: /列设置/u })
+          await columns.waitFor()
+          if (query === '调整表格列') await page.keyboard.press('Escape')
+          else await columns.getByRole('button', { name: '取消', exact: true }).click()
+          await columns.waitFor({ state: 'hidden' })
+          const columnTools = layout.getByRole('region', { name: '四业务工具栏组合', exact: true })
+            .getByRole('group', { name: '列表工具', exact: true })
+            .getByRole('button', { name: '表格工具', exact: true })
+          await expect(columnTools).toBeFocused()
+          await expect(columnTools).toBeInViewport()
+          if (query === '列设置') {
+            await columnTools.press('Enter')
+            await page.getByRole('menuitem', { name: /列设置/u }).click()
+            await columns.getByRole('button', { name: '取消', exact: true }).click()
+            await columns.waitFor({ state: 'hidden' })
+            await expect(columnTools).toBeFocused()
+            await expect(columnTools).toBeInViewport()
+          }
+          await returnToResults(result, query)
+        }
+
+        const dateResult = await openResult('行交期沿用整单', '整单与行交期', 'inherited-date')
+        await usage.getByText('清空单独日期后，重新沿用当前整单交期。', { exact: true }).waitFor()
+        const comparison = usage.getByRole('region', { name: '日期控件选用', exact: true })
+        await comparison.waitFor()
+        const comparisonText = await comparison.locator('tbody tr').allTextContents()
+        assert.equal(comparisonText.length, 4)
+        await page.goBack()
+        await heading('组件搜索结果').waitFor()
+        await expect(search).toHaveValue('行交期沿用整单')
+        await expect(dateResult).toBeFocused()
+        await page.goForward()
+        await heading('整单与行交期').waitFor()
+        await returnToResults(dateResult, '行交期沿用整单')
+
+        for (const [query, label, control, variant, ready] of [
+          ['复制单号或收货信息', '数据表格 · 单项与整组复制', 'table', 'copy', () => stage.getByRole('button', { name: '复制物流单号', exact: true }).first()],
+          ['单选供应商', '来源选择 · 单选供应商', 'source-picker', 'supplier', () => stage.getByRole('combobox', { name: '演示供应商', exact: true })],
+          ['批量选料', '来源选择 · 批量选料', 'source-picker', 'materials', () => stage.getByRole('button', { name: '选择演示材料', exact: true })],
+          ['SearchMatch', '筛选与搜索', 'filters', null, () => heading('筛选与搜索')],
+          ['MobileListSearchHost', '筛选与搜索', 'filters', null, () => heading('筛选与搜索')],
+        ]) {
+          const result = await openResult(query, label, control, variant)
+          await ready().waitFor()
+          await returnToResults(result, query)
+        }
+
+        const noteResult = await openResult('编辑备注', '多行文本', 'text-area')
+        const note = stage.getByRole('textbox', { name: '备注', exact: true })
+        await note.fill('保留第一行\n保留第二行')
+        await page.getByRole('tab', { name: '设计说明', exact: true }).click()
+        await page.waitForURL((url) => url.searchParams.get('view') === 'specification')
+        await page.getByRole('tab', { name: '组件样例', exact: true }).click()
+        await expect(note).toHaveValue('保留第一行\n保留第二行')
+        await page.getByRole('button', { name: '重置演示', exact: true }).click()
+        await expect(note).toHaveValue('')
+        await returnToResults(noteResult, '编辑备注')
+
+        for (const [query, title, text] of [
+          ['维护仓库', '公司共用资料目录的维护操作', '仓库设置及付款方式'],
+          ['维护付款方式', '公司共用资料目录的维护操作', '仓库设置及付款方式'],
+          ['MaintenanceSelectionBar', '公司共用资料目录的维护操作', 'MaintenanceSelectionBar'],
+          ['MainSidebarShell', '主菜单外壳', 'MainSidebarShell.jsx'],
+          ['PrintEditableText', '打印纸面文本编辑及采购合同元信息', 'PrintEditableText'],
+        ]) {
+          await submit(query)
+          const result = entry(title)
+          await result.press('Enter')
+          const row = layout.locator('tr[data-control-guide-match]')
+          await expect(row).toContainText(text)
+          await expect(row).toBeFocused()
+          if (query === 'MainSidebarShell') {
+            await expect(row.getByRole('link', { name: '效能工作台', exact: true })).toHaveAttribute('href', '/__dev')
+            await expect(row).toContainText('登录 ERP 后从桌面工作台打开模块和账号菜单')
+          }
+          await returnToResults(result, query)
+        }
+
+        await submit('没有此组件QZ942')
+        await directory.getByText('没有匹配的组件或样例', { exact: true }).waitFor()
+        await directory.getByRole('button', { name: '清除搜索', exact: true }).click()
+        await heading('组件使用指南').waitFor()
+        await expect(search).toHaveValue('')
+        await expect(search).toBeFocused()
+        assert.equal(await directory.locator('[data-control-group]').count(), 7)
+        const catalog = layout.getByRole('region', { name: '组件使用指南', exact: true })
+        const dates = catalog.getByRole('region', { name: '日期控件选用', exact: true })
+        assert.deepEqual(await dates.locator('tbody tr').allTextContents(), comparisonText, '样例旁与指南共用日期选择规则')
+        const pane = layout.locator('.erp-control-library-content')
+        const dateLink = dates.getByRole('link', { name: '操作日期输入示例', exact: true })
+        await pane.evaluate((element) => { element.scrollTop = 96 })
+        await dateLink.scrollIntoViewIfNeeded()
+        const scrollTop = await pane.evaluate((element) => element.scrollTop)
+        assert(scrollTop > 0, '从已滚动的指南位置打开样例')
+        await dateLink.click()
+        await heading('日期输入').waitFor()
+        await page.goBack()
+        await expect(dateLink).toBeFocused()
+        const restoredScrollTop = await pane.evaluate((element) => element.scrollTop)
+        assert(Math.abs(restoredScrollTop - scrollTop) <= 1, `指南滚动位置应从 ${scrollTop} 恢复，实际为 ${restoredScrollTop}`)
+
+        await page.setViewportSize({ width: 390, height: 844 })
+        const narrowResult = await openResult('编辑备注', '多行文本', 'text-area')
+        await note.fill('窄屏备注')
+        await returnToResults(narrowResult, '编辑备注')
+        await expect(narrowResult).toBeInViewport()
+
+        await page.setViewportSize({ width: 1024, height: 900 })
+        const formResult = await openResult('业务表单与明细', '业务表单与明细', 'business-form')
+        const editor = stage.getByRole('region', { name: '演示采购草稿', exact: true })
+        const draft = editor.getByLabel('草稿名称', { exact: true })
+        await expect(draft).toHaveValue('毛绒材料采购')
+        await draft.fill('待继续编辑的演示草稿')
+        await guide.click()
+        const discard = page.getByRole('dialog').filter({ hasText: '放弃未保存的修改？' })
+        await discard.getByRole('button', { name: '继续编辑', exact: true }).click()
+        await expect(draft).toHaveValue('待继续编辑的演示草稿')
+        assert.equal(new URL(page.url()).searchParams.get('control'), 'business-form')
+        await guide.click()
+        await discard.getByRole('button', { name: '放弃修改', exact: true }).click()
+        await expect(editor).toBeHidden()
+        await heading('组件搜索结果').waitFor()
+        await expect(formResult).toBeFocused()
+        await page.goBack()
+        await expect(draft).toHaveValue('毛绒材料采购')
+        await expect(draft).toBeEditable()
+        await assertNoHorizontalOverflow(page)
+      },
+    },
+    {
+      name: 'dev-ui-business-field-examples',
+      path: '/__dev/ui-design?page=controls&control=inherited-date',
+      viewport: { width: 1440, height: 900 },
+      beforeNavigate: (page) => page.addInitScript(() => {
+        window.sampleClipboard = []
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: async (text) => { window.sampleClipboard.push(text) } },
+        })
+      }),
+      verify: async (page) => {
+        await page.locator('.erp-control-library-content > header:first-child')
+          .getByRole('heading', { name: '整单与行交期', exact: true }).waitFor()
+        const stage = page.getByRole('region', { name: '交互样例', exact: true })
+        const requests = []
+        page.on('request', (request) => {
+          if (new URL(request.url()).pathname.startsWith('/rpc/')) requests.push(request.url())
+        })
+        const inherited = (day) => stage.getByRole('button', { name: new RegExp(`第 1 行交期.*11/${day}`, 'u') })
+        const calendar = page.locator('.ant-picker-dropdown:visible')
+        const choose = async (date) => {
+          await calendar.locator(`[title="${date}"]`).click()
+          await calendar.waitFor({ state: 'hidden' })
+        }
+        await inherited('08').waitFor()
+        await stage.getByLabel('整单交期', { exact: true }).click()
+        await choose('2026-11-10')
+        await inherited('10').waitFor()
+        const second = stage.locator('[data-sample-part="delivery-override"] input')
+        assert.equal(await second.inputValue(), '2026/11/12')
+        await inherited('10').click()
+        await choose('2026-11-16')
+        const first = stage.locator('[data-sample-part="delivery-inherited"] .ant-picker')
+        await expect(first.locator('input')).toHaveValue('2026/11/16')
+        assert.equal(await second.inputValue(), '2026/11/12')
+        await first.hover()
+        await first.locator('.ant-picker-clear').click()
+        await inherited('10').waitFor()
+        assert.equal(await second.inputValue(), '2026/11/12')
+
+        await page.goto(new URL('/__dev/ui-design?page=controls&control=table', page.url()).href)
+        await page.setViewportSize({ width: 1280, height: 720 })
+        await page.getByRole('button', { name: '排序、选行与分页', exact: true }).click()
+        const marker = stage.locator('.ant-table-column-sorters[data-sample-usage-highlight]')
+        const outlineFits = await marker.evaluate((element) => {
+          const content = element.closest('.erp-control-library-content').getBoundingClientRect()
+          const box = element.getBoundingClientRect()
+          const style = getComputedStyle(element)
+          const outline = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth)
+          return box.top - content.top >= outline - 1 && box.left - content.left >= outline - 1
+        })
+        assert(outlineFits, '定位后给表头标注的完整描边保留空间')
+        const selectedMaterial = stage.getByRole('row').filter({ hasText: 'DEMO-003' })
+        await selectedMaterial.getByRole('checkbox').check()
+        await stage.getByRole('columnheader', { name: '编码', exact: true }).click()
+        const materialCodes = stage.locator('tbody tr[data-row-key] td:nth-child(2)')
+        assert.deepEqual(await materialCodes.allTextContents(), ['DEMO-001', 'DEMO-002'])
+        await stage.getByRole('button', { name: '下一页', exact: true }).click()
+        assert.deepEqual(await materialCodes.allTextContents(), ['DEMO-003'])
+        assert(await selectedMaterial.getByRole('checkbox').isChecked())
+
+        await page.goto(new URL('/__dev/ui-design?page=controls&control=table&example=copy', page.url()).href)
+        await page.setViewportSize({ width: 1440, height: 900 })
+        const nextRow = stage.getByRole('row').filter({ hasText: 'SH-DEMO-02' })
+        await nextRow.getByRole('button', { name: '复制物流单号', exact: true }).click()
+        await page.getByText('物流单号已复制', { exact: true }).waitFor()
+        await nextRow.getByRole('button', { name: '复制收货信息', exact: true }).click()
+        await page.getByText('收货信息已复制', { exact: true }).waitFor()
+        const writes = await page.evaluate(() => window.sampleClipboard)
+        assert.deepEqual(writes, ['WL-DEMO-02', '收货人：样例收货人\n收货电话：010-00000000\n收货地址：样例工业园 2 号'])
+        assert.equal(await stage.getByLabel('当前选中出货单').innerText(), 'SH-DEMO-01')
+        assert.equal(await stage.getByRole('row').filter({ hasText: 'SH-DEMO-03' }).getByRole('button').count(), 0)
+
+        await page.goto(new URL('/__dev/ui-design?page=controls&control=source-picker&example=supplier', page.url()).href)
+        const supplier = stage.getByRole('combobox', { name: '演示供应商', exact: true })
+        await supplier.press('ArrowDown')
+        await supplier.fill('云帆')
+        await page.locator('.ant-select-dropdown:visible').getByText('云帆织造', { exact: true }).click()
+        assert.equal(await stage.getByLabel('供应商选择结果').innerText(), '云帆织造')
+        await stage.locator('.ant-select:visible').hover()
+        await stage.locator('.ant-select-clear').click()
+        assert.equal(await stage.getByLabel('供应商选择结果').innerText(), '尚未选择供应商')
+        await stage.getByRole('radio', { name: '批量选料', exact: true }).locator('..').click()
+        const searchRule = page.getByRole('button', { name: '搜索与分页', exact: true })
+        const dialog = page.getByRole('dialog', { name: /从演示材料库添加/u })
+        for (let index = 0; index < 2; index += 1) {
+          await searchRule.click()
+          await dialog.waitFor()
+          await dialog.getByRole('button', { name: '取消', exact: true }).click()
+          await dialog.waitFor({ state: 'hidden' })
+          assert.equal(await searchRule.getAttribute('aria-current'), null)
+        }
+        assert.deepEqual(requests, [])
+        await assertNoHorizontalOverflow(page)
+      },
+    },
+    {
       name: 'dev-ui-shared-component-catalog',
       path: '/__dev/ui-design?page=controls&control=components',
       viewport: { width: 1920, height: 1080 },
@@ -148,7 +420,9 @@ export function createDevSharedComponentScenarios({
         })
         await catalog.waitFor()
         await page.getByRole('heading', { name: '组件使用指南', exact: true }).waitFor()
-        await page.getByText('收录通用控件、共享业务组件和可复用的页面组合。', { exact: true }).waitFor()
+        for (const title of ['日期控件选用', '操作样例与真实页面', '正式组件选用说明']) {
+          await catalog.getByRole('heading', { name: title, exact: true }).waitFor()
+        }
         assert.equal(await page.getByRole('button', { name: /重置演示/u }).count(), 0, '指南不显示演示重置动作')
         const source = await readFile(
           new URL(
@@ -216,15 +490,11 @@ export function createDevSharedComponentScenarios({
         }
         await directory.locator('.erp-directory-header').getByText('组件目录', { exact: true }).waitFor()
         assert.equal(await directory.locator('.erp-directory-item').first().innerText(), '组件使用指南', '指南固定在目录首项')
-        const expandAll = directory.getByRole('button', { name: '展开全部', exact: true })
-        const collapseAll = directory.getByRole('button', { name: '收起全部', exact: true })
-        await collapseAll.waitFor()
-        assert.deepEqual(await directory.locator('button[aria-expanded="true"]').allTextContents(), groupTitles)
-        assert.equal(await expandAll.count(), 0, '目录默认全部展开')
+        assert.deepEqual(await directory.locator('[data-control-group] > .erp-directory-group__label').allTextContents(), groupTitles)
         const entries = await directory.locator('.erp-directory-branch button').allTextContents()
         const branchLayout = await inputGroup.evaluate((group) => {
           const branch = group.querySelector('.erp-directory-branch')
-          const parentLabel = group.querySelector('h2 button > span:last-child')
+          const parentLabel = group.querySelector(':scope > .erp-directory-group__label > span:last-child')
           const childLabel = branch.querySelector('button > span:last-child')
           return {
             indent: childLabel.getBoundingClientRect().left - parentLabel.getBoundingClientRect().left,
@@ -241,16 +511,25 @@ export function createDevSharedComponentScenarios({
         }
         await directory.getByRole('region', { name: '操作与反馈', exact: true })
           .getByRole('button', { name: '按钮', exact: true }).waitFor()
-        await collapseAll.press('Enter')
-        assert.deepEqual(await directory.locator('button[aria-expanded="false"]').allTextContents(), groupTitles)
-        assert.equal(await directory.locator('.erp-directory-branch button').count(), 0)
-        await expandAll.press('Enter')
-        await directory.getByRole('button', { name: '录入与选值', exact: true }).press('Enter')
-        await directory.getByRole('button', { name: '搜索与筛选', exact: true }).press('Enter')
-        assert.equal(await inputGroup.getByRole('button', { name: '日期输入', exact: true }).count(), 0)
-        assert.equal(await filterGroup.getByRole('button', { name: '日期范围筛选', exact: true }).count(), 0)
+        await search.fill('日期')
+        await search.dispatchEvent('compositionstart')
+        await search.press('Enter')
+        assert.equal(new URL(page.url()).searchParams.get('controlq'), null, '输入法确认不提交检索')
+        await search.dispatchEvent('compositionend')
+        const submitted = await directory.evaluate((element) => {
+          const submit = element.closest('.erp-control-library').querySelector('.erp-search-submit')
+          submit.click()
+          return {
+            query: new URLSearchParams(window.location.search).get('controlq'),
+            date: Boolean(element.querySelector('[data-control-entry="directory:date"]')),
+            composition: Boolean(element.querySelector('[data-control-group="patterns"]')),
+            formal: [...element.querySelectorAll('.erp-directory-group__label')].some((label) => label.textContent.trim() === '正式用法'),
+          }
+        })
+        assert.deepEqual(submitted, { query: '日期', date: true, composition: false, formal: true }, '提交搜索时地址与目录结果同步')
+        const visibleTitles = await directory.locator('.erp-directory-branch button').allTextContents()
         await submitSearch('日期')
-        await expandAll.waitFor({ state: 'detached' })
+        assert.deepEqual(await directory.locator('.erp-directory-branch button').allTextContents(), visibleTitles, '同词提交保持匹配结果')
         await inputGroup.getByRole('button', { name: '日期输入', exact: true }).waitFor()
         await filterGroup.getByRole('button', { name: '日期范围筛选', exact: true }).waitFor()
 
@@ -258,11 +537,13 @@ export function createDevSharedComponentScenarios({
         await paginationEntry.waitFor()
         await paginationEntry.focus()
         await page.keyboard.press('Enter')
-        await page.getByRole('heading', { name: '分页', exact: true }).waitFor()
+        await page.locator('.erp-control-library-content > header:first-child')
+          .getByRole('heading', { name: '分页', exact: true }).waitFor()
         assert.equal(await componentName.textContent(), 'AppPagination')
         assert.equal(await search.inputValue(), 'AppPagination', '打开结果后保留搜索词')
-        assert.equal(await page.getByRole('button', { name: '返回组件使用指南', exact: true }).count(), 0)
         await catalogEntry.click()
+        await search.fill('')
+        await search.press('Enter')
         await catalog.waitFor()
 
         for (const [query, title, control] of [
@@ -275,30 +556,22 @@ export function createDevSharedComponentScenarios({
           await page.getByRole('heading', { name: title, exact: true }).waitFor()
           assert.equal(new URL(page.url()).searchParams.get('control'), control)
           await catalogEntry.click()
+          await search.fill('')
+          await search.press('Enter')
           await catalog.waitFor()
           await compositionGroup.getByRole('button', { name: '业务表单与明细', exact: true }).waitFor()
         }
 
-        for (const [query, title, control] of [
-          ['编辑备注后查阅规则', '多行文本', 'text-area'],
-          ['批量选料', '来源选择', 'source-picker'],
-        ]) {
-          await submitSearch(query)
-          await directory.getByRole('button', { name: title, exact: true }).click()
-          await page.getByRole('heading', { name: title, exact: true }).waitFor()
-          assert.equal(new URL(page.url()).searchParams.get('control'), control)
-          await catalogEntry.click()
-          await catalog.waitFor()
-        }
-
-        await submitSearch('日期与时间')
+        await submitSearch('业务日期')
         await compositionGroup.waitFor({ state: 'detached' })
-        assert.equal(await directory.getByRole('button').count(), 1, '日期与时间只指向组件使用指南')
+        await directory.getByRole('button', { name: '业务日期、日期时间及日期范围筛选', exact: true }).click()
+        await catalog.locator('[data-control-guide-match]').getByText(/业务日期、日期时间及日期范围筛选/u).waitFor()
+        await search.fill('')
+        await search.press('Enter')
         await catalogEntry.click()
         const dateGuide = catalog.getByRole('region', { name: '日期控件选用', exact: true })
         await dateGuide.waitFor()
-        assert.equal(await dateGuide.locator('tbody tr').count(), 3)
-        const expectedDateChoices = await dateGuide.locator('tbody tr').allTextContents()
+        assert.equal(await dateGuide.locator('tbody tr').count(), 4)
         for (const [title, control, output] of [
           ['日期输入', 'date', '日期当前值'],
           ['日期时间', 'date-time', '截止时间当前值'],
@@ -307,11 +580,8 @@ export function createDevSharedComponentScenarios({
           await dateGuide.getByRole('link', { name: `操作${title}示例`, exact: true }).click()
           await page.getByRole('heading', { name: title, exact: true }).waitFor()
           await page.getByLabel(output, { exact: true }).waitFor()
+          await page.getByRole('region', { name: '用法要求', exact: true }).getByRole('region', { name: '日期控件选用', exact: true }).waitFor()
           assert.equal(new URL(page.url()).searchParams.get('control'), control)
-          const comparison = page.getByRole('region', { name: '用法要求', exact: true })
-            .getByRole('region', { name: '日期控件选用', exact: true })
-          await comparison.waitFor()
-          assert.deepEqual(await comparison.locator('tbody tr').allTextContents(), expectedDateChoices)
           await page.goBack()
           await dateGuide.waitFor()
         }
@@ -319,12 +589,15 @@ export function createDevSharedComponentScenarios({
         await submitSearch('AppSelect')
         await compositionGroup.waitFor({ state: 'detached' })
         await selectEntry.waitFor()
-        assert.equal(await directory.getByRole('button').count(), 2, '组件名精确匹配只返回一个组件入口和固定选用入口')
+        assert.equal(await directory.locator('.erp-directory-branch button').count(), 1, '组件名精确匹配只显示一个组件条目')
+        assert(await catalogEntry.isVisible(), '搜索时仍可打开组件使用指南')
         await catalogEntry.click()
+        await search.fill('')
+        await search.press('Enter')
         await compositionGroup.waitFor()
         await submitSearch('分组下拉')
         await compositionGroup.waitFor({ state: 'detached' })
-        await selectEntry.click()
+        await inputGroup.getByRole('button', { name: '下拉选择 · 分组下拉', exact: true }).click()
         await page.waitForURL((url) => url.searchParams.get('control') === 'select' && url.searchParams.get('example') === 'grouped')
         assert.equal(await componentName.textContent(), 'AppSelect')
         await page.getByRole('combobox', { name: '单选记录类型', exact: true }).waitFor()
@@ -340,14 +613,15 @@ export function createDevSharedComponentScenarios({
         await page.reload()
         await page.getByRole('combobox', { name: '单选记录类型', exact: true }).waitFor()
         await catalogEntry.click()
+        await search.fill('')
+        await search.press('Enter')
         await catalog.waitFor()
 
         await search.fill('PrintEditableText')
         await search.press('Enter')
         await page.waitForURL((url) => url.searchParams.get('controlq') === 'PrintEditableText')
-        await directory.getByRole('button').nth(1).waitFor({ state: 'detached' })
-        assert.equal(await directory.getByRole('button').count(), 1)
-        await directory.getByRole('button', { name: /组件使用指南/u }).waitFor()
+        await directory.getByRole('button', { name: '打印纸面文本编辑及采购合同元信息', exact: true }).click()
+        await catalog.locator('[data-control-guide-match]').getByText(/PrintEditableText/u).waitFor()
         await page.reload()
         await catalog.waitFor()
         assert.equal(await search.inputValue(), 'PrintEditableText')
@@ -401,7 +675,7 @@ export function createDevSharedComponentScenarios({
           await assertNoHorizontalOverflow(page, '保持搜索提示时调整窗口')
         }
         await resizeWithSearchFocused(390, 844)
-        await dateGuide.waitFor()
+        await catalog.waitFor()
         await resizeWithSearchFocused(1920, 1080)
         await resizeWithSearchFocused(390, 844)
 
@@ -411,7 +685,8 @@ export function createDevSharedComponentScenarios({
         await page.waitForURL((url) => url.searchParams.get('controlq') === 'AppSelect')
         await compositionGroup.waitFor({ state: 'detached' })
         await searchHint.waitFor({ state: 'hidden' })
-        assert.equal(await directory.getByRole('button').count(), 2)
+        assert.equal(await directory.locator('.erp-directory-branch button').count(), 1)
+        assert(await catalogEntry.isVisible())
         assert(await search.evaluate((node) => node === document.activeElement), '窄屏提交保留输入焦点')
 
         const clearInput = searchControl.getByRole('button', { name: '清除搜索', exact: true })
@@ -426,8 +701,7 @@ export function createDevSharedComponentScenarios({
         await page.goto(new URL('/__dev/ui-design?page=controls&control=source-picker', page.url()).href)
         await page.getByRole('heading', { name: '来源选择', exact: true }).waitFor()
         const pickerGroup = directory.getByRole('region', { name: '弹窗与抽屉', exact: true })
-        assert.equal(await pickerGroup.getByRole('button', { name: '弹窗与抽屉', exact: true }).getAttribute('aria-expanded'), 'true')
-        assert.equal(await directory.locator('button[aria-expanded="true"]').count(), groupTitles.length, '直达沿用默认展开')
+        assert.deepEqual(await directory.locator('[data-control-group] > .erp-directory-group__label').allTextContents(), groupTitles, '直达保留七组目录')
         const pickerEntry = pickerGroup.getByRole('button', { name: '来源选择', exact: true })
         assert.equal(await pickerEntry.getAttribute('aria-current'), 'page')
         assert(await pickerEntry.evaluate((node) => {
@@ -437,26 +711,21 @@ export function createDevSharedComponentScenarios({
         }), '直达链接把当前样例定位到目录可视区')
         assert.equal(await componentName.textContent(), 'SourceImportPickerModal')
         assert(await componentName.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), '长代码名在正文内换行')
-        await collapseAll.click()
-        assert.equal(await directory.locator('button[aria-expanded="true"]').count(), 0)
-        assert.equal(await pickerGroup.getByRole('button', { name: '弹窗与抽屉', exact: true }).getAttribute('aria-current'), 'location')
-        assert.equal(await componentName.textContent(), 'SourceImportPickerModal', '目录收起后仍可查看当前样例')
         await assertNoHorizontalOverflow(page, '窄屏直达样例')
 
         await catalogEntry.click()
         await catalog.waitFor()
         await submitSearch('DirectoryHeader')
-        await directory.getByRole('button', { name: '目录导航', exact: true }).waitFor()
-        await sampleLinks.getByRole('link', { name: '操作目录导航示例', exact: true }).click()
+        await directory.getByRole('button', { name: '目录导航', exact: true }).click()
         const sampleDirectory = page.getByRole('navigation', { name: '目录导航样例', exact: true })
         const content = page.getByRole('region', { name: '当前目录内容', exact: true })
         const link = (name) => sampleDirectory.getByRole('link', { name, exact: true })
         const materials = link('随单资料')
         const checklist = link('核对清单')
         const confirmation = link('交接确认')
-        const submission = link('提交与归档')
-        const toggle = sampleDirectory.getByRole('button', { name: /^(展开|收起)全部$/u })
-        const reviewGroup = sampleDirectory.getByRole('button', { name: '交接核对', exact: true })
+        const submission = sampleDirectory.locator('[data-directory-example-chapter="submit"]')
+        const submissionStart = link('本章开头 · 提交与归档')
+        const preparation = sampleDirectory.locator('[data-sample-part="directory-prepare"]')
         const directoryStructure = page.getByLabel('样例变体', { exact: true })
         const selectStructure = async (label, value) => {
           await directoryStructure.getByText(label, { exact: true }).click()
@@ -464,55 +733,44 @@ export function createDevSharedComponentScenarios({
         }
         await directoryStructure.getByText('一级目录', { exact: true }).waitFor()
         assert.deepEqual(await directoryStructure.locator('.ant-segmented-item-label').allTextContents(), ['分级目录', '一级目录'])
-        assert.equal(await link('交接总览').getAttribute('aria-current'), 'location')
-        await sampleDirectory.getByRole('heading', { name: '交接准备', exact: true }).waitFor()
-        const arrow = reviewGroup.locator('.erp-directory-disclosure')
-        await arrow.waitFor()
-        assert.equal(await reviewGroup.getAttribute('aria-expanded'), 'true')
-        const expandedTransform = await arrow.evaluate((element) => getComputedStyle(element).transform)
-        assert.notEqual(expandedTransform, 'none')
+        await expect(link('交接总览')).toHaveAttribute('aria-current', 'location')
+        assert.deepEqual(await sampleDirectory.locator('button[aria-expanded]').allTextContents(), ['交接准备', '交接核对', '提交与归档'])
+        assert.equal(await sampleDirectory.getByRole('link').count(), 7)
         await checklist.press('Enter')
-        assert.equal(await checklist.getAttribute('aria-current'), 'location')
+        await expect(checklist).toHaveAttribute('aria-current', 'location')
         assert(await content.evaluate((element) => element.scrollTop > 0))
-        await reviewGroup.press('Enter')
-        await checklist.waitFor({ state: 'hidden' })
-        assert.equal(await reviewGroup.getAttribute('aria-expanded'), 'false')
-        assert.notEqual(await arrow.evaluate((element) => getComputedStyle(element).transform), expandedTransform)
-        assert.equal(await reviewGroup.getAttribute('aria-current'), 'location')
-        assert(await materials.isVisible())
-        await toggle.press('Enter')
-        await checklist.waitFor()
-        assert.equal(await checklist.getAttribute('aria-current'), 'location')
-
+        await submissionStart.click()
+        await expect(submissionStart).toHaveAttribute('aria-current', 'location')
         await confirmation.click()
-        await toggle.press('Enter')
-        await confirmation.waitFor({ state: 'hidden' })
-        assert.equal(await submission.getAttribute('aria-expanded'), null)
-        assert.equal(await submission.getAttribute('aria-current'), 'location')
+        await expect(confirmation).toHaveAttribute('aria-current', 'location')
         const scrollPosition = await content.evaluate((element) => element.scrollTop)
+        await submission.press('Enter')
+        await expect(submission).toHaveAttribute('aria-expanded', 'false')
+        await expect(submission).toHaveAttribute('aria-current', 'location')
+        await expect(confirmation).toBeHidden()
+        assert(Math.abs(await content.evaluate((element) => element.scrollTop) - scrollPosition) <= 1, '收起当前分支时阅读位置不跳动')
+        await submission.press('Space')
+        await expect(confirmation).toHaveAttribute('aria-current', 'location')
         await selectStructure('一级目录', 'flat')
-        await confirmation.waitFor()
-        assert.equal(await confirmation.getAttribute('aria-current'), 'location')
-        assert.equal(await toggle.count(), 0)
-        assert.equal(await sampleDirectory.locator('.erp-directory-branch').count(), 0)
+        await expect(sampleDirectory.locator('.erp-directory-branch')).toHaveCount(0)
+        await expect(confirmation).toHaveAttribute('aria-current', 'location')
         const flatOffsets = await sampleDirectory.getByRole('link').evaluateAll((rows) =>
           rows.map((row) => row.firstElementChild.getBoundingClientRect().left)
         )
         assert.equal(flatOffsets.length, 7)
         assert.equal(new Set(flatOffsets).size, 1, '一级目录条目左对齐')
         await selectStructure('分级目录', 'nested')
-        await confirmation.waitFor({ state: 'hidden' })
-        assert.equal(await submission.getAttribute('aria-current'), 'location')
+        await expect(sampleDirectory.locator('button[aria-expanded]')).toHaveCount(3)
+        await expect(confirmation).toHaveAttribute('aria-current', 'location')
         assert(Math.abs(await content.evaluate((element) => element.scrollTop) - scrollPosition) <= 1)
-        await toggle.press('Enter')
-        await confirmation.waitFor()
-        assert.equal(await confirmation.getAttribute('aria-current'), 'location')
         await link('交接总览').click()
         await content.hover()
         await page.mouse.wheel(0, 1000)
         await sampleDirectory.locator('[aria-current="location"]').getByText('留档记录', { exact: true }).waitFor()
 
         await catalogEntry.click()
+        await search.fill('')
+        await search.press('Enter')
         await catalog.waitFor()
         await sampleLinks.getByRole('link', { name: '查看目录导航用法要求', exact: true }).click()
         const usage = page.getByRole('region', { name: '用法要求', exact: true })
@@ -520,9 +778,9 @@ export function createDevSharedComponentScenarios({
         await materials.press('Enter')
         assert.equal(await materials.getAttribute('aria-current'), 'location')
         await content.getByRole('heading', { name: '随单资料', exact: true }).waitFor()
-        await usage.getByRole('button', { name: '层级与开合', exact: true }).click()
+        await usage.getByRole('button', { name: '层级与归类', exact: true }).click()
         await page.waitForURL((url) => url.searchParams.get('example') === 'nested')
-        await reviewGroup.locator('xpath=self::*[@data-sample-usage-highlight]').waitFor()
+        await preparation.locator('xpath=self::*[@data-sample-usage-highlight]').waitFor()
         await usage.getByRole('button', { name: '章节定位', exact: true }).click()
         await submission.locator('xpath=self::*[@data-sample-usage-highlight]').waitFor()
         await assertNoHorizontalOverflow(page, '窄屏目录导航样例')
@@ -551,7 +809,6 @@ export function createDevSharedComponentScenarios({
         await picker.click()
         await popup.waitFor()
         const directory = page.getByRole('navigation', { name: '组件设计目录', exact: true })
-        await directory.getByRole('button', { name: '组合样例', exact: true }).press('Enter')
         const inputs = directory.getByRole('button', { name: /基础输入/u })
         await inputs.focus()
         await page.keyboard.press('Enter')
@@ -662,8 +919,9 @@ export function createDevSharedComponentScenarios({
         await search.fill('图片预览')
         await search.press('Enter')
         await page.waitForURL((url) => url.searchParams.get('controlq') === '图片预览')
-        await result.waitFor()
-        assert.equal(await result.getAttribute('aria-current'), 'page')
+        await result.click()
+        await page.waitForURL((url) => url.searchParams.get('control') === 'product-image-preview')
+        await expect(result).toHaveAttribute('aria-current', 'page')
       },
     },
     {
@@ -715,65 +973,288 @@ export function createDevSharedComponentScenarios({
       },
     },
     {
-      name: 'dev-ui-component-usage-catalog',
-      path: '/__dev/ui-design?page=controls&control=components',
+      name: 'dev-ui-sample-outline-rendering',
+      path: '/__dev/ui-design?page=controls&control=select&example=grouped',
       viewport: { width: 1024, height: 768 },
       verify: async (page) => {
+        const usage = page.getByRole('region', { name: '用法要求', exact: true })
+        await usage.getByRole('button', { name: '分组选择', exact: true }).click()
+        const dropdown = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
+        const groupTargets = dropdown.locator(':is(.ant-select-item-group, .ant-select-item-option-disabled)')
+        await groupTargets.first().waitFor()
+        await waitForFiniteAnimations(page, { selector: '.ant-select-dropdown' })
+        assert.deepEqual(await groupTargets.allTextContents(), ['基础资料', '供应商与加工厂', '业务单据与版本'])
+        const groupedTargets = []
+        for (const target of await groupTargets.elementHandles()) {
+          const name = (await target.textContent()).trim()
+          assert.notEqual(await target.getAttribute('data-sample-usage-highlight'), null, `${name} 应有标注`)
+          const paint = await measureSampleOutline(page, target)
+          assert.deepEqual(missingOutlineEdges(paint), [], JSON.stringify({ name, ...paint }))
+          groupedTargets.push({ name, ...paint })
+          await target.dispose()
+        }
+        const group = await groupTargets.first().elementHandle()
+        await page.screenshot({ path: `${outputDir}/check-outline-grouped.png` })
+        const box = await group.boundingBox()
+        await group.evaluate((node) => node.style.setProperty('outline-offset', '3px'))
+        const clippedGroup = await measureSampleOutline(page, group)
+        assert.deepEqual(await group.boundingBox(), box, '虚线位置不改变候选行布局')
+        assert(missingOutlineEdges(clippedGroup).includes('left') && missingOutlineEdges(clippedGroup).includes('right'), JSON.stringify(clippedGroup))
+        await page.screenshot({ path: `${outputDir}/check-outline-grouped-clipped.png` })
+        await group.dispose()
+
+        const url = new URL('/__dev/ui-design?page=controls&control=table', page.url())
+        await page.goto(url.href)
+        await usage.getByRole('button', { name: '列与行标识', exact: true }).click()
+        const cell = await page.getByRole('columnheader', { name: '材料', exact: true }).elementHandle()
+        const tableCell = await measureSampleOutline(page, cell)
+        assert.deepEqual(missingOutlineEdges(tableCell), [], JSON.stringify(tableCell))
+        await page.screenshot({ path: `${outputDir}/check-outline-table-head.png` })
+        assert(tableCell.bounds.width >= 140, '长边反例给自然虚线和遮挡区分别留出空间')
+        const veil = await page.evaluateHandle(({ x, y, width }) => {
+          const element = document.createElement('div')
+          element.style.cssText = `position:fixed; z-index:2147483647; pointer-events:none; background:white; left:${x + width * 0.4}px; top:${y}px; width:30px; height:5px`
+          document.body.append(element)
+          return element
+        }, tableCell.bounds)
+        const partiallyCoveredCell = await measureSampleOutline(page, cell)
+        assert.deepEqual(missingOutlineEdges(partiallyCoveredCell), ['top'], JSON.stringify(partiallyCoveredCell))
+        assert(partiallyCoveredCell.sides.top.ink.every((value) => value > 0), '顶部每段仍有笔画，必须分辨中间的连续缺口')
+        await page.screenshot({ path: `${outputDir}/check-outline-table-head-partly-covered.png` })
+        await veil.evaluate((element) => element.remove())
+        await veil.dispose()
+        await cell.dispose()
+        const head = await page.locator('.erp-control-library-stage thead').first().elementHandle()
+        await head.evaluate((node) => {
+          node.querySelectorAll('[data-sample-usage-highlight]').forEach((cell) => cell.removeAttribute('data-sample-usage-highlight'))
+          node.setAttribute('data-sample-usage-highlight', '')
+          node.style.setProperty('outline-offset', '-3px')
+        })
+        const coveredHead = await measureSampleOutline(page, head)
+        await head.dispose()
+        assert(missingOutlineEdges(coveredHead).length >= 2, JSON.stringify(coveredHead))
+        await page.screenshot({ path: `${outputDir}/check-outline-table-head-covered.png` })
+        await writeFile(`${outputDir}/check-outline-negative-controls.json`, JSON.stringify({ groupedTargets, clippedGroup, tableCell, partiallyCoveredCell, coveredHead }, null, 2))
+      },
+    },
+    {
+      name: 'dev-ui-sample-outline-narrow',
+      path: '/__dev/ui-design?page=controls&control=select&example=grouped',
+      viewport: { width: 390, height: 844 },
+      verify: async (page) => {
+        const { origin } = new URL(page.url())
+        const entry = (control, names, variant) => {
+          const params = new URLSearchParams({ page: 'controls', control })
+          if (variant) params.set('example', variant)
+          return { control, names, variant, href: `${origin}/__dev/ui-design?${params}` }
+        }
+        const entries = [
+          entry('select', ['分组选择'], 'grouped'),
+          entry('filter-select', ['筛选名称与候选', '候选搜索']),
+          entry('filters', ['次级条件']),
+          entry('search-input', ['提交与清空']),
+          entry('table', ['排序、选行与分页']),
+          entry('source-picker', ['搜索与分页', '来源与确认']),
+          entry('source-picker', ['供应商候选'], 'supplier'),
+          entry('date-time', ['快捷截止']),
+          entry('date-range', ['按日期口径缩小结果']),
+          entry('app-empty', ['表单与下拉']),
+          entry('drawer', ['宽度与附加动作']),
+          entry('business-form-modal', ['标题']),
+          entry('business-form', ['备注']),
+          entry('attachment-drawer', ['附件预览']),
+        ]
+        const receipts = await assertSampleUsageCatalog(page, assert, entries)
+        await writeFile(`${outputDir}/check-outline-narrow.json`, JSON.stringify(receipts, null, 2))
+        assertSampleUsagePaint(assert, receipts)
+
+        await page.goto(entries.find(({ control }) => control === 'source-picker').href)
+        await page.getByRole('radiogroup', { name: '组件样例主题' }).getByText('深色', { exact: true }).click()
+        await page.getByRole('region', { name: '用法要求', exact: true }).getByRole('button', { name: '搜索与分页', exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: /从演示材料库添加/u })
+        await dialog.getByText(/已选\s*0\s*条/u).waitFor()
+        await waitForSampleOutlineGeometry(page, '.erp-source-import-picker-modal .ant-modal-content')
+        await dialog.getByRole('row').filter({ hasText: '短毛绒' }).getByRole('checkbox').check()
+        await dialog.getByText(/已选\s*1\s*条/u).waitFor()
+        const selectedTargets = '.erp-source-import-picker__selection-items [data-sample-usage-highlight]'
+        await waitForSampleOutlineGeometry(page, selectedTargets)
+        const selectedPaint = []
+        for (const target of await page.locator(selectedTargets).filter({ visible: true }).elementHandles()) {
+          const paint = await measureSampleOutline(page, target)
+          assert.deepEqual(missingOutlineEdges(paint), [], JSON.stringify(paint))
+          selectedPaint.push(paint)
+          await target.dispose()
+        }
+        assert.equal(selectedPaint.length, 2, '已选计数与材料标签分别保留真实标注')
+        await writeFile(`${outputDir}/check-outline-selected-summary.json`, JSON.stringify(selectedPaint, null, 2))
+        await page.screenshot({ path: `${outputDir}/check-outline-selected-summary.png` })
+
+        await page.goto(entries.find(({ control }) => control === 'date-time').href)
+        await page.getByRole('radiogroup', { name: '组件样例主题' }).getByText('深色', { exact: true }).click()
+        await page.getByRole('region', { name: '用法要求', exact: true }).getByRole('button', { name: '快捷截止', exact: true }).click()
+        const quick = page.getByRole('group', { name: '快捷截止', exact: true })
+        const result = page.locator('output[aria-label="截止时间当前值"]')
+        await quick.getByRole('button', { name: '7 天后', exact: true }).waitFor()
+        await waitForSampleOutlineGeometry(page, '.ant-picker-dropdown:not(.ant-picker-dropdown-hidden) [aria-label="快捷截止"] button')
+        assert.equal(await result.getAttribute('data-sample-usage-highlight'), null, '浮层打开时先标注其中真实快捷动作')
+        const oldValue = await result.innerText()
+        await quick.getByRole('button', { name: '7 天后', exact: true }).click()
+        await quick.waitFor({ state: 'hidden' })
+        await expect.poll(() => result.innerText()).not.toBe(oldValue)
+        const resultMarker = 'output[data-sample-part="deadline-result"][data-sample-usage-highlight]'
+        await waitForSampleOutlineGeometry(page, resultMarker)
+        const markedValue = await page.locator(resultMarker).elementHandle()
+        const deadlinePaint = await measureSampleOutline(page, markedValue)
+        await markedValue.dispose()
+        assert.deepEqual(missingOutlineEdges(deadlinePaint), [], JSON.stringify(deadlinePaint))
+        await writeFile(`${outputDir}/check-outline-deadline-result.json`, JSON.stringify({ value: await result.innerText(), deadlinePaint }, null, 2))
+        await page.screenshot({ path: `${outputDir}/check-outline-deadline-result.png` })
+
+        await page.goto(entries.find(({ variant }) => variant === 'supplier').href)
+        const supplierRule = page.getByRole('region', { name: '用法要求', exact: true }).getByRole('button', { name: '供应商候选', exact: true })
+        const supplier = page.getByRole('combobox', { name: '演示供应商', exact: true })
+        const candidateMenu = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
+        await supplier.waitFor()
+        await supplierRule.press('Enter')
+        await expect(supplier).toBeFocused()
+        await candidateMenu.getByText('春禾辅料', { exact: true }).waitFor()
+        await supplier.fill('云帆')
+        await candidateMenu.getByText('云帆织造', { exact: true }).waitFor()
+        const supplierMarker = '.ant-select-item-option[data-sample-usage-highlight]'
+        await waitForSampleOutlineGeometry(page, supplierMarker)
+        assert.equal(await candidateMenu.locator(supplierMarker).count(), 1, '关键词变化后只标注实际保留的候选')
+        const candidate = await candidateMenu.locator(supplierMarker).elementHandle()
+        const candidatePaint = await measureSampleOutline(page, candidate)
+        await candidate.dispose()
+        assert.deepEqual(missingOutlineEdges(candidatePaint), [], JSON.stringify(candidatePaint))
+        await page.screenshot({ path: `${outputDir}/check-outline-supplier-result.png` })
+        await supplier.press('Escape')
+        await candidateMenu.waitFor({ state: 'hidden' })
+        await expect(supplierRule).toBeFocused()
+        await writeFile(`${outputDir}/check-outline-supplier-result.json`, JSON.stringify(candidatePaint, null, 2))
+
+        await page.goto(entries.find(({ control }) => control === 'business-form').href)
+        const noteRule = page.getByRole('region', { name: '用法要求', exact: true }).getByRole('button', { name: '备注', exact: true })
+        const note = page.getByRole('textbox', { name: '整单备注', exact: true })
+        await expect(note).toBeEditable()
+        await noteRule.press('Enter')
+        await expect(note).toBeFocused()
+        const formScroller = page.locator('.erp-control-business-editor .erp-business-form-page__body')
+        const backTop = page.locator('.erp-control-business-editor').getByRole('button', { name: '回到顶部', exact: true })
+        const geometry = () => note.evaluate((node) => {
+          const field = node.closest('.ant-input-textarea-affix-wrapper').getBoundingClientRect()
+          const action = node.closest('.erp-control-business-editor').querySelector('.erp-mobile-back-top')?.getBoundingClientRect()
+          return action ? { field: field.toJSON(), action: action.toJSON() } : null
+        })
+        const scrollTop = () => formScroller.evaluate((node) => node.scrollTop)
+        const draft = '窄屏编辑后回到顶部仍保留备注'
+        await note.fill(draft)
+        await expect.poll(async () => {
+          const box = await geometry()
+          return Boolean(box && box.action.bottom <= box.field.top)
+        }).toBe(true)
+        const avoidance = await geometry()
+        const box = await backTop.boundingBox()
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+        await expect(note).toBeFocused()
+        const pressed = await backTop.boundingBox()
+        assert(pressed && Math.abs(pressed.x - box.x) <= 1 && Math.abs(pressed.y - box.y) <= 1,
+          '按下后跨帧仍保留回顶动作的位置')
+        await page.mouse.up()
+        await expect.poll(scrollTop).toBe(0)
+        await expect(note).toHaveValue(draft)
+
+        if (await noteRule.getAttribute('aria-pressed') === 'true') await noteRule.press('Enter')
+        await noteRule.press('Enter')
+        await expect(note).toBeFocused()
+        await backTop.waitFor()
+        await backTop.focus()
+        await page.keyboard.press('Enter')
+        await expect.poll(scrollTop).toBe(0)
+        await expect(note).toHaveValue(draft)
+        await writeFile(`${outputDir}/check-outline-note-focus.json`, JSON.stringify({ avoidance, pointer: true, keyboard: true, draft }, null, 2))
+
+        await page.goto(entries.find(({ control }) => control === 'date-range').href)
+        await page.getByRole('radiogroup', { name: '组件样例主题' }).getByText('深色', { exact: true }).click()
+        await page.getByRole('region', { name: '用法要求', exact: true }).getByRole('button', { name: '按日期口径缩小结果', exact: true }).click()
+        const applySelector = '.erp-filter-date-actions button[data-sample-usage-highlight]'
+        await waitForSampleOutlineGeometry(page, applySelector)
+        const apply = page.locator(applySelector)
+        assert.equal(await apply.isEnabled(), true)
+        const contrastColors = await apply.evaluate((button) => {
+          const { outlineColor, backgroundColor } = getComputedStyle(button)
+          return { outlineColor, backgroundColor }
+        })
+        const ink = parseRgb(contrastColors.outlineColor)
+        const surface = parseRgb(contrastColors.backgroundColor)
+        assert(ink && surface, JSON.stringify(contrastColors))
+        const contrast = getContrastRatio(ink, surface)
+        assert(contrast >= 3, `主按钮实底与内侧虚线的对比度 ${contrast}`)
+        await writeFile(`${outputDir}/check-outline-filled-action.json`, JSON.stringify({ ...contrastColors, contrast }, null, 2))
+      },
+    },
+    {
+      name: 'dev-ui-component-usage-catalog',
+      path: '/__dev/ui-design?page=controls&control=components',
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 2,
+      verify: async (page) => {
         const directory = page.getByRole('navigation', { name: '组件设计目录', exact: true })
-        const catalogEntry = directory.getByRole('button', { name: '组件使用指南', exact: true })
         const catalog = page.getByRole('region', { name: '组件使用指南', exact: true })
         await catalog.waitFor()
+        await catalog.getByRole('heading', { name: '操作样例与真实页面', exact: true }).waitFor()
         const entries = await catalog.getByRole('link', { name: /^查看.+用法要求$/u })
           .evaluateAll((links) => links.map((link) => ({
-            name: link.getAttribute('aria-label'),
+            href: link.href,
             control: new URL(link.href).searchParams.get('control'),
           })))
         const sampleControls = await catalog.getByRole('link', { name: /^操作.+示例$/u })
           .evaluateAll((links) => links.map((link) => new URL(link.href).searchParams.get('control')))
         assert.deepEqual(entries.map(({ control }) => control).sort(), sampleControls.sort())
-        await directory.getByRole('button', { name: '收起全部', exact: true }).waitFor()
+        await directory.getByRole('button', { name: '组件使用指南', exact: true }).waitFor()
         assert.equal(entries.length, await directory.locator('.erp-directory-branch button').count())
         assert.equal(new Set(entries.map(({ control }) => control)).size, entries.length)
-        const overlaySamples = new Set(['business-form-modal', 'app-modal', 'business-modal', 'drawer', 'alert-dialog', 'filter-popover', 'filters'])
-        for (const { name, control } of entries) {
-          await catalog.getByRole('link', { name, exact: true }).click()
-          await page.waitForURL((url) => url.searchParams.get('control') === control)
-          const usage = page.getByRole('region', { name: '用法要求', exact: true })
-          await usage.waitFor()
-          const id = await usage.getAttribute('id')
-          await page.waitForFunction((targetId) => document.activeElement?.id === targetId, id)
-          const categories = await usage.locator('[data-requirement]').allTextContents()
-          assert(categories.length > 0, `${control} 的用法表应有规则`)
-          assert(categories.every((value) => ['必需', '默认', '可选', '有条件'].includes(value)), `${control} 的要求分类应可读`)
-          const items = usage.locator('tbody th button')
-          assert.equal(await items.count(), categories.length, `${control} 的每个项目都可定位`)
-          if (!overlaySamples.has(control)) {
-            const marker = page.locator('[data-sample-usage-highlight]')
-            for (const item of await items.all()) {
-              const itemName = await item.innerText()
-              await item.press('Enter')
-              await assertFilledTarget(marker)
-                .catch((error) => { throw new Error(`${control} 的「${itemName}」未定位到样例部位：${error.message}`, { cause: error }) })
-              if (control === 'chain-view-picker') {
-                const pickers = {
-                  流程范围单选: ['scope'],
-                  岗位多选: ['role'],
-                  键盘操作: ['scope', 'role'],
-                }
-                assert.deepEqual(
-                  await marker.locator('button[data-picker]').evaluateAll((buttons) => buttons.map((button) => button.dataset.picker)),
-                  pickers[itemName],
-                  `「${itemName}」应只标记相关的选择器`,
-                )
-              }
-              assert.equal(await item.getAttribute('aria-pressed'), 'true')
-              await assertSelectedRule(usage, itemName)
-            }
+        const receipts = await assertSampleUsageCatalog(page, assert, entries)
+        assert(receipts.length >= entries.length * 2, '两种主题都逐项核对')
+        await writeFile(`${outputDir}/dev-ui-usage-checks.json`, JSON.stringify(receipts, null, 2))
+        assertSampleUsagePaint(assert, receipts)
+      },
+    },
+    {
+      name: 'dev-ui-component-usage-variants',
+      path: '/__dev/ui-design?page=controls&control=components',
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => {
+        const catalog = page.getByRole('region', { name: '组件使用指南', exact: true })
+        await catalog.getByRole('heading', { name: '操作样例与真实页面', exact: true }).waitFor()
+        const samples = await catalog.getByRole('link', { name: /^查看.+用法要求$/u }).evaluateAll((links) => links.map((link) => ({
+          href: link.href,
+          control: new URL(link.href).searchParams.get('control'),
+        })))
+        const entries = []
+        for (const sample of samples) {
+          await page.goto(sample.href)
+          await page.getByRole('region', { name: '交互样例', exact: true }).waitFor()
+          const picker = page.getByRole('radiogroup', { name: '样例变体', exact: true })
+          const variants = await picker.getByRole('radio').evaluateAll((inputs) => inputs
+            .filter((input) => !input.checked)
+            .map((input) => input.closest('label').textContent.trim()))
+          for (const label of variants) {
+            const previous = new URL(page.url()).searchParams.get('example')
+            await picker.getByText(label, { exact: true }).click()
+            await page.waitForURL((next) => next.searchParams.has('example') && next.searchParams.get('example') !== previous)
+            const href = new URL(page.url())
+            entries.push({ ...sample, href: href.href, variant: href.searchParams.get('example') })
           }
-          assert.equal(await page.getByRole('button', { name: '查看用法要求', exact: true }).count(), 0, `${control} 的样例页不应有重复的用法入口`)
-          await catalogEntry.click()
-          await catalog.waitFor()
         }
+        assert(entries.some(({ control, variant }) => control === 'source-picker' && variant === 'supplier'))
+        assert(entries.some(({ control, variant }) => control === 'table' && variant === 'copy'))
+        const receipts = await assertSampleUsageCatalog(page, assert, entries)
+        assert(receipts.length >= entries.length * 2)
+        await writeFile(`${outputDir}/dev-ui-usage-variants.json`, JSON.stringify(receipts, null, 2))
+        assertSampleUsagePaint(assert, receipts)
       },
     },
     {
@@ -782,11 +1263,11 @@ export function createDevSharedComponentScenarios({
       viewport: { width: 1024, height: 768 },
       verify: async (page) => {
         const stage = page.locator('.erp-control-library-stage')
-        const requirements = page.getByRole('region', { name: '用法要求', exact: true })
+        const requirements = page.getByRole('region', { name: '用法要求', exact: true, includeHidden: true })
         await requirements.waitFor()
         assert.deepEqual(
           await requirements.locator('[data-requirement]').allTextContents(),
-          ['必需', '默认', '可选', '有条件']
+          ['必需', '默认', '有条件', '有条件']
         )
         assert((await requirements.boundingBox()).y < (await page.locator('.erp-control-library-checks').boundingBox()).y,
           '窄屏时规则紧跟样例，先于核对步骤')
@@ -841,7 +1322,7 @@ export function createDevSharedComponentScenarios({
         await description.click()
         await assertSelectedRule(requirements, '只读或禁用')
         assert.notDeepEqual(await rowColors(), hoverColors, '选中与悬停使用不同底色')
-        assert(await readOnlyRule.evaluate((button) => button === document.activeElement), '点击说明后聚焦原来的项目按钮')
+        assert(await readOnlyRule.evaluate((button) => button === document.activeElement), '点击说明后聚焦原来的检查项按钮')
         await readOnlyRule.press('Space')
         assert.equal(await readOnlyRule.getAttribute('aria-pressed'), 'false', '空格只触发一次并取消高亮')
 
@@ -861,14 +1342,12 @@ export function createDevSharedComponentScenarios({
         await readOnlyRow.getByText('有条件', { exact: true }).click()
         await assertSelectedRule(requirements, '只读或禁用')
 
-        const overlayGroup = directory.getByRole('button', { name: '弹窗与抽屉', exact: true })
-        if (await overlayGroup.getAttribute('aria-expanded') === 'false') await overlayGroup.click()
         await directory.getByRole('button', { name: '业务编辑弹窗', exact: true }).click()
         const scenario = stage.locator('[data-feedback-example="editor"] .ant-select:visible')
         await scenario.hover()
         await scenario.locator('.ant-select-clear').click()
         const openRule = async (name) => {
-          const rule = requirements.getByRole('button', { name, exact: true })
+          const rule = requirements.getByRole('button', { name, exact: true, includeHidden: true })
           await rule.press('Enter')
           assert.equal(await rule.getAttribute('aria-current'), 'true')
           await assertSelectedRule(requirements, name)
@@ -877,7 +1356,7 @@ export function createDevSharedComponentScenarios({
         const cancel = editor.getByRole('button', { name: '取消', exact: true })
         for (const [name, section] of [['标题', 'header'], ['编辑内容', 'body'], ['保存与关闭', 'footer']]) {
           await openRule(name)
-          await assertFilledTarget(editor.locator(`.ant-modal-${section}.erp-control-usage-highlight`))
+          await assertMarkedTarget(editor.locator(`.ant-modal-${section}.erp-control-usage-highlight`))
           await cancel.click()
           await editor.waitFor({ state: 'hidden' })
           await page.waitForFunction((item) => document.activeElement?.textContent === item, name)
@@ -886,7 +1365,7 @@ export function createDevSharedComponentScenarios({
 
         await openRule('离开保护')
         assert((await cancel.getAttribute('class')).includes('erp-control-usage-highlight'))
-        await assertFilledTarget(cancel)
+        await assertMarkedTarget(cancel)
         const subject = editor.getByRole('textbox', { name: /说明标题/u })
         await subject.fill('确认演示采购单交期')
         await cancel.click()
@@ -901,7 +1380,7 @@ export function createDevSharedComponentScenarios({
         const submit = editor.getByRole('button', { name: '保存说明', exact: true })
         await openRule('保存失败')
         const failure = editor.locator('.ant-alert-error.erp-control-usage-highlight')
-        await assertFilledTarget(failure)
+        await assertMarkedTarget(failure)
         assert.match(await failure.innerText(), /输入已保留，请重试/u)
         await stage.getByText('尚未保存样例 · 提交 0 次', { exact: true }).waitFor()
         assert.equal(await subject.inputValue(), '确认里布交期')
@@ -914,7 +1393,7 @@ export function createDevSharedComponentScenarios({
         assert.equal(await requirements.locator('tr[data-usage-selected]').count(), 0)
         await openRule('结果未知')
         const unknown = editor.locator('.ant-alert-warning.erp-control-usage-highlight')
-        await assertFilledTarget(unknown)
+        await assertMarkedTarget(unknown)
         assert.equal(await submit.isDisabled(), true)
         await cancel.click()
         await editor.waitFor({ state: 'hidden' })
@@ -945,20 +1424,20 @@ export function createDevSharedComponentScenarios({
         await search.press('Enter')
         await page.waitForFunction(() => document.querySelector('[data-filter-example-result]')?.textContent.includes('搜索：布偶熊'))
         await clickRule('结果范围')
-        await assertFilledTarget(result)
+        await assertMarkedTarget(result)
         const resultRule = usage.getByRole('button', { name: '结果范围', exact: true })
         await resultRule.press('Enter')
         assert.equal(await resultRule.getAttribute('aria-pressed'), 'false')
         assert.equal(await usage.locator('tr[data-usage-selected]').count(), 0)
         await clickRule('常用条件')
-        await assertFilledTarget(stage.getByRole('group', { name: '演示风险筛选', exact: true }))
+        await assertMarkedTarget(stage.getByRole('group', { name: '演示风险筛选', exact: true }))
         await search.fill('未提交的查询词')
         await clickRule('手机快捷项')
-        await assertFilledTarget(stage.locator('.erp-control-filter-preview--mobile .erp-horizontal-scroll'))
+        await assertMarkedTarget(stage.locator('.erp-control-filter-preview--mobile .erp-horizontal-scroll'))
         assert.equal(await stage.locator('.erp-mobile-search input').count(), 0)
         await clickRule('主搜索')
         const mobileSearch = stage.getByTestId('mobile-list-search-toggle')
-        await assertFilledTarget(mobileSearch)
+        await assertMarkedTarget(mobileSearch)
         await mobileSearch.click()
         const searchPage = stage.getByRole('region', { name: '顶栏搜索', exact: true })
         const input = searchPage.getByRole('searchbox')
@@ -972,7 +1451,7 @@ export function createDevSharedComponentScenarios({
         const secondary = usage.getByRole('button', { name: '次级条件', exact: true })
         await secondary.press('Enter')
         const panel = page.locator('.erp-business-filter-popover').getByRole('dialog', { name: '筛选条件', exact: true })
-        await assertFilledTarget(panel.locator('.erp-filter-popover-panel__fields'))
+        await assertMarkedTarget(panel.locator('.erp-filter-popover-panel__fields'))
         assert.equal(await search.inputValue(), '未提交的查询词')
         await page.waitForFunction(() => Boolean(document.activeElement?.closest('.erp-business-filter-popover__content')))
         await page.keyboard.press('Escape')
@@ -984,7 +1463,7 @@ export function createDevSharedComponentScenarios({
         const before = await result.innerText()
         await clickRule('面板清空')
         const clear = panel.getByRole('button', { name: '清空筛选', exact: true })
-        await assertFilledTarget(clear)
+        await assertMarkedTarget(clear)
         assert.equal(await result.innerText(), before, '定位清空按钮保留搜索和筛选')
         await clear.click()
         assert.match(await result.innerText(), /搜索：布偶熊.*范围：在执行/u)
@@ -1007,7 +1486,7 @@ export function createDevSharedComponentScenarios({
           url.searchParams.set('control', control)
           return page.goto(url.href)
         }
-        const usage = page.getByRole('region', { name: '用法要求', exact: true })
+        const usage = page.getByRole('region', { name: '用法要求', exact: true, includeHidden: true })
         const closeWithEscape = async (dialog, source) => {
           await page.waitForFunction(() => Boolean(document.activeElement?.closest('[role="dialog"], [role="alertdialog"], .ant-drawer')), undefined, { timeout: 5000 })
           assert(await dialog.evaluate((element) => {
@@ -1027,37 +1506,37 @@ export function createDevSharedComponentScenarios({
 
         const app = page.getByRole('dialog', { name: '共享标准弹窗', exact: true })
         await openPart('标题与内容')
-        await assertFilledTarget(app.locator('.ant-modal-header.erp-control-usage-highlight'))
-        await assertFilledTarget(app.locator('.ant-modal-body.erp-control-usage-highlight'))
+        await assertMarkedTarget(app.locator('.ant-modal-header.erp-control-usage-highlight'))
+        await assertMarkedTarget(app.locator('.ant-modal-body.erp-control-usage-highlight'))
         await closeWithEscape(app, '标题与内容')
         await openPart('遮罩与焦点')
-        await assertFilledTarget(app.locator('.ant-modal-content.erp-control-usage-highlight'))
+        await assertMarkedTarget(app.locator('.ant-modal-content.erp-control-usage-highlight'))
         await closeWithEscape(app, '遮罩与焦点')
         await openPart('尺寸与页脚')
-        await assertFilledTarget(app.locator('.ant-modal-footer.erp-control-usage-highlight'))
+        await assertMarkedTarget(app.locator('.ant-modal-footer.erp-control-usage-highlight'))
         assert.equal(await app.locator('.ant-modal-header.erp-control-usage-highlight').count(), 0)
         await closeWithEscape(app, '尺寸与页脚')
 
         await goTo('filter-popover')
         const filters = page.getByRole('dialog', { name: '样例筛选条件', exact: true })
         await openPart('打开入口与面板名称')
-        await assertFilledTarget(page.getByRole('button', { name: '筛选', exact: true }))
+        await assertMarkedTarget(page.getByRole('button', { name: '筛选', exact: true }))
         await closeWithEscape(filters, '打开入口与面板名称')
         await openPart('清空与收起')
-        await assertFilledTarget(filters.getByRole('button', { name: '清空筛选', exact: true }))
-        await assertFilledTarget(filters.getByRole('button', { name: '收起', exact: true }))
+        await assertMarkedTarget(filters.getByRole('button', { name: '清空筛选', exact: true }))
+        await assertMarkedTarget(filters.getByRole('button', { name: '收起', exact: true }))
         await closeWithEscape(filters, '清空与收起')
         await openPart('筛选条件')
-        await assertFilledTarget(filters.locator('.erp-filter-popover-panel__fields'))
+        await assertMarkedTarget(filters.locator('.erp-filter-popover-panel__fields'))
         await closeWithEscape(filters, '筛选条件')
 
         await goTo('business-modal')
         await openPart('业务标题与正文')
         const record = page.getByRole('dialog', { name: '附件预览样例', exact: true })
-        await assertFilledTarget(record.locator('.ant-modal-header.erp-control-usage-highlight'))
+        await assertMarkedTarget(record.locator('.ant-modal-header.erp-control-usage-highlight'))
         await closeWithEscape(record, '业务标题与正文')
         await openPart('业务尺寸')
-        await assertFilledTarget(record.locator('.ant-modal-content.erp-control-usage-highlight'))
+        await assertMarkedTarget(record.locator('.ant-modal-content.erp-control-usage-highlight'))
         await closeWithEscape(record, '业务尺寸')
         await usage.getByRole('button', { name: '带草稿的编辑', exact: true }).press('Enter')
         await page.waitForURL((url) => url.searchParams.get('control') === 'business-form-modal')
@@ -1065,28 +1544,74 @@ export function createDevSharedComponentScenarios({
 
         await goTo('drawer')
         const drawer = page.getByRole('dialog', { name: '采购单上下文摘要', exact: true })
+        await page.evaluate(() => {
+          const closeOnFirstFocus = (event) => {
+            if (!event.target.closest('.ant-drawer')) return
+            document.removeEventListener('focusin', closeOnFirstFocus)
+            requestAnimationFrame(() => {
+              const target = document.activeElement
+              if (!target?.closest('.ant-drawer')) return
+              const escape = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })
+              Object.defineProperty(escape, 'keyCode', { value: 27 })
+              document.documentElement.dataset.drawerEarlyEscape = 'sent'
+              target.dispatchEvent(escape)
+            })
+          }
+          document.addEventListener('focusin', closeOnFirstFocus)
+        })
         await openPart('侧边展开')
-        await assertFilledTarget(drawer.and(page.locator('.erp-control-usage-highlight')))
+        await page.waitForFunction(() => document.documentElement.dataset.drawerEarlyEscape === 'sent')
+        await drawer.waitFor({ state: 'hidden' })
+        await page.waitForFunction(() => document.activeElement?.textContent === '侧边展开')
+        await assertSelectedRule(usage, '侧边展开')
+
+        await openPart('侧边展开')
+        await assertMarkedTarget(drawer.and(page.locator('.erp-control-usage-highlight')))
         await closeWithEscape(drawer, '侧边展开')
-        for (const [name, section] of [['标题与上下文', 'header'], ['宽度与附加动作', 'body']]) {
-          await openPart(name)
-          await assertFilledTarget(drawer.locator(`.ant-drawer-${section}.erp-control-usage-highlight`))
-          await closeWithEscape(drawer, name)
-        }
+        await openPart('标题与上下文')
+        await assertMarkedTarget(drawer.locator('.ant-drawer-header.erp-control-usage-highlight'))
+        await assertMarkedTarget(drawer.locator('[data-sample-part="attachment-source"].erp-control-usage-highlight'))
+        await closeWithEscape(drawer, '标题与上下文')
+        await openPart('宽度与附加动作')
+        await assertMarkedTarget(drawer.and(page.locator('.erp-control-usage-highlight')))
+        await assertMarkedTarget(drawer.getByRole('button', { name: '查看交期', exact: true }))
+        await closeWithEscape(drawer, '宽度与附加动作')
+
+        await openPart('侧边展开')
+        await waitForFiniteAnimations(page, { selector: '.ant-drawer' })
+        await page.evaluate(() => {
+          const root = document.getElementById('root')
+          const search = root.querySelector('input[aria-label="搜索组件设计"]')
+          if (!root.inert || !search) throw new Error('抽屉打开时，组件搜索应在隔离的背景内')
+          const observeClose = new MutationObserver(() => {
+            if (root.inert) return
+            observeClose.disconnect()
+            search.focus({ preventScroll: true })
+            if (document.activeElement === search) search.dataset.drawerFocusTaken = 'true'
+          })
+          observeClose.observe(root, { attributes: true, attributeFilter: ['inert'] })
+        })
+        await page.keyboard.press('Escape')
+        const search = page.getByRole('textbox', { name: '搜索组件设计', exact: true })
+        await search.and(page.locator('[data-drawer-focus-taken="true"]')).waitFor()
+        await drawer.waitFor({ state: 'hidden' })
+        await waitForFiniteAnimations(page, { selector: '.ant-drawer' })
+        assert(await search.evaluate((input) => document.activeElement === input), '抽屉退场结束后保留搜索框的新焦点')
+        await assertSelectedRule(usage, '侧边展开')
 
         await goTo('alert-dialog')
         const alert = page.getByRole('alertdialog', { name: '登录状态已失效', exact: true })
         await openPart('提示名称与下一步')
-        await assertFilledTarget(alert.locator('[data-app-alert-title]'))
+        await assertMarkedTarget(alert.locator('[data-app-alert-title]'))
         await closeWithEscape(alert, '提示名称与下一步')
         await openPart('关闭与焦点')
-        await assertFilledTarget(alert.locator('.erp-feedback-alert-part--frame'))
+        await assertMarkedTarget(alert.locator('.erp-feedback-alert-part--frame'))
         await closeWithEscape(alert, '关闭与焦点')
         await openPart('补充说明')
-        await assertFilledTarget(alert.locator('[data-app-alert-message]'))
+        await assertMarkedTarget(alert.locator('[data-app-alert-message]'))
         await closeWithEscape(alert, '补充说明')
         await openPart('异步确认')
-        await assertFilledTarget(alert.getByRole('button', { name: '重新登录', exact: true }))
+        await assertMarkedTarget(alert.getByRole('button', { name: '重新登录', exact: true }))
         await closeWithEscape(alert, '异步确认')
 
         await goTo('pagination')
@@ -1094,10 +1619,10 @@ export function createDevSharedComponentScenarios({
         const stage = page.getByRole('region', { name: '交互样例', exact: true })
         const sizeMarker = '[aria-label="每页示例条数"] .ant-select-selector[data-sample-usage-highlight]'
         const highlightedSize = stage.locator(sizeMarker)
-        await assertFilledTarget(highlightedSize)
+        await assertMarkedTarget(highlightedSize)
         await stage.getByRole('radio', { name: '独立分页', exact: true }).locator('..').click()
         const independent = stage.getByLabel('示例独立分页', { exact: true })
-        await assertFilledTarget(independent.locator(sizeMarker))
+        await assertMarkedTarget(independent.locator(sizeMarker))
         assert.equal(await highlightedSize.count(), 1)
         assert.equal(await usage.getByRole('button', { name: '每页条数', exact: true }).getAttribute('aria-pressed'), 'true')
         await assertNoHorizontalOverflow(page, '用法定位随分页控件更新')
@@ -1228,7 +1753,7 @@ export function createDevSharedComponentScenarios({
       viewport: { width: 1920, height: 1080 },
       verify: async (page) => {
         const stage = page.locator('.erp-control-library-stage')
-        await stage.getByLabel('单个日期', { exact: true }).waitFor()
+        await stage.getByLabel('采购交期', { exact: true }).waitFor()
         const businessRequests = []
         page.on('request', (request) => {
           if (new URL(request.url()).pathname.startsWith('/rpc/')) {
@@ -1313,7 +1838,6 @@ export function createDevSharedComponentScenarios({
         await resetSample()
         assert.equal(await deadlineValue.innerText(), '2026-10-08T09:00')
 
-        await directory.getByRole('button', { name: '搜索与筛选', exact: true }).click()
         await choose('日期范围筛选')
         const range = stage.getByRole('region', {
           name: '日期范围示例',

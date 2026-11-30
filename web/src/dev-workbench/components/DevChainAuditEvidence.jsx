@@ -1,5 +1,5 @@
 import React from 'react'
-import { Alert, Collapse, Space, Tag, Typography } from 'antd'
+import { Alert, Space, Tag, Typography } from 'antd'
 import Table from '@/common/components/table/AppTable'
 import { DEV_PAGINATION } from '../config/devPagination.mjs'
 import DevSourceReferences from './DevSourceReferences.jsx'
@@ -102,10 +102,10 @@ export function ChainAuditFindings({ data }) {
             </dl>
             <ChainAuditEvidenceLinks data={data} items={finding.evidence} />
             {Array.isArray(finding.source) ? (
-              <details className="erp-dev-disclosure">
-                <summary>报告对应的源码位置</summary>
+              <section className="erp-dev-reading-section">
+                <h3>报告对应的源码位置</h3>
                 <DevSourceReferences references={finding.source.map((item) => `${text(item.path)}:${text(item.line)}`)} />
-              </details>
+              </section>
             ) : null}
           </section>
         ))
@@ -329,13 +329,18 @@ export default function DevChainAuditEvidence({ data }) {
       <Text type="secondary">
         完整 HTML 报告随证据包解压后打开，保留其中的相对证据链接。
       </Text>
-      <Collapse items={sections} defaultActiveKey={['create']} />
+      {sections.map(({ key, label, children }) => (
+        <section key={key} className="erp-dev-reading-section">
+          <h3>{label}</h3>
+          {children}
+        </section>
+      ))}
       <section className="erp-dev-chain-audit__section">
         <h2>主要执行回执</h2>
         <ChainAuditEvidenceLinks data={data} items={report.evidence} />
       </section>
-      <details className="erp-dev-disclosure">
-        <summary>可下载证据清单 · {data.files.length} 个文件</summary>
+      <section className="erp-dev-reading-section">
+        <h3>可下载证据清单 · {data.files.length} 个文件</h3>
         <ReportTable
           rows={data.files}
           rowKey="path"
@@ -360,7 +365,7 @@ export default function DevChainAuditEvidence({ data }) {
             },
           ]}
         />
-      </details>
+      </section>
     </div>
   )
 }

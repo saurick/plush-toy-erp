@@ -13,7 +13,7 @@ description: 项目页面治理（plush-toy-erp）。Use to assess or change ERP
 
 ## Project Page Gates
 
-- 每个受影响元素都应支持岗位判断、动作或反馈；优化先按[信息密度与减法](references/page-semantics.md#density-and-subtraction)检查删除、合并和按需查看，保留已有好用布局与交互。
+- 每个受影响元素都应支持岗位判断、动作或反馈。先按[信息密度与减法](references/page-semantics.md#density-and-subtraction)检查删除、合并和按需查看，保留已有好用布局与交互，再按[页面正文与记录查阅](../../../docs/engineering/前端实现与交互约定.md#content-visibility)选择内容组织方式。
 - 工作台和 ERP 的图、表、步骤和短说明先读[选择表达](../../../docs/engineering/可视化表达规范.md#visualization-choices)，按读者任务和可用证据选用；展示与返回按[页内理解与上下文](../../../docs/engineering/可视化表达规范.md#页内理解与上下文--in-context-reading)核对。
 - 生成或调整 Mermaid 时按[布局方向](../../../docs/engineering/可视化表达规范.md#diagram-direction)在源码或模型中显式选向，并核对实际容器；保留订单阶段导航、手机帮助与打印各自的阅读合同。
 - 涉及可视化时按[图形关键信息](../../../docs/engineering/可视化表达规范.md#chart-inspection)落实 hover、键盘 focus 与手机点按的同等提示；核验数值／单位／口径、权限边界、关闭和原有下钻，避免只给桌面悬停。
@@ -33,6 +33,7 @@ description: 项目页面治理（plush-toy-erp）。Use to assess or change ERP
 | 动作、筛选、页签或页面数据规模增长 | [功能与数据增长](references/page-semantics.md#page-growth) |
 | 布局、主题、弹窗、键盘、运行交互、浏览器验证 | [Page Implementation](references/page-implementation.md) |
 | 效能工作台页面、统一设计、信息密度与复用 | [工作台页面组合](references/page-implementation.md#workbench-patterns)及其正式设计引用 |
+| 流程探索的走线、分层与读图 | [流程探索走线核对](references/page-implementation.md#flow-explorer-routing-review) |
 | 纯文档 / Skill 修改 | 文本、metadata、引用和 scoped diff 检查 |
 
 只加载命中的分支。设计同步按 [Design Sync](references/page-semantics.md#design-sync) 判断，按需读取相关章节及 HTML 片段；小改动不强制检查全部页面或固定截图数量，高成本验证遵循 `$plush-test-governance`。

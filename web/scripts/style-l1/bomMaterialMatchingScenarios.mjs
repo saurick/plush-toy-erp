@@ -55,8 +55,6 @@ export function createBOMMaterialMatchingScenarios(deps) {
       await chooser.setFiles({ name: 'BOM-MATCH-SYNTHETIC.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: createBOMImportWorkbookFixture({ grouped: true }) })
       await page.getByRole('dialog', { name: '从 Excel 新建 BOM', exact: true }).getByRole('button', { name: '带入编辑', exact: true }).click()
       const editor = page.locator('.erp-business-form-page:not([hidden])')
-      await editor.getByRole('button', { name: '全部展开', exact: true }).click()
-      await editor.getByRole('button', { name: '全部展开', exact: true }).click()
       const group = editor.locator('.erp-bom-material-group').nth(1)
       const select = editor.getByRole('combobox', { name: '物料名称 2', exact: true })
       const selectField = editor.locator('.ant-select').filter({ has: page.getByRole('combobox', { name: '物料名称 2', exact: true }) })
@@ -147,7 +145,6 @@ export function createBOMMaterialMatchingScenarios(deps) {
       const { assert } = deps
       await page.getByText('BOM-STYLE-DRAFT', { exact: true }).dblclick()
       const editor = page.locator('.erp-business-form-page:not([hidden])')
-      await editor.getByRole('button', { name: '全部展开', exact: true }).click()
       const select = editor.getByRole('combobox', { name: '物料名称 1', exact: true })
       const selectField = editor.locator('.ant-select').filter({ has: page.getByRole('combobox', { name: '物料名称 1', exact: true }) })
       await selectField.locator('.ant-select-selection-item').filter({ hasText: '样式材料（已停用）' }).waitFor()
@@ -196,7 +193,6 @@ export function createBOMMaterialMatchingScenarios(deps) {
       const { assert } = deps
       await page.getByText('BOM-STYLE-DRAFT', { exact: true }).dblclick()
       const editor = page.locator('.erp-business-form-page:not([hidden])')
-      await editor.getByRole('button', { name: '全部展开', exact: true }).click()
       const select = editor.getByRole('combobox', { name: '物料名称 1', exact: true })
       const selectField = editor.locator('.ant-select').filter({ has: page.getByRole('combobox', { name: '物料名称 1', exact: true }) })
       await selectField.hover()

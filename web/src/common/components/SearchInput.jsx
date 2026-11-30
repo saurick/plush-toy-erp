@@ -28,6 +28,7 @@ const SearchInput = forwardRef(
       searchHint,
       showSearchScope = true,
       onSearch,
+      onFilter,
       onSubmitted,
       onCancel,
       showCancel = false,
@@ -41,6 +42,7 @@ const SearchInput = forwardRef(
       value: restProps.value ?? defaultValue,
       initialDraft,
       onSearch,
+      onFilter,
       resetKey,
     })
     const accessibleLabel = restProps['aria-label'] || searchHint || placeholder
@@ -75,7 +77,8 @@ const SearchInput = forwardRef(
         {...restProps}
         value={search.value}
         onChange={search.onChange}
-        onPressEnter={submit}
+        role={restProps.role || (onFilter ? 'searchbox' : undefined)}
+        onPressEnter={onFilter ? undefined : submit}
         suffix={
           <>
             {allowClear && (search.value || restProps.value) ? (
@@ -90,15 +93,17 @@ const SearchInput = forwardRef(
                 <CloseCircleFilled aria-hidden="true" />
               </button>
             ) : null}
-            <Button
-              className="erp-search-submit"
-              type="primary"
-              disabled={restProps.disabled || emptyKeyword}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={submit}
-            >
-              搜索
-            </Button>
+            {onFilter ? null : (
+              <Button
+                className="erp-search-submit"
+                type="primary"
+                disabled={restProps.disabled || emptyKeyword}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={submit}
+              >
+                搜索
+              </Button>
+            )}
           </>
         }
         onCompositionStart={(event) => {
@@ -113,7 +118,7 @@ const SearchInput = forwardRef(
         allowClear={false}
         className={joinClassNames(
           'erp-search-input',
-          'erp-search-input--submitted',
+          !onFilter && 'erp-search-input--submitted',
           className
         )}
         prefix={

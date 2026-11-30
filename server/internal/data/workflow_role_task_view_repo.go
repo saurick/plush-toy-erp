@@ -30,6 +30,32 @@ func loadWorkflowRoleTaskView(ctx context.Context, client *ent.Client, query biz
 		return nil, biz.ErrBadParam
 	}
 	dbQuery := buildWorkflowRoleTaskEntQuery(client, query, query.ViewKey, query.BeforeID)
+	if query.Document.View != "" {
+		roleScope := biz.WorkflowRoleTaskViewQuery{
+			RoleKey:                  query.RoleKey,
+			ReviewRoleKeys:           query.ReviewRoleKeys,
+			VisibilityScope:          query.VisibilityScope,
+			VisibleAssigneeID:        query.VisibleAssigneeID,
+			ApprovalVisibilityScopes: query.ApprovalVisibilityScopes,
+			CrossRoleRiskAllowed:     query.CrossRoleRiskAllowed,
+		}
+		visibility := workflowRoleTaskViewAuthorization(roleScope, query.ViewKey)
+		if query.ViewKey == biz.WorkflowRoleTaskViewRisk && query.CrossRoleRiskAllowed && len(query.ReviewRoleKeys) == 0 {
+			// Cross-role risk visibility extends to the qualifying open records only.
+			roleScope.CrossRoleRiskAllowed = false
+			risk := workflowRoleTaskRiskPredicate(query.SnapshotAt)
+			if visibility != nil {
+				risk = workflowtask.And(visibility, risk)
+			}
+			visibility = workflowtask.Or(workflowRoleTaskViewAuthorization(roleScope, query.ViewKey), risk)
+		}
+		visible := client.WorkflowTask.Query()
+		if visibility != nil {
+			visible.Where(visibility)
+		}
+		page, err := loadWorkflowTaskDocumentPage(ctx, client, dbQuery, visible, query.Document, query.Limit, query.SnapshotAt, workflowRoleTaskOrderExpressions(query))
+		return &biz.WorkflowRoleTaskViewPage{Document: page}, err
+	}
 	if query.Calendar != nil {
 		calendar, err := loadWorkflowTaskCalendar(ctx, client, dbQuery, query.Calendar, query.Limit, query.SnapshotAt)
 		return &biz.WorkflowRoleTaskViewPage{Calendar: calendar}, err
@@ -218,53 +244,65 @@ func buildWorkflowRoleTaskVisibilityEntQuery(
 	if query.Keyword != "" {
 		dbQuery = dbQuery.Where(workflowTaskKeywordPredicate(query.Keyword))
 	}
+	if visibility := workflowRoleTaskViewAuthorization(query, viewKey); visibility != nil {
+		dbQuery.Where(visibility)
+	}
+	return dbQuery
+}
+
+func workflowRoleTaskViewAuthorization(query biz.WorkflowRoleTaskViewQuery, viewKey string) predicate.WorkflowTask {
 	if len(query.ReviewRoleKeys) > 0 {
-		dbQuery = dbQuery.Where(workflowtask.OwnerRoleKeyIn(query.ReviewRoleKeys...))
+		roles := workflowtask.OwnerRoleKeyIn(query.ReviewRoleKeys...)
 		if viewKey == biz.WorkflowRoleTaskViewApproval {
-			return dbQuery.Where(workflowApprovalTaskVisibilityPredicate(query.ApprovalVisibilityScopes, ""))
+			return workflowtask.And(roles, workflowApprovalTaskVisibilityPredicate(query.ApprovalVisibilityScopes, ""))
 		}
 		visibility := workflowTaskRevisionVisibilityPredicate(query.VisibilityScope, "")
 		if visibility == nil {
-			return dbQuery.Where(workflowtask.ID(0))
+			return workflowtask.ID(0)
 		}
-		return dbQuery.Where(visibility)
+		return workflowtask.And(roles, visibility)
 	}
 	if viewKey == biz.WorkflowRoleTaskViewApproval {
-		return dbQuery.Where(workflowApprovalRoleTaskVisibilityPredicate(
+		return workflowApprovalRoleTaskVisibilityPredicate(
 			query.ApprovalVisibilityScopes,
 			query.RoleKey,
-		))
+		)
 	}
 	if query.VisibilityScope != nil {
-		return dbQuery.Where(workflowTaskRoleViewRevisionVisibilityPredicate(
+		return workflowTaskRoleViewRevisionVisibilityPredicate(
 			query.VisibilityScope,
 			query.RoleKey,
 			query.CrossRoleRiskAllowed && viewKey == biz.WorkflowRoleTaskViewRisk,
-		))
+		)
 	}
 	if query.CrossRoleRiskAllowed && viewKey == biz.WorkflowRoleTaskViewRisk {
-		return dbQuery
+		return nil
 	}
 	visibility := []predicate.WorkflowTask{workflowtask.OwnerRoleKey(query.RoleKey)}
 	if query.VisibleAssigneeID != nil && *query.VisibleAssigneeID > 0 {
 		visibility = append(visibility, workflowtask.AssigneeID(*query.VisibleAssigneeID))
 	}
-	return dbQuery.Where(workflowtask.Or(visibility...))
+	return workflowtask.Or(visibility...)
 }
 
 func orderWorkflowRoleTasks(query *ent.WorkflowTaskQuery, options biz.WorkflowRoleTaskViewQuery) *ent.WorkflowTaskQuery {
+	return query.Order(func(s *entsql.Selector) { s.OrderExpr(workflowRoleTaskOrderExpressions(options)...) })
+}
+
+func workflowRoleTaskOrderExpressions(options biz.WorkflowRoleTaskViewQuery) []entsql.Querier {
+	last := entsql.Expr("id DESC")
 	if options.ViewKey == biz.WorkflowRoleTaskViewHistory {
-		return query.Order(workflowtask.ByCompletedAt(entsql.OrderDesc(), entsql.OrderNullsLast()), ent.Desc(workflowtask.FieldID))
+		return []entsql.Querier{entsql.Expr("completed_at DESC NULLS LAST"), last}
 	}
 	switch options.SortKey {
 	case biz.WorkflowRoleTaskSortNewest:
-		query = query.Order(ent.Desc(workflowtask.FieldCreatedAt))
+		return []entsql.Querier{entsql.Expr("created_at DESC"), last}
 	case biz.WorkflowRoleTaskSortOldest:
-		query = query.Order(ent.Asc(workflowtask.FieldCreatedAt))
+		return []entsql.Querier{entsql.Expr("created_at ASC"), last}
 	case biz.WorkflowRoleTaskSortDue:
-		query = query.Order(workflowtask.ByDueAt(entsql.OrderNullsLast()))
+		return []entsql.Querier{entsql.Expr("due_at ASC NULLS LAST"), last}
 	}
-	return query.Order(ent.Desc(workflowtask.FieldID))
+	return []entsql.Querier{last}
 }
 
 // The timestamp and ID form a stable cursor, including rows with unknown times.

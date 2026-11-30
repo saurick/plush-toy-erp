@@ -7,7 +7,7 @@ import {
   layoutBusinessChainDraft,
   projectBusinessChainDraft,
 } from './devBusinessChainDesignView.mjs'
-import { arrangeBusinessChainReading, businessChainHandoffKind } from './devBusinessChainReading.mjs'
+import { arrangeBusinessChainOverview, arrangeBusinessChainReading, businessChainOverviewMainRelations, businessChainOverviewPositions } from './devBusinessChainReading.mjs'
 
 const pair = ({ from, to }) => JSON.stringify([from, to])
 const unique = (values) => [...new Set(values)]
@@ -42,7 +42,6 @@ export function businessChainMapState(draft, library) {
     chainKey: chains.length === 1 ? chains[0] : 'all',
     focusId: draft.nodes[0]?.id || null,
     visibleIds: draft.nodes.map(({ id }) => id),
-    expandedChains: [],
     expandedNodes: [],
     summaries: [],
   }
@@ -81,7 +80,7 @@ function mergeRegion(draft, region, map) {
         ...node,
         ...(node.manual
           ? {}
-          : freePosition([...nodes.values(), ...map.summaries], node)),
+          : freePosition([...nodes.values()], node)),
       })
     }
   }
@@ -110,7 +109,6 @@ export function showBusinessChainWhole(
     library
   )
   const map = { ...businessChainMapState(draft, library) }
-  delete map.showHandoffs
   delete map.focusPositions
   return ensureBusinessChainMapLayout(
     mergeRegion(draft, region, {
@@ -160,7 +158,6 @@ export function addBusinessChainMapNode(draft, library, id, position) {
     },
     {
       ...map,
-      showHandoffs: map.showHandoffs && map.chainKey === library.byId.get(id).chainKey,
       scope: 'local',
       chainKey: map.visibleIds.length
         ? map.chainKey === library.byId.get(id).chainKey
@@ -170,10 +167,6 @@ export function addBusinessChainMapNode(draft, library, id, position) {
       focusId: id,
       visibleIds: unique([...map.visibleIds, id]),
       hiddenNodes: (map.hiddenNodes || []).filter((nodeId) => nodeId !== id),
-      expandedChains:
-        draft.presentation?.mode === 'overview'
-          ? unique([...map.expandedChains, library.byId.get(id).chainKey])
-          : map.expandedChains,
     }
   )
   return ensureBusinessChainMapLayout(
@@ -190,8 +183,8 @@ export function focusBusinessChainMap(
   id,
   mode = draft.presentation?.mode ?? 'mainline'
 ) {
+  const readingMode = mode === 'overview' ? 'all' : mode
   const map = { ...businessChainMapState(draft, library) }
-  delete map.showHandoffs
   delete map.focusPositions
   const root = draft.nodes.find((node) => node.id === id) || {
     id,
@@ -200,6 +193,7 @@ export function focusBusinessChainMap(
   }
   const next = {
     ...draft,
+    ...(mode === 'overview' ? { presentation: { ...draft.presentation, mode: readingMode } } : {}),
     map: {
       ...map,
       scope: 'local',
@@ -213,7 +207,7 @@ export function focusBusinessChainMap(
     next.nodes = [...draft.nodes, root]
   }
   const focused = expandBusinessChainMap(next, library, id, 'both')
-  const graph = projectBusinessChainMap(focused, library, mode)
+  const graph = projectBusinessChainMap(focused, library, readingMode)
   const positions = draft.presentation?.layout
     ? arrangeBusinessChainReading(graph, library, draft.presentation.layout)
     : arrangeBusinessChainGraph(graph)
@@ -225,7 +219,6 @@ export function expandBusinessChainMap(
   library,
   id,
   direction = 'both',
-  recursive = false,
   targetId = null
 ) {
   const map = businessChainMapState(draft, library)
@@ -234,7 +227,6 @@ export function expandBusinessChainMap(
     library,
     id,
     direction,
-    recursive,
     targetId
   )
   return ensureBusinessChainMapLayout(
@@ -395,21 +387,14 @@ export function ensureBusinessChainMapLayout(draft, library) {
   }
   const next = mergeRegion(draft, region, map)
   const summaries = new Map(map.summaries.map((node) => [node.id, node]))
+  const overviewPositions = businessChainOverviewPositions(library.overview)
   const chainKeys = visibleChains(map, library)
   for (const key of chainKeys) {
     if (summaries.has(key)) continue
     const index = library.chains.findIndex((chain) => chain.value === key)
-    const lane = library.overview?.lanes.findIndex((item) =>
-      item.chainKeys.includes(key)
-    )
-    const column =
-      lane >= 0
-        ? library.overview.lanes[lane].chainKeys.indexOf(key)
-        : index % 3
     summaries.set(key, {
       id: key,
-      x: 32 + column * 300,
-      y: -800 + (lane >= 0 ? lane : Math.floor(index / 3)) * 180,
+      ...(overviewPositions.get(`map:${key}`) || { x: 32 + (index % 3) * 300, y: 48 + Math.floor(index / 3) * 180 }),
     })
   }
   const laidOut = { ...next, map: { ...map, summaries: [...summaries.values()] } }
@@ -433,10 +418,6 @@ function projectVisibleBusinessChainMap(draft, library, map, mode) {
   const graph = salesScope ? projectSalesAcceptance(raw, library, draft.presentation?.salesAcceptanceVariant) : raw
   if (mode !== 'overview') return graph
   const chains = visibleChains(map, library)
-  const expanded = new Set(map.expandedChains)
-  const steps = graph.nodes.filter(({ id }) => expanded.has(library.byId.get(id).chainKey))
-  const shown = new Set(steps.map(({ id }) => id))
-  const stepEdges = graph.edges.filter(({ from, to }) => shown.has(from) && shown.has(to))
   const summaries = chains.map((key, index) => ({
     ...(map.summaries.find((node) => node.id === key) || {
       x: 32 + (index % 3) * 300,
@@ -453,34 +434,23 @@ function projectVisibleBusinessChainMap(draft, library, map, mode) {
         isBusinessChainStep(library.byId.get(id))
     ).length,
   }))
-  if (summaries.length === 1 && summaries[0].chainKey === map.chainKey) {
-    // In a single chain the scope bar carries the expanded summary; map coordinates stay cached.
-    return {
-      scopeSummary: summaries[0],
-nodes: steps.length ? steps : summaries,
-edges: stepEdges,
-      ...(salesScope && steps.length ? { salesAcceptance: true } : {}),
-    }
-  }
+  const overviewRelations = map.scope === 'whole' && map.chainKey === 'all'
+    ? businessChainOverviewMainRelations(library.overview)
+    : []
   return {
-    nodes: [...summaries, ...steps],
-    edges: [
-      ...stepEdges,
-      ...(library.overview?.relations || [])
-        .filter(
-          (edge) =>
-            chains.includes(edge.fromChainKey) &&
-            chains.includes(edge.toChainKey)
-        )
-        .map((edge) => ({
-          key: `map:${edge.fromChainKey}:${edge.toChainKey}`,
-          from: `map:${edge.fromChainKey}`,
-          to: `map:${edge.toChainKey}`,
-          kind: businessChainHandoffKind(edge),
-          paths: [],
-          overview: edge,
-        })),
-    ],
+    nodes: summaries,
+    edges: overviewRelations
+      .filter((edge) => chains.includes(edge.fromChainKey) && chains.includes(edge.toChainKey))
+      .map((edge) => ({
+        key: edge.key,
+        from: `map:${edge.fromChainKey}`,
+        to: `map:${edge.toChainKey}`,
+        kind: 'known',
+        paths: [],
+        overview: edge,
+        readingLabel: '',
+      })),
+    ...(summaries.length === 1 && summaries[0].chainKey === map.chainKey ? { scopeSummary: summaries[0] } : {}),
   }
 }
 
@@ -521,11 +491,6 @@ function projectSalesAcceptance(graph, library, variant, autoLayout = false) {
     else edges.set(key, { ...edge, from, to, key, paths: [...edge.paths] })
   }
   const visibleEdges = [...edges.values()]
-  for (const edge of visibleEdges) {
-    if (edge.kind !== 'exception') continue
-    const to = library.byId.get(edge.to)
-    if (to.terminal && library.byId.get(edge.from).rejectionCommand) edge.readingLabel = ''
-  }
   for (const node of groups.values()) {
     if (node.sourceIds.length < 2) continue
     const exits = visibleEdges.filter((edge) => edge.from === node.id && edge.kind === 'known' && library.byId.get(edge.to).processNode)
@@ -540,11 +505,15 @@ function projectSalesAcceptance(graph, library, variant, autoLayout = false) {
   return { ...graph, nodes, edges: visibleEdges, salesAcceptance: true }
 }
 
-export function projectBusinessChainMap(draft, library, mode = 'mainline') {
+export function projectBusinessChainMap(draft, library, mode = 'mainline', { automaticLayout = false } = {}) {
   const map = businessChainMapState(draft, library)
   const graph = projectVisibleBusinessChainMap(draft, library, map, mode)
-  const layout = draft.presentation?.layout
-  if (layout && graph.salesAcceptance && !draft.nodes.some((node) => node.manual && map.visibleIds.includes(node.id))) {
+  if (mode === 'overview' && map.scope === 'whole' && map.chainKey === 'all') {
+    return arrangeBusinessChainOverview(graph, library.overview)
+  }
+  const readingWholeChain = automaticLayout && map.scope === 'whole' && map.chainKey !== 'all' && mode !== 'overview'
+  const layout = draft.presentation?.layout || (readingWholeChain ? 'flow' : undefined)
+  if (layout && (readingWholeChain || graph.salesAcceptance) && !draft.nodes.some((node) => node.manual && map.visibleIds.includes(node.id))) {
     // Use the finest graph as the coordinate source across granularities, including restored drafts.
     const full = mode === 'all' ? graph : projectVisibleBusinessChainMap(draft, library, map, 'all')
     const positions = arrangeBusinessChainReading(full, library, layout)
@@ -631,39 +600,6 @@ export function removeBusinessChainMapNode(draft, library, id) {
   }
 }
 
-export function toggleBusinessChainMapRegion(draft, library, key) {
-  const map = businessChainMapState(draft, library)
-  const collapsing = map.expandedChains.includes(key)
-  const next = ensureBusinessChainMapLayout(
-    {
-      ...draft,
-      map: {
-        ...map,
-        expandedChains: collapsing
-          ? map.expandedChains.filter((item) => item !== key)
-          : [...map.expandedChains, key],
-      },
-    },
-    library
-  )
-  if (collapsing || map.focusPositions) return next
-  const before = projectBusinessChainMap(draft, library, 'overview').nodes
-  const visible = new Set(before.map(({ id }) => id))
-  const after = projectBusinessChainMap(next, library, 'overview').nodes
-  const added = after.filter(({ id }) => !visible.has(id))
-  const occupied = after.filter((node) => visible.has(node.id) || node.manual)
-  const placements = new Map()
-  for (const node of added.filter((node) => !node.manual)) {
-    const placement = { ...node, ...freePosition(occupied, node) }
-    occupied.push(placement)
-    placements.set(node.id, placement)
-  }
-  return {
-    ...next,
-    nodes: next.nodes.map((node) => placements.get(node.id) || node),
-  }
-}
-
 export function arrangeBusinessChainMap(draft, library, mode, layout) {
   const map = businessChainMapState(draft, library)
   const graph = projectBusinessChainMap(draft, library, layout && mode !== 'overview' ? 'all' : mode)
@@ -692,6 +628,12 @@ export function arrangeBusinessChainMap(draft, library, mode, layout) {
   }
 }
 
+export function arrangeAutomaticBusinessChainMap(draft, library, mode, layout) {
+  const visible = new Set(businessChainMapState(draft, library).visibleIds)
+  return draft.nodes.some(({ id, manual }) => manual && visible.has(id))
+    ? draft : arrangeBusinessChainMap(draft, library, mode, layout)
+}
+
 export function parseBusinessChainMap(map, library, ids) {
   if (
     !map ||
@@ -699,7 +641,6 @@ export function parseBusinessChainMap(map, library, ids) {
     !['all', ...library.chains.map(({ value }) => value)].includes(
       map.chainKey
     ) ||
-    (map.showHandoffs !== undefined && typeof map.showHandoffs !== 'boolean') ||
     !(map.focusId === null || ids.has(map.focusId))
   ) {
     throw new Error('Invalid map scope')
@@ -757,10 +698,8 @@ export function parseBusinessChainMap(map, library, ids) {
   return {
     scope: map.scope,
     chainKey: map.chainKey,
-    ...(map.showHandoffs && map.chainKey !== 'all' ? { showHandoffs: true } : {}),
     focusId: map.focusId,
     visibleIds: strings(map.visibleIds, ids),
-    expandedChains: strings(map.expandedChains, chainKeys),
     expandedNodes: strings(map.expandedNodes, ids),
     summaries: positions(map.summaries, chainKeys, true),
     ...(map.hiddenEdges ? { hiddenEdges } : {}),

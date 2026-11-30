@@ -83,12 +83,19 @@ export async function assertDevDocsDirectorySpace(page, assert) {
     const readerBox = root
       .querySelector('.erp-dev-docs-reader')
       .getBoundingClientRect()
+    const dividerBox = root
+      .querySelector('.erp-dev-docs-divider')
+      .getBoundingClientRect()
     const treeBox = sidebar
       .querySelector('.erp-dev-docs-tree')
       .getBoundingClientRect()
     const controls =
       '.erp-dev-docs-lifecycle, .erp-dev-docs-search, [role="group"][aria-label="项目文档搜索范围"]'
     return {
+      shellWidth: shellBox.width,
+      sidebarWidth: sidebarBox.width,
+      dividerWidth: dividerBox.width,
+      readerWidth: readerBox.width,
       headerControls: header.querySelectorAll(controls).length,
       sidebarControls: sidebar.querySelectorAll(controls).length,
       repeatedPaths: sidebar.querySelectorAll('.erp-dev-docs-tree__doc-path, .erp-dev-docs-pinned__path').length,
@@ -104,6 +111,15 @@ export async function assertDevDocsDirectorySpace(page, assert) {
         document.documentElement.scrollHeight > innerHeight + 1,
     }
   })
+  const expectedSidebarWidth = Math.min(
+    422,
+    geometry.shellWidth - geometry.dividerWidth - 480
+  )
+  assert(
+    Math.abs(geometry.sidebarWidth - expectedSidebarWidth) <= 1,
+    `文档目录默认宽 422 像素并随窗口收窄，预期 ${expectedSidebarWidth}px，实测 ${geometry.sidebarWidth}px`
+  )
+  assert(geometry.readerWidth >= 480, '桌面为阅读区保留至少 480 像素')
   assert.equal(
     geometry.headerControls,
     3,
@@ -250,7 +266,7 @@ export async function verifyDevDocsReadingNavigation(page, assert) {
   const navigation = page.getByRole('navigation', { name: '文档章节', exact: true })
   const collapseAll = navigation.getByRole('button', { name: '收起全部', exact: true })
   const expandAll = navigation.getByRole('button', { name: '展开全部', exact: true })
-  const visibleSubsections = toc.locator('.erp-directory-branch button:visible')
+  const visibleSubsections = toc.locator('.erp-directory-branch [data-dev-doc-heading-id]:not([aria-label^="本章开头"]):visible')
   await page.waitForFunction(
     () =>
       document.querySelectorAll('.erp-dev-docs-toc [data-dev-doc-heading-id]')
@@ -262,9 +278,9 @@ export async function verifyDevDocsReadingNavigation(page, assert) {
       .evaluateAll((headings) => headings.map((heading) => heading.id)),
     '目录按正文顺序包含主章和小节，深层标题留在正文'
   )
-  assert.equal(await collapseAll.count(), 1, '多级目录在标题栏提供一个批量开合按钮')
+  assert.equal(await collapseAll.count() + await expandAll.count(), 0)
   assert.equal(await visibleSubsections.count(), 3, '首次打开目录默认显示所有小节')
-  assert.equal(await toc.locator('button[aria-expanded]').count(), 0, '章节条目只提供跳转')
+  assert.equal(await toc.locator('.erp-directory-group__label').count(), 2)
   const top = page.getByRole('button', { name: '回到顶部', exact: true })
   await page.waitForFunction(
     () =>
@@ -274,14 +290,14 @@ export async function verifyDevDocsReadingNavigation(page, assert) {
   )
   await navigation.waitFor()
   const chapterLayout = await toc.evaluate((element) => {
-    const longTitle = element.querySelectorAll('[data-dev-doc-heading-id] > span')[4]
+    const longTitle = element.querySelectorAll('[data-dev-doc-heading-id] > span:not([aria-hidden])')[4]
     const chapterBox = longTitle.getBoundingClientRect()
     const header = element.parentElement.querySelector('.erp-dev-docs-toc__header')
     const labelBox = header.firstElementChild.getBoundingClientRect()
     const toggleBox = header.querySelector('button').getBoundingClientRect()
     const branch = longTitle.closest('li').querySelector(':scope > ul')
     const subsectionTitles = [
-      ...longTitle.closest('li').querySelectorAll(':scope > ul > li > button > span'),
+      ...longTitle.closest('li').querySelectorAll(':scope > ul > li > [data-dev-doc-heading-id] > span:not([aria-hidden])'),
     ]
     const numberedTitle = subsectionTitles[0]
     element.scrollTop = element.scrollHeight
@@ -328,27 +344,18 @@ export async function verifyDevDocsReadingNavigation(page, assert) {
   await page.waitForFunction(() => document.querySelector('.erp-dev-docs-toc').scrollTop <= 1)
 
   const scrollRegion = page.locator('.erp-dev-docs-markdown')
-  const collapsedChapter = scrollRegion.locator('details.erp-dev-docs-section')
+  assert.equal(await scrollRegion.locator('details').count(), 0)
   const chapter = chapters.nth(4)
   const chapterId = await chapter.getAttribute('data-dev-doc-heading-id')
-  assert.equal(await collapsedChapter.getAttribute('open'), null)
   const numberedSubsection = toc.getByRole('button', { name: /^5\.1 有编号小节/u })
   const subsectionId = await numberedSubsection.getAttribute('data-dev-doc-heading-id')
   await numberedSubsection.click()
   await page.waitForURL((url) => decodeURIComponent(url.hash.slice(1)) === subsectionId)
   await waitForDevDocsHeadingLanding(page, subsectionId)
-  assert.equal(await collapsedChapter.evaluate((element) => element.open), true, '目录直达折叠章节中的小节')
-
-  await collapseAll.click()
-  await waitForDevDocsHeadingLanding(page, subsectionId, chapterId)
-  assert.equal(await visibleSubsections.count(), 0, '批量收起隐藏所有主章的小节')
-  assert.equal(await toc.locator(':scope > li > button').count(), 20, '批量收起后所有主章继续提供跳转')
-  assert.equal(decodeURIComponent(new URL(page.url()).hash.slice(1)), subsectionId)
-
+  assert.equal(await visibleSubsections.count(), 3)
   await chapter.click()
   await page.waitForURL((url) => decodeURIComponent(url.hash.slice(1)) === chapterId)
   await waitForDevDocsHeadingLanding(page, chapterId)
-  assert(await expandAll.isVisible(), '点击主章标题直接跳转并保留目录收起状态')
 
   const nextSubsectionId = '阅读子标题'
   const nextScrollDistance = await scrollRegion.evaluate(
@@ -357,12 +364,9 @@ export async function verifyDevDocsReadingNavigation(page, assert) {
   )
   await scrollRegion.hover()
   await page.mouse.wheel(0, nextScrollDistance)
-  await waitForDevDocsHeadingLanding(page, nextSubsectionId, chapterId)
-  assert.equal(await visibleSubsections.count(), 0, '阅读收起的小节时保持目录收起')
-  await expandAll.press('Space')
   await waitForDevDocsHeadingLanding(page, nextSubsectionId)
-  assert.equal(await visibleSubsections.count(), 3, '键盘批量展开后恢复所有小节')
-  assert.equal(decodeURIComponent(new URL(page.url()).hash.slice(1)), chapterId, '滚动正文和开合目录保留显式跳转锚点')
+  assert.equal(await visibleSubsections.count(), 3, '小节链接持续可见')
+  assert.equal(decodeURIComponent(new URL(page.url()).hash.slice(1)), chapterId, '阅读滚动保留显式跳转锚点')
 
   const nextChapter = toc.getByRole('button', { name: '阅读章节 6', exact: true })
   const nextChapterId = await nextChapter.getAttribute('data-dev-doc-heading-id')
@@ -384,12 +388,10 @@ export async function verifyDevDocsReadingNavigation(page, assert) {
   await page.getByRole('link', { name: '跳到章节内的子标题', exact: true }).click()
   await page.waitForURL((url) => decodeURIComponent(url.hash.slice(1)) === nextSubsectionId)
   await waitForDevDocsHeadingLanding(page, nextSubsectionId)
-  await collapseAll.click()
-  await waitForDevDocsHeadingLanding(page, nextSubsectionId, chapterId)
   await page.reload()
   await waitForDevDocsHeadingLanding(page, nextSubsectionId)
-  assert.equal(await visibleSubsections.count(), 3, '刷新后按默认展开目录')
-  const highlightedTitle = scrollRegion.locator('details[data-current-section-title="true"] > summary > h2')
+  assert.equal(await visibleSubsections.count(), 3, '刷新后目录持续显示')
+  const highlightedTitle = scrollRegion.locator('h2[data-current-section-title="true"]')
   assert.equal(await highlightedTitle.getAttribute('id'), chapterId, '刷新小节锚点后同步标示所属主章')
 
   const firstId = await chapters.first().getAttribute('data-dev-doc-heading-id')
@@ -477,7 +479,6 @@ export async function verifyDevDocsReadingNavigation(page, assert) {
         const toolbar = root.querySelector('.erp-dev-docs-reader__toolbar')
         const name = root.querySelector('.erp-dev-docs-reader__name')
         const path = root.querySelector('.erp-dev-docs-reader__path')
-        const sidebar = root.closest('.erp-dev-docs-shell').querySelector('.erp-dev-docs-sidebar')
         const chapterNav = root.querySelector('.erp-dev-docs-toc-shell')
         const article = root.querySelector('.erp-dev-docs-markdown')
         const chapter = chapterNav.querySelector('[data-dev-doc-heading-id]')
@@ -486,7 +487,6 @@ export async function verifyDevDocsReadingNavigation(page, assert) {
           return box.top + box.height / 2
         }
         const toolbarBox = toolbar.getBoundingClientRect()
-        const sidebarBox = sidebar.getBoundingClientRect()
         const navBox = chapterNav.getBoundingClientRect()
         const articleBox = article.getBoundingClientRect()
         return {
@@ -496,7 +496,6 @@ export async function verifyDevDocsReadingNavigation(page, assert) {
             height: document.documentElement.scrollHeight,
           },
           toolbarHeight: toolbarBox.height,
-          sidebarWidth: sidebarBox.width,
           navHeight: navBox.height,
           articleWidth: articleBox.width,
           navLeftOfArticle: Math.abs(navBox.right - articleBox.left) <= 1 && Math.abs(navBox.top - articleBox.top) <= 1,
@@ -538,12 +537,15 @@ export async function verifyDevDocsReadingNavigation(page, assert) {
         !geometry.horizontalOverflow,
       `压缩后保留字号、完整操作且页面无横向溢出：${JSON.stringify(geometry)}`
     )
+    if (width <= 1024) {
+      assert(geometry.navAboveArticle && geometry.navHeight < 180, '阅读区较窄时章节目录限高，正文占满该行')
+    } else {
+      assert(geometry.navLeftOfArticle, '宽阅读区内章节目录与正文齐顶并排')
+    }
     if (width === 390) {
-      assert(geometry.navAboveArticle && geometry.navHeight < 180, '窄屏章节保留有限高度，正文占满该行')
       await chapters.first().click()
       await page.waitForFunction(() => document.querySelector('.erp-dev-docs-markdown').scrollTop > 0)
     } else {
-      assert(geometry.sidebarWidth <= 240 && geometry.navLeftOfArticle, '桌面文档列表收窄，章节与正文齐顶并排')
       assert(!geometry.verticalOverflow, '桌面目录与正文各自滚动')
     }
   }
@@ -613,22 +615,19 @@ export async function verifyDevDocsReadingNavigation(page, assert) {
   await page.reload()
   await expectBookmarkedSection('交互设计')
 
-  await verifyDevDocsCollapsedSections(page, assert)
+  await verifyDevDocsSectionAnchors(page, assert)
 }
 
-async function verifyDevDocsCollapsedSections(page, assert) {
+async function verifyDevDocsSectionAnchors(page, assert) {
   const auditURL = new URL('/__dev/docs', page.url())
   auditURL.searchParams.set('path', 'docs/observability/日志链路追踪与审计.md')
   await page.goto(auditURL.href)
 
   const article = page.locator('.erp-dev-docs-markdown')
   const chapters = page.getByRole('navigation', { name: '文档章节', exact: true })
-  const disclosures = article.locator('details.erp-dev-docs-section')
-  const openSections = article.locator('details.erp-dev-docs-section[open]')
-  const auditMatrix = disclosures.filter({ has: page.locator('h2[id="模块级覆盖矩阵"]') })
-  await auditMatrix.locator('summary').waitFor()
-  assert.equal(await disclosures.count(), 1)
-  assert.equal(await auditMatrix.evaluate((section) => section.open), false)
+  const disclosures = article.locator('details, summary')
+  await article.locator('h2[id="模块级覆盖矩阵"]').waitFor()
+  assert.equal(await disclosures.count(), 0)
   await article.getByRole('heading', { name: '关键原则', exact: true }).waitFor()
 
   for (const [tag, marker] of [['ol', 'decimal'], ['ul', 'disc']]) {
@@ -641,24 +640,22 @@ async function verifyDevDocsCollapsedSections(page, assert) {
     assert(style.indent > 0, `正文 ${tag} 需要留出标记空间`)
   }
 
-  const expectOpenAt = (id) => page.waitForFunction((headingId) => {
+  const expectLandingAt = (id) => page.waitForFunction((headingId) => {
     const heading = document.getElementById(headingId)
-    if (!heading?.closest('details.erp-dev-docs-section')?.open) return false
+    if (!heading) return false
     const articleTop = heading.closest('.erp-dev-docs-markdown').getBoundingClientRect().top
-    const target = heading.closest('summary') ?? heading
+    const target = heading
     return Math.abs(target.getBoundingClientRect().top - articleTop - 8) <= 2
   }, id)
 
-  await chapters.getByRole('button', { name: '模块级覆盖矩阵', exact: true }).click()
-  await expectOpenAt('模块级覆盖矩阵')
-  await auditMatrix.locator('summary').press('Enter')
-  await article.locator('details.erp-dev-docs-section:not([open])').waitFor()
+  await chapters.getByRole('button', { name: '本章开头 · 模块级覆盖矩阵', exact: true }).click()
+  await expectLandingAt('模块级覆盖矩阵')
 
   auditURL.hash = '库存'
   await page.goto(auditURL.href)
-  await expectOpenAt('库存')
+  await expectLandingAt('库存')
   await page.reload()
-  await expectOpenAt('库存')
+  await expectLandingAt('库存')
 
   const search = page.getByRole('textbox', { name: '搜索项目文档', exact: true })
   await search.fill('同粒度 ACTIVE 预留')
@@ -666,12 +663,10 @@ async function verifyDevDocsCollapsedSections(page, assert) {
   await page.locator('.erp-dev-docs-list__open').filter({ hasText: '业务公式与计算口径' }).click()
   await article.getByRole('heading', { name: /先看结论/u }).waitFor()
   await article.getByRole('heading', { name: /通用数值与舍入/u }).waitFor()
-  assert.equal(await disclosures.count(), 7)
-  assert.equal(await openSections.count(), 0)
+  assert.equal(await disclosures.count(), 0)
 
   const inventoryHeading = '库存预留与来源余量--inventory-and-capacity'
-  await chapters.getByRole('button', { name: '库存、预留与来源余量', exact: true }).click()
-  await expectOpenAt(inventoryHeading)
+  await chapters.getByRole('button', { name: '本章开头 · 库存、预留与来源余量', exact: true }).click()
+  await expectLandingAt(inventoryHeading)
   await article.getByRole('heading', { name: '库存可用量（公式 F08）', exact: true }).waitFor()
-  assert.equal(await openSections.count(), 1)
 }

@@ -26,7 +26,7 @@ import {
 
 const ID = '123e4567-e89b-42d3-a456-426614174000'
 test('testing action keys stay aligned between the authoritative store and frontend consumers', () => {
-  assert.deepEqual(DEV_TESTING_AVAILABLE_ACTIONS.map((action) => action.key).sort(), [...DEV_TESTING_ACTIONS].sort())
+  assert.deepEqual(DEV_TESTING_AVAILABLE_ACTIONS.map((action) => action.key).sort(), DEV_TESTING_ACTIONS.filter((action) => action !== 'named-web').sort())
 })
 const ID_TWO = '123e4567-e89b-42d3-a456-426614174001'
 test('chain checks accept only registered chain scope and a fixed script with an operation-bound batch', () => {
@@ -221,10 +221,9 @@ test('testing command registry maps actions to fixed repository scripts', () => 
   ]) {
     assert.throws(() => validateDevQaTestingAction({ action: 'business-consistency', payload }))
   }
-  assert.deepEqual(
-    buildDevQaTestingCommand({ ...common, action: 'rpc-examples' }).args,
-    ['scripts/gen-public-contracts.mjs', '--verify-examples']
-  )
+  const examples = buildDevQaTestingCommand({ ...common, action: 'rpc-examples' })
+  assert.deepEqual(examples.args, ['scripts/gen-public-contracts.mjs', '--verify-examples'])
+  assert.equal(examples.env.PLUSH_RPC_EXAMPLE_OPERATION_ID, ID)
   assert.equal(
     validateDevQaTestingAction({
       action: 'rpc-examples',

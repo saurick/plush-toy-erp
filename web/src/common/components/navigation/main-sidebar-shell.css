@@ -1,0 +1,22 @@
+.erp-main-sidebar {
+  display: var(--erp-main-sidebar-display, flex);
+  min-height: 0;
+  flex-direction: column;
+}
+
+.erp-main-sidebar__header {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--erp-main-sidebar-divider, var(--erp-border));
+}
+
+.erp-main-sidebar__menu {
+  flex: var(--erp-main-sidebar-menu-flex, 1);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.erp-main-sidebar__footer {
+  flex: none;
+  border-top: 1px solid var(--erp-main-sidebar-divider, var(--erp-border));
+}

@@ -29,6 +29,7 @@ import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import Select from '@/common/components/select/AppSelect'
 import FilterSelect from '@/common/components/select/FilterSelect'
 import { filterSelectOptions, isEmptyFilterValue } from '@/common/components/select/filterSelectOptions.mjs'
+import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
 import Table, { TABLE_SELECTION_COLUMN_WIDTH } from '@/common/components/table/AppTable'
 import SharedSearchInput from '@/common/components/SearchInput'
 import FilterChip from '@/common/components/navigation/FilterChip'
@@ -355,10 +356,7 @@ function ResponsiveSelectionActions({ children, compact = false, selectActions =
       event.stopPropagation()
       const target = actions[index]
       target.focus({ preventScroll: true })
-      const bounds = target.getBoundingClientRect()
-      const viewport = list.getBoundingClientRect()
-      if (bounds.top < viewport.top) list.scrollTop -= viewport.top - bounds.top
-      else if (bounds.bottom > viewport.bottom) list.scrollTop += bounds.bottom - viewport.bottom
+      revealChildInScrollContainer(list, target)
     }
   }, [])
 
@@ -1508,7 +1506,6 @@ export function BusinessDataTable({
   columns,
   dataSource,
   tableLayout = 'fixed',
-  expandable,
   scroll,
   rowSelection,
   rowClassName,
@@ -1582,7 +1579,6 @@ export function BusinessDataTable({
         columns={resolvedColumns}
         dataSource={dataSource}
         tableLayout={tableLayout}
-        expandable={expandable}
         scroll={resolvedScroll}
         rowSelection={resolvedRowSelection}
         rowClassName={rowClassName}
@@ -1594,7 +1590,7 @@ export function BusinessDataTable({
         }}
       />
     ),
-    [sticky, loading, rowKey, resolvedColumns, dataSource, tableLayout, expandable, resolvedScroll, resolvedRowSelection, rowClassName, resolvedOnRow, onChange, pagination, emptyDescription]
+    [sticky, loading, rowKey, resolvedColumns, dataSource, tableLayout, resolvedScroll, resolvedRowSelection, rowClassName, resolvedOnRow, onChange, pagination, emptyDescription]
   )
 
   if (taskBusiness) {

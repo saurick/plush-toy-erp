@@ -136,7 +136,7 @@ export const MOBILE_LIST_KEYS = Object.freeze({
   NOTICE: 'notice',
 })
 
-export const MOBILE_LIST_COLLAPSED_LIMITS = Object.freeze({
+export const MOBILE_LIST_BATCH_SIZES = Object.freeze({
   [MOBILE_LIST_KEYS.TODO]: 12,
   [MOBILE_LIST_KEYS.APPROVAL]: 12,
   [MOBILE_LIST_KEYS.DONE]: 10,

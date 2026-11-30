@@ -21,8 +21,10 @@ export default function SlidingTabList({
   const content = options ? options.map((option) => (
     <button
       key={option.value}
+      id={option.tabId}
       type="button"
       role="tab"
+      aria-controls={option.panelId}
       aria-selected={option.value === value}
       disabled={disabled || option.disabled}
       className={option.className}

@@ -1,5 +1,4 @@
 import React from 'react'
-import { Button } from 'antd'
 
 const REQUIREMENT_LABELS = {
   required: '必需',
@@ -38,7 +37,7 @@ export default function DevControlUsageTable({
         <table className="erp-control-table erp-control-usage-table" data-table-lines="fixed">
           <thead>
             <tr>
-              <th scope="col" className="erp-control-usage-item">项目</th>
+              <th scope="col" className="erp-control-usage-item">检查项</th>
               <th scope="col">要求</th>
               <th scope="col">使用规则</th>
             </tr>
@@ -57,9 +56,8 @@ export default function DevControlUsageTable({
                 >
                   <th scope="row" className="erp-control-usage-row-heading">
                     {canLocate ? (
-                      <Button
-                        type="link"
-                        size="small"
+                      <button
+                        type="button"
                         className="erp-control-usage-locate"
                         aria-haspopup={opensDialog ? 'dialog' : undefined}
                         aria-current={opensDialog && selected ? 'true' : undefined}
@@ -70,7 +68,7 @@ export default function DevControlUsageTable({
                         }}
                       >
                         {item}
-                      </Button>
+                      </button>
                     ) : item}
                   </th>
                   <td>
