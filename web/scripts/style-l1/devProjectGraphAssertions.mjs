@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { expect } from 'playwright/test'
 import { assertBusinessMermaidGraph } from './mermaidGraphAssertions.mjs'
 import { assertMermaidFits, waitForMermaidFit } from './mermaidViewerAssertions.mjs'
 import { RpcMethod } from '../../src/common/consts/rpcMethods.generated.mjs'
@@ -814,7 +815,7 @@ export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizo
   await search.fill('不存在的关系')
   await topics.getByText('没有匹配的目录项。', { exact: false }).waitFor()
   await topics.getByRole('button', { name: '清空搜索', exact: true }).click()
-  assert.equal(await search.inputValue(), '')
+  await expect(search).toHaveValue('')
   await inspector.getByRole('button', { name: '显示全部关系', exact: true }).click()
   await inspector.getByRole('heading', { name: '全部关系', exact: true }).waitFor()
   assert.equal(await inspector.locator('[data-peer]').count(), DEV_PROJECT_GRAPH_EXAMPLES.overview.edges.length)
