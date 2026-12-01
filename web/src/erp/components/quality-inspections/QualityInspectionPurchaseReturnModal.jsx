@@ -28,21 +28,16 @@ export default function QualityInspectionPurchaseReturnModal({
   onSubmit,
 }) {
   const [form] = Form.useForm()
-
-  const initializeOpenForm = (visible) => {
-    if (!visible) return
-    form.resetFields()
-    form.setFieldsValue({
-      return_no: sourceBusinessActionNo(
-        'PUR-RET-QI',
-        inspection?.inspection_no || 'QUALITY',
-        sourceBusinessActionUUID()
-      ),
-      returned_at: formatLocalDateTimeInputValue(),
-      reason: '来料质检不合格',
-      note: '',
-    })
-  }
+  const [initialValues] = React.useState(() => ({
+    return_no: sourceBusinessActionNo(
+      'PUR-RET-QI',
+      inspection?.inspection_no || 'QUALITY',
+      sourceBusinessActionUUID()
+    ),
+    returned_at: formatLocalDateTimeInputValue(),
+    reason: '来料质检不合格',
+    note: '',
+  }))
 
   const submit = () => submitValidatedForm(form, onSubmit)
 
@@ -58,10 +53,8 @@ export default function QualityInspectionPurchaseReturnModal({
       okButtonProps={{ disabled: !referenceDataReady }}
       closable={!loading}
       destroyOnHidden
-      forceRender
       keyboard={!loading}
       maskClosable={!loading}
-      afterOpenChange={initializeOpenForm}
       onCancel={() => {
         if (!loading) onCancel?.()
       }}
@@ -110,6 +103,7 @@ export default function QualityInspectionPurchaseReturnModal({
       />
       <BusinessForm
         form={form}
+        initialValues={initialValues}
         layout="vertical"
         preserve={false}
         disabled={loading || !referenceDataReady}

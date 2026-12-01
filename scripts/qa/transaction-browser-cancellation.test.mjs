@@ -42,6 +42,7 @@ test('purchase source reads require matched active cancellation evidence; relate
     ['purchase', 'get_purchase_receipt'],
     ['purchase_order', 'get_purchase_order'],
     ['workflow', 'get_task'],
+    ['workflow', 'get_task_handling_chain'],
     ['purchase', 'list_purchase_returns'],
     ['purchase', 'list_purchase_rejection_dispositions'],
     ['quality', 'list_quality_inspections'],
@@ -55,6 +56,8 @@ test('purchase source reads require matched active cancellation evidence; relate
     };
     const positive = make();
     assert.equal(classifyRPCCancellation(positive.record, positive.event, 'old').category, 'scope_superseded');
+    positive.record.scopeRelease.scope = { owner: 'latest-request', cause: 'disposed', generation: 2 };
+    assert.equal(classifyRPCCancellation(positive.record, positive.event, 'old').category, 'scope_disposed');
     for (const mutate of [
       value => { delete value.record.scopeRelease; },
       value => { value.record.scopeRelease.rpcID = 'different'; },
@@ -120,6 +123,34 @@ test('a later scope cleanup or later departure cannot excuse an already failed r
   record.scopeRelease.requestState = 'failed';
   record.documentRelease = { ...record.scopeRelease, type: 'document-release' };
   assert.deepEqual(classifyRPCCancellation(record, event, 'new'), { outcome: 'failure', reason: 'request_failed_or_completed_before_scope_release' });
+});
+
+test('outsourcing task item reads require a matching active task-items release', () => {
+  for (const method of ['get_outsourcing_order', 'list_outsourcing_order_items']) {
+    const { record, event } = sample();
+    record.domain = 'outsourcing_order';
+    record.response = { status: 200 };
+    record.postDataJSON = () => ({ id: 'rpc-1', method });
+    Object.assign(record.scopeRelease, {
+      domain: 'outsourcing_order', method,
+      scope: { owner: 'outsourcing-task-items', cause: 'disposed', generation: 3 },
+    });
+    assert.equal(classifyRPCCancellation(record, event, 'old').category, 'scope_disposed');
+    record.scopeRelease.requestState = 'completed';
+    assert.equal(classifyRPCCancellation(record, event, 'old').outcome, 'failure');
+    record.scopeRelease.requestState = 'pending';
+    record.scopeRelease.rpcID = 'unrelated-read';
+    assert.equal(classifyRPCCancellation(record, event, 'old').outcome, 'failure');
+    record.scopeRelease.rpcID = 'rpc-1';
+    record.scopeRelease.scope.owner = 'workflow-action-access';
+    assert.equal(classifyRPCCancellation(record, event, 'old').outcome, 'failure');
+    record.postDataJSON = () => ({ id: 'rpc-1', method: 'save_outsourcing_order_with_items' });
+    Object.assign(record.scopeRelease, {
+      method: 'save_outsourcing_order_with_items',
+      scope: { owner: 'outsourcing-task-items', cause: 'disposed', generation: 3 },
+    });
+    assert.equal(classifyRPCCancellation(record, event, 'old').reason, 'write_or_unaudited_rpc');
+  }
 });
 
 test('native document destruction requires a matched active read, per-request departure, old context and a new loader', () => {

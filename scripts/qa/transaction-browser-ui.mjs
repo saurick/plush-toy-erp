@@ -4,7 +4,9 @@ import { createRequire } from "node:module";
 import { browserRPCURL } from "./browser-write-target.mjs";
 import { consumeExpectedRPCFailure, trackBrowserRPCNetwork } from "./transaction-browser-network.mjs";
 import { resolveMobileTaskBusinessEntry } from "../../web/src/erp/mobile/utils/mobileTaskBusiness.mjs";
+import { isTerminalWorkflowTask } from "../../web/src/erp/utils/workflowTaskLifecycle.mjs";
 import { waitForFiniteAnimations } from "../../web/scripts/style-l1/browserReadiness.mjs";
+import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from "../../web/scripts/style-l1/mobileListSearchActions.mjs";
 
 const require = createRequire(
   new URL("../../web/package.json", import.meta.url),
@@ -54,20 +56,24 @@ export async function openMobileTaskList(page, options, role) {
   // restores the source task and opens its focused form again.
   if (page.url() !== taskURL) await navigate(page, taskURL);
   else await settleRPCPage(page);
+  const header = page.locator('.mobile-task-flow-header:visible');
   for (const screenID of ['mobile-task-action-screen', 'mobile-task-desktop-review']) {
     const screen = page.getByTestId(screenID);
     if (await screen.isVisible()) {
-      await screen.getByRole('button', { name: '返回任务详情', exact: true }).first().click();
+      await header.getByRole('button', { name: '返回任务详情', exact: true }).click();
       await expect(page.getByTestId('mobile-task-detail-screen')).toBeVisible();
       await settleRPCPage(page);
     }
   }
-  const receiptScreen = page.getByTestId("mobile-task-receipt-screen");
-  if (await receiptScreen.isVisible()) {
-    await receiptScreen.getByRole("button", { name: "返回任务列表", exact: true }).first().click();
-  } else if (await page.getByTestId("mobile-task-detail-screen").isVisible()) {
-    await page.getByTestId("mobile-task-detail-screen").getByRole("button", { name: "返回任务列表", exact: true }).first().click();
+  if (await page.getByTestId("mobile-task-receipt-screen").isVisible() || await page.getByTestId("mobile-task-detail-screen").isVisible()) {
+    const back = header.getByRole("button", { name: /^(返回任务列表|返回搜索结果)$/u });
+    const returnToSearch = await back.getAttribute("aria-label") === "返回搜索结果";
+    await back.click();
+    await expect(page.getByTestId("mobile-task-receipt-screen")).toBeHidden();
+    await expect(page.getByTestId("mobile-task-detail-screen")).toBeHidden();
+    if (returnToSearch) await expect(mobileSearchPage(page)).toBeVisible();
   }
+  if (await mobileSearchPage(page).isVisible()) await cancelMobileListSearch(page);
   await page.getByTestId("mobile-role-nav-tasks").click();
   await expect(page.getByTestId('mobile-role-task-list')).toBeVisible();
 }
@@ -84,19 +90,20 @@ export async function openMobileSourceTask(page, options, client, role, sourceTy
   const [task] = candidates;
   assert.ok(resolveMobileTaskBusinessEntry(task), "the actual source task must resolve to an exact task form");
   await openMobileTaskList(page, options, role);
-  const actionScreen = page.getByTestId("mobile-task-action-screen");
+  const completed = isTerminalWorkflowTask(task);
   await page.getByLabel("任务状态", { exact: true }).getByText(
-    ["done", "withdrawn", "cancelled"].includes(task.task_status_key) ? "已办" : "待办",
+    completed ? "已办" : "待办",
     { exact: true },
   ).click();
   assert.ok(task.source_no, "a source task must expose its real business reference");
-  const search = page.getByRole("searchbox");
-  await search.fill(task.source_no);
-  await search.press("Enter");
-  await openMobileTaskCard(page, task.id);
+  const search = mobileSearchPage(page);
+  await submitMobileListSearch(page, search.getByRole("searchbox"), task.source_no);
+  await openMobileTaskCard(search, task.id);
   const detail = page.getByTestId("mobile-task-detail-screen");
   await expect(detail).toBeVisible();
-  const entry = detail.locator('.mobile-role-action-bar').getByRole("button", { name: /^(任务办理|选择处理方式)$/u });
+  const entry = detail.locator('.mobile-role-action-bar').getByRole("button", {
+    name: completed ? /^(任务办理|查看办理资料)$/u : /^(任务办理|选择处理方式)$/u,
+  });
   await expect(entry).toHaveCount(1);
   await expect(entry).toBeEnabled();
   if ((await entry.textContent()).trim() === "选择处理方式") {
@@ -108,7 +115,9 @@ export async function openMobileSourceTask(page, options, client, role, sourceTy
   await expect(form).toBeVisible();
   await expect(form).toHaveAttribute("data-source-type", sourceType);
   await expect(form).toHaveAttribute("data-source-id", String(sourceID));
-  await expect(actionScreen.getByTestId("mobile-task-flow-steps").locator("[data-step-key]")).toHaveCount(3);
+  const steps = page.locator('.mobile-task-flow-header:visible').getByTestId("mobile-task-flow-steps");
+  await expect(steps.locator("[data-step-key]")).toHaveCount(3);
+  await expect(steps.locator('[data-step-key="process"]')).toHaveAttribute('aria-current', 'step');
   await assertMobileLayout(page, options);
   await settleRPCPage(page);
   return task;
@@ -204,6 +213,20 @@ export async function modal(page, title) {
   await expect(dialog).toBeVisible();
   await waitForFiniteAnimations(page, { selector: ".ant-modal" });
   return dialog;
+}
+export async function businessFormPage(scope, title) {
+  const form = scope.getByRole("region", { name: title, exact: true });
+  await expect(form).toBeVisible();
+  return form;
+}
+export function taskFormPage(page, title) {
+  return businessFormPage(page.getByTestId("mobile-task-fact-form"), title);
+}
+export function taskFormFooter(page) {
+  return page.getByTestId("mobile-task-action-screen").locator('.mobile-task-business-action-host');
+}
+export function taskFormAction(page, title) {
+  return taskFormFooter(page).getByRole("button", { name: title, exact: true });
 }
 export async function settleRPCPage(page) {
   await page.waitForLoadState("networkidle");

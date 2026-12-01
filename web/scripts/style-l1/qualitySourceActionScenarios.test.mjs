@@ -71,7 +71,7 @@ test('outsourcing return quality scenario follows the unified records entrypoint
     source.indexOf("name: 'outsourcing-return-quality-create-desktop'"),
     source.indexOf("name: 'shipment-finished-goods-quality-create-desktop'")
   )
-  assert.match(outsourcingScenario, /clickSelectionAction\(page, '委外记录'\)/u)
+  assert.match(outsourcingScenario, /clickSelectionAction\(page, getBusinessDocumentTitle\('outsourcing_fact'\)\)/u)
   assert.match(outsourcingScenario, /name: \/委外记录\/u/u)
   assert.match(outsourcingScenario, /质检草稿已生成，请在委外记录中继续办理/u)
   assert.doesNotMatch(outsourcingScenario, /相关回货记录/u)

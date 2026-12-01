@@ -14,6 +14,8 @@ import { runPartialReceiving, assertPartialReceivingEvidence } from "./transacti
 import { correctQualityThroughBrowser } from "./transaction-quality-correction-browser.mjs";
 import { warehouseOptionFromRecord } from "../../web/src/erp/utils/referenceSelectOptions.mjs";
 import { BUSINESS_ROUTE_PATHS } from "../../web/src/erp/utils/masterDataOrderView.mjs";
+import { getBusinessDocumentTitle } from "../../web/src/erp/config/businessModules.mjs";
+import { assertRepositoryIdentityEqual, normalizeRepositoryIdentity } from "./lib/repository-identity.mjs";
 import {
   login,
   navigate,
@@ -27,8 +29,12 @@ import {
   faultEvidence,
   captureFailure,
   clickRPC,
+  businessFormPage,
   assertMobileLayout,
   openMobileSourceTask,
+  taskFormAction,
+  taskFormFooter,
+  taskFormPage,
 } from "./transaction-browser-ui.mjs";
 
 const require = createRequire(
@@ -41,13 +47,17 @@ export const RECEIVING_FLOW_KEYS = Object.freeze(
   ),
 );
 export function assertReceivingEvidence(report) {
+  assertReceivingOperationEvidence(report);
+  assertPartialReceivingEvidence(report.partialReceiving);
+}
+
+function assertReceivingOperationEvidence(report) {
   assert.deepEqual(
     report.flows.map(({ key }) => key),
     RECEIVING_FLOW_KEYS,
   );
   assert.deepEqual(report.pageErrors, []);
   assert.deepEqual(report.unexpectedRPC, []);
-  assertPartialReceivingEvidence(report.partialReceiving);
   assert.ok(report.browserRPC.length > 0);
   for (const flow of report.flows) {
     for (const key of [
@@ -85,31 +95,59 @@ export function assertReceivingEvidence(report) {
       assert.equal(flow.correctionCreatedInBrowser, true);
       assert.equal(flow.correctionReasonRequired, true);
       assert.equal(flow.correctionReplayAfterDecisionExact, true);
+      assert.equal(flow.correctionSurface, 'desktop');
+      if (flow.key.startsWith("mobile_")) {
+        assert.equal(flow.completedTaskReadOnly, true);
+        assert.equal(flow.recheckSurface, 'mobile');
+      } else assert.equal(flow.qualityDraftReopenedFresh, true);
     }
   }
 }
 
-async function run(options) {
+export function assertReceivingOperationsCheckpoint(report, expected) {
+  assert.equal(report.status, "running");
+  assert.equal(report.operationsPassed, true);
+  assert.equal(report.simulatedOnly, true);
+  assert.equal(report.runID, expected.runID);
+  assert.equal(report.databaseName, expected.databaseName);
+  assertRepositoryIdentityEqual(report.sourceIdentity, expected.sourceIdentity);
+  assertReceivingOperationEvidence(report);
+}
+
+async function run(options, phase) {
   options = {
     ...options,
     fourK: true,
     outputDir: path.join(options.outputDir, "receiving"),
   };
+  const sourceIdentity = normalizeRepositoryIdentity(options.sourceIdentity);
   await fs.mkdir(options.outputDir, { recursive: true });
+  const previous = phase === "partial" ? JSON.parse(await fs.readFile(path.join(options.outputDir, "operations-report.json"), "utf8")) : null;
+  if (previous) assertReceivingOperationsCheckpoint(previous, options);
+  const previousFixtureRPC = previous?.fixtureRPC || [];
   const client = createTransactionClient(options);
-  const report = {
+  const report = previous || {
     status: "running",
     flows: [],
     pageErrors: [],
     browserRPC: [],
     expectedFailures: [],
+    runID: options.runID,
     databaseName: options.databaseName,
+    sourceIdentity,
     simulatedOnly: true,
   };
   let browser, activePage;
   const sessions = new Map();
+  const readUnexpectedRPC = () => report.browserRPC.filter((call) => call.http !== 200 || call.code !== 0);
+  const writeReport = async () => {
+    report.fixtureRPC = [...previousFixtureRPC, ...client.calls];
+    await fs.writeFile(path.join(options.outputDir, "report.json"), JSON.stringify(report, null, 2) + "\n");
+  };
   try {
-    report.identity = await client.verify();
+    const identity = await client.verify();
+    if (previous) assert.deepEqual(identity, previous.identity);
+    report.identity = identity;
     for (const role of [
       "admin",
       "purchase",
@@ -169,9 +207,11 @@ async function run(options) {
           (row) => row.id === receipt.items[0].warehouse_id,
         ),
       };
-      assert.ok(fixture.supplier && fixture.material && fixture.warehouse);
+      assert.ok(fixture.customer && fixture.supplier && fixture.material && fixture.warehouse);
     }
-    report.frontendIdentity = await client.verifyFrontend();
+    const frontendIdentity = await client.verifyFrontend();
+    if (previous) assert.deepEqual(frontendIdentity, previous.frontendIdentity);
+    report.frontendIdentity = frontendIdentity;
     browser = await chromium.launch({ headless: true });
     const pageFor = async (role, mobile) => {
       const key = `${role}:${mobile}`;
@@ -182,6 +222,14 @@ async function run(options) {
         );
       activePage = sessions.get(key).page;
       return activePage;
+    };
+    const closeSessions = async () => {
+      for (const [key, { page, context }] of sessions) {
+        activePage = page;
+        await closePage(page, context);
+        sessions.delete(key);
+      }
+      activePage = null;
     };
     const open = async (role, mobile, route, id, checkbox = false, taskSource = null) => {
       const page = await pageFor(role, mobile);
@@ -340,15 +388,15 @@ async function run(options) {
         "production/quality-inspections",
         id,
       );
-      await pageAction(page, reject ? "判定不合格" : "判定合格");
-      const dialog = await modal(page, reject ? "判定不合格" : "判定合格");
+      const decision = reject ? "判定不合格" : "判定合格";
+      if (mobile) {
+        await taskFormPage(page, "办理本次质检");
+        await taskFormAction(page, decision).click();
+      } else await pageAction(page, decision);
+      const dialog = mobile ? await taskFormPage(page, decision) : await modal(page, decision);
       const results = dialog.getByLabel("检查结果", { exact: true });
-      const count = await results.count();
-      assert.equal(
-        count,
-        kind === "INCOMING" ? 3 : 1,
-        `${kind} must use its formal decision form`,
-      );
+      const count = kind === "INCOMING" ? 3 : 1;
+      await expect(results, `${kind} must use its formal decision form`).toHaveCount(count);
       for (let i = 0; i < count; i++) {
         await selectOption(
           page,
@@ -384,16 +432,12 @@ async function run(options) {
           ? "模拟来料逐项检验符合约定"
           : "模拟量具复核后符合委外约定";
       await dialog.getByLabel("判定备注", { exact: true }).fill(decisionNote);
+      const confirmDecision = reject ? "确认不合格" : "确认合格";
+      const confirm = mobile ? taskFormAction(page, confirmDecision) : dialog.getByRole("button", { name: confirmDecision, exact: true });
       const result = await clickRPC(
         page,
         reject ? "reject_quality_inspection" : "pass_quality_inspection",
-        () =>
-          dialog
-            .getByRole("button", {
-              name: reject ? "确认不合格" : "确认合格",
-              exact: true,
-            })
-            .click(),
+        () => confirm.click(),
       );
       await expect(dialog).toBeHidden();
       assert.equal(result.quality_inspection.decision_note, decisionNote);
@@ -411,6 +455,13 @@ async function run(options) {
       });
       return result.quality_inspection;
     };
+    if (phase === "partial") {
+      await runPartialReceiving({ client, fixture, options, report, open, closeSessions, writeReport, snapshot, stock, rejected, lost, decide, popup, screenshot, expect, auditForm });
+      report.unexpectedRPC = readUnexpectedRPC();
+      assertReceivingEvidence(report);
+      report.status = "passed";
+      return report;
+    }
     const newFlow = (kind, mobile) => {
       const flow = {
         key: `${mobile ? "mobile" : "desktop"}_${kind}`,
@@ -462,12 +513,10 @@ async function run(options) {
         order.id,
         true,
       );
-      await pageAction(page, "登记到货");
-      const dialog = await modal(page, "登记采购到货");
-      const submit = dialog.getByRole("button", {
-        name: "保存到货并送检",
-        exact: true,
-      });
+      if (!mobile) await pageAction(page, "登记到货");
+      const dialog = mobile ? await taskFormPage(page, "登记采购到货") : await modal(page, "登记采购到货");
+      const submit = mobile ? taskFormAction(page, "保存到货并送检")
+        : dialog.getByRole("button", { name: "保存到货并送检", exact: true });
       await expect(submit).toBeEnabled();
       const no = dialog.getByLabel("入库单号", { exact: true });
       await no.fill(`${prefix}-IN`);
@@ -479,8 +528,12 @@ async function run(options) {
         (call) => call.method === "create_purchase_receipt_from_purchase_order",
       ).length;
       await submit.click();
+      const footer = mobile ? taskFormFooter(page) : dialog;
       await expect(
-        dialog.getByText("请填写本次实际收到的数量", { exact: true }),
+        footer.getByText("请填写本次实际收到的数量", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        dialog.getByRole("alert").filter({ hasText: "请至少填写一条实点数量；未到货的材料可留空。" }),
       ).toBeVisible();
       assert.equal(
         report.browserRPC.filter(
@@ -625,7 +678,7 @@ async function run(options) {
         receiptID,
       );
       await pageAction(warehouse, "确认材料入库");
-      await popup(warehouse, "post_purchase_receipt");
+      await popup(warehouse, "post_purchase_receipt", "确认材料入库");
       for (const item of items)
         assert.deepEqual(stock(item.lot_id), {
           balance: Number(item.quantity),
@@ -642,6 +695,7 @@ async function run(options) {
         flow.passed =
           true;
       await screenshot(warehouse, flow.key);
+      await closeSessions();
     }
     for (const mobile of [false, true]) {
       const flow = newFlow("purchase_return", mobile);
@@ -655,7 +709,8 @@ async function run(options) {
       flow.sourceID = receiptID;
       if (mobile) {
         const completed = await open("warehouse", true, "warehouse/inbound", receiptID);
-        for (const label of ["生成采购退货", "确认材料入库", "取消入库"])
+        await expect(completed.getByTestId("mobile-task-fact-form")).toHaveAttribute("data-readonly", "true");
+        for (const label of ["生成采购退货", "确认材料入库", "撤销材料入库"])
           await expect(completed.getByRole("button", { name: label, exact: true })).toHaveCount(0);
         flow.completedTaskReadOnly = true;
       }
@@ -667,8 +722,8 @@ async function run(options) {
       );
       Object.assign(flow, { registrationSurface: "desktop", postSurface: "desktop", reversalSurface: "desktop" });
       await pageAction(page, "生成采购退货");
-      const dialog = await modal(page, "从入库单生成采购退货");
-      const submit = dialog.getByRole("button", {
+      const form = await businessFormPage(page, "从入库单生成采购退货");
+      const submit = form.getByRole("button", {
         name: "生成退货草稿",
         exact: true,
       });
@@ -677,7 +732,7 @@ async function run(options) {
       ).length;
       await submit.click();
       await expect(
-        dialog.getByText("请填写数量", { exact: true }),
+        form.getByText("请填写数量", { exact: true }),
       ).toBeVisible();
       assert.equal(
         report.browserRPC.filter(
@@ -690,12 +745,12 @@ async function run(options) {
         [],
       );
       flow.invalidUnchanged = true;
-      await dialog.getByLabel("退货数量", { exact: true }).fill("2");
+      await form.getByLabel("退货数量", { exact: true }).fill("2");
       const profile = await client.rpc("warehouse", "auth", "me");
       assert.ok(
         !profile.permissions.includes("field.procurement_commercial.read"),
       );
-      await auditForm(dialog, flow, "purchase-return");
+      await auditForm(form, flow, "purchase-return");
       await screenshot(page, `${flow.key}-draft`);
       const params = await lost(
         page,
@@ -786,7 +841,7 @@ async function run(options) {
       assert.equal(visibleReturn.purchase_return.items[0].amount, undefined);
       assert.equal(returns[0].supplier_name, fixture.supplier.name);
       flow.commercialFieldsRedacted = true;
-      await expect(dialog).toBeHidden();
+      await expect(form).toBeHidden();
       assert.deepEqual(state(), draft);
       flow.replayExact = flow.responseRecovered = flow.sourceVerified = true;
       const records = await modal(
@@ -794,7 +849,7 @@ async function run(options) {
         `退货与调整记录 · ${arrival.key.startsWith("mobile") ? fixture.prefix + "-MA-IN" : fixture.prefix + "-DA-IN"}`,
       );
       const row = records.locator(`.ant-table-row[data-row-key="${id}"]`);
-      await row.getByRole("button", { name: "确认", exact: true }).click();
+      await row.getByRole("button", { name: "确认采购退货", exact: true }).click();
       await lost(
         page,
         "purchase",
@@ -802,7 +857,7 @@ async function run(options) {
         () =>
           page
             .locator(".ant-popover:visible")
-            .getByRole("button", { name: "确认", exact: true })
+            .getByRole("button", { name: "确认采购退货", exact: true })
             .click(),
         flow,
       );
@@ -817,9 +872,9 @@ async function run(options) {
       await client.rpc("warehouse", "purchase", "post_purchase_return", { id });
       assert.deepEqual(state(), posted);
       await row
-        .getByRole("button", { name: "取消并恢复库存", exact: true })
+        .getByRole("button", { name: "撤销采购退货", exact: true })
         .click();
-      await popup(page, "cancel_purchase_return", "确认取消");
+      await popup(page, "cancel_purchase_return", "撤销采购退货");
       assert.deepEqual(stock(source.lot_id), {
         balance: 4,
         net: 4,
@@ -852,6 +907,7 @@ async function run(options) {
         );
       await screenshot(page, flow.key);
       await records.getByRole("button", { name: "关闭", exact: true }).click();
+      await closeSessions();
     }
     const { products } = await client.rpc(
       "admin",
@@ -947,24 +1003,20 @@ async function run(options) {
         "production/processing-contracts",
         order.id,
       );
-      let detail;
+      let handling;
       if (mobile) {
         const actions = page.getByTestId("mobile-outsourcing-task-actions");
         await expect(actions).toBeVisible();
         await expect(page.getByRole("button", { name: "查看完整单据", exact: true })).toHaveCount(0);
         await actions.getByRole("button", { name: "登记回货", exact: true }).click();
       } else {
-        await pageAction(page, "查看详情");
-        detail = await modal(page, "加工合同详情");
-        await detail.getByRole("button", { name: "登记回货", exact: true }).click();
+        await pageAction(page, "办理明细");
+        handling = await businessFormPage(page, `办理明细 · ${order.outsourcing_order_no}`);
+        await handling.getByRole("button", { name: "登记回货", exact: true }).click();
       }
-      const returnDialog = page.getByRole("dialog", {
-        name: "登记回货",
-        exact: true,
-      });
-      await expect(returnDialog).toBeVisible();
+      const returnForm = mobile ? await taskFormPage(page, "登记回货") : await businessFormPage(page, "登记回货");
       await expect(
-        returnDialog.getByLabel("本次办理数量", { exact: true }),
+        returnForm.getByLabel("本次办理数量", { exact: true }),
       ).toHaveValue("5");
       const readPopupGeometry = () =>
         page.evaluate(() => {
@@ -990,12 +1042,13 @@ async function run(options) {
             modals: [
               ...document.querySelectorAll(".ant-modal-wrap,.ant-modal"),
             ].map(describe),
+            forms: [...document.querySelectorAll('[data-business-form-page="true"]:not([hidden])')].map(describe),
             popups: [...document.querySelectorAll(".ant-select-dropdown")].map(
               describe,
             ),
           };
         });
-      await returnDialog
+      await returnForm
         .getByLabel("仓库", { exact: true })
         .locator(
           "xpath=ancestor::div[contains(@class,'ant-select-selector')][1]",
@@ -1015,27 +1068,26 @@ async function run(options) {
         flow.popupAfter = await readPopupGeometry();
         throw error;
       }
-      await returnDialog
+      await returnForm
         .getByRole("radio", { name: "填写新批次号", exact: true })
         .check();
-      await returnDialog
+      await returnForm
         .getByLabel("新批次号", { exact: true })
         .fill(`${prefix}-LOT`);
-      await returnDialog.getByLabel("本次办理数量", { exact: true }).fill("2");
-      await auditForm(returnDialog, flow, "outsourcing-return");
-      await returnDialog
+      await returnForm.getByLabel("本次办理数量", { exact: true }).fill("2");
+      await auditForm(returnForm, flow, "outsourcing-return");
+      await returnForm
         .getByLabel("备注", { exact: true })
         .fill(`${prefix} 模拟回货备注`);
       await screenshot(page, `${flow.key}-return-draft`);
+      const confirmReturn = mobile ? taskFormAction(page, "确认登记回货")
+        : returnForm.getByRole("button", { name: "确认登记回货", exact: true });
       const { outsourcing_fact: fact } = await clickRPC(
         page,
         "create_outsourcing_return_receipt_from_order",
-        () =>
-          returnDialog
-            .getByRole("button", { name: "确认登记回货", exact: true })
-            .click(),
+        () => confirmReturn.click(),
       );
-      await expect(returnDialog).toBeHidden();
+      await expect(returnForm).toBeHidden();
       assert.ok(fact?.lot_id);
       assert.equal(fact.note, `${prefix} 模拟回货备注`);
       const lot = { id: fact.lot_id };
@@ -1043,8 +1095,10 @@ async function run(options) {
       assert.equal(fact.source_id, order.id);
       assert.equal(fact.source_line_id, line.id);
       assert.equal(stock(lot.id).txns, 0);
-      if (detail) await detail.getByRole("button", { name: "关闭", exact: true }).click();
-      else await expect(page.getByRole("dialog", { name: "加工合同详情", exact: true })).toHaveCount(0);
+      if (handling) {
+        await handling.getByRole("button", { name: "返回列表", exact: true }).click();
+        await expect(handling).toBeHidden();
+      } else await expect(page.getByRole("dialog", { name: "加工合同详情", exact: true })).toHaveCount(0);
       await rejected(
         "quality",
         "quality",
@@ -1053,17 +1107,27 @@ async function run(options) {
         CODE.BUSINESS_RULE_VIOLATION,
       );
       flow.backendInvalidUnchanged = true;
-      await pageAction(page, "委外记录");
-      let records = await modal(
-        page,
-        `委外记录 · ${order.outsourcing_order_no}`,
-      );
-      await records
-        .locator(`.ant-table-row[data-row-key="${fact.id}"]`)
-        .getByRole("radio")
-        .check();
+      const recordsTitle = `委外记录 · ${order.outsourcing_order_no}`;
+      const recordsEntry = getBusinessDocumentTitle("outsourcing_fact");
+      const selectFact = async (records) => {
+        if (mobile) {
+          const choice = records.getByRole("button", { name: fact.fact_no, exact: true });
+          await choice.click();
+          await expect(choice).toHaveAttribute("aria-pressed", "true");
+        } else {
+          const choice = records.locator(`.ant-table-row[data-row-key="${fact.id}"]`).getByRole("radio");
+          await choice.check();
+        }
+      };
+      if (mobile) {
+        await open("warehouse", true, "production/processing-contracts", order.id, false,
+          { type: "outsourcing_fact", id: fact.id, groups: ["handoff_outsourcing_inbound"] });
+      } else await pageAction(page, recordsEntry);
+      let records = mobile ? await taskFormPage(page, recordsTitle) : await modal(page, recordsTitle);
+      const recordAction = (owner, label) => mobile ? taskFormAction(owner, label) : records.getByRole("button", { name: label, exact: true });
+      await selectFact(records);
       await clickRPC(page, "post_outsourcing_fact", () =>
-        records.getByRole("button", { name: "过账", exact: true }).click(),
+        recordAction(page, "确认回货入库").click(),
       );
       assert.deepEqual(stock(lot.id), {
         balance: 2,
@@ -1071,7 +1135,7 @@ async function run(options) {
         txns: 1,
         lot: "ACTIVE",
       });
-      await records.getByRole("button", { name: "关闭", exact: true }).click();
+      if (!mobile) await recordAction(page, "关闭").click();
       const quality = await open(
         "quality",
         mobile,
@@ -1080,25 +1144,38 @@ async function run(options) {
         false,
         { type: "outsourcing_fact", id: fact.id, groups: ["handoff_outsourcing_quality_request"] },
       );
-      await pageAction(quality, "委外记录");
-      records = await modal(
-        quality,
-        `委外记录 · ${order.outsourcing_order_no}`,
-      );
-      await records
-        .locator(`.ant-table-row[data-row-key="${fact.id}"]`)
-        .getByRole("radio")
-        .check();
-      await records
-        .getByRole("button", { name: "发起质检", exact: true })
-        .click();
-      const dialog = await modal(quality, "发起委外回货质检"),
-        submit = dialog.getByRole("button", {
-          name: "生成质检草稿",
-          exact: true,
-        });
+      if (!mobile) await pageAction(quality, recordsEntry);
+      records = mobile ? await taskFormPage(quality, recordsTitle) : await modal(quality, recordsTitle);
+      await selectFact(records);
+      await recordAction(quality, "发起质检").click();
+      const qualityRequestTitle = "发起委外回货质检";
+      const dialog = mobile ? await taskFormPage(quality, qualityRequestTitle) : await modal(quality, qualityRequestTitle);
+      const submit = mobile ? taskFormAction(quality, "生成质检草稿")
+        : dialog.getByRole("button", { name: "生成质检草稿", exact: true });
       const number = dialog.getByLabel("质检单号（自动）", { exact: true });
-      await number.clear();
+      const note = dialog.getByLabel("送检备注", { exact: true });
+      await expect(number).toHaveValue(/^QI-OUT-/u);
+      if (!mobile) {
+        const firstNumber = await number.inputValue();
+        await number.fill(`${prefix}-UNSAVED`);
+        await note.fill('模拟未保存送检备注');
+        await dialog.getByRole("button", { name: "取消", exact: true }).click();
+        await expect(dialog).toBeHidden();
+        await selectFact(records);
+        await recordAction(quality, "发起质检").click();
+        await expect(number).toHaveValue(/^QI-OUT-/u);
+        assert.notEqual(await number.inputValue(), firstNumber);
+        await expect(note).toHaveValue("");
+        flow.qualityDraftReopenedFresh = true;
+      }
+      if (mobile) await expect(dialog).toHaveAttribute("aria-busy", "false");
+      await expect(submit).toBeEnabled();
+      const initialNumber = await number.inputValue();
+      await number.selectText();
+      await expect(number).toBeFocused();
+      await number.press("Backspace");
+      flow.qualityDraftInput = { initialNumber, afterClear: await number.inputValue() };
+      await expect(number).toHaveValue("");
       const before = report.browserRPC.filter(
         (call) =>
           call.method === "create_quality_inspection_from_outsourcing_return",
@@ -1107,6 +1184,7 @@ async function run(options) {
       await expect(
         dialog.getByText("请填写质检单号", { exact: true }),
       ).toBeVisible();
+      await expect(number).toHaveValue("");
       assert.equal(
         report.browserRPC.filter(
           (call) =>
@@ -1124,9 +1202,7 @@ async function run(options) {
       flow.invalidUnchanged = true;
       await number.fill(`${prefix}-QI`);
       await auditForm(dialog, flow, "outsourcing-return-quality");
-      await dialog
-        .getByLabel("送检备注", { exact: true })
-        .fill(`${prefix} 模拟回货送检`);
+      await note.fill(`${prefix} 模拟回货送检`);
       await screenshot(quality, `${flow.key}-inspection-draft`);
       const params = await lost(
         quality,
@@ -1205,23 +1281,21 @@ async function run(options) {
         flow.responseRecovered =
         flow.sourceVerified =
           true;
-      await records
-        .locator(`.ant-table-row[data-row-key="${fact.id}"]`)
-        .getByRole("radio")
-        .check();
-      await expect(
-        records.getByRole("button", { name: "已发起质检", exact: true }),
-      ).toBeDisabled();
-      await records
-        .getByRole("button", { name: "继续质检", exact: true })
-        .click();
       if (mobile) {
-        await expect(quality.getByTestId("mobile-task-fact-form")).toHaveAttribute("data-source-type", "quality_inspection");
-        await expect(quality.getByTestId("mobile-task-fact-form")).toHaveAttribute("data-source-id", String(inspection.id));
-      } else await quality.waitForURL((url) => url.pathname.endsWith("/production/quality-inspections") && url.searchParams.get("quality_inspection_id") === String(inspection.id));
-      if (mobile) await expect(quality.getByTestId("mobile-task-business-source")).toHaveAttribute("data-record-id", String(inspection.id));
-      await pageAction(quality, "提交质检");
-      await popup(quality, "submit_quality_inspection");
+        await expect(quality.getByTestId("mobile-task-fact-form")).toHaveAttribute("data-source-id", String(fact.id));
+        await expect(quality.getByTestId("mobile-task-fact-form")).toHaveAttribute("data-readonly", "true");
+        await expect(quality.getByRole("button", { name: "发起质检", exact: true })).toHaveCount(0);
+        await open("quality", true, "production/quality-inspections", inspection.id);
+        await taskFormPage(quality, "办理本次质检");
+        await clickRPC(quality, "submit_quality_inspection", () => taskFormAction(quality, "提交质检").click());
+      } else {
+        await selectFact(records);
+        await expect(recordAction(quality, "已发起质检")).toBeDisabled();
+        await recordAction(quality, "继续质检").click();
+        await quality.waitForURL((url) => url.pathname.endsWith("/production/quality-inspections") && url.searchParams.get("quality_inspection_id") === String(inspection.id));
+        await pageAction(quality, "提交质检");
+        await popup(quality, "submit_quality_inspection");
+      }
       await decide(inspection.id, mobile, true, "OUTSOURCING_RETURN");
       await screenshot(quality, `${flow.key}-rejected`);
       const rejectedState = state();
@@ -1240,7 +1314,15 @@ async function run(options) {
       );
       assert.deepEqual(state(), rejectedState);
       flow.dependentCancelBlocked = true;
-      const correctionResult = await correctQualityThroughBrowser(quality, { ...options, mobile }, report, {
+      if (mobile) {
+        const sourceForm = quality.getByTestId("mobile-task-fact-form");
+        await expect(sourceForm).toHaveAttribute("data-source-id", String(inspection.id));
+        await expect(sourceForm).toHaveAttribute("data-readonly", "true");
+        await expect(quality.getByRole("button", { name: "发起纠正复检", exact: true })).toHaveCount(0);
+        flow.completedTaskReadOnly = true;
+      }
+      const correctionPage = mobile ? await open("quality", false, "production/quality-inspections", inspection.id) : quality;
+      const correctionResult = await correctQualityThroughBrowser(correctionPage, { ...options, mobile: false }, report, {
         request: {
           id: inspection.id,
           correction_inspection_no: `${prefix}-RECHECK`,
@@ -1250,11 +1332,13 @@ async function run(options) {
         key: flow.key,
       });
       const correction = correctionResult.inspection;
+      flow.correctionSurface = 'desktop';
       flow.transportFaults.push(correctionResult.transportFault);
       flow.correctionCreatedInBrowser = flow.correctionReasonRequired = true;
       assert.equal(correction.correction_of_inspection_id, inspection.id);
       assert.equal(stock(lot.id).lot, "HOLD");
       await decide(correction.id, mobile, false, "OUTSOURCING_RETURN");
+      flow.recheckSurface = mobile ? 'mobile' : 'desktop';
       const completed = state();
       await client.rpc("quality", "quality", "correct_quality_inspection_result", { id: inspection.id, correction_inspection_no: `${prefix}-RECHECK`, reason: "模拟量具复核，保留原判定" });
       assert.deepEqual(state(), completed, "a completed correction still replays its immutable original intent");
@@ -1285,29 +1369,22 @@ async function run(options) {
         flow.passed =
           true;
       await screenshot(activePage, flow.key);
+      await closeSessions();
     }
-    await runPartialReceiving({ client, fixture, options, report, open, pageFor, snapshot, stock, rejected, lost, decide, popup, screenshot, expect, auditForm });
-    for (const { page, context } of sessions.values())
-      await closePage(page, context);
-    sessions.clear();
-    report.unexpectedRPC = report.browserRPC.filter(
-      (call) => call.http !== 200 || call.code !== 0,
-    );
-    report.fixtureRPC = client.calls;
-    assertReceivingEvidence(report);
-    report.status = "passed";
+    report.unexpectedRPC = readUnexpectedRPC();
+    assertReceivingOperationEvidence(report);
+    report.operationsPassed = true;
   } catch (error) {
     report.status = "failed";
     report.error = error.stack;
     if (activePage) await captureFailure(activePage, options, report, error);
     throw error;
   } finally {
-    await browser?.close();
-    report.fixtureRPC = client.calls;
-    await fs.writeFile(
-      path.join(options.outputDir, "report.json"),
-      JSON.stringify(report, null, 2) + "\n",
-    );
+    try {
+      await writeReport();
+    } finally {
+      await browser?.close();
+    }
   }
   return report;
 }
@@ -1316,6 +1393,8 @@ if (
   pathToFileURL(await fs.realpath(process.argv[1])).href === import.meta.url
 ) {
   assert.equal(process.argv[2], "--environment");
-  assert.equal(process.argv.length, 4);
-  await run(JSON.parse(await fs.readFile(process.argv[3], "utf8")));
+  assert.equal(process.argv[4], "--phase");
+  assert.equal(process.argv.length, 6);
+  assert.ok(["operations", "partial"].includes(process.argv[5]), "unknown receiving phase");
+  await run(JSON.parse(await fs.readFile(process.argv[3], "utf8")), process.argv[5]);
 }

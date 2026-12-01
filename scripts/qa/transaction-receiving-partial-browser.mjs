@@ -5,7 +5,7 @@ import { warehouseOptionFromRecord } from '../../web/src/erp/utils/referenceSele
 import { materialWarehouseOptions } from '../../web/src/erp/utils/warehouseClassification.mjs';
 import { assignTransactionWarehouseScopes } from './transaction-real-backend-fixture.mjs';
 import { RpcErrorCode as CODE } from '../../web/src/common/consts/errorCodes.generated.js';
-import { clickRPC, modal, pageAction, selectOption } from './transaction-browser-ui.mjs';
+import { clickRPC, modal, pageAction, selectOption, taskFormAction, taskFormPage } from './transaction-browser-ui.mjs';
 
 export const PARTIAL_RECEIVING_KEYS = Object.freeze(['desktop_partial_receiving', 'mobile_partial_receiving']);
 
@@ -13,7 +13,7 @@ export function assertPartialReceivingEvidence(flows) {
   assert.deepEqual(flows.map(({ key }) => key), PARTIAL_RECEIVING_KEYS);
   for (const flow of flows) {
     for (const field of ['sourceID', 'receiptID', 'payableID']) assert.ok(Number.isSafeInteger(flow[field]) && flow[field] > 0, `${flow.key}.${field}`);
-    for (const field of ['passed', 'unpricedBlocked', 'partialPosted', 'rejectedUnposted', 'dispositionSettled', 'frozenSnapshotPreserved', 'priceReplayExact', 'forbiddenUnchanged', 'changedIntentRejected', 'payableVerified']) assert.equal(flow[field], true, `${flow.key}.${field}`);
+    for (const field of ['passed', 'unpricedBlocked', 'partialPosted', 'rejectedUnposted', 'dispositionSettled', 'quantityReadbackVerified', 'frozenSnapshotPreserved', 'priceReplayExact', 'forbiddenUnchanged', 'changedIntentRejected', 'payableVerified']) assert.equal(flow[field], true, `${flow.key}.${field}`);
     assert.equal(flow.payableAmount, 10);
     assert.equal(flow.dispositionSurface, 'desktop');
     assert.equal(flow.pricingSurface, 'desktop');
@@ -29,7 +29,7 @@ export function assertPartialReceivingEvidence(flows) {
 
 // Engineering approval is fixture preparation. Counting, quality decisions,
 // partial inbound, rejection disposition and late pricing use real product UI.
-export async function runPartialReceiving({ client, fixture, options, report, open, snapshot, stock, rejected, lost, decide, popup, screenshot, expect, auditForm }) {
+export async function runPartialReceiving({ client, fixture, options, report, open, closeSessions, writeReport, snapshot, stock, rejected, lost, decide, popup, screenshot, expect, auditForm }) {
   report.partialReceiving = [];
   for (const mobile of [false, true]) {
     const prefix = `${fixture.prefix}-${mobile ? 'MPART' : 'DPART'}`;
@@ -54,8 +54,8 @@ export async function runPartialReceiving({ client, fixture, options, report, op
     assert.equal(orderItems.length, 1);
     assert.equal(orderItems[0].unit_price, null);
     let page = await open('warehouse', mobile, 'purchase/orders', orderID, true);
-    await pageAction(page, '登记到货');
-    const count = await modal(page, '登记采购到货');
+    if (!mobile) await pageAction(page, '登记到货');
+    const count = mobile ? await taskFormPage(page, '登记采购到货') : await modal(page, '登记采购到货');
     await count.getByLabel('入库单号', { exact: true }).fill(`${prefix}-IN`);
     await selectOption(page, count.getByRole('combobox', { name: '第1条入库仓库', exact: true }), warehouseOptionFromRecord(warehouse).label);
     for (const [index, quantity, declared] of [[1, '4', '5'], [2, '6', '7']]) {
@@ -64,23 +64,27 @@ export async function runPartialReceiving({ client, fixture, options, report, op
       await count.getByRole('spinbutton', { name: `第${index}条标示数量`, exact: true }).fill(declared);
       await count.getByRole('textbox', { name: `第${index}条批次号`, exact: true }).fill(`${prefix}-ROLL${index}`);
     }
-    const { purchase_receipt: receipt } = await clickRPC(page, 'create_purchase_receipt_from_purchase_order', () => count.getByRole('button', { name: '保存到货并送检', exact: true }).click());
+    const save = mobile ? taskFormAction(page, '保存到货并送检') : count.getByRole('button', { name: '保存到货并送检', exact: true });
+    const { purchase_receipt: receipt } = await clickRPC(page, 'create_purchase_receipt_from_purchase_order', () => save.click());
     await expect(count).toBeHidden();
     const frozen = snapshot('purchase_receipt_items', `receipt_id=${receipt.id}`);
     assert.deepEqual(frozen.map((row) => [Number(row.quantity), Number(row.declared_quantity), row.unit_price]), [[4, 5, null], [6, 7, null]]);
     const inspections = snapshot('quality_inspections', `purchase_receipt_id=${receipt.id}`);
     assert.equal(inspections.length, 2);
+    await closeSessions();
     const inspectionFor = (item) => inspections.find((row) => row.purchase_receipt_item_id === item.id);
     await decide(inspectionFor(frozen[0]).id, mobile);
     await decide(inspectionFor(frozen[1]).id, mobile, true);
+    await closeSessions();
     page = await open('warehouse', mobile, 'warehouse/inbound', receipt.id);
     await pageAction(page, '确认材料入库');
-    await popup(page, 'post_purchase_receipt');
+    await popup(page, 'post_purchase_receipt', '确认材料入库');
     assert.deepEqual(stock(frozen[0].lot_id), { balance: 4, net: 4, txns: 1, lot: 'ACTIVE' });
     assert.deepEqual(stock(frozen[1].lot_id), { balance: 0, net: 0, txns: 0, lot: 'REJECTED' });
     flow.partialPosted = flow.rejectedUnposted = true;
     const payableParams = { purchase_receipt_id: receipt.id, fact_no: `${prefix}-AP`, idempotency_key: `${prefix}:ap` };
     await rejected('finance', 'operational_fact', 'create_payable_from_purchase_receipt', payableParams, CODE.BUSINESS_RULE_VIOLATION);
+    await closeSessions();
     const rejectedInspection = inspectionFor(frozen[1]);
     page = await open('purchase', false, 'production/quality-inspections', rejectedInspection.id);
     await pageAction(page, '不合格处置');
@@ -95,9 +99,17 @@ export async function runPartialReceiving({ client, fixture, options, report, op
     assert.equal(snapshot('purchase_rejection_dispositions', `id=${draft.id}`)[0].status, 'POSTED');
     assert.deepEqual(stock(frozen[1].lot_id), { balance: 0, net: 0, txns: 0, lot: 'REJECTED' });
     flow.dispositionSettled = true;
+    await closeSessions();
+    const warehousePage = await open('warehouse', false, 'warehouse/inbound', receipt.id);
+    const receiptRow = warehousePage.locator(`.ant-table-row[data-row-key="${receipt.id}"]:visible`);
+    await expect(receiptRow.getByText('部分入库', { exact: true })).toBeVisible();
+    await expect(receiptRow.getByText(/^收货 10 /u)).toBeVisible();
+    await expect(receiptRow.getByText(/^已入库 4 .* · 拒收已处置 6 /u)).toBeVisible();
+    flow.quantityReadbackVerified = true;
     await rejected('finance', 'operational_fact', 'create_payable_from_purchase_receipt', payableParams, CODE.BUSINESS_RULE_VIOLATION);
     assert.deepEqual(snapshot('finance_facts', `source_type='PURCHASE_RECEIPT' AND source_id=${receipt.id}`), []);
     flow.unpricedBlocked = true;
+    await closeSessions();
     page = await open('purchase', false, 'purchase/orders', orderID, true);
     await pageAction(page, '补齐价格与交期');
     const terms = await modal(page, /补齐价格与交期/u);
@@ -128,6 +140,8 @@ export async function runPartialReceiving({ client, fixture, options, report, op
     flow.frozen = frozen;
     flow.payableID = payable.id;
     await screenshot(page, flow.key);
+    await closeSessions();
+    await writeReport();
   }
   assertPartialReceivingEvidence(report.partialReceiving);
 }

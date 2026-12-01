@@ -370,6 +370,7 @@ export async function runPurchaseChainBrowser(environment) {
       exact: true,
     });
     await editor
+      .locator('[data-form-section="备注与附件"]')
       .getByRole("textbox", { name: "备注", exact: true })
       .fill("模拟采购链岗位实测");
     await clickRPC(page, "save_purchase_order_with_items", () =>

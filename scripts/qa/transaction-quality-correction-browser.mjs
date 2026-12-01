@@ -19,7 +19,9 @@ export async function correctQualityThroughBrowser(page, options, report, { requ
   assert.deepEqual(readState(), before, 'missing correction reason must not change business evidence');
   const number = dialog.getByLabel('复检单号', { exact: true });
   const reason = dialog.getByLabel('纠正原因', { exact: true });
-  await expect(reason).toHaveAttribute('maxlength', '255');
+  const boundedReason = '复'.repeat(255);
+  await reason.fill(`${boundedReason}检`);
+  await expect(reason).toHaveValue(boundedReason);
   await number.fill(request.correction_inspection_no);
   await reason.fill(request.reason);
   const fault = await dropRealResponse(page, options, 'quality', method);

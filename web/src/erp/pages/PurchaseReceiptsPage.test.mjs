@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { purchaseFactActionPresentation } from '../utils/businessFactActionPresentation.mjs'
 import { PurchaseSourceActions } from '../../common/consts/purchaseSourceActions.mjs'
+import { isPartiallyPostedPurchaseReceipt, purchaseReceiptLineInboundLabel, purchaseReceiptQuantitySummary } from '../utils/purchaseReceiptPresentation.mjs'
 import { readContractSource as readFileSync } from '../../../scripts/test/publicContractSource.mjs'
 
 const source = readFileSync(
@@ -16,6 +17,26 @@ const exceptionRecordsSource = readFileSync(
   ),
   'utf8'
 )
+
+test('posted receipt keeps line-level totals after rejected quantities are disposed', () => {
+  const units = [{ value: 1, label: '米' }, { value: 2, label: '卷' }]
+  const posted = { unit_id: 1, quantity: '100', posted: true }
+  const disposed = { unit_id: 1, quantity: '20', posted: false, rejection_disposed: true }
+  const separateUnit = { unit_id: 2, quantity: '3', posted: true }
+  assert.equal(isPartiallyPostedPurchaseReceipt({ pending_inbound_lines: 0, items: [posted, disposed, separateUnit] }), true)
+  assert.deepEqual(purchaseReceiptQuantitySummary([posted, disposed, separateUnit], units), {
+    received: '120 米 / 3 卷',
+    posted: '100 米 / 3 卷',
+    disposed: '20 米',
+  })
+  assert.equal(isPartiallyPostedPurchaseReceipt({ pending_inbound_lines: 0, items: [posted, separateUnit] }), false)
+  assert.equal(purchaseReceiptQuantitySummary([posted, separateUnit], units).posted, '100 米 / 3 卷')
+  assert.equal(purchaseReceiptQuantitySummary([{ ...disposed, rejection_disposed: false }], units).posted, '0')
+  const historical = { unit_id: 1, quantity: '20' }
+  assert.equal(purchaseReceiptQuantitySummary([posted, historical], units).posted, '待核对')
+  assert.equal(purchaseReceiptLineInboundLabel(historical), '入库结果待核对')
+  assert.equal(purchaseReceiptLineInboundLabel(disposed), '已拒收处置')
+})
 
 test('purchase receipt exception actions follow backend read and manage permission projections', () => {
   assert.equal(PurchaseSourceActions.receiptReturn.permission, 'purchase.return.create')

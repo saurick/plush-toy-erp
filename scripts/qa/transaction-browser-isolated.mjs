@@ -214,6 +214,13 @@ export async function runIsolatedTransactionBrowser({
     await action();
     report.steps.push({ key, passed: true, durationMs: Date.now() - started });
   }
+  async function runReceivingBrowser(environmentPath, timeout) {
+    const args = [path.join(source, "scripts/qa/transaction-arrival-return-quality-browser.mjs"), "--environment", environmentPath, "--phase"];
+    const receivingOutput = path.join(out, "browser/receiving");
+    await command(process.execPath, [...args, "operations"], { timeout });
+    await fs.copyFile(path.join(receivingOutput, "report.json"), path.join(receivingOutput, "operations-report.json"));
+    await command(process.execPath, [...args, "partial"], { timeout });
+  }
   function service(file, args, cwd, runtimeEnv, key) {
     const stream = createWriteStream(path.join(directory, `${key}.log`), {
       mode: 0o600,
@@ -565,6 +572,7 @@ export async function runIsolatedTransactionBrowser({
           adminPassword: secrets.admin,
           rolePassword: secrets.roles,
           outputDir: path.join(out, "browser"),
+          sourceIdentity: report.source,
           desktopCase,
           includeBranches: fulfillmentBranchesOnly,
         }),
@@ -572,10 +580,11 @@ export async function runIsolatedTransactionBrowser({
       );
       let browserCommandFailure;
       try {
-        await command(
+        if (receivingOnly) await runReceivingBrowser(environmentPath, budget.browserTimeoutMS);
+        else await command(
         process.execPath,
         [
-          path.join(source, fulfillmentOnly ? "scripts/qa/transaction-fulfillment-chains.mjs" : productionRecoveryOnly ? "scripts/qa/transaction-production-recovery-browser.mjs" : purchaseChainOnly ? "scripts/qa/purchase-chain-browser.mjs" : desktopVariantsOnly ? "scripts/qa/transaction-desktop-variants-browser.mjs" : receivingOnly ? "scripts/qa/transaction-arrival-return-quality-browser.mjs" : sourceOrdersOnly ? "scripts/qa/transaction-source-orders-browser.mjs" : "scripts/qa/transaction-real-backend-browser.mjs"),
+          path.join(source, fulfillmentOnly ? "scripts/qa/transaction-fulfillment-chains.mjs" : productionRecoveryOnly ? "scripts/qa/transaction-production-recovery-browser.mjs" : purchaseChainOnly ? "scripts/qa/purchase-chain-browser.mjs" : desktopVariantsOnly ? "scripts/qa/transaction-desktop-variants-browser.mjs" : sourceOrdersOnly ? "scripts/qa/transaction-source-orders-browser.mjs" : "scripts/qa/transaction-real-backend-browser.mjs"),
           "--environment",
           environmentPath,
         ],
@@ -629,7 +638,7 @@ export async function runIsolatedTransactionBrowser({
       report.sourceOrderRequestLogs = verifyTransactionRequestLogs(orders, await fs.readFile(path.join(directory, "backend.log"), "utf8"), Object.values(secrets));
     });
     if (!sourceOrdersOnly && !receivingOnly && !desktopVariantsOnly && !purchaseChainOnly && !productionRecoveryOnly && !fulfillmentOnly) await stage("arrival-return-quality-browser", async () => {
-      await command(process.execPath, [path.join(source, "scripts/qa/transaction-arrival-return-quality-browser.mjs"), "--environment", path.join(directory, "browser-environment.json")], { timeout: 480000 });
+      await runReceivingBrowser(path.join(directory, "browser-environment.json"), 480000);
       const receiving = JSON.parse(await fs.readFile(path.join(out, "browser/receiving/report.json"), "utf8"));
       assert.equal(receiving.status, "passed");
       report.receiving = receiving.flows.map(({ key, passed }) => ({ key, passed }));

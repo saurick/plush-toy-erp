@@ -3,6 +3,7 @@ import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { createLineItemUnitAssertions } from './lineItemUnitAssertions.mjs'
 import { assertCompactSettingsModal } from './compactSettingsAssertions.mjs'
 import { assertTaskCopy } from './taskCopyAssertions.mjs'
+import { getBusinessDocumentTitle } from '../../src/erp/config/businessModules.mjs'
 
 export function createQualitySourceActionScenarios(deps) {
   const {
@@ -1752,7 +1753,7 @@ viewport: { width: viewport.width, height: viewport.height },
         verify: async (page) => {
           await expectHeading(page, '委外订单')
           await selectRow(page, 'SIM-OUTSOURCE-CONTRACT-L1')
-          await clickSelectionAction(page, '委外记录')
+          await clickSelectionAction(page, getBusinessDocumentTitle('outsourcing_fact'))
 
           const recordsModal = page
             .getByRole('dialog', { name: /委外记录/u })

@@ -39,13 +39,13 @@ test('quality purchase return modal only asks for return business intent', () =>
 })
 
 test('quality purchase return modal prevents duplicate submission and stale fields', () => {
-  assert.match(source, /const initializeOpenForm = \(visible\) =>/u)
-  assert.match(source, /afterOpenChange=\{initializeOpenForm\}/u)
-  assert.doesNotMatch(source, /useEffect/u)
-  assert.match(source, /form\.resetFields\(\)/u)
+  const pageSource = readFileSync(new URL('../../pages/QualityInspectionsPage.jsx', import.meta.url), 'utf8')
+  assert.match(pageSource, /\{purchaseReturnModal && <QualityInspectionPurchaseReturnModal\s+key=\{purchaseReturnModal\.inspection\.id\}/u)
+  assert.match(source, /const \[initialValues\] = React\.useState\(\(\) =>/u)
+  assert.match(source, /initialValues=\{initialValues\}/u)
+  assert.doesNotMatch(source, /afterOpenChange|form\.resetFields\(\)/u)
   assert.match(source, /confirmLoading=\{loading\}/u)
   assert.match(source, /okButtonProps=\{\{ disabled: !referenceDataReady \}\}/u)
-  assert.match(source, /forceRender/u)
   assert.match(source, /disabled=\{loading \|\| !referenceDataReady\}/u)
   assert.match(source, /closable=\{!loading\}/u)
   assert.match(source, /keyboard=\{!loading\}/u)

@@ -3,6 +3,7 @@ import test from "node:test";
 import { execFileSync } from "node:child_process";
 import {
   assertReceivingEvidence,
+  assertReceivingOperationsCheckpoint,
   RECEIVING_FLOW_KEYS,
 } from "./transaction-arrival-return-quality-browser.mjs";
 import { verifyTransactionRequestLogs } from "./transaction-browser-isolated.mjs";
@@ -23,6 +24,7 @@ function complete() {
       partialPosted: true,
       rejectedUnposted: true,
       dispositionSettled: true,
+      quantityReadbackVerified: true,
       frozenSnapshotPreserved: true,
       priceReplayExact: true,
       forbiddenUnchanged: true,
@@ -60,6 +62,9 @@ function complete() {
       correctionCreatedInBrowser: true,
       correctionReasonRequired: true,
       correctionReplayAfterDecisionExact: true,
+      correctionSurface: 'desktop',
+      recheckSurface: key.startsWith('mobile_') ? 'mobile' : 'desktop',
+      qualityDraftReopenedFresh: true,
       transportFaults: [
         { injected: true, backendCode: 0, requestID: `request-${index}` },
       ],
@@ -95,6 +100,7 @@ test("receiving evidence rejects missing flows, weakened business evidence and u
     (r) => r.flows.pop(),
     (r) => r.partialReceiving.pop(),
     (r) => (r.partialReceiving[0].partialPosted = false),
+    (r) => (r.partialReceiving[0].quantityReadbackVerified = false),
     (r) => (r.partialReceiving[0].frozenSnapshotPreserved = false),
     (r) => (r.partialReceiving[1].payableAmount = 35),
     (r) => (r.partialReceiving[1].priceEvents = 2),
@@ -115,11 +121,30 @@ test("receiving evidence rejects missing flows, weakened business evidence and u
     (r) => (r.flows.find((flow) => flow.key === 'mobile_purchase_return').registrationSurface = 'mobile'),
     (r) => (r.flows.find((flow) => flow.key === 'mobile_purchase_return').postSurface = 'mobile'),
     (r) => (r.flows.find((flow) => flow.key === 'mobile_purchase_return').reversalSurface = 'mobile'),
+    (r) => (r.flows.find((flow) => flow.key === 'mobile_outsourcing_return_quality').completedTaskReadOnly = false),
+    (r) => (r.flows.find((flow) => flow.key === 'mobile_outsourcing_return_quality').correctionSurface = 'mobile'),
+    (r) => (r.flows.find((flow) => flow.key === 'mobile_outsourcing_return_quality').recheckSurface = 'desktop'),
+    (r) => (r.flows.find((flow) => flow.key === 'desktop_outsourcing_return_quality').qualityDraftReopenedFresh = false),
   ]) {
     const report = complete();
     corrupt(report);
     assert.throws(() => assertReceivingEvidence(report));
   }
+});
+test("partial receiving continues only from its own verified operations checkpoint", () => {
+  const expected = { runID: "case-a", databaseName: "plush_erp_acceptance_case_a_dev", sourceIdentity: { commit: "a".repeat(40), dirty: true, fingerprint: "b".repeat(64) } };
+  const report = { ...complete(), ...expected, simulatedOnly: true, status: "running", operationsPassed: true };
+  delete report.partialReceiving;
+  assertReceivingOperationsCheckpoint(report, expected);
+  for (const mismatch of [
+    { runID: "case-b" },
+    { databaseName: "plush_erp_acceptance_case_b_dev" },
+    { sourceIdentity: { ...expected.sourceIdentity, fingerprint: "c".repeat(64) } },
+  ]) {
+    assert.throws(() => assertReceivingOperationsCheckpoint(report, { ...expected, ...mismatch }));
+  }
+  assert.throws(() => assertReceivingOperationsCheckpoint({ ...report, operationsPassed: false }, expected));
+  assert.throws(() => assertReceivingOperationsCheckpoint({ ...report, flows: [] }, expected));
 });
 test("every lost receiving response requires its own successful correlated completion log", () => {
   const transportFaults = ["create", "post"].map((method) => ({

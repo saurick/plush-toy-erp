@@ -16,6 +16,7 @@ import { canReadReference } from '../utils/remoteReferences.mjs'
 import useWorkflowTaskBusinessBusy from '../hooks/useWorkflowTaskBusinessBusy.js'
 
 import BusinessStatusFilter from '../components/business-list/BusinessStatusFilter.jsx'
+import BusinessCellStack from '../components/business-list/BusinessCellStack.jsx'
 import { resolveBusinessStatusCounts } from '../utils/businessStatusCounts.mjs'
 import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
 import useWorkflowTaskBusinessResult from '../hooks/useWorkflowTaskBusinessResult.js'
@@ -26,6 +27,11 @@ import BusinessTaskActions from '../components/workflow/BusinessTaskActions.jsx'
 import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { formatUnitQuantitySummary } from '../utils/sourceOrderAmounts.mjs'
+import {
+  isPartiallyPostedPurchaseReceipt,
+  purchaseReceiptLineInboundLabel,
+  purchaseReceiptQuantitySummary,
+} from '../utils/purchaseReceiptPresentation.mjs'
 import useBusinessPageState from '../hooks/useBusinessPageState'
 import { arrivalDifference } from '../utils/incomingAcceptance.mjs'
 import { BUSINESS_SEARCH_SCOPES } from '../utils/businessSearchScopes.mjs'
@@ -154,7 +160,7 @@ const DATE_FILTER_OPTIONS = [{ label: '入库日期', value: 'received_at' }]
 
 function receiptStatusLabel(status, record, { emptyText = '-' } = {}) {
   const key = String(status || '').trim()
-  if (key === PurchaseReceiptStatus.POSTED && Number(record?.pending_inbound_lines) > 0) {
+  if (key === PurchaseReceiptStatus.POSTED && isPartiallyPostedPurchaseReceipt(record)) {
     return '部分入库'
   }
   return STATUS_LABELS[key] || (key ? '入库状态' : emptyText)
@@ -461,7 +467,7 @@ export default function PurchaseReceiptsPage() {
         value: optionalText(item?.unit_price),
       },
       { key: 'amount', label: '金额', value: optionalText(item?.amount) },
-      { key: 'inbound_result', label: '入库结果', value: item?.posted ? '已入库' : item?.rejection_disposed ? '已拒收处置' : '尚未入库' },
+      { key: 'inbound_result', label: '入库结果', value: purchaseReceiptLineInboundLabel(item) },
       ...(item?.price_confirmed_later ? [{ key: 'price_source', label: '价格来源', value: '采购单补价确认' }] : []),
       {
         key: 'purchase_order_item',
@@ -1030,17 +1036,22 @@ export default function PurchaseReceiptsPage() {
           exportValue: receiptItemCount,
         },
         {
-          align: 'right',
+          align: 'left',
           defaultPriority: 50,
           title: '收货数量',
           exportTitle: '收货数量',
           key: 'quantity_total',
-          width: 120,
+          width: 200,
           sortValue: receiptQuantityTotal,
           sorter: (left, right) =>
             comparePurchaseReceiptQuantityTotals(left?.items, right?.items),
-          render: (_, record) =>
-            formatUnitQuantitySummary(record.items, 'quantity', unitOptions),
+          render: (_, record) => {
+            const quantity = purchaseReceiptQuantitySummary(record.items, unitOptions)
+            const inboundLabel = record.status === PurchaseReceiptStatus.CANCELLED ? '原入库' : '已入库'
+            const result = [`${inboundLabel} ${quantity.posted}`]
+            if (quantity.disposed) result.push(`拒收已处置 ${quantity.disposed}`)
+            return <BusinessCellStack primary={`收货 ${quantity.received}`} secondary={result.join(' · ')} />
+          },
           exportValue: (record) =>
             formatUnitQuantitySummary(record.items, 'quantity', unitOptions, { emptyText: '' }),
         },

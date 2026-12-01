@@ -277,29 +277,32 @@ export const BUSINESS_RULES = Object.freeze([
   ),
   rule(
     "purchase-quality-handoff", "逐行检验与待入库交接", "boundary", "fact-quality",
-    "到货生成逐行待检记录；通过与不合格分别保留，品质结论不代替仓库入库。",
+    "到货逐行生成待检记录与零余额待检批次。品质按行保存判定，合格或符合条件的让步使该行待入库，待检和拒收行继续处理。品质判定只更改检验与批次状态。",
     [
       source("biz/incoming_acceptance_test.go", "TestIncomingAcceptanceExplicitQuantitiesAndIntent", "server"),
+      source("data/purchase_receipt_order_quantity_test.go", "TestMaterialSupplyReceiptCreatesLineQualityGateBeforeInventoryPost", "server"),
       source("data/incoming_acceptance_test.go", "TestPurchaseReceiptPostgresIncomingAcceptance"),
       source("data/purchase_receipt_handoff_guards_postgres_test.go", "TestPurchaseReceiptPostgresMixedQualityPreservesAggregateOutcome"),
     ],
   ),
   rule(
     "purchase-inbound", "合格行入库与异常收尾", "transaction", "fact-purchase",
-    "本次仅入库已通过的未过账行；多行失败一并回滚，可重试。不合格行处置后才完成收货收尾。",
+    "仓库只过账本次允许入库且尚未过账的行。验收用例中，同张收货单数量 4 合格、数量 6 拒收，过账及重复确认后均只有一条数量 4 的入库流水。多行过账失败一并回滚；其余行继续待检或办理拒收处置。",
     [
       source("data/purchase_receipt_partial_inbound_test.go", "TestPurchaseReceiptMixedQualityPostsOnlyPassedLinesAndSettlesIndependently", "server"),
       source("data/purchase_receipt_partial_inbound_test.go", "TestPurchaseReceiptReadyLinesRollbackTogetherAndRetry", "server"),
       source("data/purchase_receipt_partial_inbound_test.go", "TestPurchaseReceiptPendingLineCanPassAndPostAfterPartialInbound", "server"),
       source("data/purchase_receipt_handoff_guards_postgres_test.go", "TestPurchaseReceiptPostgresInboundCommandCompletesWithDisposedRejection"),
+      source("data/purchase_flow_repair_postgres_test.go", "TestPurchaseReceiptPostgresPartialInboundKeepsExactSourceQuantities"),
       source("service/jsonrpc_purchase_receipt_access_test.go", "TestPurchaseReceiptJSONRPCWarehouseScopeAndIdempotentReadback", "server"),
       web("purchaseInboundFlow.test.mjs", "purchaseInboundFlow: recognizes server tasks without exposing client task builders"),
     ],
   ),
   rule(
     "purchase-payable-source", "采购应付来源、计价与过账", "boundary", "fact-finance",
-    "应付草稿读取已入库来源及冻结结算快照；缺值或来源冲突拒绝，重复请求返回同一草稿；财务确认后独立过账。",
+    "所有收货行完成入库或拒收处置后，财务按实际入库行及有效退货、数量调整计价，拒收数量不计应付。另核对冻结结算快照与价格依据，财务独立过账。",
     [
+      source("data/purchase_receipt_partial_inbound_test.go", "TestPurchaseReceiptMixedQualityPostsOnlyPassedLinesAndSettlesIndependently", "server"),
       source("data/operational_fact_finance_business_source_test.go", "TestPurchaseReceiptPayableRejectsMissingOrMixedOrderSnapshot", "server"),
       source("data/operational_fact_finance_business_source_test.go", "TestFinanceBusinessSourcesSQLite", "server"),
       source("data/operational_fact_finance_business_source_test.go", "TestFinanceBusinessSourcesPostgres"),

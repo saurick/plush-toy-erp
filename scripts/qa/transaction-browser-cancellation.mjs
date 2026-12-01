@@ -18,9 +18,11 @@ const readOwners = new Map([
   [`${RpcDomain.WORKFLOW}/${RpcMethod.workflow.GET_WORKBENCH}`, RequestScopeOwner.LATEST_REQUEST],
   [`${RpcDomain.WORKFLOW}/${RpcMethod.workflow.GET_TASK_BOARD}`, RequestScopeOwner.LATEST_REQUEST],
   [`${RpcDomain.WORKFLOW}/${RpcMethod.workflow.GET_TASK}`, RequestScopeOwner.LATEST_REQUEST],
+  [`${RpcDomain.WORKFLOW}/${RpcMethod.workflow.GET_TASK_HANDLING_CHAIN}`, RequestScopeOwner.LATEST_REQUEST],
   [`${RpcDomain.WORKFLOW}/${RpcMethod.workflow.EXPLAIN_ACTION_ACCESS}`, RequestScopeOwner.WORKFLOW_ACTION_ACCESS],
   [`${RpcDomain.SALES_ORDER}/${RpcMethod.sales_order.LIST_SALES_ORDERS}`, RequestScopeOwner.LATEST_REQUEST],
   [`${RpcDomain.SALES_ORDER}/${RpcMethod.sales_order.GET_SALES_ORDER}`, RequestScopeOwner.LATEST_REQUEST],
+  [`${RpcDomain.OUTSOURCING_ORDER}/${RpcMethod.outsourcing_order.GET_OUTSOURCING_ORDER}`, RequestScopeOwner.OUTSOURCING_TASK_ITEMS],
   [`${RpcDomain.OUTSOURCING_ORDER}/${RpcMethod.outsourcing_order.LIST_OUTSOURCING_ORDER_ITEMS}`, RequestScopeOwner.OUTSOURCING_TASK_ITEMS],
 ]);
 

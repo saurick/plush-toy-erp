@@ -1629,6 +1629,7 @@ export default function QualityInspectionsPage() {
       {columnOrderModal}
 
       {purchaseReturnModal && <QualityInspectionPurchaseReturnModal
+        key={purchaseReturnModal.inspection.id}
         open={Boolean(purchaseReturnModal)}
         inspection={purchaseReturnModal?.inspection}
         sourceSummary={purchaseReturnSourceSummary}
