@@ -30,7 +30,7 @@ import { useProcessSubmissionReceipt } from '../components/workflow/ProcessSubmi
 import useWorkflowTaskBusinessResult from '../hooks/useWorkflowTaskBusinessResult.js'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import BusinessTaskActions from '../components/workflow/BusinessTaskActions.jsx'
-import { orderSubmissionSuccessMessage } from '../utils/approvalCondition.mjs'
+import { orderSubmissionSuccessMessage } from '../utils/orderSubmissionMessage.mjs'
 import { resolveBusinessStatusCounts } from '../utils/businessStatusCounts.mjs'
 import BusinessStatusFilter from '../components/business-list/BusinessStatusFilter.jsx'
 import useBusinessPageState from '../hooks/useBusinessPageState.js'

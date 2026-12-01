@@ -3,8 +3,8 @@ import test from 'node:test'
 import {
   normalizeApprovalCondition,
   approvalConditionSummary,
-  orderSubmissionSuccessMessage,
-} from './approvalCondition.mjs'
+} from '../../common/utils/approvalCondition.mjs'
+import { orderSubmissionSuccessMessage } from './orderSubmissionMessage.mjs'
 import { verifyAppliedApprovalSettings } from './approvalSettingsActivation.mjs'
 
 test('approval conditions default to all and clear previous thresholds', () => {

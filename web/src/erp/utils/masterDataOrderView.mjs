@@ -14,7 +14,7 @@ import {
 
 import { trimOptional } from './sourceDocumentValues.mjs'
 import { effectiveSessionAllowsAction } from './adminProfileSync.mjs'
-import { BUSINESS_CURRENCY_OPTIONS } from './businessCurrency.mjs'
+import { BUSINESS_CURRENCY_OPTIONS } from '../../common/consts/businessCurrency.mjs'
 import { unixSecondsToBusinessDate } from './businessDate.mjs'
 
 export const BUSINESS_ROUTE_PATHS = Object.freeze({

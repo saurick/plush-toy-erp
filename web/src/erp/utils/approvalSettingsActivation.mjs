@@ -1,4 +1,4 @@
-import { normalizeApprovalCondition } from './approvalCondition.mjs'
+import { normalizeApprovalCondition } from '../../common/utils/approvalCondition.mjs'
 import { isMutationResultUnknown } from './mutationAttempt.mjs'
 
 const APPROVAL_SETTINGS_BLOCKER_LABELS = Object.freeze({

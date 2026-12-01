@@ -1,4 +1,4 @@
-import { BUSINESS_CURRENCY_OPTIONS } from './businessCurrency.mjs'
+import { isBusinessCurrency } from '../consts/businessCurrency.mjs'
 
 export const AMOUNT_APPROVAL_KEYS = new Set(['sales_order', 'purchase_order'])
 const AMOUNT_PATTERN = /^(0|[1-9]\d{0,13})(\.\d{1,6})?$/u
@@ -25,7 +25,7 @@ export function normalizeApprovalCondition(approvalKey, condition) {
   const currency = String(condition.currency || '')
     .trim()
     .toUpperCase()
-  if (!BUSINESS_CURRENCY_OPTIONS.some((option) => option.value === currency)) {
+  if (!isBusinessCurrency(currency)) {
     throw new Error('请选择审批门槛的币种')
   }
   return { mode: 'amount', amount, currency }
@@ -39,12 +39,4 @@ export function approvalConditionSummary(approvalKey, condition) {
     integer.replace(/\B(?=(\d{3})+(?!\d))/gu, ',') +
     (fraction ? `.${fraction}` : '')
   return `${rule.currency} ${amount} 起需审批`
-}
-
-export function orderSubmissionSuccessMessage(kind, result) {
-  const label = kind === 'sales_order' ? '销售订单' : '采购订单'
-  const node = result?.completed_node || result?.started_node
-  return node?.outcome === `${kind}.submitted_without_approval`
-    ? `${label}已提交，按规则免审并生效`
-    : `${label}已提交，已进入审批流程`
 }

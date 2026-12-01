@@ -59,8 +59,8 @@ import {
   strategyShortLabel,
   usersForApprovalRole,
 } from '../utils/approvalResponsibilityModel.mjs'
-import { AMOUNT_APPROVAL_KEYS } from '../utils/approvalCondition.mjs'
-import { BUSINESS_CURRENCY_OPTIONS } from '../utils/businessCurrency.mjs'
+import { AMOUNT_APPROVAL_KEYS } from '../../common/utils/approvalCondition.mjs'
+import { BUSINESS_CURRENCY_OPTIONS } from '../../common/consts/businessCurrency.mjs'
 import BusinessForm from '../components/business-list/BusinessForm.jsx'
 
 const { Text, Title } = Typography

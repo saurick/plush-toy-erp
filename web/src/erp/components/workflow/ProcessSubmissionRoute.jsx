@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Button, Space, Typography } from 'antd'
 import { getProcessSubmissionRoute } from '../../api/customerConfigApi.mjs'
 import { getWorkflowResponsibilityParts } from '../../utils/workflowTaskLabels.mjs'
-import { approvalConditionSummary } from '../../utils/approvalCondition.mjs'
+import { approvalConditionSummary } from '../../../common/utils/approvalCondition.mjs'
 import WorkflowResponsibilities from './WorkflowResponsibilities.jsx'
 
 // The server resolves the active revision. The submission itself still decides

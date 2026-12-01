@@ -1,6 +1,6 @@
 import { SalesOrderItemStatus, SalesOrderStatus } from '../../common/consts/statuses.generated.mjs'
 import { positiveInt } from './businessLineItems.mjs'
-import { isBusinessCurrency } from './businessCurrency.mjs'
+import { isBusinessCurrency } from '../../common/consts/businessCurrency.mjs'
 import { listAllPaginatedRecords } from './referencePagination.mjs'
 import {
   compareNumeric20Scale6Units,

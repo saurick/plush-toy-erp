@@ -1,4 +1,4 @@
-import { isBusinessCurrency } from './businessCurrency.mjs'
+import { isBusinessCurrency } from '../../common/consts/businessCurrency.mjs'
 import {
   standardUnitForLabel,
   isQuantityTextWithinUnitPrecision,

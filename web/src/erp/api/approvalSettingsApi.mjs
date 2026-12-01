@@ -1,5 +1,5 @@
 import { RpcMethod, RpcDomain } from '../../common/consts/rpcMethods.generated.mjs'
-import { normalizeApprovalCondition } from '../utils/approvalCondition.mjs'
+import { normalizeApprovalCondition } from '../../common/utils/approvalCondition.mjs'
 import { AUTH_SCOPE } from '../../common/auth/auth.js'
 import { ADMIN_BASE_PATH } from '../../common/utils/adminRpc.js'
 import {

@@ -4,7 +4,7 @@ import {
   numeric20Scale6Units,
   sumNumeric20Scale6Values,
 } from './numeric20Scale6.mjs'
-import { isBusinessCurrency } from './businessCurrency.mjs'
+import { isBusinessCurrency } from '../../common/consts/businessCurrency.mjs'
 
 const text = (value) => String(value ?? '').trim()
 

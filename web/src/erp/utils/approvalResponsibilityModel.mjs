@@ -3,7 +3,7 @@ import { formatAdminIdentity } from './adminIdentity.mjs'
 import {
   approvalConditionSummary,
   normalizeApprovalCondition,
-} from './approvalCondition.mjs'
+} from '../../common/utils/approvalCondition.mjs'
 import { getRoleDisplayName, ROLE_DISPLAY_NAMES } from './roleKeys.mjs'
 
 const APPROVAL_KEYS = ['sales_order', 'purchase_order', 'shipment_finance']

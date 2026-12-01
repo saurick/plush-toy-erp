@@ -8,7 +8,7 @@ import { RpcDomain, RpcMethod } from '../../common/consts/rpcMethods.generated.m
 import { AUTH_SCOPE } from '../../common/auth/auth.js'
 import { ADMIN_BASE_PATH } from '../../common/utils/adminRpc.js'
 import { JsonRpc, requireRpcData as dataOf } from '../../common/utils/jsonRpc.js'
-import { normalizeApprovalCondition } from '../utils/approvalCondition.mjs'
+import { normalizeApprovalCondition } from '../../common/utils/approvalCondition.mjs'
 
 export {
   activateCustomerConfig,

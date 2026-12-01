@@ -18,7 +18,7 @@ import {
   optionalFormReferenceID,
   compactParams,
 } from './sourceDocumentValues.mjs'
-import { isBusinessCurrency } from './businessCurrency.mjs'
+import { isBusinessCurrency } from '../../common/consts/businessCurrency.mjs'
 
 function normalizeSourceOrderCurrency(value, extra = {}) {
   const currency = trimOptional(value)?.toUpperCase()
