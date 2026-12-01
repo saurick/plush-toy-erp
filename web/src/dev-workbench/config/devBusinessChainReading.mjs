@@ -33,6 +33,13 @@ export function businessChainHandoffPeer({ fromChainKey, toChainKey }, chainKey)
   return undefined
 }
 
+export function businessChainHandoffDestination(relation, chainKey) {
+  const upstream = relation.toChainKey === chainKey
+  return upstream
+    ? { chainKey: relation.fromChainKey, nodeKey: relation.fromNodeKey }
+    : { chainKey: relation.toChainKey, nodeKey: relation.toNodeKey }
+}
+
 export function businessChainHandoffView(catalog, library, map, viewMode, layers) {
   const { chainKey, scope } = map
   const wholeMap = scope === 'whole' && chainKey === 'all'

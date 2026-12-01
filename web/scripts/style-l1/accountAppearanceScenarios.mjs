@@ -298,7 +298,7 @@ export function createAccountAppearanceScenarios({
           }
           const initial = { theme_mode: 'system', accent: 'blue', density: 'compact', tableLines: 'grid' }
           const chosen = { theme_mode: 'light', accent: 'teal', density: 'standard', tableLines: 'simple', formDisplay: 'all' }
-          await page.getByRole('heading', { name: '产品与业务', exact: true }).waitFor()
+          await page.getByRole('heading', { name: '业务梳理', exact: true }).waitFor()
           await expectAppearance(initial)
           const accountBefore = await page.evaluate(() => localStorage.getItem('admin_erp_preferences'))
           await openERPAppearance(page)
@@ -318,11 +318,11 @@ export function createAccountAppearanceScenarios({
           await page.reload()
           await expectAppearance(chosen)
           const nav = page.getByRole('navigation', { name: '开发页面导航' })
-          await nav.getByRole('link', { name: '测试验证', exact: true }).click()
+          await nav.getByRole('link', { name: '验证总览', exact: true }).click()
           await page.getByRole('heading', { name: '测试总览', exact: true }).waitFor()
           await expectAppearance(chosen)
           await page.goBack()
-          await page.getByRole('heading', { name: '产品与业务', exact: true }).waitFor()
+          await page.getByRole('heading', { name: '业务梳理', exact: true }).waitFor()
           await expectAppearance(chosen)
 
           await page.goto(new URL('/erp/system/permissions', page.url()).href)

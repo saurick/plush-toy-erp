@@ -24,7 +24,8 @@ import {
   resolveUIDesignPreviewMode,
   resolveUIDesignPreviewPage,
 } from './devUIDesign.mjs'
-import { DEV_WORKSPACE_NAV_ITEMS, getDevSecondaryNavItems } from './devRoutes.mjs'
+import { DEV_WORKSPACE_NAV_ITEMS } from './devRoutes.mjs'
+import { DEV_LEGACY_WORKSPACE_ENTRIES, DEV_WORKSPACE_TOOLS } from './devWorkspaceTools.mjs'
 import {
   filterUIDesignTopics,
   findUIDesignChapter,
@@ -629,11 +630,13 @@ test('production preview opens the same module as the ERP design navigation', ()
 test('workbench design navigation matches the formal area and visible tool order', () => {
   const html = read(UI_DESIGN_ASSET.path)
   const definitions = html.slice(html.indexOf('    const devDesignAreas ='), html.indexOf('    let devInlineObserved='))
-  const actual = JSON.parse(runInNewContext(`${definitions}\nJSON.stringify(Object.keys(devDesignAreas).map(key => ({label: devDesignAreas[key].label, tools: devDesignNavigationRows(key).map(row => row.title)})))`))
-  assert.deepEqual(actual, DEV_WORKSPACE_NAV_ITEMS.map((area) => ({
-    label: area.label,
-    tools: getDevSecondaryNavItems(area.key).map((item) => item.label),
-  })))
+  const areas = JSON.parse(runInNewContext(`${definitions}\nJSON.stringify(Object.values(devDesignAreas).map(({ label }) => label))`))
+  assert.deepEqual(areas, DEV_WORKSPACE_NAV_ITEMS.map(({ label }) => label))
+  const preview = (constName) => JSON.parse(html.match(new RegExp(`const ${constName} = (\\[[\\s\\S]+?\\]);\\n`, 'u'))[1])
+  assert.deepEqual(preview('devWorkspaceToolEntries'), DEV_WORKSPACE_TOOLS.map(({ areaKey, label, route, search, description, views }) => [
+    areaKey, label, route + search, description, views.map((view) => [view.label, view.route + view.search]),
+  ]))
+  assert.deepEqual(preview('devWorkspaceLegacyEntries'), DEV_LEGACY_WORKSPACE_ENTRIES.map(({ label, route, search, description }) => [label, route + search, description]))
 })
 
 test('preview document identity follows its entry and reset without accepting injected revisions', () => {

@@ -49,7 +49,8 @@ const initialFilters = (editing) => ({ view: editing ? 'steps' : 'all', search: 
 const workspaceKey = (mode, draftId) => mode === 'edit' ? `draft-${draftId}` : mode
 
 export default function BusinessChainDesigner({
-  catalog, entry, onEntryApplied, initialRange, startBlank = false, onOpenVerification, returnToSource, restoredPurpose,
+  catalog, entry, onEntryApplied, initialRange, startBlank = false, startDesign = false, onWorkspaceModeChange,
+  onOpenVerification, returnToSource, restoredPurpose,
 }) {
   const legendId = useId()
   const { fullscreen, toggleFullscreen, workspaceRef, buttonRef } =
@@ -206,15 +207,27 @@ export default function BusinessChainDesigner({
     }
     if (!entry) {
       appliedEntry.current = null
+      switchMode(startDesign ? 'edit' : 'browse')
       return
     }
     if (appliedEntry.current === entry) return
     appliedEntry.current = entry
     if (editingView) switchMode('browse')
     setModeRestore(null)
-    setReadingDraft((previous) => applyDevFlowExplorerEntry(previous, library, entry))
+    if (entry.openLibrary) {
+      setSelection(null)
+      setNodeScope('all')
+      setLibraryVisible(true)
+      setFilters(initialFilters(false))
+    } else {
+      setReadingDraft((previous) => applyDevFlowExplorerEntry(previous, library, entry))
+      if (entry.nodeKey) {
+        const target = library.byId.get(`node:${entry.nodeKey}`)
+        setSelection({ nodeId: target.representedBy || target.id })
+      }
+    }
     onEntryApplied?.()
-  }, [startBlank, entry, library, onEntryApplied, persisted, openBlank, editingView, setReadingDraft, switchMode, switchWorkspace])
+  }, [startBlank, startDesign, entry, library, onEntryApplied, persisted, openBlank, editingView, setReadingDraft, switchMode, switchWorkspace])
   const navigateReading = (next, selected = null, kind = 'focus', opener = null) => {
     const frame = {
       ...captureContext(),
@@ -230,7 +243,12 @@ export default function BusinessChainDesigner({
     setConnecting(null)
     setNotice('')
   }
-  const navigateChain = (key, mode = key === 'all' ? 'overview' : viewMode === 'overview' ? 'mainline' : viewMode, opener = null) => {
+  const navigateChain = (key, mode = key === 'all' ? 'overview' : viewMode === 'overview' ? 'mainline' : viewMode, opener = null, nodeKey = null) => {
+    if (nodeKey) {
+      const target = library.byId.get(`node:${nodeKey}`)
+      navigateReading(applyDevFlowExplorerEntry(draft, library, { chainKey: key, nodeKey }), { nodeId: target.representedBy || target.id }, 'chain', opener)
+      return
+    }
     const next = arrangeAutomaticBusinessChainMap(showBusinessChainWhole(draft, library, key), library, mode, layout)
     const defaultLayer = key === 'all' ? 'mainline' : businessChainBaseLayer(library.chainDefinitions.get(key))
     const nextLayers = defaultLayer !== 'mainline' && layers.length && !layers.includes(defaultLayer) ? [...layers, defaultLayer] : layers
@@ -329,7 +347,9 @@ export default function BusinessChainDesigner({
                 role="tab"
                 aria-selected={key === mode}
                 aria-controls={`${legendId}-workspace`}
-                onClick={() => switchMode(key)}
+                onClick={() => {
+                  if (key !== mode) onWorkspaceModeChange(key)
+                }}
               >
                 {label}
               </button>
@@ -340,6 +360,18 @@ export default function BusinessChainDesigner({
           <div className="erp-chain-design__file-actions">
             {returnToSource}
             {search}
+            {!editingView ? (
+              <Button
+                aria-expanded={showLibrary}
+                onClick={() => {
+                  setSelection(null)
+                  setLibraryVisible((visible) => !visible)
+                  setNodeScope('all')
+                }}
+              >
+                节点目录
+              </Button>
+            ) : null}
             <BusinessChainDesignDrafts
               editingView={editingView}
               onNew={addDraftTab}

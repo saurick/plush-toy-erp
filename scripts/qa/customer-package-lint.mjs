@@ -1037,4 +1037,5 @@ export {
   validateCatalog,
   validatePackage,
   validatePreview,
+  validateRuntimeProcessSelections,
 };

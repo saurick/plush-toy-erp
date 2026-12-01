@@ -1,11 +1,12 @@
 import { installIntegrationWorkspaceMock, verifyIntegrationWorkspace, verifyProjectGraphDirectory } from './devProjectGraphAssertions.mjs'
-import { DEV_HUB_ITEMS } from '../../src/dev-workbench/config/devHub.mjs'
+import { DEV_LEGACY_WORKSPACE_ENTRIES, DEV_WORKSPACE_TOOLS, getDevWorkspaceAreaTools } from '../../src/dev-workbench/config/devWorkspaceTools.mjs'
 import { DEV_QA_TESTING_ROUNDS } from '../../src/dev-workbench/config/devVerificationRoundPaths.mjs'
 import { TASK_HANDLING_PAGE_SIZE, TASK_HANDLING_ROWS } from '../../src/dev-workbench/config/devTaskHandling.mjs'
 import { ROLE_DISPLAY_NAMES } from '../../src/erp/utils/roleKeys.mjs'
 import { installPermissionRelationshipMock } from './permissionRelationshipScenarios.mjs'
 import { assertMermaidFits, fitMermaidDiagram, switchMermaidLayout, verifyMermaidViewer, verifyMermaidDarkTheme, waitForMermaidFit } from './mermaidViewerAssertions.mjs'
 import {
+  DEV_BUSINESS_RULES_ROUTE,
   DEV_BUSINESS_USABILITY_ROUTE,
   DEV_CUSTOMER_CONFIG_ROUTE,
   DEV_DATA_PREPARATION_ROUTE,
@@ -24,6 +25,7 @@ import {
   DEV_TASK_HANDLING_ROUTE,
   DEV_TESTING_ROUTE,
   DEV_VERSION_CENTER_ROUTE,
+  DEV_VISUALIZATION_ROUTE,
   DEV_WORKSPACE_NAV_ITEMS,
 } from '../../src/dev-workbench/config/devRoutes.mjs'
 import { verifyMobileNavigationMotion as verifySlidingMotion } from './slidingMotionAssertions.mjs'
@@ -31,8 +33,10 @@ import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertDevDocsDirectorySpace, createDevDocsReadingFixture, verifyDevDocsReadingNavigation, verifyDevDocsScopeHelp } from './devDocsLayoutAssertions.mjs'
 import { installTestingCiFixtures, openTestingGuide, testingCategory, testingMenu, testingPageTabs, testingTree, verifyTestingCiResults, verifyTestingOverview } from './devTestingOverviewAssertions.mjs'
 import { openTestingDetails, closeTestingDetails } from './devTestingDetailsActions.mjs'
+import { chooseSelectOption } from './selectControlActions.mjs'
 import { verifyProductCoreLayout, verifyProductCoreRelations } from './devProductCoreAssertions.mjs'
 import { createProductChangeDraftScenario } from './devProductCoreDraftScenarios.mjs'
+import { readFile } from 'node:fs/promises'
 
 const SPECIALIZED_ROUTES = new Set([
   DEV_BUSINESS_USABILITY_ROUTE,
@@ -43,7 +47,7 @@ const SPECIALIZED_ROUTES = new Set([
 ])
 
 const DESKTOP_HEADING_BY_ROUTE = Object.freeze({
-  '/__dev': '总览',
+  '/__dev': '工作总览',
   [DEV_QUALITY_ROUTE]: '测试总览',
   [DEV_TESTING_ROUTE]: '测试总览',
   [DEV_DATA_PREPARATION_ROUTE]: '测试数据',
@@ -321,12 +325,21 @@ export function createDevWorkbenchDesktopScenarios({
         await assertNoHorizontalOverflow(page)
       }
       if (item.route === '/__dev') {
+        const map = page.getByRole('region', { name: '业务地图', exact: true })
+        await map.waitFor()
+        await map.getByRole('button', { name: '查看采购下单到入库应付的上下游', exact: true }).click()
+        const handoffs = map.getByRole('region', { name: '采购下单到入库应付的上下游' })
+        await handoffs.getByRole('button', { name: /过账后退货或调整/u }).click()
+        const handoffLink = handoffs.getByRole('link', { name: '查看交接节点', exact: true })
+        assert.equal(new URL(await handoffLink.getAttribute('href'), page.url()).searchParams.get('node'), 'posted_purchase_receipt')
+        await handoffLink.click()
+        await page.getByRole('button', { name: '返回 业务地图', exact: true }).click()
+        await handoffs.waitFor()
+        await page.getByRole('tab', { name: '全部工具', exact: true }).click()
         const nav = page.locator('.erp-dev-workspace-nav')
-        for (const entry of DEV_SECONDARY_NAV_ITEMS.filter(
-          (entry) => entry.showInNavigation !== false
-        )) {
+        for (const entry of DEV_WORKSPACE_TOOLS) {
           assert.equal(
-            await nav.locator(`a[href="${entry.route}"]`).count(),
+            await nav.locator(`a[href="${entry.route}${entry.search}"]`).count(),
             1,
             `${entry.label} 应可直接进入`
           )
@@ -351,14 +364,14 @@ export function createDevWorkbenchDesktopScenarios({
           1
         )
         await page
-          .getByRole('button', { name: '置顶质量门禁', exact: true })
+          .getByRole('button', { name: '置顶CI 与门禁', exact: true })
           .click()
         await page.reload()
         await search.waitFor()
         assert.equal(await search.inputValue(), '质量门禁 / Quality Gates')
         assert.equal(
           await page
-            .getByRole('button', { name: '取消置顶质量门禁', exact: true })
+            .getByRole('button', { name: '取消置顶CI 与门禁', exact: true })
             .getAttribute('aria-pressed'),
           'true'
         )
@@ -369,7 +382,7 @@ export function createDevWorkbenchDesktopScenarios({
           page,
           assert,
           '.erp-dev-overview-view-tabs',
-          1
+          3
         )
         assert.equal(
           await page
@@ -378,7 +391,7 @@ export function createDevWorkbenchDesktopScenarios({
           1
         )
         await page
-          .getByRole('button', { name: '取消置顶质量门禁', exact: true })
+          .getByRole('button', { name: '取消置顶CI 与门禁', exact: true })
           .click()
         await page
           .getByText('还没有常用工具，在全部工具中点击图钉即可添加。')
@@ -387,7 +400,7 @@ export function createDevWorkbenchDesktopScenarios({
           page,
           assert,
           '.erp-dev-overview-view-tabs',
-          2,
+          4,
           true
         )
         await page.getByRole('table', { name: '开发工具使用指南' }).waitFor()
@@ -416,7 +429,7 @@ export function createDevWorkbenchDesktopScenarios({
           page,
           assert,
           '.erp-dev-overview-view-tabs',
-          0
+          1
         )
         await search.fill('不存在的工具名称')
         await search.press('Enter')
@@ -426,12 +439,10 @@ export function createDevWorkbenchDesktopScenarios({
           .first()
           .click()
         assert.equal(await page.getByRole('button', { name: '查看质量门禁来源与边界', exact: true }).count(), 0)
-        await page
-          .locator('.erp-dev-overview-library__toolbar .ant-select-selector')
-          .click()
-        await page.locator('.ant-select-dropdown [title="测试验证"]').click()
+        await page.getByRole('group', { name: '全部开发工具分组' })
+          .getByRole('button', { name: '质量验证', exact: true }).click()
         assert.equal(new URL(page.url()).searchParams.get('group'), 'quality')
-        const qualityToolCount = DEV_HUB_ITEMS.filter((tool) => tool.areaKey === 'quality').length
+        const qualityToolCount = getDevWorkspaceAreaTools('quality').length
         await page.waitForFunction(
           (expected) =>
             document.querySelectorAll(
@@ -458,7 +469,7 @@ export function createDevWorkbenchDesktopScenarios({
         )
         await page
           .getByRole('table', { name: '全部开发工具' })
-          .getByRole('link', { name: '质量门禁', exact: true })
+          .getByRole('link', { name: 'CI 与门禁', exact: true })
           .click()
         await page.waitForURL('**/__dev/quality-gates')
         await page.goBack()
@@ -471,6 +482,72 @@ export function createDevWorkbenchDesktopScenarios({
             .count(),
           qualityToolCount
         )
+        await page.getByRole('button', { name: '清除筛选', exact: true }).click()
+        await page.getByRole('tab', { name: '查找旧入口', exact: true }).click()
+        const legacy = page.getByRole('table', { name: '旧入口去向', exact: true })
+        await legacy.waitFor()
+        assert.equal(await legacy.locator('tbody tr').count(), DEV_LEGACY_WORKSPACE_ENTRIES.length)
+        const oldEntrySearch = page.getByRole('textbox', { name: '搜索旧入口' })
+        await oldEntrySearch.fill('压力报告')
+        await oldEntrySearch.press('Enter')
+        const pressure = legacy.getByRole('row').filter({ hasText: '压力报告' })
+        assert.match(await pressure.innerText(), /执行与证据/u)
+        await pressure.getByRole('link', { name: '压力报告', exact: true }).click()
+        await page.waitForURL((url) => url.searchParams.get('view') === 'pressure')
+        await page.getByRole('heading', { name: '压力报告', exact: true, level: 1 }).waitFor()
+        assert.equal(await nav.getByRole('link', { name: '执行与证据', exact: true }).getAttribute('aria-current'), 'page')
+        await page.goBack()
+        await legacy.waitFor()
+        assert.equal(await oldEntrySearch.inputValue(), '压力报告')
+        const oldBrowserReport = '/__dev/testing?view=coverage#coverage-browser'
+        await oldEntrySearch.fill(oldBrowserReport)
+        await oldEntrySearch.press('Enter')
+        const browserReport = legacy.getByRole('link', { name: 'CI 与服务器', exact: true })
+        await browserReport.waitFor()
+        assert.equal(await browserReport.getAttribute('href'), oldBrowserReport)
+        await legacy.getByText(oldBrowserReport, { exact: true }).waitFor()
+        await installTestingCiFixtures(page)
+        await browserReport.click()
+        await page.waitForURL((url) => url.pathname + url.search + url.hash === oldBrowserReport)
+        await page.getByRole('tab', { name: '浏览器作业', exact: true, selected: true }).waitFor()
+        await page.goBack()
+        await legacy.getByText(oldBrowserReport, { exact: true }).waitFor()
+        assert.equal(await oldEntrySearch.inputValue(), oldBrowserReport)
+        const oldRules = '/__dev/status-flows?view=states&flow=source.sales_order&fact=fact.shipment#states'
+        await oldEntrySearch.fill(oldRules)
+        await oldEntrySearch.press('Enter')
+        const rules = legacy.getByRole('link', { name: '业务规则', exact: true })
+        await rules.waitFor()
+        assert.equal(await rules.getAttribute('href'), oldRules)
+        await rules.click()
+        await page.waitForURL((url) => url.pathname === DEV_BUSINESS_RULES_ROUTE && url.searchParams.get('flow') === 'source.sales_order' && !url.searchParams.has('fact') && url.hash === '#states')
+        await page.getByRole('heading', { name: '业务规则', exact: true, level: 1 }).waitFor()
+        await page.goBack()
+        await legacy.getByText(oldRules, { exact: true }).waitFor()
+        assert.equal(await oldEntrySearch.inputValue(), oldRules)
+      }
+      if (item.route === DEV_CUSTOMER_CONFIG_ROUTE) {
+        const initialURL = page.url()
+        await page.goto(new URL('/__dev/customer-config?customer=yoyoosun&view=preflight&section=flow', page.url()).href)
+        await page.getByRole('button', { name: '生成流程候选', exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: '生成流程候选', exact: true })
+        await dialog.getByRole('button', { name: '校验候选', exact: true }).click()
+        const downloadButton = dialog.getByRole('button', { name: '下载流程候选', exact: true })
+        const [download] = await Promise.all([page.waitForEvent('download'), downloadButton.click()])
+        const candidate = JSON.parse(await readFile(await download.path(), 'utf8'))
+        assert.equal(candidate.customerKey, 'yoyoosun')
+        assert.match(candidate.previewRevision, /^yoyoosun-config\.[0-9a-f]{24}$/u)
+        assert.equal(download.suggestedFilename(), `${candidate.previewRevision}-process-candidate.json`)
+        assert(candidate.basePreviewRevision)
+        assert(candidate.baseReleaseRevision)
+        assert(candidate.runtimeProcessSelections.some(({ variantKey }) => variantKey === 'approval_engineering_pmc'))
+        await dialog.getByRole('combobox', { name: '选择计划目标' }).click()
+        await page.locator('.ant-select-dropdown:visible .ant-select-item-option').getByText('demo 环境', { exact: true }).click()
+        assert.match(await dialog.textContent(), /--deployment-target demo-133/u)
+        assert.match(await dialog.textContent(), /--process-candidate/u)
+        assert((await dialog.textContent()).includes(download.suggestedFilename()))
+        await dialog.getByRole('button', { name: '取消', exact: true }).click()
+        await page.goto(initialURL)
       }
       if (item.route === '/__dev/business-chain-audit') {
         const nav = page.locator('.erp-dev-workspace-nav')
@@ -570,7 +647,7 @@ export function createDevWorkbenchDesktopScenarios({
         await page.goto(new URL('/__dev/business-chain-audit', page.url()).href)
         await page.getByText('尚未采集链路实测报告。', { exact: true }).waitFor()
         assert.equal(await page.locator('main .erp-dev-testing-scope').count(), 0)
-        await assertSelectedMenu('链路实测')
+        await assertSelectedMenu('执行与证据')
         assert.equal(await page.getByRole('combobox', { name: '实跑批次' }).count(), 0)
         const auditTabs = page.locator('header.erp-dev-page-header').getByRole('tablist', { name: '链路实测报告视图', exact: true })
         const auditTab = (name) => auditTabs.getByRole('tab', { name, exact: true })
@@ -619,8 +696,8 @@ export function createDevWorkbenchDesktopScenarios({
         await steps.getByRole('button', { name: '查看全部链路', exact: true }).click()
         await page.getByRole('button', { name: '打开工作台导航', exact: true }).click()
         const compact = page.getByRole('dialog', { name: '开发页面导航', exact: true })
-        await compact.getByRole('link', { name: '业务链路', exact: true }).waitFor()
-        await compact.getByRole('link', { name: '测试验证', exact: true }).click()
+        await compact.getByRole('link', { name: '流程探索', exact: true }).waitFor()
+        await compact.getByRole('link', { name: '验证总览', exact: true }).click()
         await compact.waitFor({ state: 'hidden' })
         await page.goBack()
         await execution.waitFor()
@@ -685,7 +762,7 @@ export function createDevWorkbenchDesktopScenarios({
         await auditTabs.evaluate((node) => { node.dataset.qaOriginalTabs = 'true' })
         await auditTab('问题与复验').click()
         await page.getByText('本批次没有登记问题；覆盖边界以执行记录为准。', { exact: true }).waitFor()
-        await assertSelectedMenu('链路实测')
+        await assertSelectedMenu('执行与证据')
         await auditTab('执行与证据').click()
         assert.equal(await auditTabs.getAttribute('data-qa-original-tabs'), 'true', '报告页签切换保持同一节点')
         assert.match(await page.getByRole('link', { name: '下载 report.json', exact: true }).getAttribute('href'), /artifact\?batch=ui-controls-fixture&file=report.json$/u)
@@ -714,20 +791,20 @@ export function createDevWorkbenchDesktopScenarios({
         const reportURL = page.url()
         await page.getByRole('link', { name: '返回测试总览', exact: true }).click()
         await testingPageTabs(page, '测试总览').getByRole('tab', { name: '链路与覆盖', exact: true, selected: true }).waitFor()
-        await testingMenu(page).getByRole('link', { name: '链路实测', exact: true }).waitFor()
+        await testingMenu(page).getByRole('link', { name: '执行与证据', exact: true }).waitFor()
         await page.goBack()
         await stepTable.waitFor()
         assert.equal(page.url(), reportURL, '浏览器返回保留报告批次和步骤范围')
         assert.equal(await page.locator('header.erp-dev-chain-audit-header').getByRole('link', { name: '业务链路', exact: true }).count(), 0, '报告正文不重复导航入口')
         assert.equal(await chainSearch.inputValue(), '采购')
-        assert.equal(await nav.getByRole('link', { name: '业务链路', exact: true }).count(), 1, '测试报告保留其他责任区二级入口')
-        await nav.getByRole('link', { name: '测试验证', exact: true }).click()
+        assert.equal(await nav.getByRole('link', { name: '流程探索', exact: true }).count(), 1, '测试报告保留其他责任区二级入口')
+        await nav.getByRole('link', { name: '验证总览', exact: true }).click()
         await page.waitForURL((url) => url.pathname === DEV_QUALITY_ROUTE)
         await expectHeading(page, '测试总览')
-        await assertSelectedMenu('测试总览')
+        await assertSelectedMenu('验证总览')
         await page.goBack()
         await page.getByText('1. 采购步骤', { exact: true }).waitFor()
-        await assertSelectedMenu('链路实测')
+        await assertSelectedMenu('执行与证据')
         await page.setViewportSize({ width: 1100, height: 800 })
         await assertNoHorizontalOverflow(page, '链路唯一选择入口与窄窗口')
         const returnLink = page.getByRole('link', { name: '返回测试总览', exact: true })
@@ -922,7 +999,7 @@ export function createDevWorkbenchDesktopScenarios({
       if ([DEV_PRODUCT_ENGINEERING_ROUTE, DEV_DEVELOPMENT_RESOURCES_ROUTE].includes(item.route)) {
         const areaKey = item.route === DEV_PRODUCT_ENGINEERING_ROUTE ? 'product-engineering' : 'development-resources'
         const visibleTools = await page.locator('.erp-dev-tool-table tbody th a').evaluateAll((links) => links.map((link) => link.getAttribute('href')).sort())
-        const registeredTools = DEV_SECONDARY_NAV_ITEMS.filter((entry) => entry.areaKey === areaKey && entry.showInNavigation !== false).map((entry) => entry.route).sort()
+        const registeredTools = getDevWorkspaceAreaTools(areaKey).map((entry) => entry.route + entry.search).sort()
         assert.deepEqual(visibleTools, registeredTools, '按用途分组后全部常驻工具仍各有一个入口')
       }
       if (item.route === DEV_DEVELOPMENT_RESOURCES_ROUTE) {
@@ -930,6 +1007,29 @@ export function createDevWorkbenchDesktopScenarios({
       }
       if (item.route === DEV_INTEGRATION_ROUTE) {
         await verifyIntegrationWorkspace(page, { assert, assertNoHorizontalOverflow })
+      }
+      if (item.route === DEV_VISUALIZATION_ROUTE) {
+        await page.getByRole('link', { name: '正式工作台入口', exact: true }).click()
+        const usage = page.getByRole('table').filter({ hasText: '节点输入输出端口' })
+        await usage.waitFor()
+        assert.equal(await usage.locator('tbody tr').count(), 18)
+        const link = usage.getByRole('link', { name: '采购到货交检的上下游与来源', exact: true })
+        await link.click()
+        await page.getByRole('dialog', { name: '规则与验证', exact: true }).getByRole('tab', { name: '上下游与来源', selected: true }).waitFor()
+        await page.goBack()
+        await usage.waitFor()
+        const sidebar = page.getByRole('navigation', { name: '开发页面导航', exact: true })
+        await sidebar.getByRole('link', { name: '接口与数据', exact: true }).click()
+        const toolViews = page.getByRole('navigation', { name: '接口与数据视图', exact: true })
+        await toolViews.getByRole('link', { name: '采购表关系', exact: true }).click()
+        await page.getByRole('button', { name: '采购入库明细', exact: true }).click()
+        const fields = page.getByRole('link', { name: '查看采购入库明细字段与约束', exact: true })
+        assert.equal(await fields.getAttribute('target'), null)
+        await fields.click()
+        await page.waitForURL((url) => url.pathname === DEV_DOCS_ROUTE && url.hash === '#table-purchase-receipt-items')
+        await page.goBack()
+        await fields.waitFor()
+        assert.equal(new URL(page.url()).searchParams.get('table'), 'purchase_receipt_items')
       }
       if (item.route === DEV_CUSTOMER_CONFIG_ROUTE) {
         const sections = page.getByRole('tablist', { name: '配置核对内容', exact: true })
@@ -954,6 +1054,61 @@ export function createDevWorkbenchDesktopScenarios({
   return [
     ...scenarios,
     createProductChangeDraftScenario(),
+    {
+      name: 'dev-workbench-tool-views-desktop',
+      path: '/__dev/flow-explorer',
+      viewport: { width: 1440, height: 900 },
+      beforeNavigate: async (page) => {
+        await installPermissionRelationshipMock(page)
+        await installTestingCiFixtures(page)
+      },
+      verify: async (page) => {
+        const sidebar = page.getByRole('navigation', { name: '开发页面导航', exact: true })
+        const flow = page.getByRole('navigation', { name: '流程探索视图', exact: true })
+        await flow.getByRole('link', { name: '设计草稿', exact: true }).click()
+        await page.getByRole('tab', { name: '编辑视图', selected: true }).waitFor()
+        await page.getByRole('button', { name: '新建空白视图', exact: true }).waitFor()
+        await page.reload()
+        await page.getByRole('tab', { name: '编辑视图', selected: true }).waitFor()
+        await flow.getByRole('link', { name: '履约与关系', exact: true }).click()
+        await page.waitForURL('**/__dev/status-flows')
+        await flow.getByRole('link', { name: '实例跟踪', exact: true }).click()
+        await page.waitForURL((url) => url.searchParams.get('view') === 'tracking')
+        await page.getByRole('tab', { name: '实例跟踪', exact: true, selected: true }).waitFor()
+        await sidebar.getByRole('link', { name: '岗位与任务', exact: true }).click()
+        const roles = page.getByRole('navigation', { name: '岗位与任务视图', exact: true })
+        await roles.getByRole('link', { name: '办理规则', exact: true }).click()
+        await page.getByRole('region', { name: '必填与选填', exact: true }).waitFor()
+        await roles.getByRole('link', { name: '岗位职责', exact: true }).click()
+        const responsibilities = page.getByRole('dialog', { name: / · 岗位职责$/u })
+        await responsibilities.waitFor()
+        await responsibilities.getByRole('button', { name: '关闭', exact: true }).click()
+        await page.goto(new URL(`${DEV_PERMISSION_RELATIONSHIPS_ROUTE}?target=finance&q=销售&tab=details`, page.url()).href)
+        await roles.getByRole('link', { name: '菜单权限', exact: true }).click()
+        await page.getByRole('tab', { name: '实际菜单', exact: true, selected: true }).waitFor()
+        assert.equal(new URL(page.url()).searchParams.get('target'), 'finance')
+        assert.equal(new URL(page.url()).searchParams.get('q'), '销售')
+        await roles.getByRole('link', { name: '岗位职责', exact: true }).click()
+        await page.getByRole('dialog', { name: '财务 · 岗位职责', exact: true }).waitFor()
+        await responsibilities.getByRole('button', { name: '关闭', exact: true }).click()
+        await responsibilities.waitFor({ state: 'hidden' })
+        await sidebar.getByRole('link', { name: '验证总览', exact: true }).click()
+        const validation = page.getByRole('navigation', { name: '验证总览视图', exact: true })
+        await validation.getByRole('link', { name: '测试指引', exact: true }).click()
+        await page.getByRole('heading', { name: '测试指引', exact: true, level: 1 }).waitFor()
+        await sidebar.getByRole('link', { name: '版本与环境', exact: true }).click()
+        const delivery = page.getByRole('navigation', { name: '版本与环境视图', exact: true })
+        await delivery.getByRole('link', { name: '环境核验', exact: true }).click()
+        const environmentHeader = page.locator('.erp-dev-page-header').filter({ has: page.getByRole('heading', { level: 1, name: '环境核验', exact: true }) })
+        await environmentHeader.getByRole('navigation', { name: '版本与环境视图', exact: true }).getByRole('link', { name: '环境核验', exact: true }).and(page.locator('[aria-current="page"]')).waitFor()
+        assert.equal(await page.getByRole('tablist', { name: 'CI 与服务器视图', exact: true }).count(), 0)
+        assert.equal(await delivery.count(), 1)
+        await page.getByRole('main').getByRole('table', { name: '目标服务器验证结果', exact: true }).waitFor()
+        assert.equal(await sidebar.getByRole('link', { name: '版本与环境', exact: true }).getAttribute('aria-current'), 'page')
+        assert.equal(new URL(page.url()).searchParams.get('section'), 'targets')
+        await assertNoHorizontalOverflow(page, '合并工具视图')
+      },
+    },
     {
       name: 'dev-testing-ci-results-desktop-light',
       path: `${DEV_TESTING_ROUTE}?view=overview`,
@@ -1095,16 +1250,17 @@ function createTestingReportLayoutScenario({ assert, assertNoHorizontalOverflow 
       await snapshotSelected(coverage)
       const coverageURL = page.url()
       assert.equal(await evidenceCatalog.getAttribute('data-qa-original-tabs'), 'true', '证据和来源切换均保留页头节点')
-      const rulesLink = testingMenu(page).getByRole('link', { name: '关键测试用例', exact: true })
+      const rulesLink = page.getByRole('navigation', { name: '用例与覆盖视图', exact: true }).getByRole('link', { name: '关键测试用例', exact: true })
       await rulesLink.click()
       await page.getByRole('region', { name: '关键规则与发布门禁', exact: true }).waitFor()
       assert.equal(await rulesLink.getAttribute('aria-current'), 'page')
       assert.equal(new URL(page.url()).searchParams.get('coverage'), 'rules')
-      const ruleTabs = testingPageTabs(page, '关键测试用例')
-      await ruleTabs.getByRole('tab', { name: '数量与金额', exact: true }).click()
-      await ruleTabs.getByRole('tab', { name: '数量与金额', exact: true, selected: true }).waitFor()
+      const rulesPage = page.getByRole('region', { name: '关键规则与发布门禁', exact: true })
+      await chooseSelectOption(rulesPage.getByRole('combobox', { name: '关键规则专项', exact: true }), { label: '数量与金额' })
+      await page.waitForURL((url) => url.searchParams.get('ruleCategory') === 'quantity')
       await page.goBack()
-      await ruleTabs.getByRole('tab', { name: '全部专项', exact: true, selected: true }).waitFor()
+      await page.waitForURL((url) => url.searchParams.get('coverage') === 'rules' && !url.searchParams.has('ruleCategory'))
+      await rulesPage.locator('.erp-dev-business-rules__category').getByText('全部专项', { exact: true }).filter({ visible: true }).waitFor()
       await page.goBack()
       await snapshotSelected(coverage)
       assert.equal(page.url(), coverageURL, '跨专题浏览器后退恢复原报告来源与地址')
@@ -1183,7 +1339,8 @@ function createTestingReportLayoutScenario({ assert, assertNoHorizontalOverflow 
         const table = await rulesHeader.boundingBox()
         const search = await ruleSearch.boundingBox()
         const reloadBounds = await reloadDatabase.boundingBox()
-        assert(table.y - heading.y - heading.height <= budget, `${width}px 下证据带之后即见规则表`)
+        const distance = table.y - heading.y - heading.height
+        assert(distance <= budget, `${width}px 下证据带之后即见规则表，实测间距 ${distance}px`)
         if (width === 1280) assert(Math.abs(search.y + search.height / 2 - reloadBounds.y - reloadBounds.height / 2) <= 2, '搜索与数据库重读在同一行')
         await assertNoHorizontalOverflow(page, `关键用例证据带 ${width}px`)
       }
@@ -1244,7 +1401,8 @@ async function verifyTestingArchiveTabs(page, assert) {
   }
   await page.route(routePattern, fixture)
   try {
-    await testingMenu(page).getByRole('link', { name: '历史验证记录', exact: true }).click()
+    await testingMenu(page).getByRole('link', { name: '执行与证据', exact: true }).click()
+    await page.getByRole('navigation', { name: '执行与证据视图', exact: true }).getByRole('link', { name: '历史验证记录', exact: true }).click()
     const archiveTabs = testingPageTabs(page, '历史验证记录')
     await archiveTabs.getByRole('tab', { name: '历史目录', selected: true }).waitFor()
     const archiveSearch = page.getByRole('textbox', { name: '搜索历史记录', exact: true })

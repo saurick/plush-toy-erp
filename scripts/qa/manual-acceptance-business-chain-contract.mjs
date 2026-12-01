@@ -399,10 +399,11 @@ export function buildManualAcceptanceBusinessChainContract({
       };
     }),
     relations: catalog.businessChainOverview.relations.map(
-      ({ key, fromChainKey, toChainKey, kind, label }) => ({
+      ({ key, fromChainKey, toChainKey, fromNodeKey, toNodeKey, kind, label }) => ({
         key,
         fromChainKey,
         toChainKey,
+        ...(fromNodeKey && toNodeKey && { fromNodeKey, toNodeKey }),
         kind,
         label,
       }),
@@ -581,7 +582,10 @@ export function validateBusinessChainDefinitionSnapshot(
       snapshot.relations.length ||
     snapshot.relations.some(
       (relation) =>
-        !keys.has(relation.fromChainKey) || !keys.has(relation.toChainKey),
+        !keys.has(relation.fromChainKey) || !keys.has(relation.toChainKey) ||
+        ((relation.fromNodeKey || relation.toNodeKey) &&
+          (!snapshot.chains.find(({ key }) => key === relation.fromChainKey)?.nodes.some(({ key }) => key === relation.fromNodeKey) ||
+            !snapshot.chains.find(({ key }) => key === relation.toChainKey)?.nodes.some(({ key }) => key === relation.toNodeKey))),
     )
   )
     fail();

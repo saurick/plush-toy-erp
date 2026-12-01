@@ -711,16 +711,16 @@ export default function DevFlowStateObservatoryPage() {
 
   useEffect(() => {
     if (!queryCanonicalization.changed || viewRoute !== location.pathname) return
-    setSearchParams(queryCanonicalization.searchParams, {
+    navigate({ pathname: location.pathname, search: queryCanonicalization.searchParams.toString(), hash: location.hash }, {
       replace: true,
       state: location.state,
     })
-  }, [queryCanonicalization, setSearchParams, location.state, location.pathname, viewRoute])
+  }, [queryCanonicalization, navigate, location.state, location.pathname, location.hash, viewRoute])
 
   useEffect(() => {
     if (!VIEW_KEYS.has(view) || viewRoute === location.pathname) return
-    navigate({ pathname: viewRoute, search: location.search }, { replace: true, state: location.state })
-  }, [view, viewRoute, location.pathname, location.search, location.state, navigate])
+    navigate({ pathname: viewRoute, search: location.search, hash: location.hash }, { replace: true, state: location.state })
+  }, [view, viewRoute, location.pathname, location.search, location.hash, location.state, navigate])
 
   useEffect(() => {
     if (!catalog || !valid || view !== 'chain') return

@@ -22,11 +22,10 @@ import {
   DEV_PAGE_TITLE_BY_ROUTE,
   DEV_WORKBENCH_AREA_KEYS,
   DEV_WORKSPACE_NAV_ITEMS,
-  getDevSecondaryNavItems,
-  resolveDevNavigationRoute,
   resolveDevPageTitle,
   resolveDevWorkbenchAreaKey,
 } from './devRoutes.mjs'
+import { DEV_LEGACY_WORKSPACE_ENTRIES, DEV_WORKSPACE_TOOLS, devWorkspaceViewSearch, getDevWorkspaceAreaTools, resolveDevLegacyWorkspaceAddress, resolveDevWorkspaceTool } from './devWorkspaceTools.mjs'
 
 const devToolTableSource = readFileSync(
   new URL('../components/DevToolTable.jsx', import.meta.url),
@@ -112,7 +111,7 @@ test('devHub: every dev route exposes a distinct browser title', () => {
   )
   assert.equal(
     resolveDevPageTitle('/__dev/quality', 'Plush Toy ERP'),
-    '测试验证 · Plush Toy ERP'
+    '质量验证 · Plush Toy ERP'
   )
   assert.equal(
     resolveDevPageTitle('/__dev/quality-gates', 'Plush Toy ERP'),
@@ -153,7 +152,7 @@ test('devHub: shared workspace navigation exposes overview and four responsibili
   )
   assert.deepEqual(
     DEV_WORKSPACE_NAV_ITEMS.map((item) => item.label),
-    ['总览', '产品与业务', '开发资源', '测试验证', '交付运维']
+    ['工作总览', '业务梳理', '研发资源', '质量验证', '交付实施']
   )
   assert.deepEqual(
     DEV_SECONDARY_NAV_ITEMS.map((item) => [item.areaKey, item.label]),
@@ -217,16 +216,15 @@ test('devHub: shared workspace navigation exposes overview and four responsibili
     'quality'
   )
   assert.equal(
-    getDevSecondaryNavItems('quality').some(
+    getDevWorkspaceAreaTools('quality').some(
       (item) => item.route === '/__dev/business-usability'
     ),
     false,
     '页面说明检查保留登记和深链，可从全部开发工具进入'
   )
-  assert.equal(getDevSecondaryNavItems('product-engineering').length, 7)
   assert.equal(resolveDevWorkbenchAreaKey('/__dev/integration'), 'development-resources')
   assert.deepEqual(
-    getDevSecondaryNavItems('quality').map((item) => item.key),
+    DEV_TESTING_NAV_ITEMS.map((item) => item.key),
     ['overview', 'business-chain-audit', 'coverage', 'full-acceptance', 'pressure', 'server', 'archive', 'rules', 'data-preparation', 'guide', 'quality-gates'],
     '测试工作区按原顺序提供独立路由和报告深链'
   )
@@ -245,7 +243,7 @@ test('devHub: shared workspace navigation exposes overview and four responsibili
   assert.equal(resolveDevWorkbenchAreaKey('/__dev/unknown'), '')
   assert.match(
     devPageNavSource,
-    /getDevSecondaryNavItems\(area.key\)/u
+    /getDevWorkspaceAreaTools\(area.key\)/u
   )
   assert.doesNotMatch(
     devPageNavSource,
@@ -258,15 +256,14 @@ test('devHub: quality area uses the registered tool directory without a duplicat
   assert.doesNotMatch(devWorkbenchAreaPageSource, /<Navigate/u)
   assert.doesNotMatch(devWorkbenchAreaPageSource, /开始验证|href=\{DEV_TESTING_ROUTE\}/u)
   assert.match(devWorkbenchAreaPageSource, /<DevToolTable/u)
-  assert.deepEqual(getDevSecondaryNavItems(DEV_WORKBENCH_AREA_KEYS.quality), DEV_TESTING_NAV_ITEMS)
+  assert.equal(getDevWorkspaceAreaTools(DEV_WORKBENCH_AREA_KEYS.quality).length, 5)
 })
 
 test('devHub: area tools follow navigation order and development resources own project graphs', () => {
   assert.match(
     devWorkbenchAreaPageSource,
-    /getDevSecondaryNavItems\(areaKey\)/u
+    /getDevWorkspaceAreaTools\(areaKey\)/u
   )
-  assert.match(devWorkbenchAreaPageSource, /DEV_HUB_ITEMS\.find\(\(item\) => item\.key === entry\.key\)/u)
   assert.match(devWorkbenchAreaPageSource, /<DevToolTable/u)
   assert.match(
     devWorkbenchAreaPageSource,
@@ -279,27 +276,61 @@ test('devHub: area tools follow navigation order and development resources own p
   assert.match(devWorkbenchAreaPageSource, /DEV_DEVELOPMENT_RESOURCES_VIEWS/u)
   assert.match(devWorkbenchAreaPageSource, /<DevProjectRelationships/u)
   assert.match(devToolTableSource, /DEV_PAGE_TITLE_BY_ROUTE\[item.route\]/u)
-  assert.match(devToolTableSource, /<th scope="col">用来做什么<\/th>/u)
+  assert.match(devToolTableSource, /descriptionLabel = '用来做什么'/u)
 })
 
-test('devHub: report details select their visible parent without changing page identity', () => {
-  assert.equal(resolveDevNavigationRoute('/__dev/business-chain-audit'), '/__dev/quality')
-  assert.equal(resolveDevNavigationRoute('/__dev/business-chain-audit/'), '/__dev/quality')
-  assert.equal(resolveDevPageTitle('/__dev/business-chain-audit', 'ERP'), '链路实测报告 · ERP')
-
-  for (const item of [...DEV_WORKSPACE_NAV_ITEMS, ...DEV_SECONDARY_NAV_ITEMS]) {
-    if (!item.navigationParentRoute) {
-      assert.equal(resolveDevNavigationRoute(item.route), item.route)
-      continue
+test('workbench tools preserve registered old destinations and select the owner of the actual view', () => {
+  assert.deepEqual(DEV_WORKSPACE_NAV_ITEMS.map(({ key }) => getDevWorkspaceAreaTools(key).map(({ label }) => label)), [
+    ['工作总览'],
+    ['能力与变更', '流程探索', '规则与事实', '岗位与任务'],
+    ['接口与数据', '设计与组件', '文档与规范'],
+    ['验证总览', '用例与覆盖', '执行与证据', '测试数据', 'CI 与门禁'],
+    ['客户配置', '交付准备', '版本与环境', '安全与恢复'],
+  ])
+  assert.equal(new Set(DEV_LEGACY_WORKSPACE_ENTRIES.map(({ route, search }) => route + search)).size, 33)
+  assert.equal(DEV_LEGACY_WORKSPACE_ENTRIES.length, 33)
+  const registered = new Set(Object.keys(DEV_PAGE_TITLE_BY_ROUTE))
+  for (const item of DEV_WORKSPACE_TOOLS) {
+    for (const view of item.views) {
+      assert(registered.has(view.route), view.route)
+      assert.equal(resolveDevWorkspaceTool(view.route, view.search)?.view, view, view.label)
     }
-    const parent = [...DEV_WORKSPACE_NAV_ITEMS, ...getDevSecondaryNavItems(item.areaKey)].find(
-      (entry) => entry.route === item.navigationParentRoute
-    )
-    assert(parent, `${item.label} 的所属菜单应为同一责任区的可见入口`)
-    assert.equal(parent.navigationParentRoute, undefined, '所属菜单必须直接可见，不递归委托')
   }
-  assert.equal(resolveDevNavigationRoute('/__dev/unregistered'), '/__dev/unregistered')
-  assert.equal(resolveDevNavigationRoute(), '')
+  for (const [path, query, hash, owner, view] of [
+    ['/__dev/testing', '?view=coverage', '#coverage-browser', 'CI 与门禁', 'CI 与服务器'],
+    ['/__dev/testing', '?view=server&section=targets', '', '版本与环境', '环境核验'],
+    ['/__dev/testing', '?view=guide', '', '验证总览', '测试指引'],
+    ['/__dev/testing', '?view=archive&batch=sample', '', '执行与证据', '历史验证记录'],
+    ['/__dev/business-chain-audit/', '?batch=sample', '', '执行与证据', '链路实测'],
+    ['/__dev/status-flows', '?view=tracking&task=1', '', '流程探索', '实例跟踪'],
+    ['/__dev/task-handling', '?role=warehouse&view=rules', '', '岗位与任务', '办理规则'],
+  ]) {
+    const selected = resolveDevWorkspaceTool(path, query, hash)
+    assert.equal(selected.tool.label, owner)
+    assert.equal(selected.view.label, view)
+  }
+  const rules = resolveDevWorkspaceTool('/__dev/task-handling', '?view=rules').view
+  assert.equal(devWorkspaceViewSearch(rules, '/__dev/task-handling', '?role=warehouse'), '?role=warehouse&view=rules')
+  const permissionPath = '/__dev/permission-relationships'
+  const duties = resolveDevWorkspaceTool(permissionPath, '?panel=responsibilities').view
+  const menu = resolveDevWorkspaceTool(permissionPath, '?tab=menu').view
+  const dutySearch = devWorkspaceViewSearch(duties, permissionPath, '?target=finance&module=sales&tab=details')
+  assert.equal(dutySearch, '?target=finance&module=sales&tab=details&panel=responsibilities')
+  assert.equal(devWorkspaceViewSearch(menu, permissionPath, dutySearch), '?target=finance&module=sales&tab=menu')
+  assert.equal(resolveDevWorkspaceTool('/__dev/unregistered'), null)
+  const browserReport = resolveDevLegacyWorkspaceAddress('/__dev/testing?view=coverage#coverage-browser')
+  assert.equal(browserReport.route + browserReport.search + browserReport.hash, '/__dev/testing?view=coverage#coverage-browser')
+  assert.equal(browserReport.description, 'CI 与门禁 → CI 与服务器')
+  const qualityFlow = resolveDevLegacyWorkspaceAddress('/__dev/flow-explorer?chain=purchase_to_inventory&panel=relations')
+  assert.equal(qualityFlow.description, '流程探索 → 链路探索')
+  assert.equal(qualityFlow.search, '?chain=purchase_to_inventory&panel=relations')
+  const oldRules = resolveDevLegacyWorkspaceAddress('/__dev/status-flows?view=states#states')
+  assert.equal(oldRules.route + oldRules.search + oldRules.hash, '/__dev/status-flows?view=states#states')
+  assert.equal(oldRules.description, '规则与事实 → 业务规则')
+  const oldProjectGraph = resolveDevLegacyWorkspaceAddress('/__dev/product-engineering?view=relationships#project-graph')
+  assert.equal(oldProjectGraph.description, '接口与数据 → 项目关系图')
+  assert.equal(resolveDevLegacyWorkspaceAddress('/__dev/unregistered?view=coverage'), null)
+  assert.equal(resolveDevLegacyWorkspaceAddress('/__developer?view=coverage'), null)
 })
 
 test('devHub: tools share one area registry without duplicate overview stage inventories', () => {
@@ -712,7 +743,7 @@ test('devHub: every tool has a unique owner and old name searches retain their d
       assert(filterDevHubItems(DEV_HUB_ITEMS, keyword).some((entry) => entry.route === item.route))
     }
   }
-  assert.deepEqual(getDevSecondaryNavItems('development-resources').map((item) => item.route), [
-    '/__dev/integration', '/__dev/docs', '/__dev/project-skills', '/__dev/visualization',
+  assert.deepEqual(getDevWorkspaceAreaTools('development-resources').map((item) => item.route), [
+    '/__dev/integration', '/__dev/ui-design', '/__dev/docs',
   ])
 })

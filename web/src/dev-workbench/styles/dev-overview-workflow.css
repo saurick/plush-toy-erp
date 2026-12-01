@@ -63,3 +63,38 @@
 .erp-dev-tool-table__pin {
   text-align: center;
 }
+.erp-dev-hub-map__lane {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+}
+
+.erp-dev-hub-map__lane h3 {
+  margin: 0;
+}
+
+.erp-dev-hub-map__chains {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 248px), 1fr));
+  gap: 8px;
+}
+
+.erp-dev-hub-map__chain,
+.erp-dev-hub-map__neighbors {
+  min-width: 0;
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-business-card-radius);
+  padding: 8px 12px;
+}
+
+.erp-dev-hub-map__chain,
+.erp-dev-hub-map__neighbors header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.erp-dev-hub-map__neighbors {
+  container-type: inline-size;
+}

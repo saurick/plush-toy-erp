@@ -10,7 +10,8 @@ import { permissionRelationshipFixture } from './permissionRelationshipScenarios
 import { createQualityGateStyleSummary } from './devQualityGateScenarios.mjs'
 import { DEV_PROJECT_GRAPH_EXAMPLES } from '../../src/dev-workbench/config/devRelationshipPerspectives.mjs'
 import { DEV_SYSTEM_ARCHITECTURE_FULL } from '../../src/dev-workbench/config/devSystemArchitecture.mjs'
-import { DEV_SECONDARY_NAV_ITEMS, DEV_INTEGRATION_ROUTE } from '../../src/dev-workbench/config/devRoutes.mjs'
+import { DEV_INTEGRATION_ROUTE } from '../../src/dev-workbench/config/devRoutes.mjs'
+import { getDevWorkspaceAreaTools } from '../../src/dev-workbench/config/devWorkspaceTools.mjs'
 import { buildProjectGraph } from '../../src/dev-workbench/config/devProjectGraph.mjs'
 import { verifyMobileNavigationMotion as verifySlidingMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -537,8 +538,9 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   await page.reload()
   await diagram.locator('[data-mermaid-node-id="access"][aria-pressed="true"]').waitFor()
   await assertMermaidFits(diagram, assert)
-  await navigation.getByRole('link', { name: '开发资源', exact: true }).click()
-  await page.getByRole('region', { name: '开发资源工具', exact: true }).getByRole('link', { name: '接口与集成', exact: true }).click()
+  const resources = page.getByRole('navigation', { name: '接口与数据视图', exact: true })
+  await resources.getByRole('link', { name: '项目关系图', exact: true }).click()
+  await resources.getByRole('link', { name: '接口与集成', exact: true }).click()
   await inventory.getByRole('button', { name: /audit_logs/u }).waitFor()
   await page.goto(new URL(`${DEV_INTEGRATION_ROUTE}?rpc=unknown.method&domain=missing&page=999999`, page.url()).href)
   await page.getByText('该接口未在当前生成物中登记。', { exact: false }).waitFor()
@@ -742,7 +744,7 @@ async function verifySystemArchitecture(page, { assert, assertNoHorizontalOverfl
 }
 
 export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizontalOverflow }) {
-  const resourceToolCount = DEV_SECONDARY_NAV_ITEMS.filter((item) => item.areaKey === 'development-resources' && item.showInNavigation !== false).length
+  const resourceToolCount = getDevWorkspaceAreaTools('development-resources').length
   assert.equal(await page.getByRole('table', { name: '开发资源工具清单' }).locator('tbody tr').count(), resourceToolCount)
   assert.equal(await page.getByRole('tablist', { name: '开发资源查看方式' }).count(), 1)
   await verifySlidingMotion(page, assert, '.erp-dev-product-view-tabs', 1)
@@ -921,7 +923,7 @@ export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizo
     const workbenchNavigation = page.getByRole('navigation', { name: '开发页面导航', exact: true })
     await workbenchNavigation.waitFor({ state: 'hidden' })
     await page.getByRole('button', { name: '工作台导航', exact: true }).click()
-    await workbenchNavigation.getByRole('link', { name: '项目文档', exact: true }).waitFor()
+    await workbenchNavigation.getByRole('link', { name: '文档与规范', exact: true }).waitFor()
     await page.getByRole('button', { name: '关闭工作台导航', exact: true }).click()
     await workbenchNavigation.waitFor({ state: 'hidden' })
     await catalog.waitFor({ state: 'hidden' })

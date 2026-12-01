@@ -189,6 +189,32 @@ export function describeDevBusinessChainNode(catalog, chain, node) {
   return steps.map((step) => describeDevBusinessChainStep(catalog, step))
 }
 
+export function assessBusinessChainActionHandoff(from, to, processDefinitions = []) {
+  const { output } = from.ports
+  const { input } = to.ports
+  if (output.chainKey !== input.chainKey || output.objectKey !== input.objectKey || output.objectType !== input.objectType ||
+    from.toNodeKey !== to.fromNodeKey) return 'unrelated'
+  const resultStates = Object.groupBy(from.resultStateRefs, ({ machineKey }) => machineKey)
+  const prerequisites = Object.groupBy(to.preconditionStateRefs, ({ machineKey }) => machineKey)
+  const comparable = Object.keys(prerequisites).filter((key) => resultStates[key])
+  if (comparable.some((key) =>
+    !resultStates[key].some(({ stateKey }) => prerequisites[key].some((item) => item.stateKey === stateKey)))) {
+    return 'incompatible'
+  }
+  if (comparable.length) return 'compatible'
+  const scheduled = from.processNodeRefs.some((first) =>
+    to.processNodeRefs.some((second) => {
+      if (first.processDefinitionKey !== second.processDefinitionKey) return false
+      const process = processDefinitions.find(({ key }) => key === first.processDefinitionKey)
+      const producer = process?.nodes.find(({ key }) => key === first.nodeKey)?.ports
+      const consumer = process?.nodes.find(({ key }) => key === second.nodeKey)?.ports
+      return producer?.outputs.some(({ to, evidence }) =>
+        to === second.nodeKey && consumer?.input.evidence === evidence
+      ) || false
+    }))
+  return scheduled ? 'scheduled' : 'related'
+}
+
 export function describeDevBusinessChainResponsibility(responsibility) {
   const ownerPools = uniqueStrings(responsibility.ownerPoolKeys)
   const labels = ownerPools.map((key) =>

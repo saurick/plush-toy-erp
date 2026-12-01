@@ -26,7 +26,7 @@ export function ReleaseApplySummary({ releaseState, releaseBatch }) {
 
   if (releaseState.status === 'checking') {
     return (
-      <WorkbenchNotice tone="loading" title="正在检查发布门禁" description="编译候选清单，校验选定批次的证据。" />
+      <WorkbenchNotice tone="loading" title="正在检查发布门禁" description="编译登记发布包，核对所选目标与批次。" />
     )
   }
 

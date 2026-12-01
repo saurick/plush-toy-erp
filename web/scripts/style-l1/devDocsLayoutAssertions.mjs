@@ -74,7 +74,15 @@ export async function assertDevDocsDirectorySpace(page, assert) {
   const tree = page.locator('.erp-dev-docs-tree')
   await tree.waitFor()
   const geometry = await page.locator('.erp-dev-docs-page').evaluate((root) => {
-    const header = root.querySelector('.erp-dev-docs-header')
+    const header = root.querySelector(':scope > .erp-dev-docs-header')
+    const headerBox = header.getBoundingClientRect()
+    const controls = header.querySelector('.erp-dev-docs-controls')
+    const controlsBox = controls.getBoundingClientRect()
+    const views = header.querySelector('.erp-dev-workspace-tool-views')
+    const viewsBox = views?.getBoundingClientRect()
+    const fitsHeader = (box) => box.width > 0 && box.height > 0 &&
+      box.left >= headerBox.left - 1 && box.right <= headerBox.right + 1 &&
+      box.top >= headerBox.top - 1 && box.bottom <= headerBox.bottom + 1
     const sidebar = root.querySelector('.erp-dev-docs-sidebar')
     const shellBox = root
       .querySelector('.erp-dev-docs-shell')
@@ -86,22 +94,33 @@ export async function assertDevDocsDirectorySpace(page, assert) {
     const dividerBox = root
       .querySelector('.erp-dev-docs-divider')
       .getBoundingClientRect()
-    const treeBox = sidebar
+    const directory = sidebar.querySelector('.erp-dev-docs-sidebar__section--tree')
+    const directoryBox = directory.getBoundingClientRect()
+    const sidebarStyle = getComputedStyle(sidebar)
+    const treeBox = directory
       .querySelector('.erp-dev-docs-tree')
       .getBoundingClientRect()
-    const controls =
+    const controlSelector =
       '.erp-dev-docs-lifecycle, .erp-dev-docs-search, [role="group"][aria-label="项目文档搜索范围"]'
     return {
       shellWidth: shellBox.width,
+      viewsFit: Boolean(viewsBox && fitsHeader(viewsBox) && [...views.querySelectorAll('a')].every((link) => fitsHeader(link.getBoundingClientRect()))),
+      controlsFit: fitsHeader(controlsBox) && [...controls.querySelectorAll(':scope > *, .ant-segmented-item')].every((control) => fitsHeader(control.getBoundingClientRect())),
+      navigationOverlapsControls: Boolean(viewsBox && viewsBox.right > controlsBox.left + 1 && controlsBox.right > viewsBox.left + 1 &&
+        viewsBox.bottom > controlsBox.top + 1 && controlsBox.bottom > viewsBox.top + 1),
+      contentClearance: shellBox.top - Math.max(headerBox.bottom, controlsBox.bottom),
       sidebarWidth: sidebarBox.width,
       dividerWidth: dividerBox.width,
       readerWidth: readerBox.width,
-      headerControls: header.querySelectorAll(controls).length,
-      sidebarControls: sidebar.querySelectorAll(controls).length,
+      headerControls: header.querySelectorAll(controlSelector).length,
+      sidebarControls: sidebar.querySelectorAll(controlSelector).length,
       repeatedPaths: sidebar.querySelectorAll('.erp-dev-docs-tree__doc-path, .erp-dev-docs-pinned__path').length,
       readableDirectory: sidebar.querySelector('[data-dev-doc-dir="docs"]')?.textContent,
-      treeRatio: treeBox.height / sidebarBox.height,
-      directoryTop: treeBox.top - sidebarBox.top,
+      treeRatio: treeBox.height / directoryBox.height,
+      directoryTop: treeBox.top - directoryBox.top,
+      directoryBottomDelta: sidebarBox.bottom - directoryBox.bottom -
+        Number.parseFloat(sidebarStyle.paddingBottom) -
+        Number.parseFloat(sidebarStyle.borderBottomWidth),
       bottomDelta:
         shellBox.bottom -
         root.getBoundingClientRect().bottom +
@@ -115,6 +134,9 @@ export async function assertDevDocsDirectorySpace(page, assert) {
     422,
     geometry.shellWidth - geometry.dividerWidth - 480
   )
+  assert(geometry.viewsFit && geometry.controlsFit, `工具导航与检索控件完整位于共享页头内：${JSON.stringify(geometry)}`)
+  assert.equal(geometry.navigationOverlapsControls, false, '工具导航与文档检索可以换行并留出各自的操作空间')
+  assert(geometry.contentClearance >= 0, `检索页头不得遮住目录和阅读区，实测间距 ${geometry.contentClearance}px`)
   assert(
     Math.abs(geometry.sidebarWidth - expectedSidebarWidth) <= 1,
     `文档目录默认宽 422 像素并随窗口收窄，预期 ${expectedSidebarWidth}px，实测 ${geometry.sidebarWidth}px`
@@ -128,8 +150,9 @@ export async function assertDevDocsDirectorySpace(page, assert) {
   assert.equal(geometry.sidebarControls, 0, '目录栏不再重复放置检索控件')
   assert.equal(geometry.repeatedPaths, 0, '目录只展示标题，完整路径在提示和阅读栏中保留')
   assert(geometry.readableDirectory.includes('项目文档'), '目录以可读主题名导航')
-  assert(geometry.treeRatio >= 0.78, '收起置顶时，目录应占据侧栏主要高度')
-  assert(geometry.directoryTop <= 110, '目录应紧接置顶和目录标题')
+  assert(geometry.treeRatio >= 0.78, '目录树应占据目录面板的主要高度')
+  assert(geometry.directoryTop <= 110, '目录树应紧接目录标题')
+  assert(Math.abs(geometry.directoryBottomDelta) <= 1, '目录面板填满置顶区之外的侧栏空间')
   assert(Math.abs(geometry.bottomDelta) <= 1, '目录与正文应填满页头之外的视口')
   assert(Math.abs(geometry.readerBottomDelta) <= 1, '目录与正文底边应对齐')
   assert.equal(

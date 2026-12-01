@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, Tag, Typography } from 'antd'
+import { Button, Space, Tag, Typography } from 'antd'
 import AppModal from '@/common/components/modal/AppModal'
 import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
 import { buildBusinessFlowMermaid } from '@/common/components/diagram/mermaidGraph.mjs'
@@ -8,6 +8,9 @@ import { buildRuntimeProcessSelection } from '../../config/devFlowStateCatalog.m
 import { WorkbenchNotice, WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
 import { ProcessDefinitionCard } from '../../components/flow-state/RuntimeView.jsx'
 import { CustomerConfigTrace } from './CustomerConfigTrace.jsx'
+import CustomerDraftFlowSelection, { draftRuntimeSelections } from './CustomerDraftFlowSelection.jsx'
+import { customerDraftFailureMessage } from './presentation.jsx'
+import CustomerFlowCandidateReceipt from './CustomerFlowCandidateReceipt.jsx'
 
 const { Text } = Typography
 
@@ -38,8 +41,14 @@ function PolicyDeclarationDiagram({ policy }) {
   )
 }
 
-export default function CustomerStrategyReview({ summary, onOpenReference, disabled = false }) {
+export default function CustomerStrategyReview({
+  summary, onOpenReference, onUpdateDraftProcesses, onPrepareProcessCandidate, disabled = false,
+}) {
   const [selectedKey, select] = useState('')
+  const [draftSelection, setDraftSelection] = useState(null)
+  const [draftError, setDraftError] = useState('')
+  const [candidate, setCandidate] = useState(null)
+  const [checked, setChecked] = useState(null)
   const { flows, policies } = useMemo(() => {
     const flows = summary.runtimeProcessSelections.map((item, index) => {
       const selection = buildRuntimeProcessSelection(item, summary.customerKey, summary.sourcePath)
@@ -64,6 +73,34 @@ export default function CustomerStrategyReview({ summary, onOpenReference, disab
     ? current.policy.status === 'preview_only' ? '仅预览 · 不执行' : '草案状态待核对'
     : '发布候选 · 未核验目标'
   const traceKey = current?.policy ? 'processPolicies' : 'runtimeProcessSelections'
+  const canEditDraft = Boolean(onUpdateDraftProcesses && summary.status === 'draft' &&
+    summary.sourcePath.endsWith('/customerPackage.json') &&
+    flows.every(({ selection }) => selection.canonicalProcessDefinition))
+  const openDraftEditor = () => {
+    setDraftError('')
+    setCandidate(null)
+    setChecked(null)
+    setDraftSelection(Object.fromEntries(flows.map(({ selection }) =>
+      [selection.processKey, selection.canonicalProcessDefinition.key])))
+  }
+  const submitDraft = async (save = false) => {
+    setDraftError('')
+    try {
+      const submit = save ? onUpdateDraftProcesses : onPrepareProcessCandidate
+      const result = await submit({
+        customerKey: summary.customerKey,
+        expectedRuntimeProcessSelections: summary.runtimeProcessSelections,
+        runtimeProcessSelections: draftRuntimeSelections(draftSelection),
+      })
+      if (save) window.location.reload()
+      else {
+        setCandidate(result.candidate)
+        setChecked(result.validatedProcesses)
+      }
+    } catch (failure) {
+      if (failure?.name !== 'AbortError') setDraftError(customerDraftFailureMessage(failure?.draftCode))
+    }
+  }
 
   return (
     <WorkbenchSection
@@ -71,9 +108,15 @@ export default function CustomerStrategyReview({ summary, onOpenReference, disab
       className="erp-dev-customer-panel erp-dev-customer-panel--wide"
       title="本包的流程与策略"
       description={`${summary.runtimeProcessSelections.length} 项流程选择 · ${summary.processPolicies.length} 条策略草案`}
-      tools={onOpenReference ? (
-        <Button disabled={disabled} onClick={onOpenReference}>其他草案与通用审批规则</Button>
-      ) : null}
+      tools={(
+        <Space wrap>
+          {canEditDraft ? <Button disabled={disabled} onClick={openDraftEditor}>编辑草稿流程</Button> : null}
+          {!canEditDraft && onPrepareProcessCandidate && flows.every(({ selection }) => selection.canonicalProcessDefinition) ? (
+            <Button disabled={disabled} onClick={openDraftEditor}>生成流程候选</Button>
+          ) : null}
+          {onOpenReference ? <Button disabled={disabled} onClick={onOpenReference}>其他草案与通用审批规则</Button> : null}
+        </Space>
+      )}
     >
       <WorkbenchSection flat headingLevel={3} title="发布候选流程" description="发布候选 · 未核验目标">
         {flows.length ? (
@@ -133,6 +176,45 @@ export default function CustomerStrategyReview({ summary, onOpenReference, disab
         ) : <Text type="secondary">暂无流程策略草案</Text>}
       </WorkbenchSection>
       <AppModal
+        title={canEditDraft ? '编辑草稿流程' : '生成流程候选'}
+        open={draftSelection !== null}
+        width={640}
+        okText={canEditDraft ? '校验并保存' : '校验候选'}
+        onOk={() => submitDraft(canEditDraft)}
+        onCancel={() => { if (!disabled) setDraftSelection(null) }}
+        confirmLoading={disabled}
+        cancelButtonProps={{ disabled }}
+        closable={!disabled}
+        keyboard={!disabled}
+        maskClosable={!disabled}
+        destroyOnHidden
+      >
+        {draftSelection ? (
+          <CustomerDraftFlowSelection
+            editing
+            disabled={disabled}
+            overrides={draftSelection}
+            templateSelections={summary.runtimeProcessSelections}
+            checked={checked}
+            onChange={(processKey, key) => {
+              setCandidate(null)
+              setChecked(null)
+              setDraftSelection((previous) => {
+                const next = { ...previous }
+                if (key) next[processKey] = key
+                else delete next[processKey]
+                return next
+              })
+            }}
+          />
+        ) : null}
+        {canEditDraft && onPrepareProcessCandidate ? (
+          <Button disabled={disabled} onClick={() => submitDraft()}>核对本次走法</Button>
+        ) : null}
+        {!canEditDraft && candidate ? <CustomerFlowCandidateReceipt key={candidate.previewRevision} candidate={candidate} /> : null}
+        {draftError ? <WorkbenchNotice tone="error" title={draftError} /> : null}
+      </AppModal>
+      <AppModal
         title={current?.label}
         open={Boolean(current)}
         width={1080}
@@ -148,7 +230,7 @@ export default function CustomerStrategyReview({ summary, onOpenReference, disab
               <PolicyDeclarationDiagram key={current.value} policy={current.policy} />
             ) : current.selection.canonicalProcessDefinition ? (
               <>
-                <Text type="secondary">图为产品登记的流程定义。目标环境的审批条件、负责人和在途实例需另行核对。</Text>
+                <Text type="secondary">图为产品基准走法。生成流程候选可核对本包的审批路线，目标环境以生效读回为准。</Text>
                 <ProcessDefinitionCard key={current.value} definition={current.selection.canonicalProcessDefinition} />
               </>
             ) : <WorkbenchNotice tone="warning" title="此流程选择未匹配登记定义" description="请在工作区配置中核对流程、变体、版本和业务来源。" />}

@@ -71,7 +71,7 @@ function OtherProcessDrafts({ summary, registryChecks }) {
 }
 
 export function CustomerConfigReview({
-  route, disabled, onlyOverrides, onOnlyOverridesChange,
+  route, disabled, onlyOverrides, onOnlyOverridesChange, onUpdateDraftProcesses, onPrepareProcessCandidate,
 }) {
   const { overview, activeSection, activeDetail } = route
   const exportOpen = activeDetail === DETAIL_EXPORT
@@ -167,6 +167,8 @@ export function CustomerConfigReview({
                 <CustomerStrategyReview
                   summary={customerPackageSummary}
                   disabled={disabled}
+                  onUpdateDraftProcesses={onUpdateDraftProcesses}
+                  onPrepareProcessCandidate={onPrepareProcessCandidate}
                   onOpenReference={() => route.selectDetail(DETAIL_STRATEGY)}
                 />
               </Suspense>

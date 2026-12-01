@@ -72,9 +72,9 @@ test('dev navigation shows the latest route intent while a lazy route is pending
   assert.match(devPageNavSource, /aria-busy=\{routePending \|\| undefined\}/u)
   assert.equal(
     devPageNavSource.match(
-      /onClick=\{\(event\) =>\s*handleRouteIntent\(event, (?:area\.route|item\.route, item\.search)\)\s*\}/gu
+      /onClick=\{\(event\) => (?:workspace\.)?selectTool\(event,/gu
     )?.length,
-    2
+    3
   )
 })
 
@@ -122,15 +122,15 @@ test('browser Back clears a pending target while Forward projects its new target
 test('dev navigation preloads routes on pointer and keyboard intent', () => {
   assert.equal(
     devPageNavSource.match(
-      /onPointerEnter=\{\(\) => handleRoutePreload\((?:item|area)\.route\)\}/gu
+      /onPointerEnter=\{\(\) => preloadDevRoute\((?:item|area|view)\.route\)\}/gu
     )?.length,
-    2
+    3
   )
   assert.equal(
     devPageNavSource.match(
-      /onFocus=\{\(\) => handleRoutePreload\((?:item|area)\.route\)\}/gu
+      /onFocus=\{\(\) => preloadDevRoute\((?:item|area|view)\.route\)\}/gu
     )?.length,
-    2
+    3
   )
 })
 

@@ -18,6 +18,7 @@ import { businessChainApprovalChoices } from '../../config/devBusinessChainReadi
 import { buildDevFlowStateRuleGraph } from '../../pages/devFlowStateRulePresentation.mjs'
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
 import { ChainApprovalDetails } from './BusinessChainReadingDetails.jsx'
+import { WorkbenchFacts } from '../WorkbenchPattern.jsx'
 
 export function ChainDesignEvidence({ evidence }) {
   if (!evidence) return null
@@ -149,6 +150,7 @@ export default function BusinessChainDesignDetails({
   onCanvas,
 }) {
   const [tab, setTab] = useState('neighbors')
+  const runtimePorts = node.processNode ? node.source.ports : null
   const approvals = useMemo(() => businessChainApprovalChoices(catalog, library, node), [catalog, library, node])
   const handoffs = catalog.businessChainOverview.relations.filter((relation) => relation.fromChainKey === node.chainKey)
   const context = businessChainNodeContext(library, node.id)
@@ -359,6 +361,23 @@ export default function BusinessChainDesignDetails({
         </div>
       ) : (
         <div className="erp-chain-design__related">
+          {runtimePorts ? (
+            <section aria-label="正式交接端口">
+              <h4>正式交接</h4>
+              <WorkbenchFacts
+                items={[
+                  { label: '同一业务来源', value: <code>{runtimePorts.businessRefType}</code> },
+                  { label: '必需输入', value: runtimePorts.input.kind === 'business_source' ? '启动时登记的来源单据' : <code>{runtimePorts.input.evidence}</code> },
+                  ...runtimePorts.outputs.map(({ to, evidence }) => ({
+                    key: to,
+                    label: library.byId.get(`process:${node.chainKey}:${node.processNode.definitionKey}:${to}`).label,
+                    value: <code>{evidence}</code>,
+                  })),
+                  ...(!runtimePorts.outputs.length ? [{ label: '结果', value: '流程在此结束' }] : []),
+                ]}
+              />
+            </section>
+          ) : null}
           {!node.steps.length ? (
             <p>
               <strong>办理岗位：</strong>
@@ -398,7 +417,7 @@ export default function BusinessChainDesignDetails({
               </section>
             ))
           )}
-          {!node.steps.length ? (
+          {!node.steps.length && !runtimePorts ? (
             <p>
               按该流程节点的已登记上下游办理；当前目录没有单独登记领域动作合同。
             </p>

@@ -252,11 +252,29 @@ export const BUSINESS_RULES = Object.freeze([
   ),
   rule(
     "purchase-approval", "采购审批任务与拒绝终点", "boundary", "workflow",
-    "审批节点由流程运行时创建；批准与拒绝按各自分支结束，审批任务完成不等于入库或应付过账。",
+    "需人工审批时才创建采购审批任务。通过或拒绝后，服务端调用对应命令结算采购订单，库存和应付仍由各自入口办理。",
     [
       source("biz/process_runtime_test.go", "TestProcessRuntimeUsecaseStartProcessInstanceActivatesFirstWaitingApprovalNode", "server"),
       source("biz/process_runtime_test.go", "TestProcessRuntimeUsecaseStandardApprovalRejectionCompletesTerminalBranch", "server"),
       source("data/process_runtime_source_order_postgres_test.go", "TestProcessRuntimePostgresPurchaseApprovalRejectionTerminatesSourceAndProcess"),
+    ],
+  ),
+  rule(
+    "purchase-approval-routing", "独立采购单的审批策略", "boundary", "workflow",
+    "审批设置缺失或停用时阻断新流程。全部审批模式要求人工审批。金额模式仅在单据币种一致且金额严格低于正门槛时免人工审批；达到门槛、金额缺失或币种不同时仍需人工审批。免审与人工通过均走同一采购批准命令，已启动实例沿用冻结的配置版本。",
+    [
+      source("biz/customer_config_approval_settings_test.go", "TestDisabledApprovalBlocksNewRuntimeBeforeProcessCreation", "server"),
+      source("biz/order_approval_condition_test.go", "TestOrderApprovalDecisionThresholdAndDurableBranch", "server"),
+      source("biz/order_approval_condition_test.go", "TestApprovalSettingsConditionPreviewAndFrozenContract", "server"),
+      source("data/order_approval_condition_test.go", "TestOrderApprovalConditionSourceTransactionAndRouting", "server"),
+    ],
+  ),
+  rule(
+    "purchase-approval-recovery", "采购批准与原意图恢复", "transaction", "workflow",
+    "采购批准命令在同一事务写订单批准和命令回执。原任务动作精确重试时继续同一流程节点；已有持久回执时仅继续结算，保留原审批决定。",
+    [
+      source("biz/process_runtime_test.go", "TestProcessRuntimeUsecaseExecuteDomainCommandNodeReplaysStoredResultAfterNodeCommitFailure", "server"),
+      source("service/jsonrpc_workflow_test.go", "TestJsonrpcDispatcher_LinkedProcessReconciliationFailureKeepsMutationRetryable", "server"),
     ],
   ),
   rule(

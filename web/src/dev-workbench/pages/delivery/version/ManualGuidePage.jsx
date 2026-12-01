@@ -111,7 +111,6 @@ export default function ManualGuidePage() {
   return (
     <div className="erp-dev-hub-page erp-dev-tool-page erp-dev-version-guide-page">
       <DevPageHeader
-        className="erp-dev-hub-header"
         title={
           <div className="erp-dev-hub-header__copy">
             <span className="erp-dev-hub-header__icon">

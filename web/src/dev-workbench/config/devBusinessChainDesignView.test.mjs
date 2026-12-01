@@ -423,7 +423,7 @@ test('密集全图避让交叉并控制绕行，断口保留连续命中路径',
     scope: 'whole', mode, layout, layers: CHAIN_READING_LAYERS.map(({ value }) => value), viewportSize: { width: 1280, height: 720 },
   })
   const routes = routeBusinessChainEdges(graph)
-  assert.equal(routes.length, 207)
+  assert.equal(routes.length, 206, '完整图仅走登记边，收付款审批须经过执行交接')
   let count = 0
   let length = 0
   for (const [index, route] of routes.entries()) {

@@ -6,6 +6,7 @@ import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Table from '@/common/components/table/AppTable'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import SearchInput from '@/common/components/SearchInput'
+import AppSelect from '@/common/components/select/AppSelect.jsx'
 import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
 import { readIntegrationEvidence } from '../config/devIntegration.mjs'
 import {
@@ -27,6 +28,7 @@ import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 const gateLabel = (key) =>
   ({ server: 'Go 后端单元与合同', web: 'Node.js 前端回归', postgres: '隔离 PostgreSQL' })[key]
 const categoryLabel = Object.fromEntries(BUSINESS_RULE_CATEGORIES.map(({ value, label }) => [value, label]))
+const ruleCategories = [{ value: 'all', label: '全部专项' }, ...BUSINESS_RULE_CATEGORIES]
 
 function RuleStatus({ status }) {
   const [label, color] =
@@ -179,7 +181,14 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, reportRea
           </>
         )}
       >
-        {!pageTabs ? <FilterChipGroup
+        {pageTabs ? <AppSelect
+          className="erp-dev-business-rules__category"
+          aria-label="关键规则专项"
+          placeholder="全部专项"
+          value={filters.category || undefined}
+          onChange={(value) => update('ruleCategory', value === 'all' ? '' : value)}
+          options={ruleCategories}
+        /> : <FilterChipGroup
           allowClear
           label="关键规则专项"
           aria-label="关键规则专项"
@@ -192,7 +201,7 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, reportRea
               label,
             })),
           ]}
-        /> : null}
+        />}
         <SearchInput
           aria-label="搜索关键规则"
           placeholder="搜规则或业务"
@@ -201,9 +210,9 @@ export default function DevBusinessRulesPanel({ report, reportCurrent, reportRea
           onSearch={(value) => update('ruleQuery', value)}
           allowClear
         />
-        {sourceControl}
       </WorkbenchToolbar>
       <WorkbenchToolbar className="erp-dev-business-rules__context" tools={evidenceTools}>
+        {sourceControl}
         <WorkbenchFacts items={[reportFact, databaseFact].filter(Boolean)} aria-live="polite" />
       </WorkbenchToolbar>
       {reportNotice}

@@ -7,7 +7,8 @@ import AppEmpty from '@/common/components/empty/AppEmpty.jsx'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import OverlayScopeProvider from '@/common/components/overlay/OverlayScopeProvider.jsx'
 import AppTable from '@/common/components/table/AppTable'
-import { DEV_FLOW_EXPLORER_ROUTE, DEV_VISUALIZATION_ROUTE, DEV_WORKBENCH_AREA_KEYS, DEV_WORKSPACE_NAV_ITEMS, getDevSecondaryNavItems } from '../config/devRoutes.mjs'
+import { DEV_FLOW_EXPLORER_ROUTE, DEV_VISUALIZATION_ROUTE, DEV_WORKBENCH_AREA_KEYS, DEV_WORKSPACE_NAV_ITEMS } from '../config/devRoutes.mjs'
+import { resolveDevWorkspaceTool } from '../config/devWorkspaceTools.mjs'
 import useDevVisualizationInspection from '../hooks/useDevVisualizationInspection.js'
 import GraphExample from './DevVisualizationGraphExample.jsx'
 import { WorkbenchNotice, WorkbenchSection } from './WorkbenchPattern.jsx'
@@ -40,14 +41,13 @@ const RECEIPT_RULE = {
   ],
 }
 const areas = DEV_WORKSPACE_NAV_ITEMS.filter((item) => item.key !== DEV_WORKBENCH_AREA_KEYS.overview)
-const visualizationEntry = getDevSecondaryNavItems(DEV_WORKBENCH_AREA_KEYS.developmentResources)
-  .find(({ route }) => route === DEV_VISUALIZATION_ROUTE)
+const visualizationEntry = resolveDevWorkspaceTool(DEV_VISUALIZATION_ROUTE).tool
 const WORKBENCH_TREE = {
   direction: 'TB',
   nodes: [
     { key: 'root', label: '研发效能工作台', description: '按各责任区的主要任务分类。' },
     ...areas.map(({ key, label, description }) => ({ key, label, description })),
-    { key: visualizationEntry.key, label: visualizationEntry.label, description: '在开发资源中查表达选用规则和项目图例。' },
+    { key: visualizationEntry.key, label: visualizationEntry.label, description: visualizationEntry.description },
   ],
   edges: [
     ...areas.map(({ key }) => ({ from: 'root', to: key })),
@@ -70,7 +70,7 @@ function ReceiptRuleExample({ title, onNavigate }) {
 }
 
 function WorkbenchTreeExample({ title }) {
-  return <GraphExample flow={WORKBENCH_TREE} initial={visualizationEntry.key} title={title} legend="连线表示归属。同级责任区并列，开发资源只举可视化规范为例。" relationships />
+  return <GraphExample flow={WORKBENCH_TREE} initial={visualizationEntry.key} title={title} legend="连线表示归属。研发资源中的文档与规范可查项目图例。" relationships />
 }
 
 const TRACE_ITEMS = [
@@ -587,7 +587,7 @@ export const VISUALIZATION_EXAMPLES = Object.freeze({
   ],
 })
 
-export function VisualizationExample({ example: { value, label, title, Component }, active, mounted, tabbed, onNavigate }) {
+export function VisualizationExample({ example: { value, label, title, Component }, active, mounted, tabbed, onNavigate, rememberReadingPosition }) {
   const containerRef = useRef(null)
   return (
     <OverlayScopeProvider enabled={false} visible={active} portalScoped containerRef={containerRef} scopeKey={value}>
@@ -601,7 +601,7 @@ export function VisualizationExample({ example: { value, label, title, Component
       >
         {mounted ? (
           <Suspense fallback={<WorkbenchNotice tone="loading" title={`正在载入${label}`} />}>
-            <Component title={title} onNavigate={onNavigate} />
+            <Component title={title} onNavigate={onNavigate} rememberReadingPosition={rememberReadingPosition} />
           </Suspense>
         ) : null}
       </div>

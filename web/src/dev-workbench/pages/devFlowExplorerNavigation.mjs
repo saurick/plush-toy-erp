@@ -16,6 +16,8 @@ export const DEV_FLOW_EXPLORER_VERIFICATION_KEYS = Object.freeze({
 export function resolveDevFlowExplorerEntry(params, catalog) {
   const { step, panel, batch } = DEV_FLOW_EXPLORER_VERIFICATION_KEYS
   if (params.size === 1 && params.get('new') === 'blank') return { entry: null, startBlank: true }
+  if (params.size === 1 && params.get('library') === 'all') return { entry: { openLibrary: true } }
+  if (params.size === 1 && params.get('view') === 'design') return { entry: null, startDesign: true }
   for (const key of params.keys()) {
     if (!['chain', 'node', step, panel, batch].includes(key) || params.getAll(key).length !== 1) {
       return { error: '探索入口无效，请从「业务链路」重新选择。' }

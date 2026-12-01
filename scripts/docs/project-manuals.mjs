@@ -11,6 +11,7 @@ import { ROLE_HELP_GUIDES } from "../../web/src/erp/config/roleHelpContent.mjs";
 import { getHelpReadingCatalog, HELP_REFERENCE_PAGES } from "../../web/src/erp/config/helpManualCatalog.mjs";
 import { getRoleHelpScenarios } from "../../web/src/erp/config/helpScenarios.mjs";
 import { getProjectManualDocuments } from "../../web/src/erp/config/projectManuals.mjs";
+import { DEV_LEGACY_WORKSPACE_ENTRIES, DEV_WORKSPACE_TOOLS } from "../../web/src/dev-workbench/config/devWorkspaceTools.mjs";
 import {
   renderBusinessHandbookHtml,
   renderProjectManualHtml,
@@ -140,8 +141,16 @@ export async function generateRuntimeProjectManuals({ check = false } = {}) {
     "handbookIntroductions", "handbookPageAdditions", getBusinessHandbookIntroductions(),
   );
   const booksExpected = replaceSnapshot(helpExpected, "projectManualBooks", "referenceDocs", prototypeBooks);
-  const prototypeExpected = renderDesignDirectoryStyle(booksExpected, directoryStyles);
-  if (check && prototypeCurrent !== prototypeExpected) throw new Error("交互稿的手册或目录样式与正式来源不同步，请重新生成项目手册");
+  const legacyEntries = replaceSnapshot(booksExpected, "devWorkspaceLegacyEntries", "devDesignAreas", DEV_LEGACY_WORKSPACE_ENTRIES.map(
+    ({ label, route, search, description }) => [label, route + search, description],
+  ));
+  const workspaceExpected = replaceSnapshot(legacyEntries, "devWorkspaceToolEntries", "devWorkspaceLegacyEntries", DEV_WORKSPACE_TOOLS.map(
+    ({ areaKey, label, route, search, description, views }) => [
+      areaKey, label, route + search, description, views.map((view) => [view.label, view.route + view.search]),
+    ],
+  ));
+  const prototypeExpected = renderDesignDirectoryStyle(workspaceExpected, directoryStyles);
+  if (check && prototypeCurrent !== prototypeExpected) throw new Error("交互稿的手册、工作台入口或目录样式与正式来源不同步，请重新生成项目手册");
   if (!check && prototypeCurrent !== prototypeExpected) await writeFile(prototypePath, prototypeExpected);
 }
 

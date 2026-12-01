@@ -70,6 +70,7 @@ function reportFixture() {
             actions: ['读取应付'],
             results: ['可读取'],
             facts: ['应付事实'],
+            evidence: [{ path: 'evidence/readback.json', label: '入口读回' }],
           },
         ],
         scenarios: [
@@ -179,7 +180,9 @@ function request(
 
 test('audit reads frozen failures and evidence while keeping current source distinct', async (t) => {
   const { service } = await fixture(t)
-  assert.equal((await service.list()).batches[0].status, 'ready')
+  const [indexed] = (await service.list()).batches
+  assert.equal(indexed.status, 'ready')
+  assert.deepEqual(indexed.stepKeysWithEvidence, { purchase_posting_corrections: ['payable'] })
   const result = await service.report(batch)
   assert.equal(result.freshness, 'historical')
   assert.equal(result.report.chains[0].status, 'failed')

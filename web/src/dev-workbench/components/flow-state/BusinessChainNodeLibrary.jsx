@@ -328,12 +328,15 @@ export default function BusinessChainNodeLibrary({
         </div>
       )}
       {connecting && (
-        <Checkbox
-          checked={nextOnly}
-          onChange={(event) => setNextOnly(event.target.checked)}
-        >
-          只看已登记衔接规则的下一步
-        </Checkbox>
+        <div>
+          <Checkbox
+            checked={nextOnly}
+            onChange={(event) => setNextOnly(event.target.checked)}
+          >
+            只看已登记衔接规则的下一步
+          </Checkbox>
+          {allowed?.size > 1 ? <p>有多个已登记去向，请核对条件后选择。</p> : null}
+        </div>
       )}
       <div ref={listRef} className="erp-chain-design__library-list erp-directory-list" aria-label={editingView ? '可加入的节点' : '匹配节点'}>
         {entries.map((entry) => {

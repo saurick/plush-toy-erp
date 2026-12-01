@@ -26,6 +26,7 @@ test('探索入口校验链路、节点归属及重复参数', () => {
     'new=unknown',
     'new=blank&new=blank',
     'new=blank&chain=purchase_to_inventory',
+    'view=design&chain=purchase_to_inventory',
     'chain=sales_to_production&step=unknown',
     'chain=sales_to_production&panel=rules',
     'chain=sales_to_production&batch=rules-20261103',
@@ -48,6 +49,10 @@ test('显式空白入口独立于链路定位，不提供含糊的组合参数',
   assert.deepEqual(
     resolveDevFlowExplorerEntry(new URLSearchParams('new=blank'), catalog),
     { entry: null, startBlank: true }
+  )
+  assert.deepEqual(
+    resolveDevFlowExplorerEntry(new URLSearchParams('view=design'), catalog),
+    { entry: null, startDesign: true }
   )
 })
 

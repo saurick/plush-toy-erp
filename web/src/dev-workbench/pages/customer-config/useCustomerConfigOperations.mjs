@@ -25,6 +25,7 @@ export function useCustomerConfigOperations({
   const [draftCreating, setDraftCreating] = useState(false)
   const [dryRunState, setDryRunState] = useState({ status: 'idle' })
   const [currentRelease, setCurrentRelease] = useState({ status: 'idle' })
+  const [releaseTarget, setReleaseTarget] = useState('')
   const [releaseBatchesState, setReleaseBatchesState] = useState({
     status: 'idle',
     batches: [],
@@ -86,14 +87,15 @@ export function useCustomerConfigOperations({
     releaseBatchesState.batches.includes(requestedReleaseBatch)
       ? requestedReleaseBatch
       : ''
-  const previousRelease = releaseHistoryForBatch(
+  const previousRelease = releaseTarget && releaseHistoryForBatch(
     historyState.operations,
-    releaseBatch
+    releaseBatch,
+    releaseTarget
   )
   // A stored check belongs to its original source snapshot. It cannot qualify
   // the current working tree or a different evidence batch for publication.
   const releaseState =
-    currentRelease.releaseBatch === releaseBatch && releaseBatch
+    currentRelease.releaseBatch === releaseBatch && releaseBatch && currentRelease.deploymentTarget === releaseTarget
       ? currentRelease
       : previousRelease
         ? {
@@ -112,6 +114,7 @@ export function useCustomerConfigOperations({
     setDraftCreating(false)
     setDryRunState({ status: 'idle' })
     setCurrentRelease({ status: 'idle' })
+    setReleaseTarget('')
     setReleaseBatchesState({ status: 'idle', batches: [] })
     setHistoryState({ status: 'idle', operations: [] })
     inFlightRef.current = false
@@ -251,7 +254,7 @@ export function useCustomerConfigOperations({
     return response.json()
   }
 
-  const requestCreateDraft = async (input) => {
+  const requestDraftMutation = async (input) => {
     if (isMutationRunning || inFlightRef.current) {
       throw Object.assign(new Error('客户配置操作正在进行'), { draftCode: 'draft_workspace_busy' })
     }
@@ -265,7 +268,13 @@ export function useCustomerConfigOperations({
       if (result.status !== 'success' || result.customerKey !== input.customerKey) {
         throw new Error('客户草稿回执不匹配')
       }
-      return result.customerKey
+      if (input.runtimeProcessSelections?.length && (!result.validatedProcesses?.previewRevision ||
+        !input.runtimeProcessSelections.every(({ processKey, variantKey }) =>
+          result.validatedProcesses.nodeKeys?.[processKey]?.length &&
+          result.validatedProcesses.processHandoffs?.[`${processKey}/${variantKey}`]?.length))) {
+        throw new Error('客户草稿流程验收回执不匹配')
+      }
+      return result
     } finally {
       if (draftAbortRef.current === controller) {
         draftAbortRef.current = null
@@ -274,6 +283,9 @@ export function useCustomerConfigOperations({
       }
     }
   }
+  const requestCreateDraft = async (input) => (await requestDraftMutation(input)).customerKey
+  const requestUpdateDraftProcesses = (input) => requestDraftMutation({ ...input, action: 'update-processes' })
+  const requestProcessCandidate = (input) => requestDraftMutation({ ...input, action: 'prepare-process-candidate' })
 
   const handleRunDryRun = async () => {
     if (isMutationRunning || inFlightRef.current || !api.canRunUiDryRun) return
@@ -319,7 +331,7 @@ export function useCustomerConfigOperations({
       isMutationRunning ||
       inFlightRef.current ||
       !api.canCheckReleaseReadiness ||
-      !releaseBatch
+      !releaseBatch || !releaseTarget
     ) {
       return
     }
@@ -330,13 +342,14 @@ export function useCustomerConfigOperations({
     releaseAbortRef.current = controller
     const current = () =>
       !controller.signal.aborted && releaseRequestRef.current === id
-    setCurrentRelease({ status: 'checking', releaseBatch })
+    setCurrentRelease({ status: 'checking', releaseBatch, deploymentTarget: releaseTarget })
     try {
       const result = await postBridge(
         api.uiReleaseReadinessApiPath,
         {
           customerKey,
           releaseBatch,
+          deploymentTarget: releaseTarget,
           idempotencyKey: createDevCustomerConfigIdempotencyKey(
             'release-readiness',
             customerKey
@@ -345,11 +358,11 @@ export function useCustomerConfigOperations({
         controller
       )
       if (!current()) return
-      if (result.releaseBatch !== releaseBatch) {
-        throw new Error('发布检查返回的证据批次不匹配，请重新检查。')
+      if (result.releaseBatch !== releaseBatch || result.deploymentTarget !== releaseTarget) {
+        throw new Error('发布检查返回的证据批次或目标不匹配，请重新检查。')
       }
       const status = result.status === 'ready' ? 'success' : 'blocked'
-      setCurrentRelease({ status, result, releaseBatch })
+      setCurrentRelease({ status, result, releaseBatch, deploymentTarget: releaseTarget })
       message[status === 'success' ? 'success' : 'warning'](
         status === 'success' ? '发布检查已通过' : '发布检查未通过'
       )
@@ -358,6 +371,7 @@ export function useCustomerConfigOperations({
       setCurrentRelease({
         status: 'error',
         releaseBatch,
+        deploymentTarget: releaseTarget,
         error: getActionErrorMessage(error, '发布检查失败'),
       })
       message.error('发布检查失败')
@@ -373,9 +387,13 @@ export function useCustomerConfigOperations({
     releaseBatchesState,
     historyState,
     releaseBatch,
+    releaseTarget,
+    setReleaseTarget,
     isMutationRunning,
     draftCreating,
     requestCreateDraft,
+    requestUpdateDraftProcesses,
+    requestProcessCandidate,
     handleRunDryRun,
     requestApplyTestConfig: () => {
       if (isMutationRunning || inFlightRef.current) return

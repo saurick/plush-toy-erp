@@ -1,4 +1,5 @@
 import React from 'react'
+import { DevPageHeaderNavigation } from './DevPageNav.jsx'
 
 export default function DevPageHeader({
   title,
@@ -12,9 +13,7 @@ export default function DevPageHeader({
   return (
     <header {...props} className={`erp-dev-page-header ${className}`.trim()}>
       <div className="erp-dev-page-header__title">{title}</div>
-      {navigation ? (
-        <div className="erp-dev-page-header__navigation">{navigation}</div>
-      ) : null}
+      <DevPageHeaderNavigation>{navigation}</DevPageHeaderNavigation>
       {children}
       {tools ? (
         <div className="erp-dev-page-header__tools erp-dev-workbench-tools">

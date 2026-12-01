@@ -16,18 +16,93 @@ import {
 import { PurchaseSourceActions } from '../../common/consts/purchaseSourceActions.mjs'
 import { PermissionLabel } from '../../common/consts/permissions.generated.mjs'
 import {
+  approvalConditionSummary,
+  normalizeApprovalCondition,
+} from '../../common/utils/approvalCondition.mjs'
+import {
   CHAIN_AUDIT_BATCH_PATTERN,
   DEV_CHAIN_AUDIT_API,
   chainAuditArtifactURL,
+  chainAuditStepKeysWithEvidence,
   validateBusinessChainReport,
 } from './devBusinessChainAudit.mjs'
 import { requestWorkbenchJson } from './devWorkbenchRequest.mjs'
 import { inspectBusinessChainRuleResults } from '../../../../scripts/qa/lib/business-chain-rule-contract.mjs'
 
+const approvalKeyForProcess = {
+  sales_order_acceptance: 'sales_order',
+  material_supply: 'purchase_order',
+  finished_goods_delivery: 'shipment_finance',
+}
+
+export function chainStepApprovalSetting(step) {
+  const keys = [...new Set(step.processNodeRefs.map(({ processKey }) => approvalKeyForProcess[processKey]).filter(Boolean))]
+  return keys.length === 1 ? keys[0] : undefined
+}
+
+export function approvalFromPermissionSnapshot(snapshot, approvalKey) {
+  const settings = snapshot?.approval_settings
+  if (snapshot?.source !== 'local_development_read_only' ||
+    settings?.partial || settings?.source !== 'active_customer_config' ||
+    !settings.customer_key || settings.customer_key !== snapshot.customer_key ||
+    typeof settings.config_revision !== 'string' || !settings.config_revision.trim() ||
+    typeof settings.config_hash !== 'string' || !settings.config_hash.trim() ||
+    !Number.isFinite(Date.parse(snapshot.read_at)) || !Array.isArray(settings.items)) {
+    return null
+  }
+  const items = settings.items.filter((item) => item?.approval_key === approvalKey)
+  const [item] = items
+  if (items.length !== 1 || typeof item.configured !== 'boolean' ||
+    typeof item.enabled !== 'boolean' || (!item.configured && item.enabled)) return null
+  const readback = {
+    customerKey: settings.customer_key,
+    revision: settings.config_revision,
+    readAt: snapshot.read_at,
+  }
+  if (!item.configured) return { ...readback, policy: '未发布审批设置，新流程无法启动' }
+  if (!item.enabled) return { ...readback, policy: '审批事项已停用，新流程无法启动' }
+
+  const { condition, blocked_reasons: blockedReasons } = item
+  if (!['all', 'amount'].includes(condition?.mode) ||
+    typeof condition.amount !== 'string' || typeof condition.currency !== 'string') return null
+  try {
+    const normalized = normalizeApprovalCondition(approvalKey, condition)
+    if (normalized.mode !== condition.mode || normalized.amount !== condition.amount ||
+      normalized.currency !== condition.currency) return null
+    const policy = normalized.mode === 'all' ? '全部人工审批' :
+      `${approvalConditionSummary(approvalKey, normalized)}；同币种且严格低于门槛时免人工审批`
+    return {
+      ...readback,
+      policy,
+      noEligibleApprover: Array.isArray(blockedReasons) && blockedReasons.includes('no_eligible_approver'),
+    }
+  } catch {
+    return null
+  }
+}
+
+export function chainStepVerificationBatches(batches, chainKey, stepKey) {
+  return batches.filter((batch) =>
+    batch.status === 'ready' && batch.chainKeys.includes(chainKey) &&
+    Object.hasOwn(batch.stepKeysWithEvidence || {}, chainKey) &&
+    batch.stepKeysWithEvidence[chainKey].includes(stepKey)
+  )
+}
+
 export function chainStepSourceAccessFacts(step) {
-  return (step.sourceActionKeys || []).flatMap((key) => {
+  const labels = (keys) => keys.map((key) => PermissionLabel[key]).join('、')
+  const alternatives = (step.actionAccess || []).map(({ label, anyOf, required, sourcePermissions, additionalRead, condition }) => ({
+    label,
+    value: [
+      anyOf.length > 1 ? `具备其一：${labels(anyOf)}` : labels(anyOf),
+      required.length && `另需${labels(required)}`,
+      sourcePermissions.length && `来源只读：${labels(sourcePermissions)}`,
+      additionalRead && `${additionalRead.label}另需${PermissionLabel[additionalRead.permission]}`,
+      condition,
+    ].filter(Boolean).join('。'),
+  }))
+  const purchase = (step.sourceActionKeys || []).flatMap((key) => {
     const action = PurchaseSourceActions[key]
-    const labels = (keys) => keys.map((key) => PermissionLabel[key]).join('、')
     const facts = [
       { label: '本岗办理权限', value: PermissionLabel[action.permission] },
       { label: '来源只读权限', value: labels(action.sourcePermissions) },
@@ -42,6 +117,7 @@ value: action.sensitivePermissions.length
       ? facts.map((fact) => ({ ...fact, label: `${action.label}：${fact.label}` }))
       : facts
   })
+  return [...alternatives, ...purchase]
 }
 
 export function chainStepRuleRows(step, evidence = {}) {
@@ -81,12 +157,13 @@ time }
   }
   layers.push(layer('postgres', '真实数据库', 'postgres', evidence.evidence?.current ? '源码一致的数据库回执'
       : evidence.evidence?.run ? '历史数据库回执' : '未采集', evidence.evidence?.run?.finishedAt))
-  const observed = audit?.report?.chains.find((chain) => chain.key === audit.chainKey)?.steps.find((row) => row.key === step.key)
+  const observed = audit?.files?.some((file) => file.path === 'test-results.json') ? null :
+    audit?.report?.chains.find((chain) => chain.key === audit.chainKey)?.steps.find((row) => row.key === step.key)
   layers.push({
     key: 'chain',
 label: '链路实测',
     status: observed && !['not_proven', 'not_run'].includes(observed.status) ? 'stale' : 'missing',
-    source: observed ? audit.freshness === 'historical' ? '历史批次，不计入本次' : '批次未证明完整工作区一致' : '本批次没有此动作的实测证据',
+    source: observed ? audit.freshness === 'historical' ? '历史批次，不计入本次' : '批次未证明完整工作区一致' : '当前未读取此动作的链路实测',
     time: audit?.report?.generatedAt,
     observed,
   })
@@ -114,10 +191,19 @@ export async function readChainVerificationBatches({ signal, fetchImpl = globalT
   if (!Array.isArray(value.batches) || value.batches.length > 200 ||
     value.batches.some((batch) => !CHAIN_AUDIT_BATCH_PATTERN.test(batch.id) ||
       !['ready', 'invalid'].includes(batch.status) ||
-      (batch.status === 'ready' && (!Array.isArray(batch.chainKeys) || !batch.chainKeys.every((key) => typeof key === 'string') || !Number.isFinite(Date.parse(batch.generatedAt)))))) {
+      (batch.status === 'ready' && (!Array.isArray(batch.chainKeys) || !batch.chainKeys.every((key) => typeof key === 'string') ||
+        !Number.isFinite(Date.parse(batch.generatedAt)) || !validChainStepIndex(batch))))) {
     throw new Error('invalid chain report index')
   }
   return value.batches
+}
+
+function validChainStepIndex({ stepKeysWithEvidence = {}, chainKeys }) {
+  return stepKeysWithEvidence && typeof stepKeysWithEvidence === 'object' &&
+    !Array.isArray(stepKeysWithEvidence) &&
+    Object.entries(stepKeysWithEvidence).every(([chainKey, stepKeys]) =>
+      chainKeys.includes(chainKey) && Array.isArray(stepKeys) &&
+      stepKeys.every((key) => typeof key === 'string'))
 }
 
 // Reports retain their existing identity and count checks. Reading a step
@@ -176,11 +262,14 @@ export async function readChainAuditReport({
 }
 
 export async function readChainVerificationBatch({
-  batch, chain, signal, fetchImpl = globalThis.fetch,
+  batch, chain, stepKey, signal, fetchImpl = globalThis.fetch,
 }) {
   const value = await readChainAuditReport({ batch, signal, fetchImpl })
   if (!value.report.chains.some((row) => row.key === chain.key)) {
     throw new Error('链路报告范围不匹配')
+  }
+  if (stepKey && !chainAuditStepKeysWithEvidence(value.report, value.files)[chain.key]?.includes(stepKey)) {
+    throw new Error('本批次没有此动作的验证证据')
   }
   const result = { audit: { ...value, chainKey: chain.key }, ruleResult: null, error: '' }
   if (value.files.some((file) => file.path === 'test-results.json')) {

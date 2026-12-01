@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { Button, Typography } from 'antd'
 import { useSearchParams } from 'react-router-dom'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
@@ -24,20 +24,24 @@ const TASK_HANDLING_VIEWS = [
 
 export default function DevTaskHandlingPage() {
   const [params, setParams] = useSearchParams()
-  const [view, setView] = useState('list')
+  const view = params.get('view') === 'rules' ? 'rules' : 'list'
   const listScrollTop = useRef(null)
   const error = validateTaskHandlingSearch(params, DEV_FLOW_STATE_CATALOG)
   const showList = view === 'list'
   const changeView = (next) => {
     if (next === view) return
     if (showList) listScrollTop.current = window.scrollY
-    setView(next)
+    setParams((current) => {
+      const search = new URLSearchParams(current)
+      if (next === 'rules') search.set('view', next)
+      else search.delete('view')
+      return search
+    }, { preventScrollReset: true })
   }
 
   useLayoutEffect(() => {
     if (error) {
       listScrollTop.current = null
-      setView('list')
       return undefined
     }
     if (listScrollTop.current === null) return undefined

@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { buildRuntimePreviewManifest } from '../../scripts/qa/customer-config-runtime-manifest.mjs'
+import { createHash } from 'node:crypto'
+import {
+  buildRuntimeManifest, buildRuntimePreviewManifest, runCustomerConfigRuntimeManifest,
+} from '../../scripts/qa/customer-config-runtime-manifest.mjs'
+import { getCustomerPackage, getCustomerReleasePackage } from '../../config/customers/index.mjs'
+import { runCustomerConfigRelease } from '../../scripts/deploy/customer-config-release-execute.mjs'
 
 import {
   buildReleaseReadinessPaths,
@@ -114,6 +120,104 @@ const createDraftRequest = {
   url: '/__dev/api/customer-config/drafts',
   body: { customerKey: 'draft-toys', customerName: '测试玩具厂' },
 }
+
+test('workbench saves and revises both registered sales routes through the real compiler', async (t) => {
+  const { root, customers, index, template } = await draftWorkspace(t)
+  await symlink(fileURLToPath(new URL('../../server/', import.meta.url)), path.join(root, 'server'), 'dir')
+  const middleware = createDevCustomerConfigMiddleware({ projectRoot: root, allowDraftCreation: true, csrfToken: CSRF_TOKEN })
+  const sales = (variantKey) => ({ processKey: 'sales_order_acceptance', processVersion: 'v1', variantKey, businessRefType: 'sales_order' })
+  const short = sales('approval_pmc')
+  const long = sales('approval_engineering_pmc')
+  const file = path.join(customers, 'draft-toys/customerPackage.json')
+  const create = await invoke(middleware, { ...createDraftRequest, body: { ...createDraftRequest.body, runtimeProcessSelections: [short] } })
+  assert.equal(create.statusCode, 201, JSON.stringify(create.body))
+  assert.deepEqual(create.body.validatedProcesses.nodeKeys.sales_order_acceptance, [
+    'submit_sales_order', 'order_approval', 'activate_sales_order', 'order_review', 'end', 'reject_sales_order', 'sales_order_rejected_end',
+  ])
+  const original = JSON.parse(await readFile(file, 'utf8'))
+  original.desktopMenu.hiddenItemKeys = ['suppliers']
+  await writeFile(file, `${JSON.stringify(original, null, 2)}\n`)
+  const update = (requested, expected = [short]) => invoke(middleware, {
+    ...createDraftRequest,
+    body: { action: 'update-processes', customerKey: 'draft-toys', expectedRuntimeProcessSelections: expected, runtimeProcessSelections: requested },
+  })
+  const changed = await update([long])
+  assert.equal(changed.statusCode, 200, JSON.stringify(changed.body))
+  const nextNodes = changed.body.validatedProcesses.nodeKeys.sales_order_acceptance
+  assert.equal(nextNodes[nextNodes.indexOf('activate_sales_order') + 1], 'engineering_data')
+  assert.equal(nextNodes[nextNodes.indexOf('engineering_data') + 1], 'order_review')
+  assert.notEqual(changed.body.validatedProcesses.previewRevision, create.body.validatedProcesses.previewRevision)
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), { ...original, runtimeProcessSelections: [long] })
+  assert.equal((await update([long])).body.changed, false)
+  assert.equal((await update([])).body.code, 'draft_process_selection_changed')
+  assert.equal((await update([{ ...long, businessRefType: 'purchase_order' }], [long])).body.code, 'draft_process_selection_invalid')
+  assert.equal((await update([{ ...long, nodes: ['activate_sales_order'] }], [long])).body.code, 'draft_process_selection_invalid')
+
+  const defaults = JSON.parse(await readFile(template, 'utf8'))
+  defaults.customerPackage.moduleStates = [{ moduleKey: 'sales_orders', state: 'disabled', reason: '验证依赖未启用' }]
+  await writeFile(template, JSON.stringify(defaults))
+  const indexBefore = await readFile(index, 'utf8')
+  const blocked = await invoke(middleware, {
+    ...createDraftRequest, body: { ...createDraftRequest.body, customerKey: 'blocked-flow', runtimeProcessSelections: [short] },
+  })
+  assert.equal(blocked.statusCode, 422, JSON.stringify(blocked.body))
+  assert.equal(blocked.body.code, 'draft_process_modules_blocked')
+  assert.equal(await readFile(index, 'utf8'), indexBefore)
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')).runtimeProcessSelections, [long])
+  await assert.rejects(readFile(path.join(customers, 'blocked-flow/customerPackage.json')), { code: 'ENOENT' })
+})
+
+test('a registered package yields a checked selection candidate for the formal release compiler', async (t) => {
+  const { root, index, source } = await draftWorkspace(t)
+  await symlink(fileURLToPath(new URL('../../server/', import.meta.url)), path.join(root, 'server'), 'dir')
+  const middleware = createDevCustomerConfigMiddleware({ projectRoot: root, allowDraftCreation: true, csrfToken: CSRF_TOKEN })
+  const config = getCustomerPackage('yoyoosun')
+  const releasePackage = getCustomerReleasePackage('yoyoosun')
+  const original = buildRuntimeManifest(releasePackage)
+  const selections = config.runtimeProcessSelections.map((item) => item.processKey === 'sales_order_acceptance'
+    ? { ...item, variantKey: 'approval_pmc' } : item)
+  const request = await invoke(middleware, {
+    ...createDraftRequest,
+    body: {
+      action: 'prepare-process-candidate',
+      customerKey: config.customerKey,
+      expectedRuntimeProcessSelections: config.runtimeProcessSelections,
+      runtimeProcessSelections: selections,
+    },
+  })
+  assert.equal(request.statusCode, 200, JSON.stringify(request.body))
+  const { candidate, validatedProcesses } = request.body
+  assert.equal(candidate.baseReleaseRevision, original.revision)
+  assert.equal(validatedProcesses.nodeKeys.sales_order_acceptance.includes('engineering_data'), false)
+  assert.equal(candidate.basePreviewRevision, buildRuntimePreviewManifest(config).revision)
+  const candidatePath = path.join(root, 'flow-candidate.json')
+  await writeFile(candidatePath, JSON.stringify(candidate))
+  const { manifest } = runCustomerConfigRuntimeManifest({
+    customer: config.customerKey, mode: 'compile', 'process-candidate': candidatePath,
+  })
+  assert(manifest.publishable && manifest.runtime_enabled)
+  assert.notEqual(manifest.revision, original.revision)
+  assert.deepEqual(manifest.module_states, original.module_states)
+  assert.deepEqual(manifest.role_profiles, original.role_profiles)
+  assert.deepEqual(manifest.access_entitlements, original.access_entitlements)
+  assert.equal(manifest.compiled_snapshot.runtimeProcessSelections.find(({ process_key: key }) => key === 'sales_order_acceptance').variant_key, 'approval_pmc')
+  const manifestPath = path.join(root, 'candidate-runtime-manifest.json')
+  const serialized = `${JSON.stringify(manifest, null, 2)}\n`
+  await writeFile(manifestPath, serialized)
+  const plan = await runCustomerConfigRelease({
+    customer: config.customerKey, deploymentTarget: 'demo-133', manifest: manifestPath, out: path.join(root, 'plan'),
+  }, { repoRoot: root, fetchImpl: () => { throw new Error('plan must stay offline') } })
+  assert.equal(plan.executed, false)
+  assert.equal(plan.deploymentTarget, 'demo-133')
+  assert.equal(plan.revision, manifest.revision)
+  assert.equal(plan.manifestSha256, `sha256:${createHash('sha256').update(serialized).digest('hex')}`)
+  assert.equal(buildRuntimeManifest(releasePackage).revision, original.revision)
+  assert.equal(await readFile(index, 'utf8'), source)
+  await writeFile(candidatePath, JSON.stringify({ ...candidate, baseReleaseRevision: 'wrong-revision' }))
+  assert.throws(() => runCustomerConfigRuntimeManifest({
+    customer: config.customerKey, mode: 'compile', 'process-candidate': candidatePath,
+  }), /does not match the registered release package/u)
+})
 
 test('creates an independent JSON draft with product defaults and replays the same request', async (t) => {
   const { root, customers, index } = await draftWorkspace(t)

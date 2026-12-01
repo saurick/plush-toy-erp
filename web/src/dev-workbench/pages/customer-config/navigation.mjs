@@ -104,13 +104,14 @@ export function customerConfigTaskSearch(input, task, section = REVIEW_FIELDS) {
   return resolveCustomerConfigLocation(params).canonicalSearch
 }
 
-export function releaseHistoryForBatch(operations, releaseBatch) {
+export function releaseHistoryForBatch(operations, releaseBatch, deploymentTarget = '') {
   if (!releaseBatch) return null
   return (
     operations.find(
       (item) =>
         item.action === 'release-readiness' &&
-        item.result?.releaseBatch === releaseBatch
+        item.result?.releaseBatch === releaseBatch &&
+        (!deploymentTarget || item.result?.deploymentTarget === deploymentTarget)
     ) || null
   )
 }

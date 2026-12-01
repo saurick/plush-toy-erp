@@ -6,6 +6,7 @@ import { readRepositoryIdentity } from '../../scripts/qa/lib/repository-identity
 import {
   CHAIN_AUDIT_BATCH_PATTERN,
   DEV_CHAIN_AUDIT_API,
+  chainAuditStepKeysWithEvidence,
   chainAuditFreshness,
   listPurchaseInboundEvidence,
   validateBusinessChainReport,
@@ -255,6 +256,7 @@ export function createDevBusinessChainAuditService({
             generatedAt: report.generatedAt,
             sourceCommit: report.scope.sourceCommit,
             chainKeys: report.chains.map((chain) => chain.key),
+            stepKeysWithEvidence: chainAuditStepKeysWithEvidence(report, files),
             purchaseInboundEvidence: listPurchaseInboundEvidence(report, files),
           })
         } catch {

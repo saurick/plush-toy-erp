@@ -6,7 +6,6 @@ import {
   DEV_BUSINESS_USABILITY_ROUTE,
   DEV_DATA_PREPARATION_ROUTE,
   DEV_DRILL_RECOVERY_ROUTE,
-  DEV_PAGE_TITLE_BY_ROUTE,
   DEV_PRODUCT_ENGINEERING_ROUTE,
   DEV_DEVELOPMENT_RESOURCES_ROUTE,
   DEV_QUALITY_GATES_ROUTE,
@@ -17,6 +16,7 @@ import {
   DEV_VERSION_CENTER_ROUTE,
   DEV_WORKSPACE_NAV_ITEMS,
 } from '../../src/dev-workbench/config/devRoutes.mjs'
+import { getDevWorkspaceAreaTools } from '../../src/dev-workbench/config/devWorkspaceTools.mjs'
 import { createDevWorkbenchDesktopScenarios } from './devWorkbenchDesktopScenarios.mjs'
 
 const SPECIALIZED_ROUTES = new Set([
@@ -41,12 +41,9 @@ test('ordinary DEV routes each expose one generated desktop smoke', () => {
     .filter((route) => !SPECIALIZED_ROUTES.has(route))
     .sort()
 
-  assert.deepEqual(
-    scenarios.map((scenario) => scenario.path).sort(),
-    [...expectedRoutes, `${DEV_TESTING_ROUTE}?view=overview`, '/__dev/testing?view=coverage'].sort()
-  )
-  const ordinaryScenarios = scenarios.filter(({ path }) => expectedRoutes.includes(path))
-  assert.equal(ordinaryScenarios.length, expectedRoutes.length)
+  const ordinaryScenarios = scenarios.filter(({ name }) => name.startsWith('dev-page-'))
+  assert.deepEqual(ordinaryScenarios.map(({ path }) => path).sort(), expectedRoutes)
+  assert.equal(scenarios.find(({ name }) => name === 'dev-workbench-tool-views-desktop')?.path, '/__dev/flow-explorer')
   const reportScenarios = scenarios.filter(({ path }) => path === '/__dev/testing?view=coverage')
   assert.equal(reportScenarios.length, 1)
   assert.equal(reportScenarios[0].name, 'dev-testing-report-layout-desktop-light')
@@ -98,7 +95,7 @@ test('ordinary DEV desktop smokes honor route-specific landing contracts', async
     {
       route: DEV_QUALITY_ROUTE,
       finalRoute: DEV_QUALITY_ROUTE,
-      heading: DEV_PAGE_TITLE_BY_ROUTE[DEV_QUALITY_ROUTE],
+      heading: '测试总览',
     },
     {
       route: DEV_DATA_PREPARATION_ROUTE,
@@ -120,7 +117,9 @@ test('ordinary DEV desktop smokes honor route-specific landing contracts', async
 
   for (const contract of contracts) {
     const scenario = scenarios.find(({ path }) => path === contract.route)
+    const browserOnly = new Error('landing checks finished before browser fixture')
     const page = {
+      route: async () => { throw browserOnly },
       locator: (selector) => ({
         count: async () => {
           if (selector === '.erp-dev-tool-table tbody tr') return DEV_SECONDARY_NAV_ITEMS.filter((entry) => entry.areaKey === 'quality' && entry.showInNavigation !== false).length
@@ -139,9 +138,13 @@ test('ordinary DEV desktop smokes honor route-specific landing contracts', async
     }
 
     assert(scenario)
-    await scenario.verify(page)
+    if (contract.route === DEV_QUALITY_ROUTE) {
+      await assert.rejects(scenario.verify(page), (error) => error === browserOnly)
+    } else {
+      await scenario.verify(page)
+      assert(overflowRoutes.has(contract.route))
+    }
     assert.equal(observedHeadings.get(contract.finalRoute), contract.heading)
-    assert(overflowRoutes.has(contract.route))
   }
 })
 
@@ -160,12 +163,13 @@ test('product, resources and quality area smokes enforce their complete landing 
 
   for (const route of [DEV_PRODUCT_ENGINEERING_ROUTE, DEV_DEVELOPMENT_RESOURCES_ROUTE, DEV_QUALITY_ROUTE]) {
     const areaKey = DEV_WORKSPACE_NAV_ITEMS.find((area) => area.route === route).key
-    const tools = DEV_SECONDARY_NAV_ITEMS.filter((entry) => entry.areaKey === areaKey && entry.showInNavigation !== false)
+    const tools = getDevWorkspaceAreaTools(areaKey)
     const scenario = scenarios.find(({ path }) => path === route)
     assert(scenario)
     const browserMotion = new Error('real browser interaction follows the landing checks')
     const verification = scenario.verify({
       emulateMedia: async () => { throw browserMotion },
+      route: async () => { throw browserMotion },
       getByRole: (role, options) => {
         if (role === 'table') {
           assert.deepEqual(options, { name: '开发资源工具清单' })
@@ -181,11 +185,9 @@ test('product, resources and quality area smokes enforce their complete landing 
       locator: (selector) => ({
         evaluateAll: async (read) => {
           assert.equal(selector, '.erp-dev-tool-table tbody th a')
-          const links = DEV_SECONDARY_NAV_ITEMS
-            .filter((entry) => entry.areaKey === areaKey && entry.showInNavigation !== false)
-            .map((entry) => ({ getAttribute: (name) => {
+          const links = tools.map((entry) => ({ getAttribute: (name) => {
               assert.equal(name, 'href')
-              return entry.route
+              return entry.route + entry.search
             } }))
           return read(links)
         },
@@ -198,7 +200,7 @@ test('product, resources and quality area smokes enforce their complete landing 
       }),
       url: () => `http://127.0.0.1${route}`,
     })
-    if (route === DEV_DEVELOPMENT_RESOURCES_ROUTE) {
+    if (route === DEV_DEVELOPMENT_RESOURCES_ROUTE || route === DEV_QUALITY_ROUTE) {
       await assert.rejects(verification, (error) => error === browserMotion)
     } else {
       await verification

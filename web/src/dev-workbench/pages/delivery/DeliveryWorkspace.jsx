@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
 import { buildDevCustomerScopedRoute } from '../../config/devCustomerScope.mjs'
-import { DEV_DELIVERY_TARGETS } from '../../config/devDelivery.mjs'
-import DevStaticGuidance from '../../components/DevStaticGuidance.jsx'
+import { DEV_DELIVERY_TARGETS, DEV_VERSION_CENTER_VIEW_OVERVIEW } from '../../config/devDelivery.mjs'
 import { DeliveryTaskPath } from './DeliveryTaskPath.jsx'
 import DevVerificationEvidence from '../../components/DevVerificationEvidence.jsx'
 
@@ -40,6 +39,8 @@ const path = [
 ]
 
 export function DeliveryWorkspace({ items, scope }) {
+  const destinations = new Map(items.flatMap(({ views }) => views.map((view) => [view.sourceKey, view])))
+  const release = destinations.get('version-center')
   return (
     <div className="erp-dev-delivery-home">
       <DevVerificationEvidence />
@@ -49,7 +50,7 @@ export function DeliveryWorkspace({ items, scope }) {
             <div className="erp-dev-delivery-job-group" key={group.title}>
               <h2>{group.title}</h2>
               {group.keys.map((key) => {
-                const item = items.find((entry) => entry.key === key)
+                const item = destinations.get(key)
                 if (!item) return null
                 const task = tasks[key]
                 return (
@@ -69,9 +70,15 @@ export function DeliveryWorkspace({ items, scope }) {
         </section>
       ) : null}
       <div className="erp-dev-delivery-home-footer">
-        <DevStaticGuidance title="发布顺序">
+        <details>
+          <summary>发布顺序</summary>
           <DeliveryTaskPath title="发布上线的顺序" items={path} />
-        </DevStaticGuidance>
+          {release && scope.status === 'ready' ? (
+            <Link to={buildDevCustomerScopedRoute(`${release.route}?view=${DEV_VERSION_CENTER_VIEW_OVERVIEW}`, scope.customerKey)}>
+              查看发布检查
+            </Link>
+          ) : null}
+        </details>
       </div>
     </div>
   )

@@ -5,6 +5,7 @@ import { WorkbenchSection, WorkbenchToolbar } from '../../components/WorkbenchPa
 import CustomerConfigDeclarationTable from './CustomerConfigDeclarationTable.jsx'
 import { buildCustomerConfigDeclarationExport } from './customerConfigDeclarationExport.mjs'
 import { buildCustomerConfigDeclarationPreview } from './customerConfigDeclarationPreview.mjs'
+import { downloadCustomerConfigFile } from './customerConfigDownload.mjs'
 
 const { Text } = Typography
 const VIEWS = [
@@ -12,20 +13,6 @@ const VIEWS = [
   { value: 'jsonc', label: 'JSONC' },
 ]
 const VIEW_ID = 'dev-customer-declaration'
-
-function downloadFile(blob, filename) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.append(link)
-  try {
-    link.click()
-  } finally {
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
-}
 
 export default function CustomerConfigExportPanel({ overview, onBack, disabled }) {
   const title = useRef(null)
@@ -61,7 +48,7 @@ export default function CustomerConfigExportPanel({ overview, onBack, disabled }
 
   const download = () => {
     try {
-      downloadFile(new Blob([json], { type: 'application/octet-stream' }), filename)
+      downloadCustomerConfigFile(new Blob([json], { type: 'application/octet-stream' }), filename)
       setStatus('ready')
     } catch {
       setStatus('error')

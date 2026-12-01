@@ -1,4 +1,4 @@
-export function parseCustomerPackageArgs(argv = process.argv.slice(2)) {
+export function parseCustomerPackageArgs(argv = process.argv.slice(2), { allowProcessCandidate = false } = {}) {
   const args = {
     customer: "yoyoosun",
     customers: [],
@@ -12,7 +12,7 @@ export function parseCustomerPackageArgs(argv = process.argv.slice(2)) {
       args.all = true;
     } else if (flag === "--help" || flag === "-h") {
       args.help = true;
-    } else if (["--customer", "--mode", "--out"].includes(flag)) {
+    } else if (["--customer", "--mode", "--out"].includes(flag) || (allowProcessCandidate && flag === "--process-candidate")) {
       const value = argv[index + 1];
       if (!value || value.startsWith("-")) {
         throw new Error(`${flag} requires a value`);

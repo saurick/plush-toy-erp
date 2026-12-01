@@ -6,6 +6,87 @@ import (
 	"testing"
 )
 
+func TestSalesAcceptanceRejectsIncompatibleBusinessHandoffs(t *testing.T) {
+	for _, variant := range []string{CustomerProcessVariantSalesApprovalPMC, CustomerProcessVariantSalesApprovalEngineeringPMC} {
+		t.Run(variant, func(t *testing.T) {
+			withEngineering := variant == CustomerProcessVariantSalesApprovalEngineeringPMC
+			contract := newSalesOrderAcceptanceContract(variant, withEngineering)
+			if err := validateCustomerProcessContractForPublish(contract); err != nil {
+				t.Fatalf("registered variant rejected: %v", err)
+			}
+			bypassApproval := contract
+			bypassApproval.Nodes = append(append([]ProcessNodeInstanceCreate{}, contract.Nodes[:1]...), contract.Nodes[2:]...)
+			if err := validateCustomerProcessContractForPublish(bypassApproval); !errors.Is(err, ErrBadParam) {
+				t.Fatalf("direct submit-to-activate edge must require authorization, got %v", err)
+			}
+			if withEngineering {
+				bypassEngineering := contract
+				bypassEngineering.Nodes = append(append([]ProcessNodeInstanceCreate{}, contract.Nodes[:3]...), contract.Nodes[4:]...)
+				if err := validateCustomerProcessContractForPublish(bypassEngineering); !errors.Is(err, ErrBadParam) {
+					t.Fatalf("activation cannot replace selected engineering handling, got %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestRegisteredProcessHandoffsProtectConditionalAndFactBoundaries(t *testing.T) {
+	for _, contract := range builtinCustomerProcessContracts() {
+		handoffs, err := customerProcessHandoffs(contract)
+		if err != nil || len(handoffs) == 0 {
+			t.Fatalf("%s: handoffs=%v err=%v", contract.Selection.ProcessKey, handoffs, err)
+		}
+	}
+	purchase := newMaterialSupplyContract()
+	purchase.Nodes[0].PolicySnapshot["branch_policy_key"] = ProcessBranchPolicyPurchaseOrderRequirement
+	if _, err := customerProcessHandoffs(purchase); !errors.Is(err, ErrBadParam) {
+		t.Fatalf("branch policy without a formal amount condition was accepted: %v", err)
+	}
+	purchase.Nodes[0].PolicySnapshot["approval_condition"] = (ApprovalCondition{Mode: ApprovalConditionAmount, Amount: "10000", Currency: "CNY"}).Snapshot()
+	handoffs, err := customerProcessHandoffs(purchase)
+	if err != nil || !slices.ContainsFunc(handoffs, func(edge CustomerProcessHandoff) bool {
+		return edge.From == "submit_purchase_order" && edge.To == "approve_purchase_order" &&
+			edge.Evidence == "purchase_order_approval_authorized" && edge.BranchPolicy == ProcessBranchPolicyPurchaseOrderRequirement &&
+			edge.ApprovalCondition != nil && edge.ApprovalCondition.Amount == "10000" && edge.ApprovalCondition.Currency == "CNY"
+	}) {
+		t.Fatalf("formal conditional approval handoff=%v err=%v", handoffs, err)
+	}
+	for _, test := range []struct {
+		contract customerProcessContract
+		skipped  int
+	}{
+		{newFinancePaymentApprovalContract(), 2},
+		{newInventoryAdjustmentApprovalContract(), 3},
+		{newProductionExceptionApprovalContract(), 2},
+	} {
+		contract := test.contract
+		contract.Nodes = append(contract.Nodes[:test.skipped], contract.Nodes[test.skipped+1:]...)
+		if _, err := customerProcessHandoffs(contract); !errors.Is(err, ErrBadParam) {
+			t.Fatalf("%s: skipped authorized execution task, got %v", contract.Selection.ProcessKey, err)
+		}
+	}
+	payment := newFinancePaymentApprovalContract()
+	payment.Nodes[3] = customerHumanProcessNode(
+		"post_finance_payment", ProcessNodeTypeHumanTask, "finance", PermissionWorkflowTaskComplete,
+		"finance_payment_execution", "finance_payment_execution",
+	)
+	if err := validateCustomerProcessContractForPublish(payment); !errors.Is(err, ErrBadParam) {
+		t.Fatalf("human completion was accepted as payment posting: %v", err)
+	}
+	production, err := customerProcessHandoffs(newProductionExceptionApprovalContract())
+	if err != nil || !slices.Contains(production, CustomerProcessHandoff{
+		From: "approve_production_exception", To: "warehouse_exception_execution", Evidence: "production_stock_exception_approved",
+		BranchPolicy: ProcessBranchPolicyProductionExceptionExecution,
+	}) {
+		t.Fatalf("stock execution handoff=%v err=%v", production, err)
+	}
+	for _, edge := range production {
+		if edge.From == "over_issue_end" || edge.From == "rejected_end" {
+			t.Fatalf("terminal production outcome escaped: %+v", edge)
+		}
+	}
+}
+
 func TestNormalizeCustomerProcessContractsExpandsCanonicalSalesVariants(t *testing.T) {
 	tests := []struct {
 		name          string

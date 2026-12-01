@@ -415,8 +415,9 @@ export function filterDevHubItems(items = DEV_HUB_ITEMS, filters = '') {
 
     const haystack = [
       item.title,
+      item.label,
       item.group,
-      item.route,
+      item.route + (item.search || ''),
       item.source,
       item.truthSource,
       item.status,
@@ -430,8 +431,12 @@ export function filterDevHubItems(items = DEV_HUB_ITEMS, filters = '') {
   })
 }
 
+function pinnedToolLocation(item) {
+  return item.route + (item.search || '')
+}
+
 function buildRouteSet(items = DEV_HUB_ITEMS) {
-  return new Set(items.map((item) => item.route))
+  return new Set(items.map(pinnedToolLocation))
 }
 
 function normalizeDevHubRoutes(
@@ -490,7 +495,7 @@ export function buildDevHubPinnedItems(
   items = DEV_HUB_ITEMS,
   pinnedRoutes = []
 ) {
-  const itemByRoute = new Map(items.map((item) => [item.route, item]))
+  const itemByRoute = new Map(items.map((item) => [pinnedToolLocation(item), item]))
   return normalizeDevHubPinnedRoutes(pinnedRoutes, items).flatMap((route) => {
     const item = itemByRoute.get(route)
     return item ? [item] : []

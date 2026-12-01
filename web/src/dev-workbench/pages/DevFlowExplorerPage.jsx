@@ -26,13 +26,14 @@ const BusinessChainStepVerification = lazy(() => import('../components/flow-stat
 export default function DevFlowExplorerPage() {
   const [params, setParams] = useSearchParams()
   const { state } = useLocation()
-  const { entry, error, startBlank, verification } = useMemo(
+  const { entry, error, startBlank, startDesign, verification } = useMemo(
     () => resolveDevFlowExplorerEntry(params, DEV_FLOW_STATE_CATALOG),
     [params]
   )
   const opener = useRef(null)
   const options = { replace: true, state }
-  const clearEntry = () => setParams({}, options)
+  const clearEntry = () => setParams(startBlank ? { view: 'design' } : {}, options)
+  const changeWorkspaceMode = (mode) => setParams(mode === 'edit' ? { view: 'design' } : {}, options)
   const openVerification = (chainKey, stepKey, trigger) => {
     opener.current = trigger
     setParams({ chain: chainKey, [DEV_FLOW_EXPLORER_VERIFICATION_KEYS.step]: stepKey }, options)
@@ -40,6 +41,7 @@ export default function DevFlowExplorerPage() {
   const selectVerificationAction = (key) => setParams((previous) => {
     const next = new URLSearchParams(previous)
     next.set(DEV_FLOW_EXPLORER_VERIFICATION_KEYS.step, key)
+    next.delete(DEV_FLOW_EXPLORER_VERIFICATION_KEYS.batch)
     return next
   }, options)
   const title = DEV_PAGE_TITLE_BY_ROUTE[DEV_FLOW_EXPLORER_ROUTE]
@@ -64,6 +66,8 @@ export default function DevFlowExplorerPage() {
             catalog={DEV_FLOW_STATE_CATALOG}
             initialRange={verification?.chain.key || 'all'}
             startBlank={startBlank}
+            startDesign={startDesign}
+            onWorkspaceModeChange={changeWorkspaceMode}
             entry={entry}
             onEntryApplied={clearEntry}
             onOpenVerification={openVerification}

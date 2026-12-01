@@ -123,7 +123,8 @@ export function createDevServerVerificationScenarios({
           await settled()
         }
         try {
-          await page.getByRole('tab', { name: '目标环境', exact: true, selected: true }).waitFor()
+          await page.getByRole('heading', { level: 1, name: '环境核验', exact: true }).waitFor()
+          await page.getByRole('navigation', { name: '版本与环境视图', exact: true }).getByRole('link', { name: '环境核验', exact: true }).and(page.locator('[aria-current="page"]')).waitFor()
           await table.waitFor()
           assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['来源', '版本', '结果', '详情'])
           assert.equal(await table.locator('tbody > tr').count(), 3)
@@ -164,10 +165,9 @@ export function createDevServerVerificationScenarios({
           const gap = await openTestingDetails(page, table.getByRole('button', { name: '查看缺口', exact: true }).last())
           await gap.getByText('没有取得与运行版本对应的完整执行回执，不能以健康检查或 CI 结果代替。', { exact: true }).waitFor()
           await closeTestingDetails(page)
-          for (const label of ['交付运维', '安全与恢复']) {
+          for (const label of ['交付准备', '安全与恢复']) {
             state.qualityPending = new Promise((resolve) => { state.releaseQuality = resolve })
             await page.getByRole('navigation', { name: '开发页面导航' }).getByRole('link', { name: label, exact: true }).click()
-            if (label === '交付运维') await page.getByRole('tab', { name: '交付任务', exact: true }).click()
             await region.waitFor()
             await demo.getByRole('button', { name: '查看回执', exact: true }).waitFor()
             await ciRow.getByText('核对中', { exact: true }).waitFor()

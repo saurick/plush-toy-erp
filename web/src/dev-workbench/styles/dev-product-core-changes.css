@@ -1,15 +1,3 @@
-.erp-dev-product-changes-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-
-.erp-dev-product-changes-toolbar {
-  flex: 1 1 620px;
-  min-width: 0;
-}
-
 .erp-dev-product-changes-toolbar .erp-search-input {
   flex: 1 1 215px;
   min-width: 0;
@@ -43,25 +31,6 @@
   gap: 4px;
   margin: 0;
   padding-inline-start: 16px;
-}
-
-@media (max-width: 1180px) {
-  .erp-dev-product-changes-header {
-    display: grid;
-    grid-template: 'title tools' 'filters filters' / minmax(0, 1fr) auto;
-  }
-
-  .erp-dev-product-changes-header .erp-dev-page-header__title {
-    grid-area: title;
-  }
-
-  .erp-dev-product-changes-header .erp-dev-page-header__tools {
-    grid-area: tools;
-  }
-
-  .erp-dev-product-changes-toolbar {
-    grid-area: filters;
-  }
 }
 
 .erp-dev-product-changes-layout {

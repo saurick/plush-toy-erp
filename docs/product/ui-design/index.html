@@ -6371,12 +6371,473 @@
     }
 
 
+    const devWorkspaceToolEntries = [
+  [
+    "overview",
+    "工作总览",
+    "/__dev",
+    "从业务地图与工具目录开始工作",
+    [
+      [
+        "工作总览",
+        "/__dev"
+      ]
+    ]
+  ],
+  [
+    "product-engineering",
+    "能力与变更",
+    "/__dev/product-core",
+    "查产品边界及需求变更",
+    [
+      [
+        "产品能力",
+        "/__dev/product-core"
+      ]
+    ]
+  ],
+  [
+    "product-engineering",
+    "流程探索",
+    "/__dev/flow-explorer",
+    "从链路查办理条件、上下游、实际轨迹和设计视图",
+    [
+      [
+        "链路探索",
+        "/__dev/flow-explorer"
+      ],
+      [
+        "履约与关系",
+        "/__dev/status-flows"
+      ],
+      [
+        "实例跟踪",
+        "/__dev/status-flows?view=tracking"
+      ],
+      [
+        "设计草稿",
+        "/__dev/flow-explorer?view=design"
+      ]
+    ]
+  ],
+  [
+    "product-engineering",
+    "规则与事实",
+    "/__dev/business-rules",
+    "查正式流程、状态变化、业务事实与财务口径",
+    [
+      [
+        "业务规则",
+        "/__dev/business-rules"
+      ]
+    ]
+  ],
+  [
+    "product-engineering",
+    "岗位与任务",
+    "/__dev/task-handling",
+    "查谁负责、设备能做什么、实际可见菜单与权限",
+    [
+      [
+        "任务清单",
+        "/__dev/task-handling"
+      ],
+      [
+        "办理规则",
+        "/__dev/task-handling?view=rules"
+      ],
+      [
+        "岗位职责",
+        "/__dev/permission-relationships?panel=responsibilities"
+      ],
+      [
+        "菜单权限",
+        "/__dev/permission-relationships?tab=menu"
+      ]
+    ]
+  ],
+  [
+    "development-resources",
+    "接口与数据",
+    "/__dev/integration",
+    "查接口字段、权限、验证来源与项目关系",
+    [
+      [
+        "接口与集成",
+        "/__dev/integration"
+      ],
+      [
+        "采购表关系",
+        "/__dev/visualization?type=relations&example=entities"
+      ],
+      [
+        "项目关系图",
+        "/__dev/development-resources?view=relationships"
+      ]
+    ]
+  ],
+  [
+    "development-resources",
+    "设计与组件",
+    "/__dev/ui-design",
+    "查看交互稿、组件样例、设计说明和设计依据",
+    [
+      [
+        "交互设计",
+        "/__dev/ui-design"
+      ]
+    ]
+  ],
+  [
+    "development-resources",
+    "文档与规范",
+    "/__dev/docs",
+    "查项目文档、Skill、图例和页面说明",
+    [
+      [
+        "项目文档",
+        "/__dev/docs"
+      ],
+      [
+        "项目 Skill",
+        "/__dev/project-skills"
+      ],
+      [
+        "可视化规范",
+        "/__dev/visualization"
+      ],
+      [
+        "页面说明检查",
+        "/__dev/business-usability"
+      ]
+    ]
+  ],
+  [
+    "quality",
+    "验证总览",
+    "/__dev/quality",
+    "查链路覆盖、运行缺口和 CI 概况",
+    [
+      [
+        "测试总览",
+        "/__dev/quality"
+      ],
+      [
+        "测试指引",
+        "/__dev/testing?view=guide"
+      ]
+    ]
+  ],
+  [
+    "quality",
+    "用例与覆盖",
+    "/__dev/testing?view=coverage",
+    "查代码覆盖、业务场景和具名用例",
+    [
+      [
+        "本地覆盖报告",
+        "/__dev/testing?view=coverage"
+      ],
+      [
+        "关键测试用例",
+        "/__dev/testing?view=coverage&coverage=rules"
+      ]
+    ]
+  ],
+  [
+    "quality",
+    "执行与证据",
+    "/__dev/business-chain-audit",
+    "查链路实测、完整回归、压力测试和历史验证回执",
+    [
+      [
+        "链路实测",
+        "/__dev/business-chain-audit"
+      ],
+      [
+        "完整回归",
+        "/__dev/testing?view=full-acceptance"
+      ],
+      [
+        "压力报告",
+        "/__dev/testing?view=pressure"
+      ],
+      [
+        "历史验证记录",
+        "/__dev/testing?view=archive"
+      ]
+    ]
+  ],
+  [
+    "quality",
+    "测试数据",
+    "/__dev/data-preparation",
+    "准备和检查测试数据、前置条件与回执",
+    [
+      [
+        "测试数据",
+        "/__dev/data-preparation"
+      ]
+    ]
+  ],
+  [
+    "quality",
+    "CI 与门禁",
+    "/__dev/quality-gates",
+    "查 GitLab 作业、本地门禁和 Git 收口条件",
+    [
+      [
+        "质量门禁",
+        "/__dev/quality-gates"
+      ],
+      [
+        "CI 与服务器",
+        "/__dev/testing?view=server"
+      ],
+      [
+        "Git 收口检查",
+        "/__dev/testing?view=closeout"
+      ]
+    ]
+  ],
+  [
+    "delivery",
+    "客户配置",
+    "/__dev/customer-config",
+    "核对客户包、有效设置、草稿和发布条件",
+    [
+      [
+        "客户配置",
+        "/__dev/customer-config"
+      ]
+    ]
+  ],
+  [
+    "delivery",
+    "交付准备",
+    "/__dev/delivery",
+    "核对交付任务、数据库迁移与手动发布指引",
+    [
+      [
+        "交付任务",
+        "/__dev/delivery"
+      ],
+      [
+        "数据库迁移",
+        "/__dev/database-migration"
+      ],
+      [
+        "发布操作指引",
+        "/__dev/version-center/guide"
+      ]
+    ]
+  ],
+  [
+    "delivery",
+    "版本与环境",
+    "/__dev/version-center",
+    "查固定版本、发布记录与各目标环境的回执",
+    [
+      [
+        "版本发布",
+        "/__dev/version-center"
+      ],
+      [
+        "环境证据",
+        "/__dev/delivery?view=environments"
+      ],
+      [
+        "环境核验",
+        "/__dev/testing?view=server&section=targets"
+      ]
+    ]
+  ],
+  [
+    "delivery",
+    "安全与恢复",
+    "/__dev/drill-recovery",
+    "核对目标安全、备份、恢复和演练回执",
+    [
+      [
+        "安全与恢复",
+        "/__dev/drill-recovery"
+      ]
+    ]
+  ]
+];
+    const devWorkspaceLegacyEntries = [
+  [
+    "总览",
+    "/__dev",
+    "工作总览"
+  ],
+  [
+    "产品与业务",
+    "/__dev/product-engineering",
+    "业务梳理"
+  ],
+  [
+    "开发资源",
+    "/__dev/development-resources",
+    "接口与数据"
+  ],
+  [
+    "测试验证",
+    "/__dev/quality",
+    "验证总览"
+  ],
+  [
+    "交付运维",
+    "/__dev/delivery",
+    "交付准备"
+  ],
+  [
+    "产品能力",
+    "/__dev/product-core",
+    "能力与变更"
+  ],
+  [
+    "业务链路",
+    "/__dev/status-flows",
+    "流程探索"
+  ],
+  [
+    "流程探索",
+    "/__dev/flow-explorer",
+    "流程探索"
+  ],
+  [
+    "业务规则",
+    "/__dev/business-rules",
+    "规则与事实"
+  ],
+  [
+    "任务办理",
+    "/__dev/task-handling",
+    "岗位与任务"
+  ],
+  [
+    "权限关系",
+    "/__dev/permission-relationships",
+    "岗位与任务"
+  ],
+  [
+    "交互设计",
+    "/__dev/ui-design",
+    "设计与组件"
+  ],
+  [
+    "接口与集成",
+    "/__dev/integration",
+    "接口与数据"
+  ],
+  [
+    "页面说明检查",
+    "/__dev/business-usability",
+    "文档与规范"
+  ],
+  [
+    "项目文档",
+    "/__dev/docs",
+    "文档与规范"
+  ],
+  [
+    "项目 Skill",
+    "/__dev/project-skills",
+    "文档与规范"
+  ],
+  [
+    "可视化规范",
+    "/__dev/visualization",
+    "文档与规范"
+  ],
+  [
+    "测试验证",
+    "/__dev/testing",
+    "验证总览"
+  ],
+  [
+    "链路实测报告",
+    "/__dev/business-chain-audit",
+    "执行与证据"
+  ],
+  [
+    "测试数据",
+    "/__dev/data-preparation",
+    "测试数据"
+  ],
+  [
+    "质量门禁",
+    "/__dev/quality-gates",
+    "CI 与门禁"
+  ],
+  [
+    "客户配置",
+    "/__dev/customer-config",
+    "客户配置"
+  ],
+  [
+    "数据库迁移",
+    "/__dev/database-migration",
+    "交付准备"
+  ],
+  [
+    "版本发布",
+    "/__dev/version-center",
+    "版本与环境"
+  ],
+  [
+    "安全与恢复",
+    "/__dev/drill-recovery",
+    "安全与恢复"
+  ],
+  [
+    "本地覆盖报告",
+    "/__dev/testing?view=coverage",
+    "用例与覆盖"
+  ],
+  [
+    "完整回归",
+    "/__dev/testing?view=full-acceptance",
+    "执行与证据"
+  ],
+  [
+    "压力报告",
+    "/__dev/testing?view=pressure",
+    "执行与证据"
+  ],
+  [
+    "CI 与服务器",
+    "/__dev/testing?view=server",
+    "CI 与门禁"
+  ],
+  [
+    "历史验证记录",
+    "/__dev/testing?view=archive",
+    "执行与证据"
+  ],
+  [
+    "关键测试用例",
+    "/__dev/testing?view=coverage&coverage=rules",
+    "用例与覆盖"
+  ],
+  [
+    "测试指引",
+    "/__dev/testing?view=guide",
+    "验证总览"
+  ],
+  [
+    "发布操作指引",
+    "/__dev/version-center/guide",
+    "交付准备"
+  ]
+];
     const devDesignAreas = {
-      overview: {label:'总览', icon:'home', description:'开发工具', views:[['evidence','全部工具'],['pinned','常用工具'],['next','使用指南']]},
-      engineering: {label:'产品与业务', icon:'engineering', description:'产品能力、业务链路、流程探索、业务规则、权限与交互设计。', views:[]},
-      resources: {label:'开发资源', icon:'document', description:'接口、项目文档、Skill 与项目关系图。', views:[['tools','工具清单'],['relationships','项目关系图']]},
-      quality: {label:'测试验证', icon:'shield', description:'按当前改动选择验证，结果绑定具体版本与环境。', views:[]},
-      delivery: {label:'交付运维', icon:'shipping', description:'按作用范围进入配置、迁移、发布与恢复任务。', views:[['prepare','交付任务'],['environments','环境证据']]}
+      overview: {label:'工作总览', icon:'home', description:'开发工具', views:[['evidence','全部工具'],['legacy','查找旧入口'],['pinned','常用工具'],['next','使用指南']]},
+      engineering: {label:'业务梳理', icon:'engineering', description:'产品能力、业务链路、流程探索、业务规则与权限。', views:[]},
+      resources: {label:'研发资源', icon:'document', description:'接口、项目文档、Skill 与项目关系图。', views:[['tools','工具清单'],['relationships','项目关系图']]},
+      quality: {label:'质量验证', icon:'shield', description:'按当前改动选择验证，结果绑定具体版本与环境。', views:[]},
+      delivery: {label:'交付实施', icon:'shipping', description:'按作用范围进入配置、迁移、发布与恢复任务。', views:[['prepare','交付任务'],['environments','环境证据']]}
     };
     const devDesignRecords = [
       {key:'core', purpose:'能力范围、当前边界与研发变更', area:'engineering', title:'产品能力', source:'产品能力进度台账与工作台专用数据库', status:'已核对', detail:'在「能力目录」核对范围与边界。在「需求变更」筛选七列表格，点事项看详情，点「第 N 版」对比决定。宽屏并排，中等宽度就近展开，窄屏优先保留定位和修改。决定可选任意两版或单版，返回后恢复该事项的阅读选择。修正与追加决定可暂存并返回。', path:'/__dev/product-core'},
@@ -6676,19 +7137,36 @@
     function devDesignEmpty(label, action = '', {variant = 'default'} = {}) {
       return `<div class="empty${variant === 'default' ? '' : ` empty--${variant}`}" role="status"><span>${escapeHTML(label)}</span>${action}</div>`;
     }
+    const devWorkspaceAreaForPreview = {overview:'overview', engineering:'product-engineering', resources:'development-resources', quality:'quality', delivery:'delivery'};
+    function devWorkspaceActivePreviewTool() {
+      const activeTool = state.devArea === 'resources' && state.devViews.resources === 'integration' ? 'integration' : state.devTool;
+      const page = devDesignRecords.find(row => row.key === activeTool)?.path;
+      const url = state.devArea === 'quality' ? devTestingDesignPage()[2] : page || (state.devArea === 'delivery' ? '/__dev/delivery' : '');
+      const area = devWorkspaceAreaForPreview[state.devArea];
+      return devWorkspaceToolEntries.find(row => row[0] === area && row[4].some(view => view[1] === url));
+    }
+    function devWorkspacePreviewLink(label, href, className, current = false) {
+      const report = devTestingDesignNavigation.find(([, ,path]) => path === href);
+      const page = devDesignRecords.find(row => row.path === href);
+      const area = {'/__dev':'overview', '/__dev/delivery':'delivery'}[href];
+      const attrs = `class="${className}" aria-current="${current ? 'page' : 'false'}"`;
+      if (area) return `<button ${attrs} data-action="dev-area" data-value="${area}">${escapeHTML(label)}</button>`;
+      if (report) return `<button ${attrs} data-action="dev-testing-page" data-value="${report[0]}">${escapeHTML(label)}</button>`;
+      if (page) return `<button ${attrs} data-action="dev-tool" data-value="${page.key}">${escapeHTML(label)}</button>`;
+      return `<a ${attrs} href="${escapeHTML(href)}" target="_top">${escapeHTML(label)}</a>`;
+    }
     function renderDevSidebar() {
       const sidebar = document.querySelector('#sidebar');
       const previousNav = sidebar.querySelector('nav[aria-label="效能工作台主导航"]');
       const scrollTop = previousNav?.scrollTop ?? 0;
       const previous = previousNav?.querySelector('[aria-current="page"]');
-      const activeTool=state.devArea==='resources'&&state.devViews.resources==='integration'?'integration':state.devTool;
-      const testing=state.devArea==='quality';
+      const activeTool = devWorkspaceActivePreviewTool();
       const secondary=(key)=>{
-        if(key==='quality')return `<div role="group" aria-label="测试验证工作入口">${devDesignNavigationRows(key).map(({key:id,title})=>`<button class="nav-item dev-nav-tool" aria-current="${testing&&devTestingDesignPage()[0]===id?'page':'false'}" data-action="dev-testing-page" data-value="${id}"><span>${title}</span></button>`).join('')}</div>`;
         if(key==='overview')return '';
-        return devDesignNavigationRows(key).map(row=>`<button class="nav-item dev-nav-tool ${activeTool===row.key?'active':''}" aria-current="${activeTool===row.key?'page':'false'}" data-action="dev-tool" data-value="${row.key}" title="${row.title}"><span>${row.title}</span></button>`).join('');
+        const rows = devWorkspaceToolEntries.filter(row => row[0] === devWorkspaceAreaForPreview[key]);
+        return `<div role="group" aria-label="${devDesignAreas[key].label}工作入口">${rows.map(row => devWorkspacePreviewLink(row[1], row[2], 'nav-item dev-nav-tool', row === activeTool)).join('')}</div>`;
       };
-      sidebar.innerHTML = `<div class="brand"><button class="brand-home" data-action="dev-area" data-value="overview" aria-label="返回效能总览"><span class="brand-mark">D</span><span class="brand-copy">研发效能工作台</span></button></div><nav class="nav-scroll" aria-label="效能工作台主导航"><div class="nav-group">${Object.entries(devDesignAreas).map(([key,area])=>`<div class="dev-nav-group"><button class="nav-item ${!testing&&state.devArea===key&&!activeTool?'active':''}" data-action="dev-area" data-value="${key}" aria-current="${!testing&&state.devArea===key&&!activeTool?'page':'false'}" title="${area.label}">${icon(area.icon)}<span>${area.label}</span></button>${secondary(key)}</div>`).join('')}</div></nav><div class="sidebar-footer"><button class="btn dev-appearance-trigger" data-action="open-theme" aria-label="外观与密度">${icon('theme')}<span>外观与密度</span></button></div>`;
+      sidebar.innerHTML = `<div class="brand"><button class="brand-home" data-action="dev-area" data-value="overview" aria-label="返回效能总览"><span class="brand-mark">D</span><span class="brand-copy">研发效能工作台</span></button></div><nav class="nav-scroll" aria-label="效能工作台主导航"><div class="nav-group">${Object.entries(devDesignAreas).map(([key,area])=>`<div class="dev-nav-group">${key === 'overview' ? devWorkspacePreviewLink(area.label, '/__dev', 'nav-item', state.devArea === key) : `<div class="nav-item">${icon(area.icon)}<span>${area.label}</span></div>`}${secondary(key)}</div>`).join('')}</div></nav><div class="sidebar-footer"><button class="btn dev-appearance-trigger" data-action="open-theme" aria-label="外观与密度">${icon('theme')}<span>外观与密度</span></button></div>`;
       const nav = sidebar.querySelector('.nav-scroll');
       nav.scrollTop = scrollTop;
       const current = nav.querySelector('[aria-current="page"]');
@@ -6749,10 +7227,13 @@
       if (view.dataset.devArea !== viewKey || !view.querySelector('.dev-design')) {
         view.dataset.devArea = viewKey;
         const headerViews=area.views;
+        const tool = devWorkspaceActivePreviewTool();
+        const workspaceViews = tool?.[4].length > 1 ? `<nav class="dev-design-toolbar" aria-label="${tool[1]}视图">${tool[4].map(([label, href]) => devWorkspacePreviewLink(label, href, 'btn')).join('')}</nav>` : '';
         const headerTabs=headerViews.length ? `<div class="segment dev-design-tabs" role="tablist" aria-label="${area.label}视图">
           ${headerViews.map(([key,label])=>`<button type="button" role="tab" id="dev-tab-${key}" aria-controls="dev-design-panel" data-action="dev-view" data-value="${key}">${label}</button>`).join('')}
         </div>` : '';
         view.innerHTML = `<div class="dev-design">
+          ${workspaceViews}
           <header class="dev-design-heading">
             ${testing || versionCenter ? `<div class="dev-design-heading-copy"><span aria-hidden="true">${icon(testing ? 'shield' : 'engineering')}</span><h1>${area.label}</h1></div>` : `<h1>${area.label}</h1>`}
             ${versionCenter ? renderDevVersionDesignContext() : headerTabs}
@@ -6789,6 +7270,8 @@
       panel.setAttribute('aria-busy', String(state.devState === 'loading'));
       if (state.devArea === 'overview' && state.devViews.overview === 'next') {
         panel.innerHTML = devDesignReadState() || `<section class="surface dev-tool-library"><div class="dev-tool-list"><table class="dev-tool-table" aria-label="开发工具使用指南"><thead><tr><th>任务</th><th>检查重点</th><th>工具入口</th></tr></thead><tbody>${devDesignGuide.map(step=>`<tr><th>${step.title}</th><td>${step.completion}</td><td><button class="btn" data-action="dev-evidence" data-value="${step.tool}">查看相关工具</button></td></tr>`).join('')}</tbody></table></div></section>`;
+      } else if (state.devArea === 'overview' && state.devViews.overview === 'legacy') {
+        panel.innerHTML = renderDevWorkspaceLegacyEntries();
       } else if (state.devArea === 'overview') {
         panel.innerHTML = devDesignReadState() || renderDevToolLibrary();
       } else {
@@ -6877,15 +7360,24 @@
       if (['versions','migration'].includes(row.key) && state.devOperation?.kind === row.key && state.devOperation.status === 'complete') return {...row, status:'已核对', detail:'本页演示回执已读回；真实发布或迁移结果未证明。'};
       return row;
     }
+    function renderDevWorkspaceLegacyEntries() {
+      const search = state.devSearch.overview || '';
+      const keyword = search.trim().toLowerCase();
+      const rows = devWorkspaceLegacyEntries.filter(row => row.join(' ').toLowerCase().includes(keyword));
+      return `<section class="surface dev-tool-library"><div class="dev-design-toolbar"><label class="search">${icon('search')}<input id="dev-design-search" aria-label="搜索旧入口" placeholder="搜索旧名称或地址" value="${escapeHTML(search)}" /></label><span class="data-note">${rows.length} 个旧入口</span></div><div class="dev-tool-list">${rows.length ? `<table class="dev-tool-table" aria-label="旧入口去向"><thead><tr><th scope="col">旧入口</th><th scope="col">所在工具</th></tr></thead><tbody>${rows.map(([label, url, tool]) => `<tr><th scope="row"><a href="${escapeHTML(url)}" target="_top">${escapeHTML(label)}</a></th><td>${escapeHTML(tool)}</td></tr>`).join('')}</tbody></table>` : devDesignEmpty('没有匹配的工具', '<button class="btn" data-action="dev-clear">清除筛选</button>')}</div></section>`;
+    }
     function renderDevToolLibrary() {
       const area = state.devArea;
       const query = state.devSearch[area] || '', filter = state.devFilter[area] || 'all';
-      const entries = Object.keys(devDesignAreas).flatMap(key =>
+      const entries = area === 'overview' ? devWorkspaceToolEntries.map(([areaKey, label, href, purpose]) => ({
+        key: href, href, title: label, purpose, area: Object.keys(devWorkspaceAreaForPreview).find(key => devWorkspaceAreaForPreview[key] === areaKey),
+        source: devWorkspaceLegacyEntries.filter(([, , tool]) => tool === label).map(([name]) => name).join(' '), detail: '',
+      })) : Object.keys(devDesignAreas).flatMap(key =>
         key === 'quality' ? devDesignRecords.filter(row => row.area === key) : devDesignNavigationRows(key)
       );
       const records = entries.filter(row => (area === 'overview' || row.area === area) && (state.devViews.overview !== 'pinned' || area !== 'overview' || state.devPinned.includes(row.key)));
       const rows = records.filter(row => (filter === 'all' || row.area === filter) && `${row.title}${row.source}${row.detail}`.toLowerCase().includes(query.trim().toLowerCase()));
-      return `<section class="surface dev-tool-library" aria-label="工作台工具库"><div class="dev-design-toolbar"><label class="search">${icon('search')}<input id="dev-design-search" aria-label="搜索工作台条目" placeholder="搜索工具名称或用途" value="${escapeHTML(query)}" /></label><div class="filter-chips">${[['all','全部领域'],...Object.entries(devDesignAreas).filter(([key])=>key!=='overview').map(([key,value])=>[key,value.label])].filter(([key])=>area==='overview'||key==='all').map(([key,label])=>`<button class="btn ${filter===key?'active':''}" data-action="dev-filter" data-value="${key}">${label}</button>`).join('')}</div><span class="data-note">${rows.length} 个工具</span></div><div class="dev-tool-list">${rows.length ? `<table class="dev-tool-table" aria-label="开发工具对照"><thead><tr><th scope="col">工具</th><th scope="col">所属领域</th><th scope="col">用来做什么</th><th scope="col">常用</th></tr></thead><tbody>${rows.map(row=>`<tr><th scope="row"><button class="btn dev-tool-link" data-action="dev-tool" data-value="${row.key}">${row.title}</button></th><td>${devDesignAreas[row.area].label}</td><td>${row.purpose}</td><td><button class="btn icon-btn" data-action="dev-pin" data-value="${row.key}" aria-label="${state.devPinned.includes(row.key)?'取消置顶':'置顶'}${row.title}" aria-pressed="${state.devPinned.includes(row.key)}">${state.devPinned.includes(row.key)?'★':'☆'}</button></td></tr>`).join('')}</tbody></table>` : devDesignEmpty('没有匹配的工具', '<button class="btn" data-action="dev-clear">清除筛选</button>')}</div></section>`;
+      return `<section class="surface dev-tool-library" aria-label="工作台工具库"><div class="dev-design-toolbar"><label class="search">${icon('search')}<input id="dev-design-search" aria-label="搜索工作台条目" placeholder="搜索工具名称或用途" value="${escapeHTML(query)}" /></label><div class="filter-chips">${[['all','全部领域'],...Object.entries(devDesignAreas).filter(([key])=>key!=='overview').map(([key,value])=>[key,value.label])].filter(([key])=>area==='overview'||key==='all').map(([key,label])=>`<button class="btn ${filter===key?'active':''}" data-action="dev-filter" data-value="${key}">${label}</button>`).join('')}</div><span class="data-note">${rows.length} 个工具</span></div><div class="dev-tool-list">${rows.length ? `<table class="dev-tool-table" aria-label="开发工具对照"><thead><tr><th scope="col">工具</th><th scope="col">所属领域</th><th scope="col">用来做什么</th><th scope="col">常用</th></tr></thead><tbody>${rows.map(row=>`<tr><th scope="row">${row.href ? devWorkspacePreviewLink(row.title, row.href, 'btn dev-tool-link') : `<button class="btn dev-tool-link" data-action="dev-tool" data-value="${row.key}">${row.title}</button>`}</th><td>${devDesignAreas[row.area].label}</td><td>${row.purpose}</td><td><button class="btn icon-btn" data-action="dev-pin" data-value="${escapeHTML(row.key)}" aria-label="${state.devPinned.includes(row.key)?'取消置顶':'置顶'}${row.title}" aria-pressed="${state.devPinned.includes(row.key)}">${state.devPinned.includes(row.key)?'★':'☆'}</button></td></tr>`).join('')}</tbody></table>` : devDesignEmpty('没有匹配的工具', '<button class="btn" data-action="dev-clear">清除筛选</button>')}</div></section>`;
     }
     function renderDevDeliveryTaskMap(view) {
       const tasks = {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
 import { BUSINESS_RULES } from './devBusinessRules.mjs'
 import {
@@ -11,6 +12,9 @@ import {
   chainStepRuleRows,
   chainStepEvidenceLayers,
   chainStepSourceAccessFacts,
+  chainStepVerificationBatches,
+  approvalFromPermissionSnapshot,
+  chainStepApprovalSetting,
   readChainVerificationBatch,
   readChainVerificationEvidence,
 } from './devBusinessChainVerification.mjs'
@@ -19,10 +23,100 @@ import {
   planChainRuleCheck,
 } from '../../../../scripts/qa/business-chain-rule-check.mjs'
 import { filterChainAuditSteps } from './devBusinessChainAudit.mjs'
+import { describeBusinessChainActionContext } from './devBusinessChainActionContext.mjs'
 
 const chain = catalog.businessChains.find(
   (entry) => entry.key === 'purchase_to_inventory'
 )
+
+test('每条业务链的动作投影都有输入和产出，精确交接只能指向已登记对象', () => {
+  const dictionary = new Map()
+  for (const businessChain of catalog.businessChains) {
+    for (const step of businessChain.steps) {
+      const context = describeBusinessChainActionContext(catalog, businessChain, step)
+      assert(context.input.kind && context.output.kind, step.key)
+      assert(context.scenarios.length, step.key)
+      assert(context.upstream.every(({ step: item }) => item.toNodeKey === step.fromNodeKey))
+      assert(context.downstream.every(({ step: item }) => item.fromNodeKey === step.toNodeKey))
+      for (const endpoint of [context.input, context.output]) {
+        for (const table of endpoint.tables) {
+          if (!dictionary.has(table.document)) {
+            dictionary.set(table.document, readFileSync(new URL(`../../../../${table.document}`, import.meta.url), 'utf8'))
+          }
+          assert(dictionary.get(table.document).includes(`id="${table.anchor}"`), table.name)
+        }
+      }
+    }
+  }
+  const inbound = chain.steps.find(({ toNodeKey }) => toNodeKey === 'purchase_lot')
+  const { handoffs } = describeBusinessChainActionContext(catalog, chain, inbound)
+  assert(handoffs.some(({ destination }) => destination.chainKey === 'production_to_inventory' &&
+    destination.nodeKey === 'production_preparation'))
+  assert(handoffs.some(({ layer, destination }) => layer === 'correction' && destination.nodeKey === 'posted_purchase_receipt'))
+  assert(handoffs.every(({ edge }) => edge.fromChainKey !== 'inventory_adjustment'))
+})
+
+test('同一对象只有状态或登记调度成立才能直接衔接', () => {
+  const context = (chainKey, key) => {
+    const selectedChain = catalog.businessChains.find((item) => item.key === chainKey)
+    return describeBusinessChainActionContext(catalog, selectedChain, selectedChain.steps.find((item) => item.key === key))
+  }
+  const transfer = context('inventory_adjustment', 'inventory_operation:posts_fact:adjusted_inventory_lot')
+  assert.equal(transfer.upstream.length, 2)
+  assert(transfer.upstream.every(({ status }) => status === 'incompatible'))
+  const submit = context('purchase_to_inventory', 'purchase_order:starts_process:purchase_approval')
+  assert.equal(submit.downstream.find(({ step }) => step.toNodeKey === 'purchase_receipt').status, 'incompatible')
+  assert.equal(submit.downstream.find(({ step }) => step.toNodeKey === 'purchase_task').status, 'scheduled')
+  const receivable = context('delivery_to_settlement', 'shipped:creates_fact_draft:receivable_draft')
+  assert.equal(receivable.upstream.find(({ step }) => step.toNodeKey === 'shipped').status, 'compatible')
+})
+
+test('采购审批只展示登记开发库已生效的同一客户政策', () => {
+  const item = {
+    approval_key: 'purchase_order',
+    configured: true,
+    enabled: true,
+    condition: { mode: 'amount', amount: '10000', currency: 'CNY' },
+  }
+  const snapshot = {
+    source: 'local_development_read_only',
+    customer_key: 'demo',
+    read_at: '2026-11-30T00:00:00Z',
+    approval_settings: {
+      source: 'active_customer_config',
+      customer_key: 'demo',
+      config_revision: 'demo-20261130',
+      config_hash: 'a'.repeat(64),
+      items: [item],
+    },
+  }
+  const read = (patch) => approvalFromPermissionSnapshot({
+    ...snapshot,
+    approval_settings: { ...snapshot.approval_settings, ...patch },
+  }, 'purchase_order')
+  assert.match(read({}).policy, /CNY 10,000 起需审批.*严格低于门槛时免人工审批/u)
+  assert.equal(read({}).revision, 'demo-20261130')
+  assert.equal(read({ items: [{ ...item, condition: { mode: 'all', amount: '', currency: '' } }] }).policy, '全部人工审批')
+  assert.equal(read({ items: [{ ...item, enabled: false }] }).policy, '审批事项已停用，新流程无法启动')
+  assert.equal(read({ items: [{ ...item, enabled: false, configured: false }] }).policy, '未发布审批设置，新流程无法启动')
+  for (const patch of [
+    { partial: true },
+    { source: 'approval_settings_preview' },
+    { customer_key: 'other' },
+    { config_hash: '' },
+    { items: [item, item] },
+    { items: [{ ...item, condition: undefined }] },
+    { items: [{ ...item, condition: { ...item.condition, amount: '0' } }] },
+  ]) assert.equal(read(patch), null)
+})
+
+test('只有销售、采购与出货财务三个注册流程链接客户审批读回', () => {
+  const settings = new Set(catalog.businessChains.flatMap(({ steps }) => steps.map(chainStepApprovalSetting)).filter(Boolean))
+  assert.deepEqual(settings, new Set(['sales_order', 'purchase_order', 'shipment_finance']))
+  const fixed = catalog.businessChains.filter(({ key }) =>
+    ['inventory_adjustment', 'production_exception', 'finance_payment_and_reversal'].includes(key))
+  assert(fixed.flatMap(({ steps }) => steps).every((step) => chainStepApprovalSetting(step) === undefined))
+})
 
 function ruleBatchFixture() {
   const plan = planChainRuleCheck('production_exception')
@@ -64,6 +158,7 @@ chain: fixture.plan.chain,
   assert.equal(layers.find((layer) => layer.key === 'server').status, 'passed')
   assert.equal(layers.find((layer) => layer.key === 'postgres').status, 'missing')
   assert.equal(layers.find((layer) => layer.key === 'chain').status, 'missing')
+  assert.equal(layers.find((layer) => layer.key === 'chain').observed, null)
   const historical = await read({ ...fixture.envelope,
 currentRepository: {
     ...fixture.envelope.currentRepository, fingerprint: 'c'.repeat(64),
@@ -75,6 +170,28 @@ currentRepository: {
   const rejected = await read(fixture.envelope, invalid)
   assert.equal(rejected.ruleResult, null)
   assert.match(rejected.error, /计数不完整/u)
+})
+
+test('本动作只列具名关联批次，报告读回再次核对动作和附件范围', async () => {
+  const fixture = ruleBatchFixture()
+  const matchedKey = fixture.plan.chain.steps[0].key
+  const index = {
+    id: 'rules-fixture',
+    status: 'ready',
+    chainKeys: [fixture.plan.chain.key],
+    stepKeysWithEvidence: { [fixture.plan.chain.key]: [matchedKey] },
+  }
+  const batches = [index, { ...index, id: 'old', stepKeysWithEvidence: undefined }]
+  assert.deepEqual(chainStepVerificationBatches(batches, fixture.plan.chain.key, matchedKey), [index])
+  assert.deepEqual(chainStepVerificationBatches(batches, fixture.plan.chain.key, 'other-step'), [])
+  const read = (stepKey) => readChainVerificationBatch({
+    batch: 'rules-fixture',
+    chain: fixture.plan.chain,
+    stepKey,
+    fetchImpl: async (url) => ({ ok: true, json: async () => url.includes('/report?') ? fixture.envelope : fixture.results }),
+  })
+  assert.equal((await read(matchedKey)).ruleResult.current, true)
+  await assert.rejects(() => read('other-step'), /本批次没有此动作的验证证据/u)
 })
 
 test('历史记录关联变化仍可阅读原报告，跨链记录不能借相同名称套用', async () => {

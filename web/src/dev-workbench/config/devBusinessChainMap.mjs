@@ -469,8 +469,10 @@ function projectSalesAcceptance(graph, library, variant, autoLayout = false) {
       continue
     }
     if (variant && variant !== definition) continue
-    // A shared title alone does not establish the same command, responsibility or fact boundary.
-    const key = JSON.stringify([node.manual && !autoLayout ? node.id : item.chainKey, item.source, item.roles, item.domain, item.entry, item.terminal, item.exception])
+    // A shared card preserves the command and responsibility. Its original IDs retain each variant's ports.
+    const display = { ...item.source }
+    delete display.ports
+    const key = JSON.stringify([node.manual && !autoLayout ? node.id : item.chainKey, display, item.roles, item.domain, item.entry, item.terminal, item.exception])
     let group = groups.get(key)
     if (!group) {
       group = { ...node, sourceIds: [] }

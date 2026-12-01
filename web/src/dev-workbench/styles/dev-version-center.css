@@ -277,7 +277,7 @@
   padding: 16px;
 }
 
-.erp-dev-version-guide-page.erp-dev-hub-page > .erp-dev-hub-header {
+.erp-dev-version-guide-page.erp-dev-hub-page > .erp-dev-page-header {
   grid-column: 1 / -1;
   grid-row: 1;
 }

@@ -7,6 +7,7 @@ import { WorkbenchNotice, WorkbenchSection } from '../../components/WorkbenchPat
 import { CustomerConfigPath } from './CustomerConfigPath.jsx'
 import { ReleaseApplySummary } from './ReleaseApplySummary.jsx'
 import { CommandList, FormalGateItem, copyText } from './presentation.jsx'
+import { DEV_DELIVERY_TARGETS } from '../../config/devDelivery.mjs'
 
 const { Text } = Typography
 
@@ -15,12 +16,18 @@ export function ReleasePanel({
   releaseState,
   releaseBatchesState,
   releaseBatch,
+  deploymentTarget,
+  onDeploymentTargetChange,
   onReleaseBatchChange,
   onCheckReleaseReadiness,
   onRetryRead,
   disabled,
 }) {
   const passed = releaseState.status === 'success'
+  const checked = releaseState.result
+  const planOutputPath = checked?.manifestPath?.replace(/[^/]+\.json$/u, 'plan')
+  const plan = passed && checked?.manifestPath && checked.deploymentTarget === deploymentTarget &&
+    `node scripts/deploy/customer-config-release-execute.mjs --customer ${checked.customerKey} --deployment-target ${checked.deploymentTarget} --manifest ${checked.manifestPath} --evidence-dir ${checked.evidenceDir} --out ${planOutputPath}`
   const batches = releaseBatchesState.batches || []
   const checkStatus = {
     idle: '待检查',
@@ -43,7 +50,7 @@ export function ReleasePanel({
       <WorkbenchSection
         flat
         title="正式配置发布检查"
-        description="当前页核对证据并交接执行器。"
+        description="核对登记发布包在所选目标与批次的证据。单独编译的流程候选在其清单目录办理交接。"
         className="erp-dev-customer-panel erp-dev-customer-panel--wide"
       >
         {batches.length > 0 ? (
@@ -62,13 +69,23 @@ export function ReleasePanel({
               options={batches.map((value) => ({ value, label: value }))}
               onChange={onReleaseBatchChange}
             />
+            <Select
+              aria-label="选择发布目标"
+              label="发布目标"
+              disabled={disabled}
+              value={deploymentTarget || null}
+              placeholder="选择已登记目标"
+              options={DEV_DELIVERY_TARGETS.map(({ key, shortLabel }) => ({ value: key, label: shortLabel }))}
+              onChange={(target) => onDeploymentTargetChange(target || '')}
+            />
             <Button
               type="primary"
               loading={releaseState.status === 'checking'}
               disabled={
                 disabled ||
                 !importSummary.canCheckReleaseReadiness ||
-                !releaseBatch
+                !releaseBatch ||
+                !deploymentTarget
               }
               onClick={onCheckReleaseReadiness}
             >
@@ -104,13 +121,13 @@ export function ReleasePanel({
           <div>
             <strong>客户配置生效</strong>
             <p>由受控执行器应用正式配置；以交付回执中的目标、版本和读回时间核对生效。</p>
-            {passed ? (
+            {plan ? (
               <Button
                 icon={<CopyOutlined aria-hidden="true" />}
                 disabled={disabled}
-                onClick={() => copyText(importSummary.releaseApply.command)}
+                onClick={() => copyText(plan)}
               >
-                复制配置执行器模板
+                复制已检查清单的计划命令
               </Button>
             ) : null}
           </div>

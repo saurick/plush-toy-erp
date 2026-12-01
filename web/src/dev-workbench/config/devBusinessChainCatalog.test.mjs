@@ -507,6 +507,16 @@ test('business chain steps bind formal responsibility, state, action, process, F
     const edgeKeys = new Set(chain.edges.map((edge) => edge.key))
     for (const step of chain.steps) {
       assert(edgeKeys.has(step.edgeKey), `${chain.key}/${step.key}`)
+      const edge = chain.edges.find(({ key }) => key === step.edgeKey)
+      for (const [port, nodeKey] of [[step.ports.input, edge.from], [step.ports.output, edge.to]]) {
+        const node = chain.nodes.find(({ key }) => key === nodeKey)
+        assert.equal(port.chainKey, chain.key)
+        assert.equal(port.objectKey, node.key)
+        assert.equal(port.objectType, node.layer)
+        assert.deepEqual(port.factKeys, node.factKeys)
+      }
+      assert.deepEqual(step.ports.requiredReferences.map(({ objectKey }) => objectKey), edge.kind === 'requires' ? [edge.to] : [])
+      assert(step.ports.quantityRuleIds.every((id) => step.verificationRuleIds.includes(id)))
       assert.equal(step.readOnly, true, `${chain.key}/${step.key}`)
       assert.equal(
         step.allowsActionExecution,
@@ -605,6 +615,40 @@ test('business chain steps bind formal responsibility, state, action, process, F
       }
     }
   }
+})
+
+test('备料、委外工序回货及交付结算按具体动作解释授权', () => {
+  const actions = (key) => DEV_FLOW_STATE_CATALOG.businessChains.flatMap(({ steps }) => steps).find((step) => step.key === key).actionAccess
+  for (const key of ['released_production_order:derives:production_preparation', 'production_plan_adjustment:returns:production_preparation']) {
+    assert.deepEqual(actions(key)[0].anyOf, ['pmc.plan.read', 'production.wip.read'])
+    assert.equal(actions(key)[0].additionalRead.permission, 'warehouse.inventory.read')
+  }
+  const [warehouse, quality] = actions('outsourcing_order:posts_fact:outsourcing_stage')
+  assert.deepEqual(warehouse.roles, ['warehouse'])
+  assert.deepEqual(warehouse.sourcePermissions, ['production.wip.read'])
+  assert.deepEqual(quality.roles, ['quality'])
+  assert.deepEqual(quality.required, ['quality.inspection.read'])
+  assert.deepEqual(quality.sourcePermissions, ['production.wip.read'])
+  assert.deepEqual(actions('shipped:creates_fact_draft:receivable_draft').map(({ anyOf, sourcePermissions }) => [anyOf, sourcePermissions]), [
+    [['finance.receivable.confirm'], ['shipment.read']], [['finance.invoice.confirm'], ['shipment.read']],
+  ])
+})
+
+test('盘点调拨与委外处置只在实际核对数量的动作绑定数量规则', () => {
+  const annotations = (chainKey) => DEV_FLOW_STATE_CATALOG.businessChains
+    .find(({ key }) => key === chainKey).steps
+    .filter(({ ports }) => ports.quantityRuleIds.length)
+    .map(({ key, ports }) => [key, ports.quantityRuleIds])
+
+  assert.deepEqual(annotations('inventory_adjustment'), [
+    ['inventory_adjustment_process:posts_fact:adjusted_inventory_lot', ['inventory-operation-flow']],
+    ['inventory_operation:posts_fact:adjusted_inventory_lot', ['inventory-operation-flow']],
+    ['adjusted_inventory_lot:reverses:inventory_operation', ['inventory-operation-flow']],
+  ])
+  assert.deepEqual(annotations('outsourcing_quality_disposition'), [
+    ['rejected_outsourcing_quality:creates_fact_draft:outsourcing_disposition', ['outsourcing-quality-flow']],
+    ['outsourcing_disposition:returns:outsourcing_correction', ['outsourcing-quality-flow']],
+  ])
 })
 
 test('production exception chain keeps the decision as a source document and exposes every approved or rejected branch', () => {

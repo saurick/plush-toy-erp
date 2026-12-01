@@ -76,31 +76,36 @@ export const DEV_WORKSPACE_NAV_ITEMS = Object.freeze([
   Object.freeze({
     key: DEV_WORKBENCH_AREA_KEYS.overview,
     route: DEV_HUB_ROUTE,
-    label: '总览',
+    label: '工作总览',
+    legacyLabel: '总览',
     description: '入口、真源与边界',
   }),
   Object.freeze({
     key: DEV_WORKBENCH_AREA_KEYS.productEngineering,
     route: DEV_PRODUCT_ENGINEERING_ROUTE,
-    label: '产品与业务',
+    label: '业务梳理',
+    legacyLabel: '产品与业务',
     description: '产品能力、业务链路、流程探索、规则、权限与交互设计',
   }),
   Object.freeze({
     key: DEV_WORKBENCH_AREA_KEYS.developmentResources,
     route: DEV_DEVELOPMENT_RESOURCES_ROUTE,
-    label: '开发资源',
+    label: '研发资源',
+    legacyLabel: '开发资源',
     description: '接口、文档、Skill、图例与项目关系图',
   }),
   Object.freeze({
     key: DEV_WORKBENCH_AREA_KEYS.quality,
     route: DEV_QUALITY_ROUTE,
-    label: '测试验证',
+    label: '质量验证',
+    legacyLabel: '测试验证',
     description: '验证步骤、脚本检查、Codex 走查与实测报告',
   }),
   Object.freeze({
     key: DEV_WORKBENCH_AREA_KEYS.delivery,
     route: DEV_DELIVERY_ROUTE,
-    label: '交付运维',
+    label: '交付实施',
+    legacyLabel: '交付运维',
     description: '配置、迁移、发布与恢复',
   }),
 ])
@@ -185,7 +190,6 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
     route: DEV_TESTING_ROUTE,
     label: '测试验证',
     showInNavigation: false,
-    navigationParentRoute: DEV_QUALITY_ROUTE,
   }),
   Object.freeze({
     key: 'business-chain-audit',
@@ -193,7 +197,6 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
     route: DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
     label: '链路实测报告',
     showInNavigation: false,
-    navigationParentRoute: DEV_QUALITY_ROUTE,
   }),
   Object.freeze({
     key: 'data-preparation',
@@ -263,21 +266,6 @@ export function resolveDevWorkbenchAreaKey(pathname = '') {
     DEV_SECONDARY_NAV_ITEMS.find((item) => item.route === normalizedPath)
       ?.areaKey || ''
   )
-}
-
-export function getDevSecondaryNavItems(areaKey = '') {
-  if (areaKey === DEV_WORKBENCH_AREA_KEYS.quality) return DEV_TESTING_NAV_ITEMS
-  return DEV_SECONDARY_NAV_ITEMS.filter(
-    (item) => item.areaKey === areaKey && item.showInNavigation !== false
-  )
-}
-
-export function resolveDevNavigationRoute(pathname = '') {
-  const normalizedPath = normalizeDevPathname(pathname)
-  const item = DEV_SECONDARY_NAV_ITEMS.find(
-    (entry) => entry.route === normalizedPath
-  )
-  return item?.navigationParentRoute ?? normalizedPath
 }
 
 export function resolveDevPageTitle(pathname, appTitle) {

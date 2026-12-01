@@ -12,6 +12,10 @@
   width: min(100%, 280px);
 }
 
+.erp-dev-business-rules__category {
+  width: min(100%, 152px);
+}
+
 .erp-dev-business-rules__standard,
 .erp-dev-business-rules__count {
   display: block;

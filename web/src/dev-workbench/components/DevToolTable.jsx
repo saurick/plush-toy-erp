@@ -15,10 +15,12 @@ export default function DevToolTable({
   items,
   ariaLabel = '开发工具清单',
   showGroup = false,
+  showAddress = false,
   pinnedRoutes = [],
   onTogglePinned,
   onReset,
   emptyDescription = '没有匹配的工具',
+  descriptionLabel = '用来做什么',
 }) {
   if (!items.length) {
     return (
@@ -36,7 +38,7 @@ export default function DevToolTable({
           <tr>
             <th scope="col">工具</th>
             {showGroup ? <th scope="col">所属领域</th> : null}
-            <th scope="col">用来做什么</th>
+            <th scope="col">{descriptionLabel}</th>
             {onTogglePinned ? (
               <th scope="col" className="erp-dev-tool-table__pin">
                 常用
@@ -46,14 +48,16 @@ export default function DevToolTable({
         </thead>
         <tbody>
           {items.map((item) => {
-            const title = DEV_PAGE_TITLE_BY_ROUTE[item.route] || item.title
-            const pinned = pinnedRoutes.includes(item.route)
+            const title = item.label || DEV_PAGE_TITLE_BY_ROUTE[item.route] || item.title
+            const to = item.route + (item.search || '') + (item.hash || '')
+            const pinned = pinnedRoutes.includes(to)
             return (
               <tr key={item.key} data-tool-key={item.key}>
                 <th scope="row">
                   <div className="erp-dev-tool-table__identity">
-                    <Link to={item.route}>{title}</Link>
+                    <Link to={to}>{title}</Link>
                   </div>
+                  {showAddress ? <code className="erp-dev-tool-table__source">{to}</code> : null}
                 </th>
                 {showGroup ? (
                   <td className="erp-dev-tool-table__group">
@@ -74,7 +78,7 @@ export default function DevToolTable({
                         icon={pinned ? <PushpinFilled /> : <PushpinOutlined />}
                         aria-label={`${pinned ? '取消置顶' : '置顶'}${title}`}
                         aria-pressed={pinned}
-                        onClick={() => onTogglePinned(item.route)}
+                        onClick={() => onTogglePinned(to)}
                       />
                     </Tooltip>
                   </td>

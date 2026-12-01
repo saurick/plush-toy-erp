@@ -39,7 +39,9 @@ const step = (options = {}) =>
     responsibilityMode: options.responsibilityMode || 'system',
     ownerPoolKeys: Object.freeze(options.ownerPoolKeys || []),
     capabilityKeys: Object.freeze(options.capabilityKeys || []),
+    actionAccess: Object.freeze(options.actionAccess || []),
     verificationRuleIds: Object.freeze(options.verificationRuleIds || []),
+    quantityRuleIds: Object.freeze(options.quantityRuleIds || []),
     sourceActionKeys: Object.freeze(options.sourceActionKeys || []),
     stateTransitionRefs: Object.freeze(options.stateTransitionRefs || []),
     stateRefs: Object.freeze(options.stateRefs || []),
@@ -89,6 +91,14 @@ const PRODUCTION_EXCEPTION_APPROVAL =
 const SOURCE_DATA_REF = 'scripts/qa/manual-acceptance-source-data.mjs'
 const FACT_DATA_REF = 'scripts/qa/manual-acceptance-fact-data.mjs'
 const EXCEPTION_BROWSER_REF = 'scripts/qa/exception-flow-real-write-browser.mjs'
+
+const productionPreparationAccess = Object.freeze({
+  action: 'production_order.get_production_order_preparation',
+  label: '备料核对',
+  roles: ['pmc', 'production', 'warehouse'],
+  anyOf: [PermissionCode.PMC_PLAN_READ, PermissionCode.PRODUCTION_WIP_READ],
+  additionalRead: { permission: PermissionCode.WAREHOUSE_INVENTORY_READ, label: '仓库范围内的可领量与缺口' },
+})
 
 export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
   sales_to_production: Object.freeze({
@@ -245,7 +255,7 @@ export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
   purchase_to_inventory: Object.freeze({
     steps: Object.freeze({
       'purchase_order:starts_process:purchase_approval': step({
-        verificationRuleIds: ['purchase-source-order'],
+        verificationRuleIds: ['purchase-source-order', 'purchase-approval-routing'],
         responsibilityMode: 'human',
         ownerPoolKeys: ['purchase'],
         stateTransitionRefs: [
@@ -256,7 +266,7 @@ export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
         ],
       }),
       'purchase_approval:creates_task:purchase_task': step({
-        verificationRuleIds: ['purchase-approval'],
+        verificationRuleIds: ['purchase-approval', 'purchase-approval-routing'],
         responsibilityMode: 'human',
         stateRefs: [state('workflow.task', 'ready', 'result')],
         processNodeRefs: [
@@ -264,7 +274,7 @@ export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
         ],
       }),
       'purchase_task:calls_domain_command:purchase_approval': step({
-        verificationRuleIds: ['purchase-source-order', 'purchase-approval'],
+        verificationRuleIds: ['purchase-approval-recovery'],
         responsibilityMode: 'human',
         stateTransitionRefs: [
           transition('workflow.task', 'ready->done'),
@@ -300,7 +310,7 @@ export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
         responsibilityMode: 'human',
         ownerPoolKeys: ['quality'],
         capabilityKeys: [PermissionCode.QUALITY_INSPECTION_UPDATE],
-        verificationRuleIds: ['purchase-quality-handoff', 'quality-correction', 'purchase-source-permissions'],
+        verificationRuleIds: ['purchase-quality-handoff'],
         stateTransitionRefs: [transition('fact.quality_inspection', 'SUBMITTED->PASSED')],
       }),
       'purchase_quality:creates_fact_draft:purchase_quality_correction': step({
@@ -318,7 +328,7 @@ export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
         stateTransitionRefs: [transition('fact.quality_inspection', 'SUBMITTED->PASSED')],
       }),
       'purchase_accepted:posts_fact:purchase_lot': step({
-        verificationRuleIds: ['purchase-inbound', 'purchase-replay', 'permission-boundary'],
+        verificationRuleIds: ['purchase-inbound'],
         responsibilityMode: 'human',
         ownerPoolKeys: ['warehouse'],
         capabilityKeys: [
@@ -418,6 +428,7 @@ export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
         verificationRuleIds: ['production-material-preparation'],
         responsibilityMode: 'human',
 ownerPoolKeys: ['pmc', 'production', 'warehouse'],
+        actionAccess: [productionPreparationAccess],
         stateRefs: [state('source.production_order', 'RELEASED', 'precondition')],
       }),
       'production_preparation:creates_source:production_plan_adjustment': step({
@@ -431,6 +442,7 @@ capabilityKeys: [PermissionCode.PMC_PLAN_UPDATE],
         verificationRuleIds: ['production-material-preparation'],
         responsibilityMode: 'human',
         ownerPoolKeys: ['pmc', 'production', 'warehouse'],
+        actionAccess: [productionPreparationAccess],
         stateRefs: [state('source.production_order', 'RELEASED', 'precondition')],
       }),
       'released_production_order:posts_fact:wip_batch': step({
@@ -599,6 +611,26 @@ capabilityKeys: [PermissionCode.WAREHOUSE_INBOUND_CONFIRM],
         verificationRuleIds: ['outsourcing-source-handoff'],
         responsibilityMode: 'human',
 ownerPoolKeys: ['warehouse', 'quality'],
+        actionAccess: [
+          {
+            action: 'production_wip.execute_production_wip_action',
+            label: '仓库登记工序回货',
+            roles: ['warehouse'],
+            anyOf: [PermissionCode.OUTSOURCING_RETURN_RECEIPT_CREATE],
+            sourceRead: 'production_wip.execute_production_wip_action',
+            condition: '按冻结路线办理；包装工序适用仓库查货包装权限。',
+          },
+          {
+            action: 'quality.pass_quality_inspection',
+            label: '品质判定工序检验',
+            roles: ['quality'],
+            anyOf: [PermissionCode.QUALITY_INSPECTION_UPDATE],
+            required: [PermissionCode.QUALITY_INSPECTION_READ],
+            sourceRead: 'quality.get_quality_inspection',
+            sourceCondition: 'quality_wip',
+            condition: '冻结路线要求质量关口时适用。',
+          },
+        ],
         stateRefs: [state('source.outsourcing_order', 'confirmed', 'precondition'), state('fact.production_wip_batch', 'ACCEPTED', 'result')],
       }),
       'outsourcing_stage:creates_fact_draft:outsourcing_payable_draft': step({
@@ -691,6 +723,22 @@ capabilityKeys: [PermissionCode.FINANCE_PAYABLE_CONFIRM],
         verificationRuleIds: ['finance-source-posting'],
         responsibilityMode: 'human',
         ownerPoolKeys: ['finance'],
+        actionAccess: [
+          {
+            action: 'operational_fact.create_receivable_from_shipment',
+            label: '生成应收草稿',
+            roles: ['finance'],
+            anyOf: [PermissionCode.FINANCE_RECEIVABLE_CONFIRM],
+            sourceRead: 'operational_fact.create_receivable_from_shipment',
+          },
+          {
+            action: 'operational_fact.create_invoice_from_shipment',
+            label: '生成发票草稿',
+            roles: ['finance'],
+            anyOf: [PermissionCode.FINANCE_INVOICE_CONFIRM],
+            sourceRead: 'operational_fact.create_invoice_from_shipment',
+          },
+        ],
         stateRefs: [
           state('fact.shipment', 'SHIPPED', 'precondition'),
           state('fact.finance', 'DRAFT', 'result'),
@@ -972,6 +1020,7 @@ capabilityKeys: [PermissionCode.FINANCE_PAYABLE_CONFIRM],
         }),
       'inventory_adjustment_process:posts_fact:adjusted_inventory_lot': step({
         verificationRuleIds: ['inventory-operation-flow', 'inventory-atomicity'],
+        quantityRuleIds: ['inventory-operation-flow'],
         responsibilityMode: 'human',
         stateTransitionRefs: [
           transition('fact.inventory_operation', 'APPROVED->POSTED'),
@@ -986,6 +1035,7 @@ capabilityKeys: [PermissionCode.FINANCE_PAYABLE_CONFIRM],
       }),
       'inventory_operation:posts_fact:adjusted_inventory_lot': step({
         verificationRuleIds: ['inventory-operation-flow', 'inventory-atomicity'],
+        quantityRuleIds: ['inventory-operation-flow'],
         responsibilityMode: 'human',
         ownerPoolKeys: ['warehouse'],
         stateTransitionRefs: [
@@ -995,6 +1045,7 @@ capabilityKeys: [PermissionCode.FINANCE_PAYABLE_CONFIRM],
       }),
       'adjusted_inventory_lot:reverses:inventory_operation': step({
         verificationRuleIds: ['inventory-operation-flow'],
+        quantityRuleIds: ['inventory-operation-flow'],
         responsibilityMode: 'human',
         ownerPoolKeys: ['warehouse'],
         stateTransitionRefs: [
@@ -1341,6 +1392,7 @@ capabilityKeys: [PermissionCode.FINANCE_PAYABLE_CONFIRM],
       'rejected_outsourcing_quality:creates_fact_draft:outsourcing_disposition':
         step({
           verificationRuleIds: ['outsourcing-quality-flow'],
+          quantityRuleIds: ['outsourcing-quality-flow'],
           responsibilityMode: 'human',
           ownerPoolKeys: ['quality'],
           stateTransitionRefs: [
@@ -1352,6 +1404,7 @@ capabilityKeys: [PermissionCode.FINANCE_PAYABLE_CONFIRM],
         }),
       'outsourcing_disposition:returns:outsourcing_correction': step({
         verificationRuleIds: ['outsourcing-quality-flow'],
+        quantityRuleIds: ['outsourcing-quality-flow'],
         responsibilityMode: 'human',
         ownerPoolKeys: ['warehouse'],
         stateTransitionRefs: [

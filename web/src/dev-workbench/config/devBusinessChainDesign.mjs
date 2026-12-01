@@ -3,6 +3,7 @@ import { groupBusinessChainOptions } from './devBusinessChainCatalog.mjs'
 import {
   describeDevBusinessChainStep,
   describeDevBusinessChainResponsibility,
+  assessBusinessChainActionHandoff,
 } from './devBusinessChainProjection.mjs'
 import {
   isBusinessChainStep,
@@ -109,6 +110,13 @@ function domainFor(node, chain) {
     return 'finance'
   }
   return CHAIN_DOMAINS[chain.key]
+}
+
+function registeredRuntimeBinding(source, target) {
+  if (source.processNode.definitionKey !== target.processNode.definitionKey) return null
+  return source.source.ports.outputs.find(({ to, evidence }) =>
+    to === target.processNode.nodeKey && evidence === target.source.ports.input.evidence
+  ) || null
 }
 
 export function buildBusinessChainDesignLibrary(catalog) {
@@ -319,6 +327,11 @@ export function buildBusinessChainDesignLibrary(catalog) {
     }
   }
   const canonical = (id) => byId.get(id).representedBy || id
+  const retainsRuntimeHandoff = (from, to) => {
+    const source = byId.get(from)
+    const target = byId.get(to)
+    return !source.processNode || !target.processNode || registeredRuntimeBinding(source, target)
+  }
   const explorationRelations = [
     ...new Map(
       relations
@@ -327,7 +340,7 @@ export function buildBusinessChainDesignLibrary(catalog) {
           from: canonical(edge.from),
           to: canonical(edge.to),
         }))
-        .filter((edge) => edge.from !== edge.to)
+        .filter((edge) => edge.from !== edge.to && retainsRuntimeHandoff(edge.from, edge.to))
         .map((edge) => [pairKey(edge.from, edge.to), edge])
     ).values(),
   ]
@@ -352,7 +365,8 @@ export function buildBusinessChainDesignLibrary(catalog) {
     )) {
       if (
         first.from === second.to ||
-        !isBusinessChainStep(byId.get(second.to))
+        !isBusinessChainStep(byId.get(second.to)) ||
+        !retainsRuntimeHandoff(first.from, second.to)
       ) {
         continue
       }
@@ -375,6 +389,7 @@ export function buildBusinessChainDesignLibrary(catalog) {
   return {
     nodes,
     salesAcceptanceVariants: catalog.processDefinitions.filter((definition) => definition.processKey === 'sales_order_acceptance'),
+    processDefinitions: catalog.processDefinitions,
     overview: catalog.businessChainOverview,
     chainDefinitions: new Map(catalog.businessChains.map((chain) => [chain.key, chain])),
     entries: buildBusinessChainNodeEntries(nodes),
@@ -408,11 +423,30 @@ export function assessBusinessChainConnection(library, from, to) {
       reason: '同一个节点不能连接到自己。状态内的变化请查看“状态”。',
     }
   }
+  const source = library.byId.get(from)
+  const target = library.byId.get(to)
+  if (source.processNode && target.processNode && !registeredRuntimeBinding(source, target)) {
+    return {
+      status: 'blocked',
+      code: 'unregistered-process-handoff',
+      reason: '正式流程须按同一批准变体的交接结果连接。请核对该动作的前置输入与可走分支。',
+    }
+  }
+  const sourceStep = source.connectionStep || (source.steps.length === 1 ? source.steps[0] : null)
+  const targetStep = target.connectionStep || (target.steps.length === 1 ? target.steps[0] : null)
+  const actionHandoff = isBusinessChainStep(source) && isBusinessChainStep(target) && sourceStep && targetStep
+    ? assessBusinessChainActionHandoff(sourceStep, targetStep, library.processDefinitions)
+    : 'unrelated'
+  if (actionHandoff === 'incompatible') {
+    return { status: 'blocked', code: 'incompatible-action-states', reason: '这两个动作的产出状态和前置状态不相容。请补齐中间动作。' }
+  }
   const relation = library.byPair.get(pairKey(from, to))
   if (relation) {
     return {
       status: 'known',
-      reason: '现有链路登记了这个方向；仍须满足对应动作的接入条件。',
+      reason: actionHandoff === 'related'
+        ? '这是同对象的已登记说明关系。需另核对前置状态和中间动作。'
+        : '现有链路登记了这个方向；仍须满足对应动作的接入条件。',
       relation,
     }
   }
@@ -486,6 +520,7 @@ export function parseBusinessChainDraft(raw, library) {
     ids.add(node.id)
   }
   const pairs = new Set()
+  const edges = []
   for (const edge of draft.edges) {
     const key =
       edge.kind === 'unknown'
@@ -504,13 +539,15 @@ export function parseBusinessChainDraft(raw, library) {
       edge.from,
       edge.to
     )
+    pairs.add(key)
+    if (assessment.code === 'incompatible-action-states') continue
     if (
       assessment.status === 'blocked' ||
       (edge.kind === 'known' && assessment.status !== 'known')
     ) {
       throw new Error('Outdated chain design relation')
     }
-    pairs.add(key)
+    edges.push(edge)
   }
   const savedRoles = draft.presentation?.highlightedRoles
   const legacyRole = draft.presentation?.role
@@ -544,7 +581,7 @@ export function parseBusinessChainDraft(raw, library) {
       y,
       ...(manual ? { manual: true } : {}),
     })),
-    edges: draft.edges.map(({ from, to, kind }) => ({ from, to, kind })),
+    edges: edges.map(({ from, to, kind }) => ({ from, to, kind })),
     ...(draft.map
       ? { map: parseBusinessChainMap(draft.map, library, ids) }
       : {}),

@@ -7,20 +7,27 @@ import { QUALITY_GATE_HOOK_FILES } from '../../src/dev-workbench/config/devQuali
 
 const testingMap = (page) => page.getByRole('region', { name: '全项目测试流程', exact: true })
 export const testingCategory = (page, label) => testingMap(page).getByRole('button', { name: label, exact: true })
-export const testingMenu = (page) => page.getByRole('group', { name: '测试验证工作入口', exact: true })
+export const testingMenu = (page) => page.getByRole('group', { name: '质量验证工作入口', exact: true })
 export const testingPageTabs = (page, title) => page.getByRole('tablist', { name: `${title}视图`, exact: true })
 export const testingGuideTab = (page, name) => testingPageTabs(page, '测试指引').getByRole('tab', { name, exact: true })
-export const openTestingGuide = (page) => testingMenu(page).getByRole('link', { name: '测试指引', exact: true }).click()
+export async function openTestingGuide(page) {
+  const views = page.getByRole('navigation', { name: '验证总览视图', exact: true })
+  if (!(await views.isVisible())) {
+    await testingMenu(page).getByRole('link', { name: '验证总览', exact: true }).click()
+  }
+  await views.getByRole('link', { name: '测试指引', exact: true }).click()
+}
 export const testingTree = (page) => testingMap(page).getByRole('group', { name: '测试流程脑图', exact: true })
 
 async function assertTestingOverviewTable(page, assert, assertNoHorizontalOverflow) {
   const overview = page.getByRole('main')
-  const table = overview.getByRole('table', { name: '最近验证结果', exact: true })
+  const panel = overview.getByRole('tabpanel', { name: 'CI 结果', exact: true })
+  const table = panel.getByRole('table', { name: '最近验证结果', exact: true })
   const viewport = page.viewportSize()
   assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['报告', '结果', '来源', '时间'])
   for (const width of [1280, 1024, 390]) {
     await page.setViewportSize({ ...viewport, width })
-    const [body, list] = await Promise.all([overview.boundingBox(), table.boundingBox()])
+    const [body, list] = await Promise.all([panel.boundingBox(), table.boundingBox()])
     assert(list.x - body.x <= 2 && list.y - body.y <= 2 && body.width - list.width <= 2, `${width}px 总览表头贴合单一内容面`)
     const appearance = await table.getByRole('link').first().evaluate((link) => {
       const style = getComputedStyle(link)
@@ -285,7 +292,7 @@ export async function verifyTestingCiResults(page, assert, assertNoHorizontalOve
   await page.route('**/__dev/api/qa/quality-gates', (route) => route.fulfill({ json: response }))
   page.on('request', onRequest)
   try {
-    const ciLink = testingMenu(page).getByRole('link', { name: 'CI 与服务器', exact: true })
+    const ciLink = testingMenu(page).getByRole('link', { name: 'CI 与门禁', exact: true })
     assert.equal(await testingMenu(page).getByRole('link', { name: 'CI 测试结果', exact: true }).count(), 0)
     const overviewTabs = testingPageTabs(page, '测试总览')
     await overviewTabs.getByRole('tab', { name: 'CI 结果', exact: true }).click()
@@ -304,7 +311,7 @@ export async function verifyTestingCiResults(page, assert, assertNoHorizontalOve
     const ci = page.getByRole('main')
     const tabs = testingPageTabs(page, 'CI 与服务器')
     await tabs.getByRole('tab', { name: '流水线与报告', selected: true }).waitFor()
-    assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['流水线与报告', '浏览器作业', '目标环境'])
+    assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['流水线与报告', '浏览器作业'])
     await ci.getByRole('region', { name: '当前提交的 CI 结果', exact: true }).getByText(summary.repository.commit.slice(0, 12), { exact: true }).waitFor()
     assert.equal(await ciLink.getAttribute('aria-current'), 'page')
     await ci.getByText('工作区有未提交改动。CI 仅核对已提交的版本。', { exact: true }).waitFor()
@@ -329,7 +336,7 @@ export async function verifyTestingCiResults(page, assert, assertNoHorizontalOve
     await header.getByText('报告来源：GitLab CI', { exact: true }).waitFor()
     const reportURL = page.url()
     const readCount = ciReads.length
-    const tabSelector = 'header.erp-dev-testing-header [role="tablist"]'
+    const tabSelector = 'main .erp-dev-testing-report-toolbar [role="tablist"]'
     await verifyMobileNavigationMotion(page, assert, tabSelector, 1)
     await page.waitForURL((url) => url.searchParams.get('section') === 'browser')
     await ci.getByRole('region', { name: '浏览器回归作业', exact: true }).waitFor()
@@ -401,7 +408,7 @@ export async function verifyTestingCiResults(page, assert, assertNoHorizontalOve
     await named.getByText('上次：通过', { exact: true }).waitFor()
     assert.equal(await named.locator('.ant-tag-success').count(), 0)
     await ci.getByText('上次结果：完整 CI 通过', { exact: true }).waitFor()
-    await testingMenu(page).getByRole('link', { name: '测试总览', exact: true }).click()
+    await testingMenu(page).getByRole('link', { name: '验证总览', exact: true }).click()
     await testingPageTabs(page, '测试总览').getByRole('tab', { name: 'CI 结果', exact: true }).click()
     await latest.getByText(/读取失败/u).waitFor()
     assert.equal(await latest.getByText(/读取失败/u).getAttribute('data-tone'), 'error')
@@ -450,10 +457,11 @@ export async function verifyTestingCiResults(page, assert, assertNoHorizontalOve
     await browserFilter.fill('2/2')
     await firstShard.waitFor({ state: 'hidden' })
     assert.equal(new URL(page.url()).hash, '#coverage-browser', '旧浏览器范围锚点在输入后仍直达同一专题')
-    await tabs.getByRole('tab', { name: '目标环境', exact: true }).click()
+    await ci.getByRole('link', { name: '查看环境核验', exact: true }).click()
+    await page.getByRole('heading', { level: 1, name: '环境核验', exact: true }).waitFor()
     await ci.getByRole('table', { name: '目标服务器验证结果', exact: true }).waitFor()
     await browserFilter.waitFor({ state: 'hidden' })
-    await tabs.getByRole('tab', { name: '浏览器作业', exact: true }).click()
+    await ci.getByRole('link', { name: '返回 CI 与服务器', exact: true }).click()
     await secondShard.waitFor()
     assert.equal(await browserFilter.inputValue(), '2/2')
     assert.equal((await resultCount.textContent()).trim(), '1 / 2 项')

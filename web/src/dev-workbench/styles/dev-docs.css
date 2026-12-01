@@ -107,7 +107,7 @@
 
 .erp-dev-docs-controls {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
   min-width: 0;

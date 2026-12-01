@@ -440,10 +440,13 @@ export function governBusinessChainNodes(catalog, nodes) {
         [item.source.key, item.source.action].includes(refs[0].actionKey)
     )
     if (candidates.length !== 1) continue
+    const [step] = node.steps
     node.representedBy = candidates[0].id
     node.catalogKind = 'reference'
+    candidates[0].connectionStep = step
     candidates[0].atomicEvidence = {
       ...node.atomicEvidence,
+      step,
       responsibility: `${candidates[0].roles.map((key) => businessChainRoleLabel(catalog, key)).join('、')}办理任务后由系统处理`,
     }
     candidates[0].machineKeys = node.machineKeys

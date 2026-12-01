@@ -1,8 +1,8 @@
-import React, { Suspense, useEffect, useRef } from 'react'
+import React, { Suspense, useEffect } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Loading } from '@/common/components/loading'
-import { DevSidebarScrollContext } from './components/devSidebarScrollContext.mjs'
+import { DevWorkspaceNavigation } from './components/DevPageNav.jsx'
 import {
   DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
   DEV_BUSINESS_RULES_ROUTE,
@@ -173,7 +173,6 @@ function DevRouteLoadingFallback({ title = '正在加载研发效能工作台' }
 
 export default function DevWorkbenchRoutes() {
   const location = useLocation()
-  const desktopScrollTop = useRef(0)
   const appTitle = import.meta.env.VITE_APP_TITLE || '毛绒玩具管理系统'
   const documentTitle = resolveDevPageTitle(location.pathname, appTitle)
 
@@ -182,7 +181,7 @@ export default function DevWorkbenchRoutes() {
   }, [])
 
   return (
-    <DevSidebarScrollContext.Provider value={desktopScrollTop}>
+    <DevWorkspaceNavigation>
       <Helmet>
         <title>{documentTitle}</title>
       </Helmet>
@@ -246,6 +245,6 @@ export default function DevWorkbenchRoutes() {
           <Route path="*" element={<Navigate to="/__dev" replace />} />
         </Routes>
       </Suspense>
-    </DevSidebarScrollContext.Provider>
+    </DevWorkspaceNavigation>
   )
 }

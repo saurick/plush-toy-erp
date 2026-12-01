@@ -13,6 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { SUPPORTED_DEPLOYMENT_TARGET_KEYS } from "../deploy/deployment-targets.mjs";
 
 export const DEV_CUSTOMER_CONFIG_OPERATION_SCHEMA =
   "plush.dev-customer-config-operation/v1";
@@ -149,7 +150,7 @@ function validateTimestamp(value) {
   }
 }
 
-function validateOperation(operation) {
+function validateOperation(operation, { readHistorical = true } = {}) {
   if (
     !operation ||
     operation.schemaVersion !== DEV_CUSTOMER_CONFIG_OPERATION_SCHEMA ||
@@ -180,10 +181,11 @@ function validateOperation(operation) {
     throw new Error("customer config operation input is invalid");
   }
   const inputKeys = Object.keys(operation.input);
+  const validReleaseTarget = SUPPORTED_DEPLOYMENT_TARGET_KEYS.includes(operation.input.deploymentTarget);
   if (
     (operation.action === "release-readiness" &&
-      (inputKeys.length !== 1 ||
-        inputKeys[0] !== "releaseBatch" ||
+      (!(inputKeys.length === 2 && validReleaseTarget ||
+        readHistorical && inputKeys.length === 1 && inputKeys[0] === "releaseBatch") ||
         !/^\d{4}-\d{2}-\d{2}$/u.test(operation.input.releaseBatch))) ||
     (operation.action !== "release-readiness" && inputKeys.length !== 0)
   ) {
@@ -307,7 +309,7 @@ export function createOrReuseDevCustomerConfigOperation(
     updatedAt: now,
     result: null,
     events: [{ at: now, status: "running", message: "受控本地操作已启动" }],
-  });
+  }, { readHistorical: false });
   const createdOperationFile = operationFile(store, operation.id);
   writePrivateJson(createdOperationFile, operation);
   try {

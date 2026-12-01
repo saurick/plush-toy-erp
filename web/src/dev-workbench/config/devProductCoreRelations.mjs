@@ -1,13 +1,16 @@
 import {
   DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
+  DEV_CUSTOMER_CONFIG_ROUTE,
   DEV_FLOW_EXPLORER_ROUTE,
   DEV_PRODUCT_CORE_ROUTE,
+  DEV_STATUS_FLOWS_ROUTE,
   DEV_VERSION_CENTER_ROUTE,
   devFlowExplorerChainURL,
 } from './devRoutes.mjs'
 import { chainStepAuditURL } from './devBusinessChainVerification.mjs'
 import { CHAIN_AUDIT_BATCH_PATTERN } from './devBusinessChainAudit.mjs'
 import { DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS } from './devBusinessChainStepContracts.mjs'
+import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
 
 // References join the capability ledger to existing chains; they carry no status or rules.
 export const PRODUCT_CORE_CHAIN_REFERENCES = Object.freeze([
@@ -39,12 +42,24 @@ export function isProductCoreReadingDestination(value) {
     return onlyKeys(['capability']) && PRODUCT_CORE_CHAIN_REFERENCES.some((entry) => entry.capability === query.get('capability'))
   }
   if (url.pathname === DEV_FLOW_EXPLORER_ROUTE) {
-    return onlyKeys(['chain']) && knownChain(query.get('chain'))
+    if (onlyKeys(['library']) && query.get('library') === 'all') return true
+    const chain = DEV_FLOW_STATE_CATALOG.businessChains.find(({ key }) => key === query.get('chain'))
+    return Boolean(chain && onlyKeys(['chain', 'node', 'step', 'panel']) &&
+      (!query.has('node') || (!query.has('step') && !query.has('panel') && chain.nodes.some(({ key }) => key === query.get('node')))) &&
+      (!query.has('step') || chain.steps.some(({ key }) => key === query.get('step'))) &&
+      (!query.has('panel') || (query.has('step') && ['rules', 'relations', 'evidence'].includes(query.get('panel')))))
   }
   if (url.pathname === DEV_BUSINESS_CHAIN_AUDIT_ROUTE) {
     return onlyKeys(['chain', 'step', 'batch']) && knownChain(query.get('chain')) &&
       (!query.has('batch') || CHAIN_AUDIT_BATCH_PATTERN.test(query.get('batch'))) &&
       (!query.has('step') || Object.hasOwn(DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS[query.get('chain')].steps, query.get('step')))
+  }
+  if (url.pathname === DEV_STATUS_FLOWS_ROUTE) {
+    return onlyKeys(['view', 'chain']) && query.get('view') === 'tracking' && knownChain(query.get('chain'))
+  }
+  if (url.pathname === DEV_CUSTOMER_CONFIG_ROUTE) {
+    return onlyKeys(['customer', 'view', 'section']) && query.get('view') === 'preflight' &&
+      query.get('section') === 'flow' && DEV_FLOW_STATE_CATALOG.overlays.some(({ key }) => key === query.get('customer'))
   }
   return url.pathname === DEV_VERSION_CENTER_ROUTE && onlyKeys(['view']) && query.get('view') === 'history'
 }

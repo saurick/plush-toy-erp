@@ -111,3 +111,10 @@ test('step evidence links validate both chain ownership and the exact step key',
     { chain: 'production_exception', step, batch: '' },
   ]) assert.equal(isProductCoreReadingDestination(`/__dev/business-chain-audit?${new URLSearchParams(query)}`), false)
 })
+
+test('在登记链路的实例跟踪自行查单号，不从设计链接带出任务身份', () => {
+  const tracking = '/__dev/status-flows?view=tracking&chain=purchase_to_inventory'
+  assert(isProductCoreReadingDestination(tracking))
+  assert.equal(isProductCoreReadingDestination(`${tracking}&task_id=17`), false)
+  assert.equal(isProductCoreReadingDestination('/__dev/status-flows?view=tracking&chain=unknown'), false)
+})

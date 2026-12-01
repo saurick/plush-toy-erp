@@ -13,6 +13,36 @@ import { showBusinessChainWhole } from './devBusinessChainMap.mjs'
 
 const library = buildBusinessChainDesignLibrary(catalog)
 
+test('不能绕过采购批准或收付款执行，重开画布保留其余已有内容', () => {
+  const payment = 'process:finance_payment_and_reversal:finance_payment_approval/approval_post:'
+  const execution = `${payment}finance_payment_execution`
+  const post = `${payment}post_finance_payment`
+  const pairs = [
+    ['process:purchase_to_inventory:material_supply/purchase_order_approval:submit_purchase_order', 'step:purchase_approval:creates_fact_draft:purchase_receipt'],
+    ['action:payment_order:starts_process:finance_payment_process:create', post],
+  ]
+  const approved = { from: `${payment}approve_finance_payment`, to: execution, kind: 'known' }
+  const executed = { from: execution, to: post, kind: 'known' }
+  assert.equal(assessBusinessChainConnection(library, approved.from, approved.to).status, 'known')
+  assert.equal(assessBusinessChainConnection(library, executed.from, executed.to).status, 'known')
+  assert.equal(assessBusinessChainConnection(library, approved.from, post).code, 'unregistered-process-handoff')
+  for (const relations of [library.explorationRelations, library.stepRelations]) {
+    assert(!relations.some(({ from, to }) => from === approved.from && to === post), '聚合视图保留必经的收付款执行')
+  }
+  const ids = [...new Set([...pairs.flat(), approved.from, execution])]
+  const draft = {
+    nodes: ids.map((id, index) => ({ id, x: index * 30, y: index * 20, manual: true })),
+    edges: [approved, executed],
+    presentation: { mode: 'all', highlightedRoles: [], direction: 'TB' },
+  }
+  for (const [from, to] of pairs) {
+    assert.equal(assessBusinessChainConnection(library, from, to).code, 'incompatible-action-states')
+    assert.equal(addBusinessChainDraftEdge(draft, library, from, to), draft)
+  }
+  const stored = { ...draft, edges: [...draft.edges, ...pairs.map(([from, to]) => ({ from, to, kind: 'unknown' }))] }
+  assert.deepEqual(parseBusinessChainDraft(JSON.stringify(stored), library), draft)
+})
+
 test('节点库完整投影正式链路、动作、状态与责任，不复制业务规则', () => {
   assert.equal(library.chains.length, catalog.businessChains.length)
   assert.deepEqual(

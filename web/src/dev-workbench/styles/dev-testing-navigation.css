@@ -45,6 +45,17 @@
   overflow: clip;
 }
 
+.erp-dev-testing-report-toolbar {
+  margin-block-end: 2px;
+}
+
+.erp-dev-testing-surface--table > .erp-dev-testing-report-toolbar {
+  margin-block-end: 0;
+  padding: var(--dev-workbench-panel-padding);
+  padding-block: 4px;
+  border-bottom: 1px solid var(--erp-border);
+}
+
 .erp-dev-testing-ci-job-search.erp-search-input {
   width: 288px;
   max-width: 100%;

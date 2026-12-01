@@ -1,5 +1,5 @@
 .erp-dev-flow-explorer-page {
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .erp-dev-flow-explorer-page > main {

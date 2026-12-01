@@ -1,5 +1,7 @@
 import { BUSINESS_RULES } from '../../../../scripts/qa/lib/business-rule-catalog.mjs'
 import { PurchaseSourceActions } from '../../common/consts/purchaseSourceActions.mjs'
+import { PermissionLabel } from '../../common/consts/permissions.generated.mjs'
+import { SourceActionReadPermissions } from '../../common/consts/sourceActionPermissions.generated.mjs'
 import {
   DEV_BUSINESS_CHAIN_DATA_STAGE_KEYS,
   DEV_BUSINESS_CHAIN_EVIDENCE_MODES,
@@ -74,6 +76,13 @@ const EVIDENCE_MODE_SET = new Set(DEV_BUSINESS_CHAIN_EVIDENCE_MODES)
 const DATA_STAGE_KEY_SET = new Set(DEV_BUSINESS_CHAIN_DATA_STAGE_KEYS)
 const RESPONSIBILITY_MODE_SET = new Set(['human', 'system', 'derived'])
 const STATE_REF_PHASE_SET = new Set(['precondition', 'result'])
+const rulesById = new Map(BUSINESS_RULES.map((rule) => [rule.id, rule]))
+const quantitativeBoundaryRules = new Set([
+  'production-order-readiness', 'production-completion', 'purchase-arrival',
+  'purchase-quality-handoff', 'purchase-inbound', 'purchase-payable-source',
+  'finance-atomicity', 'purchase-rejection-flow', 'purchase-return-flow',
+  'receipt-adjustment', 'purchase-adjustment-flow',
+])
 
 const ARCHITECTURE_REF = 'docs/architecture/业务链与运行轨迹边界.md'
 const WORKFLOW_MAP_REF = 'docs/workflow/业务与协同流程地图.md'
@@ -382,6 +391,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         'starts_process',
         {
           action: 'PurchaseOrderUsecase.SubmitPurchaseOrderForProcessCommand',
+          condition: '独立采购草稿满足供应商及采购行校验，读取已生效客户审批设置。提交后按冻结条件进入人工审批或由批准命令推进免审单据。',
           factBoundary: 'source_document_only',
           sourceRefs: ['server/internal/biz/purchase_order.go'],
         }
@@ -393,6 +403,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         'creates_task',
         {
           action: 'ProcessRuntime materialize approval',
+          condition: '仅需人工审批的单据生成任务，候选人按冻结版本的审批责任确定。',
           factBoundary: 'orchestration_only',
           sourceRefs: [
             PROCESS_RUNTIME_REF,
@@ -407,6 +418,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         'calls_domain_command',
         {
           action: 'PurchaseOrderUsecase.ApprovePurchaseOrderForProcessCommand',
+          condition: '人工通过后调用采购批准命令。再次收到同一操作时沿用原审批与命令回执恢复流程。',
           factBoundary: 'source_document_only',
           sourceRefs: ['server/internal/biz/purchase_order.go'],
         }
@@ -1834,6 +1846,8 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
     {
       fromChainKey: 'sales_to_production',
       toChainKey: 'purchase_to_inventory',
+      fromNodeKey: 'generated_purchase_order',
+      toNodeKey: 'purchase_order',
       label: '用料批准后按厂商生成采购单',
       readingLabel: '用料获批',
       kind: 'continues',
@@ -1841,6 +1855,8 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
     {
       fromChainKey: 'sales_to_production',
       toChainKey: 'production_to_inventory',
+      fromNodeKey: 'production_order',
+      toNodeKey: 'released_production_order',
       label: '生产准备进入执行',
       readingLabel: '进入生产',
       kind: 'continues',
@@ -1848,6 +1864,8 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
     {
       fromChainKey: 'production_to_inventory',
       toChainKey: 'delivery_to_settlement',
+      fromNodeKey: 'packaging_execution',
+      toNodeKey: 'shipment_draft',
       label: '成品入库、质检与包装完成后安排出货',
       readingLabel: '包装完成',
       kind: 'continues',
@@ -1855,6 +1873,8 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
     {
       fromChainKey: 'purchase_to_inventory',
       toChainKey: 'production_to_inventory',
+      fromNodeKey: 'purchase_lot',
+      toNodeKey: 'production_preparation',
       label: '合格材料供应生产',
       readingLabel: '材料合格',
       kind: 'supplies',
@@ -1890,6 +1910,8 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
     {
       fromChainKey: 'purchase_to_inventory',
       toChainKey: 'purchase_quality_disposition',
+      fromNodeKey: 'purchase_quality',
+      toNodeKey: 'rejected_purchase_quality',
       label: '质检拒绝进入处置',
       readingLabel: '质检拒绝',
       kind: 'branches_to',
@@ -1897,6 +1919,8 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
     {
       fromChainKey: 'purchase_to_inventory',
       toChainKey: 'purchase_posting_corrections',
+      fromNodeKey: 'purchase_lot',
+      toNodeKey: 'posted_purchase_receipt',
       label: '过账后退货或调整',
       readingLabel: '退货或调整',
       kind: 'corrects',
@@ -1904,6 +1928,8 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
     {
       fromChainKey: 'purchase_posting_corrections',
       toChainKey: 'finance_payment_and_reversal',
+      fromNodeKey: 'purchase_finance_adjustment',
+      toNodeKey: 'open_finance_fact',
       label: '已记账差额由财务确认，核销与退款分别处理',
       readingLabel: '确认差额',
       kind: 'corrects',
@@ -1911,6 +1937,8 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
     {
       fromChainKey: 'outsourcing_to_inventory',
       toChainKey: 'outsourcing_quality_disposition',
+      fromNodeKey: 'outsourcing_quality',
+      toNodeKey: 'rejected_outsourcing_quality',
       label: '回货不合格进入处置',
       readingLabel: '回货不合格',
       kind: 'branches_to',
@@ -1918,6 +1946,8 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
     {
       fromChainKey: 'production_to_inventory',
       toChainKey: 'production_exception',
+      fromNodeKey: 'wip_batch',
+      toNodeKey: 'production_exception_decision',
       label: '在制异常进入决策',
       readingLabel: '在制异常',
       kind: 'branches_to',
@@ -1925,6 +1955,8 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
     {
       fromChainKey: 'production_exception',
       toChainKey: 'production_to_inventory',
+      fromNodeKey: 'affected_wip',
+      toNodeKey: 'wip_batch',
       label: '让步原批或返工重做新批按条件继续；报废原批终止',
       readingLabel: '按条件继续',
       kind: 'returns_to',
@@ -1932,6 +1964,8 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
     {
       fromChainKey: 'delivery_to_settlement',
       toChainKey: 'finance_payment_and_reversal',
+      fromNodeKey: 'receivable',
+      toNodeKey: 'open_finance_fact',
       label: '应收进入收款、核销与冲正',
       readingLabel: '应收',
       kind: 'continues',
@@ -1939,6 +1973,8 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
     {
       fromChainKey: 'purchase_to_inventory',
       toChainKey: 'finance_payment_and_reversal',
+      fromNodeKey: 'purchase_payable',
+      toNodeKey: 'open_finance_fact',
       label: '采购应付进入付款与核销',
       readingLabel: '采购应付',
       kind: 'continues',
@@ -1946,6 +1982,8 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
     {
       fromChainKey: 'outsourcing_to_inventory',
       toChainKey: 'finance_payment_and_reversal',
+      fromNodeKey: 'outsourcing_payable',
+      toNodeKey: 'open_finance_fact',
       label: '委外应付进入付款与核销',
       readingLabel: '委外应付',
       kind: 'continues',
@@ -1953,6 +1991,8 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
     {
       fromChainKey: 'purchase_quality_disposition',
       toChainKey: 'purchase_to_inventory',
+      fromNodeKey: 'replacement_receipt',
+      toNodeKey: 'purchase_receipt',
       label: '补换待收重新进入收货与检验',
       readingLabel: '补换待收',
       kind: 'returns_to',
@@ -2020,6 +2060,11 @@ function normalizeBusinessChainOverview(rawOverview, chains) {
         !RELATION_KIND_SET.has(relation?.kind)
       ) {
         throw new Error('business chain overview has an invalid relation')
+      }
+      if ((relation.fromNodeKey || relation.toNodeKey) &&
+        (!chainByKey.get(relation.fromChainKey).nodes.some(({ key }) => key === relation.fromNodeKey) ||
+          !chainByKey.get(relation.toChainKey).nodes.some(({ key }) => key === relation.toNodeKey))) {
+        throw new Error('business chain overview has an invalid handoff endpoint')
       }
       return Object.freeze({
         ...relation,
@@ -2176,6 +2221,7 @@ function resolveTransitionRef(rawRef, flowByKey) {
     from: transition.from,
     to: transition.to,
     actionKey: transition.action,
+    guard: transition.guard,
     capabilityKeys: uniqueStrings(transition.permission),
     factBoundary: transition.factBoundary,
     pathKinds: uniqueStrings(transition.pathKinds),
@@ -2211,6 +2257,40 @@ function transitionStateRef(ref, phase) {
   })
 }
 
+function chainObjectPort(chainKey, node) {
+  return Object.freeze({
+    chainKey,
+    objectKey: node.key,
+    objectType: node.layer,
+    machineKeys: node.machineKeys,
+    factKeys: node.factKeys,
+    processDefinitionKeys: node.processDefinitionKeys,
+    sourceRefs: node.sourceRefs,
+  })
+}
+
+function normalizeActionAccess(action) {
+  const sourceRules = action.sourceRead ? SourceActionReadPermissions[action.sourceRead] : []
+  if (!sourceRules || (action.sourceCondition && !sourceRules.some(({ condition }) => condition === action.sourceCondition))) {
+    throw new Error(`${action.action} has no matching source-read contract`)
+  }
+  const anyOf = uniqueStrings(action.anyOf)
+  const required = uniqueStrings(action.required || [])
+  if (!anyOf.length || [...anyOf, ...required, ...(action.additionalRead ? [action.additionalRead.permission] : [])].some((key) => !PermissionLabel[key])) {
+    throw new Error(`${action.action} has an unknown action or visibility permission`)
+  }
+  return Object.freeze({
+    action: action.action,
+    label: action.label,
+    roles: uniqueStrings(action.roles),
+    anyOf,
+    required,
+    sourcePermissions: uniqueStrings(sourceRules.filter(({ condition }) => !condition || condition === action.sourceCondition).map(({ permission }) => permission)),
+    condition: action.condition,
+    additionalRead: action.additionalRead,
+  })
+}
+
 function normalizeStepContract({
   chainDefinition,
   edge,
@@ -2232,8 +2312,14 @@ function normalizeStepContract({
     throw new Error(`business chain step has no named verification rules: ${chainDefinition.key}/${edge.key}`)
   }
   for (const id of verificationRuleIds) {
-    if (!BUSINESS_RULES.some((rule) => rule.id === id)) {
+    if (!rulesById.has(id)) {
       throw new Error(`${chainDefinition.key}/${edge.key} references unknown verification rule: ${id}`)
+    }
+  }
+  const declaredQuantityRules = new Set(rawStep.quantityRuleIds)
+  for (const id of declaredQuantityRules) {
+    if (!verificationRuleIds.includes(id)) {
+      throw new Error(`${chainDefinition.key}/${edge.key} has an unbound quantity rule: ${id}`)
     }
   }
   const stateTransitionRefs = uniqueBy(
@@ -2252,6 +2338,7 @@ function normalizeStepContract({
     ),
     (ref) => `${ref.processDefinitionKey}/${ref.nodeKey}`
   )
+  const actionAccess = Object.freeze((rawStep.actionAccess || []).map(normalizeActionAccess))
   const fromNode = nodeByKey.get(edge.from)
   const toNode = nodeByKey.get(edge.to)
   const ownerPoolKeys = uniqueStrings([
@@ -2262,6 +2349,7 @@ function normalizeStepContract({
   ])
   const capabilityKeys = uniqueStrings([
     ...(rawStep.capabilityKeys || []),
+    ...actionAccess.flatMap(({ anyOf, required }) => [...anyOf, ...required]),
     ...stateTransitionRefs.flatMap((ref) => ref.capabilityKeys),
     ...processNodeRefs.flatMap((ref) => ref.capabilityKeys),
   ])
@@ -2312,6 +2400,7 @@ function normalizeStepContract({
   }
   const actionRefs = uniqueBy(
     [
+      ...actionAccess.map(({ action }) => Object.freeze({ kind: 'application_rpc', key: action, authorityKey: edge.key })),
       ...stateTransitionRefs
         .filter((ref) => ref.actionKey)
         .map((ref) =>
@@ -2338,6 +2427,17 @@ function normalizeStepContract({
     ],
     (ref) => `${ref.kind}/${ref.authorityKey}/${ref.key}`
   )
+  const fromPort = chainObjectPort(chainDefinition.key, fromNode)
+  const toPort = chainObjectPort(chainDefinition.key, toNode)
+  const ports = Object.freeze({
+    input: fromPort,
+    requiredReferences: Object.freeze(edge.kind === 'requires' ? [toPort] : []),
+    output: toPort,
+    outcomeKind: edge.kind,
+    quantityRuleIds: uniqueStrings(verificationRuleIds.filter((id) =>
+      declaredQuantityRules.has(id) || rulesById.get(id).category === 'quantity' || quantitativeBoundaryRules.has(id)
+    )),
+  })
   return {
     key: edge.key,
     edgeKey: edge.key,
@@ -2345,11 +2445,13 @@ function normalizeStepContract({
     toNodeKey: edge.to,
     label: edge.label,
     condition: edge.condition,
+    ports,
     responsibility: Object.freeze({
       mode: rawStep.responsibilityMode,
       ownerPoolKeys,
       capabilityKeys,
     }),
+    actionAccess,
     verificationRuleIds,
     sourceActionKeys,
     preconditionStateRefs,

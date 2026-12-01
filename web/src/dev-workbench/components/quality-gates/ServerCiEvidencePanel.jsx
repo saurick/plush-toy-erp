@@ -148,7 +148,7 @@ function CiCoverageTable({ reports }) {
   )
 }
 
-export function ServerCiEvidencePanel({ summary, showEmptyState = true, inlineHistory = false, stale = false, focusJob, section, jobGroup, onJobGroup, browserSearch }) {
+export function ServerCiEvidencePanel({ summary, showEmptyState = true, inlineHistory = false, stale = false, focusJob, section, jobGroup, onJobGroup, browserSearch, renderReport = (content) => content }) {
   const evidence = summary?.serverEvidence
   const [jobGuideOpen, setJobGuideOpen] = useState(false)
   const [selectedJobName, setSelectedJobName] = useState('')
@@ -223,22 +223,26 @@ export function ServerCiEvidencePanel({ summary, showEmptyState = true, inlineHi
           {testingReport ? (
             <WorkbenchToolbar tools={pipelineLinks}>{pipelineFacts}{workspaceNote}</WorkbenchToolbar>
           ) : <>{pipelineFacts}{pipelineLinks}</>}
-          {inlineHistory && !browserOnly ? <CiJobsTable key={evidence.pipeline.id} jobs={evidence.jobs} title={stale ? '上次流水线作业' : '当前流水线作业'} onJob={openGuide} groupFilter={jobGroup} onGroupFilter={onJobGroup} stale={stale} /> : null}
-          {browserResults}
-          {!docsOnly && !browserOnly ? (
+          {renderReport(
             <>
-              <Space wrap aria-label="GitLab 测试报告摘要">
-                {reports?.status === 'available' ? (
-                  <>
-                    <Text>测试 {reports.tests.count} 项 · 成功 {reports.tests.success} · 失败 {reports.tests.failed + reports.tests.error} · 跳过 {reports.tests.skipped}</Text>
-                    <Link href={reports.testsUrl} target="_blank" rel="noopener noreferrer">查看 GitLab 测试报告</Link>
-                  </>
-                ) : <Text type="secondary">{reports?.status === 'unavailable' ? '测试报告暂时读取失败，请重新核对' : reports?.status === 'invalid' ? 'GitLab 测试报告解析异常，请查看流水线' : '本次流水线尚无原生测试报告；历史回执仍可查看'}</Text>}
-              </Space>
-              <CiCoverageTable reports={reports} />
-              <Text type="secondary">{inlineHistory || testingReport ? '' : 'CI 不覆盖未提交改动；'}覆盖率仅代表本次执行范围，部署与客户验收分别核对。</Text>
+              {inlineHistory && !browserOnly ? <CiJobsTable key={evidence.pipeline.id} jobs={evidence.jobs} title={stale ? '上次流水线作业' : '当前流水线作业'} onJob={openGuide} groupFilter={jobGroup} onGroupFilter={onJobGroup} stale={stale} /> : null}
+              {browserResults}
+              {!docsOnly && !browserOnly ? (
+                <>
+                  <Space wrap aria-label="GitLab 测试报告摘要">
+                    {reports?.status === 'available' ? (
+                      <>
+                        <Text>测试 {reports.tests.count} 项 · 成功 {reports.tests.success} · 失败 {reports.tests.failed + reports.tests.error} · 跳过 {reports.tests.skipped}</Text>
+                        <Link href={reports.testsUrl} target="_blank" rel="noopener noreferrer">查看 GitLab 测试报告</Link>
+                      </>
+                    ) : <Text type="secondary">{reports?.status === 'unavailable' ? '测试报告暂时读取失败，请重新核对' : reports?.status === 'invalid' ? 'GitLab 测试报告解析异常，请查看流水线' : '本次流水线尚无原生测试报告；历史回执仍可查看'}</Text>}
+                  </Space>
+                  <CiCoverageTable reports={reports} />
+                  <Text type="secondary">{inlineHistory || testingReport ? '' : 'CI 不覆盖未提交改动；'}覆盖率仅代表本次执行范围，部署与客户验收分别核对。</Text>
+                </>
+              ) : null}
             </>
-          ) : null}
+          )}
         </WorkbenchSection>
       ) : showEmptyState ? (
         <div role="status">
@@ -246,7 +250,7 @@ export function ServerCiEvidencePanel({ summary, showEmptyState = true, inlineHi
           <Text strong>{stale ? '上次读取未取得流水线' : statusLabel}</Text>
           <div><Text type="secondary">{stale ? '本次状态尚未核实，可查看历史流水线。' : evidence.status === 'missing' ? '当前提交尚未产生执行结果，可查看历史流水线。' : '请刷新后重新核对；读取失败不代表没有流水线。'}</Text></div>
           {workspaceNote}
-          {browserResults}
+          {renderReport(browserResults)}
         </div>
       ) : null}
       {browserOnly ? null : inlineHistory ? (

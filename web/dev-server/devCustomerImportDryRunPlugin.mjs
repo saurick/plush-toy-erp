@@ -17,6 +17,7 @@ import {
   listCustomerPackageKeys,
 } from '../../config/customers/index.mjs'
 import { isLoopbackAPIOrigin } from '../../scripts/local-runtime-preflight-core.mjs'
+import { SUPPORTED_DEPLOYMENT_TARGET_KEYS } from '../../scripts/deploy/deployment-targets.mjs'
 import {
   acquireDevCustomerConfigExecutionLock,
   createOrReuseDevCustomerConfigOperation,
@@ -93,12 +94,15 @@ function buildDryRunPaths(projectRoot, customerKey, operationId) {
   }
 }
 
-export function buildReleaseReadinessPaths(customerKey, releaseBatch) {
+export function buildReleaseReadinessPaths(customerKey, releaseBatch, deploymentTarget, operationId) {
   const normalizedBatch = normalizeReleaseBatch(releaseBatch)
   if (!RELEASE_BATCH_PATTERN.test(normalizedBatch)) {
     throw new Error(`Invalid release batch: ${normalizedBatch || '(empty)'}`)
   }
-  const outputPath = path.join('output', 'customers', customerKey)
+  if (!SUPPORTED_DEPLOYMENT_TARGET_KEYS.includes(deploymentTarget)) {
+    throw new Error('release deployment target is invalid')
+  }
+  const outputPath = path.join('output', 'customers', customerKey, 'release-checks', normalizedBatch, deploymentTarget, operationId)
   return {
     releaseBatch: normalizedBatch,
     evidenceDir: path.join(
@@ -108,10 +112,7 @@ export function buildReleaseReadinessPaths(customerKey, releaseBatch) {
       'releases',
       normalizedBatch
     ),
-    manifestPath: path.join(
-      outputPath,
-      `customer-config-runtime-manifest.ui-release.${normalizedBatch}.json`
-    ),
+    manifestPath: path.join(outputPath, 'customer-config-runtime-manifest.json'),
   }
 }
 
@@ -318,8 +319,8 @@ function summarizeReleaseReadinessError(error) {
     : ['发布证据未通过固定门禁；详细诊断仅保留在本机开发终端']
 }
 
-async function runReleaseReadiness(projectRoot, customerKey, releaseBatch) {
-  const paths = buildReleaseReadinessPaths(customerKey, releaseBatch)
+async function runReleaseReadiness(projectRoot, customerKey, releaseBatch, deploymentTarget, operationId) {
+  const paths = buildReleaseReadinessPaths(customerKey, releaseBatch, deploymentTarget, operationId)
   const manifestPayload = await compileReleaseRuntimeManifestTo(
     projectRoot,
     customerKey,
@@ -329,6 +330,8 @@ async function runReleaseReadiness(projectRoot, customerKey, releaseBatch) {
     path.join('scripts', 'deploy', 'customer-config-release-readiness.mjs'),
     '--customer',
     customerKey,
+    '--deployment-target',
+    deploymentTarget,
     '--manifest',
     paths.manifestPath,
     '--evidence-dir',
@@ -344,6 +347,7 @@ async function runReleaseReadiness(projectRoot, customerKey, releaseBatch) {
     return {
       customerKey,
       releaseBatch: paths.releaseBatch,
+      deploymentTarget,
       status: 'ready',
       generatedAt: new Date().toISOString(),
       manifestPath: manifestPayload.manifestPath,
@@ -355,6 +359,7 @@ async function runReleaseReadiness(projectRoot, customerKey, releaseBatch) {
     return {
       customerKey,
       releaseBatch: paths.releaseBatch,
+      deploymentTarget,
       status: 'blocked',
       generatedAt: new Date().toISOString(),
       manifestPath: manifestPayload.manifestPath,
@@ -457,6 +462,8 @@ export function createDevCustomerConfigService({
   releaseBatchLister = listReleaseBatches,
   releaseReadinessRunner = runReleaseReadiness,
   onDraftRegistered,
+  onDraftUpdated,
+  onDraftSaved,
   now = () => new Date().toISOString(),
 } = {}) {
   const root = path.resolve(projectRoot)
@@ -466,7 +473,7 @@ export function createDevCustomerConfigService({
   function normalizeRequest(action, body) {
     const expectedKeys =
       action === 'release-readiness'
-        ? ['customerKey', 'idempotencyKey', 'releaseBatch']
+        ? ['customerKey', 'idempotencyKey', 'releaseBatch', 'deploymentTarget']
         : ['customerKey', 'idempotencyKey']
     assertExactKeys(body, expectedKeys, 'customer config request')
     const customerKey = normalizeCustomerKey(body.customerKey)
@@ -476,7 +483,7 @@ export function createDevCustomerConfigService({
     const idempotencyKey = String(body.idempotencyKey || '')
     const input =
       action === 'release-readiness'
-        ? { releaseBatch: normalizeReleaseBatch(body.releaseBatch) }
+        ? { releaseBatch: normalizeReleaseBatch(body.releaseBatch), deploymentTarget: body.deploymentTarget }
         : {}
     return { customerKey, idempotencyKey, input }
   }
@@ -496,6 +503,9 @@ export function createDevCustomerConfigService({
       throw error
     }
     if (action === 'release-readiness') {
+      if (!SUPPORTED_DEPLOYMENT_TARGET_KEYS.includes(input.deploymentTarget)) {
+        throw new Error('release deployment target is invalid')
+      }
       if (!RELEASE_BATCH_PATTERN.test(input.releaseBatch)) {
         throw new Error('release batch is invalid')
       }
@@ -552,7 +562,9 @@ export function createDevCustomerConfigService({
             : await releaseReadinessRunner(
                 root,
                 customerKey,
-                input.releaseBatch
+                input.releaseBatch,
+                input.deploymentTarget,
+                created.operation.id
               )
       if (action === 'runtime-manifest') {
         const manifestPath = operationManifestPath(customerKey, created.operation.id)
@@ -604,9 +616,21 @@ export function createDevCustomerConfigService({
 
   return {
     async createDraft(input) {
-      assertExactKeys(input, ['customerKey', 'customerName'], 'customer draft request')
+      const fields = ['customerKey', 'customerName']
+      if (Object.hasOwn(input ?? {}, 'runtimeProcessSelections')) fields.push('runtimeProcessSelections')
+      assertExactKeys(input, fields, 'customer draft request')
       const { createDevCustomerDraft } = await import('./devCustomerDraft.mjs')
-      return createDevCustomerDraft({ projectRoot: root, store, input, onRegistered: onDraftRegistered })
+      return createDevCustomerDraft({ projectRoot: root, store, input, onRegistered: onDraftRegistered, onSaved: onDraftSaved })
+    },
+    async updateDraftProcesses(input) {
+      assertExactKeys(input, ['customerKey', 'action', 'expectedRuntimeProcessSelections', 'runtimeProcessSelections'], 'customer draft process update')
+      const { updateDevCustomerDraftProcesses } = await import('./devCustomerDraft.mjs')
+      return updateDevCustomerDraftProcesses({ projectRoot: root, store, input, onUpdated: onDraftUpdated, onSaved: onDraftSaved })
+    },
+    async prepareProcessCandidate(input) {
+      assertExactKeys(input, ['customerKey', 'action', 'expectedRuntimeProcessSelections', 'runtimeProcessSelections'], 'customer process candidate request')
+      const { prepareDevCustomerProcessCandidate } = await import('./devCustomerDraft.mjs')
+      return prepareDevCustomerProcessCandidate({ projectRoot: root, input })
     },
     async releaseBatches(customerKey) {
       const normalized = normalizeCustomerKey(customerKey)
@@ -744,7 +768,11 @@ export function createDevCustomerConfigMiddleware({
           label: 'customer config request',
         })
         if (isCreateDraft) {
-          const draft = await customerConfigService.createDraft(input)
+          const draft = input?.action === 'prepare-process-candidate'
+            ? await customerConfigService.prepareProcessCandidate(input)
+            : input?.action === 'update-processes'
+              ? await customerConfigService.updateDraftProcesses(input)
+              : await customerConfigService.createDraft(input)
           sendJson(response, draft.created ? 201 : 200, draft)
           return
         }
@@ -781,7 +809,7 @@ export function createDevCustomerConfigMiddleware({
 
 export function createDevCustomerImportDryRunPlugin({ allowDraftCreation = false, ...options } = {}) {
   const customerIndexPath = path.resolve(options.projectRoot || '..', 'config/customers/index.mjs')
-  let writtenIndex
+  const writtenFiles = new Map()
   return {
     name: 'plush-dev-customer-import-dry-run-api',
     apply: 'serve',
@@ -789,15 +817,17 @@ export function createDevCustomerImportDryRunPlugin({ allowDraftCreation = false
       server.middlewares.use(createDevCustomerConfigMiddleware({
         ...options,
         allowDraftCreation,
-        onDraftRegistered: (source) => { writtenIndex = source },
+        onDraftRegistered: (source) => writtenFiles.set(customerIndexPath, source),
+        onDraftUpdated: (file, source) => writtenFiles.set(file, source),
+        onDraftSaved: (file) => server.moduleGraph.onFileChange(file),
       }))
     },
     async handleHotUpdate({ file, read }) {
-      if (file !== customerIndexPath || writtenIndex === undefined) return
+      if (!writtenFiles.has(file)) return
       // The creating tab loads the new draft after the request succeeds.
       // Keep the other tabs in their current view for this specific write.
-      const generated = writtenIndex
-      writtenIndex = undefined
+      const generated = writtenFiles.get(file)
+      writtenFiles.delete(file)
       if (await read() === generated) return []
     },
   }

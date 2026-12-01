@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ReloadOutlined } from '@ant-design/icons'
 import { Button, Skeleton, Tag, theme, Typography } from 'antd'
+import { useLocation, useNavigate } from 'react-router-dom'
 import DevTimestamp from './DevTimestamp.jsx'
 import { createDevDataPreparationClient } from '../config/devDataPreparation.mjs'
 import {
@@ -50,7 +51,8 @@ function shortIdentity(value, length = 12) {
   return value.length > length ? value.slice(0, length) : value
 }
 
-function EnvironmentRow({ card, loading }) {
+function EnvironmentRow({ card, loading, expanded, onToggle }) {
+  const detailId = `dev-environment-detail-${card.key}`
   return (
     <>
       <tr data-environment={card.key}>
@@ -77,9 +79,18 @@ function EnvironmentRow({ card, loading }) {
         })}
         <td>
           <p>{card.nextAction}</p>
+          <Button
+            size="small"
+            type="link"
+            aria-expanded={expanded}
+            aria-controls={detailId}
+            onClick={onToggle}
+          >
+            {expanded ? '收起' : '查看'}{card.label}证据
+          </Button>
         </td>
       </tr>
-      <tr id={`dev-environment-detail-${card.key}`}>
+      <tr id={detailId} hidden={!expanded}>
         <td colSpan={6}>
           <section className="erp-dev-environment-detail" aria-label={`${card.label}证据详情`}>
             <Text>{card.scope}</Text>
@@ -200,6 +211,9 @@ function DeliveryOperationOverview({ summary, error, loading }) {
 
 export default function DevEnvironmentEvidencePanel() {
   const { token } = theme.useToken()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const selected = new URLSearchParams(location.search).get('evidenceTarget')
   const requestVersionRef = useRef(0)
   const [state, setState] = useState({
     dataSummary: sharedSummaryResources.data.value,
@@ -284,6 +298,17 @@ export default function DevEnvironmentEvidencePanel() {
     ]
   )
 
+  const toggle = (key) => {
+    const search = new URLSearchParams(location.search)
+    if (selected === key) search.delete('evidenceTarget')
+    else search.set('evidenceTarget', key)
+    navigate({
+      pathname: location.pathname,
+      search: search.toString(),
+      hash: location.hash,
+    }, { replace: true, state: location.state, preventScrollReset: true })
+  }
+
   return (
     <section
       className="erp-dev-environment-evidence"
@@ -342,6 +367,8 @@ export default function DevEnvironmentEvidencePanel() {
               <EnvironmentRow
                 key={card.key}
                 card={card}
+                expanded={selected === card.key}
+                onToggle={() => toggle(card.key)}
                 loading={
                   ['demo-133', 'customer-test-133'].includes(card.key)
                     ? state.dataLoading || state.deliveryLoading

@@ -7,6 +7,7 @@ import { ChainCapabilityLinks, ChainEvidenceLinks } from '../DevProductCoreRelat
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
 import {
   businessChainApprovalReading,
+  businessChainHandoffDestination,
   businessChainHandoffPeer,
   describeBusinessChainReading,
   businessChainRelationLayer,
@@ -57,9 +58,12 @@ export function ChainPurposeDetails({ catalog, chainKey, listedHandoffs, onRelat
         : <p>当前目录尚未登记这条链路的对外交接。</p>}
       {onOpenVerification ? (
         <>
-          <Button onClick={(event) => onOpenVerification(chain.key, chain.steps[0].key, event.currentTarget)}>
-            查看本链动作的规则与验证
-          </Button>
+          <AppSelect
+            aria-label="选择本链动作查看规则与验证"
+            placeholder="选择动作查看规则与验证"
+            options={chain.steps.map(({ key, label }) => ({ value: key, label }))}
+            onChange={(key) => { if (key) onOpenVerification(chain.key, key, document.activeElement) }}
+          />
           <ChainCapabilityLinks chainKey={chain.key} explorerPurpose={{ chainKey }} />
           <section className="erp-dev-reading-section">
             <h3>数据与验证（{chain.acceptanceScenarios.length} 类场景）</h3>
@@ -86,7 +90,9 @@ export function ChainHandoffDetails({ catalog, relation, originChainKey, onNavig
   const source = catalog.businessChains.find((chain) => chain.key === relation.fromChainKey)
   const target = catalog.businessChains.find((chain) => chain.key === relation.toChainKey)
   const peerKey = businessChainHandoffPeer(relation, originChainKey)
-  const destination = describeBusinessChainReading(catalog, peerKey ?? relation.toChainKey)
+  const endpoint = businessChainHandoffDestination(relation, originChainKey)
+  const destination = describeBusinessChainReading(catalog, endpoint.chainKey)
+  const peerNode = destination.chain.nodes.find(({ key }) => key === endpoint.nodeKey)
   const layer = CHAIN_READING_LAYERS.find((item) => item.value === businessChainRelationLayer(relation))
   return (
     <div className="erp-chain-reading-details">
@@ -94,12 +100,12 @@ export function ChainHandoffDetails({ catalog, relation, originChainKey, onNavig
       <WorkbenchFacts items={[
         { label: '关系类型', value: layer.label },
         { label: '交接与条件', value: relation.label },
-        { label: peerKey ? '对方链路入口' : '目标入口', value: destination.inputs.map((node) => node.label).join('、') },
+        { label: peerNode ? '对方交接节点' : '对方链路入口', value: peerNode?.label || destination.inputs.map((node) => node.label).join('、') },
       ]}
       />
       <p>{destination.chain.summary}</p>
-      <p className="erp-chain-design__muted">当前接点登记到链路，未登记精确步骤；进入后不自动选中某一步。</p>
-      <Button type="primary" onClick={() => onNavigate(destination.chain.key, peerKey ? 'mainline' : undefined)}>
+      {peerNode ? null : <p className="erp-chain-design__muted">此关系登记到链路，具体接点待核对。</p>}
+      <Button type="primary" onClick={() => onNavigate(destination.chain.key, peerKey ? 'mainline' : undefined, undefined, peerNode?.key)}>
         {peerKey ? '查看对方步骤' : '进入目标链'}
       </Button>
     </div>

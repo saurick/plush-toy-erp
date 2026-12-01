@@ -19,9 +19,11 @@ export function createProductChangeDraftScenario() {
       }
       const requests = []
       const receipts = new Map()
+      let reads = 0
       let dropResponse = false
       await page.route(`**${PRODUCT_CHANGE_API}`, async (route) => {
         if (route.request().method() === 'GET') {
+          reads += 1
           await route.fulfill({ json: { records: [record] } })
           return
         }
@@ -50,7 +52,34 @@ export function createProductChangeDraftScenario() {
       const feature = dialog.getByLabel('功能点', { exact: true })
       const park = dialog.getByRole('button', { name: '暂存并返回', exact: true })
       const save = dialog.getByRole('button', { name: '保存记录', exact: true })
-      await page.getByRole('tab', { name: '需求变更', exact: true }).click()
+      const heading = page.locator('.erp-dev-product-core-page > header h1')
+      const nav = page.getByRole('tablist', { name: '产品能力视图', exact: true })
+      const catalog = nav.getByRole('tab', { name: '能力目录', exact: true })
+      const changes = nav.getByRole('tab', { name: '需求变更', exact: true })
+      const capabilitySearch = page.getByRole('textbox', { name: '搜索产品能力', exact: true })
+      const changesSearch = page.getByRole('textbox', { name: '搜索需求变更', exact: true })
+
+      await expect(heading).toHaveText('产品能力')
+      await capabilitySearch.fill('出货')
+      await capabilitySearch.press('Enter')
+      await expect(page).toHaveURL((url) => url.searchParams.get('q') === '出货')
+      assert.equal(reads, 0, '能力目录不提前读需求变更')
+      await catalog.press('ArrowRight')
+      await expect(changes).toBeFocused()
+      await expect(changes).toHaveAttribute('aria-selected', 'true')
+      await expect(heading).toHaveText('产品能力')
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+      await expect(capabilitySearch).toBeHidden()
+      await changesSearch.fill('需求草稿回归')
+      await changesSearch.press('Enter')
+      await expect(modify).toBeVisible()
+      await changes.press('ArrowLeft')
+      await expect(catalog).toBeFocused()
+      await expect(capabilitySearch).toHaveValue('出货')
+      await expect(changesSearch).toBeHidden()
+      await page.goBack()
+      await expect(changes).toHaveAttribute('aria-selected', 'true')
+      await expect(changesSearch).toHaveValue('需求草稿回归')
       await modify.click()
       await summary.fill('暂存草稿的说明。')
       await boundary.fill('只有草稿调整的边界。')

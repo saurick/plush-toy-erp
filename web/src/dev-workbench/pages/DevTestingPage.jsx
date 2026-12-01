@@ -53,7 +53,6 @@ import {
   DEV_DATA_PREPARATION_ROUTE,
   DEV_QUALITY_GATES_ROUTE,
 } from '../config/devRoutes.mjs'
-import { BUSINESS_RULE_CATEGORIES } from '../config/devBusinessRules.mjs'
 import { DEV_DATA_PREPARATION_PROFILE_KEYS } from '../config/devDataPreparation.mjs'
 import { DevTestingReadingContext, useDevTestingReading, useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import {
@@ -95,10 +94,9 @@ const REPORT_SECTIONS = {
   overview: [{ value: 'local', label: '链路与覆盖' }, { value: 'ci', label: 'CI 结果' }],
   'full-acceptance': [{ value: 'history', label: '执行记录' }, { value: 'scope', label: '验证范围' }],
   pressure: [{ value: 'results', label: '关键结果' }, { value: 'performance', label: '性能读数' }, { value: 'recovery', label: '对账与恢复' }],
-  server: [{ value: 'reports', label: '流水线与报告' }, { value: 'browser', label: '浏览器作业' }, { value: 'targets', label: '目标环境' }],
+  server: [{ value: 'reports', label: '流水线与报告' }, { value: 'browser', label: '浏览器作业' }],
   archive: [{ value: 'directory', label: '历史目录' }, { value: 'conclusions', label: '保存结论' }, { value: 'receipts', label: '执行回执' }],
 }
-const RULE_TABS = [{ value: 'all', label: '全部专项' }, ...BUSINESS_RULE_CATEGORIES]
 
 function coverageSource(search) {
   return search.getAll('reportSource').length === 1 && search.get('reportSource') === 'snapshot' ? 'snapshot' : 'workspace'
@@ -119,7 +117,6 @@ function testingPageTabs(key, search, hash, coverage) {
   }
   const scopes = {
     guide: { items: GUIDE_TOPICS, field: 'guide' },
-    rules: { items: RULE_TABS, field: 'ruleCategory' },
   }
   const scope = scopes[key] || (REPORT_SECTIONS[key] && { items: REPORT_SECTIONS[key], field: 'section' })
   if (!scope) return null
@@ -700,7 +697,7 @@ function CoverageReportView({
   }
   const evidenceTools = (
     <>
-      <DevTestingEnvironment view="coverage" compact />
+      {section === 'rules' && pageTabs ? null : <DevTestingEnvironment view="coverage" compact />}
       {reading ? null : reportInfo}
     </>
   )
@@ -1045,7 +1042,7 @@ function TestingCiTools({ ci }) {
   )
 }
 
-function TestingCiReport({ ci, section }) {
+function TestingCiReport({ ci, section, renderReport }) {
   const reading = useDevTestingReading()
   const [params, setParams] = useDevTestingReportSearch()
   const { hash, state } = useLocation()
@@ -1077,6 +1074,7 @@ function TestingCiReport({ ci, section }) {
     >
       {loading ? <WorkbenchNotice tone="loading" title="正在读取 GitLab CI" /> : null}
       {failed ? <WorkbenchNotice tone="error" title="当前提交的 CI 结果读取失败" description={summary ? '上次读取记录仅供追溯。' : '可重新读取 GitLab CI。'} /> : null}
+      {!summary?.serverEvidence && renderReport ? renderReport(null) : null}
       {summary ? (
         <ServerCiEvidencePanel
           summary={summary}
@@ -1087,13 +1085,14 @@ function TestingCiReport({ ci, section }) {
           jobGroup={params.get('ciGroup')}
           onJobGroup={selectJobGroup}
           browserSearch={section === 'browser' ? { value: (params.get('ciQuery') || '').slice(0, 160), onChange: setBrowserQuery } : undefined}
+          renderReport={renderReport}
         />
       ) : null}
     </WorkbenchSection>
   )
 }
 
-function TestingReportBody({ view, section, coverage, ci, onRead }) {
+function TestingReportBody({ view, section, coverage, ci, onRead, renderReport, inPage = false }) {
   const [params, setParams] = useDevTestingReportSearch()
   const { hash, state } = useLocation()
   const serverSection = view === 'server' ? section || resolveDevTestingServerSection(params, hash) : null
@@ -1113,11 +1112,11 @@ function TestingReportBody({ view, section, coverage, ci, onRead }) {
   return (
     <React.Suspense fallback={<Loading title="正在读取报告" />}>
       {serverSection === 'targets' ? <DevVerificationEvidence targetsOnly /> : null}
-      {serverSection && serverSection !== 'targets' ? <TestingCiReport ci={ci} section={serverSection} /> : null}
+      {serverSection && serverSection !== 'targets' ? <TestingCiReport ci={ci} section={serverSection} renderReport={renderReport} /> : null}
       {view === 'coverage' ? (
         <CoverageReportView
           strategySource={strategySource}
-          pageTabs={section !== undefined}
+          pageTabs={inPage}
           onSectionChange={selectCoverageSection}
           state={coverage.workspace}
           snapshotState={coverage.snapshot}
@@ -1177,10 +1176,20 @@ export default function DevTestingPage() {
   const overview = view === 'overview'
   const coverage = useCoverageReports(!isChain && (overview || view === 'coverage' || view === 'guide' || (readingVisible && reading.view === 'coverage')))
   const tabs = testingPageTabs(key, params, location.hash, coverage)
-  const ciTab = view === 'server' && tabs.value !== 'targets'
+  const environment = view === 'server' && tabs.value === 'targets'
+  const ciTab = view === 'server' && !environment
+  const localTabs = environment ? null : tabs
+  const pageLabel = environment ? '环境核验' : label
   const ciReading = readingVisible && reading.view === 'server' && resolveDevTestingServerSection(new URLSearchParams(reading.search)) !== 'targets'
   const ci = useTestingCiSummary(!isChain && (overview || ciTab || ciReading))
   const tabId = `testing-${key}`
+  const environmentSearch = new URLSearchParams(params)
+  if (ciTab) {
+    environmentSearch.set('view', 'server')
+    environmentSearch.set('section', 'targets')
+    environmentSearch.delete('job')
+  }
+  const ciReturn = location.state?.testingCiReturn || { search: '?view=server' }
   const selectTab = (value) => {
     if (value === tabs.value) return
     const next = new URLSearchParams(params)
@@ -1197,6 +1206,20 @@ export default function DevTestingPage() {
     else next.set(tabs.field, value)
     setParams(next, { state: location.state, preventScrollReset: true })
   }
+  const reportNavigation = localTabs || environment ? (
+    <WorkbenchToolbar className="erp-dev-testing-report-toolbar">
+      {localTabs ? <DevTaskNav key={key} compact idPrefix={tabId} ariaLabel={`${pageLabel}视图`} items={localTabs.items} value={localTabs.value} onChange={selectTab} /> : null}
+      {ciTab ? <Link to={{ search: environmentSearch.toString() }} state={{ ...location.state, testingCiReturn: { search: location.search, hash: location.hash } }} preventScrollReset>查看环境核验</Link> : null}
+      {environment ? <Link to={ciReturn} state={location.state} preventScrollReset>返回 CI 与服务器</Link> : null}
+    </WorkbenchToolbar>
+  ) : null
+  const panelProps = localTabs ? { role: 'tabpanel', id: `${tabId}-panel-${localTabs.value}`, 'aria-labelledby': `${tabId}-tab-${localTabs.value}` } : undefined
+  const renderReport = (content) => (
+    <>
+      {reportNavigation}
+      <div {...panelProps}>{content}</div>
+    </>
+  )
 
   const openReading = useCallback((to, label, element) => {
     const target = getTestingReadingTarget(to, label)
@@ -1238,19 +1261,18 @@ export default function DevTestingPage() {
                 {menuTrigger}
                 <Space align="center" size={10}>
                   <SafetyCertificateOutlined className="erp-dev-testing-header__icon" aria-hidden="true" />
-                  <Title level={1} className="erp-dev-testing-title">{label}</Title>
+                  <Title level={1} className="erp-dev-testing-title">{pageLabel}</Title>
                 </Space>
               </div>
             )}
-            navigation={tabs ? <DevTaskNav key={key} compact idPrefix={tabId} ariaLabel={`${label}视图`} items={tabs.items} value={tabs.value} onChange={selectTab} /> : null}
-            tools={ciTab ? <TestingCiTools ci={ci} /> : view === 'guide' ? <TestingGuideTools /> : null}
+            tools={ciTab ? <TestingCiTools ci={ci} /> : view === 'guide' ? <TestingGuideTools /> : key === 'rules' ? <DevTestingEnvironment view="coverage" compact /> : null}
           />
           <main className={`erp-dev-testing-shell erp-dev-testing-surface${overview ? ' erp-dev-testing-surface--table' : ''}`}>
-            <div role={tabs ? 'tabpanel' : undefined} id={tabs ? `${tabId}-panel-${tabs.value}` : undefined} aria-labelledby={tabs ? `${tabId}-tab-${tabs.value}` : undefined}>
-              {overview ? <DevTestingOverview coverage={coverage} ci={ci} section={tabs.value} /> : (
-                <TestingReportBody view={view} coverage={coverage} ci={ci} section={tabs?.value} onRead={openReading} />
-              )}
-            </div>
+            {ciTab ? <TestingReportBody view={view} ci={ci} section={tabs.value} renderReport={renderReport} /> : renderReport(
+              overview ? <DevTestingOverview coverage={coverage} ci={ci} section={tabs.value} /> : (
+                <TestingReportBody view={view} coverage={coverage} ci={ci} inPage section={tabs?.value} onRead={openReading} />
+              )
+            )}
           </main>
         </>
       )}

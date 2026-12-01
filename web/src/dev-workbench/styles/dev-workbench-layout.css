@@ -282,13 +282,6 @@
   white-space: nowrap;
 }
 
-.erp-dev-tool-page .erp-dev-product-core-toolbar {
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-bottom: 0;
-}
-
 .erp-dev-tool-page .erp-permission-relationship__summary {
   display: flex;
   flex-wrap: wrap;
@@ -417,10 +410,6 @@
 @media (max-width: 1100px) {
   .erp-dev-tool-page .erp-permission-relationship__summary {
     gap: 12px 20px;
-  }
-
-  .erp-dev-tool-page .erp-dev-product-core-toolbar {
-    flex-wrap: wrap;
   }
 }
 

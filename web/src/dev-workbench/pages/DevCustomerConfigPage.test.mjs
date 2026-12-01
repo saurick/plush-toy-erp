@@ -327,7 +327,7 @@ test('late operation history cannot overwrite a running dry run and unmount abor
   }
 })
 
-test('historical readiness cannot qualify the current source; changing batch clears a fresh success', async (t) => {
+test('readiness requires a target and preserves history without qualifying a new batch or destination', async (t) => {
   const dom = installTestDOM()
   const { useCustomerConfigOperations } =
     await import('./customer-config/useCustomerConfigOperations.mjs')
@@ -335,6 +335,9 @@ test('historical readiness cannot qualify the current source; changing batch cle
     await import('../config/devCustomerConfig.mjs')
   const { registerAntdAppApis } = await import('../../common/utils/antdApp.js')
   registerAntdAppApis({ message: { success() {}, warning() {}, error() {} } })
+  const testTarget = 'customer-test-133'
+  const productionTarget = 'production-133'
+  const checks = []
   t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
     if (String(url).includes('/operations'))
       { return response({
@@ -342,7 +345,7 @@ test('historical readiness cannot qualify the current source; changing batch cle
           {
             action: 'release-readiness',
             status: 'passed',
-            result: { releaseBatch: 'batch-a' },
+            result: { releaseBatch: 'batch-a', deploymentTarget: testTarget },
           },
         ],
       }) }
@@ -353,9 +356,12 @@ test('historical readiness cannot qualify the current source; changing batch cle
         kind: 'plush.dev-customer-config-session',
         csrfToken: 'x'.repeat(32),
       }) }
+    const body = JSON.parse(options.body)
+    checks.push(body)
     return response({
       status: 'ready',
-      releaseBatch: JSON.parse(options.body).releaseBatch,
+      releaseBatch: body.releaseBatch,
+      deploymentTarget: body.deploymentTarget,
     })
   })
   const overview = buildCustomerConfigDevOverviewFromSearch('customer=yoyoosun')
@@ -373,13 +379,43 @@ test('historical readiness cannot qualify the current source; changing batch cle
       root.render(h(Probe, { batch: 'batch-a' }))
       await Promise.resolve()
     })
+    assert.equal(controls.releaseBatch, 'batch-a')
+    assert.equal(controls.releaseState.status, 'idle')
+    await act(async () => {
+      await controls.handleCheckReleaseReadiness()
+    })
+    assert.equal(checks.length, 0)
+    await act(() => controls.setReleaseTarget(productionTarget))
+    assert.equal(controls.releaseState.status, 'idle')
+    await act(() => controls.setReleaseTarget(testTarget))
+    assert.equal(controls.releaseState.status, 'historical')
+    assert.equal(controls.releaseState.result.deploymentTarget, testTarget)
+    await act(async () => {
+      await controls.handleCheckReleaseReadiness()
+    })
+    assert.equal(checks.length, 1)
+    assert.equal(checks[0].releaseBatch, 'batch-a')
+    assert.equal(checks[0].deploymentTarget, testTarget)
+    assert.equal(controls.releaseState.status, 'success')
+    await act(() => {
+      controls.resetRelease()
+      root.render(h(Probe, { batch: 'batch-b' }))
+    })
+    assert.equal(controls.releaseState.status, 'idle')
+    await act(() => root.render(h(Probe, { batch: 'batch-a' })))
     assert.equal(controls.releaseState.status, 'historical')
     await act(async () => {
       await controls.handleCheckReleaseReadiness()
     })
+    assert.equal(checks.length, 2)
     assert.equal(controls.releaseState.status, 'success')
-    await act(() => root.render(h(Probe, { batch: 'batch-b' })))
+    await act(() => {
+      controls.resetRelease()
+      controls.setReleaseTarget(productionTarget)
+    })
     assert.equal(controls.releaseState.status, 'idle')
+    await act(() => controls.setReleaseTarget(testTarget))
+    assert.equal(controls.releaseState.status, 'historical')
     await act(() => root.render(h(Probe, { batch: '' })))
     assert.equal(controls.releaseState.status, 'idle')
   } finally {

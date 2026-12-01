@@ -33,15 +33,16 @@ export function createGrowthValidationScenarios({ assert, path, outputDir }) {
         await warmup.close()
       }
       await page.reload()
-      const qaMenu = page.getByRole('group', { name: '测试验证工作入口', exact: true })
-      await qaMenu.getByRole('link', { name: '测试指引', exact: true }).click()
+      const qaMenu = page.getByRole('group', { name: '质量验证工作入口', exact: true })
+      await page.getByRole('navigation', { name: '验证总览视图', exact: true }).getByRole('link', { name: '测试指引', exact: true }).click()
       await page.getByRole('tablist', { name: '测试指引视图', exact: true }).getByRole('tab', { name: '增长验证', exact: true }).click()
       const table = page.getByRole('table', { name: '增长、并发与事务验证', exact: true })
       await table.waitFor()
       for (const label of ['功能可扩展性', '数据与负载可伸缩性', '并发正确性', '事务一致性', '性能、资源与恢复']) {
         assert.equal(await table.getByRole('rowheader', { name: label, exact: true }).count(), 1)
       }
-      await qaMenu.getByRole('link', { name: '关键测试用例', exact: true }).click()
+      await qaMenu.getByRole('link', { name: '用例与覆盖', exact: true }).click()
+      await page.getByRole('navigation', { name: '用例与覆盖视图', exact: true }).getByRole('link', { name: '关键测试用例', exact: true }).click()
       const rules = page.getByRole('region', { name: '关键规则与发布门禁', exact: true })
       const search = rules.getByRole('textbox', { name: '搜索关键规则', exact: true })
       await search.fill('销售导出')

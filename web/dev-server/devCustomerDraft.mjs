@@ -1,15 +1,18 @@
 import { randomUUID } from 'node:crypto'
+import { execFile } from 'node:child_process'
 import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-import { CUSTOMER_KEY_PATTERN } from '../../config/customers/index.mjs'
+import { CUSTOMER_KEY_PATTERN, getCustomerPackage, getCustomerReleasePackage } from '../../config/customers/index.mjs'
 import {
   CUSTOMER_DRAFT_JSON_FILE,
   CUSTOMER_DRAFT_JSON_FORMAT,
 } from '../../config/customers/customerDraftConfig.mjs'
 import { referenceCustomerPackage } from '../../config/customers/reference-customer/customerPackage.mjs'
 import { customerPackageSchema } from '../../config/schemas/customerPackageSchema.mjs'
-import { buildRuntimePreviewManifest } from '../../scripts/qa/customer-config-runtime-manifest.mjs'
+import { buildProcessCandidatePreview, buildRuntimeManifest, buildRuntimePreviewManifest } from '../../scripts/qa/customer-config-runtime-manifest.mjs'
+import { customerProcessDraftCheckArgs, customerProcessDraftCheckInput } from '../../scripts/qa/lib/customer-process-draft-contract.mjs'
+import { validateRuntimeProcessSelections } from '../../scripts/qa/customer-package-lint.mjs'
 import {
   acquireDevCustomerConfigExecutionLock,
   releaseDevCustomerConfigExecutionLock,
@@ -28,9 +31,8 @@ function draftError(statusCode, code) {
   return Object.assign(new Error(code), { statusCode, draftCode: code })
 }
 
-function readDraftIdentity(input) {
+function readDraftKey(input) {
   const customerKey = typeof input?.customerKey === 'string' ? input.customerKey.trim() : ''
-  const customerName = typeof input?.customerName === 'string' ? input.customerName.trim() : ''
   if (
     !CUSTOMER_KEY_PATTERN.test(customerKey) ||
     customerKey.length > customerPackageSchema.draftCustomerKeyMaxLength ||
@@ -38,6 +40,12 @@ function readDraftIdentity(input) {
   ) {
     throw draftError(400, 'invalid_customer_key')
   }
+  return customerKey
+}
+
+function readDraftIdentity(input) {
+  const customerKey = readDraftKey(input)
+  const customerName = typeof input?.customerName === 'string' ? input.customerName.trim() : ''
   if (
     !customerName ||
     customerName.length > customerPackageSchema.draftCustomerNameMaxLength ||
@@ -48,7 +56,25 @@ function readDraftIdentity(input) {
   return { customerKey, customerName }
 }
 
-function draftFiles({ customerKey, customerName }, template) {
+function normalizedProcessSelections(selections) {
+  try {
+    if (!Array.isArray(selections) || selections.length > customerPackageSchema.allowedRuntimeProcessSelections.length) {
+      throw new Error('invalid selection count')
+    }
+    validateRuntimeProcessSelections({ runtimeProcessSelections: selections })
+  } catch {
+    throw draftError(422, 'draft_process_selection_invalid')
+  }
+  const byProcess = new Map(selections.map((item) => [item.processKey, item]))
+  return customerPackageSchema.allowedRuntimeProcessSelections
+    .filter(({ processKey }) => byProcess.has(processKey))
+    .map(({ processKey }) => {
+      const { processVersion, variantKey, businessRefType } = byProcess.get(processKey)
+      return { processKey, processVersion, variantKey, businessRefType }
+    })
+}
+
+function draftFiles({ customerKey, customerName }, template, requestedSelections) {
   const { customerPackage: overrides, desktopMenu } = template || {}
   if (
     !template || Object.keys(template).length !== 2 ||
@@ -81,15 +107,66 @@ function draftFiles({ customerKey, customerName }, template) {
     ...overrides,
     desktopMenu,
   }
+  let manifest
   try {
-    buildRuntimePreviewManifest(customerPackage)
+    manifest = buildRuntimePreviewManifest(customerPackage)
   } catch {
     throw draftError(422, 'draft_template_invalid')
   }
-  return new Map([
-    [CUSTOMER_DRAFT_JSON_FILE, `${JSON.stringify(customerPackage, null, 2)}\n`],
-    ['README.md', '# 客户配置草稿\n\n草稿从[标准客户样例](../reference-customer/README.md#new-customer-draft)生成。客户确认后的差异及依据记录在此。\n'],
-  ])
+  if (requestedSelections !== undefined) {
+    const requested = normalizedProcessSelections(requestedSelections)
+    const selected = new Map((customerPackage.runtimeProcessSelections || []).map((item) => [item.processKey, item]))
+    for (const item of requested) selected.set(item.processKey, item)
+    customerPackage.runtimeProcessSelections = normalizedProcessSelections([...selected.values()])
+    try {
+      manifest = buildRuntimePreviewManifest(customerPackage)
+    } catch {
+      throw draftError(422, 'draft_process_selection_invalid')
+    }
+  }
+  return {
+    manifest,
+    files: new Map([
+      [CUSTOMER_DRAFT_JSON_FILE, `${JSON.stringify(customerPackage, null, 2)}\n`],
+      ['README.md', '# 客户配置草稿\n\n草稿从[标准客户样例](../reference-customer/README.md#new-customer-draft)生成。客户确认后的差异及依据记录在此。\n'],
+    ]),
+  }
+}
+
+async function checkDraftProcesses(projectRoot, manifest) {
+  const input = customerProcessDraftCheckInput(manifest)
+  const { runtimeProcessSelections } = input
+  if (!runtimeProcessSelections.length) return undefined
+  let result
+  try {
+    const output = await new Promise((resolve, reject) => {
+      const child = execFile('go', customerProcessDraftCheckArgs, {
+        cwd: path.join(projectRoot, 'server'),
+        env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+        encoding: 'utf8',
+        timeout: 30_000,
+        maxBuffer: 128 * 1024,
+      }, (error, stdout) => error ? reject(error) : resolve(stdout))
+      child.stdin.on('error', reject)
+      child.stdin.end(JSON.stringify(input))
+    })
+    result = JSON.parse(output)
+  } catch {
+    throw draftError(503, 'draft_process_checker_unavailable')
+  }
+  if (['draft_process_modules_blocked', 'draft_process_selection_invalid'].includes(result?.code)) {
+    throw draftError(422, result.code)
+  }
+  if (result?.code !== '' || !runtimeProcessSelections.every(({ process_key: key, variant_key: variant }) =>
+    result.nodeKeys?.[key]?.length && result.processHandoffs?.[`${key}/${variant}`]?.length)) {
+    throw draftError(503, 'draft_process_checker_unavailable')
+  }
+  return {
+    previewRevision: manifest.revision,
+    nodeKeys: result.nodeKeys,
+    processHandoffs: result.processHandoffs,
+    approvalEnabled: result.approvalEnabled,
+  }
 }
 
 function registerDraft(indexSource, customerKey) {
@@ -137,7 +214,7 @@ async function draftMatches(directory, files) {
   }
 }
 
-export async function createDevCustomerDraft({ projectRoot, store, input, onRegistered }) {
+export async function createDevCustomerDraft({ projectRoot, store, input, onRegistered, onSaved }) {
   const identity = readDraftIdentity(input)
   const { customerKey } = identity
   const operationId = randomUUID()
@@ -165,11 +242,14 @@ export async function createDevCustomerDraft({ projectRoot, store, input, onRegi
     } catch {
       throw draftError(422, 'draft_template_invalid')
     }
-    const files = draftFiles(identity, template)
+    const { files, manifest } = draftFiles(identity, template, input.runtimeProcessSelections)
+    const validatedProcesses = await checkDraftProcesses(projectRoot, manifest)
+    const receipt = { status: 'success', customerKey, ...(validatedProcesses && { validatedProcesses }) }
     const isMatchingDraft = await draftMatches(directory, files)
     if (nextIndex === originalIndex) {
       if (!isMatchingDraft) throw draftError(409, 'customer_key_taken')
-      return { status: 'success', customerKey, created: false }
+      onSaved?.(indexPath)
+      return { ...receipt, created: false }
     }
 
     temporary = await mkdtemp(path.join(configDir, '.customer-draft-'))
@@ -203,13 +283,107 @@ export async function createDevCustomerDraft({ projectRoot, store, input, onRegi
     if ((await readRegularFile(indexPath)).toString('utf8') !== nextIndex) {
       throw draftError(409, 'draft_registry_changed')
     }
+    onSaved?.(indexPath)
     console.info('[dev-customer-config]', JSON.stringify({ action: 'create-draft', operationId, customerKey, outcome: 'registered' }))
-    return { status: 'success', customerKey, created: true }
+    return { ...receipt, created: true }
   } finally {
     try {
       if (temporary) await rm(temporary, { force: true, recursive: true })
     } finally {
       releaseDevCustomerConfigExecutionLock(store, operationId)
     }
+  }
+}
+
+export async function updateDevCustomerDraftProcesses({ projectRoot, store, input, onUpdated, onSaved }) {
+  const customerKey = readDraftKey(input)
+  const expected = normalizedProcessSelections(input.expectedRuntimeProcessSelections)
+  const requested = normalizedProcessSelections(input.runtimeProcessSelections)
+  const operationId = randomUUID()
+  if (!acquireDevCustomerConfigExecutionLock(store, operationId)) {
+    throw draftError(409, 'draft_workspace_busy')
+  }
+  let temporary
+  try {
+    const customers = path.join(projectRoot, 'config/customers')
+    if (!(await lstat(path.dirname(customers))).isDirectory() || !(await lstat(customers)).isDirectory()) {
+      throw draftError(409, 'draft_registry_changed')
+    }
+    const indexPath = path.join(customers, 'index.mjs')
+    const originalIndex = (await readRegularFile(indexPath)).toString('utf8')
+    const directory = path.join(customers, customerKey)
+    if (registerDraft(originalIndex, customerKey) !== originalIndex || !(await lstat(directory)).isDirectory()) {
+      throw draftError(409, 'draft_is_not_editable')
+    }
+    const packagePath = path.join(directory, CUSTOMER_DRAFT_JSON_FILE)
+    const original = await readRegularFile(packagePath)
+    const customerPackage = JSON.parse(original.toString('utf8'))
+    if (customerPackage.customerKey !== customerKey || customerPackage.status !== 'draft' ||
+      customerPackage.runtimeEnabled !== false || customerPackage.sourcePolicy?.localTestApplyEnabled !== false ||
+      customerPackage.sourcePolicy?.trackedConfigFormat !== CUSTOMER_DRAFT_JSON_FORMAT) {
+      throw draftError(409, 'draft_is_not_editable')
+    }
+    const actual = normalizedProcessSelections(customerPackage.runtimeProcessSelections || [])
+    const isReplay = JSON.stringify(actual) === JSON.stringify(requested)
+    if (!isReplay && JSON.stringify(actual) !== JSON.stringify(expected)) {
+      throw draftError(409, 'draft_process_selection_changed')
+    }
+
+    const updated = { ...customerPackage, runtimeProcessSelections: requested }
+    const manifest = buildRuntimePreviewManifest(updated)
+    const validatedProcesses = await checkDraftProcesses(projectRoot, manifest)
+    if (!isReplay) {
+      temporary = await mkdtemp(path.join(customers, '.customer-draft-'))
+      const candidate = path.join(temporary, CUSTOMER_DRAFT_JSON_FILE)
+      const nextContent = `${JSON.stringify(updated, null, 2)}\n`
+      await writeFile(candidate, nextContent, { mode: (await lstat(packagePath)).mode % 0o1000 })
+      if (!(await readRegularFile(packagePath)).equals(original) ||
+        (await readRegularFile(indexPath)).toString('utf8') !== originalIndex) {
+        throw draftError(409, 'draft_process_selection_changed')
+      }
+      onUpdated?.(packagePath, nextContent)
+      await rename(candidate, packagePath)
+      if (!(await readRegularFile(packagePath)).equals(Buffer.from(nextContent))) {
+        throw draftError(409, 'draft_process_selection_changed')
+      }
+      console.info('[dev-customer-config]', JSON.stringify({ action: 'update-draft-processes', operationId, customerKey, outcome: 'saved' }))
+    }
+    onSaved?.(packagePath)
+    return { status: 'success', customerKey, changed: !isReplay, ...(validatedProcesses && { validatedProcesses }) }
+  } catch (error) {
+    if (error?.code === 'ENOENT') throw draftError(409, 'draft_is_not_editable')
+    throw error
+  } finally {
+    try {
+      if (temporary) await rm(temporary, { force: true, recursive: true })
+    } finally {
+      releaseDevCustomerConfigExecutionLock(store, operationId)
+    }
+  }
+}
+
+export async function prepareDevCustomerProcessCandidate({ projectRoot, input }) {
+  const customerKey = readDraftKey(input)
+  const config = getCustomerPackage(customerKey)
+  if (!config) throw draftError(409, 'draft_is_not_editable')
+  const expected = normalizedProcessSelections(input.expectedRuntimeProcessSelections)
+  if (JSON.stringify(normalizedProcessSelections(config.runtimeProcessSelections || [])) !== JSON.stringify(expected)) {
+    throw draftError(409, 'draft_process_selection_changed')
+  }
+  const runtimeProcessSelections = normalizedProcessSelections(input.runtimeProcessSelections)
+  const releasePackage = getCustomerReleasePackage(customerKey)
+  const candidate = {
+    schema: 'plush.customer-process-candidate/v1',
+    customerKey,
+    basePreviewRevision: buildRuntimePreviewManifest(config).revision,
+    ...(releasePackage && { baseReleaseRevision: buildRuntimeManifest(releasePackage).revision }),
+    runtimeProcessSelections,
+  }
+  const preview = buildProcessCandidatePreview(config, candidate)
+  const checked = await checkDraftProcesses(projectRoot, preview)
+  return {
+    status: 'success', customerKey,
+    validatedProcesses: checked,
+    candidate: { ...candidate, previewRevision: preview.revision },
   }
 }

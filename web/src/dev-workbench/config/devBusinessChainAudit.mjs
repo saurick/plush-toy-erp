@@ -18,6 +18,20 @@ export function listPurchaseInboundEvidence(report, files) {
   ))
 }
 
+export function chainAuditStepKeysWithEvidence(report, files) {
+  const paths = new Set(files.map(({ path }) => path))
+  const ruleBatch = paths.has('test-results.json')
+  return Object.fromEntries(report.chains.map(({ key, steps }) => [
+    key,
+    steps.filter((step) =>
+      Array.isArray(step.evidence) && (ruleBatch
+        ? step.evidence.some((entry) => entry?.path === 'test-results.json')
+        : !['not_run', 'not_proven'].includes(step.status) &&
+          step.evidence.some((entry) => paths.has(entry?.path)))
+    ).map((step) => step.key),
+  ]))
+}
+
 export const CHAIN_AUDIT_BATCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/u
 export const CHAIN_AUDIT_TABS = Object.freeze([
   { value: 'chains', label: '链路结果' },

@@ -7,6 +7,7 @@ import {
   listCustomerPackageKeys,
 } from '../../../../config/customers/index.mjs'
 import { DEV_STATUS_FLOWS_ROUTE } from './devRoutes.mjs'
+import { RuntimeProcessTopology } from './runtimeProcessTopology.generated.mjs'
 import { BUSINESS_STATUS_OPTIONS } from '../../erp/config/workflowStatus.mjs'
 import { buildDevBusinessChainCatalog } from './devBusinessChainCatalog.mjs'
 import { buildDevFactLedgerCatalog } from './devFactLedgerCatalog.mjs'
@@ -2865,625 +2866,182 @@ export const flowLayers = Object.freeze(
 
 const PROCESS_SOURCE_REFS = Object.freeze([
   'server/internal/biz/customer_process_contracts.go',
+  'server/internal/biz/customer_process_handoffs.go',
   'server/internal/biz/process_runtime.go',
 ])
 
-function processNode(
-  key,
-  type,
-  label,
-  {
-    ownerPool = null,
-    action = null,
-    permission = [],
-    factBoundary = 'no_fact_posting',
-  } = {}
-) {
-  return {
-    key,
-    type,
-    label,
-    ownerPool,
-    action,
-    permission,
-    factBoundary,
-    sourceRefs: PROCESS_SOURCE_REFS,
-  }
+const processTitles = {
+  'sales_order_acceptance/approval_pmc': ['销售订单受理（审批 + PMC）', '直接评审'],
+  'sales_order_acceptance/approval_engineering_pmc': ['销售订单受理（审批 + 工程 + PMC）', '先办工程资料'],
+  'material_supply/purchase_order_approval': ['物料供应（采购提交与审批）'],
+  'finished_goods_delivery/shipment_finance_approval': ['成品交付（财务审批与版本化放行）'],
+  'finance_payment_approval/approval_post': ['收付款审批（审批 + 过账）'],
+  'inventory_adjustment_approval/manual_adjustment_approval': ['人工库存调整（提交 + 审批 + 过账）'],
+  'production_exception_approval/exception_decision_approval': ['生产异常决策（审批 + 分流执行）'],
 }
 
-function processEdge(from, to, branchPolicy = null, branchLabel = '') {
-  return {
-    from,
-    to,
-    ...(branchPolicy ? { branchPolicy } : {}),
-    ...(branchLabel ? { branchLabel } : {}),
-    factBoundary: 'orchestration_only',
-    sourceRefs: PROCESS_SOURCE_REFS,
+const processNodeLabels = {
+  submit_sales_order: '提交销售订单',
+  order_approval: '订单审批',
+  activate_sales_order: '生效销售订单',
+  engineering_data: '工程资料',
+  order_review: '订单评审',
+  reject_sales_order: '驳回销售订单',
+  sales_order_rejected_end: '销售订单审批驳回结束',
+  submit_purchase_order: '提交采购订单',
+  purchase_order_approval: '采购订单审批',
+  approve_purchase_order: '批准采购订单',
+  reject_purchase_order: '驳回采购订单',
+  purchase_order_rejected_end: '采购订单审批驳回结束',
+  shipment_finance_approval: '出货财务审批',
+  shipment_finance_release: '记录财务放行',
+  shipment_finance_reject: '记录财务驳回',
+  shipment_finance_rejected_end: '出货财务驳回结束',
+  finance_payment_approval: '收付款审批',
+  approve_finance_payment: '批准收付款',
+  finance_payment_execution: '收付款执行',
+  post_finance_payment: '过账并核销收付款',
+  reject_finance_payment: '驳回收付款',
+  submit_inventory_adjustment: '提交人工库存调整',
+  inventory_adjustment_approval: '人工库存调整审批',
+  approve_inventory_adjustment: '批准人工库存调整',
+  inventory_adjustment_execution: '人工库存调整执行',
+  post_inventory_adjustment: '过账人工库存调整',
+  reject_inventory_adjustment: '驳回人工库存调整',
+  production_exception_decision_approval: '生产异常决策审批',
+  approve_production_exception: '批准生产异常决策',
+  production_exception_execution: '未入库异常执行',
+  execute_production_exception: '执行生产异常处置',
+  reject_production_exception: '驳回生产异常决策',
+  over_issue_end: '超领额度批准结束',
+  warehouse_exception_execution: '已入库异常执行',
+  execute_warehouse_production_exception: '执行关联库存处置',
+  warehouse_exception_end: '库存处置执行结束',
+  end: '结束',
+  rejected_end: '驳回结束',
+  'production_exception_approval/end': '处置执行结束',
+  'production_exception_approval/rejected_end': '拒绝结束',
+}
+
+const processCommandFactBoundaries = {
+  shipment_finance_release: 'shipment_release_via_domain_usecase',
+  shipment_finance_reject: 'shipment_rejection_via_domain_usecase',
+  post_finance_payment: 'finance_payment_post_via_domain_usecase',
+  post_inventory_adjustment: 'inventory_adjustment_post_via_domain_usecase',
+  execute_production_exception: 'production_wip_via_domain_usecase',
+  execute_warehouse_production_exception: 'inventory_disposition_via_domain_usecase',
+}
+
+const processBranchLabels = {
+  production_over_issue_authorized: '超领额度',
+  production_wip_exception_approved: '尚未入库的在制批次',
+  production_stock_exception_approved: '已经正式入库的批次',
+  production_exception_approval_authorized: '批准',
+  production_exception_approval_rejected: '拒绝',
+}
+
+function processHandoffLabel(handoff) {
+  if (handoff.approvalCondition) {
+    const { amount, currency } = handoff.approvalCondition
+    return handoff.requiresApproval
+      ? '其余适用金额需人工审批'
+      : `同为 ${currency} 且低于 ${amount} 免人工审批`
   }
+  if (!handoff.branchPolicy) return ''
+  return processBranchLabels[handoff.evidence] ||
+    (handoff.evidence.endsWith('_rejected') ? '驳回' : '通过')
+}
+
+function processDisplayEdges(definition, handoffs) {
+  const nodes = new Map(definition.nodes.map((node) => [node.key, node]))
+  return Object.freeze(handoffs.map((handoff) => {
+    const { from, to, branchPolicy } = handoff
+    const source = nodes.get(from)?.ports
+    const target = nodes.get(to)?.ports
+    if (!source?.outputs.some((port) => port.to === to && port.evidence === handoff.evidence) ||
+        target?.input.evidence !== handoff.evidence) {
+      throw new Error(`${definition.key} has a handoff outside its registered node ports: ${from} -> ${to}`)
+    }
+    return Object.freeze({
+      key: `${from}->${to}`,
+      from,
+      to,
+      ...(branchPolicy && { branchPolicy, branchLabel: processHandoffLabel(handoff) }),
+      handoffType: handoff.evidence,
+      factBoundary: 'orchestration_only',
+      sourceRefs: PROCESS_SOURCE_REFS,
+      evidence: Object.freeze([
+        evidence('code', 'server/internal/biz/customer_process_handoffs.go', `Product Core 编译的业务交接 ${handoff.evidence}。`),
+        ...(branchPolicy
+          ? [evidence('code', 'server/internal/biz/exception_approval_branch_policy.go', `${branchPolicy} 命名分支策略的显式路由。`)]
+          : []),
+      ]),
+    })
+  }))
 }
 
 function normalizeProcessDefinition(definition) {
-  const sourceRefs = freezeStrings(PROCESS_SOURCE_REFS)
-  const nodes = Object.freeze(
-    definition.nodes.map((node) =>
-      Object.freeze({
-        ...node,
-        permission: freezeStrings(unique(node.permission)),
-        sourceRefs: freezeStrings(node.sourceRefs),
-        evidence: Object.freeze([
-          evidence(
-            'code',
-            'server/internal/biz/customer_process_contracts.go',
-            `${node.key} 节点的 Product Core 登记合同。`
-          ),
-        ]),
-      })
-    )
-  )
-  const nodeKeys = new Set(nodes.map((node) => node.key))
-  const declaredEdges =
-    definition.edges ||
-    nodes
-      .slice(0, -1)
-      .map((node, index) => processEdge(node.key, nodes[index + 1].key))
-  const edges = Object.freeze(
-    declaredEdges.map((edge) => {
-      if (!nodeKeys.has(edge.from) || !nodeKeys.has(edge.to)) {
-        throw new Error(
-          `${definition.key} has an edge outside its registered nodes`
-        )
-      }
-      return Object.freeze({
-        ...edge,
-        key: edge.key || `${edge.from}->${edge.to}`,
-        factBoundary: edge.factBoundary || 'orchestration_only',
-        sourceRefs: freezeStrings(edge.sourceRefs || sourceRefs),
-        evidence: Object.freeze([
-          evidence(
-            'code',
-            'server/internal/biz/customer_process_contracts.go',
-            '边来自 Product Core 冻结节点序列或登记的命名分支策略。'
-          ),
-          ...(edge.branchPolicy
-            ? [
-                evidence(
-                  'code',
-                  'server/internal/biz/exception_approval_branch_policy.go',
-                  `${edge.branchPolicy} 命名分支策略的显式路由。`
-                ),
-              ]
-            : []),
-        ]),
-      })
+  const [label, readingLabel] = processTitles[definition.key] || []
+  if (!label) throw new Error(`Missing process title ${definition.key}`)
+  const nodes = Object.freeze(definition.nodes.map((node) => {
+    const nodeLabel = processNodeLabels[`${definition.processKey}/${node.key}`] || processNodeLabels[node.key]
+    if (!nodeLabel) throw new Error(`Missing process node label ${definition.key}/${node.key}`)
+    return Object.freeze({
+      ...node,
+      label: nodeLabel,
+      permission: freezeStrings(node.permission),
+      factBoundary: node.type === 'domain_command'
+        ? processCommandFactBoundaries[node.key] || 'source_document_only'
+        : node.type === 'end' ? 'no_fact_posting' : 'orchestration_only',
+      sourceRefs: PROCESS_SOURCE_REFS,
+      evidence: Object.freeze([
+        evidence('code', 'server/internal/biz/customer_process_contracts.go', `${node.key} 节点的 Product Core 登记合同。`),
+      ]),
     })
-  )
-  if (!nodeKeys.has(definition.initial) || !nodeKeys.has(definition.terminal)) {
-    throw new Error(`${definition.key} has an invalid process boundary`)
-  }
+  }))
   return Object.freeze({
     ...definition,
+    label,
+    ...(readingLabel && { readingLabel }),
+    initial: nodes[0].key,
+    terminal: nodes.find(({ type }) => type === 'end').key,
     nodes,
-    edges,
+    edges: processDisplayEdges({ ...definition, nodes }, definition.edges),
     readOnly: true,
     runtimeAuthority: 'backend_domain_contract',
     allowsActionExecution: false,
     factBoundary: 'no_fact_posting',
-    guardrail:
-      'ProcessRuntime 本身不因节点完成而过账；只有登记的 domain command 可调用对应领域 usecase。',
-    sourceRefs,
+    guardrail: 'ProcessRuntime 记录办理结果。事实通过登记的领域命令和对应业务入口过账。',
+    sourceRefs: PROCESS_SOURCE_REFS,
     evidence: Object.freeze([
-      evidence(
-        'code',
-        'server/internal/biz/customer_process_contracts.go',
-        'Product Core 登记流程 variant、节点、责任池和命令合同。'
-      ),
-      evidence(
-        'code',
-        'server/internal/biz/process_runtime.go',
-        'ProcessRuntime 冻结并执行已登记的流程定义。'
-      ),
+      evidence('code', 'server/internal/biz/customer_process_contracts.go', 'Product Core 登记流程变体、节点、责任池和命令合同。'),
+      evidence('code', 'server/internal/biz/process_runtime.go', 'ProcessRuntime 冻结并执行已登记的流程定义。'),
     ]),
   })
 }
 
-const salesProcessNodes = (includeEngineering) => [
-  processNode('submit_sales_order', 'domain_command', '提交销售订单', {
-    action: 'SalesOrderUsecase.SubmitSalesOrder',
-    permission: [PermissionCode.SALES_ORDER_SUBMIT],
-    factBoundary: 'source_document_only',
-  }),
-  processNode('order_approval', 'approval', '订单审批', {
-    ownerPool: 'boss',
-    permission: [PermissionCode.WORKFLOW_TASK_APPROVE],
-    factBoundary: 'orchestration_only',
-  }),
-  processNode('activate_sales_order', 'domain_command', '生效销售订单', {
-    action: 'SalesOrderUsecase.ActivateSalesOrderForProcessCommand',
-    permission: [PermissionCode.WORKFLOW_TASK_APPROVE],
-    factBoundary: 'source_document_only',
-  }),
-  ...(includeEngineering
-    ? [
-        processNode('engineering_data', 'human_task', '工程资料', {
-          ownerPool: 'engineering_data',
-          permission: [PermissionCode.WORKFLOW_TASK_COMPLETE],
-          factBoundary: 'orchestration_only',
-        }),
-      ]
-    : []),
-  processNode('order_review', 'human_task', '订单评审', {
-    ownerPool: 'order_review',
-    permission: [PermissionCode.WORKFLOW_TASK_COMPLETE],
-    factBoundary: 'orchestration_only',
-  }),
-  processNode('end', 'end', '结束'),
-  processNode('reject_sales_order', 'domain_command', '驳回销售订单', {
-    action: 'SalesOrderUsecase.RejectSalesOrderForProcessCommand',
-    permission: [PermissionCode.WORKFLOW_TASK_REJECT],
-    factBoundary: 'source_document_only',
-  }),
-  processNode('sales_order_rejected_end', 'end', '销售订单审批驳回结束'),
-]
+export const processDefinitions = Object.freeze(RuntimeProcessTopology.map(normalizeProcessDefinition))
 
-const salesProcessEdges = (includeEngineering) => [
-  processEdge('submit_sales_order', 'order_approval'),
-  processEdge(
-    'order_approval',
-    'activate_sales_order',
-    'sales_order.approval_outcome',
-    '通过'
-  ),
-  processEdge(
-    'order_approval',
-    'reject_sales_order',
-    'sales_order.approval_outcome',
-    '驳回'
-  ),
-  processEdge(
-    'activate_sales_order',
-    includeEngineering ? 'engineering_data' : 'order_review'
-  ),
-  ...(includeEngineering
-    ? [processEdge('engineering_data', 'order_review')]
-    : []),
-  processEdge('order_review', 'end'),
-  processEdge('reject_sales_order', 'sales_order_rejected_end'),
-]
-
-export const processDefinitions = Object.freeze(
-  [
-    {
-      key: 'sales_order_acceptance/approval_pmc',
-      processKey: 'sales_order_acceptance',
-      processVersion: 'v1',
-      variantKey: 'approval_pmc',
-      businessRefType: 'sales_order',
-      label: '销售订单受理（审批 + PMC）',
-      readingLabel: '直接评审',
-      initial: 'submit_sales_order',
-      terminal: 'end',
-      nodes: salesProcessNodes(false),
-      edges: salesProcessEdges(false),
-    },
-    {
-      key: 'sales_order_acceptance/approval_engineering_pmc',
-      processKey: 'sales_order_acceptance',
-      processVersion: 'v1',
-      variantKey: 'approval_engineering_pmc',
-      businessRefType: 'sales_order',
-      label: '销售订单受理（审批 + 工程 + PMC）',
-      readingLabel: '先办工程资料',
-      initial: 'submit_sales_order',
-      terminal: 'end',
-      nodes: salesProcessNodes(true),
-      edges: salesProcessEdges(true),
-    },
-    {
-      key: 'material_supply/purchase_order_approval',
-      processKey: 'material_supply',
-      processVersion: 'v1',
-      variantKey: 'purchase_order_approval',
-      businessRefType: 'purchase_order',
-      label: '物料供应（采购提交与审批）',
-      initial: 'submit_purchase_order',
-      terminal: 'end',
-      nodes: [
-        processNode('submit_purchase_order', 'domain_command', '提交采购订单', {
-          action: 'PurchaseOrderUsecase.SubmitPurchaseOrderForProcessCommand',
-          permission: [PermissionCode.PURCHASE_ORDER_SUBMIT],
-          factBoundary: 'source_document_only',
-        }),
-        processNode('purchase_order_approval', 'approval', '采购订单审批', {
-          ownerPool: 'boss',
-          permission: [PermissionCode.WORKFLOW_TASK_APPROVE],
-          factBoundary: 'orchestration_only',
-        }),
-        processNode(
-          'approve_purchase_order',
-          'domain_command',
-          '批准采购订单',
-          {
-            action: 'PurchaseOrderUsecase.ApprovePurchaseOrder',
-            permission: [PermissionCode.WORKFLOW_TASK_APPROVE],
-            factBoundary: 'source_document_only',
-          }
-        ),
-        processNode('end', 'end', '结束'),
-        processNode('reject_purchase_order', 'domain_command', '驳回采购订单', {
-          action: 'PurchaseOrderUsecase.RejectPurchaseOrderForProcessCommand',
-          permission: [PermissionCode.WORKFLOW_TASK_REJECT],
-          factBoundary: 'source_document_only',
-        }),
-        processNode(
-          'purchase_order_rejected_end',
-          'end',
-          '采购订单审批驳回结束'
-        ),
-      ],
-      edges: [
-        processEdge('submit_purchase_order', 'purchase_order_approval'),
-        processEdge(
-          'purchase_order_approval',
-          'approve_purchase_order',
-          'purchase_order.approval_outcome',
-          '通过'
-        ),
-        processEdge(
-          'purchase_order_approval',
-          'reject_purchase_order',
-          'purchase_order.approval_outcome',
-          '驳回'
-        ),
-        processEdge('approve_purchase_order', 'end'),
-        processEdge('reject_purchase_order', 'purchase_order_rejected_end'),
-      ],
-    },
-    {
-      key: 'finished_goods_delivery/shipment_finance_approval',
-      processKey: 'finished_goods_delivery',
-      processVersion: 'v1',
-      variantKey: 'shipment_finance_approval',
-      businessRefType: 'shipment',
-      label: '成品交付（财务审批与版本化放行）',
-      initial: 'shipment_finance_approval',
-      terminal: 'end',
-      nodes: [
-        processNode('shipment_finance_approval', 'approval', '出货财务审批', {
-          ownerPool: 'finance',
-          permission: [PermissionCode.WORKFLOW_TASK_APPROVE],
-          factBoundary: 'orchestration_only',
-        }),
-        processNode(
-          'shipment_finance_release',
-          'domain_command',
-          '记录财务放行',
-          {
-            ownerPool: 'shipment_finance_release',
-            action: 'OperationalFactUsecase.RecordShipmentFinanceRelease',
-            permission: [PermissionCode.FINANCE_RECEIVABLE_CONFIRM],
-            factBoundary: 'shipment_release_via_domain_usecase',
-          }
-        ),
-        processNode('end', 'end', '结束'),
-        processNode(
-          'shipment_finance_reject',
-          'domain_command',
-          '记录财务驳回',
-          {
-            action: 'OperationalFactUsecase.RecordShipmentFinanceRejection',
-            permission: [PermissionCode.WORKFLOW_TASK_REJECT],
-            factBoundary: 'shipment_rejection_via_domain_usecase',
-          }
-        ),
-        processNode('shipment_finance_rejected_end', 'end', '出货财务驳回结束'),
-      ],
-      edges: [
-        processEdge(
-          'shipment_finance_approval',
-          'shipment_finance_release',
-          'shipment.finance_approval_outcome',
-          '通过'
-        ),
-        processEdge(
-          'shipment_finance_approval',
-          'shipment_finance_reject',
-          'shipment.finance_approval_outcome',
-          '驳回'
-        ),
-        processEdge('shipment_finance_release', 'end'),
-        processEdge('shipment_finance_reject', 'shipment_finance_rejected_end'),
-      ],
-    },
-    {
-      key: 'finance_payment_approval/approval_post',
-      processKey: 'finance_payment_approval',
-      processVersion: 'v1',
-      variantKey: 'approval_post',
-      businessRefType: 'finance_payment',
-      label: '收付款审批（审批 + 过账）',
-      initial: 'finance_payment_approval',
-      terminal: 'end',
-      nodes: [
-        processNode('finance_payment_approval', 'approval', '收付款审批', {
-          ownerPool: 'boss',
-          permission: [PermissionCode.FINANCE_PAYMENT_APPROVE],
-          factBoundary: 'orchestration_only',
-        }),
-        processNode('approve_finance_payment', 'domain_command', '批准收付款', {
-          action:
-            'OperationalFactUsecase.ApproveFinancePaymentForProcessCommand',
-          permission: [PermissionCode.WORKFLOW_TASK_APPROVE],
-          factBoundary: 'source_document_only',
-        }),
-        processNode('finance_payment_execution', 'human_task', '收付款执行', {
-          ownerPool: 'finance',
-          permission: [PermissionCode.WORKFLOW_TASK_COMPLETE],
-          factBoundary: 'orchestration_only',
-        }),
-        processNode(
-          'post_finance_payment',
-          'domain_command',
-          '过账并核销收付款',
-          {
-            ownerPool: 'finance',
-            action:
-              'OperationalFactUsecase.PostFinancePaymentForProcessCommand',
-            permission: [PermissionCode.FINANCE_PAYMENT_POST],
-            factBoundary: 'finance_payment_post_via_domain_usecase',
-          }
-        ),
-        processNode('end', 'end', '结束'),
-        processNode('reject_finance_payment', 'domain_command', '驳回收付款', {
-          action:
-            'OperationalFactUsecase.RejectFinancePaymentForProcessCommand',
-          permission: [PermissionCode.WORKFLOW_TASK_REJECT],
-          factBoundary: 'source_document_only',
-        }),
-        processNode('rejected_end', 'end', '驳回结束'),
-      ],
-      edges: [
-        processEdge(
-          'finance_payment_approval',
-          'approve_finance_payment',
-          'finance_payment.approval_outcome',
-          '通过'
-        ),
-        processEdge(
-          'finance_payment_approval',
-          'reject_finance_payment',
-          'finance_payment.approval_outcome',
-          '驳回'
-        ),
-        processEdge('approve_finance_payment', 'finance_payment_execution'),
-        processEdge('finance_payment_execution', 'post_finance_payment'),
-        processEdge('post_finance_payment', 'end'),
-        processEdge('reject_finance_payment', 'rejected_end'),
-      ],
-    },
-    {
-      key: 'inventory_adjustment_approval/manual_adjustment_approval',
-      processKey: 'inventory_adjustment_approval',
-      processVersion: 'v1',
-      variantKey: 'manual_adjustment_approval',
-      businessRefType: 'inventory_operation',
-      label: '人工库存调整（提交 + 审批 + 过账）',
-      initial: 'submit_inventory_adjustment',
-      terminal: 'end',
-      nodes: [
-        processNode(
-          'submit_inventory_adjustment',
-          'domain_command',
-          '提交人工库存调整',
-          {
-            action:
-              'InventoryUsecase.SubmitInventoryOperationForProcessCommand',
-            permission: [PermissionCode.WAREHOUSE_ADJUSTMENT_CREATE],
-            factBoundary: 'source_document_only',
-          }
-        ),
-        processNode(
-          'inventory_adjustment_approval',
-          'approval',
-          '人工库存调整审批',
-          {
-            ownerPool: 'boss',
-            permission: [PermissionCode.WAREHOUSE_ADJUSTMENT_APPROVE],
-            factBoundary: 'orchestration_only',
-          }
-        ),
-        processNode(
-          'approve_inventory_adjustment',
-          'domain_command',
-          '批准人工库存调整',
-          {
-            action:
-              'InventoryUsecase.ApproveInventoryOperationForProcessCommand',
-            permission: [PermissionCode.WORKFLOW_TASK_APPROVE],
-            factBoundary: 'source_document_only',
-          }
-        ),
-        processNode(
-          'inventory_adjustment_execution',
-          'human_task',
-          '人工库存调整执行',
-          {
-            ownerPool: 'warehouse',
-            permission: [PermissionCode.WORKFLOW_TASK_COMPLETE],
-            factBoundary: 'orchestration_only',
-          }
-        ),
-        processNode(
-          'post_inventory_adjustment',
-          'domain_command',
-          '过账人工库存调整',
-          {
-            ownerPool: 'warehouse',
-            action: 'InventoryUsecase.PostInventoryOperationForProcessCommand',
-            permission: [PermissionCode.WAREHOUSE_ADJUSTMENT_CREATE],
-            factBoundary: 'inventory_adjustment_post_via_domain_usecase',
-          }
-        ),
-        processNode('end', 'end', '结束'),
-        processNode(
-          'reject_inventory_adjustment',
-          'domain_command',
-          '驳回人工库存调整',
-          {
-            action:
-              'InventoryUsecase.RejectInventoryOperationForProcessCommand',
-            permission: [PermissionCode.WORKFLOW_TASK_REJECT],
-            factBoundary: 'source_document_only',
-          }
-        ),
-        processNode('rejected_end', 'end', '驳回结束'),
-      ],
-      edges: [
-        processEdge(
-          'submit_inventory_adjustment',
-          'inventory_adjustment_approval'
-        ),
-        processEdge(
-          'inventory_adjustment_approval',
-          'approve_inventory_adjustment',
-          'inventory_adjustment.approval_outcome',
-          '通过'
-        ),
-        processEdge(
-          'inventory_adjustment_approval',
-          'reject_inventory_adjustment',
-          'inventory_adjustment.approval_outcome',
-          '驳回'
-        ),
-        processEdge(
-          'approve_inventory_adjustment',
-          'inventory_adjustment_execution'
-        ),
-        processEdge(
-          'inventory_adjustment_execution',
-          'post_inventory_adjustment'
-        ),
-        processEdge('post_inventory_adjustment', 'end'),
-        processEdge('reject_inventory_adjustment', 'rejected_end'),
-      ],
-    },
-    {
-      key: 'production_exception_approval/exception_decision_approval',
-      processKey: 'production_exception_approval',
-      processVersion: 'v1',
-      variantKey: 'exception_decision_approval',
-      businessRefType: 'production_exception_decision',
-      label: '生产异常决策（审批 + 分流执行）',
-      initial: 'production_exception_decision_approval',
-      terminal: 'end',
-      nodes: [
-        processNode(
-          'production_exception_decision_approval',
-          'approval',
-          '生产异常决策审批',
-          {
-            ownerPool: 'boss',
-            permission: [PermissionCode.PRODUCTION_EXCEPTION_APPROVE],
-            factBoundary: 'orchestration_only',
-          }
-        ),
-        processNode(
-          'approve_production_exception',
-          'domain_command',
-          '批准生产异常决策',
-          {
-            action:
-              'OperationalFactUsecase.ApproveProductionExceptionForProcessCommand',
-            permission: [PermissionCode.WORKFLOW_TASK_APPROVE],
-            factBoundary: 'source_document_only',
-          }
-        ),
-        processNode(
-          'production_exception_execution',
-          'human_task',
-          '未入库异常执行',
-          {
-            ownerPool: 'production',
-            permission: [PermissionCode.WORKFLOW_TASK_COMPLETE],
-            factBoundary: 'orchestration_only',
-          }
-        ),
-        processNode(
-          'execute_production_exception',
-          'domain_command',
-          '执行生产异常处置',
-          {
-            ownerPool: 'production',
-            action:
-              'OperationalFactUsecase.ExecuteProductionExceptionForProcessCommand',
-            permission: [PermissionCode.PRODUCTION_EXCEPTION_EXECUTE],
-            factBoundary: 'production_wip_via_domain_usecase',
-          }
-        ),
-        processNode('end', 'end', '处置执行结束'),
-        processNode(
-          'reject_production_exception',
-          'domain_command',
-          '驳回生产异常决策',
-          {
-            action:
-              'OperationalFactUsecase.RejectProductionExceptionForProcessCommand',
-            permission: [PermissionCode.WORKFLOW_TASK_REJECT],
-            factBoundary: 'source_document_only',
-          }
-        ),
-        processNode('rejected_end', 'end', '拒绝结束'),
-        processNode('over_issue_end', 'end', '超领额度批准结束'),
-        processNode('warehouse_exception_execution', 'human_task', '已入库异常执行', {
-          ownerPool: 'warehouse',
-          permission: [PermissionCode.WORKFLOW_TASK_COMPLETE],
-          factBoundary: 'orchestration_only',
-        }),
-        processNode('execute_warehouse_production_exception', 'domain_command', '执行关联库存处置', {
-          ownerPool: 'warehouse',
-          action: 'OperationalFactUsecase.ExecuteProductionExceptionForProcessCommand',
-          permission: [PermissionCode.PRODUCTION_EXCEPTION_EXECUTE],
-          factBoundary: 'inventory_disposition_via_domain_usecase',
-        }),
-        processNode('warehouse_exception_end', 'end', '库存处置执行结束'),
-      ],
-      edges: [
-        processEdge(
-          'production_exception_decision_approval',
-          'approve_production_exception',
-          'production_exception.approval_outcome',
-          '批准'
-        ),
-        processEdge(
-          'production_exception_decision_approval',
-          'reject_production_exception',
-          'production_exception.approval_outcome',
-          '拒绝'
-        ),
-        processEdge(
-          'approve_production_exception',
-          'production_exception_execution',
-          'production_exception.execution_route',
-          '尚未入库的在制批次'
-        ),
-        processEdge('approve_production_exception', 'warehouse_exception_execution', 'production_exception.execution_route', '已经正式入库的批次'),
-        processEdge(
-          'approve_production_exception',
-          'over_issue_end',
-          'production_exception.execution_route',
-          '超领额度'
-        ),
-        processEdge(
-          'production_exception_execution',
-          'execute_production_exception'
-        ),
-        processEdge('execute_production_exception', 'end'),
-        processEdge('reject_production_exception', 'rejected_end'),
-        processEdge('warehouse_exception_execution', 'execute_warehouse_production_exception'),
-        processEdge('execute_warehouse_production_exception', 'warehouse_exception_end'),
-      ],
-    },
-  ].map(normalizeProcessDefinition)
-)
+export function customerProcessPreviewDefinition(definition, checked) {
+  const handoffs = checked?.processHandoffs?.[definition.key]
+  if (!handoffs?.length) return null
+  const edges = processDisplayEdges(definition, handoffs)
+  return {
+    ...definition,
+    nodes: definition.nodes.map((node) => ({
+      ...node,
+      ports: {
+        ...node.ports,
+        outputs: edges.filter(({ from }) => from === node.key).map(({ to, handoffType, branchPolicy }) => ({
+          to,
+          evidence: handoffType,
+          ...(branchPolicy && { branchPolicy }),
+        })),
+      },
+    })),
+    edges,
+  }
+}
 
 const CUSTOMER_PACKAGE_REGISTRY = Object.freeze(
   listCustomerPackageKeys().map((customerKey) =>

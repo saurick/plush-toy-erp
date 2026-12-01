@@ -6,6 +6,21 @@ import { copyTextToClipboard } from '@/common/utils/clipboard.mjs'
 
 const { Paragraph, Text } = Typography
 
+const DRAFT_ERRORS = Object.freeze({
+  draft_workspace_busy: '工作区正在处理客户配置操作，请稍后再试。',
+  draft_registry_changed: '客户包登记发生变化。请核对工作区后重试。',
+  draft_template_invalid: '标准 JSON 模板未通过检查。请修正模板文件后重试。',
+  draft_process_selection_invalid: '所选流程或变体未通过客户包校验，请重新选择登记选项。',
+  draft_process_modules_blocked: '所选流程依赖的模块未启用。请核对标准模板的模块设置后重试。',
+  draft_process_checker_unavailable: '正式流程校验暂不可用，草稿尚未写入。可重试本次选择。',
+  draft_process_selection_changed: '草稿的流程选择已变更。请重新读取当前草稿后再修改。',
+  draft_is_not_editable: '只有登记的工作区 JSON 草稿可以修改流程选择。',
+})
+
+export function customerDraftFailureMessage(code) {
+  return DRAFT_ERRORS[code] || '草稿保存结果未确认，可按原样重试。'
+}
+
 const STATUS_LABELS = Object.freeze({
   已接前端运行时: '已接前端运行时',
   草案: '草案',

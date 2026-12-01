@@ -177,10 +177,38 @@
   text-decoration: none;
 }
 
-.erp-dev-workspace-nav__route--context {
-  border-color: var(--dev-nav-border);
-  background: transparent;
+.erp-dev-workspace-nav__area {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 2px;
+  color: var(--erp-text-muted);
+  font-weight: 600;
+}
+
+.erp-dev-workspace-nav__area--current {
   color: var(--erp-primary);
+}
+
+.erp-dev-workspace-tool-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.erp-dev-workspace-tool-views a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: var(--erp-business-card-radius);
+  color: var(--erp-text);
+}
+
+.erp-dev-workspace-tool-views a:is([aria-current='page'], :hover) {
+  background: var(--erp-primary-soft);
+  color: var(--erp-primary-strong);
 }
 
 .erp-dev-workspace-nav__route small {

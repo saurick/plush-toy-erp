@@ -2,7 +2,8 @@
 import { parseCustomerPackageArgs } from "../lib/customer-package-args.mjs";
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { customerPackageCatalog, SALES_ORDER_ACCEPTANCE_RUNTIME_OWNER_POOLS } from "../../config/catalog/customerPackageCatalog.mjs";
@@ -18,6 +19,10 @@ import {
   validatePackage,
 } from "./customer-package-lint.mjs";
 import { getNavigationSections } from "../../web/src/erp/config/seedData.mjs";
+import {
+  customerProcessDraftCheckArgs,
+  customerProcessDraftCheckInput,
+} from "./lib/customer-process-draft-contract.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 
@@ -437,6 +442,9 @@ Modes:
   validate  validate the compiled runtime manifest without writing files
   compile   validate and optionally write a formal release manifest under output/
   preview   validate and optionally write JSON under output/
+  --process-candidate FILE applies a workbench selection candidate to the current
+    source package for preview or to the current registered release package for
+    compile. Both check the recorded base revision and the Go process contract.
 
 Tracked draft packages must use preview mode. Formal validate / compile reads
 only an explicitly registered release-ready input. This tool does not upload
@@ -1033,6 +1041,41 @@ function buildRuntimePreviewManifest(
   return buildManifestProjection(config, catalog, { publishable: false });
 }
 
+export function buildProcessCandidatePreview(config, candidate) {
+  const base = buildRuntimePreviewManifest(config);
+  assert(candidate?.schema === "plush.customer-process-candidate/v1" &&
+    candidate.customerKey === config.customerKey &&
+    candidate.basePreviewRevision === base.revision &&
+    Array.isArray(candidate.runtimeProcessSelections),
+  "process candidate does not match the current source package");
+  const preview = buildRuntimePreviewManifest({ ...config, runtimeProcessSelections: candidate.runtimeProcessSelections });
+  assert(!candidate.previewRevision || candidate.previewRevision === preview.revision,
+    "process candidate preview identity does not match the recalculated manifest");
+  return preview;
+}
+
+export function buildProcessCandidateRelease(sourcePackage, releasePackage, candidate) {
+  buildProcessCandidatePreview(sourcePackage, candidate);
+  const base = buildRuntimeManifest(releasePackage);
+  assert(candidate.baseReleaseRevision && candidate.baseReleaseRevision === base.revision,
+    "process candidate does not match the registered release package; build a new candidate");
+  return buildRuntimeManifest({ ...releasePackage, runtimeProcessSelections: candidate.runtimeProcessSelections });
+}
+
+function checkProcessCandidateRuntimeContract(manifest) {
+  const input = customerProcessDraftCheckInput(manifest);
+  if (!input.runtimeProcessSelections.length) return;
+  const result = JSON.parse(execFileSync("go", customerProcessDraftCheckArgs, {
+    cwd: path.join(repoRoot, "server"),
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+    input: JSON.stringify(input),
+    encoding: "utf8",
+    timeout: 30_000,
+    maxBuffer: 128 * 1024,
+  }));
+  assert(result.code === "", `process candidate rejected by the runtime contract: ${result.code}`);
+}
+
 function buildLocalTestApplyRuntimeManifest(
   config,
   catalog = customerPackageCatalog,
@@ -1506,7 +1549,10 @@ function writeManifest(outPath, manifest) {
 
 function runCustomerConfigRuntimeManifest(args) {
   const mode = args.mode || (args.out ? "preview" : "validate");
+  const processCandidatePath = args["process-candidate"];
   assert(ALLOWED_MODES.includes(mode), `unsupported mode: ${mode}`);
+  assert(!processCandidatePath || mode === "preview" || mode === "compile",
+    "--process-candidate requires --mode preview or --mode compile");
   assert(
     !args.out || mode === "preview" || mode === "compile",
     "--out requires --mode preview or --mode compile",
@@ -1522,10 +1568,16 @@ function runCustomerConfigRuntimeManifest(args) {
       : `customer package has no explicitly registered release-ready input: ${args.customer}`,
   );
   assert(existsSync(path.join(repoRoot, "server/internal/biz/customer_config.go")), "customer_config usecase must exist");
-  const manifest =
-    mode === "preview"
-      ? buildRuntimePreviewManifest(config)
-      : buildRuntimeManifest(config);
+  let manifest;
+  if (processCandidatePath) {
+    const candidate = JSON.parse(readFileSync(processCandidatePath, "utf8"));
+    manifest = mode === "preview"
+      ? buildProcessCandidatePreview(config, candidate)
+      : buildProcessCandidateRelease(getCustomerPackage(args.customer), config, candidate);
+    checkProcessCandidateRuntimeContract(manifest);
+  } else {
+    manifest = mode === "preview" ? buildRuntimePreviewManifest(config) : buildRuntimeManifest(config);
+  }
   if (args.out) {
     writeManifest(args.out, manifest);
   }
@@ -1564,7 +1616,7 @@ function normalizeCustomerKeys(args) {
 function runCustomerConfigRuntimeManifestMany(args) {
   const customerKeys = normalizeCustomerKeys(args);
   assert(
-    !args.out || customerKeys.length === 1,
+    (!args.out && !args["process-candidate"]) || customerKeys.length === 1,
     "--out only supports one customer runtime manifest; run once per customer",
   );
   return customerKeys.map((customerKey) =>
@@ -1576,7 +1628,7 @@ function runCustomerConfigRuntimeManifestMany(args) {
 }
 
 function main() {
-  const args = parseCustomerPackageArgs();
+  const args = parseCustomerPackageArgs(process.argv.slice(2), { allowProcessCandidate: true });
   if (args.help) {
     printHelp();
     return;

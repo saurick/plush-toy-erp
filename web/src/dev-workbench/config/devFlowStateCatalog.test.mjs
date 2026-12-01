@@ -31,6 +31,7 @@ import {
 import {
   collectObservedSchemaStatusOwners,
   readCanonicalProcessContractCatalog,
+  syncCanonicalProcessCatalog,
   readCanonicalSchemaStatusOwners,
   readCanonicalStatusContract,
 } from '../../../../scripts/qa/dev-flow-state-canonical-contract.mjs'
@@ -364,68 +365,6 @@ const expectedProcessNodes = {
   ],
 }
 
-const expectedProcessEdges = {
-  'sales_order_acceptance/approval_pmc': [
-    ['submit_sales_order', 'order_approval'],
-    ['order_approval', 'activate_sales_order'],
-    ['order_approval', 'reject_sales_order'],
-    ['activate_sales_order', 'order_review'],
-    ['order_review', 'end'],
-    ['reject_sales_order', 'sales_order_rejected_end'],
-  ],
-  'sales_order_acceptance/approval_engineering_pmc': [
-    ['submit_sales_order', 'order_approval'],
-    ['order_approval', 'activate_sales_order'],
-    ['order_approval', 'reject_sales_order'],
-    ['activate_sales_order', 'engineering_data'],
-    ['engineering_data', 'order_review'],
-    ['order_review', 'end'],
-    ['reject_sales_order', 'sales_order_rejected_end'],
-  ],
-  'material_supply/purchase_order_approval': [
-    ['submit_purchase_order', 'purchase_order_approval'],
-    ['purchase_order_approval', 'approve_purchase_order'],
-    ['purchase_order_approval', 'reject_purchase_order'],
-    ['approve_purchase_order', 'end'],
-    ['reject_purchase_order', 'purchase_order_rejected_end'],
-  ],
-  'finished_goods_delivery/shipment_finance_approval': [
-    ['shipment_finance_approval', 'shipment_finance_release'],
-    ['shipment_finance_approval', 'shipment_finance_reject'],
-    ['shipment_finance_release', 'end'],
-    ['shipment_finance_reject', 'shipment_finance_rejected_end'],
-  ],
-  'finance_payment_approval/approval_post': [
-    ['finance_payment_approval', 'approve_finance_payment'],
-    ['finance_payment_approval', 'reject_finance_payment'],
-    ['approve_finance_payment', 'finance_payment_execution'],
-    ['finance_payment_execution', 'post_finance_payment'],
-    ['post_finance_payment', 'end'],
-    ['reject_finance_payment', 'rejected_end'],
-  ],
-  'inventory_adjustment_approval/manual_adjustment_approval': [
-    ['submit_inventory_adjustment', 'inventory_adjustment_approval'],
-    ['inventory_adjustment_approval', 'approve_inventory_adjustment'],
-    ['inventory_adjustment_approval', 'reject_inventory_adjustment'],
-    ['approve_inventory_adjustment', 'inventory_adjustment_execution'],
-    ['inventory_adjustment_execution', 'post_inventory_adjustment'],
-    ['post_inventory_adjustment', 'end'],
-    ['reject_inventory_adjustment', 'rejected_end'],
-  ],
-  'production_exception_approval/exception_decision_approval': [
-    ['production_exception_decision_approval', 'approve_production_exception'],
-    ['production_exception_decision_approval', 'reject_production_exception'],
-    ['approve_production_exception', 'production_exception_execution'],
-    ['approve_production_exception', 'warehouse_exception_execution'],
-    ['approve_production_exception', 'over_issue_end'],
-    ['production_exception_execution', 'execute_production_exception'],
-    ['execute_production_exception', 'end'],
-    ['reject_production_exception', 'rejected_end'],
-    ['warehouse_exception_execution', 'execute_warehouse_production_exception'],
-    ['execute_warehouse_production_exception', 'warehouse_exception_end'],
-  ],
-}
-
 function projectProcessNodes(definition) {
   return definition.nodes.map((node) => [
     node.key,
@@ -433,18 +372,6 @@ function projectProcessNodes(definition) {
     node.label,
     node.action,
     [...node.permission],
-  ])
-}
-
-function projectProcessEdges(definition) {
-  return definition.edges.map((edge) => [edge.from, edge.to])
-}
-
-function projectCatalogProcessEdges(definition) {
-  return definition.edges.map((edge) => [
-    edge.from,
-    edge.to,
-    edge.branchPolicy || null,
   ])
 }
 
@@ -466,26 +393,6 @@ function projectCatalogProcessNodes(definition) {
     node.action,
     [...node.permission],
   ])
-}
-
-function deriveCanonicalProcessEdges(definition, branchTargets) {
-  const edges = []
-  for (const [index, node] of definition.nodes.entries()) {
-    const branchPolicy = node.policy_snapshot?.branch_policy_key || null
-    if (branchPolicy) {
-      const targets = branchTargets[branchPolicy]
-      assert(Array.isArray(targets), `missing branch targets: ${branchPolicy}`)
-      for (const target of targets) {
-        edges.push([node.node_key, target, branchPolicy])
-      }
-      continue
-    }
-    if (node.node_type === 'end') continue
-    const next = definition.nodes[index + 1]
-    assert(next, `missing next node after ${node.node_key}`)
-    edges.push([node.node_key, next.node_key, null])
-  }
-  return edges
 }
 
 function collectSourceRefs(value) {
@@ -803,6 +710,7 @@ test('devFlowStateCatalog: 九个语义层与 scope 分离', () => {
 
 test('devFlowStateCatalog: Process variant、节点、命令与分支边精确对照后端 registry', () => {
   const canonicalCatalog = readCanonicalProcessContractCatalog(repoRoot)
+  syncCanonicalProcessCatalog(repoRoot, canonicalCatalog)
   for (const [flowKey, transitions] of Object.entries(canonicalCatalog.stateTransitions)) {
     const flow = getDevFlowStateMachine(flowKey)
     assert.deepEqual(flow.transitions.filter((edge) => !edge.systemOnly).map((edge) => edge.key).sort(), transitions, `${flowKey}: backend transition predicate drift`)
@@ -833,10 +741,20 @@ test('devFlowStateCatalog: Process variant、节点、命令与分支边精确�
       `${definition.key} node contract drift`
     )
     assert.deepEqual(
-      projectCatalogProcessEdges(definition),
-      deriveCanonicalProcessEdges(canonical, canonicalCatalog.branchTargets),
-      `${definition.key} edge contract drift`
+      definition.edges.map(({ from, to, branchPolicy, handoffType }) => ({
+        from, to, ...(branchPolicy && { branchPolicy }), evidence: handoffType,
+      })),
+      canonicalCatalog.processHandoffs[definition.key],
+      `${definition.key} handoff contract drift`
     )
+    for (const node of definition.nodes) {
+      assert.equal(node.ports.businessRefType, definition.businessRefType)
+      assert.equal(node.ports.input.kind === 'business_source', node.key === definition.initial)
+      assert.equal(node.ports.outputs.length === 0, node.type === 'end')
+      for (const { to, evidence } of node.ports.outputs) {
+        assert.equal(definition.nodes.find(({ key }) => key === to).ports.input.evidence, evidence)
+      }
+    }
   }
 })
 
@@ -876,10 +794,6 @@ test('devFlowStateCatalog: Product Core 保持 6 process key / 7 variants', () =
     assert.deepEqual(
       projectProcessNodes(definition),
       expectedProcessNodes[definition.key]
-    )
-    assert.deepEqual(
-      projectProcessEdges(definition),
-      expectedProcessEdges[definition.key]
     )
     assert.equal(definition.readOnly, true)
     assert.equal(definition.runtimeAuthority, 'backend_domain_contract')

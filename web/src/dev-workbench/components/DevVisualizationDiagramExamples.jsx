@@ -1,12 +1,16 @@
-import React, { useState } from 'react'
-import { Link } from 'react-router-dom'
+import React from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import purchaseSchema from '../../../../server/docs/database/销售与采购.md?raw'
+import inventorySchema from '../../../../server/docs/database/库存与质检.md?raw'
+import { databaseDictionaryTable, documentedRelationshipGraph } from '../config/devDatabaseDictionary.mjs'
 import { getDevFlowStateMachine } from '../config/devFlowStateCatalog.mjs'
 import { DEV_DEVELOPMENT_RESOURCES_ROUTE } from '../config/devRoutes.mjs'
 import { DEV_SYSTEM_ARCHITECTURE_SUMMARY } from '../config/devSystemArchitecture.mjs'
 import { buildDevFlowStateRuleGraph } from '../pages/devFlowStateRulePresentation.mjs'
+import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
 import GraphExample from './DevVisualizationGraphExample.jsx'
 import DevVisualizationMermaid from './DevVisualizationMermaid.jsx'
-import { WorkbenchSection } from './WorkbenchPattern.jsx'
+import { WorkbenchNotice, WorkbenchSection } from './WorkbenchPattern.jsx'
 
 const productionOrder = getDevFlowStateMachine('source.production_order')
 const productionGraph = buildDevFlowStateRuleGraph(productionOrder)
@@ -72,36 +76,45 @@ export function ArchitectureDependencyExample({ title }) {
   )
 }
 
-const PURCHASE_ENTITIES = [
-  { id: 'PurchaseOrder', label: '采购单', description: '一张采购单可包含多条采购明细。' },
-  { id: 'PurchaseItem', label: '采购明细', description: '同一条采购明细可以分批到货，关联多条入库明细。' },
-  { id: 'ReceiptItem', label: '入库明细', description: '每条入库明细属于一张采购入库单。存储允许采购来源为空，从采购订单登记时必须指定来源采购行。' },
-  { id: 'PurchaseReceipt', label: '采购入库单', description: '一张采购入库单可包含多条入库明细。' },
-]
-const PURCHASE_ENTITY_GRAPH = [
-  'erDiagram',
-  '  direction LR',
-  ...PURCHASE_ENTITIES.map(({ id, label }) => `  ${id}["${label}"]`),
-  '  PurchaseOrder ||--o{ PurchaseItem : 包含',
-  '  PurchaseItem |o..o{ ReceiptItem : 采购来源',
-  '  PurchaseReceipt ||--o{ ReceiptItem : 包含',
-].join('\n')
+const PURCHASE_ENTITIES = ['purchase_orders', 'purchase_order_items', 'purchase_receipt_items', 'purchase_receipts']
+  .map(databaseDictionaryTable)
+  .map((table) => ({ ...table, id: table.name, label: table.title, description: table.purpose }))
+const PURCHASE_ENTITY_GRAPH = documentedRelationshipGraph(PURCHASE_ENTITIES, {
+  'server/docs/database/销售与采购.md': purchaseSchema,
+  'server/docs/database/库存与质检.md': inventorySchema,
+})
 
-export function PurchaseEntityExample({ title }) {
-  const [selected, setSelected] = useState(PURCHASE_ENTITIES[0].id)
-  const node = PURCHASE_ENTITIES.find(({ id }) => id === selected)
+export function PurchaseEntityExample({ title, rememberReadingPosition }) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const search = new URLSearchParams(location.search)
+  const node = PURCHASE_ENTITIES.find(({ id }) => id === search.get('table')) || PURCHASE_ENTITIES[0]
+  const select = (id) => {
+    if (id === node.id) return
+    search.set('table', id)
+    navigate({ pathname: location.pathname, search: search.toString(), hash: location.hash }, {
+      replace: true, state: location.state, preventScrollReset: true,
+    })
+  }
+  if (!PURCHASE_ENTITY_GRAPH) return <WorkbenchNotice tone="error" title="采购表关系待核对" description="当前生成的数据库说明缺少字段或外键定义。" />
   return (
-    <WorkbenchSection flat description="数据关系示例">
+    <WorkbenchSection flat description="采购表关系 · Ent 生成结构">
       <DevVisualizationMermaid
         chart={PURCHASE_ENTITY_GRAPH}
         label={title}
         interactiveNodes={PURCHASE_ENTITIES}
-        selectedNodeId={selected}
-        onNodeSelect={setSelected}
+        selectedNodeId={node.id}
+        onNodeSelect={select}
       />
       <p>短竖线表示一，分叉端表示多，圆圈表示关联可以为空。</p>
-      <p>一张采购单包含多条采购明细。一张采购入库单包含多条入库明细。一个采购明细可以分批到货，关联多条入库明细。</p>
-      <p className="erp-dev-visualization__readout" role="status"><strong>{node.label}</strong>：{node.description}</p>
+      <p className="erp-dev-visualization__readout" role="status"><strong>{node.label}</strong> {node.description}</p>
+      <Link
+        to={buildDevDocsLocation({ path: node.document, headingId: node.anchor })}
+        data-visualization-focus={`table-fields-${node.id}`}
+        onClick={rememberReadingPosition}
+      >
+        查看{node.label}字段与约束
+      </Link>
     </WorkbenchSection>
   )
 }

@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 
@@ -11,13 +13,61 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--check-customer-process-draft" {
+		checkCustomerProcessDraft()
+		return
+	}
+	handoffs, err := biz.CanonicalCustomerProcessHandoffs()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	payload := map[string]any{
 		"processDefinitions": biz.CanonicalCustomerProcessContractDefinitions(),
-		"branchTargets":      biz.CanonicalProcessBranchTargets(),
+		"processHandoffs":    handoffs,
+		"processNodePorts":   biz.CanonicalCustomerProcessNodePorts(),
 		"stateTransitions":   canonicalStateTransitions(),
 	}
 	if err := json.NewEncoder(os.Stdout).Encode(payload); err != nil {
 		fmt.Fprintf(os.Stderr, "encode canonical contract catalog: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func checkCustomerProcessDraft() {
+	var input struct {
+		Selections any `json:"runtimeProcessSelections"`
+		Approvals  any `json:"approval_settings"`
+		Modules    []struct {
+			ModuleKey string `json:"module_key"`
+			State     string `json:"state"`
+		} `json:"module_states"`
+	}
+	decoder := json.NewDecoder(io.LimitReader(os.Stdin, 32769))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil || decoder.Decode(new(any)) != io.EOF {
+		fmt.Fprintln(os.Stderr, "invalid customer process draft input")
+		os.Exit(1)
+	}
+	modules := make([]biz.DeploymentModuleStateInput, 0, len(input.Modules))
+	for _, module := range input.Modules {
+		modules = append(modules, biz.DeploymentModuleStateInput{ModuleKey: module.ModuleKey, State: module.State})
+	}
+	checked, err := biz.CheckCustomerProcessDraft(map[string]any{
+		"runtimeProcessSelections": input.Selections,
+		"approval_settings":        input.Approvals,
+	}, modules)
+	code := ""
+	switch {
+	case errors.Is(err, biz.ErrCustomerConfigModuleReadOnly), errors.Is(err, biz.ErrCustomerConfigModuleDisabled):
+		code = "draft_process_modules_blocked"
+	case err != nil:
+		code = "draft_process_selection_invalid"
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(struct {
+		Code string `json:"code"`
+		*biz.CustomerProcessDraftCheck
+	}{Code: code, CustomerProcessDraftCheck: checked}); err != nil {
 		os.Exit(1)
 	}
 }

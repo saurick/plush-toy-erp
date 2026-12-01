@@ -1,6 +1,8 @@
-.erp-dev-product-core-header,
-.erp-dev-product-core-header__copy,
-.erp-dev-product-core-toolbar,
+.erp-dev-product-core-toolbar {
+  flex: 1 1 auto;
+}
+
+.erp-dev-product-core-toolbar:not([hidden]),
 .erp-dev-product-core-filters {
   display: flex;
   align-items: center;
@@ -9,20 +11,7 @@
   gap: 8px 12px;
 }
 
-.erp-dev-product-core-header {
-  justify-content: space-between;
-}
-
-.erp-dev-product-core-toolbar {
-  flex: 1 1 0;
-}
-
-.erp-dev-product-core-header__icon {
-  color: var(--erp-primary);
-}
-
-.erp-dev-product-core-view-content,
-.erp-dev-product-core-shell {
+.erp-dev-product-core-shell:not([hidden]) {
   display: grid;
   gap: 12px;
   min-width: 0;

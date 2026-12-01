@@ -4,30 +4,39 @@ import AppModal from '@/common/components/modal/AppModal'
 import { CUSTOMER_KEY_PATTERN } from '../../../../../config/customers/index.mjs'
 import templateSource from '../../../../../config/customers/reference-customer/customer-draft.template.json?raw'
 import { customerPackageSchema } from '../../../../../config/schemas/customerPackageSchema.mjs'
+import CustomerDraftFlowSelection, { draftRuntimeSelections } from './CustomerDraftFlowSelection.jsx'
+import { customerDraftFailureMessage } from './presentation.jsx'
 
 const keyLimit = customerPackageSchema.draftCustomerKeyMaxLength
 const nameLimit = customerPackageSchema.draftCustomerNameMaxLength
 const templateUrl = `data:application/json;charset=utf-8,${encodeURIComponent(templateSource)}`
-const draftErrors = {
-  draft_workspace_busy: '工作区正在处理客户配置操作，请稍后再试。',
-  draft_registry_changed: '客户包登记发生变化。请核对工作区后重试。',
-  draft_template_invalid: '标准 JSON 模板未通过检查。请修正模板文件后重试。',
+function readTemplateSelections() {
+  try {
+    const value = JSON.parse(templateSource).customerPackage?.runtimeProcessSelections
+    return Array.isArray(value) ? value : []
+  } catch {
+    return []
+  }
 }
+const templateSelections = readTemplateSelections()
 
 export function CustomerDraftDialog({ open, busy, onClose, onCreate, onCreated }) {
   const [form] = Form.useForm()
   const keyInput = useRef(null)
   const [error, setError] = useState('')
+  const [overrides, setOverrides] = useState({})
 
   const submit = async ({ customerKey, customerName }) => {
     if (busy) return
     setError('')
     try {
+      const runtimeProcessSelections = draftRuntimeSelections(overrides)
       const createdCustomer = await onCreate({
         customerKey: customerKey.trim(),
         customerName: customerName.trim(),
+        ...(runtimeProcessSelections.length ? { runtimeProcessSelections } : {}),
       })
-      onCreated(createdCustomer)
+      onCreated(createdCustomer, runtimeProcessSelections.length > 0)
     } catch (failure) {
       if (failure?.name === 'AbortError') return
       const code = failure?.draftCode
@@ -43,7 +52,7 @@ export function CustomerDraftDialog({ open, busy, onClose, onCreate, onCreated }
         form.setFields([{ name: 'customerName', errors: ['请填写有效的客户名称。'] }])
         return
       }
-      setError(draftErrors[code] || '草稿创建结果未确认。可以用相同的标识和名称重试。')
+      setError(customerDraftFailureMessage(code))
     }
   }
 
@@ -51,7 +60,7 @@ export function CustomerDraftDialog({ open, busy, onClose, onCreate, onCreated }
     <AppModal
       open={open}
       title="从模板新建草稿"
-      width={440}
+      width={640}
       okText="创建并检查"
       cancelText="取消"
       confirmLoading={busy}
@@ -63,6 +72,7 @@ export function CustomerDraftDialog({ open, busy, onClose, onCreate, onCreated }
       onCancel={() => {
         if (busy) return
         setError('')
+        setOverrides({})
         onClose()
       }}
       onOk={() => form.submit()}
@@ -71,7 +81,7 @@ export function CustomerDraftDialog({ open, busy, onClose, onCreate, onCreated }
       }}
     >
       <Typography.Paragraph type="secondary">
-        填写客户标识和名称。其余配置取自标准 JSON 模板。{' '}
+        填写客户标识和名称，可为草稿选择登记流程。其余配置取自标准 JSON 模板。{' '}
         <Typography.Link href={templateUrl} download="customer-draft.template.json">
           下载 JSON 模板
         </Typography.Link>
@@ -95,6 +105,17 @@ export function CustomerDraftDialog({ open, busy, onClose, onCreate, onCreated }
           <Input maxLength={nameLimit} placeholder="填写客户的显示名称" autoComplete="off" />
         </Form.Item>
       </Form>
+      <CustomerDraftFlowSelection
+        disabled={busy}
+        overrides={overrides}
+        templateSelections={templateSelections}
+        onChange={(processKey, key) => setOverrides((previous) => {
+          const next = { ...previous }
+          if (key) next[processKey] = key
+          else delete next[processKey]
+          return next
+        })}
+      />
       {error && <Alert type="error" message={error} showIcon />}
     </AppModal>
   )

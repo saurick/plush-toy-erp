@@ -14,6 +14,12 @@ export function createDevPurchaseChainVerificationScenarios({
   path,
 }) {
   const writes = new WeakMap()
+  const approvalStep = 'purchase_order:starts_process:purchase_approval'
+  const payableStep = 'purchase_payable_draft:posts_fact:purchase_payable'
+  const batch = 'payable-step-fixture'
+  const reportTitle = '财务过账测试回执'
+  const generatedAt = '2026-11-29T00:00:00Z'
+  const evidence = [{ path: 'payable.json', label: '财务应付读回' }]
   return [
     {
       name: 'dev-purchase-chain-verification',
@@ -29,24 +35,80 @@ export function createDevPurchaseChainVerificationScenarios({
         await page.route('**/__dev/api/qa/coverage', (route) =>
           route.fulfill({ json: { status: 'missing' } })
         )
+        await page.route('**/__dev/api/permission-relationships', (route) => route.fulfill({ json: {
+          source: 'local_development_read_only', customer_key: 'demo', read_at: generatedAt,
+          accounts: [], roles: [], permissions: [], warehouse_options: [], access_by_role_key: {},
+          approval_settings: {
+            source: 'active_customer_config', customer_key: 'demo', config_revision: 'fixture-active',
+            config_hash: 'b'.repeat(64),
+            items: [{ approval_key: 'purchase_order', configured: true, enabled: true,
+              condition: { mode: 'amount', amount: '10000', currency: 'CNY' } }],
+          },
+        } }))
+        await page.route('**/__dev/api/qa/business-chain-audit', (route) => route.fulfill({ json: { batches: [
+          { id: 'only-inbound', title: '仅入库回执', generatedAt, status: 'ready', chainKeys: [PURCHASE_INBOUND_CHAIN],
+            stepKeysWithEvidence: { [PURCHASE_INBOUND_CHAIN]: [PURCHASE_INBOUND_STEP] } },
+          { id: batch, title: reportTitle, generatedAt, status: 'ready', chainKeys: [PURCHASE_INBOUND_CHAIN],
+            stepKeysWithEvidence: { [PURCHASE_INBOUND_CHAIN]: [payableStep] } },
+        ] } }))
+        await page.route('**/__dev/api/qa/business-chain-audit/report?*', (route) => {
+          assert.equal(new URL(route.request().url()).searchParams.get('batch'), batch)
+          return route.fulfill({ json: {
+            batch, freshness: 'historical', files: evidence,
+            report: {
+              title: reportTitle, generatedAt, verdict: '仅财务应付过账',
+              scope: { sourceCommit: 'a'.repeat(40), customer: 'Demo', data: '隔离模拟', mode: '财务岗位',
+                terminal: '应付已过账', chainCount: 1, stepCount: 1, registeredScenarioCount: 0, notIncluded: [] },
+              metrics: { stepStates: { passed: 1 } },
+              chains: [{
+                key: PURCHASE_INBOUND_CHAIN, label: '采购下单到入库应付', summary: '财务过账单项',
+                status: 'passed', statusLabel: '通过', stepCount: 1, scenarios: [], evidence,
+                steps: [{
+                  key: payableStep, number: 1, label: '财务确认并过账应付', status: 'passed', statusLabel: '通过',
+                  fromLabel: '应付草稿', toLabel: '应付已过账', responsibleRole: '财务', level: '页面夹具',
+                  observed: '仅本动作的应付读回。', evidence, preconditions: [], actions: [], results: [], facts: [],
+                }],
+              }],
+              evidence, findings: [], coverageLimits: [], lineage: [], createEdit: [], mobileActions: [],
+              pages: [], printing: { templates: [] }, pdfValidation: { templates: [] },
+            },
+          } })
+        })
       },
       verify: async (page) => {
         const editor = page.getByRole('region', { name: '流程探索', exact: true })
         await expect(editor.getByRole('button', { name: '流程范围：采购下单到入库应付', exact: true })).toBeVisible()
         const drawer = page.getByRole('dialog', { name: '规则与验证', exact: true })
         const detail = drawer.getByRole('region', { name: '交接规则与验证' })
-        const showAction = async (nodeLabel, stepKey) => {
-          await editor.locator(`[data-design-node="step:${stepKey}"]`).click()
+        const showAction = async (nodeLabel, stepKey, renderedLabel) => {
+          const node = renderedLabel ? editor.getByRole('button', { name: `查看节点：${renderedLabel}`, exact: true }) :
+            editor.locator(`[data-design-node="step:${stepKey}"]`)
+          await node.click()
           const opener = editor.getByRole('button', { name: `查看${nodeLabel}的规则与验证`, exact: true })
           await opener.click()
           await expect(detail).toHaveAttribute('data-chain-step-verification', stepKey)
           assert.equal(new URL(page.url()).searchParams.get('step'), stepKey)
           return opener
         }
+        await showAction('独立人工单提交审批', approvalStep, '提交采购订单')
+        await expect(detail.getByRole('tab', { name: '办理规则', exact: true, selected: true })).toBeVisible()
+        await expect(detail).toContainText('demo · fixture-active')
+        await expect(detail).toContainText('CNY 10,000 起需审批')
+        await expect(detail).toContainText('达到门槛、金额缺失或币种不同时仍需人工审批')
+        await expect(detail.getByRole('link', { name: '按实际单号或任务查询实例' })).toHaveAttribute('href', '/__dev/status-flows?view=tracking&chain=purchase_to_inventory')
+        await detail.getByRole('tab', { name: '验证证据', exact: true }).click()
+        await expect(detail).toContainText('TestOrderApprovalConditionSourceTransactionAndRouting')
+        await expect(detail).toContainText('本动作暂无可查的执行批次')
+        await expect(detail.getByText('TestPurchaseReceiptMixedQualityPostsOnlyPassedLinesAndSettlesIndependently')).toHaveCount(0)
+        await drawer.getByRole('button', { name: '关闭', exact: true }).click()
+        await expect(drawer).toBeHidden()
+        await editor.getByRole('button', { name: '关闭画布说明', exact: true }).click()
+
         const quality = 'purchase_quality:posts_fact:purchase_accepted'
         await showAction('IQC 确认本行检验通过', quality)
         await expect(drawer.getByRole('combobox', { name: '本链动作' })).toBeVisible()
         await expect(detail).toHaveAttribute('aria-busy', 'false')
+        await detail.getByRole('tab', { name: '验证证据', exact: true }).click()
         await expect(detail.getByRole('table', { name: '当前动作的分层验证证据' })).toBeVisible()
         await detail.getByRole('tab', { name: '办理规则', exact: true }).click()
         await expect(detail).toContainText('品质')
@@ -78,14 +140,21 @@ export function createDevPurchaseChainVerificationScenarios({
         await expect(drawer).toBeHidden()
         await expect(inboundOpener).toBeFocused()
         await editor.getByRole('button', { name: '关闭画布说明', exact: true }).click()
-        await showAction('财务确认并过账应付', 'purchase_payable_draft:posts_fact:purchase_payable')
+        await showAction('财务确认并过账应付', payableStep)
         await detail.getByRole('tab', { name: '办理规则', exact: true }).click()
         await expect(detail).toContainText('采购应付来源、计价与过账')
         await detail.getByRole('tab', { name: '验证证据', exact: true }).click()
-        const reportLink = detail.getByRole('link', { name: '查看所选动作的链路实测报告', exact: true })
+        const reportLink = detail.getByRole('link', { name: '查看本动作的批次报告', exact: true })
+        await expect(reportLink).toHaveCount(0)
+        await detail.getByRole('combobox', { name: '选择本动作证据批次' }).click()
+        const options = page.locator('.ant-select-dropdown:visible .ant-select-item-option')
+        await expect(options).toHaveCount(1)
+        await options.getByText(reportTitle, { exact: true }).click()
+        await expect(detail).toContainText('仅本动作的应付读回。')
         const reportURL = new URL(await reportLink.getAttribute('href'), page.url())
         assert.equal(reportURL.searchParams.get('chain'), 'purchase_to_inventory')
-        assert.equal(reportURL.searchParams.get('step'), 'purchase_payable_draft:posts_fact:purchase_payable')
+        assert.equal(reportURL.searchParams.get('step'), payableStep)
+        assert.equal(reportURL.searchParams.get('batch'), batch)
         await reportLink.click()
         await expect(page).toHaveURL((url) => url.pathname === '/__dev/business-chain-audit' && url.searchParams.get('step') === reportURL.searchParams.get('step'))
         await page.getByRole('button', { name: '返回 财务确认并过账应付', exact: true }).click()

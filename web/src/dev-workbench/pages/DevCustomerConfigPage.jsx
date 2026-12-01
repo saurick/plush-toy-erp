@@ -4,6 +4,7 @@ import { Alert, Button, Space, Tag, Typography } from 'antd'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
+import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
 import { canCreateLocalCustomerDraft, DEV_CUSTOMER_CONFIG_ROUTE } from '../config/devCustomerConfig.mjs'
 import { CustomerDraftDialog } from './customer-config/CustomerDraftDialog.jsx'
 import { CustomerConfigReview } from './customer-config/CustomerConfigReview.jsx'
@@ -13,7 +14,9 @@ import {
   CustomerPackageSelector,
   MissingCustomerPanel,
 } from './customer-config/presentation.jsx'
-import { CUSTOMER_CONFIG_TASKS, RELEASE_TASK, VALIDATION_TASK } from './customer-config/navigation.mjs'
+import {
+  CUSTOMER_CONFIG_TASKS, RELEASE_TASK, REVIEW_FLOW, REVIEW_TASK, VALIDATION_TASK, customerConfigTaskSearch,
+} from './customer-config/navigation.mjs'
 import { useCustomerConfigOperations } from './customer-config/useCustomerConfigOperations.mjs'
 import { useCustomerConfigRoute } from './customer-config/useCustomerConfigRoute.mjs'
 import './customer-config/customer-config-workflow.css'
@@ -48,6 +51,13 @@ function CustomerConfigTaskContent({ route, operations }) {
         releaseState={operations.releaseState}
         releaseBatchesState={operations.releaseBatchesState}
         releaseBatch={operations.releaseBatch}
+        deploymentTarget={operations.releaseTarget}
+        onDeploymentTargetChange={(target) => {
+          if (!isMutationRunning) {
+            operations.resetRelease()
+            operations.setReleaseTarget(target)
+          }
+        }}
         onReleaseBatchChange={(batch) => {
           if (!isMutationRunning) {
             operations.resetRelease()
@@ -67,6 +77,8 @@ function CustomerConfigTaskContent({ route, operations }) {
       disabled={isMutationRunning}
       onlyOverrides={onlyOverrides}
       onOnlyOverridesChange={setOnlyOverrides}
+      onUpdateDraftProcesses={canCreateLocalCustomerDraft(globalThis.location?.hostname) ? operations.requestUpdateDraftProcesses : undefined}
+      onPrepareProcessCandidate={canCreateLocalCustomerDraft(globalThis.location?.hostname) ? operations.requestProcessCandidate : undefined}
     />
   )
 }
@@ -126,6 +138,7 @@ export default function DevCustomerConfigPage() {
           ) : null
         }
       >
+        <DevReadingReturn />
         <section
           className="erp-dev-workbench-header-context erp-dev-customer-context"
           aria-label="客户配置范围"
@@ -154,9 +167,10 @@ export default function DevCustomerConfigPage() {
           busy={operations.draftCreating}
           onClose={() => setDraftOpen(false)}
           onCreate={operations.requestCreateDraft}
-          onCreated={(customerKey) => {
+          onCreated={(customerKey, hasSelectedProcesses) => {
             const query = new URLSearchParams({ customer: customerKey })
-            window.location.assign(`${DEV_CUSTOMER_CONFIG_ROUTE}?${query}`)
+            const search = hasSelectedProcesses ? customerConfigTaskSearch(query, REVIEW_TASK, REVIEW_FLOW) : query
+            window.location.assign(`${DEV_CUSTOMER_CONFIG_ROUTE}?${search}`)
           }}
         />
       ) : null}

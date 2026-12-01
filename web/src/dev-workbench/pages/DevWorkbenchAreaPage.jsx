@@ -18,7 +18,6 @@ import DevCustomerScopeSelector from '../components/DevCustomerScopeSelector.jsx
 import useDevCustomerScope from '../hooks/useDevCustomerScope.mjs'
 import DevToolTable from '../components/DevToolTable.jsx'
 import DevProjectRelationships from '../components/DevProjectRelationships.jsx'
-import { DEV_HUB_ITEMS } from '../config/devHub.mjs'
 import { DEV_DEVELOPMENT_RESOURCES_VIEWS } from '../config/devRelationshipPerspectives.mjs'
 import {
   DEV_PAGE_TITLE_BY_ROUTE,
@@ -26,8 +25,8 @@ import {
   DEV_DEVELOPMENT_RESOURCES_ROUTE,
   DEV_PRODUCT_ENGINEERING_ROUTE,
   DEV_WORKBENCH_AREA_KEYS,
-  getDevSecondaryNavItems,
 } from '../config/devRoutes.mjs'
+import { getDevWorkspaceAreaTools } from '../config/devWorkspaceTools.mjs'
 
 const { Title } = Typography
 const AREA_PRESENTATION = {
@@ -56,9 +55,7 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
   const location = useLocation()
   const navigate = useNavigate()
   const presentation = AREA_PRESENTATION[areaKey]
-  const items = getDevSecondaryNavItems(areaKey).map(
-    (entry) => DEV_HUB_ITEMS.find((item) => item.key === entry.key)
-  )
+  const items = getDevWorkspaceAreaTools(areaKey)
   const isDevelopmentResources = areaKey === DEV_WORKBENCH_AREA_KEYS.developmentResources
   const isDelivery = areaKey === DEV_WORKBENCH_AREA_KEYS.delivery
   const workbenchNavigation = useId()

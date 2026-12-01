@@ -140,6 +140,7 @@ export default function DevVisualizationPage() {
     const next = new URLSearchParams(location.search)
     next.set('type', nextCategory)
     next.set('example', nextExample)
+    if (nextExample !== 'entities') next.delete('table')
     if (query) next.set('q', query)
     else next.delete('q')
     return { search: `?${next}`, hash: location.hash }
@@ -158,6 +159,7 @@ export default function DevVisualizationPage() {
   const directory = new URLSearchParams(location.search)
   directory.delete('type')
   directory.delete('example')
+  directory.delete('table')
   if (query) directory.set('q', query)
   else directory.delete('q')
 
@@ -167,13 +169,22 @@ export default function DevVisualizationPage() {
       <DevPageHeader
         title={<h1>{DEV_PAGE_TITLE_BY_ROUTE[DEV_VISUALIZATION_ROUTE]}</h1>}
         tools={
-          <Link
-            to={buildDevDocsLocation({ path: 'docs/engineering/可视化表达规范.md', headingId: 'visualization-choices' })}
-            data-visualization-focus="rules"
-            onClick={rememberReadingPosition}
-          >
-            规则源文档
-          </Link>
+          <>
+            <Link
+              to={buildDevDocsLocation({ path: 'docs/engineering/可视化表达规范.md', headingId: 'visualization-choices' })}
+              data-visualization-focus="rules"
+              onClick={rememberReadingPosition}
+            >
+              规则源文档
+            </Link>
+            <Link
+              to={buildDevDocsLocation({ path: 'docs/engineering/可视化表达规范.md', headingId: 'workbench-visualization-entries' })}
+              data-visualization-focus="workbench-entries"
+              onClick={rememberReadingPosition}
+            >
+              正式工作台入口
+            </Link>
+          </>
         }
       />
       <main>
@@ -233,6 +244,9 @@ export default function DevVisualizationPage() {
                       <strong>何时选用</strong>
                       <span>{current.rule}</span>
                     </p>
+                    <p className="erp-dev-visualization__detail-context">
+                      {active.value === 'entities' ? '关系取自 Ent 生成的数据库说明。' : '图例使用示例数据。'}
+                    </p>
                   </>
                 ) : null}
                 <div className="erp-dev-visualization__examples">
@@ -246,6 +260,7 @@ export default function DevVisualizationPage() {
                         mounted={visited.has(example.value) || example.value === activeValue}
                         tabbed={group.value === category && examples.length > 1}
                         onNavigate={choose}
+                        rememberReadingPosition={rememberReadingPosition}
                       />
                     ))
                   )}

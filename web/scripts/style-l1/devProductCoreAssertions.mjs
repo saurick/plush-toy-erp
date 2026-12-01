@@ -158,8 +158,10 @@ export async function verifyProductCoreRelations(page, { assertNoHorizontalOverf
       await detail.getByRole('heading', { name: capability, exact: true }).waitFor()
       await page.getByRole('button', { name: '返回 流程探索', exact: true }).click()
       await expect(reverse).toBeFocused()
-      const evidence = purpose.locator('details').filter({ hasText: '数据与验证' })
-      await evidence.locator('summary').click()
+      const evidence = purpose.locator('section.erp-dev-reading-section').filter({
+        has: page.getByRole('heading', { name: /^数据与验证/u }),
+      })
+      await expect(evidence.getByRole('link', { name: '链路实测报告', exact: true })).toBeVisible()
       assert.equal(new URL(await evidence.getByRole('link', { name: '链路实测报告', exact: true }).getAttribute('href'), origin).searchParams.get('chain'), chainKey)
       assert.equal(await evidence.getByRole('link', { name: '版本发布记录', exact: true }).getAttribute('href'), '/__dev/version-center?view=history')
       assert((await evidence.innerText()).includes('二者都不代表客户验收'))

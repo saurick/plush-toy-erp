@@ -7,7 +7,6 @@ import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import AppTable from '@/common/components/table/AppTable.jsx'
-import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevProductCoreDecisionDiff, { DecisionVersionHeading, ProductChangeReference } from '../components/DevProductCoreDecisionDiff.jsx'
 import DevTimestamp from '../components/DevTimestamp.jsx'
 import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
@@ -32,7 +31,7 @@ import {
 } from '../config/devProductCoreChangeApi.mjs'
 import '../styles/dev-product-core-changes.css'
 
-const { Text, Title } = Typography
+const { Text } = Typography
 const PAGE_SIZE = 12
 const DRAFT_STORAGE = 'plush.workbench.product-change-drafts.v1'
 const EMPTY_FILTERS = { query: '', area: null, type: null, status: null, updatedFrom: '', updatedTo: '' }
@@ -662,30 +661,28 @@ export default function DevProductCoreChanges({ active }) {
 
   return (
     <>
-      <DevPageHeader
-        className="erp-dev-product-changes-header"
-        title={<Title level={1}>需求变更</Title>}
+      <WorkbenchToolbar
+        className="erp-dev-product-changes-toolbar"
+        aria-label="变更记录筛选"
         tools={
           <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} disabled={records === null || Boolean(loadIssue)} onClick={(event) => openEditor('create', undefined, event)}>
             新增变更
           </Button>
         }
       >
-        <WorkbenchToolbar className="erp-dev-product-changes-toolbar" aria-label="变更记录筛选">
-          <SearchInput
-            ref={search}
-            value={filters.query}
-            onSearch={(value) => filter('query', value.trim())}
-            placeholder={compact ? '搜索事项、规则或来源' : '搜索事项、功能点、规则或来源'}
-            aria-label="搜索需求变更"
-            allowClear
-          />
-          <AppSelect className="erp-dev-product-changes-filter" aria-label="筛选模块" placeholder="全部模块" value={filters.area} options={AREA_OPTIONS} onChange={(value) => filter('area', value)} />
-          <AppSelect className="erp-dev-product-changes-filter" aria-label="筛选类型" placeholder="全部类型" value={filters.type} options={TYPE_OPTIONS} onChange={(value) => filter('type', value)} />
-          <Text type="secondary" className="erp-dev-product-changes-count" aria-live="polite">{filtered.length} 项</Text>
-          <Button disabled={!hasFilters} onClick={() => changeFilters(EMPTY_FILTERS)}>清除筛选</Button>
-        </WorkbenchToolbar>
-      </DevPageHeader>
+        <SearchInput
+          ref={search}
+          value={filters.query}
+          onSearch={(value) => filter('query', value.trim())}
+          placeholder={compact ? '搜索事项、规则或来源' : '搜索事项、功能点、规则或来源'}
+          aria-label="搜索需求变更"
+          allowClear
+        />
+        <AppSelect className="erp-dev-product-changes-filter" aria-label="筛选模块" placeholder="全部模块" value={filters.area} options={AREA_OPTIONS} onChange={(value) => filter('area', value)} />
+        <AppSelect className="erp-dev-product-changes-filter" aria-label="筛选类型" placeholder="全部类型" value={filters.type} options={TYPE_OPTIONS} onChange={(value) => filter('type', value)} />
+        <Text type="secondary" className="erp-dev-product-changes-count" aria-live="polite">{filtered.length} 项</Text>
+        <Button disabled={!hasFilters} onClick={() => changeFilters(EMPTY_FILTERS)}>清除筛选</Button>
+      </WorkbenchToolbar>
       <WorkbenchToolbar aria-label="按状态和更新日期筛选">
         <div className="erp-dev-product-changes-filter-group">
           <FilterChip selected={!filters.status} count={matching.length} onClick={() => filter('status', null)}>全部</FilterChip>
@@ -726,7 +723,7 @@ export default function DevProductCoreChanges({ active }) {
           action={<Button onClick={load}>重试</Button>}
         />
       )}
-      <main ref={layout} className="erp-dev-product-changes-layout" data-layout={mode} data-detail-open={Boolean(selected)}>
+      <div ref={layout} className="erp-dev-product-changes-layout" data-layout={mode} data-detail-open={Boolean(selected)}>
         <WorkbenchSection flat aria-label="变更记录列表" className="erp-dev-product-changes-results">
           <AppTable
             rowKey="id"
@@ -752,7 +749,7 @@ export default function DevProductCoreChanges({ active }) {
           {inline ? detail : null}
         </WorkbenchSection>
         {!inline && detail}
-      </main>
+      </div>
       {editor && (
         <ChangeEditor
           action={editor.action}
