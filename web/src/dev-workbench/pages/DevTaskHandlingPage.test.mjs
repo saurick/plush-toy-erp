@@ -16,6 +16,7 @@ import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
 async function mount(t, url = '/__dev/task-handling') {
   const ui = await createReactTestHarness(t)
   const { default: Page } = await import('./DevTaskHandlingPage.jsx')
+  const { DevWorkspaceNavigation } = await import('../components/DevPageNav.jsx')
   const { ERPThemeProvider } = await import('../../common/theme/erpTheme.jsx')
   let location
   let navigate
@@ -34,7 +35,7 @@ async function mount(t, url = '/__dev/task-handling') {
       h(
         ERPThemeProvider,
         { browserStorageKey: 'task-handling-test-theme' },
-        h(Probe)
+        h(DevWorkspaceNavigation, null, h(Probe))
       )
     )
   )
@@ -408,7 +409,7 @@ test('合并后的异常审批可展开与刷新，岗位筛选保留适用范�
   assert(v.container.querySelector('[aria-label="当前任务节点"]'))
 })
 
-test('已移除的演示参数提供明确恢复入口，重新选择或回退后显示清单', async (t) => {
+test('已移除的演示参数可恢复任务清单，回退保留先前视图', async (t) => {
   const v = await mount(
     t,
     '/__dev/task-handling?tab=preview&scene=bom&identity=handler&condition=ready'
@@ -430,5 +431,6 @@ test('已移除的演示参数提供明确恢复入口，重新选择或回退�
   assert(v.container.querySelector('[role="alert"]'))
   await v.go(-1)
   await v.flush()
-  assert.equal(v.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, '任务清单')
+  assert.equal(v.params().get('view'), 'rules')
+  assert.equal(v.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, '操作与填写规则')
 })

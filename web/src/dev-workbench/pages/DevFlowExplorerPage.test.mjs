@@ -20,7 +20,7 @@ async function setup(t) {
   const ui = await createReactTestHarness(t)
   const { default: Explorer } = await import('./DevFlowExplorerPage.jsx')
   const { default: Guide } = await import('../components/flow-state/TaskFulfillmentGuide.jsx')
-  const { default: Nav } = await import('../components/DevPageNav.jsx')
+  const { default: Nav, DevPageHeaderNavigation, DevWorkspaceNavigation } = await import('../components/DevPageNav.jsx')
   const { ERPThemeProvider } = await import('../../common/theme/erpTheme.jsx')
   let location
   let navigate
@@ -33,7 +33,7 @@ async function setup(t) {
       h(Route, { path: '/__dev/flow-explorer', element: h(Explorer) }),
       h(Route, {
         path: '/__dev/status-flows',
-        element: h('div', null, h(Nav), h(Guide, { businessCatalog: catalog })),
+        element: h('div', null, h(Nav), h(DevPageHeaderNavigation), h(Guide, { businessCatalog: catalog })),
       })
     )
   }
@@ -50,7 +50,7 @@ async function setup(t) {
         h(
           ERPThemeProvider,
           { browserStorageKey: 'flow-explorer-test-theme' },
-          h(App)
+          h(DevWorkspaceNavigation, null, h(App))
         )
       )
     )
@@ -121,10 +121,11 @@ test('独立菜单默认浏览，打开编辑恢复草稿，页面往返和刷�
     app.ui.container.querySelectorAll('[aria-label="专项链路内容"]').length,
     0
   )
-  const links = [
-    ...app.ui.container.querySelectorAll('[aria-label="产品与业务工作入口"] a'),
-  ].map((el) => el.textContent)
-  assert.equal(links[links.indexOf('业务链路') + 1], '流程探索')
+  const tool = app.ui.container.querySelector('[aria-label="业务梳理工作入口"] a[href="/__dev/flow-explorer"]')
+  assert.equal(tool?.textContent, '流程探索')
+  assert.equal(tool.getAttribute('aria-current'), 'page')
+  const views = app.ui.container.querySelectorAll('[aria-label="流程探索视图"] a')
+  assert.deepEqual([...views].map((link) => link.textContent), ['链路探索', '履约与关系', '实例跟踪', '设计草稿'])
   await app.click('编辑视图')
   assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)).draft, previousDraft)
   await app.click('加入：预留现有成品')
@@ -138,9 +139,11 @@ test('独立菜单默认浏览，打开编辑恢复草稿，页面往返和刷�
       (node) => node.id === 'node:stock_reservation'
     )
   )
-  await app.click('业务链路')
+  await app.click('履约与关系')
+  assert.equal(app.location().pathname, '/__dev/status-flows')
   assert.ok(app.ui.container.querySelector('[aria-label="流程视图"]'))
-  await app.click('流程探索')
+  await app.click('链路探索')
+  assert.equal(app.location().pathname, '/__dev/flow-explorer')
   assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)), JSON.parse(working))
   assert.equal(app.ui.container.querySelector('[aria-label="视图保存状态"]'), null)
   assert.deepEqual(JSON.parse(window.localStorage.getItem(workingKey)), JSON.parse(working))
@@ -158,7 +161,7 @@ test('空白入口增加本页草稿，刷新保持各草稿，首次编辑才�
   window.localStorage.setItem(workingKey, recent)
   window.sessionStorage.setItem(workingKey, recent)
   await app.render('/__dev/flow-explorer?new=blank')
-  assert.equal(app.location().search, '')
+  assert.equal(app.location().search, '?view=design')
   assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, 0)
   assert.match(app.ui.container.querySelector('[aria-label="当前探索范围"]').textContent, /尚未加载链路/u)
   const blank = window.sessionStorage.getItem(workingKey)
@@ -169,8 +172,8 @@ test('空白入口增加本页草稿，刷新保持各草稿，首次编辑才�
     otherDrafts: [{ id: 1, draft: previousDraft }],
   })
   assert.equal(window.localStorage.getItem(workingKey), recent)
-  await app.render()
-  await app.click('编辑视图')
+  await app.render(app.location())
+  assert.equal(app.ui.container.querySelector('[role="tab"][aria-selected="true"]').textContent, '编辑视图')
   assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, 0)
   assert.equal(window.sessionStorage.getItem(workingKey), blank)
   assert.equal(window.localStorage.getItem(workingKey), recent)
@@ -204,7 +207,7 @@ test('空白初始化暂存失败时保留显式入口，刷新不会误恢复�
   assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, 0)
   restore()
   await app.click('重试自动保留')
-  assert.equal(app.location().search, '')
+  assert.equal(app.location().search, '?view=design')
   assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, 0)
   assert.deepEqual(JSON.parse(storage.getItem(workingKey)).draft.nodes, [])
   assert.equal(window.localStorage.getItem(workingKey), recent)

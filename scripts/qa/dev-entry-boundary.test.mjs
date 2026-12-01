@@ -454,11 +454,16 @@ test("dev entry boundary: customer config console stays preview or gated apply o
     /!importSummary\.canCheckReleaseReadiness\s*\|\|\s*!releaseBatch/u,
     "formal release check must require readiness capability and an explicit evidence batch",
   );
-  assertIncludes(
-    consoleSource,
-    "copyText(importSummary.releaseApply.command)",
-    "formal release executor handoff",
+  const releasePanel = sources.get(moduleDir + "ReleasePanel.jsx");
+  const plan = releasePanel.match(
+    /const plan = passed && checked\?\.manifestPath && checked\.deploymentTarget === deploymentTarget &&\s*`([^`]+)`/u,
+  )?.[1];
+  assert.equal(
+    plan,
+    "node scripts/deploy/customer-config-release-execute.mjs --customer ${checked.customerKey} --deployment-target ${checked.deploymentTarget} --manifest ${checked.manifestPath} --evidence-dir ${checked.evidenceDir} --out ${planOutputPath}",
+    "formal release handoff must copy the checked manifest's plan command",
   );
+  assert.match(releasePanel, /\{plan\s*\?\s*\(\s*<Button[\s\S]*?onClick=\{\(\) => copyText\(plan\)\}/u);
   assertIncludes(
     consoleSource,
     "releaseBatch",

@@ -1210,7 +1210,7 @@ export default function DevTestingPage() {
     <WorkbenchToolbar className="erp-dev-testing-report-toolbar">
       {localTabs ? <DevTaskNav key={key} compact idPrefix={tabId} ariaLabel={`${pageLabel}视图`} items={localTabs.items} value={localTabs.value} onChange={selectTab} /> : null}
       {ciTab ? <Link to={{ search: environmentSearch.toString() }} state={{ ...location.state, testingCiReturn: { search: location.search, hash: location.hash } }} preventScrollReset>查看环境核验</Link> : null}
-      {environment ? <Link to={ciReturn} state={location.state} preventScrollReset>返回 CI 与服务器</Link> : null}
+      {environment ? <Link to={{ search: ciReturn.search, hash: ciReturn.hash }} state={location.state} preventScrollReset>返回 CI 与服务器</Link> : null}
     </WorkbenchToolbar>
   ) : null
   const panelProps = localTabs ? { role: 'tabpanel', id: `${tabId}-panel-${localTabs.value}`, 'aria-labelledby': `${tabId}-tab-${localTabs.value}` } : undefined
