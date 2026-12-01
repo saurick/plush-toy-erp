@@ -1,5 +1,5 @@
-import { mobileListSearchToggle, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { writeFile } from 'node:fs/promises'
+import { mobileListSearchToggle, scrollMobileTaskListToEnd, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { assertMobileBackToTop } from './mobileBackToTopAssertions.mjs'
 import { assertFilterAffordance } from './controlAffordanceAssertions.mjs'
 import { ERP_ACCENTS } from '../../src/common/theme/erpAppearance.mjs'
@@ -703,6 +703,24 @@ export function createMobileTaskAssertions(deps) {
       expectServerPagination = false,
     }
   ) {
+    if (listKey === 'todo' || listKey === 'done') {
+      const cards = page.locator(itemSelector)
+      await cards.first().waitFor()
+      const initial = await cards.count()
+      const firstTask = await cards.first().getAttribute('data-mobile-task-id')
+      assert(initial <= collapsedMax, `${scenarioName} 默认只显示首批任务`)
+      assert.equal(await page.getByTestId(`mobile-role-list-toggle-${listKey}`).count(), 0)
+      const append = expectServerPagination ? page.waitForRequest((request) => {
+        if (!request.url().includes('/rpc/workflow')) return false
+        const body = request.postDataJSON()
+        return body?.method === 'list_role_tasks' && Boolean(body.params?.cursor)
+      }) : null
+      await scrollMobileTaskListToEnd(page)
+      await cards.nth(initial).waitFor()
+      if (append) await append
+      assert.equal(await cards.first().getAttribute('data-mobile-task-id'), firstTask, `${scenarioName} 续载保留首批任务`)
+      return
+    }
     const toggle = page.getByTestId(`mobile-role-list-toggle-${listKey}`)
     const captureUnifiedMoreState = async (stateKey) => {
       if (
@@ -1970,20 +1988,16 @@ export function createMobileTaskAssertions(deps) {
       .first()
     let expansionCount = 0
     while (!(await deepTaskButton.isVisible().catch(() => false))) {
+      const before = await page.locator('[data-mobile-task-id]').count()
       expansionCount += 1
       assert(
         expansionCount <= 15,
         `${scenarioName} 未能通过分页找到深层任务 ${deepTaskName}`
       )
-      const toggle = page.getByTestId('mobile-role-list-toggle-todo')
-      await toggle.waitFor({ state: 'visible', timeout: 10_000 })
-      await toggle.click()
+      await scrollMobileTaskListToEnd(page)
       await page.waitForFunction(
-        () =>
-          document
-            .querySelector('[data-testid="mobile-role-scroll"]')
-            ?.getAttribute('aria-busy') === 'false',
-        undefined,
+        (before) => document.querySelectorAll('[data-mobile-task-id]').length > before,
+        before,
         { timeout: 10_000 }
       )
     }

@@ -3,6 +3,7 @@ import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { clickMobileThemeOption } from './mobileTaskThemeAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertMobileFilterSummary, assertMobileFilterClearControl } from './mobileFilterConsistencyAssertions.mjs'
+import { scrollMobileTaskListToEnd } from './mobileListSearchActions.mjs'
 
 export function mobileTaskHistoryFiltersScenario({ assert, path, outputDir }) {
   const base = mobileTaskListOptionsScenario({ assert, path, outputDir })
@@ -131,14 +132,14 @@ export function mobileTaskHistoryFiltersScenario({ assert, path, outputDir }) {
       const scroller = page.getByTestId('mobile-role-scroll')
       for (let i = 0; i < 8 && (await rows.count()) < 64; i += 1) {
         const count = await rows.count()
-        await page.getByTestId('mobile-role-list-toggle-done').click()
+        await scrollMobileTaskListToEnd(page)
         await page.waitForFunction(
           (before) =>
             document.querySelectorAll('.erp-mobile-list-item').length > before,
           count
         )
       }
-      assert.equal(await rows.count(), 64, '筛选作用于全部分页')
+      assert.equal(await rows.count(), 64, '筛选作用于连续加载的全部任务')
       assert(
         reads.some(
           (q) =>

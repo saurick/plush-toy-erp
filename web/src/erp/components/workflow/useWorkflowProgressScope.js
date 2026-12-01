@@ -1,5 +1,6 @@
 import React from 'react'
 import { getWorkflowTaskHandlingChain } from '../../api/workflowApi.mjs'
+import { createLatestRequestCoordinator } from '../../hooks/useLatestRequestCoordinator.js'
 
 const PAGE_SIZE = 100
 
@@ -13,6 +14,7 @@ export default function useWorkflowProgressScope({
   sourceKey = '',
   restoreOffset = 0,
 }) {
+  const reads = React.useMemo(createLatestRequestCoordinator, [])
   const key = JSON.stringify([identity, view, sourceKey])
   const [request, setRequest] = React.useState(() => ({
     key,
@@ -30,16 +32,16 @@ export default function useWorkflowProgressScope({
   const retry = request?.key === key ? request.retry : 0
   const pageSource = offset ? request.sourceKey : sourceKey
   React.useEffect(() => {
-    const controller = new AbortController()
+    const read = reads.begin('handling-chain')
     const sequence = ++readSequence.current
     getWorkflowTaskHandlingChain(taskID, {
       view,
       offset,
       sourceKey: pageSource,
-      signal: controller.signal,
+      signal: read.signal,
     }).then(
       (data) => {
-        if (controller.signal.aborted) return
+        if (!read.isCurrent()) return
         if (view === 'order') {
           setSourceOptions({ identity, sources: data.sources })
         }
@@ -63,16 +65,16 @@ export default function useWorkflowProgressScope({
         })
       },
       () => {
-        if (controller.signal.aborted) return
+        if (!read.isCurrent()) return
         setResult((previous) =>
           offset && previous?.key === key
             ? { ...previous, failedOffset: offset, retry, error: true }
             : { key, offset, retry, items: [], error: true }
         )
       }
-    )
-    return () => controller.abort()
-  }, [identity, key, offset, pageSource, retry, taskID, view, readSequence])
+    ).finally(read.finish)
+    return () => reads.abortAll()
+  }, [identity, key, offset, pageSource, retry, taskID, view, readSequence, reads])
   const current = result?.key === key ? result : null
   const busy =
     !current ||

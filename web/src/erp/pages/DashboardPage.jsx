@@ -1299,6 +1299,7 @@ export default function DashboardPage() {
                       state={documentState.summary}
                       onStateChange={(summary) => changeDocumentState({ summary })}
                       onOpenTask={(task) => openTaskDrawer(task)}
+                      coveredByDetail={Boolean(selectedTask)}
                       refreshKey={documentRefresh}
                       onPageSize={(pageSize) => updateFilter('pageSize', pageSize)}
                       pageSizeOptions={WORK_CENTER_PAGE_SIZE_OPTIONS}

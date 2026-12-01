@@ -1,4 +1,4 @@
-import { cancelMobileListSearch, mobileSearchPage, openMobileListSearch, submitMobileListSearch } from './mobileListSearchActions.mjs'
+import { cancelMobileListSearch, mobileSearchPage, openMobileListSearch, scrollMobileTaskListToEnd, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { clickMobileThemeOption } from './mobileTaskThemeAssertions.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -79,6 +79,20 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
         completed_at: baseTime + 7200,
       },
     ],
+    beforeNavigate: async (page) => {
+      await page.route('**/rpc/workflow', (route) => {
+        const { id, method, params } = route.request().postDataJSON()
+        if (method !== 'list_role_tasks' || params.limit !== 1) return route.fallback()
+        return route.fulfill({ json: {
+          jsonrpc: '2.0', id, result: { code: 0, data: {
+            items: [tasks[1]], has_more: true, next_cursor: 'navigation-counts',
+            counts: { ready: 888, blocked: 0, todo: 888, done: 999, rejected: 0, withdrawn: 0, history: 999, total: 1887, approval: 888, risk: 0, overdue: 0 },
+            status_counts: { ready: 888, blocked: 0 },
+            risk_scope: 'role', server_time: baseTime,
+          } },
+        } })
+      })
+    },
     verify: async (page) => {
       const searchPage = mobileSearchPage(page)
       const searchRoot = searchPage.getByRole('search')
@@ -239,11 +253,24 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
       assert.equal(await approvalShortcut.getAttribute('aria-pressed'), 'false')
       await waitFirst(97063)
 
+      const taskTabs = page.getByRole('tablist', { name: '任务状态', exact: true })
+      await taskTabs.getByRole('tab', { name: '待办 888', exact: true }).waitFor()
+      await taskTabs.getByRole('tab', { name: '已办 999', exact: true }).waitFor()
       for (const width of [320, 390, 440]) {
         await page.setViewportSize({ width, height: 844 })
         const geometry = await page.evaluate(() => {
           const rect = (selector) =>
             document.querySelector(selector)?.getBoundingClientRect().toJSON()
+          const views = document.querySelector('.mobile-workspace-task-views')
+          const tabItems = Array.from(views.querySelectorAll('[role="tab"]'), (tab) => {
+            const label = tab.firstElementChild.getBoundingClientRect()
+            const count = tab.lastElementChild.getBoundingClientRect()
+            return {
+              box: tab.getBoundingClientRect().toJSON(),
+              overflow: tab.scrollWidth - tab.clientWidth,
+              singleLine: Math.abs(label.top - count.top) <= 1,
+            }
+          })
           const selected = document.querySelector(
             '.mobile-role-task-filters .erp-filter-chip[aria-pressed="true"]'
           )
@@ -251,9 +278,12 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
             clientWidth: document.documentElement.clientWidth,
             scrollWidth: document.documentElement.scrollWidth,
             query: rect('.mobile-role-task-query'),
+            views: views.getBoundingClientRect().toJSON(),
+            tracking: rect('.mobile-workspace-tracking-action'),
             search: rect('.mobile-workspace-task-views .erp-mobile-list-search-trigger'),
             filter: rect('.mobile-role-task-query .mobile-filter-control'),
             tabs: rect('.mobile-workspace-task-views .erp-sliding-tab-list'),
+            tabItems,
             chips: rect('.mobile-role-task-filters'),
             selectedShadow: selected
               ? getComputedStyle(selected).boxShadow
@@ -275,6 +305,17 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
           `搜索入口与主视图同行并保留清晰间距：${JSON.stringify(geometry)}`
         )
         assert(
+          geometry.views.height <= 47 &&
+            geometry.tabs.right <= geometry.tracking.left - 5 &&
+            geometry.tracking.right <= geometry.search.left - 5 &&
+            geometry.search.right <= geometry.views.right + 1 &&
+            [geometry.tracking, geometry.search, ...geometry.tabItems.map(({ box }) => box)]
+              .every(({ width, height, top, bottom }) => width >= 44 && height >= 44 && top >= geometry.views.top - 1 && bottom <= geometry.views.bottom + 1) &&
+            geometry.tabItems.every(({ box, overflow, singleLine }) =>
+              overflow <= 1 && singleLine && box.left >= geometry.tabs.left - 1 && box.right <= geometry.tabs.right + 1),
+          `${width}px 页签、三位计数、查流程与搜索完整同行：${JSON.stringify(geometry)}`
+        )
+        assert(
           geometry.chips.bottom - geometry.query.top <= 110,
           `列表顶部控制区保持紧凑：${JSON.stringify(geometry)}`
         )
@@ -284,6 +325,7 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
           'none',
           '快捷筛选不使用粗底边或阴影'
         )
+        if (width === 320) await page.screenshot({ path: path.join(outputDir, 'mobile-task-three-digit-toolbar-320.png') })
         await assertMobileFilterEdgePositions({
           page,
           assert,
@@ -379,7 +421,7 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
 
       while ((await rows.count()) < 22) {
         const previous = await rows.count()
-        await page.getByTestId('mobile-role-list-toggle-todo').click()
+        await scrollMobileTaskListToEnd(page)
         await page.waitForFunction(
           (count) =>
             document.querySelectorAll('.erp-mobile-list-item').length > count,

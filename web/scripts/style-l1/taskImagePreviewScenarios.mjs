@@ -2,7 +2,13 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { buildWorkflowTaskBoardMock } from '../../src/mocks/workflowTaskBoardMock.mjs'
 import { createMobileTouchSession } from './mobileGestureAssertions.mjs'
+import {
+  chooseMobileTaskDisplay,
+  mobileSearchPage,
+  submitMobileListSearch,
+} from './mobileListSearchActions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { assertTaskCopy } from './taskCopyAssertions.mjs'
 
 const productName = '图片预览模拟长耳兔抱枕（可拆卸围巾礼盒款）'
 const auxiliaryProductName = '图片预览模拟小鹿'
@@ -439,6 +445,87 @@ export function createTaskImagePreviewScenarios({
     workflowTaskFixtures: [fixture],
     beforeNavigate: installPreviewImage,
   }
+  const mobile = {
+    ...common,
+    path: '/m/engineering/tasks?keyword=图片预览',
+    adminProfile: {
+      id: 1,
+      username: 'style-l1-image-preview',
+      is_super_admin: false,
+      roles: [{ role_key: 'engineering', name: '工程' }],
+      permissions: mobilePermissions,
+      menus: [],
+    },
+    effectiveSession: {
+      ...customerRuntimeEffectiveSession,
+      roles: ['engineering'],
+      workPools: ['engineering'],
+      actions: mobilePermissions,
+      workflow_visible_owner_role_keys_by_capability: {
+        'workflow.task.read': ['engineering'],
+      },
+    },
+    viewport: { width: 390, height: 844 },
+    themeMode: 'dark',
+  }
+  const sourceNo = 'SKPREVIEWOVERSEAS202601000000000000000000000000993'
+  const comparisonPermissions = ['mobile.finance.access', 'workflow.task.read', 'product.read']
+  const financeMobile = {
+    ...mobile,
+    path: '/m/finance/tasks',
+    adminProfile: { ...mobile.adminProfile, display_name: '财务经办', roles: [{ role_key: 'finance' }], permissions: comparisonPermissions },
+    effectiveSession: {
+      ...mobile.effectiveSession,
+      roles: ['finance'],
+      workPools: ['finance'],
+      actions: comparisonPermissions,
+      workflow_visible_owner_role_keys_by_capability: { 'workflow.task.read': ['finance'] },
+    },
+  }
+  const comparisonTask = {
+    ...fixture,
+    task_name: '收付款执行交接',
+    task_group: 'finance_payment_execution',
+    owner_role_key: 'finance',
+    source_type: 'finance_payment',
+    source_id: 993,
+    source_no: sourceNo,
+    due_at: 1_900_086_400,
+    assignee_id: 1,
+    discovery: { assignee_name: '财务经办' },
+    display_context: {
+      ...fixture.display_context,
+      source_no: sourceNo,
+      items: fixture.display_context.items.map((item) => ({ ...item, order_no: 'SOPREVIEWLONG202600000000000000000000001' })),
+    },
+  }
+  const prototypeSource = 'PAY-DEMO-001'
+  const prototypeDue = '2026-12-02T17:00:00+08:00'
+  const prototypeCreated = Date.parse('2026-11-30T10:00:00+08:00') / 1000
+  const prototypeTask = {
+    ...comparisonTask,
+    source_id: 994,
+    source_no: prototypeSource,
+    task_code: 'F-PAYMENT-POST',
+    task_name: '财务确认已审批的实际收付款',
+    task_status_key: 'ready',
+    blocked_reason: '',
+    created_at: prototypeCreated,
+    updated_at: prototypeCreated,
+    due_at: Date.parse(prototypeDue) / 1000,
+    discovery: { stage_key: 'payment', assignee_name: '模拟财务员 A' },
+    display_context: {
+      available: true,
+      source_no: prototypeSource,
+      items: comparisonTask.display_context.items.map((item, index) => ({
+        ...item,
+        ...(index === 0
+          ? { name: '模拟柔绒小熊 28cm', code: 'SIM-PROD-BEAR-202612-DEMO-00000001' }
+          : { name: '模拟长耳兔 32cm', code: 'SIM-PROD-RABBIT-202612-DEMO-00000002' }),
+        order_no: 'SIM-SO-202612-DEMO-000000000000000001',
+      })),
+    },
+  }
   return [
     {
       ...common,
@@ -533,33 +620,16 @@ export function createTaskImagePreviewScenarios({
       },
     },
     {
-      ...common,
+      ...mobile,
       name: 'task-image-preview-mobile',
-      path: '/m/engineering/tasks?keyword=图片预览',
-      adminProfile: {
-        username: 'style-l1-image-preview',
-        is_super_admin: false,
-        roles: [{ role_key: 'engineering', name: '工程' }],
-        permissions: mobilePermissions,
-        menus: [],
-      },
-      effectiveSession: {
-        ...customerRuntimeEffectiveSession,
-        actions: mobilePermissions,
-        workflow_visible_owner_role_keys_by_capability: {
-          'workflow.task.read': ['engineering'],
-        },
-      },
-      viewport: { width: 390, height: 844 },
-      themeMode: 'dark',
       beforeNavigate: async (page) => {
         await installPreviewImage(page)
         page.__previewTouchSession = await createMobileTouchSession(page)
       },
       verify: async (page) => {
-        const button = page
-          .getByRole('button', { name: previewButtonName, exact: true })
-          .first()
+        await page.getByRole('button', { name: '查看2 款产品', exact: true }).tap()
+        const association = page.locator('.erp-task-linked-items-modal')
+        const button = association.getByRole('button', { name: previewButtonName, exact: true })
         await button.waitFor()
         await assertPreview(
           page,
@@ -625,9 +695,179 @@ export function createTaskImagePreviewScenarios({
         await button.click()
         await waitImage(page)
         await closePreview(page, button)
-        await page.getByRole('button', { name: '查看2 款产品', exact: true }).click()
-        await assertAuxiliaryOnlyPreview(page, page.locator('.erp-task-linked-items-modal'))
+        await assertAuxiliaryOnlyPreview(page, association)
       },
     },
+    {
+      ...financeMobile,
+      name: 'mobile-task-document-same-image',
+      workflowTaskFixtures: [
+        comparisonTask,
+        { ...comparisonTask, id: fixture.id + 1, task_code: 'STYLE-L1-PREVIEW-002', task_group: 'finance_followup', task_name: '补充收款凭证', display_context: { available: true, source_no: sourceNo, items: [] } },
+        { ...comparisonTask, id: fixture.id + 2, task_code: 'STYLE-L1-PREVIEW-003', task_group: 'engineering_check', task_name: '工程专属事项', owner_role_key: 'engineering', assignee_id: 88 },
+      ],
+      verify: async (page) => {
+        const search = mobileSearchPage(page)
+        const input = search.getByRole('searchbox')
+        await submitMobileListSearch(page, input, comparisonTask.task_name)
+        const filter = page.getByRole('dialog', { name: '筛选任务', exact: true })
+        await search.getByTestId('mobile-task-list-filter-trigger').tap()
+        const statusFilter = filter.getByRole('group', { name: '任务状态筛选', exact: true }).getByRole('button', { name: /^阻塞/u })
+        await statusFilter.tap()
+        await filter.getByRole('button', { name: '关闭筛选', exact: true }).tap()
+        const row = search.locator(`[data-mobile-task-id="${fixture.id}"]`)
+        const galleryLabel = `查看${sourceNo}的 2 款产品图片`
+        const image = row.getByRole('button', { name: galleryLabel, exact: true })
+        const detail = page.getByTestId('mobile-task-detail-screen')
+        const dueTime = (item) => item.locator('[data-task-time="due"] time').getAttribute('datetime')
+        await image.locator('img').waitFor()
+        await row.getByText(sourceNo, { exact: true }).waitFor()
+        await row.getByText(/财务经办/u).waitFor()
+        const due = await dueTime(row)
+        assert.ok(due, '逐任务显示本任务的实际截止时间')
+        const startTheme = await page.evaluate(() => getComputedStyle(document.body).colorScheme)
+        await page.screenshot({ path: path.join(outputDir, 'same-image-task-list.png') })
+        await image.tap()
+        await waitImage(page)
+        assert.equal(await detail.isVisible(), false, '触控图片不会打开任务详情')
+        await closePreview(page, image)
+        await row.getByRole('button', { name: '查看2 款产品', exact: true }).tap()
+        const linked = page.locator('.erp-task-linked-items-modal')
+        await linked.getByText(auxiliaryProductName, { exact: true }).waitFor()
+        await linked.locator('.ant-modal-close').tap()
+        await linked.waitFor({ state: 'hidden' })
+
+        await page.setViewportSize({ width: 320, height: 844 })
+        assert.equal(await row.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), true, '长单号在 320px 任务卡内完整换行')
+        await chooseMobileTaskDisplay(page, '按单据汇总', search)
+        const summary = search.getByRole('region', { name: '按单据汇总的任务列表', exact: true })
+        const groupRow = summary.locator(`[data-mobile-task-id="${fixture.id}"]`)
+        const source = groupRow.getByRole('button', { name: `${sourceNo} 关联事项`, exact: true })
+        const copy = groupRow.getByRole('button', { name: `复制单号 ${sourceNo}`, exact: true })
+        const related = page.getByRole('dialog', { name: '单据关联事项', exact: true })
+        await source.waitFor()
+        await groupRow.getByText('收付款单 · 1 项匹配', { exact: true }).waitFor()
+        await groupRow.getByText(comparisonTask.task_name, { exact: true }).waitFor()
+        await groupRow.getByText('财务', { exact: true }).waitFor()
+        await groupRow.getByText('财务经办', { exact: true }).waitFor()
+        assert.equal(await dueTime(groupRow), due)
+        for (const width of [440, 390, 320]) {
+          await page.setViewportSize({ width, height: 844 })
+          await waitForFiniteAnimations(page)
+          const [entry, action] = await Promise.all([source.boundingBox(), copy.boundingBox()])
+          const gap = action.x - entry.x - entry.width
+          assert(gap >= 3 && gap <= 5 && Math.abs(entry.y + entry.height / 2 - action.y - action.height / 2) <= 1,
+            `${width}px 长单号与复制同排居中：${JSON.stringify({ entry, action })}`)
+          assert(action.width >= 44 && action.height >= 44, `${width}px 单号复制的触区不足`)
+          const wrap = await source.locator(':scope > span').filter({ hasText: sourceNo }).evaluate((node) => {
+            const box = node.getBoundingClientRect()
+            const range = document.createRange()
+            range.selectNodeContents(node)
+            const runs = [...range.getClientRects()]
+            return {
+              lines: new Set(runs.map((rect) => rect.top)).size,
+              fits: runs.length > 0 && runs.every((rect) => rect.left >= box.left - 1 && rect.right <= box.right + 1),
+            }
+          })
+          if (width === 320) assert(wrap.lines > 1, '320px 长单号在分配的宽度内换行')
+          assert(wrap.fits, `${width}px 单号完整显示：${JSON.stringify(wrap)}`)
+          assert.equal(await groupRow.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), true, `${width}px 汇总卡片不横溢`)
+          if (width === 390) await page.screenshot({ path: path.join(outputDir, 'same-image-document-summary-390.png') })
+        }
+        assert.equal(await page.evaluate(() => getComputedStyle(document.body).colorScheme), startTheme)
+        assert.equal(await groupRow.getByRole('button', { name: galleryLabel, exact: true }).count(), 0, '汇总仅展示该组所需的单据和任务摘要')
+        await assertTaskCopy(page, copy, sourceNo)
+        const copyFeedback = page.getByText(`单号 ${sourceNo}已复制`, { exact: true })
+        await copyFeedback.waitFor()
+        assert.equal(await related.isVisible(), false, '复制单号不打开关联事项')
+        await page.screenshot({ path: path.join(outputDir, 'same-image-document-summary.png') })
+        await page.getByRole('button', { name: `关闭「单号 ${sourceNo}已复制」提示`, exact: true }).tap()
+        await copyFeedback.waitFor({ state: 'hidden' })
+
+        await source.tap()
+        const pending = related.getByRole('region', { name: '本单待处理', exact: true })
+        await pending.getByText('补充收款凭证', { exact: true }).waitFor()
+        assert.equal(await related.getByText('工程专属事项', { exact: true }).count(), 0)
+        await pending.getByRole('button', { name: `打开 ${sourceNo} 的${comparisonTask.task_name}`, exact: true }).tap()
+        await detail.waitFor()
+        const detailImage = detail.getByRole('button', { name: galleryLabel, exact: true })
+        await detailImage.tap()
+        await waitImage(page)
+        await closePreview(page, detailImage)
+        await page.getByRole('button', { name: '返回搜索结果', exact: true }).tap()
+        await pending.getByText(comparisonTask.task_name, { exact: true }).waitFor()
+        await related.locator('.ant-drawer-close').tap()
+        await related.waitFor({ state: 'hidden' })
+        await source.and(page.locator(':focus')).waitFor()
+        assert.equal(await input.inputValue(), comparisonTask.task_name)
+        await search.getByTestId('mobile-task-list-filter-trigger').tap()
+        await statusFilter.and(filter.getByRole('button', { pressed: true })).waitFor()
+        await filter.getByRole('button', { name: '关闭筛选', exact: true }).tap()
+        await chooseMobileTaskDisplay(page, '按任务', search)
+        await image.locator('img').waitFor()
+        assert.equal(new URL(page.url()).pathname, '/m/finance/tasks')
+      },
+    },
+    ...['light', 'dark'].map((themeMode) => ({
+      ...financeMobile,
+      name: `mobile-finance-prototype-sample-${themeMode}`,
+      themeMode,
+      adminProfile: { ...financeMobile.adminProfile, display_name: prototypeTask.discovery.assignee_name },
+      workflowTaskFixtures: [
+        prototypeTask,
+        {
+          ...prototypeTask,
+          id: prototypeTask.id - 1,
+          task_code: 'F-PAYMENT-CHECK',
+          task_name: '核对收付款凭证',
+          task_group: 'finance_followup',
+          created_at: prototypeCreated - 20,
+          updated_at: prototypeCreated - 20,
+          display_context: { available: true, source_no: prototypeSource, items: [] },
+        },
+      ],
+      verify: async (page) => {
+        const row = page.locator(`[data-task-code="${prototypeTask.task_code}"]`)
+        const imageLabel = `查看${prototypeSource}的 2 款产品图片`
+        const thumbnail = row.getByRole('button', { name: imageLabel, exact: true })
+        await thumbnail.locator('img').waitFor()
+        await row.getByText(prototypeTask.task_name, { exact: true }).waitFor()
+        await row.getByText(/^模拟柔绒小熊 28cm/u).waitFor()
+        await row.getByText('模拟财务员 A', { exact: false }).waitFor()
+        await row.getByText('电脑办理', { exact: true }).waitFor()
+        await row.getByText('SIM-PROD-BEAR-202612-DEMO-00000001', { exact: true }).waitFor()
+        await row.getByText('SIM-SO-202612-DEMO-000000000000000001', { exact: true }).waitFor()
+        assert.equal(Date.parse(await row.locator('[data-task-time="due"] time').getAttribute('datetime')), Date.parse(prototypeDue))
+        await page.screenshot({ path: path.join(outputDir, `PAY-DEMO-001-${themeMode}-tasks.png`) })
+        await thumbnail.tap()
+        await waitImage(page)
+        await closePreview(page, thumbnail)
+        await row.getByRole('button', { name: '查看2 款产品', exact: true }).tap()
+        const linked = page.getByRole('dialog', { name: '关联产品', exact: true })
+        await linked.getByText('模拟长耳兔 32cm', { exact: true }).waitFor()
+        await linked.getByText('SIM-PROD-RABBIT-202612-DEMO-00000002', { exact: true }).waitFor()
+        await linked.locator('.ant-modal-close').tap()
+        await linked.waitFor({ state: 'hidden' })
+
+        await chooseMobileTaskDisplay(page, '按单据汇总')
+        const summary = page.getByRole('region', { name: '按单据汇总的任务列表', exact: true })
+        const source = summary.getByRole('button', { name: `${prototypeSource} 关联事项`, exact: true })
+        await summary.getByText('收付款单 · 2 项匹配', { exact: true }).waitFor()
+        await page.screenshot({ path: path.join(outputDir, `PAY-DEMO-001-${themeMode}-documents.png`) })
+        await source.tap()
+        const related = page.getByRole('dialog', { name: '单据关联事项', exact: true })
+        const pending = related.getByRole('region', { name: '本单待处理', exact: true })
+        await pending.getByText('核对收付款凭证', { exact: true }).waitFor()
+        await pending.getByRole('button', { name: `打开 ${prototypeSource} 的${prototypeTask.task_name}`, exact: true }).tap()
+        const detail = page.getByTestId('mobile-task-detail-screen')
+        await detail.getByRole('button', { name: imageLabel, exact: true }).waitFor()
+        await page.getByRole('button', { name: '返回单据汇总', exact: true }).tap()
+        await pending.getByText(prototypeTask.task_name, { exact: true }).waitFor()
+        await related.locator('.ant-drawer-close').tap()
+        await related.waitFor({ state: 'hidden' })
+        await source.and(page.locator(':focus')).waitFor()
+        assert.equal(new URL(page.url()).pathname, '/m/finance/tasks')
+      },
+    })),
   ]
 }

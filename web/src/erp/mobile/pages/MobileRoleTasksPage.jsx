@@ -596,7 +596,9 @@ export default function MobileRoleTasksPage() {
             viewKey,
             currentRequestSeq: taskLoadRequestSeqRef.current[viewKey],
             requestSeq,
+            append,
             errorMessage,
+            restartAfterAppend: error?.isInvalidResponse === true,
           }
         )
         if (settledState === taskScopeStateRef.current) return false
@@ -2275,6 +2277,7 @@ render,
         handleSwitchEntry={() => navigate('/entry')}
         initialLoading={initialLoading}
         loadError={activeTaskSlot.error}
+        loadErrorAfterAppend={activeTaskSlot.errorAfterAppend}
         loadTasks={loadTasks}
         loadMoreActiveView={loadMoreActiveTaskView}
         loading={loading}

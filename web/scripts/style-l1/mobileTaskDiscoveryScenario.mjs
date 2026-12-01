@@ -95,14 +95,17 @@ tasks: [task, { ...task, id: task.id + 10000, task_name: '办理加工回货检�
       const trigger = taskToolbar.getByTestId('mobile-task-list-filter-trigger')
       const searchTrigger = searchLayer.getByTestId('mobile-task-list-filter-trigger')
       const dialog = page.getByRole('dialog', { name: '筛选任务', exact: true })
+      const waitForFilter = async (panel) => {
+        await panel.waitFor()
+        await waitForFiniteAnimations(page)
+        await page.waitForFunction((element) => {
+          const popup = element.closest('.ant-popover')
+          return popup && getComputedStyle(popup).opacity === '1' && !/-(appear|enter|leave)(-|\s|$)/u.test(popup.className)
+        }, await panel.elementHandle())
+      }
       const open = async () => {
         await (await searchLayer.isVisible() ? searchTrigger : trigger).click()
-        await dialog.waitFor()
-        await waitForFiniteAnimations(page)
-        await page.waitForFunction(() => {
-          const panel = document.querySelector('[role="dialog"][aria-label="筛选任务"]')?.closest('.ant-popover')
-          return panel && getComputedStyle(panel).opacity === '1' && !/-(appear|enter|leave)(-|\s|$)/u.test(panel.className)
-        })
+        await waitForFilter(dialog)
       }
       const close = async (panel = dialog) => {
         await panel.getByRole('button', { name: '关闭筛选', exact: true }).click()
@@ -116,10 +119,11 @@ tasks: [task, { ...task, id: task.id + 10000, task_name: '办理加工回货检�
         (await tabs.getByRole('tab').allTextContents()).map((label) => label.replace(/\s+\d+$/u, '').trim()),
         ['待办', '已办']
       )
-      await taskToolbar.getByRole('button', { name: '按单据汇总', exact: true }).waitFor()
+      assert.equal(await taskToolbar.getByRole('button', { name: '按单据汇总', exact: true }).count(), 0)
       const taskSearch = searchLayer.getByRole('searchbox')
       await submitMobileListSearch(page, taskSearch, '排序')
       await open()
+      await dialog.getByRole('group', { name: '显示方式', exact: true }).getByRole('button', { name: '按单据汇总', exact: true }).waitFor()
       for (const label of ['业务模块', '业务流程', '业务环节', '办理人']) assert.equal(await dialog.getByText(label, { exact: true }).count(), 0)
       await assertMobileFilterDensity({ assert, dialog })
       await select(dialog, '单据类型', '销售订单')
@@ -139,6 +143,7 @@ tasks: [task, { ...task, id: task.id + 10000, task_name: '办理加工回货检�
       const historyTrigger = page.getByTestId('mobile-history-filter-trigger')
       await historyTrigger.click()
       const historyDialog = page.getByRole('dialog', { name: '筛选已办', exact: true })
+      await waitForFilter(historyDialog)
       await assertMobileFilterDensity({ assert, dialog: historyDialog })
       assert.equal(await historyDialog.getByText('办理人', { exact: true }).count(), 0)
       assert.equal(await historyDialog.getByRole('button', { name: '自定义日期', exact: true }).count(), 0)
@@ -157,7 +162,9 @@ tasks: [task, { ...task, id: task.id + 10000, task_name: '办理加工回货检�
       const restoredHistory = reads.findLast(({ method, params }) => method === 'list_role_tasks' && params.view_key === 'history').params
       for (const key of ['module_key', 'chain_key', 'stage_key', 'assignee', 'due', 'date_from', 'date_to']) assert.equal(restoredHistory[key], undefined)
       await chooseTab('待办')
-      await taskToolbar.getByRole('button', { name: '按单据汇总', exact: true }).waitFor()
+      await open()
+      await dialog.getByRole('group', { name: '显示方式', exact: true }).getByRole('button', { name: '按任务', exact: true, pressed: true }).waitFor()
+      await close()
       await page.getByRole('button', { name: '查流程与异常', exact: true }).click()
       await verifyMobileNavigationMotion(page, assert, '.mobile-workspace-tracking-views .erp-navigation-tabs', 2)
       const exceptions = page.getByRole('region', { name: '异常跟踪', exact: true })

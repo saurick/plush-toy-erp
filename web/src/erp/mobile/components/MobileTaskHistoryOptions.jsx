@@ -6,7 +6,7 @@ import {
   WORKFLOW_HISTORY_STATUS_OPTIONS,
 } from '../../utils/workflowRoleTaskHistory.mjs'
 
-export default function MobileTaskHistoryOptions({ options, onChange, sourceTypes, counts, loading, count, summary, onReset, triggerRef }) {
+export default function MobileTaskHistoryOptions({ options, onChange, sourceTypes, counts, loading, count, summary, onReset, triggerRef, displayOptions }) {
   const { statusKey = '' } = options
   const [open, setOpen] = useState(false)
   return (
@@ -33,6 +33,7 @@ export default function MobileTaskHistoryOptions({ options, onChange, sourceType
         onChange={(value) => onChange({ statusKey: value })}
       />
       <MobileTaskExtraFilters options={options} sourceTypes={sourceTypes} history onChange={onChange} />
+      {displayOptions}
     </MobileFilterPopover>
   )
 }

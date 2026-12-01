@@ -26,6 +26,7 @@ export default function MobileTaskListOptions({
   summary,
   onReset,
   triggerRef,
+  displayOptions,
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -70,6 +71,7 @@ export default function MobileTaskListOptions({
         onChange={(value) => onChange({ sortKey: value, statusKey })}
       />
       )}
+      {displayOptions}
     </MobileFilterPopover>
   )
 }

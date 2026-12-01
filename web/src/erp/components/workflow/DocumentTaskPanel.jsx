@@ -4,6 +4,7 @@ import { RightOutlined } from '@ant-design/icons'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import AppPagination from '@/common/components/pagination/AppPagination'
+import ScrollLoadMore from '@/common/components/scroll/ScrollLoadMore.jsx'
 import SearchMatch, { SearchMatchContext } from '@/common/components/SearchMatch'
 import Table from '@/common/components/table/AppTable'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
@@ -23,47 +24,70 @@ import { getWorkflowTaskAssigneeLabel } from '../../utils/workflowTaskEventPrese
 import { getWorkflowTaskReasonMeta } from '../../utils/workflowTaskReason.mjs'
 import { workflowTaskDocumentKey } from '../../utils/workflowTaskBoardContract.mjs'
 import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
-import { TaskCopyButton } from './WorkflowTaskCopy.jsx'
+import { TaskCopyField } from './WorkflowTaskCopy.jsx'
 import WorkflowTaskReason from './WorkflowTaskReason.jsx'
 import WorkflowTaskStatusTag from './WorkflowTaskStatusTag.jsx'
 import WorkflowTaskTiming from './WorkflowTaskTiming.jsx'
 import './documentTaskPanel.css'
 
 const RELATED_PAGE_SIZE = 10
+const documentRowKey = ({ task }) => workflowTaskDocumentKey(task) || `task-${task.id}`
 
-function useDocumentPage({ scopeKey, params, view, anchor, page, refreshKey, active = true }) {
+function useDocumentPage({ scopeKey, params, view, anchor, page, refreshKey, active = true, append = false }) {
   const begin = useLatestRequestCoordinator()
+  const resultRef = useRef(null)
   const [result, setResult] = useState(null)
   const [retryKey, setRetryKey] = useState(0)
   const key = JSON.stringify([
     scopeKey,
     params,
-    {
-      document_view: view,
-      ...(anchor ? { document_anchor: anchor } : {}),
-      document_offset: (page - 1) * params.limit,
-    },
+    { document_view: view, ...(anchor ? { document_anchor: anchor } : {}) },
+    append ? null : page,
   ])
   useEffect(() => {
     if (!active) return undefined
     const request = begin('document-page')
     const [, query, projection] = JSON.parse(key)
-    getWorkflowTaskDocumentPage(query, projection, { signal: request.signal })
-      .then((data) => {
-        if (request.isCurrent()) setResult({ key, data })
-      })
-      .catch((error) => {
-        if (request.isCurrent()) setResult({ key, error: getActionErrorMessage(error, '读取单据任务失败') })
-      })
-      .finally(request.finish)
+    const prior = resultRef.current
+    const canAppend = append && prior?.key === key && prior.refreshKey === refreshKey &&
+      prior.data && prior.loadedPage < page
+    const firstPage = canAppend ? prior.loadedPage + 1 : append ? 1 : page
+    let data = canAppend ? prior.data : null
+    let loadedPage = firstPage - 1
+    const rowKey = projection.document_view === 'groups' ? documentRowKey : ({ task }) => task.id
+    const publish = (error = '') => {
+      if (!request.isCurrent()) return
+      const next = { key, requestedPage: page, loadedPage, refreshKey, retryKey, data, error }
+      resultRef.current = next
+      setResult(next)
+    }
+    const load = async () => {
+      try {
+        for (let index = firstPage; index <= page; index++) {
+          const offset = (index - 1) * query.limit
+          const next = await getWorkflowTaskDocumentPage(query, { ...projection, document_offset: offset }, { signal: request.signal })
+          if (!request.isCurrent()) return
+          const rows = data ? [...new Map([...data.rows, ...next.rows].map((row) => [rowKey(row), row])).values()] : next.rows
+          data = { ...next, rows }
+          loadedPage = index
+          if (offset + next.rows.length >= next.total || !next.rows.length) break
+        }
+        publish()
+      } catch (error) {
+        publish(getActionErrorMessage(error, '读取单据任务失败'))
+      } finally {
+        request.finish()
+      }
+    }
+    load()
     return () => begin('document-page').finish()
-  }, [active, begin, key, refreshKey, retryKey])
+  }, [active, append, begin, key, page, refreshKey, retryKey])
+  const current = result?.key === key ? result : null
   return {
-    ...(result?.key === key ? result : null),
-    retry: () => {
-      setResult(null)
-      setRetryKey((value) => value + 1)
-    },
+    data: current?.data,
+    loading: !current || current.requestedPage !== page || current.refreshKey !== refreshKey || current.retryKey !== retryKey,
+    error: current?.requestedPage === page && current.refreshKey === refreshKey && current.retryKey === retryKey ? current.error : '',
+    retry: () => setRetryKey((value) => value + 1),
   }
 }
 
@@ -125,18 +149,16 @@ function TaskRecord({ task, snapshot }) {
   )
 }
 
-function DocumentPagination({ page, limit, total, onChange, mobile, label, group, pageSizeOptions }) {
+function DocumentPagination({ page, limit, total, onChange, label, group, pageSizeOptions }) {
   if (total <= limit && !pageSizeOptions) {
     return group ? <span role="status">共 {total} 个汇总项</span> : null
   }
   return (
     <AppPagination
-      className={mobile ? 'app-pagination--touch' : undefined}
       aria-label={label}
       current={page}
       pageSize={limit}
       total={total}
-      simple={mobile ? { readOnly: true } : false}
       showSizeChanger={pageSizeOptions ? { 'aria-label': '每页汇总项数', showSearch: false } : false}
       showTotal={group ? (count, [first, last]) => `第 ${first}–${last} 个 / 共 ${count} 个汇总项` : undefined}
       pageSizeOptions={pageSizeOptions}
@@ -149,11 +171,11 @@ function DocumentRelatedRecords({ scopeKey, params, task, view, page, onPage, re
   const history = view === 'history'
   const title = history ? '处理记录' : '待处理'
   const query = { ...params, limit: RELATED_PAGE_SIZE }
-  const { data, error, retry } = useDocumentPage({ scopeKey, params: query, view, anchor: task.id, page, refreshKey })
+  const { data, error, loading, retry } = useDocumentPage({ scopeKey, params: query, view, anchor: task.id, page, refreshKey, append: mobile })
   const maxPage = data ? Math.max(1, Math.ceil(data.total / RELATED_PAGE_SIZE)) : 1
   useEffect(() => {
-    if (data && page > maxPage) onPage(maxPage)
-  }, [data, maxPage, onPage, page])
+    if (data && !loading && !error && page > maxPage) onPage(maxPage)
+  }, [data, error, loading, maxPage, onPage, page])
   let content = <DocumentPageFeedback error={error} retry={retry} loadingText={`正在读取本单${title}…`} />
   if (data?.total === 0) {
     content = <p>本单暂无{title}{!history && '事项'}</p>
@@ -175,7 +197,10 @@ function DocumentRelatedRecords({ scopeKey, params, task, view, page, onPage, re
             </li>
           ))}
         </ul>
-        <DocumentPagination page={page} limit={RELATED_PAGE_SIZE} total={data.total} onChange={onPage} mobile={mobile} label={`${title}分页`} />
+        {mobile ? (
+          error ? <DocumentPageFeedback error={error} retry={retry} /> :
+            (loading || page < maxPage) && <Button loading={loading} onClick={() => onPage(page + 1)}>加载更多{title}</Button>
+        ) : <DocumentPagination page={page} limit={RELATED_PAGE_SIZE} total={data.total} onChange={onPage} label={`${title}分页`} />}
       </>
     )
   }
@@ -212,6 +237,8 @@ export default function DocumentTaskPanel({
   pageSizeOptions,
   refreshKey,
   mobile = false,
+  scrollContainerRef,
+  coveredByDetail = false,
 }) {
   const regionId = useId()
   const detailTrigger = useRef(null)
@@ -220,12 +247,12 @@ export default function DocumentTaskPanel({
   const page = previous?.page || 1
   const selectedKey = previous?.selectedKey || ''
   const sectionState = previous?.sections || {}
-  const { data, error, retry } = useDocumentPage({ scopeKey, params, view: 'groups', page, refreshKey, active })
+  const { data, error, loading, retry } = useDocumentPage({ scopeKey, params, view: 'groups', page, refreshKey, active, append: mobile })
   const maxPage = data ? Math.max(1, Math.ceil(data.total / params.limit)) : 1
   useLayoutEffect(() => { if (active) onReady?.(Boolean(data || error)) }, [active, data, error, onReady])
   useEffect(() => {
-    if (active && data && page > maxPage) onStateChange({ ...previous, key, page: maxPage, selectedKey: '', sections: {} })
-  }, [active, data, key, maxPage, onStateChange, page, previous])
+    if (active && data && !loading && !error && page > maxPage) onStateChange({ ...previous, key, page: maxPage, selectedKey: '', sections: {} })
+  }, [active, data, error, key, loading, maxPage, onStateChange, page, previous])
   if (!active) return null
 
   const rows = data?.rows || []
@@ -235,13 +262,24 @@ export default function DocumentTaskPanel({
     change({ page: next, selectedKey: '', sections: {} })
   }
   const openRelated = (task, button) => {
+    button.focus({ preventScroll: true })
     detailTrigger.current = button
     change({ selectedKey: workflowTaskDocumentKey(task), sections: {} })
   }
-  const closeRelated = () => change({ selectedKey: '', sections: {} })
+  const restoreRelatedFocus = () => {
+    const trigger = detailTrigger.current
+    requestAnimationFrame(() => {
+      if (trigger === detailTrigger.current && trigger?.isConnected && trigger.getClientRects().length && !trigger.closest('[inert]')) {
+        trigger.focus({ preventScroll: true })
+      }
+    })
+  }
+  const closeRelated = () => {
+    change({ selectedKey: '', sections: {} })
+    restoreRelatedFocus()
+  }
   const selected = rows.find(({ task }) => workflowTaskDocumentKey(task) === selectedKey)?.task
   const relatedId = (task) => `${regionId}-document-${task.id}`
-  const getRowKey = ({ task }) => workflowTaskDocumentKey(task) || `task-${task.id}`
   const related = (task) => {
     if (selectedKey !== workflowTaskDocumentKey(task)) return null
     const source = getWorkflowTaskSourceNo(task) || formatWorkflowTaskSource(task)
@@ -265,7 +303,7 @@ export default function DocumentTaskPanel({
     const title = no || formatWorkflowTaskSource(task)
     return (
       <div className="erp-document-summary-source">
-        <div>
+        <TaskCopyField value={no} label={`单号 ${no}`}>
           <Button
             type="link"
             size="small"
@@ -275,10 +313,9 @@ export default function DocumentTaskPanel({
             icon={<RightOutlined aria-hidden="true" />}
             onClick={(event) => openRelated(task, event.currentTarget)}
           >
-            <SearchMatch>{title}</SearchMatch>
+            <span><SearchMatch>{title}</SearchMatch></span>
           </Button>
-          {no && <TaskCopyButton text={no} label={`单号 ${no}`} />}
-        </div>
+        </TaskCopyField>
         <span className="erp-document-summary-meta">{getWorkflowTaskSourceTypeLabel(task.source_type)} · {count} 项匹配</span>
       </div>
     )
@@ -301,7 +338,7 @@ export default function DocumentTaskPanel({
         {mobile ? (
           <ul className="erp-document-summary-cards" aria-label="单据及独立事项">
             {rows.map((row) => (
-              <li key={getRowKey(row)} data-task-id={row.task.id} data-mobile-task-id={row.task.id}>
+              <li key={documentRowKey(row)} data-task-id={row.task.id} data-mobile-task-id={row.task.id}>
                 {sourceCell(row)}
                 {taskCell(row.task)}
                 <div className="erp-document-summary-record-line">
@@ -316,7 +353,7 @@ export default function DocumentTaskPanel({
             size="small"
             pagination={false}
             tableLayout="fixed"
-            rowKey={getRowKey}
+            rowKey={documentRowKey}
             dataSource={rows}
             onRow={({ task }) => ({ 'data-task-id': task.id })}
             columns={[
@@ -327,12 +364,29 @@ export default function DocumentTaskPanel({
             ]}
           />
         )}
-        <Drawer title="单据关联事项" width={760} open={Boolean(selected)} onClose={closeRelated} destroyOnHidden afterOpenChange={(open) => { if (!open) detailTrigger.current?.focus({ preventScroll: true }) }}>
+        <Drawer
+          title="单据关联事项"
+          width={760}
+          open={Boolean(selected) && !coveredByDetail}
+          onClose={closeRelated}
+          destroyOnHidden={!coveredByDetail}
+          afterOpenChange={(open) => {
+            if (!open && !coveredByDetail) restoreRelatedFocus()
+          }}
+        >
           {selected ? related(selected) : null}
         </Drawer>
-        <div className="erp-document-summary-pagination">
-          <DocumentPagination group page={page} limit={params.limit} total={data.total} onChange={turnPage} mobile={mobile} label="单据汇总分页" pageSizeOptions={pageSizeOptions} />
-        </div>
+        {mobile ? (
+          <>
+            {loading && <span role="status">正在加载更多汇总项</span>}
+            {error && <div className="erp-document-summary-retry" role="alert"><span>{error}</span><Button onClick={retry}>重试</Button></div>}
+            <ScrollLoadMore enabled={!loading && !error && page < maxPage} scrollContainerRef={scrollContainerRef} onLoadMore={() => change({ page: page + 1 })} />
+          </>
+        ) : (
+          <div className="erp-document-summary-pagination">
+            <DocumentPagination group page={page} limit={params.limit} total={data.total} onChange={turnPage} label="单据汇总分页" pageSizeOptions={pageSizeOptions} />
+          </div>
+        )}
       </>
     )
   }

@@ -1449,10 +1449,6 @@
     .rm-search-tab-row .rm-view-tabs { margin-block:0; }
     .rm-task-actions { display:flex; align-items:center; flex:0 0 auto; gap:6px; margin-inline-start:auto; }
     .rm-task-actions > .text-btn { flex:0 0 auto; min-height:44px; padding-inline:4px; white-space:nowrap; }
-    @container mobile-preview (max-width:350px) {
-      .rm-search-tab-row:has(.rm-task-actions) { flex-wrap:wrap; row-gap:0; }
-      .rm-search-tab-row:has(.rm-task-actions) .rm-view-tabs { flex-basis:min(184px, 100%); }
-    }
     .rm-query-actions .rm-quick-filters { padding:0; }
     .rm-query-actions { justify-content:flex-end; }
     .rm-query-actions > .tracking-quick-group { flex:1 1 0; min-width:0; overflow-x:auto; flex-wrap:nowrap; }
@@ -1523,7 +1519,6 @@
     .rm-tracking-card .product-cell > div,.rm-tracking-layer .product-cell > div { min-width: 0; display: grid; gap: 4px; }
     .rm-tracking-card .product-cell small,.rm-tracking-layer .product-cell small { color: var(--text-3); overflow-wrap: anywhere; }
     .rm-tracking-owner { padding-top: 9px; border-top: 1px solid var(--line); font-size: 13px; }
-    .rm-list-summary { margin: 0; text-align: center; }
     .rm-tracking-filters { top: 152px; max-height: calc(100% - 168px); }
     .rm-tracking-filters .rm-sheet-group { display: grid; gap: 8px; text-align: center; }
     .rm-tracking-layer { position: absolute; inset: 0; z-index: 35; }
@@ -1559,7 +1554,8 @@
       background: transparent;
     }
     .rm-view-tabs.rm-primary-tabs { min-height:46px; align-items:center; margin-top:2px; }
-    .rm-task-navigation :is(.rm-primary-tabs, .rm-tracking-views) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .rm-task-navigation .rm-primary-tabs { grid-template-columns:repeat(2,minmax(44px,1fr)); }
+    .rm-task-navigation .rm-tracking-views { grid-template-columns:repeat(3,minmax(0,1fr)); }
     .rm-task-navigation .rm-view-tabs > button { white-space:nowrap; }
     .rm-progress-controls .rm-primary-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .rm-progress-controls .rm-primary-tabs:has(> [data-value="statistics"]) { grid-template-columns:repeat(3,minmax(0,1fr)); }
@@ -1574,6 +1570,11 @@
     .rm-view-tabs button.active { color: var(--brand-strong); }
     .rm-view-tabs b { margin-left: 4px; color: var(--text-3); font-size: 12px; }
     .rm-view-tabs button.active b { color: var(--brand-strong); }
+    .rm-task-navigation .rm-primary-tabs > button { display:flex; align-items:center; justify-content:center; gap:4px; padding-inline:6px; }
+    .rm-task-navigation .rm-primary-tabs b { margin-left:0; }
+    @container mobile-preview (max-width:350px) {
+      .rm-task-navigation .rm-primary-tabs > button { flex-wrap:wrap; align-content:center; gap:0 2px; padding-inline:1px; line-height:1.125; }
+    }
     .rm-quick-filters {
       padding: 8px 12px;
       display: flex;
@@ -1601,9 +1602,10 @@
     .rm-document-controls > .rm-quick-filters { flex-wrap:wrap; padding:0; overflow:visible; background:transparent; }
     .rm-document-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px 8px; }
     .rm-document-actions > .btn { min-height:44px; }
-    .rm-document-summary-tools { display:flex; justify-content:flex-end; }
     .rm-document-summary-card { display:grid; gap:6px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow-wrap:anywhere; }
-    .rm-document-summary-card .entity-link,.rm-document-summary-tools > button { min-height:44px; }
+    .rm-document-summary-card .entity-link { min-height:44px; }
+    .rm-document-summary-card .copy-value { gap:4px; }
+    .rm-document-summary-card .copy-value > button { width:44px; height:44px; }
     .rm-document-summary-card small { display:block; color:var(--text-2); }
     .design-document-related { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
     .design-document-related section { padding:8px 10px; border:1px solid var(--line); border-radius:8px; }
@@ -9351,7 +9353,7 @@ return {orders,financeCustomers};})();
       const task = group[0];
       const source = documentTaskDemoKey(task);
       const device = mobile ? 'mobile' : 'desktop';
-      const title = source ? `<button type="button" class="entity-link" data-action="document-summary-source" data-device="${device}" data-value="${escapeHTML(source)}" aria-haspopup="dialog">${escapeHTML(source)}</button><small>${group.length} 项匹配</small>` : '独立事项';
+      const title = source ? `${copyValue(source, `<button type="button" class="entity-link" data-action="document-summary-source" data-device="${device}" data-value="${escapeHTML(source)}" aria-haspopup="dialog">${escapeHTML(source)}</button>`)}<small>${group.length} 项匹配</small>` : '独立事项';
       const item = `<button class="entity-link" data-action="${mobile ? 'mobile-open-task' : 'open-task'}" data-id="${escapeHTML(task.id)}">${escapeHTML(task.title)}</button> ${renderTaskListBadge(task)}`;
       const owner = `${escapeHTML(task.role)} · ${escapeHTML(demoAssignee(task))}`;
       if (mobile) return `<article class="rm-document-summary-card"><div>${title}</div><div>${item}</div><div>${owner} · ${escapeHTML(demoTaskTime(task))}</div></article>`;
@@ -9364,8 +9366,8 @@ return {orders,financeCustomers};})();
         return `<section aria-label="${history?'本单处理记录':'本单待处理'}"><strong>${history?'处理记录':'待处理'} ${related.length} 项</strong>${related.length ? `<ul>${related.map(row=>renderDocumentTaskDemoRecord(row,mobile)).join('')}</ul>` : '<p>暂无记录</p>'}</section>`;
       }).join('')}</div>`;
     }
-    function documentSummaryDemoToggle(mobile, pressed) {
-      return `<button type="button" class="btn ${pressed?'primary':''}" data-action="document-summary-toggle" data-device="${mobile?'mobile':'desktop'}" aria-pressed="${Boolean(pressed)}">按单据汇总</button>`;
+    function documentSummaryDemoToggle(pressed) {
+      return `<button type="button" class="btn ${pressed?'primary':''}" data-action="document-summary-toggle" data-device="desktop" aria-pressed="${Boolean(pressed)}">按单据汇总</button>`;
     }
     function renderProgressPage() {
       if(state.progressView==='statistics')return renderStatisticsPage();
@@ -19130,7 +19132,7 @@ return {orders,financeCustomers};})();
       const header = `<section class="module-tabs-row"><h1>任务管理</h1>${scope}${trackingEntry}${renderPageActions(examples)}</section>`;
       if (state.previewState !== 'data') return header + renderDataState({title:'任务管理'});
       const grouped=state.boardMode==='all' && state.taskGrouping==='documents';
-      const documentSwitch=state.boardMode==='all'?documentSummaryDemoToggle(false,grouped):'';
+      const documentSwitch=state.boardMode==='all'?documentSummaryDemoToggle(grouped):'';
       const trackingViews=`<div class="task-toolbar-view-switch"><div class="segment task-tracking-tabs" aria-label="跟踪内容">${[['tracking','流程进度'],['followups','单项跟进'],['exceptions','异常跟踪']].map(([key,label])=>`<button data-action="tracking-view" data-value="${key}" class="${(state.boardMode==='exceptions'?'exceptions':followups?'followups':'tracking')===key?'active':''}" aria-pressed="${(state.boardMode==='exceptions'?'exceptions':followups?'followups':'tracking')===key}">${label}</button>`).join('')}</div></div>`;
       if (state.boardMode==='exceptions') return `${header}${renderExceptionRecordsDemo(trackingViews)}`;
       if (followups) {
@@ -20021,13 +20023,16 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
         <div class="rm-card-foot"><span class="skeleton-line" style="width:40%"></span><span class="skeleton-line" style="width:28%"></span></div>
       </div></article>`;
     }
-    function renderMobileTaskResults(rows, visibleRows, history) {
+    function renderMobileTaskResults(rows, visibleRows) {
       const value=state.mobilePreviewState;
       if(value==='loading') return `<span role="status">正在加载任务</span>${Array.from({length:4},renderMobileTaskPlaceholder).join('')}`;
       if(value==='switching') return '<div class="rm-empty" role="status">正在加载当前栏目任务</div>';
       if(value==='empty'||value==='filtered') return `<div class="rm-empty"><div><strong>${value==='empty'?'当前范围暂无记录':'没有符合条件的记录'}</strong>${value==='filtered'?'<button class="btn" data-action="mobile-state-clear">清除条件</button>':''}</div></div>`;
       const feedback=value==='refreshing'?'正在刷新，保留当前内容':value==='refresh-error'?'刷新失败，仍显示上次结果':value==='error'?'本次读取失败，条件已保留':'';
-      return `<div class="rm-state-feedback" role="${value.includes('error')?'alert':'status'}">${feedback}${value.includes('error')?'<br><button class="btn" data-action="mobile-state-retry">重新读取</button>':''}</div>${mobilePreviewHasRows(value)?`<div class="rm-state-records">${visibleRows.length?visibleRows.map(renderMobileTaskCard).join(''):'<div class="rm-empty"><div><strong>当前筛选下暂无任务</strong><span>调整搜索或筛选条件后重试</span></div></div>'}${history?`<p class="data-note rm-list-summary" role="status">已显示 ${visibleRows.length} / 共 ${rows.length} 条</p>`:''}${visibleRows.length<rows.length?`<button class="rm-more" data-action="mobile-more">再显示 ${Math.min(4,rows.length-visibleRows.length)} 条任务</button>`:''}</div>`:''}`;
+      const more=visibleRows.length<rows.length
+        ? state.mobileMain==='risk' ? `<button class="rm-more" data-action="mobile-more">再显示 ${Math.min(4,rows.length-visibleRows.length)} 条任务</button>` : '<div data-mobile-task-tail aria-hidden="true"></div>'
+        : '';
+      return `${feedback?`<div class="rm-state-feedback" role="${value.includes('error')?'alert':'status'}">${feedback}${value.includes('error')?'<br><button class="btn" data-action="mobile-state-retry">重新读取</button>':''}</div>`:''}${mobilePreviewHasRows(value)?`<div class="rm-state-records">${visibleRows.length?visibleRows.map(renderMobileTaskCard).join(''):'<div class="rm-empty"><div><strong>当前筛选下暂无任务</strong><span>调整搜索或筛选条件后重试</span></div></div>'}${more}</div>`:''}`;
     }
     function applyMobilePreviewState(value) {
       const previousRecords=mobilePreviewHasRows(state.mobilePreviewState)&&mobilePreviewHasRows(value)?document.querySelector('.rm-state-records'):null;
@@ -20061,8 +20066,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
         : isFollowups ? mobileSearchTrigger('mobile-followup-search') : taskSearchTrigger;
       const followup = isFollowups ? `${renderMobileListSearch('mobile-followup-search',state.mobileFollowupSearch,'单号/任务','搜索流转记录')}${demoTaskMatchesSearch(mobileFollowupTask,state.mobileFollowupSearch) ? renderMobileTaskCard(mobileFollowupTask) : '<div class="rm-empty">当前筛选下没有匹配记录</div>'}` : '';
       const optionCount = mobileTaskFilterCount();
-      const canGroup = isTasks && !trackingActive && !calendar;
-      const groups = canGroup && state.mobileDocumentSummary ? groupDocumentTaskDemo(rows) : null;
+      const groups = canGroupMobileTasks() && state.mobileDocumentSummary ? groupDocumentTaskDemo(rows) : null;
       const quickItems = state.mobileMain === 'risk'
         ? [['risk','风险',mobileQuickCounts.risk],['overdue','超时',mobileQuickCounts.overdue]]
         : [['all','全部',mobileQuickCounts.all],['approval','审批',mobileQuickCounts.approval],['risk','风险',mobileQuickCounts.risk],['overdue','超时',mobileQuickCounts.overdue]];
@@ -20082,13 +20086,11 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
               ${isTasks&&state.mobileTab==='todo'?renderTaskCalendarSwitch(true):''}
               ${risk ? taskSearchTrigger : ''}
             </div>
-            ${canGroup ? `<div class="rm-document-summary-tools">${documentSummaryDemoToggle(true,state.mobileDocumentSummary)}</div>` : ''}
             ${risk ? taskSearch : ''}
           </div>
           ${calendar?renderTaskCalendarDemo(getMobileReviewTasks().filter(task=>matchTaskDiscovery(task,mobileTaskDiscoveryDemo())&&(!state.mobileStatus||(state.mobileStatus==='blocked'?task.state==='阻塞':task.access==='actionable'))&&demoTaskMatchesSearch(task,state.mobileSearch)),true):`
-          ${history&&mobilePreviewHasRows(state.mobilePreviewState)?`<p class="data-note">已办任务 ${rows.length}${mobileHistorySummary()?` · ${mobileHistorySummary()}`:''}</p>`:''}
           <section class="rm-task-list" aria-busy="${['loading','switching','refreshing'].includes(state.mobilePreviewState)}" aria-label="${state.mobileMain === 'risk' ? '风险任务' : state.mobileTab === 'done' ? '已办任务' : '待办任务'}">
-            ${groups && mobilePreviewHasRows(state.mobilePreviewState) ? groups.length ? groups.slice(0,state.mobileVisibleCount).map(group=>renderDocumentTaskDemoRow(group,true)).join('') : '<div class="rm-empty">没有符合条件的任务</div>' : renderMobileTaskResults(rows,visibleRows,history)}
+            ${groups && mobilePreviewHasRows(state.mobilePreviewState) ? groups.length ? `${groups.slice(0,state.mobileVisibleCount).map(group=>renderDocumentTaskDemoRow(group,true)).join('')}${groups.length>state.mobileVisibleCount?'<div data-mobile-task-tail aria-hidden="true"></div>':''}` : '<div class="rm-empty">没有符合条件的任务</div>' : renderMobileTaskResults(rows,visibleRows)}
           </section>`}` }
         </div>
         ${renderMobileBottomNav()}
@@ -20245,16 +20247,23 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       </div>`;
     }
 
-    function mobileHistorySummary() {
-      const f=state.mobileHistory;
-      return [f.period==='custom'?`${f.from} 至 ${f.to}`:({today:'今天','7d':'近 7 天','30d':'近 30 天'}[f.period]),{done:'已完成',rejected:'已驳回',withdrawn:'已撤回'}[f.result]].filter(Boolean).join(' · ');
-    }
     function renderMobileHistoryOptions() {
       const f=state.mobileHistory;
       return `<div class="rm-popover-layer" data-action="mobile-options-bg"><section class="rm-filter-popover" role="dialog" aria-label="已办筛选">
         <div class="rm-sheet-head"><strong>已办筛选</strong><button class="rm-icon-button" data-action="mobile-options-close" aria-label="关闭筛选">${icon('close')}</button></div><div class="rm-filter-fields">
         <div class="rm-sheet-group rm-history-results"><span>处理结果</span><div class="rm-sheet-options">${[['','全部结果'],['done','已完成'],['rejected','已驳回'],['withdrawn','已撤回']].map(([key,label])=>`<button class="${f.result===key?'active':''}" data-action="mobile-history-result" data-value="${key}" aria-pressed="${f.result===key}">${label}<span class="filter-chip-count">${getMobileFilteredTasks({ignoreStatus:true}).filter(task=>!key||task.result===key).length}</span></button>`).join('')}</div></div>
+        ${renderMobileTaskDisplayOptions()}
         </div><div class="rm-sheet-foot"><button class="btn" data-action="mobile-history-reset" ${mobileTaskFilterCount()?'':'disabled'}>重置筛选</button><button class="btn" data-action="mobile-options-close" aria-label="关闭筛选">收起</button></div></section></div>`;
+    }
+    function canGroupMobileTasks() {
+      return state.mobileMain==='tasks' && (state.mobileTab==='done' || (state.mobileTab==='todo' && taskCalendarDemo.mobile.layout==='list'));
+    }
+    function renderMobileTaskDisplayOptions() {
+      if(!canGroupMobileTasks()) return '';
+      return `<div class="rm-sheet-group"><span>显示方式</span><div class="rm-sheet-options" role="group" aria-label="显示方式">${[['tasks','按任务'],['documents','按单据汇总']].map(([key,label])=>{
+        const selected=(key==='documents')===state.mobileDocumentSummary;
+        return `<button type="button" class="${selected?'active':''}" data-action="mobile-task-display" data-value="${key}" aria-pressed="${selected}">${label}</button>`;
+      }).join('')}</div></div>`;
     }
     function renderMobileOptionsSheet() {
       if(state.mobileMain==='tasks'&&state.mobileTab==='done') return renderMobileHistoryOptions();
@@ -20266,6 +20275,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
 
         <div class="rm-sheet-group"><span>任务状态</span><div class="rm-sheet-options">${statusOptions.map(([key,label]) => `<button class="${state.mobileStatus === key ? 'active' : ''}" data-action="mobile-status" data-value="${key}" aria-pressed="${state.mobileStatus===key}">${label}${calendar?'':`<span class="filter-chip-count">${getMobileFilteredTasks({ignoreStatus:true}).filter(task=>!key||(key==='blocked'?task.state==='阻塞':task.access==='actionable')).length}</span>`}</button>`).join('')}</div></div>
         ${calendar?'':`<div class="rm-sheet-group"><span>任务排序</span><div class="rm-sheet-options" role="group" aria-label="任务排序">${[['newest','最近进入'],['due','截止最早'],['oldest','等待最久']].map(([value,label])=>`<button class="${state.mobileSort===value?'active':''}" data-action="mobile-sort" data-value="${value}" aria-pressed="${state.mobileSort===value}">${label}</button>`).join('')}</div></div>`}
+        ${renderMobileTaskDisplayOptions()}
         </div><div class="rm-sheet-foot"><button class="btn" data-action="mobile-options-reset" ${mobileTaskFilterCount()?'':'disabled'}>重置筛选</button><button class="btn" data-action="mobile-options-close" aria-label="关闭筛选">收起</button></div>
       </section></div>`;
     }
@@ -20636,7 +20646,23 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       mountFormFullscreen();
     });
 
+    let mobileTaskTailObserver;
+    function mountMobileTaskTail(view) {
+      const tail=view.querySelector('[data-mobile-task-tail]');
+      if(!tail) return;
+      const scroll=tail.closest('.rm-scroll');
+      if(!scroll) return;
+      mobileTaskTailObserver=new IntersectionObserver(([entry])=>{
+        if(!entry.isIntersecting||!tail.isConnected) return;
+        const top=scroll.scrollTop;
+        state.mobileVisibleCount+=4;
+        renderView();
+        view.querySelector('#mobile-task-scroll').scrollTop=top;
+      },{root:scroll,rootMargin:'120px 0px'});
+      mobileTaskTailObserver.observe(tail);
+    }
     function renderView() {
+      mobileTaskTailObserver?.disconnect();
       if (window.parent !== window) window.parent.postMessage({
         type: 'ui-design-data-state-change',
         previewId: window.__ERP_UI_DESIGN_PREVIEW_ID__,
@@ -20672,6 +20698,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
         if (mobileTopSearch && resultScroll) mobileTopSearch.resultScroll = resultScroll.scrollTop;
         view.innerHTML = renderMobileTaskPreview();
         mountMobileTopSearch(view);
+        mountMobileTaskTail(view);
         if (state.mobileScreen === 'help') roleHelpPreview.mount();
       }
       else if (state.page === 'entity-form') {
@@ -20710,7 +20737,17 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
           const next=view.querySelector(selector);
           if(next&&previous&&next.children.length===previous.children.length){
             const value=next.querySelector('[aria-selected="true"]')?.dataset.value;
-            previous.querySelectorAll('button').forEach(button=>{const active=button.dataset.value===value;button.classList.toggle('active',active);button.setAttribute('aria-selected',String(active));});
+            const nextButtons=[...next.querySelectorAll('button')];
+            previous.querySelectorAll('button').forEach((button,index)=>{
+              const active=button.dataset.value===value;
+              button.classList.toggle('active',active);
+              button.setAttribute('aria-selected',String(active));
+              const newCount=nextButtons[index]?.querySelector('b');
+              const priorCount=button.querySelector('b');
+              if(newCount&&priorCount)priorCount.textContent=newCount.textContent;
+              else if(newCount)button.append(' ',newCount.cloneNode(true));
+              else priorCount?.remove();
+            });
             next.replaceWith(previous);
           }
           const tabs=view.querySelector(selector),selected=tabs?.querySelector('.active');
@@ -22758,11 +22795,15 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       else if (action === 'board-status') { state.boardStatus = target.dataset.value; state.boardPage=1; renderView(); }
       else if (action === 'board-page') { state.boardPage=Number(target.dataset.page); renderView(); }
       else if (action === 'document-summary-toggle') {
-        const { device } = target.dataset;
-        if (device === 'mobile') state.mobileDocumentSummary = !state.mobileDocumentSummary;
-        else state.taskGrouping = state.taskGrouping === 'documents' ? 'tasks' : 'documents';
+        state.taskGrouping = state.taskGrouping === 'documents' ? 'tasks' : 'documents';
         renderView();
-        document.querySelector(`[data-action="document-summary-toggle"][data-device="${device}"]`)?.focus({preventScroll:true});
+        document.querySelector('[data-action="document-summary-toggle"]')?.focus({preventScroll:true});
+      }
+      else if (action === 'mobile-task-display') {
+        state.mobileDocumentSummary=target.dataset.value==='documents';
+        state.mobileVisibleCount=4;
+        renderView();
+        document.querySelector(`[data-action="mobile-task-display"][data-value="${target.dataset.value}"]`)?.focus({preventScroll:true});
       }
       else if (action === 'document-summary-source') {
         const { device, value } = target.dataset;

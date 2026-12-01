@@ -1,8 +1,10 @@
 import path from 'node:path'
-import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
+import { cancelMobileListSearch, chooseMobileTaskDisplay, mobileSearchPage, scrollMobileTaskListToEnd, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { progressFixtureData } from './businessProgressFixtures.mjs'
 import { assertControlCursor } from './controlAffordanceAssertions.mjs'
 import { BUSINESS_ROUTE_PATHS } from '../../src/erp/utils/masterDataOrderView.mjs'
+import { assertTaskCopy } from './taskCopyAssertions.mjs'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
 async function assertMobileDocumentTaskLayout(assert, region, label) {
   const overflow = await region.evaluate((element) => [...element.querySelectorAll('div')]
@@ -101,7 +103,12 @@ payload: {},
       name: mobile ? 'unified-role-progress-mobile' : 'unified-role-progress-desktop',
       path: mobile ? '/m/sales/tasks' : '/erp/task-board',
       customerKey: 'yoyoosun',
-      ...(mobile ? { hasTouch: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 } : {}),
+      ...(mobile ? {
+        hasTouch: true,
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 3,
+        expectedConsoleErrorPatterns: [/\[path=\/m\/sales\/tasks\]: Failed to load resource: the server responded with a status of 503 \(Service Unavailable\).*\/rpc\/workflow:0:0$/u],
+      } : {}),
       adminProfile: {
         id: 1,
 username: 'style-role-progress-sales',
@@ -125,9 +132,14 @@ workPools: roles,
       workflowTaskFixtures: [...items, inaccessible, ...extraDocuments],
       beforeNavigate: async (page) => {
         documentCalls.length = 0
+        let failedAppend = false
         await page.route('**/rpc/workflow', (route) => {
           const { method, params = {} } = route.request().postDataJSON()
           if (params.document_view) documentCalls.push({ method, ...params })
+          if (mobile && params.document_view === 'groups' && params.document_offset === 20 && !failedAppend) {
+            failedAppend = true
+            return route.fulfill({ status: 503, json: {} })
+          }
           return route.fallback()
         })
         await page.route('**/rpc/business', (route) => {
@@ -148,32 +160,46 @@ workPools: roles,
         else await page.getByRole('tab', { name: '全部任务', exact: true }).click()
         const panel = page.getByRole('region', { name: '按单据汇总的任务列表', exact: true })
         const toggle = page.getByRole('button', { name: '按单据汇总', exact: true })
+        const related = page.getByRole('dialog', { name: '单据关联事项', exact: true })
         const documentButton = (region) => region.getByRole('button', { name: 'SO-0001 关联事项', exact: true })
-        const pending = panel.getByRole('region', { name: '本单待处理', exact: true })
-        const history = panel.getByRole('region', { name: '本单处理记录', exact: true })
+        const pending = related.getByRole('region', { name: '本单待处理', exact: true })
+        const history = related.getByRole('region', { name: '本单处理记录', exact: true })
         const pendingTask = pending.getByRole('button', { name: /跟进出货预约/u })
         const backLabel = '返回单据汇总'
         const desktopSearch = page.getByPlaceholder('搜单号、产品、物料')
         const desktopClass = page.getByRole('navigation', { name: '任务分类', exact: true }).getByRole('button', { name: /^异常处理/u })
+        const selectedClass = desktopClass.and(page.locator('[aria-pressed="true"]'))
         if (!mobile) {
           await desktopSearch.fill('SO-0001')
           await desktopSearch.press('Enter')
+          await page.waitForURL((url) => url.searchParams.get('q') === 'SO-0001')
           await desktopClass.click()
+          await selectedClass.waitFor()
         }
-        await toggle.click()
+        const toolbar = page.getByTestId('mobile-task-list-toolbar')
+        const toolbarHeight = mobile ? (await toolbar.boundingBox()).height : null
+        if (mobile) {
+          assert.equal(await toggle.count(), 0, '显示方式留在筛选面板')
+          await chooseMobileTaskDisplay(page, '按单据汇总')
+        } else await toggle.click()
         await panel.waitFor()
-        assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
+        if (!mobile) assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
         assert.equal(await page.getByRole('tab', { name: '按单据', exact: true }).count(), 0)
         if (mobile) {
           const cards = panel.getByRole('list', { name: '单据及独立事项', exact: true })
-          await panel.getByText(/共 22 个汇总项/u).waitFor()
-          assert.equal(await cards.locator(':scope > li').count(), 20)
-          const next = panel.getByRole('button', { name: '下一页', exact: true })
-          const geometry = await next.boundingBox()
-          assert(geometry.width >= 44 && geometry.height >= 44, '手机汇总分页是触控动作')
-          await next.click()
+          const rows = cards.locator(':scope > li')
+          await rows.nth(19).waitFor()
+          assert.equal(await rows.count(), 20)
+          assert(Math.abs((await toolbar.boundingBox()).height - toolbarHeight) <= 1, '切换显示方式不增加顶栏高度')
+          assert.equal(await panel.getByRole('navigation', { name: '单据汇总分页' }).count(), 0)
+          assert.equal(await panel.getByRole('button', { name: '下一页', exact: true }).count(), 0)
+          await scrollMobileTaskListToEnd(page)
+          const retry = panel.getByRole('button', { name: '重试', exact: true })
+          await retry.waitFor()
+          assert.equal(await rows.count(), 20, '追加失败保留已经读取的卡片')
+          await retry.click()
           await documentButton(panel).waitFor()
-          assert.equal(await cards.locator(':scope > li').count(), 2)
+          assert.equal(await rows.count(), 22)
           assert.equal(documentCalls.find(({ document_offset: offset }) => offset === 20)?.role_key, 'sales')
           for (const width of [390, 320]) {
             await page.setViewportSize({ width, height: 844 })
@@ -182,31 +208,40 @@ workPools: roles,
         } else {
           await panel.getByRole('table').waitFor()
           assert.equal(await desktopSearch.inputValue(), 'SO-0001')
-          assert.match(await desktopClass.getAttribute('aria-pressed'), /true/u)
+          assert(await selectedClass.isVisible(), '打开汇总后保留已应用的异常分类')
         }
 
         const source = documentButton(panel)
         await source.scrollIntoViewIfNeeded()
+        const copy = panel.getByRole('button', { name: '复制单号 SO-0001', exact: true })
+        const [entryBox, copyBox] = await Promise.all([source.boundingBox(), copy.boundingBox()])
+        const copyGap = copyBox.x - entryBox.x - entryBox.width
+        assert(copyGap >= 3 && copyGap <= 5 && Math.abs(entryBox.y + entryBox.height / 2 - copyBox.y - copyBox.height / 2) <= 1,
+          `短单号与复制同排：${JSON.stringify({ entryBox, copyBox })}`)
+        if (mobile) assert(copyBox.width >= 44 && copyBox.height >= 44, '手机短单号复制的触区至少 44px')
+        await assertTaskCopy(page, copy, 'SO-0001', { keyboard: !mobile })
+        assert.equal(await related.isVisible(), false, '复制单号不打开关联事项')
+        assert.equal(await source.getAttribute('aria-haspopup'), 'dialog')
+        const sourceElement = await source.elementHandle()
         const before = await source.boundingBox()
         await source.click()
         await pendingTask.waitFor()
         await history.getByText('处理结果：已按客户确认日期核对', { exact: true }).waitFor()
         assert.equal(await history.getByText('财务私有处理记录').count(), 0)
-        assert.equal(await source.getAttribute('aria-expanded'), 'true')
         assert.equal(await page.getByRole('dialog', { name: '流程跟踪', exact: true }).count(), 0)
-        assert(Math.abs((await source.boundingBox()).y - before.y) <= 1, '展开时保留单号所在行的位置')
-        if (mobile) await assertMobileDocumentTaskLayout(assert, panel, '展开后手机单据汇总 320px')
+        assert(Math.abs((await sourceElement.boundingBox()).y - before.y) <= 1, '展开时保留单号所在行的位置')
+        if (mobile) await assertMobileDocumentTaskLayout(assert, related, '展开后手机单据汇总 320px')
         await page.screenshot({ path: path.join(outputDir, `${mobile ? 'mobile' : 'desktop'}-document-summary-expanded.png`) })
-        await source.click()
+        await page.keyboard.press('Escape')
         await history.waitFor({ state: 'hidden' })
-        assert(await source.evaluate((node) => node === document.activeElement))
+        await source.and(page.locator(':focus')).waitFor()
+        if (mobile) await chooseMobileTaskDisplay(page, '按任务')
+        else await toggle.click()
+        await panel.waitFor({ state: 'hidden' })
+        if (mobile) await chooseMobileTaskDisplay(page, '按单据汇总')
+        else await toggle.click()
         await source.click()
         await pendingTask.waitFor()
-        await toggle.click()
-        await panel.waitFor({ state: 'hidden' })
-        await toggle.click()
-        await pendingTask.waitFor()
-        assert.equal(await source.getAttribute('aria-expanded'), 'true')
         await pendingTask.click()
         const taskDetail = mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
         await taskDetail.waitFor()
@@ -226,7 +261,20 @@ workPools: roles,
         assert.equal(result.data.task.task_status_key, 'done')
         const receipt = mobile ? page.getByTestId('mobile-task-receipt-screen') : taskDetail
         await receipt.getByRole('button', { name: backLabel, exact: true }).last().click()
+        await taskDetail.waitFor({ state: 'hidden' })
         await history.getByText(`处理结果：${resultText}`, { exact: true }).waitFor()
+        await waitForFiniteAnimations(page, { selector: '.ant-drawer' })
+        if (!mobile) {
+          const focus = await related.evaluate((node) => ({
+            inside: document.activeElement?.closest('.ant-drawer') === node.closest('.ant-drawer'),
+            tag: document.activeElement?.tagName,
+            layer: document.activeElement?.closest('.ant-drawer')?.className,
+          }))
+          assert(focus.inside, `桌面回执返回关联事项后恢复抽屉内焦点：${JSON.stringify(focus)}`)
+        }
+        await page.keyboard.press('Escape')
+        await related.waitFor({ state: 'hidden' })
+        await source.and(page.locator(':focus')).waitFor()
         if (mobile) {
           const searchPage = mobileSearchPage(page)
           const search = searchPage.getByPlaceholder('搜任务或单号')
@@ -240,19 +288,23 @@ workPools: roles,
           await filter.getByRole('group', { name: '单据类型', exact: true }).getByRole('button', { name: '销售订单', exact: true }).click()
           await filter.getByRole('button', { name: '关闭筛选', exact: true }).click()
           await documentButton(searchPage).waitFor()
-          const groupSearchToggle = searchPage.getByRole('button', { name: '按单据汇总', exact: true })
-          await groupSearchToggle.click()
+          await chooseMobileTaskDisplay(page, '按任务', searchPage)
           await searchPage.getByText('确认包装规格', { exact: true }).waitFor()
           assert.equal(await search.inputValue(), 'SO-0001')
-          await groupSearchToggle.click()
+          await chooseMobileTaskDisplay(page, '按单据汇总', searchPage)
           await documentButton(searchPage).click()
-          await searchPage.getByRole('region', { name: '本单处理记录', exact: true }).getByText(`处理结果：${resultText}`, { exact: true }).waitFor()
+          await related.getByRole('region', { name: '本单处理记录', exact: true }).getByText(`处理结果：${resultText}`, { exact: true }).waitFor()
           assert(documentCalls.some((call) => call.method === 'list_role_tasks' && call.keyword === 'SO-0001' && call.view_key === 'todo' && call.source_type === 'sales_order'))
+          await page.keyboard.press('Escape')
+          await related.waitFor({ state: 'hidden' })
           await cancelMobileListSearch(page)
           await page.getByTestId('mobile-role-nav-progress').click()
         } else {
           assert.equal(await desktopSearch.inputValue(), 'SO-0001')
-          assert(documentCalls.some((call) => call.method === 'get_task_board' && call.keyword === 'SO-0001' && call.lane_key === 'exception'))
+          const groups = documentCalls.filter((call) => call.document_view === 'groups')
+            .map(({ method, keyword, lane_key }) => ({ method, keyword, lane: lane_key }))
+          assert(groups.some(({ method, keyword, lane }) => method === 'get_task_board' && keyword === 'SO-0001' && lane === 'exception'),
+            `桌面单据汇总沿用搜索和异常分类：${JSON.stringify(groups)}`)
           await page.locator('.erp-admin-menu:visible').getByRole('menuitem', { name: '进度看板', exact: true }).click()
         }
         assert.equal(await page.getByRole('tab', { name: '经营统计', exact: true }).count(), 0)
