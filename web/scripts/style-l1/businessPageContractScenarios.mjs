@@ -654,7 +654,9 @@ export function createBusinessPageContractScenarios({
       verify: async (page) => {
         await expectHeading(page, '物料清单（BOM）')
         await selectFirstBusinessRecord(page)
-        await expectText(page, '当前操作')
+        const actions = page.locator('.erp-business-selection-action-bar[aria-label="当前操作"]')
+        await actions.getByRole('group', { name: '打印与输出', exact: true }).waitFor()
+        assert.equal(await actions.getByText('当前操作', { exact: true }).filter({ visible: true }).count(), 0)
         const bomOverflowOpen = await exposeSelectionActionOverflow(page)
         for (const label of ['打印物料明细', '打印色卡', '打印作业指导书']) {
           await expectButton(page, label)
