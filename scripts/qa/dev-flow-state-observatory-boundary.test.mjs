@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
+import { DEV_WORKSPACE_TOOLS } from "../../web/src/dev-workbench/config/devWorkspaceTools.mjs";
 
 import {
   DEV_FLOW_STATE_CATALOG,
@@ -115,9 +116,16 @@ test("dev flow state observatory: the complete role flow is primary and technica
   assert.doesNotMatch(read('web/src/dev-workbench/pages/DevFlowStateObservatoryPage.jsx'), /value: 'rules', label:/u);
   assert.match(read('web/src/dev-workbench/config/devRoutes.mjs'), /route: DEV_BUSINESS_RULES_ROUTE,\s+label: '业务规则'/u);
   assert.match(shared, /label: '状态流转'/u);
-  assert.match(page, /items=\{primaryViewKey\(view\) === 'tracking' \? TRACKING_VIEWS : TECHNICAL_VIEWS\}/u);
+  assert.match(page, /primaryView === 'tracking' \? \(\s*<DevTaskNav[^>]*items=\{TRACKING_VIEWS\}/u);
   assert.match(page, /resolveDevFlowViewRoute/u);
-  assert.match(page, /items=\{PRIMARY_VIEWS\}/u);
+  const explorer = DEV_WORKSPACE_TOOLS.find(({ key }) => key === "flow-explorer");
+  assert.deepEqual(explorer.views.map(({ route, search }) => route + search), [
+    "/__dev/flow-explorer",
+    "/__dev/status-flows",
+    "/__dev/status-flows?view=tracking",
+    "/__dev/flow-explorer?view=design",
+  ]);
+  assert.match(page, /<DevPageHeader\s+[\s\S]+?onWorkspaceViewChange=/u);
   assert.equal(DEV_FLOW_STATE_DEFAULT_VIEW, "chain");
   assert.equal(DEV_FLOW_STATE_CATALOG.businessChainOverview.label, "订单全流程（销售到出货）");
   assert.match(guide, /<FinanceRelationshipsView/u);
@@ -300,6 +308,7 @@ test("dev flow state observatory: deep links clear stale selections, fail closed
     "flow_stage",
     "flow_substep",
     "flow_tab",
+    "flow_port_node",
     "flow_exception",
     "flow_decision",
     "flow_exception_step",
@@ -367,7 +376,8 @@ test("dev flow state observatory: customer review print is generated from the sh
   assert.match(model, /catalog\.businessChains/u);
   assert.match(model, /catalog\.businessChainOverview/u);
   assert.match(model, /buildDevBusinessChainProjection/u);
-  assert.match(model, /chain\.acceptanceScenarios/u);
+  assert.match(model, /WorkflowTaskDiscoveryCatalog as taskCatalog/u);
+  assert.match(model, /exceptionGuides: taskCatalog\.exception_guides/u);
   assert.doesNotMatch(model, /EXCEPTION_PATTERN|EXCEPTION_GROUPS/u);
   assert.doesNotMatch(model, /const BUSINESS_CHAIN_DEFINITIONS/u);
   assert.match(printView, /data-customer-review-print-root/u);
