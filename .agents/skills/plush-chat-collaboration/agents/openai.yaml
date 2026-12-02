@@ -1,0 +1,4 @@
+interface:
+  display_name: "Plush Chat Collaboration"
+  short_description: "保留用户原话，整理本地改动与实测结果，按授权与 Chat 协作"
+  default_prompt: "使用 $plush-chat-collaboration 准备本轮给 Chat 的材料，逐字保留我的原话，分别列出代码差异、实测结果和 Codex 建议。"

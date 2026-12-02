@@ -2,12 +2,13 @@
 
 本目录只保存 plush-toy-erp 的专项 SOP。长期规则在 `AGENTS.md`，项目事实在正式 docs、代码、migration 和测试；通用工作流复用当前宿主已发现的用户 Skill，不在项目版重复。
 
-当前 11 个 Skill 按请求动作、对象与影响选择一个主入口；只有当前判断需要时才读取分支/引用或补充其他 Skill。切换后继续同一目标的已授权工作，不逐个执行或逐层向甲方确认；当前技能目录已能定位时无需重复读取本索引。
+当前 12 个 Skill 按请求动作、对象与影响选择一个主入口；只有当前判断需要时才读取分支/引用或补充其他 Skill。切换后继续同一目标的已授权工作，不逐个执行或逐层向甲方确认；当前技能目录已能定位时无需重复读取本索引。
 
 | Skill                                     | 适用范围                                                                                                                               |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `$plush-capability-evidence-audit`        | 只读审计“做到哪、还缺什么、能否发布/交付”，分开代码、本地 QA、运行态、目标发布、恢复和客户验收                                         |
 | `$plush-code-review-governance`           | review diff/commit/worktree；按触达面路由到领域、页面、打印和测试检查                                                                  |
+| `$plush-chat-collaboration`              | 与指定 Chat 讨论本地改动，保留用户原话，按授权提供本轮差异、实测结果与建议 |
 | `$plush-docs-governance`                  | 当前真源、文档清单、中文文件名、读者路径和 `progress.md`                                                                               |
 | `$plush-domain-boundary-governance`       | Workflow / Fact、Product Core、客户差异、schema/migration 设计与生成、usecase/API/RBAC、字段真源和数据增长与容量设计                      |
 | `$plush-git-conflict-coordination`        | 由当前提交会话核清混合改动、归属与依赖，验证后串行提交 |
