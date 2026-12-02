@@ -99,6 +99,22 @@ test('dev flow state query removes a stale single-chain node from the overview',
   })
 })
 
+test('节点端口选择只在履约端口页保留，其他视图继续保留岗位范围', () => {
+  const node = 'flow_port_node=node%3Agenerated_purchase_order'
+  assert.deepEqual(canonicalize(`flow_tab=ports&${node}&flow_role=engineering`), {
+    changed: false,
+    query: `flow_tab=ports&${node}&flow_role=engineering`,
+  })
+  assert.deepEqual(canonicalize(`flow_tab=exceptions&${node}&flow_role=engineering`), {
+    changed: true,
+    query: 'flow_tab=exceptions&flow_role=engineering',
+  })
+  assert.deepEqual(canonicalize(`view=tracking&flow_tab=ports&${node}&flow_role=engineering`), {
+    changed: true,
+    query: 'view=tracking&flow_role=engineering',
+  })
+})
+
 test('dev flow state query preserves unknown values for fail-closed validation', () => {
   assert.deepEqual(
     canonicalize('view=facts&fact=fact.retired&task_id=abc&extra=1'),

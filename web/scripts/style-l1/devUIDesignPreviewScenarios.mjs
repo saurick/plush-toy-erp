@@ -1,6 +1,6 @@
 import { UI_DESIGN_PREVIEW_TIMEOUT_MS } from '../../src/dev-workbench/config/devUIDesign.mjs'
 import { DEV_DELIVERY_TARGETS } from '../../src/dev-workbench/config/devDelivery.mjs'
-import { chooseSelectOption } from './selectControlActions.mjs'
+import { chooseSelectOption, readSelectValue } from './selectControlActions.mjs'
 import { chooseUIDesignMode, chooseUIDesignScene, chooseUIDesignState, openUIDesignMobileTasks, visibleUIDesignFrame as frameSelector } from './devUIDesignNavigation.mjs'
 import { assertBusinessNoteTextAreas } from './businessFormPageAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -20,7 +20,7 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
     return frame
   }
   const openSamples = (page) => page.getByRole('tab', { name: '组件样例', exact: true }).click()
-  const returnToPreview = (page) => page.getByRole('tab', { name: '可交互设计', exact: true }).click()
+  const returnToPreview = (page) => page.getByRole('tab', { name: '交互原稿', exact: true }).click()
   const assertMobilePreviewFits = async (page, frame) => {
     assert.equal(await frame.locator('#sidebar, #topbar, .scrim, [data-action="open-nav"]').count(), 0, '手机版只挂载手机导航')
     const clipped = await frame.locator('.mobile-preview-stage').evaluate((stage) => {
@@ -834,7 +834,7 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         }
         await page.getByRole('tab', { name: '设计说明', exact: true }).click()
         await page.locator('.erp-design-document-shell').waitFor()
-        await page.getByRole('tab', { name: '可交互设计', exact: true }).click()
+        await page.getByRole('tab', { name: '交互原稿', exact: true }).click()
         await waitReady(page)
         assert.equal(await frame.getByRole('tab', { name: '异常处理', exact: true }).getAttribute('aria-selected'), 'true')
         await chooseUIDesignMode(page, '手机版')
@@ -867,12 +867,12 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         const switcher = await topTabs.elementHandle()
         const preview = page.locator(frameSelector)
         const previewWindow = await preview.elementHandle()
-        await frame.getByRole('table', { name: '开发工具对照', exact: true }).waitFor()
+        await frame.getByRole('region', { name: '从当前任务开始', exact: true }).waitFor()
         await topTabs.getByRole('tab', { name: '组件样例', exact: true }).click()
         await page.getByRole('region', { name: '组件设计', exact: true }).waitFor()
         await preview.waitFor({ state: 'hidden' })
-        await topTabs.getByRole('tab', { name: '可交互设计', exact: true }).click()
-        await frame.getByRole('table', { name: '开发工具对照', exact: true }).waitFor()
+        await topTabs.getByRole('tab', { name: '交互原稿', exact: true }).click()
+        await frame.getByRole('region', { name: '从当前任务开始', exact: true }).waitFor()
         assert(await previewWindow.evaluate((node) => node.isConnected), '组件样例往返保留原工作台预览')
         assert(await switcher.evaluate((node) => node.isConnected), '预览与样例共用同一页签条')
 
@@ -882,15 +882,38 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         await heading.getByRole('button', { name: '刷新演示', exact: true }).waitFor()
         assert.equal(await frame.locator('.dev-page-tools').count(), 0, '原型与正式工作台同步移除页面工具')
 
-        const testingNav = navigation.getByRole('group', { name: '测试验证工作入口', exact: true })
+        const home = frame.getByRole('tablist', { name: '工作总览视图' })
+        assert.deepEqual(await home.getByRole('tab').allTextContents(), ['任务入口', '工具目录', '最近活动'])
+        const journeys = frame.getByRole('region', { name: '从当前任务开始', exact: true })
+        assert.deepEqual(await journeys.getByRole('heading', { level: 3 }).allTextContents(), ['追查采购拒收', '实施客户配置', '核对用例与执行证据', '准备交付并核验环境'])
+        assert.equal(await journeys.getByRole('navigation', { name: '常用工具直达' }).locator('a,button').count(), 6)
+        await home.getByRole('tab', { name: '工具目录' }).click()
+        await frame.getByRole('table', { name: '开发工具对照', exact: true }).waitFor()
+        await home.getByRole('tab', { name: '最近活动' }).click()
+        assert.equal(await frame.getByRole('link', { name: '查看工作台的最近活动' }).getAttribute('href'), '/__dev?view=recent')
+        const testingNav = navigation.getByRole('group', { name: '质量验证工作入口', exact: true })
         const testingTool = (name) => testingNav.getByRole('button', { name, exact: true })
-        assert.deepEqual(await testingNav.getByRole('button').allTextContents(), ['测试总览', '链路实测', '本地覆盖报告', '完整回归', '压力报告', 'CI 与服务器', '历史验证记录', '关键测试用例', '测试数据', '测试指引', '质量门禁'])
+        assert.deepEqual(await testingNav.getByRole('button').allTextContents(), ['验证总览', '用例与覆盖', '执行与证据', '测试数据', 'CI 与门禁'])
+        const chooseTestingTool = async (name) => {
+          const [tool, view] = ({
+            '测试总览': ['验证总览'],
+            '本地覆盖报告': ['用例与覆盖', '代码覆盖'],
+            '完整回归': ['执行与证据', '完整回归'],
+            '压力报告': ['执行与证据', '性能与对账'],
+            'CI 与服务器': ['CI 与门禁'],
+            '关键测试用例': ['用例与覆盖'],
+            '测试指引': ['验证总览', '测试指引'],
+          })[name]
+          const entry = testingTool(tool)
+          if (await entry.getAttribute('aria-current') !== 'page' || !view) await entry.click()
+          if (view) await frame.getByRole('navigation', { name: `${tool}视图`, exact: true }).getByRole('button', { name: view, exact: true }).click()
+        }
         assert.equal(await testingNav.locator('[aria-current="page"]').count(), 0)
         const menuTools = navigation.locator('.dev-nav-tool')
         const expandedTools = await menuTools.allTextContents()
-        await testingTool('本地覆盖报告').click()
+        await chooseTestingTool('本地覆盖报告')
         await heading.getByRole('heading', { name: '本地覆盖报告', exact: true }).waitFor()
-        assert.equal(await navigation.locator('[aria-current="page"]').innerText(), '本地覆盖报告')
+        assert.equal(await navigation.locator('[aria-current="page"]').innerText(), '用例与覆盖')
         const coverageTabs = heading.getByRole('tablist', { name: '本地覆盖报告视图' })
         assert.deepEqual(await coverageTabs.getByRole('tab').allTextContents(), ['代码覆盖', '业务场景', '门禁结果', '运行与验收'])
         await coverageTabs.evaluate((node) => { node.dataset.qaOriginalTabs = 'true' })
@@ -898,7 +921,7 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         await frame.getByRole('heading', { name: '业务场景', exact: true }).waitFor()
         assert.equal(await coverageTabs.getAttribute('data-qa-original-tabs'), 'true', '专题切换页签复用同一节点')
         assert.deepEqual(await menuTools.allTextContents(), expandedTools, '进入和切换测试报告保持四组目录和原顺序')
-        await testingTool('测试总览').click()
+        await chooseTestingTool('测试总览')
         const verification = frame.locator('.dev-verification-preview')
         const recent = verification.getByRole('table', { name: '最近验证结果', exact: true })
         await recent.getByText('仅有历史覆盖报告', { exact: true }).waitFor()
@@ -929,16 +952,16 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         await verification.getByText('报告概况与定义核对', { exact: true }).waitFor()
         await auditTabs.getByRole('tab', { name: '链路结果', exact: true }).click()
         await allSteps.getByRole('heading', { name: '采购下单到入库应付 · 步骤', exact: true }).waitFor()
-        await verification.getByLabel('实测批次').selectOption('historical')
+        await chooseSelectOption(execution.getByRole('combobox', { name: '实测批次', exact: true }), 'historical')
         assert.equal(await execution.getByText('运行回执未登记', { exact: true }).count(), 1)
         await execution.getByText('批次与运行命令', { exact: true }).click()
         await execution.getByText('未证明', { exact: true }).waitFor()
         await heading.getByRole('button', { name: '返回测试总览', exact: true }).click()
         for (const name of ['本地覆盖报告', '完整回归', '压力报告']) {
-          await testingTool(name).click()
+          await chooseTestingTool(name)
           await frame.getByRole('link', { name: '打开正式报告', exact: true }).waitFor()
         }
-        await testingTool('CI 与服务器').click()
+        await chooseTestingTool('CI 与服务器')
         const ciTabs = heading.getByRole('tablist', { name: 'CI 与服务器视图', exact: true })
         assert.deepEqual(await ciTabs.getByRole('tab').allTextContents(), ['流水线与报告', '浏览器作业', '目标环境'])
         await ciTabs.getByRole('tab', { name: '流水线与报告', selected: true }).waitFor()
@@ -959,12 +982,12 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         await frame.getByText('1 / 2 项', { exact: true }).waitFor()
         await jobFilter.fill('未证明')
         await jobs.getByRole('rowheader', { name: 'quality_browser 2/2', exact: true }).waitFor()
-        await testingTool('关键测试用例').click()
+        await chooseTestingTool('关键测试用例')
         const rules = frame.getByRole('region', { name: '关键测试用例示例', exact: true })
         const ruleSource = rules.getByRole('combobox', { name: '覆盖报告来源' })
-        assert.equal(await ruleSource.inputValue(), 'snapshot')
+        assert.equal(await readSelectValue(ruleSource), 'snapshot')
         await rules.getByText('隔离数据库证据', { exact: true }).waitFor()
-        await ruleSource.selectOption('workspace')
+        await chooseSelectOption(ruleSource, 'workspace')
         await rules.getByText('暂无覆盖回执', { exact: false }).waitFor()
         const ruleSearch = rules.getByRole('searchbox', { name: '搜索关键规则', exact: true })
         await ruleSearch.fill('库存')
@@ -972,7 +995,7 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         const ruleTable = rules.getByRole('table', { name: '关键规则样例', exact: true })
         await ruleTable.getByRole('rowheader', { name: '库存入账失败时回滚', exact: true }).waitFor()
         assert.equal(await ruleTable.getByRole('rowheader').count(), 1)
-        await testingTool('测试指引').click()
+        await chooseTestingTool('测试指引')
         const guide = heading.getByRole('tablist', { name: '测试指引视图', exact: true })
         const guideTools = heading.locator('details[data-preview-popup]').filter({ hasText: '范围与命令' })
         await guideTools.locator('summary').click()
@@ -993,18 +1016,18 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         await receipt.getByRole('button', { name: '关闭', exact: true }).click()
         await receipt.waitFor({ state: 'hidden' })
         assert.equal(await step.evaluate((element) => element.ownerDocument.activeElement === element), true)
-        const batch = chainMap.getByLabel('实测批次', { exact: true })
-        await batch.selectOption('focused')
+        const batch = chainMap.getByRole('combobox', { name: '实测批次', exact: true })
+        await chooseSelectOption(batch, 'focused')
         assert.equal(await production.getAttribute('aria-expanded'), 'true')
         const rework = chainMap.getByRole('button', { name: '生产异常决策与执行', exact: true })
         assert.match(await rework.innerText(), /当批阻断/u)
         await rework.click()
         await chainDetail.getByText('当批阻断', { exact: true }).waitFor()
-        await batch.selectOption('empty')
+        await chooseSelectOption(batch, 'empty')
         await chainMap.getByText('暂无链路实测回执（设计样例）', { exact: true }).waitFor()
         await chainDetail.getByRole('button', { name: '收起链路', exact: true }).click()
         assert.equal(await rework.evaluate((element) => element.ownerDocument.activeElement === element), true)
-        await batch.selectOption('broad')
+        await chooseSelectOption(batch, 'broad')
         await guide.getByRole('tab', { name: '全项目测试流程', exact: true }).click()
         const map = verification.getByRole('region', { name: '全项目测试流程', exact: true })
         await map.getByRole('button', { name: '测试流程总览', exact: true }).waitFor()
@@ -1022,11 +1045,11 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         await reader.waitFor({ state: 'hidden' })
         assert.equal(await ciStep.getAttribute('aria-pressed'), 'true')
         assert.equal(await ciReceipt.evaluate((element) => element.ownerDocument.activeElement === element), true)
-        await testingTool('测试总览').click()
+        await chooseTestingTool('测试总览')
         await assertNoHorizontalOverflow(page)
         await page.screenshot({ path: path.join(outputDir, 'ui-design-testing-overview-4k.png') })
-        await navigation.getByRole('button', { name: '交付运维', exact: true }).click()
-        const deliveryTabs = frame.getByRole('tablist', { name: '交付运维视图', exact: true })
+        await navigation.getByRole('button', { name: '交付准备', exact: true }).click()
+        const deliveryTabs = frame.getByRole('tablist', { name: '交付实施视图', exact: true })
         assert.deepEqual(await deliveryTabs.getByRole('tab').allTextContents(), ['交付任务', '环境证据'])
         await deliveryTabs.getByRole('tab', { name: '环境证据', exact: true }).click()
         await frame.getByRole('table', { name: '环境证据样例' }).waitFor()
@@ -1034,7 +1057,7 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         await deliveryTabs.getByRole('tab', { name: '交付任务', exact: true }).click()
         await frame.getByRole('button', { name: '管理版本与部署', exact: true }).click()
         await heading.getByRole('heading', { name: '版本发布', exact: true }).waitFor()
-        assert.equal(await navigation.locator('[aria-current="page"]').innerText(), '版本发布')
+        assert.equal(await navigation.locator('[aria-current="page"]').innerText(), '版本与环境')
         const environment = heading.getByRole('combobox', { name: '部署环境', exact: true })
         const versionTabs = heading.getByRole('tablist', { name: '版本发布视图', exact: true })
         const versionTabNames = ['版本与部署', '发布检查', '发布与部署耗时', '操作记录']
@@ -1082,7 +1105,7 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         await frame.getByRole('button', { name: '确认样例条件齐备', exact: true }).click()
         await frame.getByRole('button', { name: '核对并准备版本发布', exact: true }).click()
         await frame.getByRole('button', { name: '确认演示', exact: true }).click()
-        await navigation.getByRole('button', { name: '交付运维', exact: true }).click()
+        await navigation.getByRole('button', { name: '交付准备', exact: true }).click()
         await frame.getByRole('button', { name: '读取演示结果', exact: true }).click()
         await frame.getByRole('dialog', { name: '演示操作回执', exact: true }).waitFor()
         await frame.getByRole('button', { name: '返回工作台', exact: true }).click()
@@ -1092,7 +1115,7 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         await frame.getByRole('heading', { name: '证据暂时无法读取', exact: true }).waitFor()
         await frame.getByRole('button', { name: '重新读取', exact: true }).click()
         await frame.getByRole('region', { name: '交付运维任务' }).waitFor()
-        assert.equal(await testingTool('本地覆盖报告').isVisible(), true, '返回其他责任区后继续显示测试专题')
+        assert.equal(await testingTool('用例与覆盖').isVisible(), true, '返回其他责任区后继续显示测试专题')
         assert.deepEqual(writes, [], '交互设计预览不会调用工作台写接口')
         await assertNoHorizontalOverflow(page)
         const innerOverflow = await frame.locator('body').evaluate((node) => node.scrollWidth - node.clientWidth)
@@ -1100,9 +1123,9 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         await page.screenshot({ path: path.join(outputDir, 'ui-design-workbench-sync-4k.png') })
 
         await page.setViewportSize({ width: 1280, height: 720 })
-        await navigation.getByRole('button', { name: '版本发布', exact: true }).click()
+        await navigation.getByRole('button', { name: '版本与环境', exact: true }).click()
         await heading.getByRole('heading', { name: '版本发布', exact: true }).waitFor()
-        const coverage = testingTool('本地覆盖报告')
+        const coverage = testingTool('用例与覆盖')
         const position = await coverage.evaluate((item) => {
           const nav = item.closest('nav')
           const viewport = nav.getBoundingClientRect()
@@ -1113,7 +1136,7 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         assert(position.scrollTop > 0 && position.visible, '设计稿目录滚动后仍完整显示覆盖报告入口')
         const coverageBox = await coverage.boundingBox()
         await page.mouse.click(coverageBox.x + coverageBox.width / 2, coverageBox.y + coverageBox.height / 2)
-        await heading.getByRole('heading', { name: '本地覆盖报告', exact: true }).waitFor()
+        await heading.getByRole('heading', { name: '关键测试用例', exact: true }).waitFor()
         assert.equal(await navigation.evaluate((nav) => nav.scrollTop), position.scrollTop, '设计稿切换到可见测试入口时保留同一目录滚动位置')
       },
     },
@@ -1155,7 +1178,7 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
           { width: 1024, height: 600 },
         ]) {
           await page.setViewportSize(viewport)
-          await page.getByRole('tab', { name: '可交互设计', exact: true }).click()
+          await page.getByRole('tab', { name: '交互原稿', exact: true }).click()
           await waitReady(page)
           await assertViewportFilled(reader)
           for (const name of ['设计说明', '设计依据']) {
@@ -1173,7 +1196,7 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
           return { top: node.scrollTop, height: node.clientHeight, scrollHeight: node.scrollHeight }
         })
         assert(scroll.scrollHeight > scroll.height && scroll.top > 0, '长文仍在阅读区内滚动')
-        await page.getByRole('tab', { name: '可交互设计', exact: true }).click()
+        await page.getByRole('tab', { name: '交互原稿', exact: true }).click()
         await waitReady(page)
         await openSamples(page)
         await page.getByRole('region', { name: '组件设计', exact: true }).waitFor()
@@ -1207,7 +1230,7 @@ export function createDevUIDesignPreviewScenarios({ assert, assertNoHorizontalOv
         await page.locator('.erp-design-document-shell').waitFor()
         const previewActions = page.locator('.erp-dev-ui-design-header').getByRole('group', { name: '预览操作', exact: true })
         assert.equal(await previewActions.count(), 0, '设计说明隐藏预览操作')
-        await page.getByRole('tab', { name: '可交互设计', exact: true }).click()
+        await page.getByRole('tab', { name: '交互原稿', exact: true }).click()
         await waitReady(page)
         assert.equal(await loginWindow.evaluate((node) => node.isConnected), true)
         assert.equal(await account.inputValue(), 'keep-preview-state')

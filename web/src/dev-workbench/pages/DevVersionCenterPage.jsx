@@ -142,47 +142,30 @@ export default function DevVersionCenterPage() {
                 <DeploymentUnitOutlined aria-hidden="true" />
               </span>
               <Title level={1} className="erp-dev-hub-title">
-                版本发布
+                版本与环境
               </Title>
             </div>
-            <section
-              className="erp-dev-workbench-header-context erp-dev-version-context"
-              aria-label="版本发布范围"
-            >
-              <DevCustomerScopeSelector
-                compact
-                label="客户"
-                note=""
-                scope={customerScope}
-                onChange={customerScope.selectCustomer}
-                disabled={isMutationRunning}
-                invalidDescription="当前甲方没有登记发布目标；版本、部署、回滚与目标状态读取均已停止。"
-              />
-
-              <div className="erp-dev-version-target-context">
-                <AppSelect
-                  className="erp-dev-version-target-select"
-                  label="部署环境"
-                  value={selectedTargetKey}
-                  allowClear={false /* 不可清空：版本、部署和回执始终以已登记环境为范围。 */}
-                  virtual={false}
-                  disabled={isMutationRunning}
-                  options={deploymentEnvironmentOptions}
-                  onChange={setSelectedTargetKey}
-                />
-                <SupplementalHelp
-                  label="数据保留方式"
-                  content={selectedTargetDefinition.dataBoundary}
-                  placement="bottom"
-                >
-                  数据保留方式
-                </SupplementalHelp>
-              </div>
-            </section>
           </div>
         }
+        workspaceNavigationDisabled={isMutationRunning}
+        onWorkspaceViewChange={({ search }, active) => {
+          if (!active) selectView(new URLSearchParams(search).get('view') || 'versions')
+          return true
+        }}
         tools={
           <div className="erp-dev-version-header-actions erp-dev-workbench-tools">
+            {['versions', 'overview'].includes(activeView) ? (
+              <Tooltip title={canDispatch ? '' : dispatchExplanation}>
+                <Button
+                  type={activeView === 'overview' ? 'primary' : 'default'}
+                  icon={<CloudUploadOutlined aria-hidden="true" />}
+                  disabled={!canDispatch}
+                  onClick={() => setReleaseModalOpen(true)}
+                >
+                  生成发布制品
+                </Button>
+              </Tooltip>
+            ) : null}
             <Button
               icon={<ReloadOutlined aria-hidden="true" />}
               loading={refreshBusy}
@@ -196,44 +179,64 @@ export default function DevVersionCenterPage() {
             </Text>
           </div>
         }
-        context={
-          <>
-            <div className="erp-dev-page-header__navigation">
-              <DevTaskNav
-                compact
-                idPrefix="dev-version"
-                ariaLabel="版本发布视图"
-                items={workspaceItems.map(({ key, label }) => ({ value: key, label }))}
-                value={activeView}
-                onChange={(view) => {
-                  if (view !== activeView) selectView(view)
-                }}
-              />
-            </div>
-            {['versions', 'overview'].includes(activeView) ? (
-              <div className="erp-dev-version-header__release">
-                <Tooltip title={canDispatch ? '' : dispatchExplanation}>
-                  <Button
-                    type={activeView === 'overview' ? 'primary' : 'default'}
-                    icon={<CloudUploadOutlined aria-hidden="true" />}
-                    disabled={!canDispatch}
-                    onClick={() => setReleaseModalOpen(true)}
-                  >
-                    生成发布制品
-                  </Button>
-                </Tooltip>
-              </div>
-            ) : null}
-          </>
-        }
       />
 
       <main className="erp-dev-hub-shell erp-dev-version-shell">
+        <section
+          className="erp-dev-workbench-header-context erp-dev-version-context"
+          aria-label="版本发布范围"
+        >
+          <DevCustomerScopeSelector
+            compact
+            label="客户"
+            note=""
+            scope={customerScope}
+            onChange={customerScope.selectCustomer}
+            disabled={isMutationRunning}
+            invalidDescription="当前甲方没有登记发布目标；版本、部署、回滚与目标状态读取均已停止。"
+          />
+
+          <div className="erp-dev-version-target-context">
+            <AppSelect
+              className="erp-dev-version-target-select"
+              label="部署环境"
+              value={selectedTargetKey}
+              allowClear={false /* 不可清空：版本、部署和回执始终以已登记环境为范围。 */}
+              virtual={false}
+              disabled={isMutationRunning}
+              options={deploymentEnvironmentOptions}
+              onChange={setSelectedTargetKey}
+            />
+            <SupplementalHelp
+              label="数据保留方式"
+              content={selectedTargetDefinition.dataBoundary}
+              placement="bottom"
+            >
+              数据保留方式
+            </SupplementalHelp>
+          </div>
+        </section>
 
         <section
           className="erp-dev-version-workspace"
           aria-label="版本发布工作区"
         >
+          {['pipeline', 'history'].includes(activeView) ? (
+            <DevTaskNav
+              compact
+              idPrefix="dev-version"
+              ariaLabel="耗时与记录内容"
+              items={[
+                { value: 'pipeline', label: '发布与部署耗时' },
+                { value: 'history', label: '操作记录' },
+              ]}
+              value={activeView}
+              onChange={(view) => {
+                if (view !== activeView) selectView(view)
+              }}
+              disabled={isMutationRunning}
+            />
+          ) : null}
           <Tabs
             id="dev-version"
             renderTabBar={() => null}

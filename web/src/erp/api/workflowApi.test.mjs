@@ -779,6 +779,8 @@ test('workflowApi: workbench uses one bounded queue projection and forwards canc
       options: { signal: controller.signal },
     },
   ])
+  response.attention_counts = { blocked: 0, overdue: 0 }
+  await assert.rejects(api.getWorkflowWorkbench(params), (error) => error.isInvalidResponse === true)
 })
 
 test('workflowApi: workbench rejects unsafe queries and malformed successful responses', async () => {
@@ -794,6 +796,7 @@ test('workflowApi: workbench rejects unsafe queries and malformed successful res
         offset: 0,
         items: [validTask({ id: 11, version: 1, task_status_key: 'ready' })],
         counts: { actionable: 2, approval: 1, risk: 2 },
+        attention_counts: { blocked: 0, overdue: 1 },
       },
     }
   })
@@ -806,6 +809,11 @@ test('workflowApi: workbench rejects unsafe queries and malformed successful res
     { queue_key: 'risk', limit: 101, offset: 0 },
     { queue_key: 'risk', limit: 8, offset: -1 },
     { queue_key: 'risk', limit: 8, offset: 0, role_key: 'boss' },
+    { queue_key: 'risk', limit: 8, offset: 0, keyword: 42 },
+    { queue_key: 'risk', limit: 8, offset: 0, keyword: '熊'.repeat(201) },
+    { queue_key: 'risk', limit: 8, offset: 0, attention: 'done' },
+    { queue_key: 'actionable', limit: 8, offset: 0, keyword: 'SO-DEMO-001' },
+    { queue_key: 'approval', limit: 8, offset: 0, attention: 'blocked' },
   ]) {
     await assert.rejects(
       api.getWorkflowWorkbench(params),
@@ -818,6 +826,37 @@ test('workflowApi: workbench rejects unsafe queries and malformed successful res
     api.getWorkflowWorkbench({ queue_key: 'risk', limit: 8, offset: 0 }),
     (error) => error.isInvalidResponse === true
   )
+})
+
+test('workflowApi: filtered risk pages validate both attention counts against the queue and selected total', async () => {
+  const query = { queue_key: 'risk', limit: 2, offset: 1, keyword: 'SO-DEMO-001', attention: 'blocked' }
+  const response = {
+    snapshot_at: 1_720_000_000,
+    queue_key: 'risk',
+    limit: 2,
+    offset: 1,
+    total: 2,
+    items: [validTask({ id: 12, task_status_key: 'blocked' })],
+    counts: { actionable: 2, approval: 1, risk: 5 },
+    attention_counts: { blocked: 2, overdue: 3 },
+  }
+  let data = response
+  const api = await loadWorkflowApi(async (method, params) => {
+    assert.equal(method, 'get_workbench')
+    assert.deepEqual(params, query)
+    return { data }
+  })
+  assert.equal(await api.getWorkflowWorkbench({ ...query, keyword: ' SO-DEMO-001 ' }), response)
+  for (const attentionCounts of [
+    undefined, null, { blocked: 2 }, { blocked: 2, overdue: 3, other: 0 },
+    { blocked: 2, overdue: -1 }, { blocked: 2, overdue: 1.5 },
+    { blocked: 2, overdue: 6 }, { blocked: 3, overdue: 3 },
+  ]) {
+    data = { ...response, attention_counts: attentionCounts }
+    await assert.rejects(api.getWorkflowWorkbench(query), (error) => error.isInvalidResponse === true)
+  }
+  data = { ...response, total: 0, offset: 1, items: [], attention_counts: { blocked: 0, overdue: 3 } }
+  assert.equal(await api.getWorkflowWorkbench(query), data)
 })
 
 test('workflowApi: mobile role task view uses the strict server cursor contract', async () => {

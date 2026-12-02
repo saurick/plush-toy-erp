@@ -17,7 +17,7 @@ import {
   requireWorkflowTaskMutationParams,
   workflowTaskMutationSignature,
 } from '../../src/erp/utils/workflowTaskMutation.mjs'
-import { sortWorkbenchMockTasks, buildWorkflowTaskBoardMock, buildWorkflowTaskDocumentPageMock, matchesWorkflowTaskMockListFilters, workflowTaskMockNumberKeyword } from '../../src/mocks/workflowTaskBoardMock.mjs'
+import { buildWorkflowWorkbenchMock, buildWorkflowTaskBoardMock, buildWorkflowTaskDocumentPageMock, matchesWorkflowTaskMockListFilters, workflowTaskMockNumberKeyword } from '../../src/mocks/workflowTaskBoardMock.mjs'
 import { purchaseReceiptMutationSignature } from '../../src/erp/utils/purchaseReceiptMutation.mjs'
 import {
   stylePaginatedRpcData,
@@ -2560,22 +2560,8 @@ stock_count: 1,
           risk: riskTasks,
           approval: approvalTasks,
         }
-        sortWorkbenchMockTasks(queues[queueKey], params.sort)
-        data = {
-          snapshot_at: snapshotAt,
-          queue_key: queueKey,
-          total: queues[queueKey].length,
-          limit,
-          offset,
-          items: queues[queueKey]
-            .slice(offset, offset + limit)
-            .map(cloneWorkflowTask),
-          counts: {
-            actionable: actionableTasks.length,
-            approval: approvalTasks.length,
-            risk: riskTasks.length,
-          },
-        }
+        const workbench = buildWorkflowWorkbenchMock(queues, { ...params, queue_key: queueKey, limit, offset }, snapshotAt)
+        data = { ...workbench, items: workbench.items.map(cloneWorkflowTask) }
         break
       }
       case 'list_role_tasks':

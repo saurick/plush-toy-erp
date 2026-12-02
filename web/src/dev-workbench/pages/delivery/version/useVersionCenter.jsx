@@ -5,6 +5,7 @@ import { buildVersionCenterModel } from './buildVersionCenterModel.mjs'
 import { useOperationHistory } from './useOperationHistory.jsx'
 import { useVersionCenterState } from './useVersionCenterState.jsx'
 import { buildVersionWorkspace } from './buildVersionWorkspace.jsx'
+import DevDeploymentTopology from '../../../components/DevDeploymentTopology.jsx'
 import { buildOperationColumns } from './buildOperationColumns.jsx'
 import { createOperationActions } from './createOperationActions.jsx'
 import { buildVersionColumns } from './buildVersionColumns.jsx'
@@ -352,6 +353,15 @@ export function useVersionCenter() {
   const buildWorkspaceItems = (notices) => buildVersionWorkspace({
     activeView,
     notices,
+    deploymentTopology: customerReady ? (
+      <DevDeploymentTopology
+        target={selectedTargetDefinition}
+        runtime={target?.remote?.runtime}
+        publicEntry={publicEntry}
+        stale={!summaryFresh}
+        showEnvironmentLink
+      />
+    ) : null,
     loadError,
     changeTablePage,
     clearOperationHistoryFilters,

@@ -1,6 +1,5 @@
 import {
   TRACKING_STATUS_OPTIONS,
-  TRACKING_SCOPE_OPTIONS,
   TRACKING_ROLE_OPTIONS,
   TRACKING_ATTENTION_OPTIONS,
   TRACKING_SOURCE_OPTIONS,
@@ -10,7 +9,6 @@ import { isWorkflowTrackingKind } from '../../utils/workflowTracking.mjs'
 
 export const MOBILE_TRACKING_PAGE_SIZE = 20
 export const MOBILE_TRACKING_HISTORY_KEY = 'mobileWorkflowTracking'
-export const mobileTrackingHistoryKey = (recordType) => recordType === 'task' ? 'mobileWorkflowFollowups' : MOBILE_TRACKING_HISTORY_KEY
 
 const allowedValue = (options, value) =>
   options.some((option) => option.value === value) ? value : ''
@@ -34,29 +32,26 @@ export function readMobileTrackingSource(search) {
     ? { source_type: type, source_id: id } : null
 }
 
-export function readMobileTrackingState(history, accessScope, source = null, recordType = 'flow') {
-  const availableScopes = source ? [{ value: 'visible' }] : TRACKING_SCOPE_OPTIONS
-  const saved = history?.[mobileTrackingHistoryKey(recordType)]
+export function readMobileTrackingState(history, accessScope) {
+  const saved = history?.[MOBILE_TRACKING_HISTORY_KEY]
   const state = accessScope && saved?.accessScope === accessScope ? saved : {}
-  const scopes = Object.fromEntries(availableScopes.map(({ value }) => {
-    const slot = state.scopes?.[value] || {}
-    return [value, {
-      query: normalizeMobileTrackingQuery({ ...slot.query, keyword: '' }),
-      scrollTop: Number.isFinite(slot.scrollTop) ? Math.max(0, slot.scrollTop) : 0,
-      loadedCount: Number.isSafeInteger(slot.loadedCount)
-        ? Math.min(1000, Math.max(MOBILE_TRACKING_PAGE_SIZE, slot.loadedCount))
-        : MOBILE_TRACKING_PAGE_SIZE,
-    }]
-  }))
+  const slot = state.scopes?.visible || {}
   const candidate = state.selection
   const selection = isWorkflowTrackingKind(candidate?.kind)
     && Number.isSafeInteger(candidate.id) && candidate.id > 0
     ? { kind: candidate.kind, id: candidate.id } : null
   return {
     accessScope,
-    scope: availableScopes.some(({ value }) => value === state.scope)
-      ? state.scope : availableScopes[0].value,
-    scopes,
+    scope: 'visible',
+    scopes: {
+      visible: {
+        query: normalizeMobileTrackingQuery({ ...slot.query, keyword: '' }),
+        scrollTop: Number.isFinite(slot.scrollTop) ? Math.max(0, slot.scrollTop) : 0,
+        loadedCount: Number.isSafeInteger(slot.loadedCount)
+          ? Math.min(1000, Math.max(MOBILE_TRACKING_PAGE_SIZE, slot.loadedCount))
+          : MOBILE_TRACKING_PAGE_SIZE,
+      },
+    },
     selection,
     detailEntry: Boolean(state.detailEntry && selection),
     ...(selection && Number.isFinite(state.detailReturnScroll) && state.detailReturnScroll >= 0

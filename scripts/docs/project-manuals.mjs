@@ -11,7 +11,10 @@ import { ROLE_HELP_GUIDES } from "../../web/src/erp/config/roleHelpContent.mjs";
 import { getHelpReadingCatalog, HELP_REFERENCE_PAGES } from "../../web/src/erp/config/helpManualCatalog.mjs";
 import { getRoleHelpScenarios } from "../../web/src/erp/config/helpScenarios.mjs";
 import { getProjectManualDocuments } from "../../web/src/erp/config/projectManuals.mjs";
-import { DEV_LEGACY_WORKSPACE_ENTRIES, DEV_WORKSPACE_TOOLS } from "../../web/src/dev-workbench/config/devWorkspaceTools.mjs";
+import { DEV_WORKSPACE_START_TOOLS, DEV_WORKSPACE_TOOLS } from "../../web/src/dev-workbench/config/devWorkspaceTools.mjs";
+import { DEV_WORKBENCH_JOURNEYS } from "../../web/src/dev-workbench/config/devWorkbenchJourneys.mjs";
+import { DEV_FLOW_STATE_CATALOG } from "../../web/src/dev-workbench/config/devFlowStateCatalog.mjs";
+import { devFlowExplorerChainURL } from "../../web/src/dev-workbench/config/devRoutes.mjs";
 import {
   renderBusinessHandbookHtml,
   renderProjectManualHtml,
@@ -141,10 +144,19 @@ export async function generateRuntimeProjectManuals({ check = false } = {}) {
     "handbookIntroductions", "handbookPageAdditions", getBusinessHandbookIntroductions(),
   );
   const booksExpected = replaceSnapshot(helpExpected, "projectManualBooks", "referenceDocs", prototypeBooks);
-  const legacyEntries = replaceSnapshot(booksExpected, "devWorkspaceLegacyEntries", "devDesignAreas", DEV_LEGACY_WORKSPACE_ENTRIES.map(
-    ({ label, route, search, description }) => [label, route + search, description],
+  const chains = new Map(DEV_FLOW_STATE_CATALOG.businessChains.map((chain) => [chain.key, chain]));
+  const catalogMap = {
+    lanes: DEV_FLOW_STATE_CATALOG.businessChainOverview.lanes.map(({ label, chainKeys }) => [
+      label, chainKeys.map((key) => [key, chains.get(key).label, devFlowExplorerChainURL(key)]),
+    ]),
+    relations: DEV_FLOW_STATE_CATALOG.businessChainOverview.relations.map(({ fromChainKey, toChainKey, label }) => [fromChainKey, toChainKey, label]),
+  };
+  const catalogExpected = replaceSnapshot(booksExpected, "devWorkspaceCapabilityMap", "devDesignAreas", catalogMap);
+  const startToolsExpected = replaceSnapshot(catalogExpected, "devWorkspaceStartTools", "devWorkspaceCapabilityMap", DEV_WORKSPACE_START_TOOLS.map(
+    ({ label, route, search }) => [label, route + search],
   ));
-  const workspaceExpected = replaceSnapshot(legacyEntries, "devWorkspaceToolEntries", "devWorkspaceLegacyEntries", DEV_WORKSPACE_TOOLS.map(
+  const journeysExpected = replaceSnapshot(startToolsExpected, "devWorkspaceJourneys", "devWorkspaceStartTools", DEV_WORKBENCH_JOURNEYS);
+  const workspaceExpected = replaceSnapshot(journeysExpected, "devWorkspaceToolEntries", "devWorkspaceJourneys", DEV_WORKSPACE_TOOLS.map(
     ({ areaKey, label, route, search, description, views }) => [
       areaKey, label, route + search, description, views.map((view) => [view.label, view.route + view.search]),
     ],

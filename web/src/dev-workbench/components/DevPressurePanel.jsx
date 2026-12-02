@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import {
   Alert,
   Button,
@@ -9,7 +10,7 @@ import {
 import {
   ReloadOutlined,
 } from '@ant-design/icons'
-import { useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
+import { useDevTestingReading, useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
 import DevTestingDetails from './DevTestingDetails.jsx'
@@ -59,6 +60,7 @@ function Verdict({ value }) {
   )
 }
 function StageChart({ levels }) {
+  const [reading, setReading] = useState(null)
   const maximum = Math.max(
     1,
     ...levels.flatMap((level) => [
@@ -74,7 +76,7 @@ function StageChart({ levels }) {
       </p>
       <div
         className="erp-dev-pressure-chart"
-        role="img"
+        role="group"
         aria-label="升压、主段与恢复的混合操作和 API 有效吞吐对比"
       >
         {levels.map((level) => (
@@ -88,7 +90,21 @@ function StageChart({ levels }) {
                 ['混合操作', 'operations'],
                 ['实际 API', 'rpc'],
               ].map(([label, key]) => (
-                <div key={key} className="erp-dev-pressure-bar-line">
+                <button
+                  key={key}
+                  type="button"
+                  className="erp-dev-pressure-bar-line"
+                  aria-label={`${DEV_PRESSURE_LEVELS[level.key]} ${label} ${format(level[key].successfulRps, 2)} 次每秒`}
+                  onMouseEnter={() => setReading({ level, key, label })}
+                  onFocus={() => setReading({ level, key, label })}
+                  onClick={() => setReading({ level, key, label })}
+                  onKeyDown={(event) => {
+                    if (reading && event.key === 'Escape') {
+                      event.stopPropagation()
+                      setReading(null)
+                    }
+                  }}
+                >
                   <span>{label}</span>
                   <div className="erp-dev-pressure-track">
                     <span
@@ -99,12 +115,21 @@ function StageChart({ levels }) {
                     />
                   </div>
                   <b>{format(level[key].successfulRps, 2)}</b>
-                </div>
+                </button>
               ))}
             </div>
           </div>
         ))}
       </div>
+      {reading ? (
+        <WorkbenchToolbar tools={<Button size="small" onClick={() => setReading(null)}>关闭阶段读数</Button>}>
+          <p role="status">
+            {DEV_PRESSURE_LEVELS[reading.level.key]} · {reading.label} · {format(reading.level[reading.key].successfulRps, 2)} 次 / 秒，
+            p95 {format(reading.level[reading.key].p95Ms, 1)} ms，p99 {format(reading.level[reading.key].p99Ms, 1)} ms
+          </p>
+        </WorkbenchToolbar>
+      ) : null}
+      <p className="erp-dev-pressure-note">报告提供阶段聚合、方法延迟和对账。当前没有逐时延迟采样。</p>
       <div className="erp-dev-tool-table-wrap">
         <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="业务负载阶段明细">
           <thead>
@@ -329,6 +354,11 @@ function PressureReportDetails({ report, reports, part }) {
       ) : null}
       {performance ? (
         <>
+          {report.engineering?.levels.length ? (
+            <StageChart key={report.id} levels={report.engineering.levels} />
+          ) : (
+            <Empty description="该次尚无业务负载读数" />
+          )}
           <div className="erp-dev-pressure-metrics">
             <Metric
               label="主段混合操作吞吐"
@@ -355,13 +385,6 @@ function PressureReportDetails({ report, reports, part }) {
               note={`最高 p99 ${format(maxP99)} ms；门限针对单次 API`}
             />
           </div>
-          {report.engineering?.levels.length ? (
-            <StageChart levels={report.engineering.levels} />
-          ) : (
-            <Empty
-              description="该次尚无业务负载读数"
-            />
-          )}
           <MethodLatency level={main} />
         </>
       ) : null}
@@ -530,6 +553,8 @@ function PressureReport({ report, reports, section, requestedPhase, onPhaseChang
 export default function DevPressurePanel({ section }) {
   const [state, setState] = useState(null)
   const [searchParams, setSearchParams] = useDevTestingReportSearch()
+  const location = useLocation()
+  const inDrawer = useDevTestingReading()
   const [revision, setRevision] = useState(0)
   const reportQuery = searchParams.get('report')
   const requested = isDevPressureReportID(reportQuery) ? reportQuery : ''
@@ -537,17 +562,17 @@ export default function DevPressurePanel({ section }) {
   const reportCleared = reportQuery === ''
   const current = state?.requested === requested && state?.revision === revision ? state : null
   const loading = !current
-  const selectReport = (id) => setSearchParams((currentParams) => {
-    const next = new URLSearchParams(currentParams)
-    next.set('report', isDevPressureReportID(id) ? id : '')
-    next.delete('pressurePhase')
-    return next
-  }, { preventScrollReset: true })
-  const updateReportView = (field, value) => setSearchParams((currentParams) => {
-    const next = new URLSearchParams(currentParams)
-    next.set(field, value)
-    return next
-  }, { preventScrollReset: true })
+  const updateSearch = (patch) => {
+    if (!inDrawer && window.location.pathname !== location.pathname) return
+    const next = new URLSearchParams(inDrawer ? searchParams : window.location.search)
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === null) next.delete(key)
+      else next.set(key, value)
+    }
+    setSearchParams(next, { state: location.state, preventScrollReset: true })
+  }
+  const selectReport = (id) => updateSearch({ report: isDevPressureReportID(id) ? id : '', pressurePhase: null })
+  const updateReportView = (field, value) => updateSearch({ [field]: value })
   useEffect(() => {
     const controller = new AbortController()
     readDevPressureReports({ id: requested, signal: controller.signal }).then(
@@ -574,7 +599,15 @@ export default function DevPressurePanel({ section }) {
   const reportListed = options.some(({ value }) => value === report?.id)
   return (
     <div className="erp-dev-pressure-panel" aria-label="核心业务压力测试" aria-busy={loading}>
-      <WorkbenchToolbar className="erp-dev-pressure-report-select" tools={<DevTestingEnvironment view="pressure" compact />}>
+      <WorkbenchToolbar
+        className="erp-dev-pressure-report-select"
+        tools={(
+          <>
+            <DevTestingEnvironment view="pressure" compact />
+            <Button icon={<ReloadOutlined aria-hidden="true" />} loading={loading} onClick={() => setRevision((value) => value + 1)}>重新读取报告</Button>
+          </>
+        )}
+      >
         {options.length ? (
           <Select
             label="报告"
@@ -604,7 +637,7 @@ export default function DevPressurePanel({ section }) {
         <p className="erp-dev-pressure-note">{current.invalidCount} 份记录无效，原始文件保留在执行端。</p>
       ) : null}
       {loading ? <Skeleton active paragraph={{ rows: 2 }} /> : current.error ? (
-        <Alert showIcon type="error" message="压力报告读取失败" action={<Button icon={<ReloadOutlined aria-hidden="true" />} onClick={() => setRevision((value) => value + 1)}>重新读取</Button>} />
+        <Alert showIcon type="error" message="压力报告读取失败" />
       ) : report ? (
         <PressureReport
           report={report}

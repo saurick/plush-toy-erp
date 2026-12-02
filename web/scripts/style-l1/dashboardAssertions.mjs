@@ -180,8 +180,8 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
     if (expectTaskCategories) {
       assert.equal(
         metrics.taskMetrics.length,
-        4,
-        `${scenarioName} 应展示四类任务`
+        3,
+        `${scenarioName} 应展示任务查询的三种状态范围`
       )
       for (const lane of metrics.taskMetrics) {
         assert.equal(lane.oldMetrics, 0, '概览不应重复渲染四个大指标')
@@ -705,7 +705,7 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
       `${scenarioName} 任务处理抽屉不可见: ${JSON.stringify(metrics)}`
     )
     assert(
-      metrics.scopeRect.width <= Math.min(650, metrics.viewport.width) + 2,
+      Math.abs(metrics.scopeRect.width - Math.min(720, metrics.viewport.width - 24)) <= 2,
       `${scenarioName} 任务处理抽屉宽度超出预期: ${JSON.stringify(metrics)}`
     )
     assert(

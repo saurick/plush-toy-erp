@@ -133,7 +133,7 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
         await page.goBack()
         await guide.waitFor()
         assert.equal(await guide.getAttribute('data-design-device'), 'mobile')
-        await page.getByRole('tab', { name: '可交互设计', exact: true }).click()
+        await page.getByRole('tab', { name: '交互原稿', exact: true }).click()
         await page.getByLabel('设计预览界面', { exact: true }).getByRole('radio', { name: '手机版', exact: true, checked: true }).waitFor({ state: 'attached' })
         await page.frameLocator(visibleUIDesignFrame).locator('.role-mobile-device').waitFor()
         await chooseUIDesignMode(page, '桌面 ERP')
@@ -162,7 +162,7 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
       verify: async (page) => {
         const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
         const phone = frame.locator('.role-mobile-device')
-        await phone.getByRole('button', { name: '查流程与异常', exact: true }).waitFor()
+        await phone.getByRole('tablist', { name: '任务状态', exact: true }).waitFor()
         await chooseUIDesignScene(page, '预览身份', '超级管理员')
         const trigger = phone.getByRole('button', { name: '查看3 款产品', exact: true })
         await trigger.click()

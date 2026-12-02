@@ -407,7 +407,7 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
         const history = receipts.getByRole('region', { name: '历史记录', exact: true })
         await history.getByText('结果未证明', { exact: true }).waitFor()
         assert.equal(await page.getByRole('button', { name: /准备完整回归|开始回归/u }).count(), 0)
-        const regressionViews = page.getByRole('tablist', { name: '完整回归视图', exact: true })
+        const regressionViews = page.getByRole('tablist', { name: '完整回归内容', exact: true })
         const regressionScope = regressionViews.getByRole('tab', { name: '验证范围', exact: true })
         await regressionScope.click()
         const regressionPlan = page.getByRole('region', { name: '验证范围', exact: true })

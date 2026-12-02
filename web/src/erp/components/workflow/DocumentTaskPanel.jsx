@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { Alert, Button } from 'antd'
 import { RightOutlined } from '@ant-design/icons'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
@@ -23,7 +23,7 @@ import { getWorkflowTaskAssigneeLabel } from '../../utils/workflowTaskEventPrese
 import { getWorkflowTaskReasonMeta } from '../../utils/workflowTaskReason.mjs'
 import { workflowTaskDocumentKey } from '../../utils/workflowTaskBoardContract.mjs'
 import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
-import { TaskCopyButton, TaskCopyField } from './WorkflowTaskCopy.jsx'
+import { TaskCopyField } from './WorkflowTaskCopy.jsx'
 import WorkflowTaskReason from './WorkflowTaskReason.jsx'
 import WorkflowTaskStatusTag from './WorkflowTaskStatusTag.jsx'
 import WorkflowTaskTiming from './WorkflowTaskTiming.jsx'
@@ -125,18 +125,17 @@ function TaskRecord({ task, snapshot }) {
   )
 }
 
-function DocumentPagination({ page, limit, total, onChange, mobile, label, group, pageSizeOptions }) {
+function DocumentPagination({ page, limit, total, onChange, label, group, pageSizeOptions }) {
   if (total <= limit && !pageSizeOptions) {
     return group ? <span role="status">共 {total} 个汇总项</span> : null
   }
   return (
     <AppPagination
-      className={mobile ? 'app-pagination--touch' : undefined}
       aria-label={label}
       current={page}
       pageSize={limit}
       total={total}
-      simple={mobile ? { readOnly: true } : false}
+      simple={false}
       showSizeChanger={pageSizeOptions ? { 'aria-label': '每页汇总项数', showSearch: false } : false}
       showTotal={group ? (count, [first, last]) => `第 ${first}–${last} 个 / 共 ${count} 个汇总项` : undefined}
       pageSizeOptions={pageSizeOptions}
@@ -145,7 +144,7 @@ function DocumentPagination({ page, limit, total, onChange, mobile, label, group
   )
 }
 
-function DocumentRelatedRecords({ scopeKey, params, task, view, page, onPage, refreshKey, onOpenTask, mobile }) {
+function DocumentRelatedRecords({ scopeKey, params, task, view, page, onPage, refreshKey, onOpenTask }) {
   const history = view === 'history'
   const title = history ? '处理记录' : '待处理'
   const query = { ...params, limit: RELATED_PAGE_SIZE }
@@ -162,7 +161,7 @@ function DocumentRelatedRecords({ scopeKey, params, task, view, page, onPage, re
       <>
         <ul>
           {data.rows.map(({ task: record }) => (
-            <li key={record.id} data-task-id={record.id} data-mobile-task-id={mobile ? record.id : undefined}>
+            <li key={record.id} data-task-id={record.id}>
               <div className="erp-document-summary-record-line">
                 <TaskEntry task={record} context={getWorkflowTaskSourceNo(task)} onOpenTask={onOpenTask} />
                 <TaskStatus task={record} snapshot={data.snapshot_at} />
@@ -175,7 +174,7 @@ function DocumentRelatedRecords({ scopeKey, params, task, view, page, onPage, re
             </li>
           ))}
         </ul>
-        <DocumentPagination page={page} limit={RELATED_PAGE_SIZE} total={data.total} onChange={onPage} mobile={mobile} label={`${title}分页`} />
+        <DocumentPagination page={page} limit={RELATED_PAGE_SIZE} total={data.total} onChange={onPage} label={`${title}分页`} />
       </>
     )
   }
@@ -207,11 +206,9 @@ export default function DocumentTaskPanel({
   state,
   onStateChange,
   onOpenTask,
-  onReady,
   onPageSize,
   pageSizeOptions,
   refreshKey,
-  mobile = false,
   coveredByDetail = false,
 }) {
   const regionId = useId()
@@ -223,7 +220,6 @@ export default function DocumentTaskPanel({
   const sectionState = previous?.sections || {}
   const { data, error, retry } = useDocumentPage({ scopeKey, params, view: 'groups', page, refreshKey, active })
   const maxPage = data ? Math.max(1, Math.ceil(data.total / params.limit)) : 1
-  useLayoutEffect(() => { if (active) onReady?.(Boolean(data || error)) }, [active, data, error, onReady])
   useEffect(() => {
     if (active && data && page > maxPage) onStateChange({ ...previous, key, page: maxPage, selectedKey: '', sections: {} })
   }, [active, data, key, maxPage, onStateChange, page, previous])
@@ -263,7 +259,7 @@ export default function DocumentTaskPanel({
         {['pending', 'history'].map((view) => (
           <DocumentRelatedRecords
             key={view}
-            {...{ scopeKey, params, task, view, refreshKey, onOpenTask, mobile }}
+            {...{ scopeKey, params, task, view, refreshKey, onOpenTask }}
             page={sectionState[view] || 1}
             onPage={(next) => change({ sections: { ...sectionState, [view]: next } })}
           />
@@ -286,17 +282,12 @@ export default function DocumentTaskPanel({
         icon={<RightOutlined aria-hidden="true" />}
         onClick={(event) => openRelated(task, event.currentTarget)}
       >
-        {mobile ? <SearchMatch>{title}</SearchMatch> : <span><SearchMatch>{title}</SearchMatch></span>}
+        <span><SearchMatch>{title}</SearchMatch></span>
       </Button>
     )
     return (
       <div className="erp-document-summary-source">
-        {mobile ? (
-          <div>
-            {sourceAction}
-            {no && <TaskCopyButton text={no} label={`单号 ${no}`} />}
-          </div>
-        ) : <TaskCopyField value={no} label={`单号 ${no}`}>{sourceAction}</TaskCopyField>}
+        <TaskCopyField value={no} label={`单号 ${no}`}>{sourceAction}</TaskCopyField>
         <span className="erp-document-summary-meta">{getWorkflowTaskSourceTypeLabel(task.source_type)} · {count} 项匹配</span>
       </div>
     )
@@ -316,35 +307,20 @@ export default function DocumentTaskPanel({
   } else if (data) {
     content = (
       <>
-        {mobile ? (
-          <ul className="erp-document-summary-cards" aria-label="单据及独立事项">
-            {rows.map((row) => (
-              <li key={getRowKey(row)} data-task-id={row.task.id} data-mobile-task-id={row.task.id}>
-                {sourceCell(row)}
-                {taskCell(row.task)}
-                <div className="erp-document-summary-record-line">
-                  <TaskOwner task={row.task} />
-                  <TaskRecord task={row.task} snapshot={data.snapshot_at} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <Table
-            size="small"
-            pagination={false}
-            tableLayout="fixed"
-            rowKey={getRowKey}
-            dataSource={rows}
-            onRow={({ task }) => ({ 'data-task-id': task.id })}
-            columns={[
-              { title: '来源单据', key: 'source', width: '24%', render: (_, row) => sourceCell(row) },
-              { title: '当前关注事项', key: 'task', width: '40%', render: (_, { task }) => taskCell(task) },
-              { title: '负责岗位 / 办理人', key: 'owner', width: '20%', render: (_, { task }) => <TaskOwner task={task} /> },
-              { title: '任务时间', key: 'time', render: (_, { task }) => <TaskRecord task={task} snapshot={data.snapshot_at} /> },
-            ]}
-          />
-        )}
+        <Table
+          size="small"
+          pagination={false}
+          tableLayout="fixed"
+          rowKey={getRowKey}
+          dataSource={rows}
+          onRow={({ task }) => ({ 'data-task-id': task.id })}
+          columns={[
+            { title: '来源单据', key: 'source', width: '24%', render: (_, row) => sourceCell(row) },
+            { title: '当前关注事项', key: 'task', width: '40%', render: (_, { task }) => taskCell(task) },
+            { title: '负责岗位 / 办理人', key: 'owner', width: '20%', render: (_, { task }) => <TaskOwner task={task} /> },
+            { title: '任务时间', key: 'time', render: (_, { task }) => <TaskRecord task={task} snapshot={data.snapshot_at} /> },
+          ]}
+        />
         <Drawer
           title="单据关联事项"
           width={760}
@@ -358,14 +334,14 @@ export default function DocumentTaskPanel({
           {selected ? related(selected) : null}
         </Drawer>
         <div className="erp-document-summary-pagination">
-          <DocumentPagination group page={page} limit={params.limit} total={data.total} onChange={turnPage} mobile={mobile} label="单据汇总分页" pageSizeOptions={pageSizeOptions} />
+          <DocumentPagination group page={page} limit={params.limit} total={data.total} onChange={turnPage} label="单据汇总分页" pageSizeOptions={pageSizeOptions} />
         </div>
       </>
     )
   }
   return (
     <SearchMatchContext.Provider value={params.keyword || ''}>
-      <section className={`erp-document-summary${mobile ? ' erp-document-summary--mobile' : ''}`} aria-label="按单据汇总的任务列表">
+      <section className="erp-document-summary" aria-label="按单据汇总的任务列表">
         {content}
       </section>
     </SearchMatchContext.Provider>

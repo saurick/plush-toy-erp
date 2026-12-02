@@ -9,7 +9,10 @@ import (
 	"unicode/utf8"
 )
 
-const workflowTaskBoardMaxOffset = 2_147_483_647
+const (
+	workflowTaskBoardMaxOffset       = 2_147_483_647
+	workflowTaskBoardKeywordMaxRunes = 200
+)
 
 func getWorkflowTaskBoardQuery(pm map[string]any) (biz.WorkflowTaskBoardQuery, *v1.JsonrpcResult) {
 	document, documentRes := parseWorkflowTaskDocumentQuery(pm)
@@ -32,7 +35,7 @@ func getWorkflowTaskBoardQuery(pm map[string]any) (biz.WorkflowTaskBoardQuery, *
 	if discoveryRes != nil {
 		return biz.WorkflowTaskBoardQuery{}, discoveryRes
 	}
-	keyword, res := getOptionalWorkflowTaskBoardString(pm, "keyword", 200)
+	keyword, res := getOptionalWorkflowTaskBoardString(pm, "keyword", workflowTaskBoardKeywordMaxRunes)
 	if res != nil {
 		return biz.WorkflowTaskBoardQuery{}, res
 	}
@@ -185,6 +188,14 @@ func getWorkflowWorkbenchQuery(pm map[string]any) (biz.WorkflowWorkbenchQuery, *
 	if _, ok := (biz.WorkflowWorkbenchCounts{}).QueueTotal(queueKey); !ok {
 		return biz.WorkflowWorkbenchQuery{}, &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "queue_key 不是有效的工作台队列"}
 	}
+	keyword, res := getOptionalWorkflowTaskBoardString(pm, "keyword", workflowTaskBoardKeywordMaxRunes)
+	if res != nil {
+		return biz.WorkflowWorkbenchQuery{}, res
+	}
+	attention, res := getOptionalWorkflowTaskBoardString(pm, "attention", 32)
+	if res != nil {
+		return biz.WorkflowWorkbenchQuery{}, res
+	}
 	sortKey, res := getOptionalWorkflowTaskBoardString(pm, "sort", 32)
 	if res != nil {
 		return biz.WorkflowWorkbenchQuery{}, res
@@ -201,10 +212,12 @@ func getWorkflowWorkbenchQuery(pm map[string]any) (biz.WorkflowWorkbenchQuery, *
 		return biz.WorkflowWorkbenchQuery{}, &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "offset 必须是非负整数"}
 	}
 	return biz.WorkflowWorkbenchQuery{
-		QueueKey: queueKey,
-		Sort:     sortKey,
-		Limit:    limit,
-		Offset:   offset,
+		QueueKey:  queueKey,
+		Keyword:   keyword,
+		Attention: attention,
+		Sort:      sortKey,
+		Limit:     limit,
+		Offset:    offset,
 	}, nil
 }
 
@@ -212,7 +225,7 @@ func workflowWorkbenchToMap(workbench *biz.WorkflowWorkbenchPage) map[string]any
 	if workbench == nil {
 		return nil
 	}
-	return map[string]any{
+	response := map[string]any{
 		"snapshot_at": workbench.SnapshotAt.Unix(),
 		"queue_key":   workbench.QueueKey,
 		"total":       workbench.Total,
@@ -225,6 +238,13 @@ func workflowWorkbenchToMap(workbench *biz.WorkflowWorkbenchPage) map[string]any
 			"approval":   workbench.Counts.Approval,
 		},
 	}
+	if workbench.QueueKey == biz.WorkflowWorkbenchQueueRisk {
+		response["attention_counts"] = map[string]any{
+			"overdue": workbench.AttentionCounts.Overdue,
+			"blocked": workbench.AttentionCounts.Blocked,
+		}
+	}
+	return response
 }
 
 func workflowTaskBoardToMap(board *biz.WorkflowTaskBoard) map[string]any {

@@ -111,6 +111,10 @@ export async function runRequestCancellationBrowser(browser, options, client, fi
       throw error;
     } finally {
       try { await closePage(session.page, session.context); }
+      catch (error) {
+        if (!entry.error) throw error;
+        entry.closeError = error.stack;
+      }
       finally { if (browser.contexts().includes(session.context)) await session.context.close(); }
       report.browserRPC.push(...entry.browserRPC);
     }
@@ -175,7 +179,7 @@ export async function runRequestCancellationBrowser(browser, options, client, fi
       try {
         await openMobileTaskCard(page, task.id);
         await expect.poll(() => hold.held.length).toBe(1);
-        await page.getByTestId('mobile-task-detail-screen').getByRole('button', { name: '返回任务列表', exact: true }).first().click();
+        await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回任务列表', exact: true }).click();
         await expect(page.getByTestId('mobile-role-task-list')).toBeVisible();
       } finally { hold.release(); }
       await settleRPCPage(page);
@@ -201,7 +205,7 @@ export async function runRequestCancellationBrowser(browser, options, client, fi
       entry.recovered = true;
       assertInjected();
       await saveScreen(page, entry, 'retry-recovered');
-      await screen.getByRole('button', { name: '返回任务列表', exact: true }).first().click();
+      await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回任务列表', exact: true }).click();
       await settleRPCPage(page);
     }, width);
   }

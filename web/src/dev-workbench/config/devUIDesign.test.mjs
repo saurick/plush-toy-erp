@@ -25,7 +25,8 @@ import {
   resolveUIDesignPreviewPage,
 } from './devUIDesign.mjs'
 import { DEV_WORKSPACE_NAV_ITEMS } from './devRoutes.mjs'
-import { DEV_LEGACY_WORKSPACE_ENTRIES, DEV_WORKSPACE_TOOLS } from './devWorkspaceTools.mjs'
+import { DEV_WORKBENCH_JOURNEYS } from './devWorkbenchJourneys.mjs'
+import { DEV_WORKSPACE_TOOLS } from './devWorkspaceTools.mjs'
 import {
   filterUIDesignTopics,
   findUIDesignChapter,
@@ -506,7 +507,7 @@ test('UI design keeps persistent page headings concise like the formal ERP', () 
   assert.match(html, /if\(!setup\)return inModule \? '' :/u)
   assert.match(html, /<div class="module-tabs-row"><h1>\$\{hub.title\}<\/h1>/u)
   assert.match(html, /view-mode-row--secondary/u)
-  assert.match(viewerHeading[1], /navigation=\{\s*<Tabs/u)
+  assert.match(viewerHeading[1], /navigation=\{\s*<DevTaskNav/u)
   assert.doesNotMatch(viewer, /erp-dev-workbench-toolbar/u)
   assert.match(workbenchHeading[1], /\bheaderTabs\b/u)
   assert.match(html, /const headerTabs=headerViews[.]length \? `<div class="segment dev-design-tabs" role="tablist"/u)
@@ -629,14 +630,14 @@ test('production preview opens the same module as the ERP design navigation', ()
 
 test('workbench design navigation matches the formal area and visible tool order', () => {
   const html = read(UI_DESIGN_ASSET.path)
-  const definitions = html.slice(html.indexOf('    const devDesignAreas ='), html.indexOf('    let devInlineObserved='))
-  const areas = JSON.parse(runInNewContext(`${definitions}\nJSON.stringify(Object.values(devDesignAreas).map(({ label }) => label))`))
-  assert.deepEqual(areas, DEV_WORKSPACE_NAV_ITEMS.map(({ label }) => label))
   const preview = (constName) => JSON.parse(html.match(new RegExp(`const ${constName} = (\\[[\\s\\S]+?\\]);\\n`, 'u'))[1])
   assert.deepEqual(preview('devWorkspaceToolEntries'), DEV_WORKSPACE_TOOLS.map(({ areaKey, label, route, search, description, views }) => [
     areaKey, label, route + search, description, views.map((view) => [view.label, view.route + view.search]),
   ]))
-  assert.deepEqual(preview('devWorkspaceLegacyEntries'), DEV_LEGACY_WORKSPACE_ENTRIES.map(({ label, route, search, description }) => [label, route + search, description]))
+  assert.deepEqual(preview('devWorkspaceJourneys'), DEV_WORKBENCH_JOURNEYS)
+  const definitions = html.slice(html.indexOf('    const devDesignAreas ='), html.indexOf('    let devInlineObserved='))
+  const areas = JSON.parse(runInNewContext(`${definitions}\nJSON.stringify(Object.values(devDesignAreas).map(({ label }) => label))`, { URL, devWorkspaceToolEntries: preview('devWorkspaceToolEntries') }))
+  assert.deepEqual(areas, DEV_WORKSPACE_NAV_ITEMS.map(({ label }) => label))
 })
 
 test('preview document identity follows its entry and reset without accepting injected revisions', () => {

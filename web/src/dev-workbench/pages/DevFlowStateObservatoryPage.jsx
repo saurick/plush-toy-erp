@@ -62,7 +62,6 @@ import DevPageNav from '../components/DevPageNav.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
 import { restoreDevReadingPosition } from '../components/DevReadingNavigation.jsx'
 import {
-  DEV_PAGE_TITLE_BY_ROUTE,
   DEV_BUSINESS_RULES_ROUTE,
 } from '../config/devRoutes.mjs'
 import {
@@ -91,6 +90,7 @@ import {
   canonicalizeDevFlowStateSearchParams,
   DEV_BUSINESS_RULE_VIEWS,
   DEV_FLOW_FINANCE_RELATIONS_TAB,
+  DEV_FLOW_PORTS_TAB,
   resolveDevFlowViewRoute,
   readDevFlowRelationFilters,
   patchDevFlowRelationFilters,
@@ -107,11 +107,10 @@ const KNOWN_QUERY_KEYS = new Set([
 
 const VIEW_KEYS = new Set(VIEW_ITEMS.map((item) => item.value))
 const PRIMARY_VIEWS = [
-  ...VIEW_ITEMS.filter((item) => ['chain', 'tracking'].includes(item.value)).map(({ value, label }) => ({ value, label })),
+  { value: 'chain', label: '履约与关系' },
+  { value: 'tracking', label: '实例跟踪' },
 ]
 const primaryViewKey = (view) => view === 'chain' ? 'chain' : ['tracking', 'workflow', 'runtime', 'finance_records'].includes(view) ? 'tracking' : 'rules'
-const TECHNICAL_VIEWS = DEV_BUSINESS_RULE_VIEWS.map((key) => VIEW_ITEMS.find((item) => item.value === key))
-  .map(({ value, label }) => ({ value, label }))
 const TRACKING_VIEWS = VIEW_ITEMS.filter((item) => ['tracking', 'workflow', 'runtime', 'finance_records'].includes(item.value))
   .map(({ value, label }) => ({ value, label: value === 'tracking' ? '关联任务' : label }))
 
@@ -458,7 +457,7 @@ function invalidQueryMessages(searchParams, catalog, defaultView = DEFAULT_VIEW)
     }
   }
   const readingTab = searchParams.get(QUERY_KEYS.roleTab)
-  if (readingTab && ![DEV_FLOW_FINANCE_RELATIONS_TAB, 'exceptions'].includes(readingTab)) messages.push('未登记的流程视图')
+  if (readingTab && ![DEV_FLOW_FINANCE_RELATIONS_TAB, DEV_FLOW_PORTS_TAB, 'exceptions'].includes(readingTab)) messages.push('未登记的流程视图')
   const view = cleanText(searchParams.get(QUERY_KEYS.view))
   const chainKey = cleanText(searchParams.get(QUERY_KEYS.chain))
   const nodeKey = cleanText(searchParams.get(QUERY_KEYS.node))
@@ -495,6 +494,9 @@ function invalidQueryMessages(searchParams, catalog, defaultView = DEFAULT_VIEW)
   const activeView = view || defaultView
   if (activeView === 'chain' && readingTab === DEV_FLOW_FINANCE_RELATIONS_TAB && chainKey && !overviewSelected) {
     messages.push('请从业务结构打开财务关联概览')
+  }
+  if (activeView === 'chain' && readingTab === DEV_FLOW_PORTS_TAB && chainKey && !overviewSelected) {
+    messages.push('请从履约与关系总览打开输入输出端口')
   }
 
   if (view && !VIEW_KEYS.has(view)) messages.push(`未知视图：${view}`)
@@ -1038,7 +1040,7 @@ export default function DevFlowStateObservatoryPage() {
     const previousRule = nextState.flowRuleViews[nextView]
     if (rulesPage && options.replaceTool && previousRule) {
       const restored = restoreDevFlowPrimaryContext(previousRule.search, activeSearchParams, { independentKeys: [QUERY_KEYS.financeRule] })
-      readingRestoreRef.current = restored.changed ? null : { ...previousRule, focus: VIEW_META[nextView].label }
+      readingRestoreRef.current = restored.changed ? null : { ...previousRule, focus: options.focusLabel || VIEW_META[nextView].label }
       setSearchParams(restored.searchParams, { state: nextState })
       return
     }
@@ -1358,6 +1360,7 @@ export default function DevFlowStateObservatoryPage() {
     )
   }
 
+  const primaryView = primaryViewKey(view)
   return (
     <div
       ref={pageRef}
@@ -1372,93 +1375,59 @@ export default function DevFlowStateObservatoryPage() {
         title={
           <Space align="center">
             <PartitionOutlined className="erp-dev-flow-header__icon" />
-            <Title level={1}>{DEV_PAGE_TITLE_BY_ROUTE[location.pathname]}</Title>
+            <Title level={1}>{rulesPage ? '规则与事实' : '流程探索'}</Title>
           </Space>
         }
-        navigation={
-          !rulesPage ? (
-            <>
-              <DevTaskNav
-                compact
-                level="primary"
-                ariaLabel="业务链路方式"
-                items={PRIMARY_VIEWS}
-                value={primaryViewKey(view)}
-                disabled={catalogState.status === 'loading'}
-                onChange={openPrimaryView}
-              />
-              {view === 'chain' ? (
-                <Text type="secondary">流程设计，实际进度见「实例跟踪」</Text>
-              ) : primaryViewKey(view) !== 'rules' ? (
-                <Tag>
-                  {view === 'tracking' ||
-                  view === 'finance_records' ||
-                  (view === 'workflow' && taskId)
-                    ? '运行记录'
-                    : view === 'runtime' && taskId
-                      ? '流程记录'
-                      : '设计结构'}
-                </Tag>
-              ) : null}
-              {primaryViewKey(view) === 'tracking' && view !== 'tracking' ? (
-                <span>
-                  {VIEW_META[view]?.label}
-                  {specialistSelection ? ` · ${specialistSelection}` : ''}
-                </span>
-              ) : null}
-              {chain &&
-              primaryViewKey(view) !== 'rules' &&
-              view !== 'finance_records' ? (
-                <span className="erp-dev-flow-context-path">
-                  {chain.label}
-                  {node && view !== 'chain' ? ` / ${node.label}` : ''}
-                </span>
-              ) : null}
-            </>
-          ) : null
-        }
-      >
-        <Space className="erp-dev-flow-header-actions">
-          <Button onClick={() => setDefinitionSearchOpen(true)}>搜索定义</Button>
-          <Dropdown
-            disabled={!valid || !catalog || printingCustomer}
-            menu={{
-              items: [
-                { key: 'current', label: '当前视图 · 打印 / 保存 PDF' },
-                { key: 'customer', label: '客户校对稿…' },
-              ],
-              onClick: ({ key }) =>
-                key === 'current'
-                  ? printCurrentView()
-                  : setCustomerExportOpen(true),
-            }}
-          >
-            <Button
-              aria-label="导出"
-              icon={<ExportOutlined />}
-              loading={printingCustomer}
+        onWorkspaceViewChange={({ search, label }, active) => {
+          if (active || catalogState.status === 'loading') return true
+          const targetView = new URLSearchParams(search).get('view')
+          if (rulesPage) openView(targetView || 'states', {}, { replaceTool: true, focusLabel: label })
+          else openPrimaryView(targetView || 'chain')
+          return true
+        }}
+        tools={
+          <Space className="erp-dev-flow-header-actions">
+            <Button onClick={() => setDefinitionSearchOpen(true)}>搜索定义</Button>
+            <Dropdown
+              disabled={!valid || !catalog || printingCustomer}
+              menu={{
+                items: [
+                  { key: 'current', label: '当前视图 · 打印 / 保存 PDF' },
+                  { key: 'customer', label: '客户校对稿…' },
+                ],
+                onClick: ({ key }) =>
+                  key === 'current'
+                    ? printCurrentView()
+                    : setCustomerExportOpen(true),
+              }}
             >
-              导出 <DownOutlined />
-            </Button>
-          </Dropdown>
-        </Space>
-      </DevPageHeader>
+              <Button
+                aria-label="导出"
+                icon={<ExportOutlined />}
+                loading={printingCustomer}
+              >
+                导出 <DownOutlined />
+              </Button>
+            </Dropdown>
+          </Space>
+        }
+      />
 
       {valid &&
       catalog &&
-      (view !== 'chain' || returnFrames.length > 0) ? (
+      (primaryView === 'tracking' || returnFrames.length > 0 && !returnFrames.at(-1).sharedHeader) ? (
         <section className="erp-dev-flow-reading-nav">
-          {returnFrames.length > 0 ? (
+          {returnFrames.length > 0 && !returnFrames.at(-1).sharedHeader ? (
             <Button icon={<LeftOutlined aria-hidden />} onClick={backToReading}>
               返回 {returnFrames.at(-1).label}
             </Button>
           ) : null}
-          {view !== 'chain' ? (
+          {primaryView === 'tracking' ? (
             <DevTaskNav
               compact
               level="secondary"
               ariaLabel="关联信息类型"
-              items={primaryViewKey(view) === 'tracking' ? TRACKING_VIEWS : TECHNICAL_VIEWS}
+              items={TRACKING_VIEWS}
               value={view}
               onChange={(key) => openView(key, {}, { replaceTool: true })}
             />
@@ -1466,7 +1435,30 @@ export default function DevFlowStateObservatoryPage() {
         </section>
       ) : null}
 
-      {valid && catalog && primaryViewKey(view) === 'tracking' && view !== 'finance_records' ? (
+      {!rulesPage && primaryView !== 'rules' ? (
+        <div className="erp-dev-flow-reading-context">
+          {view === 'chain' ? (
+            <Text type="secondary">流程设计，实际进度见「实例跟踪」</Text>
+          ) : (
+            <Tag>
+              {view === 'tracking' || view === 'finance_records' || (view === 'workflow' && taskId)
+                ? '运行记录'
+                : view === 'runtime' && taskId ? '流程记录' : '设计结构'}
+            </Tag>
+          )}
+          {primaryView === 'tracking' && view !== 'tracking' ? (
+            <span>{VIEW_META[view]?.label}{specialistSelection ? ` · ${specialistSelection}` : ''}</span>
+          ) : null}
+          {chain && view !== 'finance_records' ? (
+            <span className="erp-dev-flow-context-path">
+              {chain.label}
+              {node && view !== 'chain' ? ` / ${node.label}` : ''}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {valid && catalog && primaryView === 'tracking' && view !== 'finance_records' ? (
         <TaskFinder
           key={`finder-${sessionRevision}`}
           draft={taskDraft}

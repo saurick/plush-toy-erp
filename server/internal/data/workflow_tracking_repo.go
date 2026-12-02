@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"time"
 
 	"server/internal/biz"
 	"server/internal/data/model/ent"
@@ -75,7 +76,7 @@ func trackingProcessPredicates(q biz.WorkflowTrackingQuery) []predicate.ProcessI
 	}
 	if q.OwnerRoleKey != "" || q.Attention != "" {
 		current := processinstance.HasWorkflowTasksWith(workflowtask.And(trackingCurrentTaskFilter(q)...), workflowtask.HasProcessNodeInstanceWith(processnodeinstance.StatusIn(biz.ProcessNodeStatusActive, biz.ProcessNodeStatusBlocked)))
-		if q.Attention == "blocked" && q.OwnerRoleKey == "" {
+		if q.Attention == biz.WorkflowTaskAttentionBlocked && q.OwnerRoleKey == "" {
 			current = processinstance.Or(current, processinstance.StatusEQ(biz.ProcessStatusBlocked))
 		}
 		filters = append(filters, processinstance.StatusNEQ(biz.ProcessStatusCompleted), current)
@@ -163,13 +164,22 @@ func trackingCurrentTaskFilter(q biz.WorkflowTrackingQuery) []predicate.Workflow
 	if q.OwnerRoleKey != "" {
 		filters = append(filters, workflowtask.OwnerRoleKey(q.OwnerRoleKey))
 	}
-	switch q.Attention {
-	case "blocked":
-		filters = append(filters, workflowtask.TaskStatusKeyEQ("blocked"))
-	case "overdue":
-		filters = append(filters, workflowtask.DueAtLT(q.SnapshotAt))
+	if attention := workflowTaskAttentionPredicate(q.Attention, q.SnapshotAt); attention != nil {
+		filters = append(filters, attention)
 	}
 	return filters
+}
+
+// Callers restrict the task scope to unfinished tasks before matching attention.
+func workflowTaskAttentionPredicate(attention string, snapshotAt time.Time) predicate.WorkflowTask {
+	switch attention {
+	case biz.WorkflowTaskAttentionBlocked:
+		return workflowtask.TaskStatusKeyEQ("blocked")
+	case biz.WorkflowTaskAttentionOverdue:
+		return workflowtask.DueAtLT(snapshotAt)
+	default:
+		return nil
+	}
 }
 
 // Page all record kinds together before hydrating entities and their relations.

@@ -305,7 +305,7 @@ export function createDevUIDesignDetailScenarios({
         await page.getByRole('region', { name: '组件设计', exact: true }).waitFor()
         assert.equal(await page.getByRole('tab', { name: '组件样例', exact: true }).getAttribute('aria-selected'), 'true')
         await assertHTMLNotLoaded()
-        await page.getByRole('tab', { name: '可交互设计', exact: true }).click()
+        await page.getByRole('tab', { name: '交互原稿', exact: true }).click()
         await chooseUIDesignMode(page, '登录页')
         await preview.waitFor()
         const originalFrame = await preview.elementHandle()
@@ -316,7 +316,7 @@ export function createDevUIDesignDetailScenarios({
         const before = await tabs.boundingBox()
         await page.getByRole('tab', { name: '设计说明', exact: true }).click()
         await page.locator('.erp-design-document-shell').waitFor()
-        await page.getByRole('tab', { name: '可交互设计', exact: true }).click()
+        await page.getByRole('tab', { name: '交互原稿', exact: true }).click()
         await preview.waitFor()
         assert(await originalFrame.evaluate((node) => node.isConnected && !node.closest('[hidden]')), '已打开的原型保持挂载')
         assert.equal(await account.inputValue(), 'retained-preview')
@@ -872,7 +872,7 @@ export function createDevUIDesignDetailScenarios({
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
         await page
-          .getByRole('tab', { name: '可交互设计', exact: true })
+          .getByRole('tab', { name: '交互原稿', exact: true })
           .click()
         await page
           .locator('iframe[title="ERP 最新可交互设计"]')
@@ -913,7 +913,7 @@ export function createDevUIDesignDetailScenarios({
         await page
           .getByRole('heading', { name: '为什么采用 8 px 的紧凑页面边距？' })
           .waitFor()
-        await page.getByRole('tab', { name: '可交互设计', exact: true }).click()
+        await page.getByRole('tab', { name: '交互原稿', exact: true }).click()
         await frame
           .getByRole('heading', { name: '销售订单', exact: true })
           .waitFor()

@@ -46,7 +46,7 @@
   font-size: var(--erp-font-caption);
 }
 
-.erp-page-state-phone__scroll .ant-alert {
+.erp-page-state-phone__scroll [data-sample-part='page-refresh'] {
   position: sticky;
   z-index: 2;
   top: 0;

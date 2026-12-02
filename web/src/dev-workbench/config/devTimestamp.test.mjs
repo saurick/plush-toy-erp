@@ -52,11 +52,15 @@ test('workbench runtime evidence pages use semantic source-backed timestamps', (
     ],
     [
       '../pages/DevTestingPage.jsx',
-      ['plan.generatedAt', 'operation?.createdAt', 'report.generatedAt'],
+      ['report.generatedAt'],
+    ],
+    [
+      '../components/quality-gates/QualityGateRunView.jsx',
+      ['operation.createdAt', 'operation.finishedAt', 'row.finishedAt'],
     ],
     [
       '../pages/DevDataPreparationPage.jsx',
-      ['operation.createdAt', 'operation.updatedAt', 'event.at'],
+      ['operation.createdAt', 'operation.updatedAt', 'at'],
     ],
     [
       '../pages/delivery/migration/MigrationOperationDrawer.jsx',
@@ -90,7 +94,7 @@ test('workbench runtime evidence pages use semantic source-backed timestamps', (
     for (const value of evidence) {
       assert.match(
         source,
-        new RegExp(value.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&'), 'u'),
+        new RegExp(`<DevTimestamp\\b[^>]*\\bvalue=\\{[^}]*\\b${value.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\b[^}]*\\}`, 'u'),
         `${relativePath} must expose ${value}`
       )
     }

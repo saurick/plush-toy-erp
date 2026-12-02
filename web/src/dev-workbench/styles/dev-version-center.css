@@ -270,11 +270,11 @@
 
 .erp-dev-version-guide-page.erp-dev-hub-page {
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-columns: minmax(182px, 22%) minmax(0, 1fr);
   align-items: start;
   justify-items: stretch;
-  gap: 16px;
-  padding: 16px;
+  gap: 8px 12px;
+  padding: 8px 12px;
 }
 
 .erp-dev-version-guide-page.erp-dev-hub-page > .erp-dev-page-header {
@@ -282,16 +282,22 @@
   grid-row: 1;
 }
 
+.erp-dev-version-guide-tabs {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+}
+
 .erp-dev-version-guide-page > main {
   grid-column: 2;
-  grid-row: 2;
+  grid-row: 3;
 }
 
 .erp-dev-version-guide-toc {
   position: sticky;
   top: 16px;
   grid-column: 1;
-  grid-row: 2;
+  grid-row: 3;
   min-width: 0;
   max-height: calc(100dvh - 128px);
   overflow-y: auto;
@@ -303,7 +309,7 @@
 
 .erp-dev-version-guide-content {
   min-width: 0;
-  padding: 24px;
+  padding: 12px;
   border: 1px solid var(--erp-border);
   border-radius: var(--erp-business-card-radius);
   background: var(--erp-surface-bg);
@@ -320,12 +326,12 @@
 
   .erp-dev-version-guide-page > main {
     grid-column: 1;
-    grid-row: 3;
+    grid-row: 4;
   }
 
   .erp-dev-version-guide-toc {
     position: static;
-    grid-row: 2;
+    grid-row: 3;
     max-height: 240px;
   }
 }

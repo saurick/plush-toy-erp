@@ -193,6 +193,10 @@
   overflow-wrap: anywhere;
 }
 
+.erp-dev-customer-fields tr[aria-current='location'] {
+  background: var(--erp-interactive-bg-active);
+}
+
 .erp-dev-customer-validation-item {
   display: grid;
   gap: 8px;

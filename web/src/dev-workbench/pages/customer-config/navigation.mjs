@@ -16,8 +16,8 @@ export const DETAIL_STRATEGY = 'strategy'
 export const DETAIL_EXPORT = 'export'
 
 export const CUSTOMER_CONFIG_TASKS = Object.freeze([
-  { value: REVIEW_TASK, label: '配置核对' },
-  { value: VALIDATION_TASK, label: '本地验证' },
+  { value: REVIEW_TASK, label: '配置与差异' },
+  { value: VALIDATION_TASK, label: '校验与影响' },
   { value: RELEASE_TASK, label: '发布交接' },
 ])
 
@@ -74,13 +74,25 @@ export function resolveCustomerConfigLocation(input) {
   setOptional(params, 'action', action)
   setOptional(params, 'detail', activeDetail)
   const requestedReleaseBatch = single(params, 'release')
+  const selectedField = single(params, 'field')
+  const baselineKey = single(params, 'baseline')
+  const fieldQuery = single(params, 'fieldQuery')
+  const fieldScope = single(params, 'fieldScope')
   setOptional(params, 'release', requestedReleaseBatch)
+  setOptional(params, 'field', selectedField)
+  setOptional(params, 'baseline', baselineKey)
+  setOptional(params, 'fieldQuery', fieldQuery)
+  setOptional(params, 'fieldScope', ['all', 'changes'].includes(fieldScope) ? fieldScope : '')
   return {
     activeTask,
     activeSection,
     activeDetail,
     focusTestApply,
     requestedReleaseBatch,
+    selectedField,
+    baselineKey,
+    fieldQuery,
+    fieldScope,
     canonicalSearch: params.toString(),
   }
 }

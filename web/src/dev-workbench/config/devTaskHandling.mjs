@@ -160,6 +160,8 @@ export function readTaskHandlingSearch(params) {
     role: params.get('role') || '',
     kind: params.get('kind') || '',
     mobile: params.get('mobile') || '',
+    q: (params.get('q') || '').trim(),
+    examples: params.get('examples') === '1',
     stage: params.get('stage') || '',
     action: params.has('action') ? params.get('action') : undefined,
     page: Number(params.get('page')) || 1,
@@ -201,7 +203,7 @@ export function taskHandlingActions(catalog, stageKey) {
 }
 
 export function validateTaskHandlingSearch(params, catalog) {
-  const keys = new Set([...Object.keys(queryChoices), 'action', 'page', 'view'])
+  const keys = new Set([...Object.keys(queryChoices), 'action', 'page', 'view', 'q', 'examples'])
   for (const key of params.keys()) {
     if (!keys.has(key) || params.getAll(key).length > 1) {
       return '链接中的条件无法识别，请重新选择。'
@@ -209,6 +211,8 @@ export function validateTaskHandlingSearch(params, catalog) {
     const value = params.get(key)
     if ((value && queryChoices[key] && !queryChoices[key].includes(value)) ||
       (key === 'view' && value !== 'rules') ||
+      (key === 'q' && value.length > 100) ||
+      (key === 'examples' && value !== '1') ||
       (key === 'page' && !/^[1-9]\d{0,5}$/u.test(value))) {
       return '所选条件已失效，请重新选择。'
     }

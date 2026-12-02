@@ -57,10 +57,11 @@ test('downloadable prototype uses one dropdown implementation including help', (
     /byId\(id\)\.setOptions\(pickerOptions\(id\), pickerValue\(id\)\)/u
   )
   for (const tag of source.matchAll(/<ui-select\b[^>]*>/gu)) {
-    if (/history-source|data-mobile-sort|data-dev-project-example|data-dev-project-catalog|id="rh-/u.test(tag[0])) {
+    if (/history-source|data-mobile-sort|data-dev-project-example|id="rh-/u.test(tag[0])) {
       assert.doesNotMatch(tag[0], /data-required-selection/u, tag[0])
     }
   }
+  assert.match(source, /<ui-select\b[^>]*\bdata-dev-project-catalog\b[^>]*\bdata-required-selection\b/u)
 })
 
 test('关闭清空须就地说明操作参数为什么没有合法空态', async () => {

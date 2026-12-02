@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { PlusOutlined } from '@ant-design/icons'
 import { Button, Checkbox, Form, Input, Tag, Typography } from 'antd'
 import SearchInput from '@/common/components/SearchInput'
@@ -8,6 +9,7 @@ import FilterChip from '@/common/components/navigation/FilterChip'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import AppTable from '@/common/components/table/AppTable.jsx'
 import DevProductCoreDecisionDiff, { DecisionVersionHeading, ProductChangeReference } from '../components/DevProductCoreDecisionDiff.jsx'
+import DevProductChangeImpact from '../components/DevProductChangeImpact.jsx'
 import DevTimestamp from '../components/DevTimestamp.jsx'
 import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
 import {
@@ -40,6 +42,7 @@ const EVENT_LABELS = { created: '新增变更', corrected: '修正记录', decid
 const EDIT_TITLES = { create: '新增变更', correct: '修正记录', decide: '追加决定' }
 const HISTORY_VIEWS = [
   { value: 'detail', label: '详情' },
+  { value: 'impact', label: '影响范围' },
   { value: 'versions', label: '决定版本' },
   { value: 'history', label: '修改历史' },
 ]
@@ -184,7 +187,7 @@ function ChangeEditor({ action, record, draft, onClose, onPark, onSaved, onConfl
       width={620}
       closable={!pending}
       keyboard={!pending}
-      maskClosable={false}
+      maskClosable={!pending}
       styles={{ body: { maxHeight: 'calc(100dvh - 190px)', overflowY: 'auto' } }}
       footer={(
         <>
@@ -395,7 +398,7 @@ function DecisionVersions({ versions, selection, onSelectionChange }) {
   )
 }
 
-function ChangeDetail({ record, reading, onReadingChange, returnButton, onClose, onEdit }) {
+function ChangeDetail({ record, reading, onReadingChange, returnButton, onClose, onEdit, captureSourceContext }) {
   const history = useMemo(() => productChangeHistory(record), [record])
   const versions = history.filter(({ type }) => type === 'decided')
   const latestDecision = versions[0]
@@ -431,6 +434,7 @@ function ChangeDetail({ record, reading, onReadingChange, returnButton, onClose,
         </div>
       </div>
       <div className="erp-dev-product-changes-detail-body" ref={panel} role="tabpanel" aria-label={HISTORY_VIEWS.find(({ value }) => value === view)?.label} tabIndex={-1}>
+        {view === 'impact' && <DevProductChangeImpact record={record} captureSourceContext={captureSourceContext} />}
         {view === 'history' && <ChangeHistory events={history} onOpenVersion={openVersion} />}
         {view === 'versions' && (
           <DecisionVersions versions={versions} selection={reading?.versionSelection} onSelectionChange={(versionSelection) => onReadingChange({ versionSelection })} />
@@ -469,12 +473,14 @@ function useLedgerLayout(ref, active) {
 }
 
 export default function DevProductCoreChanges({ active }) {
+  const location = useLocation()
+  const previous = location.state?.flowRestoreFrame?.sourceContext?.productChange
   const [records, setRecords] = useState(null)
   const [loadIssue, setLoadIssue] = useState('')
-  const [filters, setFilters] = useState(EMPTY_FILTERS)
-  const [page, setPage] = useState(1)
-  const [selectedId, setSelectedId] = useState(null)
-  const [reading, setReading] = useState({})
+  const [filters, setFilters] = useState(previous?.filters || EMPTY_FILTERS)
+  const [page, setPage] = useState(previous?.page || 1)
+  const [selectedId, setSelectedId] = useState(previous?.selectedId || null)
+  const [reading, setReading] = useState(previous?.reading || {})
   const [drafts, setDrafts] = useState(readDrafts)
   const [editor, setEditor] = useState(null)
   const [feedback, setFeedback] = useState(null)
@@ -493,6 +499,9 @@ export default function DevProductCoreChanges({ active }) {
     ? Math.floor(selectedIndex / PAGE_SIZE) + 1
     : Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)))
   const inline = mode !== 'split' && Boolean(selected)
+  const captureSourceContext = () => ({
+    productChange: { filters, page: visiblePage, selectedId, reading: selectedId ? { [selectedId]: reading[selectedId] } : {} },
+  })
 
   const load = useCallback(async () => {
     const current = ++request.current
@@ -612,6 +621,7 @@ export default function DevProductCoreChanges({ active }) {
       reading={reading[selected.id]}
       onReadingChange={(changes) => updateReading(selected.id, changes)}
       returnButton={returnButton}
+      captureSourceContext={captureSourceContext}
       onClose={closeDetail}
       onEdit={(action, event) => openEditor(action, selected, event)}
     />
@@ -750,6 +760,7 @@ export default function DevProductCoreChanges({ active }) {
         </WorkbenchSection>
         {!inline && detail}
       </div>
+      {active && !selected && (!selectedId || records !== null) ? <DevProductChangeImpact captureSourceContext={captureSourceContext} /> : null}
       {editor && (
         <ChangeEditor
           action={editor.action}

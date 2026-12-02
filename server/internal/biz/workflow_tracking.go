@@ -6,7 +6,15 @@ import (
 	"time"
 )
 
-const WorkflowTrackingMaterialReviewKind = "material_review"
+const (
+	WorkflowTrackingMaterialReviewKind = "material_review"
+	WorkflowTaskAttentionOverdue       = "overdue"
+	WorkflowTaskAttentionBlocked       = "blocked"
+)
+
+func validWorkflowTaskAttention(attention string) bool {
+	return attention == "" || attention == WorkflowTaskAttentionOverdue || attention == WorkflowTaskAttentionBlocked
+}
 
 // Tracking is a read projection of existing processes and standalone tasks.
 // Participation grants this summary only; it never grants task mutation access.
@@ -83,7 +91,7 @@ func normalizeWorkflowTrackingQuery(q WorkflowTrackingQuery) (WorkflowTrackingQu
 		(q.Status != "" && q.Status != "active" && q.Status != "completed") ||
 		(q.RecordType != "" && q.RecordType != "flow" && q.RecordType != "task") ||
 		(q.OwnerRoleKey != "" && !isWorkflowTaskBoardOwnerRoleKey(q.OwnerRoleKey)) ||
-		(q.Attention != "" && q.Attention != "overdue" && q.Attention != "blocked") ||
+		!validWorkflowTaskAttention(q.Attention) ||
 		(q.SortDirection != "" && q.SortDirection != "asc" && q.SortDirection != "desc") ||
 		q.Limit < 1 || q.Limit > WorkCenterMaxLimit || q.Offset < 0 {
 		return q, ErrBadParam

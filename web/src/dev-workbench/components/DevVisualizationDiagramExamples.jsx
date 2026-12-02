@@ -2,6 +2,7 @@ import React from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import purchaseSchema from '../../../../server/docs/database/销售与采购.md?raw'
 import inventorySchema from '../../../../server/docs/database/库存与质检.md?raw'
+import financeSchema from '../../../../server/docs/database/出货与财务.md?raw'
 import { databaseDictionaryTable, documentedRelationshipGraph } from '../config/devDatabaseDictionary.mjs'
 import { getDevFlowStateMachine } from '../config/devFlowStateCatalog.mjs'
 import { DEV_DEVELOPMENT_RESOURCES_ROUTE } from '../config/devRoutes.mjs'
@@ -76,19 +77,27 @@ export function ArchitectureDependencyExample({ title }) {
   )
 }
 
-const PURCHASE_ENTITIES = ['purchase_orders', 'purchase_order_items', 'purchase_receipt_items', 'purchase_receipts']
+const purchaseEntities = (names) => names
   .map(databaseDictionaryTable)
   .map((table) => ({ ...table, id: table.name, label: table.title, description: table.purpose }))
-const PURCHASE_ENTITY_GRAPH = documentedRelationshipGraph(PURCHASE_ENTITIES, {
+const PROCUREMENT_TABLES = ['purchase_orders', 'purchase_order_items', 'purchase_receipt_items', 'purchase_receipts']
+const PURCHASE_ENTITIES = purchaseEntities(PROCUREMENT_TABLES)
+const EXTENDED_PURCHASE_ENTITIES = purchaseEntities([...PROCUREMENT_TABLES, 'quality_inspections', 'inventory_lots', 'inventory_txns', 'finance_facts'])
+const entitySources = {
   'server/docs/database/销售与采购.md': purchaseSchema,
   'server/docs/database/库存与质检.md': inventorySchema,
-})
+  'server/docs/database/出货与财务.md': financeSchema,
+}
+const PURCHASE_ENTITY_GRAPH = documentedRelationshipGraph(PURCHASE_ENTITIES, entitySources)
+const EXTENDED_PURCHASE_ENTITY_GRAPH = documentedRelationshipGraph(EXTENDED_PURCHASE_ENTITIES, entitySources)
 
-export function PurchaseEntityExample({ title, rememberReadingPosition }) {
+export function PurchaseEntityExample({ title, rememberReadingPosition, extended = false }) {
   const location = useLocation()
   const navigate = useNavigate()
   const search = new URLSearchParams(location.search)
-  const node = PURCHASE_ENTITIES.find(({ id }) => id === search.get('table')) || PURCHASE_ENTITIES[0]
+  const entities = extended ? EXTENDED_PURCHASE_ENTITIES : PURCHASE_ENTITIES
+  const graph = extended ? EXTENDED_PURCHASE_ENTITY_GRAPH : PURCHASE_ENTITY_GRAPH
+  const node = entities.find(({ id }) => id === search.get('table')) || entities[0]
   const select = (id) => {
     if (id === node.id) return
     search.set('table', id)
@@ -96,13 +105,13 @@ export function PurchaseEntityExample({ title, rememberReadingPosition }) {
       replace: true, state: location.state, preventScrollReset: true,
     })
   }
-  if (!PURCHASE_ENTITY_GRAPH) return <WorkbenchNotice tone="error" title="采购表关系待核对" description="当前生成的数据库说明缺少字段或外键定义。" />
+  if (!graph) return <WorkbenchNotice tone="error" title="采购表关系待核对" description="当前生成的数据库说明缺少字段或外键定义。" />
   return (
     <WorkbenchSection flat description="采购表关系 · Ent 生成结构">
       <DevVisualizationMermaid
-        chart={PURCHASE_ENTITY_GRAPH}
+        chart={graph}
         label={title}
-        interactiveNodes={PURCHASE_ENTITIES}
+        interactiveNodes={entities}
         selectedNodeId={node.id}
         onNodeSelect={select}
       />

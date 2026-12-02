@@ -10,6 +10,7 @@ import { Button, theme } from 'antd'
 import { Link, useLocation } from 'react-router-dom'
 import { Loading } from '@/common/components/loading'
 import MainSidebarShell from '@/common/components/navigation/MainSidebarShell.jsx'
+import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
 import ERPThemeToggle from '@/common/components/theme/ERPThemeToggle'
 import {
@@ -20,6 +21,8 @@ import {
 } from '../config/devRoutes.mjs'
 import { preloadDevRoute } from '../config/devRouteModules.mjs'
 import { devWorkspaceViewSearch, getDevWorkspaceAreaTools, resolveDevWorkspaceTool } from '../config/devWorkspaceTools.mjs'
+import { recordDevWorkbenchVisit } from '../config/devWorkbenchRecent.mjs'
+import { DevWorkbenchJourneyProvider } from './DevWorkbenchJourney.jsx'
 
 const navIcons = {
   [DEV_WORKBENCH_AREA_KEYS.overview]: <AppstoreOutlined />,
@@ -34,6 +37,10 @@ const EMPTY_NAVIGATION_INTENT = Object.freeze({
   targetSearch: '',
 })
 const DevWorkspaceNavigationContext = createContext(null)
+
+export function useDevWorkspaceNavigation() {
+  return useContext(DevWorkspaceNavigationContext)
+}
 
 function normalizePathname(pathname) {
   return pathname === '/' ? pathname : pathname.replace(/\/+$/, '')
@@ -70,16 +77,21 @@ export function DevWorkspaceNavigation({ children }) {
     : routedPathname
   const currentSearch = routePending ? navigationIntent.targetSearch : location.search
   const currentTool = resolveDevWorkspaceTool(currentPathname, currentSearch, routePending ? '' : location.hash)
+  useEffect(() => {
+    recordDevWorkbenchVisit(resolveDevWorkspaceTool(routedPathname, location.search, location.hash))
+  }, [location.hash, location.search, routedPathname])
 
   useEffect(() => {
+    const browserPathname = normalizePathname(window.location.pathname)
     setNavigationIntent((currentIntent) => {
       if (!currentIntent.targetPathname) return currentIntent
       const stillPending =
         currentIntent.sourcePathname === routedPathname &&
-        currentIntent.targetPathname !== routedPathname
+        currentIntent.targetPathname !== routedPathname &&
+        currentIntent.targetPathname === browserPathname
       return stillPending ? currentIntent : EMPTY_NAVIGATION_INTENT
     })
-  }, [routedPathname])
+  }, [location.key, routedPathname])
 
   useEffect(() => {
     const handleHistoryNavigation = () => {
@@ -135,43 +147,54 @@ export function DevWorkspaceNavigation({ children }) {
 
   return (
     <DevWorkspaceNavigationContext.Provider value={value}>
-      {children}
+      <DevWorkbenchJourneyProvider>{children}</DevWorkbenchJourneyProvider>
     </DevWorkspaceNavigationContext.Provider>
   )
 }
 
-export function DevPageHeaderNavigation({ children }) {
+export function DevPageHeaderNavigation({ children, primaryNavigation, onViewChange, disabled }) {
   const workspace = useContext(DevWorkspaceNavigationContext)
   const currentTool = workspace?.currentTool
-  const views = currentTool?.tool.views.length > 1 ? currentTool.tool.views : null
+  const views = !primaryNavigation && currentTool?.tool.views.length > 1 ? currentTool.tool.views : null
   if (!views && !children) return null
 
   return (
     <div className="erp-dev-page-header__navigation">
-      {children}
       {views ? (
-        <nav className="erp-dev-workspace-tool-views" aria-label={`${currentTool.tool.label}视图`}>
+        <SlidingTabList className="erp-navigation-tabs erp-dev-workspace-tool-views" aria-label={`${currentTool.tool.label}视图`}>
           {views.map((view) => {
             const active = currentTool.view === view
             const sameRoute = view.route === workspace.routedPathname
             const search = devWorkspaceViewSearch(view, workspace.routedPathname, workspace.location.search)
+            if (disabled) {
+              return <button key={view.label} type="button" role="tab" aria-selected={active} disabled>{view.label}</button>
+            }
             return (
               <Link
                 key={view.label}
                 to={{ pathname: view.route, search }}
                 state={sameRoute ? workspace.location.state : undefined}
                 preventScrollReset={sameRoute}
+                role="tab"
+                aria-selected={active}
                 aria-current={active ? 'page' : undefined}
                 onPointerEnter={() => preloadDevRoute(view.route)}
                 onFocus={() => preloadDevRoute(view.route)}
-                onClick={(event) => workspace.selectTool(event, { ...view, search }, active)}
+                onClick={(event) => {
+                  if (isPlainRouteClick(event) && sameRoute && onViewChange?.(view, active)) {
+                    event.preventDefault()
+                    return
+                  }
+                  workspace.selectTool(event, { ...view, search }, active)
+                }}
               >
                 {view.label}
               </Link>
             )
           })}
-        </nav>
+        </SlidingTabList>
       ) : null}
+      {children}
     </div>
   )
 }

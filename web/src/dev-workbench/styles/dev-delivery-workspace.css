@@ -76,10 +76,6 @@
   min-width: 0;
 }
 
-.erp-dev-version-header__release {
-  margin-inline-start: auto;
-}
-
 .erp-dev-version-target-context {
   display: flex;
   align-items: center;

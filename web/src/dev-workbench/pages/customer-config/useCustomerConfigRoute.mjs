@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import {
   buildCustomerConfigDevOverviewFromSearch,
   DEV_CUSTOMER_CONFIG_QUERY_KEY,
@@ -13,6 +13,7 @@ import {
 
 export function useCustomerConfigRoute() {
   const [params, setParams] = useSearchParams()
+  const { state } = useLocation()
   const search = params.toString()
   const route = useMemo(() => resolveCustomerConfigLocation(search), [search])
   const lastReviewSection = useRef(REVIEW_FIELDS)
@@ -25,16 +26,16 @@ export function useCustomerConfigRoute() {
   )
   useEffect(() => {
     if (route.canonicalSearch !== search) {
-      setParams(route.canonicalSearch, { replace: true })
+      setParams(route.canonicalSearch, { replace: true, state })
     }
-  }, [route.canonicalSearch, search, setParams])
+  }, [route.canonicalSearch, search, setParams, state])
 
   const update = (key, value, options) => {
     const next = new URLSearchParams(search)
     if (value) next.set(key, value)
     else next.delete(key)
     const normalized = resolveCustomerConfigLocation(next).canonicalSearch
-    if (normalized !== search) setParams(normalized, options)
+    if (normalized !== search) setParams(normalized, { ...options, state })
   }
   return {
     ...route,
@@ -42,17 +43,29 @@ export function useCustomerConfigRoute() {
     navigate: (task) => {
       if (route.activeTask === REVIEW_TASK) lastReviewSection.current = route.activeSection
       const next = customerConfigTaskSearch(search, task, lastReviewSection.current)
-      if (next !== search) setParams(next)
+      if (next !== search) setParams(next, { state })
     },
     selectCustomer: (key) => {
       const next = new URLSearchParams(search)
       next.set('customer', key)
       next.delete('release')
-      setParams(next)
+      next.delete('field')
+      next.delete('fieldQuery')
+      if (next.get('baseline') === key) next.delete('baseline')
+      setParams(next, { state })
     },
     selectSection: (section) => {
       const next = customerConfigTaskSearch(search, REVIEW_TASK, section)
-      if (next !== search) setParams(next)
+      if (next !== search) setParams(next, { state })
+    },
+    selectBaseline: (key) => update('baseline', key),
+    selectFieldScope: (scope) => update('fieldScope', scope, { replace: true }),
+    searchFields: (query) => update('fieldQuery', query, { replace: true }),
+    selectField: (field, section = route.activeSection) => {
+      const next = new URLSearchParams(customerConfigTaskSearch(search, REVIEW_TASK, section))
+      if (field) next.set('field', field)
+      else next.delete('field')
+      if (next.toString() !== search) setParams(next, { state })
     },
     selectDetail: (detail) => update('detail', detail, { replace: true }),
     selectReleaseBatch: (batch, options) => update('release', batch, options),

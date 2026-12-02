@@ -2,8 +2,8 @@ import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { Button, Space, Tag } from 'antd'
 import DiagramNodeIcon from '@/common/components/diagram/DiagramNodeIcon.jsx'
 import FilterSelect from '@/common/components/select/FilterSelect'
-import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
-import { WorkbenchEmpty } from './WorkbenchPattern.jsx'
+import DevVisualizationMermaid from './DevVisualizationMermaid.jsx'
+import { WorkbenchEmpty, WorkbenchFacts } from './WorkbenchPattern.jsx'
 import { groupPermissionModuleSelectOptions } from '../config/devCatalogSelectOptions.mjs'
 import { PERMISSION_RELATIONSHIP_ALL_MODULES } from '../config/devPermissionRelationshipGraph.mjs'
 
@@ -86,7 +86,11 @@ export default function DevPermissionRelationshipGraph({
   moduleOptions,
   targetLabel,
   onChangeModule,
+  onOpenMatrix,
+  onOpenEvidence,
 }) {
+  const [selection, select] = useState(null)
+  const selected = selection?.chart === model.chart ? [...model.nodes, ...model.edges].find(({ id }) => selection.id === id) : null
   const emptyModule =
     Boolean(moduleKey) &&
     moduleKey !== PERMISSION_RELATIONSHIP_ALL_MODULES &&
@@ -128,11 +132,29 @@ export default function DevPermissionRelationshipGraph({
             }
           />
         ) : (
-          <MermaidDiagram
-            chart={model.chart}
-            label="权限生效关系图"
-            showSourceOnError={false}
-          />
+          <>
+            <DevVisualizationMermaid
+              chart={model.chart}
+              label="权限生效关系图"
+              interactiveNodes={model.nodes}
+              interactiveEdges={model.edges}
+              selectedNodeId={selected?.id}
+              onNodeSelect={(id) => select({ chart: model.chart, id })}
+            />
+            {selected ? (
+              <>
+                <WorkbenchFacts items={[
+                  { label: '所选关系', value: selected.label },
+                  ...(selected.description === selected.label ? [] : [{ label: '依据', value: selected.description }]),
+                ]}
+                />
+                <Space wrap>
+                  <Button size="small" onClick={onOpenMatrix}>查看责任矩阵</Button>
+                  <Button size="small" onClick={onOpenEvidence}>查当前权限依据</Button>
+                </Space>
+              </>
+            ) : null}
+          </>
         )}
       </section>
     </div>

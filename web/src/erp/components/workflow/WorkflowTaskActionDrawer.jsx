@@ -520,7 +520,7 @@ roleKey: task.owner_role_key,
   }
 
   const selectStep = async (stepKey) => {
-    if (actionSaving || stepKey === activeStepKey || !stepAvailability[stepKey]) return
+    if (actionSaving || !stepAvailability[stepKey] || (stepKey === activeStepKey && !reviewing)) return
     if (stepKey === 'confirm' && businessReceiptReady && !submittedReceipt) {
       await businessReceiptAction.current?.()
       return
@@ -1064,7 +1064,7 @@ roleKey: task.owner_role_key,
                 <Button
                   type="primary"
                   danger={actionMode === 'block' || actionMode === 'reject'}
-                  icon={<SendOutlined />}
+                  icon={<SendOutlined aria-hidden="true" />}
                   loading={actionSaving}
                   disabled={actionSaving || !canSubmitAction || !canConfirm}
                   onClick={submitAction}

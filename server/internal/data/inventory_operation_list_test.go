@@ -21,7 +21,7 @@ func TestInventoryOperationListBatchQueriesAndWarehouseScope(t *testing.T) {
 	f := createInventoryTestFixtures(t, ctx, client)
 	to := createTestWarehouse(t, ctx, client, "WH-LIST-TO")
 	r := NewInventoryRepo(data, log.NewStdLogger(io.Discard))
-	uc := biz.NewInventoryUsecase(r)
+	uc := biz.NewInventoryOperationUsecase(r)
 	ids := make([]int, 0, 200)
 	for i := 0; i < 200; i++ {
 		op, err := uc.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{

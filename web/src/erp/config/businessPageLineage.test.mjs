@@ -12,10 +12,16 @@ import {
   getBusinessPageLineage,
 } from './businessPageLineage.mjs'
 import { businessModuleDefinitions } from './businessModules.mjs'
+import { RpcMethod } from '../../common/consts/rpcMethods.generated.mjs'
 
 const formalModuleKeys = businessModuleDefinitions
   .filter((moduleItem) => moduleItem.pageKind === 'formal')
   .map((moduleItem) => moduleItem.key)
+const customerConfigDispatchSources = [
+  '../../../../server/internal/service/jsonrpc_customer_config.go',
+  '../../../../server/internal/service/jsonrpc_customer_config_lifecycle.go',
+  '../../../../server/internal/service/jsonrpc_customer_config_runtime_access.go',
+]
 
 function serviceMethodActions(relativePaths) {
   const actions = new Set()
@@ -43,6 +49,10 @@ function apiMethodActions(relativePaths) {
     for (const pattern of callPatterns) {
       for (const match of source.matchAll(pattern)) actions.add(match[1])
     }
+    for (const [, domain, key] of source.matchAll(/\.call\(\s*RpcMethod\.([a-z_]+)\.([A-Z][A-Z0-9_]+)/gu)) {
+      assert.ok(RpcMethod[domain]?.[key], `${relativePath}: unknown RPC method ${domain}.${key}`)
+      actions.add(RpcMethod[domain][key])
+    }
   }
   return actions
 }
@@ -60,6 +70,7 @@ const NON_LINEAGE_READ_ACTIONS = Object.freeze([
   'get_product',
   'get_product_sku',
   'get_production_order',
+  'get_production_order_preparation',
   'get_production_wip',
   'get_purchase_order',
   'get_purchase_receipt',
@@ -155,9 +166,15 @@ const NON_LINEAGE_CUSTOMER_CONFIG_ACTIONS = Object.freeze([
   // Revision management and explanation do not touch formal business data.
   // Process start and execute actions are deliberately not allowlisted.
   'activate_customer_config',
+  'apply_approval_settings',
   'check_customer_config_transition',
+  'explain_module_status',
+  'explain_process_definition',
+  'get_approval_settings',
   'get_effective_session',
   'get_process_submission_route',
+  'preview_approval_settings',
+  'publish_approval_settings',
   'publish_customer_config',
   'rollback_customer_config',
   'validate_customer_config',
@@ -198,6 +215,9 @@ const NON_LINEAGE_BACKEND_ONLY_ACTIONS = Object.freeze([
   'cancel_production_exception',
   'correct_quality_inspection_result',
   'recover_compensated_process_domain_command',
+  'resume_blocked_process_node',
+  // An approved engineering-material read without a formal Web entry.
+  'get_material_preparation_check',
 ])
 
 test('business page lineage: exactly covers every formal business module once', () => {
@@ -565,6 +585,7 @@ test('business page lineage: source-driven producers match domain-generate flows
 })
 
 test('business page lineage: producer and typed flow actions are backed by current RPC contracts', () => {
+  const sharedFinanceReads = apiMethodActions(['../../common/api/financeReadApi.mjs'])
   const contractSource = [
     '../api/bomApi.mjs',
     '../api/customerConfigApi.mjs',
@@ -579,7 +600,7 @@ test('business page lineage: producer and typed flow actions are backed by curre
     '../api/qualityApi.mjs',
     '../../../../server/internal/service/jsonrpc_production_wip.go',
     '../../../../server/internal/service/jsonrpc_quality.go',
-    '../../../../server/internal/service/jsonrpc_customer_config.go',
+    ...customerConfigDispatchSources,
   ]
     .map((relativePath) =>
       readFileSync(new URL(relativePath, import.meta.url), 'utf8')
@@ -590,7 +611,7 @@ test('business page lineage: producer and typed flow actions are backed by curre
     for (const action of definition.producerActions) {
       assert.equal(
         contractSource.includes(`'${action}'`) ||
-          contractSource.includes(`"${action}"`),
+          contractSource.includes(`"${action}"`) || sharedFinanceReads.has(action),
         true,
         `${definition.pageKey} producer action is not backed by a current RPC contract: ${action}`
       )
@@ -601,7 +622,7 @@ test('business page lineage: producer and typed flow actions are backed by curre
     if (!flowDefinition.action) continue
     assert.equal(
       contractSource.includes(`'${flowDefinition.action}'`) ||
-        contractSource.includes(`"${flowDefinition.action}"`),
+        contractSource.includes(`"${flowDefinition.action}"`) || sharedFinanceReads.has(flowDefinition.action),
       true,
       `${flowDefinition.flowKey} is not backed by a current RPC contract`
     )
@@ -680,9 +701,10 @@ test('business page lineage: real source and lifecycle service actions are class
     '../../../../server/internal/service/jsonrpc_purchase.go',
     '../../../../server/internal/service/jsonrpc_quality.go',
     '../../../../server/internal/service/jsonrpc_production_wip.go',
-    '../../../../server/internal/service/jsonrpc_customer_config.go',
+    ...customerConfigDispatchSources,
   ])
   const apiActions = apiMethodActions([
+    '../../common/api/financeReadApi.mjs',
     '../api/bomApi.mjs',
     '../api/customerConfigApi.mjs',
     '../api/inventoryApi.mjs',

@@ -24,8 +24,11 @@ import { message } from '@/common/utils/antdApp'
 import { copyTextToClipboard } from '@/common/utils/clipboard.mjs'
 import DevDocsLayout from '../components/DevDocsLayout.jsx'
 import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
+import DevWorkspaceDocumentNav from '../components/DevWorkspaceDocumentNav.jsx'
+import { VISUALIZATION_DOCUMENT } from '../config/devWorkspaceDocumentViews.mjs'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
+import DevDocsMindmap from '../components/DevDocsMindmap.jsx'
 import {
   DEV_DOCS_EXPANDED_DIRS_STORAGE_KEY,
   DEV_DOCS_HOME_PATH,
@@ -428,6 +431,19 @@ function DevDocsChapterNavigation({ chapters, activeLocation, requestedLocation,
 export default function DevDocsPage() {
   const location = useLocation()
   const navigate = useNavigate()
+  const [mapDirectory, selectMapDirectory] = useState(null)
+  const mapReading = useRef(null)
+  const mapOpener = useRef('')
+  const mapOpen = new URLSearchParams(location.search).get('directory') === 'graph'
+  const showMap = (open) => {
+    const params = new URLSearchParams(location.search)
+    if (open) {
+      mapReading.current = { path: selectedDocPath, top: markdownRef.current?.scrollTop || 0 }
+      params.set('directory', 'graph')
+    }
+    else params.delete('directory')
+    navigate({ ...location, search: params.toString() }, { state: location.state, preventScrollReset: true })
+  }
   const [sourceLoadState, setSourceLoadState] = useState({})
   const [sourceReloadToken, setSourceReloadToken] = useState(0)
   const sourceLoadRequestedRef = useRef(new Map())
@@ -499,6 +515,7 @@ export default function DevDocsPage() {
   )
   const trimmedKeyword = keyword.trim()
   const isSearching = trimmedKeyword.length > 0
+  const mapTree = useMemo(() => isSearching ? buildDevDocsTree(visibleDocs) : docTree, [docTree, isSearching, visibleDocs])
   const fullTextSearchPending =
     isSearching &&
     searchScope === DEV_DOCS_SEARCH_SCOPE_ALL &&
@@ -577,9 +594,14 @@ export default function DevDocsPage() {
   }, [jumpToHeading, location.pathname, location.search, navigate, requestedHeadingId, selectedDocPath])
 
   useLayoutEffect(() => {
+    if (mapOpen) return
     headingLandingRef.current = null
-    jumpToHeading(requestedHeadingId)
-  }, [jumpToHeading, requestedHeadingId, selectedDocSource])
+    const saved = mapReading.current
+    mapReading.current = null
+    if (saved?.path === selectedDocPath && markdownRef.current) {
+      markdownRef.current.scrollTop = saved.top
+    } else jumpToHeading(requestedHeadingId)
+  }, [jumpToHeading, mapOpen, requestedHeadingId, selectedDocPath, selectedDocSource])
 
   useEffect(() => {
     const container = markdownRef.current
@@ -651,7 +673,7 @@ export default function DevDocsPage() {
       container.removeEventListener('keydown', releaseOnScrollKey)
       observer.disconnect()
     }
-  }, [headings, markReadingHeading, selectedDocSource])
+  }, [headings, mapOpen, markReadingHeading, selectedDocSource])
 
   const revealDocInTree = useCallback((docPath) => {
     if (!docPath) return
@@ -777,12 +799,13 @@ export default function DevDocsPage() {
           search: location.search,
           path: selectedDoc.path,
         }),
-        { replace: true }
+        { replace: true, state: location.state }
       )
     }
   }, [
     location.pathname,
     location.search,
+    location.state,
     navigate,
     querySelectedPath,
     selectedDoc?.path,
@@ -834,6 +857,7 @@ export default function DevDocsPage() {
   }, [
     location.pathname,
     location.search,
+    mapOpen,
     navigate,
     openHeading,
     selectedDoc?.path,
@@ -872,12 +896,15 @@ export default function DevDocsPage() {
       return
     }
     revealDocInTree(doc.path)
+    const targetSearch = new URLSearchParams(location.search)
+    targetSearch.delete('directory')
     navigate(
       buildDevDocsLocation({
         pathname: location.pathname,
-        search: location.search,
+        search: targetSearch,
         path: doc.path,
-      })
+      }),
+      { state: location.state }
     )
   }
 
@@ -923,6 +950,7 @@ export default function DevDocsPage() {
       <DevPageNav />
       <DevPageHeader
         className="erp-dev-docs-header"
+        navigation={selectedDocPath === VISUALIZATION_DOCUMENT ? <DevWorkspaceDocumentNav value={location.hash === '#visual-interaction' ? 'interactions' : 'semantics'} /> : null}
         title={
           <div className="erp-dev-docs-header__copy">
             <Space align="center" size={10} wrap>
@@ -940,6 +968,7 @@ export default function DevDocsPage() {
             >
               文档首页
             </Button>
+            <Button type="link" onClick={() => showMap(!mapOpen)}>{mapOpen ? '查看文档正文' : '文档脑图'}</Button>
             <SupplementalHelp
               label="收录范围"
               placement="bottomLeft"
@@ -1188,7 +1217,7 @@ export default function DevDocsPage() {
         </aside>
 
         <section className="erp-dev-docs-reader">
-          {selectedDoc ? (
+          {selectedDoc && !mapOpen ? (
             <div className="erp-dev-docs-reader__toolbar">
               <div className="erp-dev-docs-reader__title">
                 <Text
@@ -1248,25 +1277,35 @@ export default function DevDocsPage() {
             </div>
           ) : null}
 
-          <div className="erp-dev-docs-reader__body">
-            <DevDocsChapterNavigation
-              key={selectedDocPath}
-              chapters={chapters}
-              activeLocation={activeLocation}
-              requestedLocation={locationByHeadingId.get(requestedHeadingId)}
-              onOpenHeading={openHeading}
+          {mapOpen ? (
+            <DevDocsMindmap
+              tree={mapTree}
+              directory={mapDirectory}
+              selectDirectory={selectMapDirectory}
+              onDocSelect={(key) => { mapOpener.current = key; selectDoc(key) }}
+              selectedKey={selectedDoc?.key}
+              restoreKey={mapOpener.current}
             />
+          ) : (
+            <div className="erp-dev-docs-reader__body">
+              <DevDocsChapterNavigation
+                key={selectedDocPath}
+                chapters={chapters}
+                activeLocation={activeLocation}
+                requestedLocation={locationByHeadingId.get(requestedHeadingId)}
+                onOpenHeading={openHeading}
+              />
 
-            {selectedDoc?.source ? (
-              <article className="erp-dev-docs-markdown" ref={markdownRef}>
-                <div className="erp-dev-docs-document">
-                  <Markdown
-                    key={selectedDocPath}
-                    source={selectedDoc.source}
-                    renderHeading={renderChapterHeading}
-                  />
-                </div>
-              </article>
+              {selectedDoc?.source ? (
+                <article className="erp-dev-docs-markdown" ref={markdownRef}>
+                  <div className="erp-dev-docs-document">
+                    <Markdown
+                      key={selectedDocPath}
+                      source={selectedDoc.source}
+                      renderHeading={renderChapterHeading}
+                    />
+                  </div>
+                </article>
             ) : selectedDoc && selectedSourceLoadState?.status === 'error' ? (
               <div className="erp-dev-docs-markdown erp-dev-docs-reader-state">
                 <Empty description={selectedSourceLoadState.message}>
@@ -1287,7 +1326,8 @@ export default function DevDocsPage() {
                 <Empty description="没有匹配的文档，阅读操作已隐藏" />
               </div>
             )}
-          </div>
+            </div>
+          )}
         </section>
       </DevDocsLayout>
     </div>

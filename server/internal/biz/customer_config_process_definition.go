@@ -62,6 +62,19 @@ func ensureCustomerConfigModuleKeysEnabled(moduleKeys []string, modules []Deploy
 }
 
 func ensureCustomerConfigModuleKeysInStates(moduleKeys []string, modules []DeploymentModuleStateInput, allowedStates []string) error {
+	moduleStates := customerConfigModuleStatesByKey(modules)
+	for _, moduleKey := range customerConfigModuleDependencyClosure(moduleKeys) {
+		if !stringSliceContains(allowedStates, moduleStates[moduleKey]) {
+			if moduleStates[moduleKey] == "read_only" {
+				return fmt.Errorf("%w: %s", ErrCustomerConfigModuleReadOnly, moduleKey)
+			}
+			return fmt.Errorf("%w: %s", ErrCustomerConfigModuleDisabled, moduleKey)
+		}
+	}
+	return nil
+}
+
+func customerConfigModuleStatesByKey(modules []DeploymentModuleStateInput) map[string]string {
 	moduleStates := map[string]string{}
 	for _, item := range modules {
 		key := normalizeModuleKey(item.ModuleKey)
@@ -74,15 +87,7 @@ func ensureCustomerConfigModuleKeysInStates(moduleKeys []string, modules []Deplo
 		}
 		moduleStates[key] = state
 	}
-	for _, moduleKey := range customerConfigModuleDependencyClosure(moduleKeys) {
-		if !stringSliceContains(allowedStates, moduleStates[moduleKey]) {
-			if moduleStates[moduleKey] == "read_only" {
-				return fmt.Errorf("%w: %s", ErrCustomerConfigModuleReadOnly, moduleKey)
-			}
-			return fmt.Errorf("%w: %s", ErrCustomerConfigModuleDisabled, moduleKey)
-		}
-	}
-	return nil
+	return moduleStates
 }
 
 func stringSliceContains(values []string, target string) bool {

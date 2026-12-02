@@ -54,6 +54,7 @@ func TestInventoryLotPostgresFreezeBeforePosting(t *testing.T) {
 			f := createInventoryLotPostgresFixtures(t, ctx, client)
 			r := NewInventoryRepo(data, log.NewStdLogger(io.Discard))
 			uc := biz.NewInventoryUsecase(r)
+			operationUC := biz.NewInventoryOperationUsecase(r)
 			lot := createTestInventoryLot(t, ctx, uc, biz.InventorySubjectMaterial, f.materialID, "FREEZE-"+f.suffix)
 			seed, err := uc.ApplyInventoryTxnAndUpdateBalance(ctx, &biz.InventoryTxnCreate{SubjectType: biz.InventorySubjectMaterial,
 				SubjectID: f.materialID, WarehouseID: f.warehouseID, LotID: &lot.ID, UnitID: f.unitID,
@@ -77,7 +78,7 @@ func TestInventoryLotPostgresFreezeBeforePosting(t *testing.T) {
 				} else {
 					line.ExpectedQuantity, line.CountedQuantity = &expected, &counted
 				}
-				op, err = uc.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{OperationNo: "FREEZE-" + f.suffix,
+				op, err = operationUC.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{OperationNo: "FREEZE-" + f.suffix,
 					OperationType: opType, Reason: "并发冻结", CreatedBy: 1, IdempotencyKey: "freeze-op-" + f.suffix, Items: []biz.InventoryOperationItemCreate{line}})
 				if err != nil {
 					t.Fatal(err)
@@ -108,7 +109,7 @@ func TestInventoryLotPostgresFreezeBeforePosting(t *testing.T) {
 				case "cycle-loss":
 					_, err = r.postInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: op.ID, ExpectedVersion: op.Version, ActorID: 1}, nil, nil)
 				case "transfer":
-					_, err = uc.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: op.ID, ExpectedVersion: op.Version, ActorID: 1})
+					_, err = operationUC.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: op.ID, ExpectedVersion: op.Version, ActorID: 1})
 				default:
 					_, err = uc.ApplyInventoryTxnAndUpdateBalance(ctx, in)
 				}
@@ -134,7 +135,7 @@ func TestInventoryLotPostgresFreezeBeforePosting(t *testing.T) {
 				t.Fatalf("failed posting left %d transactions", count)
 			}
 			if op != nil {
-				current, err := uc.GetInventoryOperation(ctx, op.ID)
+				current, err := operationUC.GetInventoryOperation(ctx, op.ID)
 				if err != nil || current.Status != op.Status || current.Version != op.Version {
 					t.Fatalf("failed posting changed operation: %#v %v", current, err)
 				}
@@ -198,6 +199,7 @@ func TestInventoryPostgresOpposingTransfersAndCancellations(t *testing.T) {
 			f := createInventoryLotPostgresFixtures(t, ctx, client)
 			r := NewInventoryRepo(data, log.NewStdLogger(io.Discard))
 			uc := biz.NewInventoryUsecase(r)
+			operationUC := biz.NewInventoryOperationUsecase(r)
 			to := createTestWarehouse(t, ctx, client, "OPPOSING-"+f.suffix)
 			lots := []*int{nil, nil}
 			if withLots {
@@ -231,7 +233,7 @@ func TestInventoryPostgresOpposingTransfersAndCancellations(t *testing.T) {
 						SubjectID: f.materialID, FromWarehouseID: from, FromLotID: lotID, ToWarehouseID: &target, UnitID: f.unitID, AdjustmentQuantity: decimal.NewFromInt(2)})
 				}
 				var err error
-				ops[i], err = uc.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{OperationNo: fmt.Sprintf("OPPOSING-%s-%d", f.suffix, i),
+				ops[i], err = operationUC.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{OperationNo: fmt.Sprintf("OPPOSING-%s-%d", f.suffix, i),
 					OperationType: biz.InventoryOperationTransfer, Reason: "双向调拨", CreatedBy: 1, IdempotencyKey: fmt.Sprintf("opposing-%s-%d", f.suffix, i), Items: lines})
 				if err != nil {
 					t.Fatal(err)
@@ -257,9 +259,9 @@ func TestInventoryPostgresOpposingTransfersAndCancellations(t *testing.T) {
 						var result *biz.InventoryOperation
 						var err error
 						if cancelOperation {
-							result, err = uc.CancelInventoryOperation(ctx, mutation)
+							result, err = operationUC.CancelInventoryOperation(ctx, mutation)
 						} else {
-							result, err = uc.PostInventoryOperation(ctx, mutation)
+							result, err = operationUC.PostInventoryOperation(ctx, mutation)
 						}
 						if err == nil {
 							*op = *result
@@ -301,7 +303,9 @@ func TestInventoryPostgresOperationFirstBalanceAndRollback(t *testing.T) {
 			defer cancel()
 			data, client := openInventoryLotPostgresTestData(t)
 			f := createInventoryLotPostgresFixtures(t, ctx, client)
-			uc := biz.NewInventoryUsecase(NewInventoryRepo(data, log.NewStdLogger(io.Discard)))
+			repo := NewInventoryRepo(data, log.NewStdLogger(io.Discard))
+			uc := biz.NewInventoryUsecase(repo)
+			operationUC := biz.NewInventoryOperationUsecase(repo)
 			var lotID *int
 			if withLot {
 				lot := createTestInventoryLot(t, ctx, uc, biz.InventorySubjectMaterial, f.materialID, "FIRST-BALANCE-"+f.suffix)
@@ -314,7 +318,7 @@ func TestInventoryPostgresOperationFirstBalanceAndRollback(t *testing.T) {
 			create := func(from, to int, quantity int64) *biz.InventoryOperation {
 				t.Helper()
 				key := fmt.Sprintf("first-transfer-%s-%d-%d", f.suffix, from, to)
-				op, err := uc.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{OperationNo: key,
+				op, err := operationUC.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{OperationNo: key,
 					OperationType: biz.InventoryOperationTransfer, Reason: "首次余额并发", CreatedBy: 1, IdempotencyKey: key,
 					Items: []biz.InventoryOperationItemCreate{{LineNo: "1", SubjectType: biz.InventorySubjectMaterial, SubjectID: f.materialID,
 						FromWarehouseID: from, FromLotID: lotID, ToWarehouseID: &to, UnitID: f.unitID, AdjustmentQuantity: decimal.NewFromInt(quantity)}},
@@ -338,7 +342,7 @@ func TestInventoryPostgresOperationFirstBalanceAndRollback(t *testing.T) {
 			for _, op := range ops {
 				go func() {
 					<-start
-					_, err := uc.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: op.ID, ExpectedVersion: op.Version, ActorID: 1})
+					_, err := operationUC.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: op.ID, ExpectedVersion: op.Version, ActorID: 1})
 					done <- err
 				}()
 			}
@@ -354,7 +358,7 @@ func TestInventoryPostgresOperationFirstBalanceAndRollback(t *testing.T) {
 				t.Fatalf("first destination balance=%#v %v", balance, err)
 			}
 			failed := create(f.warehouseID, unused.ID, 20)
-			_, err = uc.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: failed.ID, ExpectedVersion: failed.Version, ActorID: 1})
+			_, err = operationUC.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: failed.ID, ExpectedVersion: failed.Version, ActorID: 1})
 			if !errors.Is(err, biz.ErrInventoryInsufficientStock) {
 				t.Fatalf("insufficient posting error=%v", err)
 			}
@@ -366,7 +370,7 @@ func TestInventoryPostgresOperationFirstBalanceAndRollback(t *testing.T) {
 			if count := client.InventoryTxn.Query().Where(inventorytxn.SubjectType(biz.InventorySubjectMaterial), inventorytxn.SubjectID(f.materialID)).CountX(ctx); count != 6 {
 				t.Fatalf("rollback left partial ledger: %d", count)
 			}
-			current, err := uc.GetInventoryOperation(ctx, failed.ID)
+			current, err := operationUC.GetInventoryOperation(ctx, failed.ID)
 			if err != nil || current.Status != failed.Status || current.Version != failed.Version {
 				t.Fatalf("rollback changed operation: %#v %v", current, err)
 			}

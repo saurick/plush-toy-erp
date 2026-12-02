@@ -133,13 +133,14 @@ export function buildDevTestingCoverageSectionSummaries(report) {
       ...(report?.businessCoverage?.domains || []),
     ],
     gates: report?.gates || [],
-    acceptance: DEV_TESTING_COVERAGE_ACCEPTANCE_ITEMS.map(
-      ({ key }) => report?.acceptance?.[key]
-    ),
+    acceptance: report?.acceptance ? DEV_TESTING_COVERAGE_ACCEPTANCE_ITEMS.map(({ key, label }) =>
+      report.acceptance[key] || { key, label, status: 'not_collected', counts: {}, metrics: {}, scenarios: [], evidence: [] }
+    ) : [],
   }
   return DEV_TESTING_COVERAGE_SECTIONS.map((section) => {
     if (section.value === 'rules') return { ...section, status: null, items: [] }
-    const items = groups[section.value].filter(hasCoverageResult)
+    const items = groups[section.value].filter((item) => hasCoverageResult(item) ||
+      section.value === 'acceptance' && ['missing', 'not_collected', 'not_applicable'].includes(item?.status))
     const statuses = items
       .map((item) => item?.status || 'not_collected')
       .filter((status) => status !== 'not_applicable')
@@ -273,14 +274,21 @@ function extractMarkdownSection(source = '', heading = '') {
   return endIndex >= 0 ? afterHeading.slice(0, endIndex) : afterHeading
 }
 
-function parseMarkdownTable(source = '', heading = '') {
+function parseMarkdownTable(source, heading, expectedHeaders) {
   const section = extractMarkdownSection(source, heading)
-  const tableRows = section
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith('|') && line.endsWith('|'))
-    .map(splitMarkdownTableRow)
-
+  const blocks = []
+  let previous = false
+  for (const line of section.split('\n').map((entry) => entry.trim())) {
+    const row = line.startsWith('|') && line.endsWith('|')
+    if (row) {
+      if (!previous) blocks.push([])
+      blocks.at(-1).push(splitMarkdownTableRow(line))
+    }
+    previous = row
+  }
+  const candidates = blocks.filter(([head]) => head.length === expectedHeaders.length &&
+    head.every((cell, index) => stripMarkdownInline(cell) === expectedHeaders[index]))
+  const tableRows = candidates.length === 1 ? candidates[0] : []
   if (tableRows.length < 3) {
     return { headers: [], rows: [] }
   }
@@ -321,7 +329,7 @@ export function parseDevTestingStrategyGuide(source = '') {
   }
   return Object.fromEntries(
     Object.entries(tables).map(([key, { heading, headers }]) => {
-      const table = parseMarkdownTable(source, heading)
+      const table = parseMarkdownTable(source, heading, headers)
       const rows = table.rows.map((cells) => cells.map(stripMarkdownInline))
       const labels = rows.map((cells) => cells[0])
       const valid =

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createElement as h, useState } from 'react'
+import { createElement as h } from 'react'
+import { MemoryRouter, useSearchParams } from 'react-router-dom'
 import { Simulate } from 'react-dom/test-utils'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 import { registerMermaidTestRenderer } from '../../../../scripts/test/mermaidRuntime.mjs'
@@ -9,15 +10,24 @@ import { CHAIN_DESIGN_WORKING_KEY as workingKey } from './useBusinessChainDraft.
 
 registerMermaidTestRenderer()
 
-function DesignerWorkspace({ Designer, startBlank = false, ...props }) {
-  const [view, setView] = useState(startBlank ? 'blank' : 'browse')
+function DesignerWorkspace({ Designer, ...props }) {
+  const [params, setParams] = useSearchParams()
   return h(Designer, {
     ...props,
-    startBlank: view === 'blank',
-    startDesign: view === 'edit',
-    onEntryApplied: () => setView('edit'),
-    onWorkspaceModeChange: setView,
+    startBlank: params.get('new') === 'blank',
+    startDesign: params.get('view') === 'design',
+    onEntryApplied: () => setParams({ view: 'design' }, { replace: true }),
+    onWorkspaceModeChange: (mode) => setParams(mode === 'edit' ? { view: 'design' } : {}),
   })
+}
+
+async function renderDesigner(harness, { Designer, key, startBlank, ...props }) {
+  const { DevWorkspaceNavigation } = await import('../DevPageNav.jsx')
+  return harness.render(h(
+    MemoryRouter,
+    { key, initialEntries: [`/__dev/flow-explorer${startBlank ? '?new=blank' : ''}`] },
+    h(DevWorkspaceNavigation, null, h(DesignerWorkspace, { Designer, ...props }))
+  ))
 }
 
 async function chooseAction(harness, name) {
@@ -28,11 +38,44 @@ async function chooseAction(harness, name) {
 }
 
 async function openEditor(harness) {
-  const tab = [...harness.container.querySelectorAll('[role="tab"]')].find((node) => node.textContent === '编辑视图')
+  const tab = [...harness.container.querySelectorAll('[role="tab"]')].find((node) => node.textContent === '设计草稿')
   assert(tab)
   await harness.act(() => tab.click())
   await harness.flush()
 }
+
+test('节点首屏显示本节点的对象关系、核对项和拆分后的正式结果', async (t) => {
+  const harness = await createReactTestHarness(t)
+  const { default: Details } = await import('./BusinessChainDesignDetails.jsx')
+  const { buildBusinessChainDesignLibrary } = await import('../../config/devBusinessChainDesign.mjs')
+  const library = buildBusinessChainDesignLibrary(catalog)
+  const cases = [
+    ['node:purchase_payable_draft', {
+      形成此对象: '生成采购应付草稿',
+      使用或引用此对象: '过账采购应付',
+    }],
+    ['step:finished_quality:requires:packaging_confirmation', {
+      上游业务输入: '成品质量关口',
+      交接对象: '确认包装用料',
+    }],
+    ['action:receivable_draft:posts_fact:receivable:invoice', {
+      上游业务输入: '发票草稿',
+      前置状态: '出货单为“已出货”',
+      业务产出: '已过账发票',
+      状态变化: '业务财务事实为“草稿” → 业务财务事实为“已过账”',
+    }],
+  ]
+  for (const [key, expected] of cases) {
+    await harness.render(h(Details, { key, catalog, library, node: library.byId.get(key), draft: { nodes: [] }, onCanvas: true }))
+    const region = harness.container.querySelector('[aria-label="输入与输出"]')
+    const facts = Object.fromEntries([...region.querySelectorAll('dl > div')].map((row) => [
+      row.querySelector('dt').textContent, row.querySelector('dd').textContent,
+    ]))
+    assert.equal(harness.container.querySelector('[role="tab"][aria-selected="true"]').textContent, '上下游')
+    for (const [label, value] of Object.entries(expected)) assert.equal(facts[label], value, key)
+    if (expected.交接对象) assert.equal(Object.hasOwn(facts, '业务产出'), false)
+  }
+})
 
 test('部分载入的视图切换颗粒度只改显示，保留关系、手动坐标与自动记录', async (t) => {
   const harness = await createReactTestHarness(t)
@@ -41,7 +84,7 @@ test('部分载入的视图切换颗粒度只改显示，保留关系、手动�
   const source = buildBusinessChainDesignLibrary(catalog).nodes.find((node) => node.label === '提交委外订单')
   const draft = { nodes: [{ id: source.id, x: -80, y: 96, manual: true }], edges: [] }
   window.localStorage.setItem(workingKey, JSON.stringify({ draft }))
-  await harness.render(h(DesignerWorkspace, { Designer, catalog }))
+  await renderDesigner(harness, { Designer, catalog })
   await openEditor(harness)
   const root = harness.container
   const working = () => JSON.parse(window.sessionStorage.getItem(workingKey)).draft
@@ -76,7 +119,7 @@ for (const layout of ['lanes', 'flow']) {
     const draft = arrangeBusinessChainMap(showBusinessChainWhole(emptyBusinessChainDraft(), library, chain.value), library, 'mainline', layout)
     draft.presentation = { mode: 'overview', highlightedRoles: [], layout }
     window.localStorage.setItem(workingKey, JSON.stringify({ draft }))
-    await harness.render(h(DesignerWorkspace, { Designer, catalog }))
+    await renderDesigner(harness, { Designer, catalog })
     await openEditor(harness)
     const root = harness.container
     const click = async (name) => {
@@ -116,7 +159,7 @@ test('拖入单个业务步骤即可探索规则、状态、任务并保存展�
   const harness = await createReactTestHarness(t)
   const { default: Designer } = await import('./BusinessChainDesigner.jsx')
   const root = harness.container
-  await harness.render(h(DesignerWorkspace, { Designer, catalog, startBlank: true }))
+  await renderDesigner(harness, { Designer, catalog, startBlank: true })
   const button = (name) =>
     [...document.querySelectorAll('button')].find(
       (item) =>
@@ -177,7 +220,7 @@ test('拖入单个业务步骤即可探索规则、状态、任务并保存展�
   await click('移出画布')
   await chooseAction(harness, '撤销')
   assert.deepEqual(working(), expanded)
-  await harness.render(h(DesignerWorkspace, { Designer, catalog, key: 'reload' }))
+  await renderDesigner(harness, { Designer, catalog, key: 'reload' })
   await openEditor(harness)
   assert.deepEqual(working(), expanded)
   await click('筛选业务节点 · 业务步骤')
@@ -202,7 +245,7 @@ test('损坏视图保留现场并显示错误，编辑画布不覆盖原存储',
   const harness = await createReactTestHarness(t)
   const { default: Designer } = await import('./BusinessChainDesigner.jsx')
   window.localStorage.setItem(workingKey, '{broken')
-  await harness.render(h(DesignerWorkspace, { Designer, catalog }))
+  await renderDesigner(harness, { Designer, catalog })
   await openEditor(harness)
   assert(
     harness.container
@@ -228,7 +271,7 @@ test('损坏视图保留现场并显示错误，编辑画布不覆盖原存储',
 test('节点库分组筛选即时生效，来源链路联动全库，清空保留关键词和阅读视角', async (t) => {
   const harness = await createReactTestHarness(t)
   const { default: Designer } = await import('./BusinessChainDesigner.jsx')
-  await harness.render(h(DesignerWorkspace, { Designer, catalog, startBlank: true }))
+  await renderDesigner(harness, { Designer, catalog, startBlank: true })
   const root = harness.container
   const findButton = (scope, label) =>
     [...scope.querySelectorAll('button')].find(

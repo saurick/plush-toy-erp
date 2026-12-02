@@ -17,9 +17,6 @@ func (d *jsonrpcDispatcher) handleProductionWIP(ctx context.Context, method, id 
 	if _, res := d.requireAdmin(ctx); res != nil {
 		return id, res, nil
 	}
-	if d.productionOrderUC == nil {
-		return id, productionWIPInternalResult(), nil
-	}
 	pm := map[string]any{}
 	if params != nil {
 		pm = params.AsMap()
@@ -27,8 +24,14 @@ func (d *jsonrpcDispatcher) handleProductionWIP(ctx context.Context, method, id 
 
 	switch method {
 	case "list_warehouse_production_work":
+		if d.productionOrderUC == nil {
+			return id, productionWIPInternalResult(), nil
+		}
 		return id, d.listWarehouseProductionWork(ctx, pm), nil
 	case "prepare_production_outsourcing_order":
+		if d.productionOrderUC == nil {
+			return id, productionWIPInternalResult(), nil
+		}
 		return id, d.prepareProductionOutsourcing(ctx, pm), nil
 	case "get_production_wip":
 		return id, d.getProductionWIP(ctx, pm), nil
@@ -40,6 +43,9 @@ func (d *jsonrpcDispatcher) handleProductionWIP(ctx context.Context, method, id 
 }
 
 func (d *jsonrpcDispatcher) getProductionWIP(ctx context.Context, pm map[string]any) *v1.JsonrpcResult {
+	if d.productionWIPUC == nil {
+		return productionWIPInternalResult()
+	}
 	if !jsonRPCParamsAllowed(pm, "production_order_id") {
 		return invalidParamResult()
 	}
@@ -53,11 +59,14 @@ func (d *jsonrpcDispatcher) getProductionWIP(ctx context.Context, pm map[string]
 	if !ok {
 		return invalidParamResult()
 	}
-	aggregate, err := d.productionOrderUC.GetProductionWIP(ctx, orderID)
+	aggregate, err := d.productionWIPUC.GetProductionWIP(ctx, orderID)
 	return d.productionWIPAggregateResult(ctx, aggregate, err)
 }
 
 func (d *jsonrpcDispatcher) executeProductionWIPAction(ctx context.Context, pm map[string]any) *v1.JsonrpcResult {
+	if d.productionWIPUC == nil {
+		return productionWIPInternalResult()
+	}
 	action, ok := productionOrderRequiredString(pm, "action", 40)
 	if !ok {
 		return invalidParamResult()
@@ -91,7 +100,7 @@ func (d *jsonrpcDispatcher) executeProductionWIPAction(ctx context.Context, pm m
 		return res
 	}
 	if in.BatchID > 0 {
-		current, err := d.productionOrderUC.GetProductionWIP(ctx, in.ProductionOrderID)
+		current, err := d.productionWIPUC.GetProductionWIP(ctx, in.ProductionOrderID)
 		if err != nil {
 			return d.productionWIPAggregateResult(ctx, nil, err)
 		}
@@ -100,7 +109,7 @@ func (d *jsonrpcDispatcher) executeProductionWIPAction(ctx context.Context, pm m
 	if res := d.RequireAdminPermission(ctx, permission); res != nil {
 		return res
 	}
-	aggregate, err := d.productionOrderUC.ApplyProductionWIPAction(ctx, in)
+	aggregate, err := d.productionWIPUC.ApplyProductionWIPAction(ctx, in)
 	return d.productionWIPAggregateResult(ctx, aggregate, err)
 }
 

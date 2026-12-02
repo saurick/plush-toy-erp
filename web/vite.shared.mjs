@@ -295,6 +295,7 @@ export function createERPViteConfig(appId) {
         },
       },
       optimizeDeps: {
+        entries: ['index.html'],
         include: [
           'react',
           'react-dom',

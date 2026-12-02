@@ -1,13 +1,15 @@
-import { useMemo } from 'react'
-import { Button, Checkbox, Space, Typography } from 'antd'
+import { useLayoutEffect, useRef } from 'react'
+import { Button, Checkbox, Space, Tag, Typography } from 'antd'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
+import SearchInput from '@/common/components/SearchInput'
 import { WorkbenchToolbar } from '../../components/WorkbenchPattern.jsx'
-import { buildCustomerConfigFieldRows, CONFIG_FILE_LOCATION_LABEL, DEFAULT_VALUE_COLUMN, PREVIEW_VALUE_COLUMN } from './customerConfigFieldRows.mjs'
+import { CONFIG_DIFFERENCE_LABELS, CONFIG_FILE_LOCATION_LABEL, DEFAULT_VALUE_COLUMN, PREVIEW_VALUE_COLUMN } from './customerConfigFieldRows.mjs'
+import { REVIEW_FIELDS, REVIEW_FLOW } from './navigation.mjs'
 import { useCustomerConfigCompactTable } from './useCustomerConfigCompactTable.mjs'
 
 const { Text } = Typography
 
-function FieldValue({ label, value }) {
+export function FieldValue({ label, value }) {
   return (
     <>
       {label ? <span>{label}</span> : null}
@@ -20,12 +22,26 @@ function FieldValue({ label, value }) {
   )
 }
 
-export function DiffPanel({ overview, disabled, onlyOverrides = true, onOnlyOverridesChange, onOpenPreview }) {
+export function DiffPanel({ rows, baseline, route, disabled, onOpenPreview }) {
   const compact = useCustomerConfigCompactTable()
-  const rows = useMemo(() => buildCustomerConfigFieldRows(overview), [overview])
+  const located = useRef(null)
+  const { fieldQuery, fieldScope } = route
+  const selectedField = route.activeSection === REVIEW_FIELDS ? route.selectedField : ''
+  const keyword = fieldQuery.toLocaleLowerCase()
+  const matches = (row) => !keyword || [row.label, row.key, row.path, ...(row.conditions?.flat() || [])]
+    .some((part) => String(part).toLocaleLowerCase().includes(keyword))
   const overrideCount = rows.filter((item) => item.overridden).length
-  const filterActive = onlyOverrides && overrideCount > 0
-  const visibleRows = filterActive ? rows.filter((item) => item.overridden) : rows
+  const changedCount = rows.filter(({ difference }) => difference !== 'same').length
+  const filterActive = !fieldScope && overrideCount > 0
+  const visibleRows = rows.filter((row) => row.key === selectedField || matches(row) && (
+    fieldScope === 'changes' ? row.difference !== 'same' : !filterActive || row.overridden
+  ))
+  const baselineColumn = baseline ? '基线配置值' : DEFAULT_VALUE_COLUMN
+  useLayoutEffect(() => {
+    if (!selectedField) return
+    located.current?.scrollIntoView({ block: 'nearest' })
+    located.current?.focus({ preventScroll: true })
+  }, [selectedField])
   const locationHelp = (
     <SupplementalHelp
       label={CONFIG_FILE_LOCATION_LABEL}
@@ -56,7 +72,7 @@ export function DiffPanel({ overview, disabled, onlyOverrides = true, onOnlyOver
           <>
             {overrideCount > 0 ? (
               <Space size={4}>
-                <Checkbox checked={filterActive} disabled={disabled} onChange={(event) => onOnlyOverridesChange(event.target.checked)}>
+                <Checkbox checked={filterActive} disabled={disabled} onChange={(event) => route.selectFieldScope(event.target.checked ? '' : 'all')}>
                   只看客户单独设置
                 </Checkbox>
                 <SupplementalHelp
@@ -66,13 +82,17 @@ export function DiffPanel({ overview, disabled, onlyOverrides = true, onOnlyOver
                 />
               </Space>
             ) : null}
-            <Button onClick={onOpenPreview} disabled={disabled}>界面预览</Button>
+            <Checkbox checked={fieldScope === 'changes'} disabled={disabled} onChange={(event) => route.selectFieldScope(event.target.checked ? 'changes' : 'all')}>
+              仅查看差异
+            </Checkbox>
+            {onOpenPreview ? <Button onClick={onOpenPreview} disabled={disabled}>界面预览</Button> : null}
           </>
         )}
       >
         <Space size={4} wrap>
+          <SearchInput allowClear value={fieldQuery} onFilter={route.searchFields} maxLength={100} placeholder="搜索配置字段" />
           <Text type="secondary" role="status">
-            {filterActive ? `客户单独设置 ${overrideCount} 项` : `共 ${visibleRows.length} 项 · 客户单独设置 ${overrideCount} 项`}
+            显示 {visibleRows.length} 项 · 基线差异 {changedCount} 项
           </Text>
           {compact ? valueHelp : null}
           {compact ? locationHelp : null}
@@ -95,7 +115,7 @@ export function DiffPanel({ overview, disabled, onlyOverrides = true, onOnlyOver
                   {compact ? null : locationHelp}
                 </Space>
               </th>
-              <th role="columnheader" scope="col">{DEFAULT_VALUE_COLUMN}</th>
+              <th role="columnheader" scope="col">{baselineColumn}</th>
               <th role="columnheader" scope="col" aria-label={PREVIEW_VALUE_COLUMN}>
                 <Space size={4}>
                   <span>{PREVIEW_VALUE_COLUMN}</span>
@@ -107,8 +127,17 @@ export function DiffPanel({ overview, disabled, onlyOverrides = true, onOnlyOver
           </thead>
           <tbody>
             {visibleRows.map((row) => (
-              <tr role="row" key={row.key}>
-                <th role="rowheader" scope="row">{row.label}</th>
+              <tr
+                role="row"
+                key={row.key}
+                aria-current={row.key === selectedField ? 'location' : undefined}
+                tabIndex={row.key === selectedField ? -1 : undefined}
+                ref={row.key === selectedField ? located : undefined}
+              >
+                <th role="rowheader" scope="row">
+                  {row.label}
+                  <div><Tag color={row.difference === 'same' ? 'default' : row.difference === 'removed' ? 'orange' : 'blue'}>{CONFIG_DIFFERENCE_LABELS[row.difference]}</Tag></div>
+                </th>
                 <td className="erp-dev-customer-field-location" data-customer-value-label={CONFIG_FILE_LOCATION_LABEL}>
                   <code>{row.path}</code>
                   {row.conditions?.length > 0 ? (
@@ -124,16 +153,27 @@ export function DiffPanel({ overview, disabled, onlyOverrides = true, onOnlyOver
                     </div>
                   ) : null}
                 </td>
-                <td data-customer-value-label={DEFAULT_VALUE_COLUMN}><FieldValue label={row.defaultLabel} value={row.defaultValue} /></td>
-                <td data-customer-value-label={PREVIEW_VALUE_COLUMN}><FieldValue label={row.overridden ? row.valueLabel : '沿用系统默认'} value={row.value} /></td>
+                <td data-customer-value-label={baselineColumn}><FieldValue label={row.defaultLabel} value={row.defaultValue} /></td>
+                <td data-customer-value-label={PREVIEW_VALUE_COLUMN}><FieldValue label={row.overridden ? row.valueLabel : row.value === undefined ? undefined : '沿用系统默认'} value={row.value} /></td>
                 <td>
                   {row.description}
                   {row.reason ? <div><Text type="secondary">设置原因 {row.reason}</Text></div> : null}
+                  <div className="erp-dev-customer-field-actions">
+                    <Button
+                      type="link"
+                      size="small"
+                      disabled={disabled}
+                      onClick={() => route.selectField(row.key, REVIEW_FLOW)}
+                      aria-label={`查看${row.label}配置关系`}
+                    >配置关系
+                    </Button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {visibleRows.length ? null : <p role="status">没有符合当前条件的配置字段。</p>}
       </div>
     </section>
   )

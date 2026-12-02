@@ -70,6 +70,11 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
             return reply(route, id, { task: { ...task, task_status_key: 'done', version: 2, completed_at: now + 130 } })
           }
           if (method === 'list_tracking') {
+            if (mobile) {
+              assert.equal(params.scope, 'visible')
+              assert.equal(params.source_type, 'engineering_material_request')
+              assert.equal(params.source_id, 51)
+            }
             listTypes.push(params.record_type)
             const items = params.record_type === 'task' ? [] : [trackedSummary()]
             return reply(route, id, { items, total: items.length, status_counts: submitted ? { active: 0, completed: items.length } : { active: items.length, completed: 0 }, limit: params.limit, offset: params.offset })
@@ -115,9 +120,15 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
       },
       verify: async (page) => {
         const modes = page.getByRole('tablist', { name: '跟踪内容', exact: true })
-        await modes.getByRole('tab', { name: '单项跟进', exact: true }).click()
-        await page.waitForFunction(() => /当前单据暂无可见流转记录|暂无可查看的跟进记录/u.test(document.body.innerText))
-        await modes.getByRole('tab', { name: '流程进度', exact: true }).click()
+        if (mobile) {
+          await page.getByText('当前单据的流转记录', { exact: true }).waitFor()
+          assert.equal(await modes.count(), 0)
+          assert.equal(await page.getByRole('button', { name: '清除单据范围', exact: true }).count(), 0)
+        } else {
+          await modes.getByRole('tab', { name: '单项跟进', exact: true }).click()
+          await page.getByText('暂无可查看的跟进记录', { exact: true }).waitFor()
+          await modes.getByRole('tab', { name: '流程进度', exact: true }).click()
+        }
         const tracking = page.getByRole(mobile ? 'dialog' : 'region', { name: mobile ? '流程跟踪' : '流程详情', exact: true })
         if (mobile) await page.getByRole('button', { name: new RegExp(label, 'u') }).click()
         const currentProgress = tracking.getByRole('group', { name: '当前进度' })
@@ -186,7 +197,7 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
         await receipt.waitFor()
         assert.match(await receipt.innerText(), /已生成 1 张采购订单/u)
         assert.equal(writes, 1)
-        assert.deepEqual([...new Set(listTypes)].sort(), ['flow', 'task'])
+        assert.deepEqual([...new Set(listTypes)].sort(), mobile ? ['flow'] : ['flow', 'task'])
         await page.screenshot({ path: path.join(outputDir, `material-review-tracking-${surface}-receipt.png`) })
         await page.getByRole('button', { name: mobile ? '返回流程跟踪' : '返回流程', exact: true }).first().click()
         await currentProgress.getByText('已批准采购', { exact: true }).waitFor()

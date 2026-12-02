@@ -757,10 +757,7 @@ func (uc *CustomerConfigUsecase) workflowCandidateOwnerRoleKeysAtRevision(ctx co
 		}
 		if roleKey := NormalizeRoleKey(item.RoleKey); roleKey != "" {
 			membershipRoleKeys = append(membershipRoleKeys, roleKey)
-			priority := item.Priority
-			if priority <= 0 {
-				priority = 100
-			}
+			priority := normalizedWorkflowPoolPriority(item.Priority)
 			current, exists := rolePriority[roleKey]
 			if !exists || priority < current {
 				rolePriority[roleKey] = priority
@@ -783,24 +780,7 @@ func (uc *CustomerConfigUsecase) workflowCandidateOwnerRoleKeysAtRevision(ctx co
 		out.EntitledRoleKeys = append(out.EntitledRoleKeys, roleKey)
 	}
 	out.EntitledRoleKeys = NormalizeAdminRoleKeys(out.EntitledRoleKeys)
-	candidateRoleKeys := []string{}
-	selectedPriority := 0
-	for _, roleKey := range out.MembershipRoleKeys {
-		if _, ok := entitledRoleKeys[roleKey]; ok {
-			priority := rolePriority[roleKey]
-			if priority <= 0 {
-				priority = 100
-			}
-			if selectedPriority == 0 || priority < selectedPriority {
-				selectedPriority = priority
-				candidateRoleKeys = []string{roleKey}
-			} else if priority == selectedPriority {
-				candidateRoleKeys = append(candidateRoleKeys, roleKey)
-			}
-		}
-	}
-	out.CandidateOwnerRoleKeys = NormalizeAdminRoleKeys(candidateRoleKeys)
-	out.SelectedPriority = selectedPriority
+	out.CandidateOwnerRoleKeys, out.SelectedPriority = workflowOwnerRolesAtFirstPriority(out.MembershipRoleKeys, entitledRoleKeys, rolePriority)
 	for _, roleKey := range out.CandidateOwnerRoleKeys {
 		strategy := roleStrategy[roleKey]
 		if out.SelectedStrategy == "" {
@@ -813,6 +793,31 @@ func (uc *CustomerConfigUsecase) workflowCandidateOwnerRoleKeysAtRevision(ctx co
 	sort.Ints(out.CandidateAssigneeIDs)
 	out.CandidateAssigneeIDs = uniquePositiveInts(out.CandidateAssigneeIDs)
 	return out, nil
+}
+
+func workflowOwnerRolesAtFirstPriority(orderedRoleKeys []string, eligible map[string]struct{}, priorities map[string]int) ([]string, int) {
+	roles := []string{}
+	first := 0
+	for _, roleKey := range orderedRoleKeys {
+		if _, ok := eligible[roleKey]; !ok {
+			continue
+		}
+		priority := normalizedWorkflowPoolPriority(priorities[roleKey])
+		if first == 0 || priority < first {
+			first = priority
+			roles = []string{roleKey}
+		} else if priority == first {
+			roles = append(roles, roleKey)
+		}
+	}
+	return NormalizeAdminRoleKeys(roles), first
+}
+
+func normalizedWorkflowPoolPriority(priority int) int {
+	if priority <= 0 {
+		return 100
+	}
+	return priority
 }
 
 func approvalMembershipHasActiveAdmin(

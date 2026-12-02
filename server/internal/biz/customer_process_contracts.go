@@ -19,10 +19,10 @@ const (
 )
 
 type customerProcessSelection struct {
-	ProcessKey      string
-	ProcessVersion  string
-	VariantKey      string
-	BusinessRefType string
+	ProcessKey      string `json:"processKey"`
+	ProcessVersion  string `json:"processVersion"`
+	VariantKey      string `json:"variantKey"`
+	BusinessRefType string `json:"businessRefType"`
 }
 
 type customerProcessContract struct {
@@ -110,64 +110,6 @@ func compileCustomerProcessContracts(snapshot map[string]any, selections []custo
 	}
 	out["runtimeProcessSelections"] = canonicalSelections
 	out["processDefinitions"] = canonicalDefinitions
-	return out, nil
-}
-
-type CustomerProcessDraftCheck struct {
-	NodeKeys        map[string][]string                 `json:"nodeKeys"`
-	ProcessHandoffs map[string][]CustomerProcessHandoff `json:"processHandoffs"`
-	ApprovalEnabled map[string]bool                     `json:"approvalEnabled"`
-}
-
-// CheckCustomerProcessDraft uses the publication compiler and runtime module
-// guard without publishing a revision or creating an instance.
-func CheckCustomerProcessDraft(snapshot map[string]any, modules []DeploymentModuleStateInput) (*CustomerProcessDraftCheck, error) {
-	if _, suppliedGraph := snapshot["processDefinitions"]; suppliedGraph {
-		return nil, fmt.Errorf("%w: customer config input cannot supply runtime process definitions", ErrBadParam)
-	}
-	selections, err := customerProcessSelectionsFromSnapshot(snapshot)
-	if err != nil {
-		return nil, err
-	}
-	compiled, err := compileCustomerProcessContracts(snapshot, selections)
-	if err != nil {
-		return nil, err
-	}
-	out := &CustomerProcessDraftCheck{
-		NodeKeys:        make(map[string][]string, len(selections)),
-		ProcessHandoffs: make(map[string][]CustomerProcessHandoff, len(selections)),
-		ApprovalEnabled: make(map[string]bool, len(selections)),
-	}
-	for _, selection := range selections {
-		definition, err := customerConfigProcessDefinition(compiled, selection.ProcessKey)
-		if err != nil {
-			return nil, err
-		}
-		if err := ensureCustomerConfigProcessModulesEnabledForStart(selection.ProcessKey, selection.BusinessRefType, definition, compiled, modules); err != nil {
-			return nil, fmt.Errorf("%s: %w", selection.ProcessKey, err)
-		}
-		nodes, err := processNodesFromCustomerConfigDefinition(selection.ProcessKey, definition)
-		if err != nil {
-			return nil, err
-		}
-		if !currentCustomerConfigProcessStartShape(selection.ProcessKey, nodes) {
-			return nil, ErrCustomerConfigTransitionBlocked
-		}
-		keys := make([]string, 0, len(nodes))
-		definitionKey := selection.ProcessKey + "/" + selection.VariantKey
-		for _, node := range nodes {
-			keys = append(keys, node.NodeKey)
-			if enabled, configured := node.PolicySnapshot["approval_enabled"].(bool); configured {
-				out.ApprovalEnabled[definitionKey] = enabled
-			}
-		}
-		handoffs, err := customerProcessHandoffs(customerProcessContract{Selection: selection, Nodes: nodes})
-		if err != nil {
-			return nil, err
-		}
-		out.NodeKeys[selection.ProcessKey] = keys
-		out.ProcessHandoffs[definitionKey] = handoffs
-	}
 	return out, nil
 }
 

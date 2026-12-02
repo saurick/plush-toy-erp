@@ -13,6 +13,7 @@ export const FLOW_READING_CONTEXT_KEYS = [
   keys.roleSubstep,
   keys.relationAction,
   keys.roleTab,
+  keys.portNode,
   keys.exception,
   keys.exceptionOrigin,
   keys.exceptionDecision,

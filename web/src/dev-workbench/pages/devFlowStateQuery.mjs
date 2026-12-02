@@ -32,6 +32,7 @@ export const DEV_FLOW_STATE_QUERY_KEYS = Object.freeze({
   roleStage: 'flow_stage',
   roleSubstep: 'flow_substep',
   roleTab: 'flow_tab',
+  portNode: 'flow_port_node',
   exception: 'flow_exception',
   exceptionDecision: 'flow_decision',
   exceptionStep: 'flow_exception_step',
@@ -61,6 +62,7 @@ export function patchDevFlowRelationFilters(searchParams, patch) {
 export const DEV_FLOW_STATE_DEFAULT_VIEW = 'chain'
 export const DEV_FLOW_STATE_OVERVIEW_CHAIN_KEY = 'all'
 export const DEV_FLOW_FINANCE_RELATIONS_TAB = 'finance'
+export const DEV_FLOW_PORTS_TAB = 'ports'
 
 export const DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS = Object.freeze({
   finance_records: Object.freeze([
@@ -138,6 +140,9 @@ export function canonicalizeDevFlowStateSearchParams(value, { defaultView = DEV_
   for (const key of DEV_FLOW_STATE_SELECTION_QUERY_KEYS) {
     if (!allowedSelectionKeys.includes(key)) next.delete(key)
   }
+  const portsTab = next.get(DEV_FLOW_STATE_QUERY_KEYS.roleTab) === DEV_FLOW_PORTS_TAB
+  if (view !== 'chain' && portsTab) next.delete(DEV_FLOW_STATE_QUERY_KEYS.roleTab)
+  if (view !== 'chain' || !portsTab) next.delete(DEV_FLOW_STATE_QUERY_KEYS.portNode)
   if (
     cleanText(next.get(DEV_FLOW_STATE_QUERY_KEYS.chain)) ===
     DEV_FLOW_STATE_OVERVIEW_CHAIN_KEY

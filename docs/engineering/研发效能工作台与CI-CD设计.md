@@ -1,6 +1,6 @@
 # 研发效能工作台与 CI/CD 设计 / Engineering Workbench And CI/CD Design
 
-- [研发效能工作台设计](研发效能工作台设计.md)用于查工作台的页面、工具与受控操作。
+- [研发效能工作台导览](研发效能工作台设计.md)用于查设计原则、工具与实页。
 - [持续交付设计](持续交付设计.md)用于查 CI 验证、制品发布和目标交付。
 
 ## 按任务阅读 / Reader Paths
@@ -9,9 +9,10 @@
 | --- | --- | --- |
 | 代码、CI、镜像与目标之间如何衔接 | [拓扑与职责](持续交付设计.md#拓扑与职责)、[CI 主链](持续交付设计.md#ci-主链) | `.gitlab-ci.yml`、Provider 与正式发布脚本 |
 | GitLab、GitHub 与审查镜像如何分工 | [GitLab 交付边界](持续交付设计.md#gitlab-交付边界) | 当前保护规则、镜像和不可变制品 |
-| 工作台页面、工具与受控操作如何维护 | [本地开发入口](研发效能工作台设计.md#本地开发入口-dev-only-surfaces) | 对应页面、Bridge、命令与 operation 回执 |
-| 独立工作台如何运行 | [独立部署说明](../../server/deploy/workbench/README.md) | 登录、资源与工具 API 的实际可达性 |
-| 备份、恢复和回滚如何核对 | [备份恢复](持续交付设计.md#备份恢复和回滚)、[GitLab 运维](../../server/deploy/gitlab/README.md) | 固定目标、备份身份与恢复演练 |
+| 在工作台找任务和工具 | [工作台导览](研发效能工作台设计.md#工作台信息架构) | 直接打开对应页面或专题 |
+| 独立工作台如何运行 | [独立部署与登录](../../web/README.md#独立部署与登录) | 登录、资源与工具 API 的实际可达性 |
+| 本地恢复及共享开发库迁移 | [启动故障](../../web/scripts/README.md#启动故障与恢复入口)、[共享开发库升级](../../server/docs/ent.md#shared-dev-upgrade) | 固定候选、恢复点和原库读回 |
+| 备份、恢复和回滚如何核对 | [备份与演练](../security/运维安全与勒索恢复.md#ransomware-backup)、[GitLab 运维](../../server/deploy/gitlab/README.md) | 固定目标、备份身份与恢复演练 |
 | 什么能证明完成 | [证据分层](持续交付设计.md#证据分层)、[验收证据](持续交付设计.md#验收证据-acceptance-evidence) | 当前 SHA、pipeline、制品、目标读回与客户验收 |
 
 具体工具章节保留稳定的路由与锚点；维护一项工具时只读其对应章节和实际消费者。
@@ -150,7 +151,7 @@
 
 <a id="数据库迁移-__devdatabase-migration"></a>
 
-### [数据库迁移 /__dev/database-migration](研发效能工作台设计.md#数据库迁移-__devdatabase-migration)
+### [数据库迁移 /__dev/database-migration](../../server/docs/ent.md#shared-dev-upgrade)
 
 <a id="客户配置包预检与发布-__devcustomer-config"></a>
 
@@ -159,16 +160,20 @@
 <a id="交付运维总览-__devdelivery"></a>
 <a id="交付运行总览-__devdelivery"></a>
 
-### [交付运维总览 /__dev/delivery](研发效能工作台设计.md#交付运维总览-__devdelivery)
+### [交付运维总览 /__dev/delivery](/__dev/delivery)
 
 <a id="版本发布与部署中心-__devversion-center"></a>
 
-### [版本发布与部署中心 /__dev/version-center](研发效能工作台设计.md#版本发布与部署中心-__devversion-center)
+### [版本发布与部署中心 /__dev/version-center](/__dev/version-center)
+
+[同提交制品](持续交付设计.md#exact-sha-release) · [计划、确认与读回](../../scripts/deploy/README.md#operation-真源)
 
 <a id="操作指引与发布部署耗时"></a>
 <a id="操作指引与流水线耗时"></a>
 
-### [操作指引与发布部署耗时](研发效能工作台设计.md#操作指引与发布部署耗时)
+### [操作指引与发布部署耗时](/__dev/version-center/guide)
+
+[发布与部署耗时](/__dev/version-center?view=pipeline)
 
 <a id="流程探索"></a>
 <a id="business-chain-design-draft"></a>

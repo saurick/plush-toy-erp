@@ -60,7 +60,7 @@ test('异常详情只展示当前方案和链路入口，财务关联概览使�
   await render('flow_tab=finance&flow_role=purchase')
   await harness.flush()
   assert.deepEqual([...root.querySelectorAll('[aria-label="流程视图"] [role="tab"]')].map((node) => node.textContent),
-    ['订单全流程', '异常处理', '财务关联概览'])
+    ['订单全流程', '异常处理', '财务关联概览', '输入输出端口'])
   assert.ok(root.querySelector('[data-finance-relationships]'))
   assert(!root.querySelector('[data-relation-filters]'))
   assert.equal(root.querySelectorAll('[data-finance-overview] [data-finance-node]').length, 12)

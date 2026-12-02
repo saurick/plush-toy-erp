@@ -62,10 +62,12 @@ func newProductionOrderJSONRPCTestData(t *testing.T, permissions ...string) (*js
 		client.Process.Create().SetCode("API-" + code).SetName(code).SetProductionRouteOperationCode(code).SetInhouseEnabled(code != biz.ProductionWIPOperationFabricProcessing).SetOutsourcingEnabled(code != biz.ProductionWIPOperationPackaging).SetIsActive(true).SaveX(ctx)
 	}
 	logger := log.NewStdLogger(io.Discard)
+	productionRepo := datarepo.NewProductionOrderRepo(data, logger)
 	dispatcher := &jsonrpcDispatcher{
 		log:               log.NewHelper(log.With(logger, "module", "service.jsonrpc.production_order.test")),
 		adminReader:       stubAdminAccountReader{admin: workflowJSONRPCAdmin([]string{biz.PMCRoleKey}, append(permissions, biz.PermissionBOMRead)...)},
-		productionOrderUC: biz.NewProductionOrderUsecase(datarepo.NewProductionOrderRepo(data, logger)),
+		productionOrderUC: biz.NewProductionOrderUsecase(productionRepo),
+		productionWIPUC:   biz.NewProductionWIPUsecase(productionRepo),
 		workflowUC:        biz.NewWorkflowUsecase(datarepo.NewWorkflowRepo(data, logger)),
 		customerConfigUC:  biz.NewCustomerConfigUsecase(newServiceCustomerConfigRepo()),
 	}
@@ -186,13 +188,13 @@ func TestProductionOrderJSONRPCCanonicalLifecycleReadAndReplay(t *testing.T) {
 	if err != nil || completedScheduling.Code != errcode.OK.Code || jsonRPCNestedMap(t, completedScheduling, "task")["task_status_key"] != "done" {
 		t.Fatalf("complete source scheduling task result=%#v err=%v", completedScheduling, err)
 	}
-	wip, err := d.productionOrderUC.GetProductionWIP(ctx, orderID)
+	wip, err := d.productionWIPUC.GetProductionWIP(ctx, orderID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cancelReason := "模拟计划终止，撤销未开工批次"
 	for _, batch := range wip.Batches {
-		if _, err := d.productionOrderUC.CancelProductionWIPBatch(ctx, &biz.ProductionWIPAction{ProductionOrderID: orderID, BatchID: batch.ID, ExpectedVersion: batch.Version, ActorID: 1, IdempotencyKey: fmt.Sprintf("api-cancel-batch-%d", batch.ID), Reason: &cancelReason}); err != nil {
+		if _, err := d.productionWIPUC.CancelProductionWIPBatch(ctx, &biz.ProductionWIPAction{ProductionOrderID: orderID, BatchID: batch.ID, ExpectedVersion: batch.Version, ActorID: 1, IdempotencyKey: fmt.Sprintf("api-cancel-batch-%d", batch.ID), Reason: &cancelReason}); err != nil {
 			t.Fatal(err)
 		}
 	}

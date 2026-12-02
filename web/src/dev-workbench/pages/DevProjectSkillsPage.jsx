@@ -9,6 +9,7 @@ import { copyTextToClipboard } from '@/common/utils/clipboard.mjs'
 import { message } from '@/common/utils/antdApp'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
+import DevWorkspaceDocumentNav from '../components/DevWorkspaceDocumentNav.jsx'
 import Directory, { DirectoryHeader, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import Select from '@/common/components/select/AppSelect'
 import DevProjectSkillsExecutionGuide from '../components/DevProjectSkillsExecutionGuide.jsx'
@@ -118,6 +119,7 @@ export default function DevProjectSkillsPage() {
       <DevPageNav />
       <DevPageHeader
         className="erp-dev-skills__header"
+        navigation={<DevWorkspaceDocumentNav engineering value="skills" />}
         title={
           <Title level={1}>
             {DEV_PAGE_TITLE_BY_ROUTE[DEV_PROJECT_SKILLS_ROUTE]}

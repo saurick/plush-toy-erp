@@ -133,6 +133,7 @@ func TestEngineeringMaterialJSONRPCSeparatesReviewersAndRejectsSourceOverrides(t
 }
 
 type productionPrepareJSONRPCRepo struct {
+	biz.ProductionOrderRepo
 	*productionWIPJSONRPCRepo
 	input *biz.ProductionOutsourcingPrepare
 }

@@ -30,7 +30,27 @@ export function createDevFlowStateObservatoryScenarios(deps) {
       await expect(guide.locator('[data-chain-stage]')).toHaveCount(17)
       await guide.getByRole('button', { name: '11 皮套检验', exact: true }).click()
       await expect(guide.locator('[data-stage-normal="shell_quality"]').getByRole('region', { name: '皮套检验流程图', exact: true })).toHaveAttribute('data-graph-status', 'rendered')
-      await expect(page.getByRole('link', { name: '业务规则', exact: true })).toBeVisible()
+      await expect(page.getByRole('link', { name: '规则与事实', exact: true })).toHaveAttribute('href', '/__dev/business-rules')
+
+      await page.goto(new URL(`${DEV_FLOW_STATE_OBSERVATORY_PATH}&flow_stage=purchase_count`, page.url()).href)
+      const relations = guide.getByRole('region', { name: '动作关联', exact: true })
+      const select = relations.locator('.ant-select')
+      const action = select.getByRole('combobox', { name: '关联动作', exact: true })
+      const selected = select.locator('.ant-select-selection-item')
+      const nextAction = '用料生成且已批准，不重复审批'
+      await expect(selected).toHaveText('仓库登记到货并清点数量')
+      await action.press('ArrowDown')
+      await expect(page.locator('.ant-select-dropdown:visible').getByRole('option', { name: '仓库登记到货并清点数量', exact: true })).toHaveAttribute('aria-selected', 'true')
+      await action.press('ArrowDown')
+      await action.press('Enter')
+      await expect(selected).toHaveText(nextAction)
+      await expect(relations.getByRole('region', { name: `${nextAction}动作上下游关系图`, exact: true })).toBeVisible()
+      await expect(page).toHaveURL((url) => url.searchParams.get('flow_action') === 'purchase_count//purchase_to_inventory/purchase_order:creates_fact_draft:purchase_receipt')
+      await page.reload()
+      await expect(selected).toHaveText(nextAction)
+      await select.hover()
+      await expect(select.locator('.ant-select-clear')).toHaveCount(0)
+
       await assertNoHorizontalOverflow(page)
       assert.deepEqual(writes.get(page), [], '结构页面保持只读')
     },

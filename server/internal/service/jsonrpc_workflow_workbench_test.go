@@ -2,6 +2,7 @@ package service
 
 import (
 	"io"
+	"strings"
 	"testing"
 
 	"server/internal/biz"
@@ -98,6 +99,9 @@ func TestWorkflowWorkbenchReturnsOneBoundedSnapshotForProjectedRoles(t *testing.
 	if !ok || counts["actionable"] != float64(1) || counts["risk"] != float64(0) || counts["approval"] != float64(0) {
 		t.Fatalf("workbench counts=%#v", data["counts"])
 	}
+	if _, ok := data["attention_counts"]; ok {
+		t.Fatalf("actionable workbench returned risk attention counts: %#v", data)
+	}
 	items, ok := data["items"].([]any)
 	if !ok || len(items) != 1 || data["queue_key"] != biz.WorkflowWorkbenchQueueActionable || data["total"] != float64(1) {
 		t.Fatalf("workbench data=%#v", data)
@@ -151,7 +155,9 @@ func TestWorkflowWorkbenchRoleTasksRequiresBothEffectiveReadPermissions(t *testi
 				"get_workbench",
 				test.name+"-snapshot",
 				mustJSONRPCStruct(t, map[string]any{
-					"queue_key": biz.WorkflowWorkbenchQueueActionable,
+					"queue_key": biz.WorkflowWorkbenchQueueRisk,
+					"keyword":   "模拟单据",
+					"attention": biz.WorkflowTaskAttentionBlocked,
 					"limit":     float64(8),
 					"offset":    float64(0),
 				}),
@@ -163,6 +169,51 @@ func TestWorkflowWorkbenchRoleTasksRequiresBothEffectiveReadPermissions(t *testi
 				t.Fatalf("denied workbench reached repository: %#v", repo.workbenchQuery)
 			}
 		})
+	}
+}
+
+func TestWorkflowWorkbenchFiltersOnlyVisibleRiskQueue(t *testing.T) {
+	t.Setenv("ERP_CUSTOMER_KEY", biz.DefaultCustomerKey)
+	for _, supervised := range []bool{false, true} {
+		permissions := []string{biz.PermissionERPWorkbenchRead, biz.PermissionWorkflowTaskRead}
+		if supervised {
+			permissions = append(permissions, biz.PermissionWorkflowTaskSupervise)
+		}
+		admin := workflowJSONRPCAdmin([]string{biz.PMCRoleKey}, permissions...)
+		dispatcher, repo := workflowWorkbenchTestDispatcher(admin, nil)
+		repo.workbenchPage = &biz.WorkflowWorkbenchPage{
+			Counts:          biz.WorkflowWorkbenchCounts{Risk: 3},
+			AttentionCounts: biz.WorkflowWorkbenchAttentionCounts{Overdue: 1},
+		}
+		_, result, err := dispatcher.handleWorkflow(
+			workflowJSONRPCAdminContext(),
+			"get_workbench",
+			"filtered-risk",
+			mustJSONRPCStruct(t, map[string]any{
+				"queue_key": biz.WorkflowWorkbenchQueueRisk,
+				"keyword":   "  SO-DEMO-001  ",
+				"attention": biz.WorkflowTaskAttentionBlocked,
+				"limit":     float64(20),
+				"offset":    float64(0),
+			}),
+		)
+		if err != nil || result == nil || result.Code != errcode.OK.Code {
+			t.Fatalf("workbench result=%#v err=%v", result, err)
+		}
+		query := repo.workbenchQuery
+		if query.Keyword != "SO-DEMO-001" || query.Attention != biz.WorkflowTaskAttentionBlocked ||
+			query.QueueKey != biz.WorkflowWorkbenchQueueRisk || query.VisibilityScope == nil ||
+			query.RiskVisibilityScope == nil || query.RiskVisibilityScope.StandaloneAllowAllOwnerRoles != supervised {
+			t.Fatalf("risk query with supervision=%t: %#v", supervised, query)
+		}
+		data := result.Data.AsMap()
+		if data["total"] != float64(0) || data["counts"].(map[string]any)["risk"] != float64(3) {
+			t.Fatalf("filtered risk data=%#v", data)
+		}
+		attentionCounts, ok := data["attention_counts"].(map[string]any)
+		if !ok || len(attentionCounts) != 2 || attentionCounts["overdue"] != float64(1) || attentionCounts["blocked"] != float64(0) {
+			t.Fatalf("filtered risk attention counts=%#v", data["attention_counts"])
+		}
 	}
 }
 
@@ -178,6 +229,11 @@ func TestWorkflowWorkbenchRejectsUnknownOrInvalidPaginationParams(t *testing.T) 
 		{"queue_key": biz.WorkflowWorkbenchQueueRisk, "limit": float64(0), "offset": float64(0)},
 		{"queue_key": biz.WorkflowWorkbenchQueueRisk, "limit": float64(8), "offset": float64(-1)},
 		{"queue_key": biz.WorkflowWorkbenchQueueRisk, "limit": float64(8), "offset": float64(0), "role_key": biz.WarehouseRoleKey},
+		{"queue_key": biz.WorkflowWorkbenchQueueRisk, "attention": "done"},
+		{"queue_key": biz.WorkflowWorkbenchQueueRisk, "keyword": float64(123)},
+		{"queue_key": biz.WorkflowWorkbenchQueueRisk, "keyword": strings.Repeat("熊", 201)},
+		{"queue_key": biz.WorkflowWorkbenchQueueApproval, "attention": biz.WorkflowTaskAttentionBlocked},
+		{"queue_key": biz.WorkflowWorkbenchQueueActionable, "keyword": "SO-DEMO-001"},
 	} {
 		_, result, err := dispatcher.handleWorkflow(
 			workflowJSONRPCAdminContext(),

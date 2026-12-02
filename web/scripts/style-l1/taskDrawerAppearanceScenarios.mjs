@@ -3,6 +3,7 @@ import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
+import { ERP_ACCENTS } from '../../src/common/theme/erpAppearance.mjs'
 
 export function createTaskDrawerAppearanceScenarios({
   assert,
@@ -98,18 +99,11 @@ export function createTaskDrawerAppearanceScenarios({
         })
       }
 
-      for (const [label, key] of [
-        ['蓝色', 'blue'],
-        ['绿色', 'green'],
-        ['黄色', 'yellow'],
-        ['粉色', 'pink'],
-        ['橙色', 'orange'],
-        ['紫色', 'purple'],
-      ]) {
+      for (const key of ['blue', 'green', 'yellow', 'pink', 'orange', 'purple']) {
         await openERPAppearance(page)
         const appearance = page.getByRole('dialog', { name: '外观与密度' })
         await appearance
-          .getByRole('button', { name: label, exact: true })
+          .getByRole('button', { name: ERP_ACCENTS[key].label, exact: true })
           .click()
         await page.waitForFunction(
           (accent) => document.documentElement.dataset.erpAccent === accent,
@@ -128,9 +122,12 @@ export function createTaskDrawerAppearanceScenarios({
             root.querySelector(selector).getBoundingClientRect()
           const style = (selector) =>
             getComputedStyle(root.querySelector(selector))
+          const overview = '.workflow-task-info-card[aria-label="任务信息"]'
+          const flow = '.workflow-task-progress__row'
+          const progress = 'section[aria-label="任务进度"]'
           const meta = [
             ...root.querySelectorAll(
-              '.workflow-task-current__responsibility > *'
+              '.workflow-task-info-facts > div:first-child dd > *'
             ),
           ]
           const marker = '.erp-task-action-drawer__step--active > span'
@@ -142,26 +139,26 @@ export function createTaskDrawerAppearanceScenarios({
             viewportWidth: innerWidth,
             headerHeight: rect('.ant-drawer-header').height,
             stepHeight: rect('.erp-task-action-drawer__guide-steps').height,
-            cardRadius: style('.erp-task-action-drawer__summary').borderRadius,
+            cardRadius: style(overview).borderRadius,
             recordRadius: style('.workflow-task-event-trail').borderRadius,
             titleSize: style('.erp-task-action-drawer__task-title').fontSize,
             closeRight: rect('.ant-drawer-close').right,
             closeWidth: rect('.ant-drawer-close').width,
             titleLeft: rect('.erp-task-action-drawer__heading').left,
-            responsibilityGap:
-              meta[1].getBoundingClientRect().left -
-              meta[0].getBoundingClientRect().right,
+            responsibility: meta.map((field) => field.textContent),
+            responsibilityGap: meta[1]?.getBoundingClientRect().left - meta[0]?.getBoundingClientRect().right,
             markerBackground: style(marker).backgroundColor,
             markerForeground: style(marker).color,
             primaryBackground: style(primary).backgroundColor,
             chainNodes: root.querySelectorAll('.workflow-process-stage__marker').length,
-            noteColor: style('.erp-task-handling-note').color,
-            surface: style('.erp-task-action-drawer__summary').backgroundColor,
+            noteColor: style(`${flow} .workflow-task-section-summary__status`).color,
+            noteBackground: style(flow).backgroundColor,
             pageBackground: getComputedStyle(body).backgroundColor,
             expectedPageBackground: getComputedStyle(body)
-              .getPropertyValue('--erp-surface-bg')
+              .getPropertyValue('--erp-surface-bg-soft')
               .trim(),
-            noteHeight: rect('.erp-task-handling-note').height,
+            flowHeight: rect(flow).height,
+            progressHeight: rect(progress).height,
             bodyOverflow: body.scrollWidth - body.clientWidth,
           }
         })
@@ -171,10 +168,11 @@ export function createTaskDrawerAppearanceScenarios({
           geometry.headerHeight <= 56 && geometry.stepHeight <= 40,
           context
         )
-        assert.equal(geometry.cardRadius, '0px', context)
-        assert.equal(geometry.recordRadius, '0px', context)
-        assert.equal(geometry.titleSize, '23px', context)
+        assert.equal(geometry.cardRadius, '12px', context)
+        assert.equal(geometry.recordRadius, geometry.cardRadius, context)
+        assert.equal(geometry.titleSize, '20px', context)
         assert(geometry.closeRight < geometry.titleLeft && geometry.closeWidth >= 44, context)
+        assert.equal(geometry.responsibility.length, 2, context)
         assert(geometry.responsibilityGap >= 0 && geometry.responsibilityGap <= 12, context)
         assert.equal(
           geometry.markerBackground,
@@ -182,7 +180,7 @@ export function createTaskDrawerAppearanceScenarios({
           context
         )
         assert.equal(geometry.chainNodes, 0, context)
-        assert(getContrastRatio(parseRgb(geometry.noteColor), parseRgb(geometry.pageBackground)) >= 4.5, context)
+        assert(getContrastRatio(parseRgb(geometry.noteColor), parseRgb(geometry.noteBackground)) >= 4.5, context)
         assert.deepEqual(
           parseRgb(geometry.pageBackground),
           parseRgb(geometry.expectedPageBackground),
@@ -195,10 +193,10 @@ export function createTaskDrawerAppearanceScenarios({
           ) >= 4.5,
           context
         )
-        assert(geometry.noteHeight <= 48 && geometry.bodyOverflow <= 1, context)
+        assert(geometry.flowHeight <= 52 && geometry.progressHeight <= 52 && geometry.bodyOverflow <= 1, context)
         if (key === 'pink' || key === 'yellow') await shot(`${key}-context`)
 
-        await drawer.getByRole('button', { name: '选择处理方式', exact: true }).click()
+        await drawer.getByRole('button', { name: '任务办理', exact: true }).click()
         const options = drawer.getByRole('radio')
         await options.first().click()
         await waitForFiniteAnimations(page)
@@ -230,22 +228,22 @@ export function createTaskDrawerAppearanceScenarios({
         )
         if (key === 'pink') await shot('pink-actions')
         if (key === 'blue') {
-          assert.equal(await drawer.getByRole('radio').count(), 4)
+          assert.equal(await drawer.getByRole('radio').count(), 2)
           assert.equal(
             await drawer.getByRole('button', { name: /更多处理方式/ }).count(),
             0
           )
-          const reject = drawer.getByRole('radio', { name: /退回任务/ })
+          const reject = drawer.getByRole('radio', { name: /退回协同任务/ })
           await reject.focus()
           assert.equal(
             await reject.evaluate((node) => node === document.activeElement),
             true
           )
           await reject.click()
-          assert.equal(await drawer.getByRole('tab', { name: /确认与结果/ }).isDisabled(), true)
-          await drawer.getByRole('radio', { name: /处理完成/ }).click()
+          assert.equal(await drawer.getByRole('tab', { name: /结果回执/ }).isDisabled(), true)
+          await drawer.getByRole('radio', { name: /完成任务/ }).click()
         }
-        await verifyMobileNavigationMotion(page, assert, tabs, 2)
+        await verifyMobileNavigationMotion(page, assert, tabs, 0)
         await verifyMobileNavigationMotion(page, assert, tabs, 1, true)
         await drawer.locator('.ant-drawer-close').click()
         await drawer.waitFor({ state: 'hidden' })
@@ -267,17 +265,28 @@ export function createTaskDrawerAppearanceScenarios({
         expectedTaskText: taskName,
         expectReasonInput: false,
       })
-      await drawer.getByRole('button', { name: '选择处理方式', exact: true }).click()
-      await drawer.getByRole('radio', { name: /标记阻塞/ }).click()
+      await drawer.getByRole('button', { name: '任务办理', exact: true }).click()
+      const more = drawer.locator('.erp-task-secondary-actions')
+      await more.click()
+      await page.getByRole('menuitem', { name: '标记任务受阻', exact: true }).click()
+      const collaboration = page.getByRole('dialog', { name: '标记任务受阻', exact: true })
+      const submitBlock = collaboration.getByRole('button', { name: '标记受阻', exact: true })
+      assert.equal(await submitBlock.isDisabled(), true)
+      await collaboration.getByRole('radio', { name: '等材料到货', exact: true }).check()
+      assert.equal(await submitBlock.isEnabled(), true)
+      await page.keyboard.press('Escape')
+      await collaboration.waitFor({ state: 'hidden' })
+      await page.waitForFunction((node) => node === document.activeElement, await more.elementHandle())
+      await drawer.getByRole('radio', { name: /退回协同任务/ }).click()
       assert(
-        await drawer.getByRole('tab', { name: /确认与结果/ }).isDisabled(),
+        await drawer.getByRole('button', { name: '核对并确认', exact: true }).isDisabled(),
         '缺少原因时不可进入确认'
       )
       await drawer.locator('textarea').fill('等待核对材料齐套和交期。')
       await drawer
         .getByRole('button', { name: '核对并确认', exact: true })
         .click()
-      await drawer.getByRole('button', { name: /提交.*阻塞/ }).waitFor()
+      await drawer.getByRole('button', { name: /提交退回$/u }).waitFor()
       await shot('confirmation')
       await drawer.getByRole('button', { name: '上一步', exact: true }).click()
       assert.equal(
@@ -325,7 +334,7 @@ export function createTaskDrawerAppearanceScenarios({
         ...effectiveSession,
         actions: [...effectiveSession.actions, 'mobile.warehouse.access'],
       },
-      workflowTaskFixtures: [fixture],
+      workflowTaskFixtures: [{ ...fixture, source_type: '', source_id: 0, source_no: '' }],
       verify: async (page) => {
         const row = page
           .locator('.erp-mobile-list-item')
@@ -339,6 +348,25 @@ export function createTaskDrawerAppearanceScenarios({
         const history = page.getByTestId('workflow-task-event-trail')
         await history.waitFor()
         await waitForFiniteAnimations(page)
+        for (const width of [390, 320]) {
+          await page.setViewportSize({ width, height: 844 })
+          for (const [name, status] of [
+            ['业务资料', '未关联业务单据'],
+            ['本次流程', '当前仅有本任务记录，尚无可核对的跨岗处理链。'],
+            ['任务进度', '此类任务未提供任务进度'],
+          ]) {
+            const row = detail.getByRole('region', { name, exact: true })
+            const text = row.getByText(status, { exact: true })
+            await text.waitFor()
+            const geometry = await row.evaluate((node) => ({
+              height: node.getBoundingClientRect().height,
+              overflow: node.scrollWidth - node.clientWidth,
+            }))
+            const maxHeight = name === '本次流程' && width === 320 ? 72 : 64
+            assert(geometry.height <= maxHeight && geometry.overflow <= 1, `${width}px ${name}: ${JSON.stringify(geometry)}`)
+          }
+        }
+        await page.setViewportSize({ width: 390, height: 844 })
         const paint = await history.evaluate((root) => {
           const style = getComputedStyle(root)
           const title = getComputedStyle(root.querySelector('h3'))
@@ -346,12 +374,12 @@ export function createTaskDrawerAppearanceScenarios({
           return {
             radius: style.borderRadius,
             peerRadius: getComputedStyle(
-              document.querySelector('.mobile-task-detail-hero')
+              document.querySelector('.workflow-task-info-card[aria-label="任务信息"]')
             ).borderRadius,
             foreground: title.color,
             background: surface.backgroundColor,
             expectedBackground: style
-              .getPropertyValue('--erp-surface-bg')
+              .getPropertyValue('--erp-surface-bg-soft')
               .trim(),
             overflow: root.scrollWidth - root.clientWidth,
           }
@@ -382,7 +410,7 @@ export function createTaskDrawerAppearanceScenarios({
           await action.locator('input[type="radio"]').evaluateAll((nodes) =>
             nodes.map((node) => node.value)
           ),
-          ['done', 'blocked', 'rejected', 'urge']
+          ['done', 'rejected']
         )
         assert.equal(await action.locator('details').count(), 0)
         await action.locator('input[value="rejected"]').check()
@@ -390,7 +418,7 @@ export function createTaskDrawerAppearanceScenarios({
         await action.locator('button[type="submit"]').click()
         assert.match(await action.innerText(), /退回原因为必填项/)
         await action.screenshot({ path: path.join(outputDir, 'mobile-task-actions-dark.png') })
-        await action.getByLabel('返回任务详情').click()
+        await page.getByRole('button', { name: '返回任务详情', exact: true }).click()
         await page.getByLabel('返回任务列表').click()
         await row.waitFor()
       },

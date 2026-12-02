@@ -7,7 +7,7 @@ export async function assertChainDesignKeyboard(page, editor, assert) {
     exact: true,
   })
   const card = editor.locator('.erp-chain-design__card')
-  const edit = editor.getByRole('tab', { name: '编辑视图', exact: true })
+  const edit = editor.getByRole('tab', { name: '设计草稿', exact: true })
   const pan = editor.getByRole('button', {
     name: '平移画布，使用方向键移动视图',
     exact: true,

@@ -215,13 +215,13 @@ func TestProductionOrderDocumentedRequestsAndResponseProjections(t *testing.T) {
 			t.Fatalf("complete source task: %#v %v", completed, err)
 		}
 	}
-	wip, err := d.productionOrderUC.GetProductionWIP(ctx, orderID)
+	wip, err := d.productionWIPUC.GetProductionWIP(ctx, orderID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	reason := "模拟短关闭，撤销未开工批次"
 	for _, batch := range wip.Batches {
-		_, err := d.productionOrderUC.CancelProductionWIPBatch(ctx, &biz.ProductionWIPAction{
+		_, err := d.productionWIPUC.CancelProductionWIPBatch(ctx, &biz.ProductionWIPAction{
 			ProductionOrderID: orderID, BatchID: batch.ID, ExpectedVersion: batch.Version,
 			ActorID: 7, IdempotencyKey: fmt.Sprintf("doc-cancel-unstarted-%d", batch.ID), Reason: &reason,
 		})

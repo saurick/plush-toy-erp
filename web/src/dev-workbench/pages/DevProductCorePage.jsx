@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react'
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppstoreOutlined, CloseOutlined } from '@ant-design/icons'
 import { Alert, Button, Tag, Typography } from 'antd'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import { DEV_PAGE_TITLE_BY_ROUTE, DEV_PRODUCT_CORE_ROUTE } from '../config/devRoutes.mjs'
 import SearchInput from '@/common/components/SearchInput'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import DevPageHeader from '../components/DevPageHeader.jsx'
@@ -28,11 +27,18 @@ import {
 import '../styles/dev-product-core.css'
 
 const { Text, Title } = Typography
+const DevProductCoreCatalogReader = lazy(() => import('./DevProductCoreCatalogReader.jsx'))
 
 const VIEW_NAV_ID = 'dev-product-core-view'
 const PRODUCT_CORE_VIEWS = [
   { value: 'catalog', label: '能力目录' },
   { value: 'changes', label: '需求变更' },
+]
+const CATALOG_VIEW_ID = 'dev-product-core-catalog'
+const CATALOG_VIEWS = [
+  { value: 'map', label: '业务地图' },
+  { value: 'list', label: '能力清单' },
+  { value: 'nodes', label: '标准节点库' },
 ]
 
 const STATUS_COLOR_BY_MEMBERSHIP = Object.freeze({
@@ -73,6 +79,12 @@ export default function DevProductCorePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const view = searchParams.get('view') === 'changes' ? 'changes' : 'catalog'
   const showCatalog = view === 'catalog'
+  const catalogView = CATALOG_VIEWS.find(({ value }) => value === searchParams.get('catalog'))?.value ||
+    (['capability', 'status', 'q'].some((key) => searchParams.has(key)) ? 'list' : 'map')
+  const showList = showCatalog && catalogView === 'list'
+  const showReader = showCatalog && !showList
+  const [readerVisited, setReaderVisited] = useState(showReader)
+  useEffect(() => { if (showReader) setReaderVisited(true) }, [showReader])
   const capabilitySearch = useRef(null)
   const source = useMemo(() => getProductCoreSource(), [])
   const capabilities = useMemo(
@@ -116,7 +128,7 @@ export default function DevProductCorePage() {
   )
 
   useEffect(() => {
-    if (!showCatalog) return
+    if (!showList) return
     const invalidMembership = requestedMembership && requestedMembership !== membership
     const invalidCapability = requestedCapability && selectedCapability?.capability !== requestedCapability
     if (!invalidMembership && !invalidCapability) return
@@ -124,7 +136,7 @@ export default function DevProductCorePage() {
     if (invalidMembership) nextParams.delete('status')
     if (invalidCapability) nextParams.delete('capability')
     setSearchParams(nextParams, { replace: true, state: location.state })
-  }, [showCatalog, membership, requestedMembership, requestedCapability, selectedCapability, searchParams, setSearchParams, location.state])
+  }, [showList, membership, requestedMembership, requestedCapability, selectedCapability, searchParams, setSearchParams, location.state])
 
   const changeView = useCallback((nextView) => {
     if (nextView === view) return
@@ -133,6 +145,12 @@ export default function DevProductCorePage() {
     else next.delete('view')
     setSearchParams(next, { state: location.state })
   }, [view, searchParams, setSearchParams, location.state])
+  const changeCatalogView = (nextView) => {
+    if (nextView === catalogView) return
+    const nextParams = new URLSearchParams(searchParams)
+    nextParams.set('catalog', nextView)
+    setSearchParams(nextParams, { state: location.state, preventScrollReset: true })
+  }
 
   const handleMembershipChange = (nextMembership) => {
     const nextParams = new URLSearchParams(searchParams)
@@ -155,7 +173,10 @@ export default function DevProductCorePage() {
   }
 
   const handleReset = () => {
-    setSearchParams(new URLSearchParams(), { state: location.state })
+    const nextParams = new URLSearchParams(searchParams)
+    nextParams.set('catalog', 'list')
+    for (const key of ['q', 'status', 'capability']) nextParams.delete(key)
+    setSearchParams(nextParams, { state: location.state })
   }
 
   const selectCapability = (item, event) => {
@@ -191,13 +212,14 @@ export default function DevProductCorePage() {
               <AppstoreOutlined />
             </span>
             <Title level={1}>
-              {DEV_PAGE_TITLE_BY_ROUTE[DEV_PRODUCT_CORE_ROUTE]}
+              能力与变更
             </Title>
           </div>
         }
+        primaryNavigation
         navigation={(
           <DevTaskNav
-            ariaLabel="产品能力视图"
+            ariaLabel="能力与变更视图"
             idPrefix={VIEW_NAV_ID}
             items={PRODUCT_CORE_VIEWS}
             value={view}
@@ -207,48 +229,50 @@ export default function DevProductCorePage() {
           />
         )}
       >
-        <div className="erp-dev-product-core-toolbar" hidden={!showCatalog}>
-          <div
-            className="erp-dev-product-core-filters"
-            role="group"
-            aria-label="按产品能力归属筛选"
-          >
-            {filterOptions.map((option) => {
-              const isActive = membership === option.key
-              return (
-                <FilterChip
-                  key={option.key}
-                  selected={isActive}
-                  count={option.count}
-                  onClick={() => handleMembershipChange(option.key)}
-                >
-                  {option.label}
-                </FilterChip>
-              )
-            })}
-          </div>
-          <div className="erp-dev-product-core-toolbar__actions">
-            <SearchInput
-              ref={capabilitySearch}
-              allowClear
-              aria-label="搜索产品能力"
-              placeholder="搜索能力、范围或边界"
-              searchHint="可搜索能力名称、当前可用范围、状态和当前边界"
-              value={keyword}
-              onSearch={handleKeywordSearch}
-            />
-            <Text
-              className="erp-dev-product-core-result-count"
-              type="secondary"
-              aria-live="polite"
+        {showList ? (
+          <div className="erp-dev-product-core-toolbar">
+            <div
+              className="erp-dev-product-core-filters"
+              role="group"
+              aria-label="按产品能力归属筛选"
             >
-              {filteredCapabilities.length} 项
-            </Text>
-            <Button disabled={!hasActiveFilter} onClick={handleReset}>
-              清除筛选
-            </Button>
+              {filterOptions.map((option) => {
+                const isActive = membership === option.key
+                return (
+                  <FilterChip
+                    key={option.key}
+                    selected={isActive}
+                    count={option.count}
+                    onClick={() => handleMembershipChange(option.key)}
+                  >
+                    {option.label}
+                  </FilterChip>
+                )
+              })}
+            </div>
+            <div className="erp-dev-product-core-toolbar__actions">
+              <SearchInput
+                ref={capabilitySearch}
+                allowClear
+                aria-label="搜索产品能力"
+                placeholder="搜索能力、范围或边界"
+                searchHint="可搜索能力名称、当前可用范围、状态和当前边界"
+                value={keyword}
+                onSearch={handleKeywordSearch}
+              />
+              <Text
+                className="erp-dev-product-core-result-count"
+                type="secondary"
+                aria-live="polite"
+              >
+                {filteredCapabilities.length} 项
+              </Text>
+              <Button disabled={!hasActiveFilter} onClick={handleReset}>
+                清除筛选
+              </Button>
+            </div>
           </div>
-        </div>
+        ) : null}
       </DevPageHeader>
 
       <main>
@@ -259,13 +283,34 @@ export default function DevProductCorePage() {
           aria-labelledby={`${VIEW_NAV_ID}-tab-catalog`}
           hidden={!showCatalog}
         >
-          {capabilities.length === 0 ? (
-            <Alert
-              type="error"
-              showIcon
-              message="暂时无法读取产品能力台账"
-              description="请核对来源文件中的表格格式与状态。"
-            />
+          <DevTaskNav
+            ariaLabel="能力目录内容"
+            idPrefix={CATALOG_VIEW_ID}
+            compact
+            items={CATALOG_VIEWS}
+            value={catalogView}
+            onChange={changeCatalogView}
+          />
+          <div
+            id={`${CATALOG_VIEW_ID}-panel-${catalogView === 'nodes' ? 'nodes' : 'map'}`}
+            role="tabpanel"
+            aria-labelledby={`${CATALOG_VIEW_ID}-tab-${catalogView === 'nodes' ? 'nodes' : 'map'}`}
+            hidden={!showReader}
+          >
+            {readerVisited || showReader ? (
+              <Suspense fallback={<p role="status">正在读取业务链与节点…</p>}>
+                <DevProductCoreCatalogReader active={showReader} catalogView={catalogView === 'nodes' ? 'nodes' : 'map'} onCatalogViewChange={changeCatalogView} />
+              </Suspense>
+            ) : null}
+          </div>
+          <div id={`${CATALOG_VIEW_ID}-panel-list`} role="tabpanel" aria-labelledby={`${CATALOG_VIEW_ID}-tab-list`} hidden={!showList}>
+            {capabilities.length === 0 ? (
+              <Alert
+                type="error"
+                showIcon
+                message="暂时无法读取产品能力台账"
+                description="请核对来源文件中的表格格式与状态。"
+              />
           ) : (
             <WorkbenchReading
               className="erp-dev-product-core-inventory"
@@ -334,10 +379,11 @@ export default function DevProductCorePage() {
             </WorkbenchReading>
           )}
 
-          <DevStaticGuidance title="状态说明">
-            <Text>进入 Product Core 不等于已发布或已验收。</Text>
-            <Text>{summary.boundary}</Text>
-          </DevStaticGuidance>
+            <DevStaticGuidance title="状态说明">
+              <Text>进入 Product Core 不等于已发布或已验收。</Text>
+              <Text>{summary.boundary}</Text>
+            </DevStaticGuidance>
+          </div>
         </div>
         <div
           id={`${VIEW_NAV_ID}-panel-changes`}

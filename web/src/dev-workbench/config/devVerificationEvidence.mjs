@@ -113,6 +113,8 @@ export function buildDevVerificationEvidence({
       ...definition,
       current,
       runtimeSha: runtime?.serverSha || '',
+      runtime,
+      publicEntry: target?.preflight?.remote?.publicEntry,
       readAt: delivery?.generatedAt,
       operation,
       selectedOperationId: selected?.id || '',
@@ -124,6 +126,8 @@ export function buildDevVerificationEvidence({
   })
   return {
     repository,
+    deliveryRead: Boolean(delivery),
+    versions: delivery?.versions || [],
     readAt: delivery?.generatedAt || quality?.generatedAt,
     errors,
     ci: { passed: Boolean(ciPassed), evidence: server || null },

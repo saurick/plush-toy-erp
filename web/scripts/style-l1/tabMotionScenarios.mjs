@@ -625,7 +625,7 @@ export function createTabMotionScenarios({ outputDir }) {
           const controls = page.getByRole('region', { name: '组件设计', exact: true })
           const directory = controls.getByRole('navigation', { name: '组件设计目录' })
           const returnToPreview = async () => {
-            await page.getByRole('tab', { name: '可交互设计', exact: true }).click()
+            await page.getByRole('tab', { name: '交互原稿', exact: true }).click()
             await page.locator(visibleUIDesignFrame).waitFor()
           }
           const openSamples = async () => {

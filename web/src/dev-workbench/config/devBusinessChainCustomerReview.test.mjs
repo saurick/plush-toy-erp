@@ -55,9 +55,7 @@ function reviewProjectionText(review) {
         ...action.results,
       ]),
       step.next,
-      ...step.exceptionPaths,
     ]),
-    ...review.chain.exceptionPaths,
   ].join('\n')
 }
 
@@ -142,7 +140,6 @@ test('customer review exports only the selected business chain with complete bus
       assert.equal(typeof step[field], 'string', `${step.name}/${field}`)
       assert.notEqual(step[field].trim(), '', `${step.name}/${field}`)
     }
-    assert(step.exceptionPaths.length > 0, step.name)
     assert(step.systemAction.length <= 24, `${step.name}/systemAction too long`)
     assert(step.personAction.length <= 24, `${step.name}/personAction too long`)
     assert(step.completion.length <= 120, `${step.name}/completion too long`)
@@ -154,16 +151,9 @@ test('customer review exports only the selected business chain with complete bus
     )
   }
 
-  const exceptionText = review.chain.exceptionPaths.join('\n')
-  for (const keyword of ['拒绝', '取消', '超领', '报废', '让步', '冲正']) {
-    assert(exceptionText.includes(keyword), `missing exception ${keyword}`)
-  }
-  assert(review.chain.displayExceptionPaths.length <= 6)
-  assert(
-    review.chain.displayExceptionPaths.length <
-      review.chain.exceptionPaths.length,
-    '客户版异常提示必须去重，完整合同仍留在共享模型中'
-  )
+  const diagram = customerDiagramSources(review).join('\n').replaceAll('<br/>', '')
+  assert.match(diagram, /拒绝或取消后结束，不进入执行/u)
+  assert.match(diagram, /报废已执行，原批终止/u)
   assert(
     review.chain.steps.every(
       (step) =>
@@ -193,16 +183,18 @@ test('customer review retains separate partial and settled outcomes instead of o
   assert(settled.results.some((value) => value.includes('结清')))
 })
 
-test('exception projection prioritizes business outcomes and omits QA-only checks', () => {
+test('customer review distinguishes the normal production path from a correction and prints its business condition', () => {
   const review = buildDevBusinessChainCustomerReview({
     catalog: DEV_FLOW_STATE_CATALOG,
     chainKey: 'production_to_inventory',
     generatedAt,
   })
-  const text = review.chain.displayExceptionPaths.join('\n')
-  assert.doesNotMatch(text, /无权限|错误状态|幂等/u)
-  assert.match(text, /不通过|拒绝|取消|冲正|退回/u)
-  assert.doesNotMatch(text, /已登记业务分支/u, '顺序主链不得因登记了负向测试而标成业务分支')
+  const diagram = customerDiagramSources(review).join('\n').replaceAll('<br/>', '')
+  assert.match(diagram, /@-->\|"释放后建立在制执行"\|/u)
+  assert.match(diagram, /@-\.->\|"冲正退仓入库"\|/u)
+  const conditions = review.chain.steps.flatMap((step) => step.actionOutcomes).map((action) => action.condition).join('\n')
+  assert.doesNotMatch(conditions, /无权限|错误状态|幂等/u)
+  assert.match(conditions, /确认成功后才增加原仓原批次库存/u)
 })
 
 test('customer review binds a registered preview without claiming release or acceptance', () => {

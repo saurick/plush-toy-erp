@@ -11,6 +11,7 @@ import (
 	"server/internal/data/model/ent"
 	"server/internal/data/model/ent/engineeringmaterialrequest"
 	"server/internal/data/model/ent/workflowtask"
+	"server/internal/data/model/ent/workflowtaskevent"
 )
 
 func (r *salesOrderRepo) GetEngineeringMaterialRequestByID(ctx context.Context, orderID, requestID int) (*biz.EngineeringMaterialRequest, error) {
@@ -48,12 +49,11 @@ func ensureEngineeringMaterialTask(ctx context.Context, client *ent.Client, requ
 	return current, err
 }
 
-func (r *salesOrderRepo) getEngineeringMaterialTask(ctx context.Context, client *ent.Client, request *biz.EngineeringMaterialRequest) (*biz.WorkflowTask, error) {
-	expected, err := biz.BuildEngineeringMaterialTask(request)
-	if err != nil {
-		return nil, err
+func (r *salesOrderRepo) getEngineeringMaterialTask(ctx context.Context, client *ent.Client, request *biz.EngineeringMaterialRequest, group string) (*biz.WorkflowTask, error) {
+	if !biz.IsEngineeringMaterialTaskGroup(group) {
+		return nil, biz.ErrBadParam
 	}
-	query := client.WorkflowTask.Query().Where(workflowtask.TaskCode(expected.TaskCode))
+	query := client.WorkflowTask.Query().Where(workflowtask.TaskCode(biz.WorkflowSourceTaskCode(group, request.ID)))
 	if r.data.sqlDialect == dialect.Postgres {
 		query.Where(func(s *sql.Selector) { s.ForUpdate() })
 	}
@@ -67,15 +67,15 @@ func (r *salesOrderRepo) getEngineeringMaterialTask(ctx context.Context, client 
 	// Approval uses the frozen source and task identity. The creation intent is
 	// historical evidence; later changes to display text must not recreate it.
 	task := entWorkflowTaskToBiz(row)
-	if !biz.IsTrustedEngineeringMaterialTask(task) || !biz.WorkflowTaskMatchesSourceProducer(task, expected) ||
-		!sameOptionalString(task.SourceNo, expected.SourceNo) || workflowPayloadInt(task.Payload, "sales_order_id") != request.SalesOrderID {
+	if !biz.IsTrustedEngineeringMaterialTask(task) || task.TaskGroup != group || task.SourceID != request.ID ||
+		!sameOptionalString(task.SourceNo, &request.OrderNo) || workflowPayloadInt(task.Payload, "sales_order_id") != request.SalesOrderID {
 		return nil, biz.ErrMaterialRequestConflict
 	}
 	return task, nil
 }
 
 func (r *salesOrderRepo) requireEngineeringMaterialTask(ctx context.Context, client *ent.Client, request *biz.EngineeringMaterialRequest, actorID, taskID, expectedVersion int) (*biz.WorkflowTask, error) {
-	task, err := r.getEngineeringMaterialTask(ctx, client, request)
+	task, err := r.getEngineeringMaterialTask(ctx, client, request, biz.EngineeringMaterialTaskGroup(request.Status))
 	if err != nil {
 		return nil, err
 	}
@@ -87,6 +87,42 @@ func (r *salesOrderRepo) requireEngineeringMaterialTask(ctx context.Context, cli
 		return nil, biz.ErrForbidden
 	}
 	return task, nil
+}
+
+func (r *salesOrderRepo) verifyEngineeringMaterialFinanceReplay(ctx context.Context, client *ent.Client, request *biz.EngineeringMaterialRequest, in *biz.EngineeringMaterialReview) error {
+	if in.ExpectedVersion != request.Version-1 || request.FinanceReviewedBy == nil || *request.FinanceReviewedBy != in.ActorID ||
+		!sameOptionalString(request.FinanceReviewNote, in.Note) {
+		return biz.ErrMaterialRequestConflict
+	}
+	task, err := r.getEngineeringMaterialTask(ctx, client, request, biz.WorkflowMaterialFinanceReviewGroup)
+	if err != nil {
+		return err
+	}
+	if task.TaskStatusKey != "done" || (in.WorkflowTaskID > 0 && in.WorkflowTaskID != task.ID) {
+		return biz.ErrMaterialRequestConflict
+	}
+	completion, err := client.WorkflowTaskEvent.Query().Where(
+		workflowtaskevent.TaskID(task.ID),
+		workflowtaskevent.EventType("status_changed"),
+		workflowtaskevent.FromStatusKey("ready"),
+		workflowtaskevent.ToStatusKey("done"),
+		workflowtaskevent.ActorID(in.ActorID),
+	).Only(ctx)
+	if ent.IsNotFound(err) || ent.IsNotSingular(err) {
+		return biz.ErrMaterialRequestConflict
+	}
+	if err != nil {
+		return err
+	}
+	if completion.TaskVersion == nil || *completion.TaskVersion <= 1 || *completion.TaskVersion > task.Version ||
+		(in.WorkflowTaskID > 0 && in.ExpectedTaskVersion != *completion.TaskVersion-1) ||
+		!sameOptionalString(completion.Reason, in.Note) ||
+		completion.Payload["source_task_contract"] != biz.WorkflowSourceTaskContractV1 ||
+		completion.Payload["source_action"] != "engineering_material_request.done" ||
+		workflowPayloadInt(completion.Payload, "engineering_material_request_id") != request.ID {
+		return biz.ErrMaterialRequestConflict
+	}
+	return nil
 }
 
 func settleEngineeringMaterialTask(ctx context.Context, client *ent.Client, task *biz.WorkflowTask, status string, actorID int, reason *string) error {

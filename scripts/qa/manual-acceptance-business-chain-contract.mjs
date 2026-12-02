@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { BUSINESS_RULES } from "./lib/business-rule-catalog.mjs";
 
 import { DEV_FLOW_STATE_CATALOG } from "../../web/src/dev-workbench/config/devFlowStateCatalog.mjs";
 import {
@@ -22,6 +23,7 @@ export const MANUAL_ACCEPTANCE_BUSINESS_CHAIN_REUSE_STATUS = Object.freeze({
 });
 
 const DATA_EVIDENCE_MODES = new Set(["dataset", "browser"]);
+const rulesByID = new Map(BUSINESS_RULES.map((rule) => [rule.id, rule]));
 
 const SCENARIO_KIND_LABELS = Object.freeze({
   happy_path: "正常主路径",
@@ -183,6 +185,16 @@ function projectActionRef(value) {
   };
 }
 
+function verificationRulesForStep(step) {
+  return uniqueStrings(step.verificationRuleIds).sort().map((id) => {
+    const rule = rulesByID.get(id);
+    if (!rule) throw new Error(`Unknown verification rule ${id} for ${step.key}`);
+    const tests = rule.tests.map(({ file, package: target, name, gate }) => ({ file, package: target, name, gate }))
+      .sort((a, b) => canonicalJSON(a).localeCompare(canonicalJSON(b), "en"));
+    return { id, standard: rule.standard, tests };
+  });
+}
+
 function buildChainPlan(chain) {
   const edgeByKey = new Map(chain.edges.map((edge) => [edge.key, edge]));
   const steps = chain.steps.map((step) => {
@@ -204,6 +216,7 @@ function buildChainPlan(chain) {
       resultStateRefs: step.resultStateRefs.map(projectStateRef),
       factKeys: [...step.factKeys],
       factBoundary: step.factBoundary,
+      verificationRules: verificationRulesForStep(step),
     };
   });
   const stepKeys = new Set(steps.map((step) => step.key));
@@ -281,7 +294,7 @@ function buildDataDigestInput(chainPlans) {
     contract: "manual-acceptance-business-chain-data-shape-v1",
     chains: chainPlans.map((chain) => ({
       chainKey: chain.chainKey,
-      steps: chain.steps,
+      steps: chain.steps.map(({ verificationRules: _rules, ...step }) => step),
       scenarios: chain.scenarios.map((scenario) => {
         const evidenceModes = scenario.evidenceModes.filter((mode) =>
           DATA_EVIDENCE_MODES.has(mode),
@@ -306,10 +319,16 @@ function buildDataDigestInput(chainPlans) {
 }
 
 function buildVerificationDigestInput(chainPlans) {
+  const includesRules = chainPlans.some((chain) => chain.steps.some((step) => Object.hasOwn(step, "verificationRules")));
   return {
-    contract: "manual-acceptance-business-chain-verification-shape-v1",
+    contract: includesRules
+      ? "manual-acceptance-business-chain-verification-shape-v2"
+      : "manual-acceptance-business-chain-verification-shape-v1",
     chains: chainPlans.map((chain) => ({
       chainKey: chain.chainKey,
+      ...(includesRules && {
+        steps: chain.steps.map(({ key, verificationRules }) => ({ key, verificationRules })),
+      }),
       scenarios: chain.scenarios.map((scenario) => ({
         key: scenario.key,
         kind: scenario.kind,
@@ -527,6 +546,7 @@ export function validateBusinessChainDefinitionSnapshot(
   const { digest: recordedDigest, ...definition } = snapshot;
   if (recordedDigest !== digest(definition)) fail();
   const keys = new Set();
+  let hasVerificationRules;
   for (const chain of snapshot.chains) {
     if (
       !chain?.key ||
@@ -564,6 +584,14 @@ export function validateBusinessChainDefinitionSnapshot(
         !Array.isArray(step.processNodeRefs) ||
         !Array.isArray(step.factKeys)
       )
+        fail();
+      const hasRules = Object.hasOwn(step, "verificationRules");
+      if (hasVerificationRules === undefined) hasVerificationRules = hasRules;
+      if (hasVerificationRules !== hasRules ||
+        (hasRules &&
+          (!Array.isArray(step.verificationRules) || step.verificationRules.some((rule) =>
+            typeof rule?.id !== "string" || typeof rule.standard !== "string" || !Array.isArray(rule.tests) ||
+            rule.tests.some((test) => !["file", "package", "name", "gate"].every((key) => typeof test?.[key] === "string"))))))
         fail();
     }
     if (
@@ -649,7 +677,7 @@ export function compareBusinessChainReportDefinition(
           ? "added"
           : !after
             ? "removed"
-            : digest(before) !== digest(after)
+            : businessChainReportStepChanged(before, after)
               ? "changed"
               : "unchanged";
         if (status !== "unchanged")
@@ -671,7 +699,9 @@ export function compareBusinessChainReportDefinition(
         ? "unverified"
         : !previous
           ? "added"
-          : digest(previous) !== digest(current) ||
+          : stepChanges.length > 0 ||
+              digest({ ...previous, steps: previous.steps.map(({ key }) => key) }) !==
+                digest({ ...current, steps: current.steps.map(({ key }) => key) }) ||
               digest(relationsFor(frozen, key)) !==
                 digest(relationsFor(currentSnapshot, key))
             ? "changed"
@@ -696,6 +726,13 @@ export function compareBusinessChainReportDefinition(
     recordedDigest: frozen?.digest || null,
     chains,
   };
+}
+
+function businessChainReportStepChanged(before, after) {
+  const { verificationRules: beforeRules, ...beforeStep } = before;
+  const { verificationRules: afterRules, ...afterStep } = after;
+  return digest(beforeStep) !== digest(afterStep) ||
+    (beforeRules !== undefined && afterRules !== undefined && digest(beforeRules) !== digest(afterRules));
 }
 
 export function buildBusinessChainReportDiagram(report) {

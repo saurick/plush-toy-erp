@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,32 +36,46 @@ func main() {
 }
 
 func checkCustomerProcessDraft() {
+	const maxDraftBytes = 128 * 1024
+	data, err := io.ReadAll(io.LimitReader(os.Stdin, maxDraftBytes+1))
+	if err != nil || len(data) > maxDraftBytes {
+		fmt.Fprintln(os.Stderr, "invalid customer process draft input")
+		os.Exit(1)
+	}
 	var input struct {
 		Selections any `json:"runtimeProcessSelections"`
 		Approvals  any `json:"approval_settings"`
-		Modules    []struct {
-			ModuleKey string `json:"module_key"`
-			State     string `json:"state"`
-		} `json:"module_states"`
+		Candidate  struct {
+			CustomerKey         string
+			ModuleStates        []biz.DeploymentModuleStateInput
+			RoleProfiles        []biz.RoleProfileInput
+			AccessEntitlements  []biz.AccessEntitlementInput
+			WorkPools           []biz.WorkPoolInput
+			WorkPoolMemberships []biz.WorkPoolMembershipInput
+		} `json:"candidate"`
 	}
-	decoder := json.NewDecoder(io.LimitReader(os.Stdin, 32769))
+	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&input); err != nil || decoder.Decode(new(any)) != io.EOF {
 		fmt.Fprintln(os.Stderr, "invalid customer process draft input")
 		os.Exit(1)
 	}
-	modules := make([]biz.DeploymentModuleStateInput, 0, len(input.Modules))
-	for _, module := range input.Modules {
-		modules = append(modules, biz.DeploymentModuleStateInput{ModuleKey: module.ModuleKey, State: module.State})
-	}
-	checked, err := biz.CheckCustomerProcessDraft(map[string]any{
-		"runtimeProcessSelections": input.Selections,
-		"approval_settings":        input.Approvals,
-	}, modules)
+	checked, err := biz.CheckCustomerProcessDraft(biz.CustomerConfigPublishInput{
+		CustomerKey: input.Candidate.CustomerKey,
+		CompiledSnapshot: map[string]any{
+			"runtimeProcessSelections": input.Selections,
+			"approval_settings":        input.Approvals,
+		},
+		ModuleStates: input.Candidate.ModuleStates, RoleProfiles: input.Candidate.RoleProfiles,
+		AccessEntitlements: input.Candidate.AccessEntitlements, WorkPools: input.Candidate.WorkPools,
+		WorkPoolMemberships: input.Candidate.WorkPoolMemberships,
+	})
 	code := ""
 	switch {
 	case errors.Is(err, biz.ErrCustomerConfigModuleReadOnly), errors.Is(err, biz.ErrCustomerConfigModuleDisabled):
 		code = "draft_process_modules_blocked"
+	case errors.Is(err, biz.ErrProcessTaskOwnerRoleNotFound), errors.Is(err, biz.ErrProcessTaskOwnerRoleAmbiguous):
+		code = "draft_process_roles_blocked"
 	case err != nil:
 		code = "draft_process_selection_invalid"
 	}

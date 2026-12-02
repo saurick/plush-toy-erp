@@ -19,6 +19,13 @@
 
 编号用于真实的办理顺序。数据库节点只展示已有证据给出的状态；普通导航和阅读不会产生完成证据。安全核验、恢复演练与应急处置是不同任务，保持平级视图。
 
+| 工具 | 视图和恢复 |
+| --- | --- |
+| [数据库迁移](/__dev/database-migration) | `view=migration\|runtime\|history` 恢复升级、运行检查和记录。步骤状态凭 operation 读回。迁移工具或后端故障仍可查只读结果。[六步升级](../../../../../server/docs/ent.md#shared-dev-upgrade) |
+| [版本中心](/__dev/version-center) | `view=versions\|overview\|pipeline\|history` 与 `target` 恢复视图和环境。版本与部署集中办理计划及执行，历史按目标或共享制品隔离。切换目标取消旧读取，结果不明先查操作记录。[Operation 真源](../../../../../scripts/deploy/README.md#operation-真源) |
+| [发布指引](/__dev/version-center/guide) | 章节可直达和刷新，原理及手动步骤独立于实时读取。Git 与发布各走既有批准入口。 |
+| [安全与恢复](/__dev/drill-recovery) | 安全、演练、备份和应急各有独立视图。结果凭当前证据，失败时上次记录只供查阅。[证据与时效](../../../../../docs/security/运维安全与勒索恢复.md#recovery-drill-evidence) |
+
 各页保留当前目标、严重阻塞、未结束操作及刷新状态。发布制品、准备部署计划和确认执行各有入口，已有确认短语、权限、CAS、目标隔离、回滚资格与结果读回继续由正式接口守住。本页重组不新增服务器、数据库或任意命令输入。
 
 ## 部署确认与证据读取

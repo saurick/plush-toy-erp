@@ -201,7 +201,8 @@ export function assessBusinessChainActionHandoff(from, to, processDefinitions = 
     !resultStates[key].some(({ stateKey }) => prerequisites[key].some((item) => item.stateKey === stateKey)))) {
     return 'incompatible'
   }
-  if (comparable.length) return 'compatible'
+  // A requirements edge references an existing object. A runtime binding provides separate handoff evidence.
+  if (comparable.length && from.ports.outcomeKind !== 'requires') return 'compatible'
   const scheduled = from.processNodeRefs.some((first) =>
     to.processNodeRefs.some((second) => {
       if (first.processDefinitionKey !== second.processDefinitionKey) return false

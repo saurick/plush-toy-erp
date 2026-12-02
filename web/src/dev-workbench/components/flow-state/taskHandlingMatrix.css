@@ -11,7 +11,7 @@
 :is(.erp-dev-task-matrix, .erp-dev-task-rules) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: 8px;
   min-width: 0;
 }
 .erp-dev-task-matrix__scope {
@@ -21,7 +21,7 @@
 .erp-dev-task-filters {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+  align-items: center;
   justify-items: end;
   gap: 8px 16px;
 }
@@ -31,7 +31,12 @@
   align-items: start;
   justify-self: stretch;
   flex-wrap: wrap;
-  gap: 8px 24px;
+  gap: 6px 10px;
+}
+.erp-dev-task-filters__groups .erp-search-input {
+  flex: 1 1 165px;
+  max-inline-size: 300px;
+  min-inline-size: 0;
 }
 .erp-dev-task-matrix .ant-table-cell {
   overflow-wrap: anywhere;

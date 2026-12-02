@@ -11,11 +11,11 @@ function assignedRoles(profile, mobileRole) {
       : assigned.has(value) && roleKeys.includes(value))
 }
 
-export function documentTaskAccess(profile, mobileRole) {
+export function documentTaskAccess(profile) {
   const allowed = (permission) => hasActionPermission(profile || {}, permission)
   const read = allowed(PermissionCode.WORKFLOW_TASK_READ)
   return {
-    roles: read ? assignedRoles(profile, mobileRole) : [],
+    roles: read ? assignedRoles(profile) : [],
     supervise: read && allowed(PermissionCode.WORKFLOW_TASK_SUPERVISE) && allowed(PermissionCode.ERP_BUSINESS_DASHBOARD_READ),
   }
 }

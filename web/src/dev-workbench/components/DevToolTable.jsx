@@ -15,12 +15,10 @@ export default function DevToolTable({
   items,
   ariaLabel = '开发工具清单',
   showGroup = false,
-  showAddress = false,
   pinnedRoutes = [],
   onTogglePinned,
   onReset,
   emptyDescription = '没有匹配的工具',
-  descriptionLabel = '用来做什么',
 }) {
   if (!items.length) {
     return (
@@ -38,7 +36,7 @@ export default function DevToolTable({
           <tr>
             <th scope="col">工具</th>
             {showGroup ? <th scope="col">所属领域</th> : null}
-            <th scope="col">{descriptionLabel}</th>
+            <th scope="col">用来做什么</th>
             {onTogglePinned ? (
               <th scope="col" className="erp-dev-tool-table__pin">
                 常用
@@ -57,7 +55,6 @@ export default function DevToolTable({
                   <div className="erp-dev-tool-table__identity">
                     <Link to={to}>{title}</Link>
                   </div>
-                  {showAddress ? <code className="erp-dev-tool-table__source">{to}</code> : null}
                 </th>
                 {showGroup ? (
                   <td className="erp-dev-tool-table__group">

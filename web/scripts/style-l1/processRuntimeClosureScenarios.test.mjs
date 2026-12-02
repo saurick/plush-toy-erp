@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createProcessRuntimeClosureScenarios } from './processRuntimeClosureScenarios.mjs'
-import { requireWorkflowProcessContext } from '../../src/erp/utils/processRuntimePresentation.mjs'
+import { requireWorkflowProcessContext } from '../../src/common/api/workflowProcessContext.mjs'
 
 test('process closure browser fixtures preserve source and terminal runtime truth', () => {
   const scenarios = createProcessRuntimeClosureScenarios({

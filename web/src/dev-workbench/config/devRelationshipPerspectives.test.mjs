@@ -4,7 +4,6 @@ import test from 'node:test'
 import { fitNativeDiagramZoom } from '../../common/components/diagram/mermaidViewport.mjs'
 import { projectGraphPreviewHeight } from './devProjectGraphLayout.mjs'
 import {
-  DEV_DEVELOPMENT_RESOURCES_VIEWS,
   DEV_PROJECT_GRAPH_EXAMPLES,
   DEV_PROJECT_GRAPH_GROUPS,
   DEV_PROJECT_GRAPH_MODELS,
@@ -19,10 +18,6 @@ import {
 } from './devSystemArchitecture.mjs'
 
 test('project graph catalogue distinguishes direction and hierarchy and assigns every example once', () => {
-  assert.deepEqual(DEV_DEVELOPMENT_RESOURCES_VIEWS, [
-    { value: 'tools', label: '工具清单' },
-    { value: 'relationships', label: '项目关系图' },
-  ])
   assert.deepEqual(DEV_PROJECT_GRAPH_GROUPS.map(({ label, models }) => [label, models]), [
     ['有向图', ['dag', 'cycle']], ['无向图', ['undirected']], ['层级结构', ['tree']],
   ])

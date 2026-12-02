@@ -30,7 +30,6 @@ import FilterChipGroup from '@/common/components/navigation/FilterChipGroup'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import LinkedDocumentTasks from '../../components/workflow/LinkedDocumentTasks.jsx'
-import DocumentTaskPanel, { DocumentSummaryToggle } from '../../components/workflow/DocumentTaskPanel.jsx'
 import MobileProgressPanel from './MobileProgressPanel'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
 import MobileWorkflowTrackingPanel from './MobileWorkflowTrackingPanel.jsx'
@@ -77,9 +76,7 @@ import {
   resolveMobileTaskStatusLabel,
 } from '../utils/mobileRoleTaskModel.mjs'
 
-import MobileWorkflowExceptionPanel from './MobileWorkflowExceptionPanel.jsx'
 import WorkflowTaskCalendar from '../../components/workflow/WorkflowTaskCalendar.jsx'
-import { TRACKING_VIEW_OPTIONS } from '../../utils/workflowTrackingFilters.mjs'
 import useBusinessNavigate from '../../hooks/useBusinessNavigate.js'
 
 const MOBILE_MAIN_TAB_ITEMS = [
@@ -116,13 +113,9 @@ export default function MobileTaskListScreen({
   calendarState,
   activeFilterKey,
   progressAccess,
-  canGroupTasks,
-  documentGrouped,
   documentState,
   onDocumentChange,
-  onDocumentResultsReady,
-  onTrackingToggle,
-  trackingTaskTab,
+  trackingSource,
   accessScopeKey,
   activeRoleKey,
   onOpenLinkedTask,
@@ -135,7 +128,6 @@ export default function MobileTaskListScreen({
   authoritativeTaskCounts,
   taskStatusCounts,
   canEnterDesktop,
-  canViewTracking,
   doneTasks,
   filterItems,
   filteredTasks,
@@ -186,10 +178,7 @@ export default function MobileTaskListScreen({
   const isProgress = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.PROGRESS
   const isDocuments = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DOCUMENTS
   const linkedDocuments = isDocuments && documentState.linked?.scope === accessScopeKey
-  const isFollowups = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.FOLLOWUPS
-  const isTracking = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TRACKING || isFollowups
-  const isExceptions = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.EXCEPTIONS
-  const trackingActive = isTracking || isExceptions
+  const isSourceTracking = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.SOURCE_TRACKING
   const isRisk = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MESSAGES
   const [taskSearchTarget, setTaskSearchTarget] = useState(null)
   const [riskSearchTarget, setRiskSearchTarget] = useState(null)
@@ -204,7 +193,7 @@ export default function MobileTaskListScreen({
     priority: 10,
   })
   const historyFilterSummary = workflowHistoryFilterSummary(taskHistoryOptions)
-  const isTasks = trackingActive || [
+  const isTasks = [
     MOBILE_MAIN_TAB_KEYS.TODO,
     MOBILE_MAIN_TAB_KEYS.DONE,
   ].includes(activeMainTabKey)
@@ -214,11 +203,6 @@ export default function MobileTaskListScreen({
   ].includes(activeMainTabKey)
   const taskFacets = useWorkflowTaskAssignees(adminProfile, activeRoleKey, canFilterTaskList || activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DONE)
   const activeCalendar = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO && calendarState.layout === 'calendar' ? calendarState : null
-  const canToggleDocumentSummary = canGroupTasks && !activeCalendar &&
-    [MOBILE_MAIN_TAB_KEYS.TODO, MOBILE_MAIN_TAB_KEYS.DONE].includes(activeMainTabKey)
-  const groupSwitch = canToggleDocumentSummary ? (
-    <DocumentSummaryToggle pressed={documentGrouped} onToggle={() => onDocumentChange({ grouped: !documentGrouped })} />
-  ) : null
   const calendarQuery = (options, keyword) => ({
     view_key: 'todo',
     role_key: activeRoleKey,
@@ -264,9 +248,7 @@ export default function MobileTaskListScreen({
     if (activeCalendar) activeCalendar.change({ selection: defaultTaskCalendarDate(activeCalendar.month) })
   }
   const lastTaskTab = useRef(MOBILE_MAIN_TAB_KEYS.TODO)
-  const lastTrackingView = useRef(MOBILE_MAIN_TAB_KEYS.TRACKING)
   if (activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO || activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DONE) lastTaskTab.current = activeMainTabKey
-  if (trackingActive) lastTrackingView.current = activeMainTabKey
   const navigationItems = progressAccess?.enabled
     ? [
         {
@@ -277,7 +259,7 @@ export default function MobileTaskListScreen({
         ...MOBILE_MAIN_TAB_ITEMS,
       ]
     : MOBILE_MAIN_TAB_ITEMS
-  const activeNavigationKey = isTasks || linkedDocuments ? 'tasks' : activeMainTabKey
+  const activeNavigationKey = isTasks || linkedDocuments || isSourceTracking ? 'tasks' : activeMainTabKey
   const [passwordModalOpen, setPasswordModalOpen] = useState(false)
 
   const activeTodoListKey =
@@ -865,19 +847,8 @@ export default function MobileTaskListScreen({
         onBack={() => window.history.back()}
       />
     }
-    if (isExceptions) {
-      return <MobileWorkflowExceptionPanel key={accessScopeKey} accessScope={accessScopeKey} profile={adminProfile} onOpenTask={onOpenLinkedTask} scrollContainerRef={scrollContainerRef} searchTarget={taskSearchTarget} refreshKey={searchRefreshKey} />
-    }
-    if (isTracking) {
-      return <MobileWorkflowTrackingPanel accessScope={accessScopeKey} recordType={isFollowups ? 'task' : 'flow'} scrollContainerRef={scrollContainerRef} onOpenTask={onOpenLinkedTask} searchTarget={taskSearchTarget} coveredByDetail={coveredByDetail} />
-    }
-    if (documentGrouped) {
-      return (
-        <>
-          {renderListFeedback()}
-          {renderDocumentSummary()}
-        </>
-      )
+    if (isSourceTracking) {
+      return <MobileWorkflowTrackingPanel accessScope={accessScopeKey} source={trackingSource} scrollContainerRef={scrollContainerRef} onOpenTask={onOpenLinkedTask} searchTarget={taskSearchTarget} coveredByDetail={coveredByDetail} />
     }
     if (activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DONE) {
       return renderDonePanel()
@@ -962,30 +933,6 @@ export default function MobileTaskListScreen({
     '任务'
   const hasTaskSearch = canFilterTaskList || history
   const searchShortcuts = isRisk ? riskFilterItems : filterItems
-  const renderDocumentSummary = ({ keyword = '', filters = taskHistoryOptions, refreshKey = searchRefreshKey, searching = false } = {}) => {
-    const key = searching ? 'searchSummary' : 'summary'
-    const query = buildMobileRoleTaskQuery({
-      ...filters,
-      keyword,
-      roleKey: activeRoleKey,
-      viewKey: resolveMobileRoleTaskViewKey({ mainTabKey: activeMainTabKey, filterKey: filters.shortcut || currentShortcut }),
-      limit: 20,
-    })
-    return (
-      <DocumentTaskPanel
-        active
-        mobile
-        params={query}
-        scopeKey={accessScopeKey}
-        state={documentState[key]}
-        onStateChange={(summary) => onDocumentChange({ [key]: summary })}
-        onOpenTask={(task, opener) => onOpenLinkedTask(task.id, opener)}
-        onReady={searching ? undefined : onDocumentResultsReady}
-        coveredByDetail={coveredByDetail}
-        refreshKey={refreshKey}
-      />
-    )
-  }
   const renderSearchShortcuts = (filters, onChange) => {
     if (history) return renderHistoryPeriods(filters.period, onChange)
     if (activeCalendar) {
@@ -1048,7 +995,7 @@ export default function MobileTaskListScreen({
             ...(!hasOverdueShortcut ? { due: '' } : {}),
           }),
         })
-        const searchFilters = history ? (
+        return history ? (
           <MobileTaskHistoryOptions options={options} sourceTypes={taskFacets.sourceTypes} onChange={onChange} count={summary.length} summary={summary} onReset={onReset} />
         ) : (
           <MobileTaskListOptions
@@ -1067,9 +1014,7 @@ export default function MobileTaskListScreen({
             onReset={onReset}
           />
         )
-        return groupSwitch ? <div className="erp-document-summary-search-tools">{searchFilters}{groupSwitch}</div> : searchFilters
       }}
-      renderResults={documentGrouped ? (options) => renderDocumentSummary({ ...options, searching: true }) : undefined}
       loadPage={async ({ keyword, filters, cursor, previous, signal }) => {
         if (activeCalendar) {
           const offset = cursor?.offset || 0
@@ -1125,13 +1070,17 @@ export default function MobileTaskListScreen({
       onOpenChange={onSearchOpenChange}
       refreshKey={searchRefreshKey}
     >
-      <div className="mobile-workspace-navigation" hidden={!isTasks || isProgress}>
-        <div hidden={!isTasks} className="mobile-workspace-task-views">
-          <SlidingTabList
+      <div className="mobile-workspace-navigation" hidden={!isTasks && !isSourceTracking}>
+        <div className="mobile-workspace-task-views">
+          {isSourceTracking ? (
+            <Button className="mobile-workspace-source-back" type="link" size="small" onClick={() => openTaskBucket({ mainTabKey: MOBILE_MAIN_TAB_KEYS.TODO })}>
+              返回任务列表
+            </Button>
+          ) : <SlidingTabList
             block
             className="mobile-workspace-primary-tabs"
             aria-label="任务状态"
-            value={trackingActive ? trackingTaskTab : activeMainTabKey}
+            value={activeMainTabKey}
             options={[
               {
                 value: MOBILE_MAIN_TAB_KEYS.TODO,
@@ -1158,23 +1107,8 @@ export default function MobileTaskListScreen({
                 filterKey: activeFilterKey,
               })
             }
-          />
-          <div className="mobile-workspace-task-actions">
-            {canViewTracking && !linkedDocuments ? (
-              <Button className="mobile-workspace-tracking-action" type="link" size="small" onClick={() => onTrackingToggle(lastTrackingView.current)}>
-                {trackingActive ? '返回任务列表' : '查流程与异常'}
-              </Button>
-            ) : null}
-            <div ref={setTaskSearchTarget} className="erp-mobile-list-search-slot" />
-          </div>
-        </div>
-        <div hidden={!trackingActive} className="mobile-workspace-tracking-views">
-          <SlidingTabList
-            aria-label="跟踪内容"
-            value={lastTrackingView.current}
-            options={TRACKING_VIEW_OPTIONS}
-            onChange={setActiveMainTabKey}
-          />
+          />}
+          <div ref={setTaskSearchTarget} className="erp-mobile-list-search-slot mobile-workspace-task-search" />
         </div>
       </div>
       <div
@@ -1186,8 +1120,8 @@ export default function MobileTaskListScreen({
             : ''
         }`}
         data-testid="mobile-role-scroll"
-        aria-busy={!isTracking && !isExceptions && initialLoading ? 'true' : 'false'}
-        data-refreshing={!isTracking && !isExceptions && (loading || loadingMore) ? 'true' : 'false'}
+        aria-busy={!isSourceTracking && initialLoading ? 'true' : 'false'}
+        data-refreshing={!isSourceTracking && (loading || loadingMore) ? 'true' : 'false'}
         onScroll={handleMainScroll}
       >
         <header className="erp-sr-only" data-testid="mobile-task-list-header">
@@ -1208,7 +1142,7 @@ export default function MobileTaskListScreen({
           </div>
         </header>
 
-        <MobileTaskListToolbar scrollContainerRef={scrollContainerRef} hidden={isDocuments || isTracking || isExceptions || activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MINE}>
+        <MobileTaskListToolbar scrollContainerRef={scrollContainerRef} hidden={isDocuments || isSourceTracking || activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MINE}>
           {!isRisk && taskSearch}
           {hasTaskSearch && (
             <div className="mobile-role-task-query">
@@ -1244,7 +1178,6 @@ export default function MobileTaskListScreen({
               {isRisk && <div ref={setRiskSearchTarget} className="erp-mobile-list-search-slot" />}
             </div>
           )}
-          {groupSwitch && <div className="erp-document-summary-mobile-tools">{groupSwitch}</div>}
           {isRisk && taskSearch}
         </MobileTaskListToolbar>
         {renderActiveTabPanel()}

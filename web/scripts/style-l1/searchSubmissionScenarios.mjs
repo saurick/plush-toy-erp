@@ -93,9 +93,11 @@ export function createSearchSubmissionScenarios(deps) {
         await search.fill('没有匹配的任务')
         await search.press('Enter')
         await panel.getByText('当前筛选下没有匹配记录', { exact: true }).waitFor()
+        const trackingLink = page.url()
         await page.locator('.erp-task-management-scope').getByText('待我处理', { exact: true }).click()
-        await page.locator('.erp-task-management-scope').getByRole('tab', { name: '全部任务', exact: true }).click()
-        await page.getByRole('button', { name: '查流程与异常', exact: true }).click()
+        await page.locator('.erp-task-management-scope').getByRole('tab', { name: '任务查询', exact: true }).click()
+        assert.equal(await page.getByRole('button', { name: '查流程与异常', exact: true }).count(), 0)
+        await page.goto(trackingLink)
         await panel.getByText('当前筛选下没有匹配记录', { exact: true }).waitFor()
         assert.equal(await search.inputValue(), '没有匹配的任务')
       },

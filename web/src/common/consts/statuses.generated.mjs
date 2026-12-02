@@ -312,6 +312,11 @@ export const WorkflowBusinessStatus = Object.freeze({
   WAREHOUSE_PROCESSING: 'warehouse_processing',
 })
 
+export const WorkflowTaskAttention = Object.freeze({
+  BLOCKED: 'blocked',
+  OVERDUE: 'overdue',
+})
+
 export const WorkflowTaskBoardSort = Object.freeze({
   DUE_SOON: 'due_soon',
   NEWEST: 'newest',

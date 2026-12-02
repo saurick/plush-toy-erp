@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { login, navigate, selectOption, selectRow, pageAction, modal, clickRPC, closePage } from './transaction-browser-ui.mjs';
+import { BUSINESS_ROUTE_PATHS } from '../../web/src/erp/utils/masterDataOrderView.mjs';
 const require = createRequire(new URL('../../web/package.json', import.meta.url));
 const { expect } = require('playwright/test');
 
@@ -18,7 +19,8 @@ async function filters(page) {
 export async function financeReportingEvidenceFlow(browser, options, client, fixture, report) {
   const { page, context } = await login(browser, options, 'finance', report);
   try {
-    await navigate(page, `${options.baseURL}/erp/finance/payments`);
+    const paymentsURL = new URL(BUSINESS_ROUTE_PATHS.financePayments, options.baseURL).href;
+    await navigate(page, paymentsURL);
     const filterPanel = await filters(page);
     await clickRPC(page, 'list_finance_payments', () => filterPanel.getByRole('group', { name: '收付款币种', exact: true }).getByRole('button', { name: '人民币（CNY）', exact: true }).click());
     const listed = await clickRPC(page, 'list_finance_payments', () => filterPanel.getByRole('group', { name: '款项用途筛选', exact: true }).getByRole('button', { name: '预收 / 预付', exact: true }).click());
@@ -59,7 +61,9 @@ export async function financeReportingEvidenceFlow(browser, options, client, fix
     assert.deepEqual(stored, { owner: 'finance_payment', withdrawn: true, reason: '模拟验收：保留撤销审计' });
     await detail.getByRole('button', { name: '关闭', exact: true }).last().click();
 
+    await navigate(page, new URL(BUSINESS_ROUTE_PATHS.reconciliation, options.baseURL).href);
     await page.getByRole('tab', { name: '期间对账', exact: true }).click();
+    await expect(page.getByRole('tab', { name: '期间对账', exact: true, selected: true })).toBeVisible();
     const statementFilters = await filters(page);
     await statementFilters.getByRole('group', { name: '对账往来类型', exact: true }).getByRole('button', { name: '供应商', exact: true }).click();
     await selectOption(page, statementFilters.getByRole('combobox', { name: '对账往来方', exact: true }), new RegExp(fixture.supplier.name, 'u'));
@@ -86,7 +90,7 @@ export async function financeReportingEvidenceFlow(browser, options, client, fix
       payment_no: `${fixture.prefix}-DUP-CHECK`, kind: 'SETTLEMENT', direction: 'DISBURSEMENT', counterparty_type: 'SUPPLIER', counterparty_id: fixture.supplier.id,
       currency: 'CNY', amount: '1', account_ref: '模拟凭据核对账户', evidence_ref: evidenceRef, occurred_at: new Date().toISOString(), idempotency_key: `${fixture.prefix}:dup-check`,
     })).payment;
-    await page.getByRole('tab', { name: '收付款记录', exact: true }).click();
+    await navigate(page, paymentsURL);
     await page.getByRole('button', { name: '登记收付款', exact: true }).click();
     const editor = page.getByRole('region', { name: '登记收付款', exact: true });
     await editor.getByLabel('收付款账户摘要', { exact: true }).fill('模拟凭据核对账户');

@@ -572,7 +572,6 @@ func TestProductionWIPLineageBatchNumbersAreRepositoryGenerated(t *testing.T) {
 }
 
 type productionWIPTestRepo struct {
-	ProductionOrderRepo
 	aggregate  *ProductionWIPAggregate
 	getOrderID int
 	command    *ProductionWIPCommand
@@ -590,7 +589,7 @@ func (r *productionWIPTestRepo) ApplyProductionWIPCommand(_ context.Context, in 
 
 func TestProductionWIPUsecaseExposesGetCancelAndCanonicalTransfer(t *testing.T) {
 	repo := &productionWIPTestRepo{aggregate: &ProductionWIPAggregate{ProductionOrderID: 9}}
-	uc := NewProductionOrderUsecase(repo)
+	uc := NewProductionWIPUsecase(repo)
 	if _, err := uc.GetProductionWIP(context.Background(), 9); err != nil || repo.getOrderID != 9 {
 		t.Fatalf("get id=%d err=%v", repo.getOrderID, err)
 	}

@@ -33,6 +33,11 @@ export default function DevFlowExplorerPage() {
   const opener = useRef(null)
   const options = { replace: true, state }
   const clearEntry = () => setParams(startBlank ? { view: 'design' } : {}, options)
+  const consumeEntry = () => {
+    if (window.location.pathname === DEV_FLOW_EXPLORER_ROUTE && new URLSearchParams(window.location.search).toString() === params.toString()) {
+      clearEntry()
+    }
+  }
   const changeWorkspaceMode = (mode) => setParams(mode === 'edit' ? { view: 'design' } : {}, options)
   const openVerification = (chainKey, stepKey, trigger) => {
     opener.current = trigger
@@ -69,7 +74,7 @@ export default function DevFlowExplorerPage() {
             startDesign={startDesign}
             onWorkspaceModeChange={changeWorkspaceMode}
             entry={entry}
-            onEntryApplied={clearEntry}
+            onEntryApplied={consumeEntry}
             onOpenVerification={openVerification}
             returnToSource={<DevReadingReturn />}
             restoredPurpose={state?.flowRestoreFrame?.explorerPurpose}

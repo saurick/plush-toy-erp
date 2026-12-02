@@ -290,12 +290,16 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
 }
 
 .erp-filter-chip__count {
-  min-width: 18px;
+  min-width: var(--erp-filter-chip-count-min-width, 18px);
   border-radius: 4px;
   padding-inline: 4px;
   background: var(--erp-control-track);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+}
+
+.erp-filter-chip--reserve-count-width {
+  --erp-filter-chip-count-min-width: calc(3ch + 8px);
 }
 
 .erp-filter-chip__clear {
@@ -825,7 +829,7 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
 
 @media (max-width: 767px) {
   .erp-filter-chip__count {
-    min-width: 12px;
+    min-width: var(--erp-filter-chip-count-min-width, 12px);
     padding-inline: 2px;
   }
 

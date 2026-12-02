@@ -101,7 +101,7 @@ const SPLITS = {
         transition(wip, 'OUTSOURCED->WAITING_QUALITY'),
         transition(wip, 'OUTSOURCED->ACCEPTED'),
       ],
-      command: 'ProductionOrderUsecase.ReceiveProductionWIPOutsourcingReturn',
+      command: 'ProductionWIPUsecase.ReceiveProductionWIPOutsourcingReturn',
       condition:
         '已送出的委外批次回货；冻结路线要求质量关口时进入待检，否则直接接收。这是两个互斥出口。',
       optionalNext: true,
@@ -116,7 +116,7 @@ const SPLITS = {
   'packaging_confirmation:posts_fact:packaging_execution': [
     part('start', '开始查货包装工序', ['warehouse'], {
       transitions: [transition(wip, 'PLANNED->IN_PROGRESS')],
-      command: 'ProductionOrderUsecase.StartProductionWIPOperation',
+      command: 'ProductionWIPUsecase.StartProductionWIPOperation',
       condition: '包装用料已确认，当前冻结路线的工序前置条件满足。',
     }),
     part('complete', '完成查货包装工序', ['warehouse'], {
@@ -124,7 +124,7 @@ const SPLITS = {
         transition(wip, 'IN_PROGRESS->WAITING_QUALITY'),
         transition(wip, 'IN_PROGRESS->ACCEPTED'),
       ],
-      command: 'ProductionOrderUsecase.CompleteProductionWIPOperation',
+      command: 'ProductionWIPUsecase.CompleteProductionWIPOperation',
       condition:
         '完成正在执行的包装工序；冻结路线要求质量关口时进入待检，否则直接接收。这是两个互斥出口。',
       optionalNext: true,
@@ -156,7 +156,7 @@ for (const [key, label, condition] of [
   SPLITS[key] = [
     part('create', label, ['finance'], {
       results: [state(payment, 'DRAFT')],
-      command: 'OperationalFactUsecase.CreateFinancePayment',
+      command: 'FinanceFactUsecase.CreateFinancePayment',
       condition,
     }),
     part('submit', '提交收付款审批', ['finance'], {

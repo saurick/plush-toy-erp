@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CloseOutlined } from '@ant-design/icons'
 import { Button, Space, Tag, Typography } from 'antd'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
@@ -20,6 +20,7 @@ import { WorkbenchReading } from '../components/WorkbenchPattern.jsx'
 import DevProjectGraphView from '../components/DevProjectGraphView.jsx'
 import DevTimestamp from '../components/DevTimestamp.jsx'
 import DevIntegrationCallDetails from '../components/DevIntegrationCallDetails.jsx'
+import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
 import DevRPCContractReview from '../components/DevRPCContractReview.jsx'
 import DevIntegrationRelationshipExamples, {
   DevIntegrationAccess,
@@ -48,6 +49,7 @@ import '../styles/dev-integration.css'
 import { RpcInspection } from '../config/rpcInspection.generated.mjs'
 import FilterSelect from '@/common/components/select/FilterSelect'
 
+const DevIntegrationArchitecture = lazy(() => import('../components/DevIntegrationArchitecture.jsx'))
 const graph = buildProjectGraph('integration')
 const entries = buildIntegrationEntries(RpcMethod, apiSource, RpcInspection)
 const integrationGuide = readIntegrationGuide(integrationGuideSource)
@@ -56,8 +58,6 @@ const relationshipExamples = readIntegrationRelationshipExamples(integrationGuid
 
 const emptyPermissions = new Map()
 const views = [
-  ['inventory', '接口清单'],
-  ['changes', '本轮变更'],
   ['guide', '接入指引'],
   ['evidence', '接入验证'],
 ]
@@ -73,10 +73,20 @@ const detailViews = [
 
 export default function DevIntegrationPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [params, setParams] = useSearchParams()
   const inventorySurface = useRef(null)
   const detailOpener = useRef(null)
+  const sequenceButton = useRef(null)
+  const restoreSequenceButton = useRef(false)
+  const exampleMemory = useRef(null)
   const query = parseIntegrationSearch(params)
+  useEffect(() => {
+    if (query.view !== 'inventory' || !restoreSequenceButton.current) return undefined
+    restoreSequenceButton.current = false
+    const frame = requestAnimationFrame(() => sequenceButton.current?.focus({ preventScroll: true }))
+    return () => cancelAnimationFrame(frame)
+  }, [query.view])
   const guideSurface = useRef(null)
   const pendingParams = useRef(params)
   const [permissionState, setPermissionState] = useState({
@@ -190,9 +200,9 @@ export default function DevIntegrationPage() {
         if (value) next.set(key, String(value))
       }
       pendingParams.current = next
-      setParams(next, { replace })
+      setParams(next, { replace, state: location.state })
     },
-    [setParams]
+    [setParams, location.state]
   )
   const selectNode = useCallback((node) => updateQuery({ node }), [updateQuery])
   const openMethod = (event, entry) => {
@@ -331,11 +341,15 @@ export default function DevIntegrationPage() {
       <DevPageNav />
       <DevPageHeader
         className="erp-dev-integration__header"
-        title={<Typography.Title level={1}>接口与集成</Typography.Title>}
-        navigation={
+        title={<Typography.Title level={1}>接口与数据</Typography.Title>}
+        onWorkspaceViewChange={({ search }, active) => {
+          if (!active) updateQuery({ view: new URLSearchParams(search).get('view') })
+          return true
+        }}
+        navigation={views.some(([key]) => key === query.view) ? (
           <SlidingTabList
             className="erp-navigation-tabs erp-navigation-tabs--options erp-dev-integration__tabs"
-            aria-label="接口与集成查看方式"
+            aria-label="接入核对内容"
           >
             {views.map(([key, label]) => (
               <button
@@ -351,15 +365,17 @@ export default function DevIntegrationPage() {
               </button>
             ))}
           </SlidingTabList>
-        }
-      />
+        ) : null}
+      >
+        <DevReadingReturn />
+      </DevPageHeader>
 
       <main className="erp-dev-integration__main">
         <div
           className="erp-dev-integration__panel"
-          role="tabpanel"
+          role={views.some(([key]) => key === query.view) ? 'tabpanel' : undefined}
           id={`integration-panel-${query.view}`}
-          aria-labelledby={`integration-tab-${query.view}`}
+          aria-labelledby={views.some(([key]) => key === query.view) ? `integration-tab-${query.view}` : undefined}
         >
           {query.view === 'inventory' ? (
             <>
@@ -625,6 +641,9 @@ export default function DevIntegrationPage() {
                   format={query.format}
                   onFormatChange={(format) => updateQuery({ format: format === 'json' ? '' : format })}
                   onContract={() => updateQuery({ detail: 'governance', section: 'contract' })}
+                  onSequence={() => updateQuery({ view: 'architecture', architecture: 'sequence', fromMethod: '1' })}
+                  sequenceRef={sequenceButton}
+                  exampleMemory={exampleMemory}
                 />
               )}
                         </div>
@@ -642,6 +661,18 @@ export default function DevIntegrationPage() {
                 </p>
               ) : null}
             </>
+          ) : query.view === 'architecture' ? (
+            <Suspense fallback={<p role="status">正在读取架构与数据…</p>}>
+              <DevIntegrationArchitecture
+                requestedView={params.get('architecture')}
+                selectedLineage={params.get('lineage')}
+                onPatch={updateQuery}
+                onReturnToMethod={params.get('fromMethod') === '1' && query.rpc ? () => {
+                  restoreSequenceButton.current = true
+                  updateQuery({ view: '', architecture: '', fromMethod: '' })
+                } : undefined}
+              />
+            </Suspense>
           ) : query.view === 'changes' ? (
             <DevRPCContractReview />
           ) : query.view === 'evidence' ? (

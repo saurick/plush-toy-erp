@@ -6,11 +6,12 @@ import { pathToFileURL } from "node:url";
 import { RpcErrorCode as CODE } from "../../web/src/common/consts/errorCodes.generated.js";
 import { createTransactionClient, prepareTransactionFixture } from "./transaction-real-backend-fixture.mjs";
 import { BUSINESS_ROUTE_PATHS } from "../../web/src/erp/utils/masterDataOrderView.mjs";
-import { resolveMobileActionLabel } from "../../web/src/erp/mobile/utils/mobileRoleTaskModel.mjs";
+import { getWorkflowTaskActionMeta } from "../../web/src/erp/utils/workflowTaskActionPresentation.mjs";
+import { workflowTaskActionInput } from "../../web/src/erp/utils/workflowTaskActionContract.mjs";
 import { getEngineeringMaterialTaskContext } from "../../web/src/erp/utils/engineeringMaterialTask.mjs";
 import { advanceSalesOrderLifecycleThroughProcess } from "./manual-acceptance-source-data.mjs";
 import { prepareManualAcceptanceEngineering } from "./manual-acceptance-engineering-data.mjs";
-import { login, navigate, closePage, settleRPCPage, businessURL, selectRow, pageAction, openDesktopTaskRow, openMobileTaskCard, openMobileSourceTask, dropRealResponse, faultEvidence, captureFailure, clickRPC } from "./transaction-browser-ui.mjs";
+import { login, navigate, closePage, settleRPCPage, businessURL, selectRow, pageAction, openDesktopTaskRow, openMobileTaskDetail, openMobileTaskList, dropRealResponse, faultEvidence, captureFailure, clickRPC } from "./transaction-browser-ui.mjs";
 
 const require = createRequire(new URL("../../web/package.json", import.meta.url));
 const { chromium, expect } = require("playwright/test");
@@ -132,8 +133,9 @@ async function run(options) {
         });
         assert.equal(task.source_type, sourceType);
         assert.equal(task.source_id, sourceID);
-        sourceFollowups.set(key, task.id);
+        sourceFollowups.set(key, task);
       }
+      return sourceFollowups.get(key);
     };
     const openSource = async (config, order) => {
       const page = await getPage(config.role, false);
@@ -151,6 +153,7 @@ async function run(options) {
       return page;
     };
     const formAction = (form, name) => form.getByRole("button", { name, exact: true });
+    const orderNote = (form) => form.locator('[data-form-section="备注与附件"]').getByRole("textbox", { name: "备注", exact: true });
     const closeReceipt = async page => {
       const receipt = page.locator('.ant-modal:visible');
       if (await receipt.count()) await receipt.getByRole("button", { name: /知道了|关闭|确定|完成/u }).last().click();
@@ -163,79 +166,97 @@ async function run(options) {
       await expect(button).toBeEnabled();
       await button.click();
     };
-    const taskAction = async (task, orderNo, mobile, action, required = false) => {
+    const taskAction = async (task, orderNo, mobile, action) => {
       const access = await client.rpc(task.owner_role_key, "workflow", "explain_action_access", { task_id: task.id, action_key: action });
       assert.equal(access.action.allowed, true);
       assert.equal(access.source_access.allowed, true);
       (report.actionAccess ??= []).push({ taskID: task.id, action, mobile, access });
       const page = await getPage(task.owner_role_key, mobile);
+      const surfaceOptions = { ...options, mobile };
+      let panel;
       if (mobile) {
-        await navigate(page, `${options.baseURL}/m/${task.owner_role_key}/tasks`);
-        const taskSearch = page.getByRole("searchbox");
-        await taskSearch.fill(orderNo);
-        await taskSearch.press("Enter");
-        await openMobileTaskCard(page, task.id);
-        const processButton = page.getByTestId("mobile-task-detail-screen").getByRole("button", { name: "选择处理方式", exact: true });
-        await expect(processButton).toHaveCount(1);
-        await expect(processButton).toBeEnabled();
+        await openMobileTaskDetail(page, surfaceOptions, task);
+        const process = page.locator('.mobile-task-flow-header:visible [data-step-key="process"]');
+        await expect(process).toBeEnabled();
         if (action === "block") await page.screenshot({ path: path.join(options.outputDir, `mobile-${orderNo}-actions.png`), fullPage: false });
-        await processButton.click();
-        const panel = page.getByTestId("mobile-task-action-screen");
-        const label = action === "complete" ? "审批通过" : resolveMobileActionLabel(action);
-        const choice = panel.getByRole("radio", { name: label, exact: true });
-        if (await choice.count()) await choice.check();
-        else await expect(panel.getByTestId("mobile-task-single-action-summary").getByText(label, { exact: true })).toBeVisible();
-        const submit = panel.getByRole("button", { name: `确认${label}`, exact: true });
-        if (required) {
-          const previous = await client.rpc(task.owner_role_key, "workflow", "get_task", { task_id: task.id });
-          const count = report.browserRPC.filter(call => call.method === "complete_task_action").length;
-          await submit.click();
-          await expect(panel.locator('[aria-invalid="true"]')).toHaveCount(1);
-          assert.deepEqual(await client.rpc(task.owner_role_key, "workflow", "get_task", { task_id: task.id }), previous);
-          assert.equal(report.browserRPC.filter(call => call.method === "complete_task_action").length, count);
-        }
-        await panel.locator("textarea").fill(`模拟${action}，核对来源与后续责任`);
-        await clickRPC(page, `${action === "complete" ? "complete" : action}_task_action`, () => submit.click());
-        await expect(page.getByTestId("mobile-task-receipt-screen")).toBeVisible();
-        await page.waitForLoadState("networkidle");
-        await expect.poll(() => page.pendingRPC.size).toBe(0);
-        await page.screenshot({ path: path.join(options.outputDir, `mobile-${orderNo}-${action}.png`), fullPage: false });
-        const back = page.getByTestId("mobile-task-receipt-screen")
-          .locator(".mobile-task-flow-header")
-          .getByRole("button", { name: "返回任务列表", exact: true });
-        await expect(back).toHaveCount(1);
-        await back.click();
-        await expect(page.getByTestId("mobile-role-task-list")).toBeVisible();
+        await process.click();
+        panel = page.getByTestId("mobile-task-action-screen");
       } else {
         await navigate(page, `${options.baseURL}/erp/task-board`);
-        const search = page.getByPlaceholder("订单 / 产品 / 物料 / 款号", { exact: true });
+        const search = page.getByPlaceholder("搜单号、产品、物料", { exact: true });
         await search.fill(orderNo);
         await search.press("Enter");
         await openDesktopTaskRow(page, task, orderNo);
-        const panel = page.locator(".erp-task-action-drawer:visible");
-        await panel.getByRole("button", { name: "任务办理", exact: true }).click();
-        await panel.getByRole("radio").filter({ hasText: { complete: "审批通过", reject: "审批退回", block: "标记阻塞", resume: "解除阻塞" }[action] }).click();
-        if (required) {
-          await expect(panel.getByRole("button", { name: "核对并确认", exact: true })).toBeDisabled();
-          assert.equal((await client.rpc(task.owner_role_key, "workflow", "get_task", { task_id: task.id })).task.version, task.version);
+        panel = page.locator(".erp-task-action-drawer:visible");
+        await panel.locator("#erp-task-action-step-action-tab").click();
+      }
+      await expect(panel).toBeVisible();
+      const reason = `模拟${action}，核对来源与后续责任`;
+      const method = `${action}_task_action`;
+      const readTask = async () => (await client.rpc(task.owner_role_key, "workflow", "get_task", { task_id: task.id })).task;
+      const meta = getWorkflowTaskActionMeta(task, action);
+      let submit;
+      let collaboration;
+      if (action === "block" || action === "resume") {
+        await panel.getByRole("button", { name: "更多", exact: true }).click();
+        await page.getByRole("menuitem", { name: meta.title, exact: true }).click();
+        collaboration = page.getByRole("dialog", { name: meta.title, exact: true });
+        await expect(collaboration).toBeVisible();
+        submit = collaboration.getByRole("button", { name: meta.buttonLabel, exact: true });
+        if (action === "block") {
+          await expect(submit).toBeDisabled();
+          await collaboration.getByRole("textbox", { name: "补充说明（选填）", exact: true }).fill(reason);
+          await expect(submit).toBeDisabled();
+          assert.equal((await readTask()).version, task.version);
+          const reasons = collaboration.getByRole("radiogroup", { name: "受阻原因", exact: true });
+          await reasons.getByRole("radio", { name: "等资料", exact: true }).check();
+        } else await collaboration.getByRole("textbox", { name: "处理说明（选填）", exact: true }).fill(reason);
+      } else {
+        const choice = panel.getByRole("radio", { name: meta.title, exact: true });
+        if (!mobile || await choice.count()) await choice.check();
+        else await expect(panel.getByTestId("mobile-task-single-action-summary").getByText(meta.title, { exact: true })).toBeVisible();
+        const actionInput = workflowTaskActionInput(task, action);
+        const reasonInput = panel.getByRole("textbox", { name: actionInput.fieldLabel, exact: true });
+        const review = panel.getByRole("button", { name: "核对并确认", exact: true });
+        if (mobile) {
+          submit = panel.getByRole("button", { name: `确认${meta.title}`, exact: true });
+          if (actionInput.required) {
+            const previous = await readTask();
+            const count = report.browserRPC.filter(call => call.method === method).length;
+            await submit.click();
+            await expect(reasonInput).toHaveAttribute("aria-invalid", "true");
+            assert.deepEqual(await readTask(), previous);
+            assert.equal(report.browserRPC.filter(call => call.method === method).length, count);
+          }
+        } else if (actionInput.required) {
+          await expect(review).toBeDisabled();
+          assert.equal((await readTask()).version, task.version);
         }
-        await panel.locator("textarea").fill(`模拟${action}，核对来源与后续责任`);
-        await panel.getByRole("button", { name: "核对并确认", exact: true }).click();
-        const button = { complete: "确认通过", reject: "确认退回", block: "提交阻塞", resume: "确认恢复待处理" }[action];
-        const submit = panel.locator("button:visible").filter({ hasText: new RegExp(`^${button}$`, "u") });
-        await expect(submit).toHaveCount(1);
-        await expect(submit).toBeEnabled();
-        await clickRPC(page, `${action === "complete" ? "complete" : action}_task_action`, async () => {
-          await submit.click();
+        await reasonInput.fill(reason);
+        if (!mobile) {
+          await review.click();
+          submit = panel.getByRole("button", { name: meta.buttonLabel, exact: true });
+        }
+      }
+      await expect(submit).toBeEnabled();
+      await clickRPC(page, method, async () => {
+        await submit.click();
+        if (!mobile) {
           await page.waitForLoadState("networkidle");
           (report.submissionMessages ??= []).push({ taskID: task.id, action, messages: await page.locator('.ant-message-notice-content').allTextContents() });
-        });
-        const receipt = panel.getByRole('region', { name: '办理结果', exact: true });
-        await expect(receipt).toBeVisible();
-        await expect(receipt).toContainText(`模拟${action}，核对来源与后续责任`);
-        await page.screenshot({ path: path.join(options.outputDir, `desktop-${orderNo}-${action}.png`), fullPage: false });
+        }
+      });
+      const receipt = page.getByTestId("workflow-task-action-receipt").filter({ visible: true });
+      await expect(receipt).toBeVisible();
+      await expect(receipt).toContainText(reason);
+      await settleRPCPage(page);
+      await page.screenshot({ path: path.join(options.outputDir, `${mobile ? "mobile" : "desktop"}-${orderNo}-${action}.png`), fullPage: false });
+      if (collaboration && await collaboration.isVisible()) {
+        await collaboration.getByRole("button", { name: "关闭", exact: true }).last().click();
+        await expect(collaboration).toBeHidden();
       }
-      const updated = (await client.rpc(task.owner_role_key, "workflow", "get_task", { task_id: task.id })).task;
+      if (mobile) await openMobileTaskList(page, surfaceOptions, task.owner_role_key);
+      const updated = await readTask();
       assert.equal(updated.task_status_key, { complete: "done", reject: "rejected", block: "blocked", resume: "ready" }[action]);
       assert.equal(updated.version, task.version + 1);
       return updated;
@@ -256,9 +277,12 @@ async function run(options) {
       flow.invalidQuantityUnchanged = true;
       if (mobile) {
         const phone = await getPage(config.role, true);
-        await prepareFollowup(config.domain, order.id, config.role);
-        await openMobileSourceTask(phone, { ...options, mobile: true }, client, config.role, config.domain, order.id, ['business_followup']);
-        await expect(phone.getByRole('button', { name: /^(编辑|保存草稿|提交订单|提交合同)$/u })).toHaveCount(0);
+        const followup = await prepareFollowup(config.domain, order.id, config.role);
+        assert.equal(followup.source_no, order[config.no]);
+        const detail = await openMobileTaskDetail(phone, { ...options, mobile: true }, followup);
+        await expect(detail.locator('.mobile-detail-source')).toContainText(order[config.no]);
+        await expect(detail.getByRole('button', { name: /^(编辑|保存草稿|提交订单|提交合同)$/u })).toHaveCount(0);
+        await expect(phone.getByTestId('mobile-task-fact-form').filter({ visible: true })).toHaveCount(0);
         flow.mobileAuthoringUnavailable = true;
       }
       let page = await openSource(config, order);
@@ -267,7 +291,7 @@ async function run(options) {
       await expect(form).toBeVisible();
       await expect(form).toHaveAttribute("aria-busy", "false");
       (report.controlAudit ??= []).push({ key: flow.key, fields: await form.locator("textarea").evaluateAll(nodes => nodes.map(node => ({ id: node.id, labels: [...node.labels].map(label => label.textContent), duplicateIDs: document.querySelectorAll(`#${CSS.escape(node.id)}`).length, ariaLabel: node.getAttribute('aria-label'), inert: Boolean(node.closest('[inert]')) }))) });
-      const note = form.getByRole("textbox", { name: "备注", exact: true });
+      const note = orderNote(form);
       await note.fill("模拟本地未保存内容");
       await page.screenshot({ path: path.join(options.outputDir, `${flow.key}-edit.png`), fullPage: false });
       const remote = await client.rpc(config.role, config.domain, `save_${config.domain}_with_items`, { ...params, note: "模拟另一次正式更新" });
@@ -294,8 +318,8 @@ async function run(options) {
       page = await openSource(config, order);
       await pageAction(page, "编辑");
       form = page.getByRole("region", { name: config.title, exact: true });
-      await expect(form.getByRole("textbox", { name: "备注", exact: true })).toHaveValue("模拟另一次正式更新");
-      await form.getByRole("textbox", { name: "备注", exact: true }).fill("模拟丢失响应后已确认保存");
+      await expect(orderNote(form)).toHaveValue("模拟另一次正式更新");
+      await orderNote(form).fill("模拟丢失响应后已确认保存");
       const saveFault = await dropRealResponse(page, options, config.domain, `save_${config.domain}_with_items`);
       await formAction(form, "保存草稿").click();
       await expect.poll(() => Boolean(saveFault.state.captured)).toBe(true);
@@ -313,7 +337,7 @@ async function run(options) {
       flow.saveKeptBusinessValues = true;
       flow.draftVersions.recovered = snapshot(config, order.id).header.version;
       await expect(form).toHaveAttribute("aria-busy", "false");
-      await expect(form.getByRole("textbox", { name: "备注", exact: true })).toHaveValue("模拟丢失响应后已确认保存");
+      await expect(orderNote(form)).toHaveValue("模拟丢失响应后已确认保存");
       await formAction(form, "返回列表").click();
       await page.locator('.ant-modal-confirm:visible').getByRole("button", { name: "放弃修改", exact: true }).click();
       await expect(form).toBeHidden();
@@ -321,7 +345,7 @@ async function run(options) {
       page = await openSource(config, order);
       await pageAction(page, "编辑");
       form = page.getByRole("region", { name: config.title, exact: true });
-      await expect(form.getByRole("textbox", { name: "备注", exact: true })).toHaveValue("模拟丢失响应后已确认保存");
+      await expect(orderNote(form)).toHaveValue("模拟丢失响应后已确认保存");
       await formAction(form, "返回列表").click();
       await expect(form).toBeHidden();
       flow.saveRecovered = true;
@@ -368,10 +392,10 @@ async function run(options) {
         assert.deepEqual(await client.rpc("admin", "workflow", "get_task", { task_id: task.id }), taskBefore);
         assert.deepEqual(snapshot(config, order.id), frozen);
         flow.approvalPermissionDenied = true;
-        const blocked = await taskAction(task, order[config.no], mobile, "block", true);
+        const blocked = await taskAction(task, order[config.no], mobile, "block");
         const resumed = await taskAction(blocked, order[config.no], mobile, "resume");
         assert.equal((await read(config, order.id)).lifecycle_status, config.submitted);
-        await taskAction(resumed, order[config.no], mobile, "complete", true);
+        await taskAction(resumed, order[config.no], mobile, "complete");
         assert.equal((await read(config, order.id)).lifecycle_status, config.approved);
         flow.blockResume = flow.reasonRequired = true;
         const rejectPage = await openSource(config, alternative.order);
@@ -379,7 +403,7 @@ async function run(options) {
         await closeReceipt(rejectPage);
         const rejectTask = (await client.rpc("admin", "workflow", "list_tasks", { source_type: config.domain, source_id: alternative.order.id, limit: 100 })).tasks.find(task => task.task_status_key === "ready");
         assert.ok(rejectTask);
-        await taskAction(rejectTask, alternative.order[config.no], mobile, "reject", true);
+        await taskAction(rejectTask, alternative.order[config.no], mobile, "reject");
         const rejected = snapshot(config, alternative.order.id);
         assert.equal(rejected.header.lifecycle_status, "canceled");
         assert.ok(rejected.items.every(item => item.line_status === "canceled"));
@@ -446,19 +470,7 @@ async function run(options) {
           assert.equal(candidates.length, 1, "engineering approval must use its authoritative source task");
           const [task] = candidates;
           (entry.approvalTasks ??= []).push({ actor, taskID: task.id, requestID: current.id, group: task.task_group, status: task.task_status_key });
-          await navigate(page, `${options.baseURL}/m/${actor}/tasks`);
-          const actionScreen = page.getByTestId("mobile-task-action-screen");
-          if (await actionScreen.isVisible()) await actionScreen.getByRole("button", { name: "返回任务详情", exact: true }).click();
-          const receipt = page.getByTestId("mobile-task-receipt-screen");
-          if (await receipt.isVisible()) await receipt.getByRole("button", { name: "返回任务列表", exact: true }).first().click();
-          else if (await page.getByTestId("mobile-task-detail-screen").isVisible()) await page.getByTestId("mobile-task-detail-screen").getByRole("button", { name: "返回任务列表", exact: true }).click();
-          await page.getByTestId("mobile-role-nav-tasks").click();
-          await page.getByLabel("任务状态", { exact: true }).getByText(["done", "withdrawn", "cancelled"].includes(task.task_status_key) ? "已办" : "待办", { exact: true }).click();
-          await page.getByRole("searchbox").fill(source.order_no);
-          await page.getByRole("searchbox").press("Enter");
-          await openMobileTaskCard(page, task.id);
-          const detail = page.getByTestId("mobile-task-detail-screen");
-          await expect(detail).toBeVisible();
+          const detail = await openMobileTaskDetail(page, { ...options, mobile: true }, task);
           if (task.task_status_key !== "ready") {
             await detail.getByRole("button", { name: "查看材料汇总", exact: true }).click();
             const dialog = page.locator('.erp-material-summary-modal:visible');
@@ -468,7 +480,7 @@ async function run(options) {
           await detail.getByRole("button", { name: "处理任务", exact: true }).click();
           const dialog = page.getByTestId("mobile-task-action-screen");
           await expect(dialog.locator('.erp-material-task-action__footer')).toBeVisible();
-          return { page, dialog, taskForm: true };
+          return { page, dialog, taskForm: true, task };
         }
         await navigate(page, businessURL({ ...options, mobile: false }, actor, BUSINESS_ROUTE_PATHS.salesOrders.replace(/^\/erp\//u, "")));
         const search = page.locator('.erp-business-operation-panel input[placeholder]').first();
@@ -489,13 +501,7 @@ async function run(options) {
           await ui.dialog.getByRole("button", { name: "关闭", exact: true }).click();
           return;
         }
-        const receipt = ui.page.getByTestId("mobile-task-receipt-screen");
-        if (await receipt.isVisible()) await receipt.getByRole("button", { name: "返回任务列表", exact: true }).first().click();
-        else {
-          await ui.page.getByTestId("mobile-task-action-screen").getByRole("button", { name: "返回任务详情", exact: true }).click();
-          await ui.page.getByTestId("mobile-task-detail-screen").getByRole("button", { name: "返回任务列表", exact: true }).click();
-        }
-        await expect(ui.page.getByTestId("mobile-role-task-list")).toBeVisible();
+        await openMobileTaskList(ui.page, { ...options, mobile: true }, ui.task.owner_role_key);
       };
       const reviewButton = async (ui, decision) => {
         if (ui.taskForm) await ui.dialog.getByRole("radio", { name: decision === "reject" ? "退回工程" : "审批通过", exact: true }).check();

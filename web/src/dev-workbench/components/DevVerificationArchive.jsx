@@ -153,6 +153,7 @@ function ArchiveDirectory({ rows, query, onSearch, onSelect }) {
         size="small"
         rowKey="id"
         dataSource={matching}
+        scroll={{ x: 420 }}
         pagination={{ pageSize: 8, showSizeChanger: false, hideOnSinglePage: true }}
         locale={{ emptyText: <WorkbenchEmpty title={rows.length ? '没有匹配的历史验证记录' : '暂无历史验证记录'} /> }}
         columns={[

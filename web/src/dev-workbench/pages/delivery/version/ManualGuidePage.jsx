@@ -4,6 +4,8 @@ import { useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import DevCiWorkflowGuide from '../../../components/DevCiWorkflowGuide.jsx'
 import DevPageHeader from '../../../components/DevPageHeader.jsx'
+import DevPageNav from '../../../components/DevPageNav.jsx'
+import { DevReadingReturn } from '../../../components/DevReadingNavigation.jsx'
 import DevTaskNav from '../../../components/DevTaskNav.jsx'
 import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import { CI_WORKFLOW_SECTIONS } from '../../../config/devCiWorkflow.mjs'
@@ -67,7 +69,7 @@ const operationIds = chapterIds(operationChapters)
 const ciIds = chapterIds(ciChapters)
 
 export default function ManualGuidePage() {
-  const { pathname, search, hash } = useLocation()
+  const { pathname, search, hash, state } = useLocation()
   const navigate = useNavigate()
   const contentRef = useRef(null)
   const seenAnchors = useRef({})
@@ -88,7 +90,7 @@ export default function ManualGuidePage() {
     if (value === view) return
     seenAnchors.current[view] = (ids.includes(currentId) && `#${currentId}`) || hash
     const nextHash = seenAnchors.current[value] ?? (value === 'ci' ? `#${ciHeading}` : '')
-    navigate({ pathname, search, hash: nextHash })
+    navigate({ pathname, search, hash: nextHash }, { state })
   }
 
   const activeHref = `#${currentId}`
@@ -101,7 +103,7 @@ export default function ManualGuidePage() {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         event.preventDefault()
         if (hash === href) jumpTo(href.slice(1))
-        else navigate({ pathname, search, hash: href }, { replace: true })
+        else navigate({ pathname, search, hash: href }, { replace: true, state })
       }}
     >
       <span>{chapterStart ? '本章开头' : title}</span>
@@ -109,48 +111,55 @@ export default function ManualGuidePage() {
   )
 
   return (
-    <div className="erp-dev-hub-page erp-dev-tool-page erp-dev-version-guide-page">
-      <DevPageHeader
-        title={
-          <div className="erp-dev-hub-header__copy">
-            <span className="erp-dev-hub-header__icon">
-              <ToolOutlined aria-hidden="true" />
-            </span>
-            <Typography.Title level={1} className="erp-dev-hub-title">
-              手动与应急发布指引
-            </Typography.Title>
-          </div>
+    <div className="erp-dev-workspace-page erp-dev-tool-page">
+      <DevPageNav />
+      <section className="erp-dev-hub-page erp-dev-version-guide-page">
+        <DevPageHeader
+          title={
+            <div className="erp-dev-hub-header__copy">
+              <span className="erp-dev-hub-header__icon">
+                <ToolOutlined aria-hidden="true" />
+              </span>
+              <Typography.Title level={1} className="erp-dev-hub-title">
+                手动与应急发布指引
+              </Typography.Title>
+            </div>
         }
-        navigation={<DevTaskNav compact level="primary" idPrefix="dev-version-guide-view" ariaLabel="发布指引内容" items={guideViews} value={view} onChange={selectView} />}
-      />
-      <aside className="erp-dev-version-guide-toc">
-        <Directory
-          aria-label={view === 'ci' ? 'CI/CD 原理章节目录' : '操作指引章节目录'}
-          className="erp-directory-list"
-          title={<h2>章节目录</h2>}
         >
-          {chapters.map((chapter) => chapter.children?.length ? (
-            <DirectoryGroup
-              key={chapter.key}
-              label={<span>{chapter.title}</span>}
-            >
-              {renderLink(chapter, { chapterStart: true })}
-              {chapter.children.map((child) => <div key={child.key}>{renderLink(child)}</div>)}
-            </DirectoryGroup>
+          <DevReadingReturn />
+        </DevPageHeader>
+        <div className="erp-dev-version-guide-tabs">
+          <DevTaskNav compact idPrefix="dev-version-guide-view" ariaLabel="发布指引内容" items={guideViews} value={view} onChange={selectView} />
+        </div>
+        <aside className="erp-dev-version-guide-toc">
+          <Directory
+            aria-label={view === 'ci' ? 'CI/CD 原理章节目录' : '操作指引章节目录'}
+            className="erp-directory-list"
+            title={<h2>章节目录</h2>}
+          >
+            {chapters.map((chapter) => chapter.children?.length ? (
+              <DirectoryGroup
+                key={chapter.key}
+                label={<span>{chapter.title}</span>}
+              >
+                {renderLink(chapter, { chapterStart: true })}
+                {chapter.children.map((child) => <div key={child.key}>{renderLink(child)}</div>)}
+              </DirectoryGroup>
           ) : <div key={chapter.key}>{renderLink(chapter)}</div>)}
-        </Directory>
-      </aside>
-      <main className="erp-dev-version-guide-content" ref={contentRef}>
-        {guideViews.map(({ value }) => (
-          <div key={value} role="tabpanel" id={`dev-version-guide-view-panel-${value}`} aria-labelledby={`dev-version-guide-view-tab-${value}`} hidden={view !== value}>
-            {view === value && (value === 'ci' ? (
-              <div id={ciHeading}>
-                <DevCiWorkflowGuide documentMode sectionIdPrefix={`${ciHeading}-`} />
-              </div>
+          </Directory>
+        </aside>
+        <main className="erp-dev-version-guide-content" ref={contentRef}>
+          {guideViews.map(({ value }) => (
+            <div key={value} role="tabpanel" id={`dev-version-guide-view-panel-${value}`} aria-labelledby={`dev-version-guide-view-tab-${value}`} hidden={view !== value}>
+              {view === value && (value === 'ci' ? (
+                <div id={ciHeading}>
+                  <DevCiWorkflowGuide documentMode sectionIdPrefix={`${ciHeading}-`} />
+                </div>
             ) : <ManualTakeoverGuide />)}
-          </div>
+            </div>
         ))}
-      </main>
+        </main>
+      </section>
     </div>
   )
 }

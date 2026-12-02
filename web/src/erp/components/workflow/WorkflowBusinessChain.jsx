@@ -26,7 +26,7 @@ const OPEN = new Set([WorkflowTaskStatus.READY, WorkflowTaskStatus.BLOCKED])
 const scrollerFor = (node) =>
   node?.closest('.ant-drawer-body, .mobile-role-tasks-page__detail-main')
 
-function ProgressHeader({ locate }) {
+function ProgressHeader({ locate, summary }) {
   return (
     <div
       className="workflow-business-chain__heading workflow-task-section-heading"
@@ -42,6 +42,7 @@ function ProgressHeader({ locate }) {
         </h3>
         <WorkflowTaskScopeHelp kind="progress" />
       </div>
+      {summary ? <span className="workflow-task-section-summary__status">{summary}</span> : null}
       {locate ? (
         <Button
           type="text"
@@ -608,10 +609,14 @@ export default function WorkflowBusinessChain({
   showGuidance = true,
 }) {
   const supported = supportsWorkflowBusinessChain(task)
-  if (
-    !supported ||
-    !hasActionPermission(profile, PermissionCode.WORKFLOW_TASK_READ)
-  ) {
+  if (!supported) {
+    return (
+      <section className="workflow-task-info-card workflow-task-section-summary" aria-label="任务进度">
+        <ProgressHeader summary="此类任务未提供任务进度" />
+      </section>
+    )
+  }
+  if (!hasActionPermission(profile, PermissionCode.WORKFLOW_TASK_READ)) {
     return (
       <section
         className="workflow-task-info-card workflow-task-progress-tree"
@@ -620,10 +625,8 @@ export default function WorkflowBusinessChain({
         <ProgressHeader />
         <AppEmpty
           variant="inline"
-          state={supported ? 'denied' : 'empty'}
-          description={
-            supported ? '当前账号无权查看任务进度' : '此类任务未提供任务进度'
-          }
+          state="denied"
+          description="当前账号无权查看任务进度"
         />
       </section>
     )

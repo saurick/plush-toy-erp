@@ -34,6 +34,11 @@ test('来源跟踪原位选择流程，边界状态不会导航、串单或保�
   JsonRpc.prototype.call = async (method, params, options) => {
     calls.push({ method, params })
     if (method === 'get_tracking') return { data: { tracking: { summary: summary(params.id), tasks: [], nodes: [], events: [], current_task_access: [], events_truncated: false, next_event_id: 0 } } }
+    if (method === 'list_exceptions') {
+      const tracking = calls.findLast((call) => call.method === 'get_tracking')
+      assert.deepEqual(params, { tracking_kind: 'process', tracking_id: tracking.params.id, limit: 20, offset: 0 })
+      return { data: { items: [], total: 0, view_total: 0 } }
+    }
     assert.equal(method, 'list_tracking')
     assert.equal(params.scope, 'visible')
     assert.equal(params.source_type, 'sales_order')
@@ -73,6 +78,7 @@ test('来源跟踪原位选择流程，边界状态不会导航、串单或保�
   assert.equal(calls.filter((call) => call.method === 'get_tracking').length, 0, '多条流程不能擅自取第一条')
   await act(async () => document.querySelector('.erp-workflow-source-tracking li button').click())
   assert.match(document.querySelector('[aria-label="流程概况"]').textContent, /SO-1/)
+  assert.equal(calls.findLast((call) => call.method === 'list_exceptions')?.params.tracking_id, 10)
   assert.equal(document.querySelector('[data-current-location]').textContent, '/erp/sales/project-orders/sales-orders')
   await click('选择其他流程（2）')
   assert.equal(document.querySelectorAll('.erp-workflow-source-tracking li').length, 2)
@@ -85,6 +91,7 @@ test('来源跟踪原位选择流程，边界状态不会导航、串单或保�
   assert.equal(calls.filter((call) => call.method === 'list_tracking').at(-1).params.offset, 20)
   await act(async () => document.querySelector('.erp-workflow-source-tracking li button').click())
   assert.equal(calls.filter((call) => call.method === 'get_tracking').at(-1).params.id, 30, '第二页按实际选择读取，不能回到第一页')
+  assert.equal(calls.findLast((call) => call.method === 'list_exceptions')?.params.tracking_id, 30)
   await click('选择其他流程（25）')
   assert.equal(document.querySelectorAll('.erp-workflow-source-tracking > ul > li').length, 5, '返回流程选择保留页码')
   await click('返回当前单据')
@@ -123,5 +130,5 @@ test('来源跟踪原位选择流程，边界状态不会导航、串单或保�
   assert.equal(document.querySelector('[aria-label="流程概况"]'), null, '会话变化后不能显示旧响应')
   await render(0)
   assert.equal(button('流程跟踪').disabled, true)
-  assert.ok(calls.every((call) => ['list_tracking', 'get_tracking'].includes(call.method)), '查看不写业务事实')
+  assert.ok(calls.every((call) => ['list_tracking', 'get_tracking', 'list_exceptions'].includes(call.method)), '查看不写业务事实')
 })

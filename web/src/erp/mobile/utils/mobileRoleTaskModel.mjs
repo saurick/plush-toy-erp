@@ -103,9 +103,7 @@ export const MOBILE_MAIN_TAB_KEYS = Object.freeze({
   DOCUMENTS: 'documents',
   TODO: 'todo',
   DONE: 'done',
-  TRACKING: 'tracking',
-  FOLLOWUPS: 'followups',
-  EXCEPTIONS: 'exceptions',
+  SOURCE_TRACKING: 'source-tracking',
   MESSAGES: 'messages',
   MINE: 'mine',
 })

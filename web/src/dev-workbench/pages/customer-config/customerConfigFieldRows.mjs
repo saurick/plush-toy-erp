@@ -1,5 +1,6 @@
 import { customerPackageFieldGuide } from '../../../../../config/schemas/customerPackageFieldGuide.mjs'
 import { getActiveERPBrand } from '../../../common/consts/brand.js'
+import { buildRuntimeProcessSelection } from '../../config/devFlowStateCatalog.mjs'
 
 export const CONFIG_FILE_LOCATION_LABEL = '配置文件位置'
 export const DEFAULT_VALUE_COLUMN = '系统默认值'
@@ -41,7 +42,7 @@ function displayRows(menuSummary) {
   ]
 }
 
-export function buildCustomerConfigFieldRows({ customerPackageSummary, menuSummary }) {
+function customerPackageRows({ customerPackageSummary, menuSummary }) {
   const modules = customerPackageSummary.moduleStates.map((item) => fieldRow(`module-${item.moduleKey}`, 'moduleStates[].state', {
     label: item.label,
     conditions: [['moduleKey', item.moduleKey]],
@@ -73,6 +74,47 @@ export function buildCustomerConfigFieldRows({ customerPackageSummary, menuSumma
       overridden: item.partyDefaultKeys.includes('buyerCompany'),
     })
   )
-  const rows = [...modules, ...fields, ...displayRows(menuSummary), ...printing]
+  const roles = customerPackageSummary.roleAssignments.map((item) => fieldRow(`workPoolRoleOverrides.${item.poolKey}`, 'workPoolRoleOverrides', {
+    label: item.label,
+    path: `workPoolRoleOverrides.${item.declarationPool}`,
+    defaultValue: item.defaultRole,
+    defaultLabel: item.defaultLabel,
+    value: item.candidateRole,
+    valueLabel: item.candidateLabel,
+    overridden: item.overridden,
+    roleKey: item.candidateLabel ? item.candidateRole : '',
+    kind: 'role',
+  }))
+  const processes = customerPackageSummary.runtimeProcessSelections.map((item) => {
+    const { canonicalProcessDefinition } = buildRuntimeProcessSelection(item, customerPackageSummary.customerKey, customerPackageSummary.sourcePath)
+    return fieldRow(`runtimeProcessSelections.${item.processKey}`, 'runtimeProcessSelections[].variantKey', {
+      label: canonicalProcessDefinition?.label || '未匹配的流程选择',
+      conditions: [['processKey', item.processKey]],
+      defaultLabel: '包未选择流程',
+      value: [item.processVersion, item.variantKey, item.businessRefType].filter(Boolean).join(' / '),
+      overridden: true,
+      kind: 'process',
+    })
+  })
+  return [...modules, ...fields, ...displayRows(menuSummary), ...printing, ...roles, ...processes]
+}
+
+export const CONFIG_DIFFERENCE_LABELS = { added: '新增', removed: '移除', changed: '改变', same: '相同' }
+
+export function buildCustomerConfigFieldRows(overview, baseline) {
+  const baselineRows = new Map((baseline ? customerPackageRows(baseline) : []).map((row) => [row.key, row]))
+  const rows = customerPackageRows(overview).map((row) => {
+    if (!baseline) return row
+    const previous = baselineRows.get(row.key)
+    baselineRows.delete(row.key)
+    return { ...row, defaultValue: previous?.value, defaultLabel: previous?.valueLabel }
+  })
+  for (const row of baselineRows.values()) {
+    rows.push({ ...row, defaultValue: row.value, defaultLabel: row.valueLabel, value: undefined, valueLabel: undefined, roleKey: '', overridden: false })
+  }
+  for (const row of rows) {
+    row.difference = JSON.stringify(row.defaultValue) === JSON.stringify(row.value) ? 'same' :
+      row.defaultValue === undefined ? 'added' : row.value === undefined ? 'removed' : 'changed'
+  }
   return [...rows.filter((row) => row.overridden), ...rows.filter((row) => !row.overridden)]
 }

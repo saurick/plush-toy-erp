@@ -134,7 +134,7 @@ export function createDevBusinessChainMapScenarios({
         await detail('链路概览')
         const saved = await working()
         await page.reload()
-        await editor.getByRole('tab', { name: '编辑视图', exact: true }).click()
+        await editor.getByRole('tab', { name: '设计草稿', exact: true }).click()
         await expect(canvas).toHaveAttribute('data-view-mode', 'overview')
         assert.deepEqual(
           await working(),

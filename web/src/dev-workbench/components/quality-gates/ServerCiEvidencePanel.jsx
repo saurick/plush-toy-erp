@@ -8,6 +8,7 @@ import { WorkbenchEvidenceMeter, WorkbenchFacts, WorkbenchNotice, WorkbenchSecti
 import { serverHistoryJobStatusLabel, serverJobFlowGroup, SERVER_JOB_GROUP, SERVER_JOB_ROLE, shortCommit } from '../../config/qualityGatePresentation.mjs'
 import { formatQualityGateDuration } from '../../config/devQualityGates.mjs'
 import { ServerJobGuideDrawer } from './ServerCiJobGuideDrawer.jsx'
+import CiDependencyEvidence from './CiDependencyEvidence.jsx'
 
 const { Link, Text } = Typography
 export const SERVER_CI_STATUS = { passed: '完整 CI 通过', docs_passed: '文档检查通过', running: 'CI 运行中', failed: 'CI 未通过', missing: '当前提交尚无 CI', unavailable: 'CI 读取失败' }
@@ -225,6 +226,7 @@ export function ServerCiEvidencePanel({ summary, showEmptyState = true, inlineHi
           ) : <>{pipelineFacts}{pipelineLinks}</>}
           {renderReport(
             <>
+              {inlineHistory && !browserOnly && evidence.topology ? <CiDependencyEvidence evidence={evidence} commit={summary.repository.commit} stale={stale} onJob={openGuide} /> : null}
               {inlineHistory && !browserOnly ? <CiJobsTable key={evidence.pipeline.id} jobs={evidence.jobs} title={stale ? '上次流水线作业' : '当前流水线作业'} onJob={openGuide} groupFilter={jobGroup} onGroupFilter={onJobGroup} stale={stale} /> : null}
               {browserResults}
               {!docsOnly && !browserOnly ? (
@@ -251,6 +253,7 @@ export function ServerCiEvidencePanel({ summary, showEmptyState = true, inlineHi
           <div><Text type="secondary">{stale ? '本次状态尚未核实，可查看历史流水线。' : evidence.status === 'missing' ? '当前提交尚未产生执行结果，可查看历史流水线。' : '请刷新后重新核对；读取失败不代表没有流水线。'}</Text></div>
           {workspaceNote}
           {renderReport(browserResults)}
+          {inlineHistory && !browserOnly && evidence.topology ? <CiDependencyEvidence evidence={evidence} commit={summary.repository.commit} stale={stale} onJob={openGuide} /> : null}
         </div>
       ) : null}
       {browserOnly ? null : inlineHistory ? (

@@ -509,6 +509,7 @@ func (r *exceptionProcessServiceOperationalFactRepo) ExecuteProductionExceptionF
 
 type exceptionProcessServiceInventoryRepo struct {
 	*serviceMaterialSupplyInventoryRepo
+	biz.InventoryOperationRepo
 	operation *biz.InventoryOperation
 }
 

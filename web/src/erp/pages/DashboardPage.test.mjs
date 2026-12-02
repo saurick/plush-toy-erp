@@ -24,8 +24,30 @@ test('task board exposes server sorting for every list', () => {
   )
   assert.match(
     source,
-    /const selectTaskBoardLane = \(lane\) => \{[\s\S]{0,180}sort: 'smart'/u
+    /onChange=\{\(shortcut\) => updateFilter\(selectWorkflowTaskBoardShortcut\(filters, shortcut\)\)/u
   )
+})
+
+test('desktop queue shortcuts render each scope’s choices with its full matching counts', async (t) => {
+  const view = await createReactTestHarness(t)
+  const { TaskBoardProgressRail } = await import('../components/workflow/WorkflowDashboardViews.jsx')
+  const selections = []
+  const variants = [
+    ['todo', 'all', { all: 23, exception: 14, due: 3 }, ['全部待办', '异常待办', '到期提醒']],
+    ['approval', 'blocked', { all: 6, blocked: 0 }, ['全部待审批', '受阻']],
+    ['risk', 'all', { all: 15, overdue: 8, blocked: 10 }, ['全部风险', '逾期', '受阻']],
+    ['all', 'open', { all: 51, open: 30, finished: 21 }, ['全部可见', '进行中', '已结束']],
+  ]
+  for (const [mode, value, counts, titles] of variants) {
+    await view.render(createElement(TaskBoardProgressRail, { mode, value, counts, onChange: (next) => selections.push(next) }))
+    const shortcutButtons = [...view.container.querySelectorAll('button[data-lane]')]
+    assert.deepEqual(shortcutButtons.map((button) => button.querySelector('.erp-task-progress-rail__label')?.textContent), titles)
+    assert.deepEqual(shortcutButtons.map((button) => button.querySelector('strong')?.textContent), Object.values(counts).map(String))
+    const selected = shortcutButtons.filter((button) => button.getAttribute('aria-pressed') === 'true')
+    assert.deepEqual(selected.map((button) => button.dataset.lane), [value])
+    await view.act(async () => selected[0].click())
+  }
+  assert.deepEqual(selections, ['all', 'all', 'all', 'all'])
 })
 
 test('related document entry is gated by backend source access and menu projection on every path', () => {

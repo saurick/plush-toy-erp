@@ -55,12 +55,8 @@ CHECK/UNIQUE/FK 约束。
     ```bash
     make migrate
     ```
-    它会只读核对 status，需要准备升级时，先对当前工作区执行迁移链路 QA
-    （包括尚未提交的文件），通过后再停后端、Atlas validate / dry-run、全部 pending SQL
-    的同事务真实预演并 `ROLLBACK`、真实备份与隔离恢复验证、migration 与目标
-    身份复核，然后要求输入一次可读的完整确认串。确认通过后才整批以
-    `tx-mode=all` apply，并在同一目标读回 Atlas status、Ent / PostgreSQL schema、
-    可编程对象和 health / ready。
+    命令先只读核对 status。需要升级时，沿[共享开发库升级步骤](#shared-dev-upgrade)
+    准备候选及隔离恢复证据，收到本次完整确认串后才进入原库维护窗口。
 
     开发过程中可单独运行 `make migrate_check`，无需先提交代码。它验证当前
     工作流与流程节点的 schema 合法状态与存量预检规则、实际备份脚本的参数，以及准备 / 执行 / 恢复
@@ -94,7 +90,7 @@ CHECK/UNIQUE/FK 约束。
     `make data` 完成后会提示这两个交付检查，但不会自动连接目标库或 apply。
     空库和合成样本测试不能证明现库可升级；只读审计通过后，仍须经正式 prepare
     完成事务回滚、真实备份与隔离恢复升级验证，再按授权 execute。
-    准备流程先做只读检查，通过后才停止后端；不自动 apply 或重试。
+    准备期间保留日常服务。确认后才允许停止后端、停写和执行原库迁移。
     为兼容旧操作习惯，裸
     `make migrate_plan` 进入同一高层 prepare；裸 TTY `make migrate_apply`
     恢复唯一 ready operation，找不到时重新准备并等待完整确认。只有携带完整
@@ -186,6 +182,27 @@ go run ./cmd/schema-doc --check
 
 `make data` 生成并审查 Ent 与 Atlas 变更；`make ent_generate`、`make ent_migrate` 是按需的生成子入口，`make migrate_hash` 只接受新增未跟踪的 custom migration，不重算已执行历史。当前系统不依赖 entimport 反推 schema；接手无 schema 的既有数据库需独立评审。
 
+<a id="shared-dev-upgrade"></a>
+
+## 共享开发库升级 / Shared Dev Upgrade
+
+[数据库迁移页](/__dev/database-migration)与高层 CLI 使用同一登记开发库、排他锁、确认和 operation 回执。准备期间可继续使用日常服务。
+
+1. **固定候选。** 通过迁移合同检查和存量审计，记录目标、版本基线以及前后端、运行配置、migration、审计与恢复输入的身份。已到最新版本时只读核对，无需准备或执行。
+2. **演练恢复。** 将成套备份恢复到临时库，验证存量升级、事务回滚、数据库权限和附件恢复，再以固定候选检查 health / ready、登录和业务读取。空业务库的回执只证明对应范围。
+3. **确认并停写。** 复核并消费本次计划的确认，停止原后端、隔离应用写入，重新制作成套恢复点并验证。准备期间的备份仅供演练。
+4. **迁移并读回。** 通过 Atlas 串行锁以 `tx-mode=all` 执行一次正式 apply，核对同一目标的版本、schema 和数据库对象。
+5. **验证业务。** 恢复应用登录，启动固定候选，核对 health / ready、登录和业务读取。
+6. **切换运行版本。** 验证后原子更新后端指针，记录进程和日志。无待执行迁移的代码改动走[日常重启](../README.md#冷启动与日常调试)。
+
+| 中断时已证明的结果 | 恢复入口 |
+| --- | --- |
+| 原库零写入 | 可恢复与当前数据库匹配的上一版后端。 |
+| apply 或提交结果未知 | 保留阻断，只读核对原 operation 和数据库状态。 |
+| 迁移已完成，启动失败 | 恢复该固定候选的运行服务，沿原 operation 读回。 |
+| 原库已到最新 | 旧升级阻断留在历史，待核对的运行或存量问题按各自证据处理。 |
+
+数据库事务提交后按正式修复或成套恢复办理。工具检查、计划失效和只读恢复入口见[迁移准备与失败恢复](../../web/dev-server/README.md#迁移准备与失败恢复)。
 
 ## 共享开发库终端回执（Migration terminal receipt）
 

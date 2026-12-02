@@ -17,6 +17,8 @@ const (
 
 type WorkflowWorkbenchQuery struct {
 	QueueKey                 string
+	Keyword                  string
+	Attention                string
 	Sort                     string
 	Limit                    int
 	Offset                   int
@@ -45,14 +47,20 @@ func (counts WorkflowWorkbenchCounts) QueueTotal(queueKey string) (int, bool) {
 	}
 }
 
+type WorkflowWorkbenchAttentionCounts struct {
+	Overdue int
+	Blocked int
+}
+
 type WorkflowWorkbenchPage struct {
-	SnapshotAt time.Time
-	QueueKey   string
-	Total      int
-	Limit      int
-	Offset     int
-	Items      []*WorkflowTask
-	Counts     WorkflowWorkbenchCounts
+	SnapshotAt      time.Time
+	QueueKey        string
+	Total           int
+	Limit           int
+	Offset          int
+	Items           []*WorkflowTask
+	Counts          WorkflowWorkbenchCounts
+	AttentionCounts WorkflowWorkbenchAttentionCounts
 }
 
 type WorkflowWorkbenchRepo interface {
@@ -76,10 +84,16 @@ func (uc *WorkflowUsecase) GetWorkflowWorkbench(ctx context.Context, query Workf
 
 func normalizeWorkflowWorkbenchQuery(query WorkflowWorkbenchQuery) (WorkflowWorkbenchQuery, error) {
 	query.QueueKey = strings.TrimSpace(query.QueueKey)
+	query.Keyword = strings.TrimSpace(query.Keyword)
+	query.Attention = strings.TrimSpace(query.Attention)
 	query.VisibilityScope = NormalizeWorkflowTaskVisibilityScope(query.VisibilityScope)
 	query.RiskVisibilityScope = NormalizeWorkflowTaskVisibilityScope(query.RiskVisibilityScope)
 	query.ApprovalVisibilityScopes = NormalizeWorkflowApprovalVisibilityScopes(query.ApprovalVisibilityScopes)
 	if _, ok := (WorkflowWorkbenchCounts{}).QueueTotal(query.QueueKey); !ok {
+		return WorkflowWorkbenchQuery{}, ErrBadParam
+	}
+	if !validWorkflowTaskAttention(query.Attention) ||
+		(query.QueueKey != WorkflowWorkbenchQueueRisk && (query.Keyword != "" || query.Attention != "")) {
 		return WorkflowWorkbenchQuery{}, ErrBadParam
 	}
 	if query.Sort != "" && query.Sort != WorkflowTaskBoardSortTimeAsc && query.Sort != WorkflowTaskBoardSortTimeDesc {

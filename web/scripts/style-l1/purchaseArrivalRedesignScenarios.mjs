@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import fs from 'node:fs/promises'
-import { clickLineItemAction, revealLineItemDetails } from './lineEditorActions.mjs'
+import { clickLineItemAction } from './lineEditorActions.mjs'
 import { assertCompactLineNoteDisclosure, assertLineItemGroupHeaderInteraction } from './businessLineItemDisclosureAssertions.mjs'
 import { assertBusinessModalViewport } from './modalAssertions.mjs'
 import { assertNoHorizontalOverflow } from './pageAssertions.mjs'
 import { clickERPThemeOption } from './themeAssertions.mjs'
+import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 
 export async function verifyPurchaseArrivalGroupHeaders(page, { outputDir }) {
@@ -30,6 +31,80 @@ export async function verifyPurchaseArrivalGroupHeaders(page, { outputDir }) {
   await dialog.getByRole('button', { name: /^关\s*闭$/u }).click()
   await page.getByRole('button', { name: '放弃登记', exact: true }).click()
   await dialog.waitFor({ state: 'hidden' })
+}
+
+export async function verifyMobileTaskPurchaseArrival(page, { task, outputDir }) {
+  await page.getByTestId('mobile-role-nav-tasks').click()
+  const card = page.locator(`[data-mobile-task-id="${task.id}"]`)
+  await card.waitFor()
+  await clickTaskCardContent(card, card.getByText(task.task_name, { exact: true }))
+
+  const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
+  const tab = (name) => steps.getByRole('tab', { name: new RegExp(name, 'u') })
+  await tab('任务办理').click()
+  const form = page.locator('form.erp-purchase-arrival__form')
+  await form.getByRole('region', { name: '收货信息', exact: true }).waitFor()
+  const quantity = (number) => form.getByRole('spinbutton', { name: `第${number}条实点数量`, exact: true })
+  await quantity(1).waitFor()
+
+  const geometry = []
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    const layout = await form.evaluate((node) => {
+      const receipt = node.querySelector('.erp-purchase-arrival__receipt')
+      const records = [...node.querySelectorAll('.erp-compact-field-table__fields')]
+      return {
+        columns: [receipt, ...records].map((region) => getComputedStyle(region).gridTemplateColumns.split(' ').length),
+        overflow: [receipt, ...node.querySelectorAll('.erp-purchase-arrival__table')].map((region) => region.scrollWidth - region.clientWidth),
+      }
+    })
+    assert.deepEqual(layout.columns, [1, 1, 1], `${width}px 收货信息和两款材料均纵向录入`)
+    assert.ok(layout.overflow.every((value) => value <= 1), JSON.stringify(layout))
+    await assertNoHorizontalOverflow(page, `${width}px 手机任务采购到货`)
+    geometry.push({ width, ...layout })
+  }
+  await page.screenshot({ path: path.join(outputDir, 'mobile-task-purchase-arrival-320.png') })
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  const firstMaterial = form.getByRole('region', { name: '分组模拟面料 1（MAT-GROUP-1）', exact: true })
+  await quantity(1).fill('8')
+  await form.getByRole('spinbutton', { name: '第1条标示数量', exact: true }).fill('10')
+  await form.getByText('比标示少 2 件', { exact: true }).waitFor()
+  await quantity(2).fill('4')
+  await firstMaterial.getByRole('button', { name: /增加一卷/u }).click()
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '第2条实点数量')
+  assert.equal(await quantity(2).inputValue(), '', '新增卷包单独录入数量')
+  await quantity(2).fill('2')
+  await form.getByRole('textbox', { name: '第2条批次号', exact: true }).fill('ROLL-L1-02')
+  assert.equal(await quantity(3).inputValue(), '4', '新增卷包保留另一款材料输入')
+
+  await tab('任务信息').click()
+  await tab('任务办理').click()
+  assert.equal(await quantity(2).inputValue(), '2', '步骤往返保留已填卷包')
+  const submissions = []
+  await page.route('**/rpc/purchase', (route) => {
+    const { id, method, params } = route.request().postDataJSON()
+    if (method !== 'create_purchase_receipt_from_purchase_order') return route.fallback()
+    submissions.push(params)
+    if (submissions.length > 1) return route.fallback()
+    return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: RpcErrorCode.INTERNAL, message: '模拟响应丢失' } } })
+  })
+  const save = page.getByRole('button', { name: '保存到货并送检', exact: true })
+  await save.click()
+  await page.getByText('暂时无法确认是否处理成功，请保持内容不变后重试，避免重复记录', { exact: true }).waitFor()
+  assert.equal(await quantity(2).inputValue(), '2')
+  await save.click()
+  await page.getByText('到货已登记，已生成待检记录；检验通过后由仓库确认入库', { exact: true }).first().waitFor()
+  assert.equal(submissions.length, 2)
+  assert.ok(submissions[0].idempotency_key)
+  assert.equal(submissions[0].purchase_order_id, task.source_id)
+  assert.deepEqual(submissions[1], submissions[0], '结果待确认后用原编号和原输入重试')
+  assert.deepEqual(submissions[1].items.map((item) => [item.purchase_order_item_id, item.quantity, item.declared_quantity, item.lot_no]), [
+    [1, '8', '10', undefined], [1, '2', undefined, 'ROLL-L1-02'], [2, '4', undefined, undefined],
+  ])
+  assert.ok(submissions[1].items.every((item) => Number(item.warehouse_id) > 0))
+  assert.equal(new URL(page.url()).pathname, '/m/warehouse/tasks')
+  await fs.writeFile(path.join(outputDir, 'mobile-task-purchase-arrival.json'), JSON.stringify(geometry, null, 2))
 }
 
 async function assertArrivalModalViewport(page, dialog, options) {
@@ -190,9 +265,7 @@ async function verifyArrival(page, { outputDir }) {
     name: '第2条到货记录',
     exact: true,
   })
-  assert.equal(await second.getByRole('textbox', { name: '第2条说明' }).isVisible(), false, '桌面新增记录的补充说明默认收起')
-  await revealLineItemDetails(second)
-  assert.equal(await second.getByRole('textbox', { name: '第2条说明' }).isVisible(), true, '行号箭头展开本条补充说明')
+  assert.equal(await second.getByRole('textbox', { name: '第2条说明' }).isVisible(), true, '桌面可直接填写本条补充说明')
   await second
     .getByRole('textbox', { name: '第2条说明' })
     .fill('模拟卷包说明，需要逐卷核对数量。'.repeat(12))

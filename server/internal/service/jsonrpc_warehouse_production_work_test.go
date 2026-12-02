@@ -9,6 +9,7 @@ import (
 )
 
 type warehouseProductionWorkRPCRepo struct {
+	biz.ProductionOrderRepo
 	productionWIPJSONRPCRepo
 	filter *biz.WarehouseProductionWorkFilter
 }

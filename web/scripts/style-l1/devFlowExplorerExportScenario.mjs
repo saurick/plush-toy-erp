@@ -31,7 +31,7 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
     verify: async (page) => {
       const exportButton = page.getByRole('button', { name: '导出当前范围', exact: true })
       await expect(exportButton).toBeEnabled()
-      const edit = page.getByRole('tab', { name: '编辑视图', exact: true })
+      const edit = page.getByRole('tab', { name: '设计草稿', exact: true })
       await edit.click()
       await expect(page.locator('[data-design-node]')).toHaveCount(3)
       await expect(page.getByRole('button', { name: '适应画布全图', exact: true })).toHaveAttribute('aria-pressed', 'true')

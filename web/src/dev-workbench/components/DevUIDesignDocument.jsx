@@ -347,7 +347,6 @@ export default function DevUIDesignDocument({ source, specification, view, activ
                   <DirectoryGroup
                     key={chapter.id}
                     label={chapter.title}
-                    active={(rule?.chapterId ?? rule?.id) === chapter.id && !topic}
                   >
                     <DirectoryItem aria-current={rule === chapter && !topic ? 'location' : undefined} onClick={() => selectChapter(chapter)}>本章开头</DirectoryItem>
                     {chapter.sections.map((section) => (

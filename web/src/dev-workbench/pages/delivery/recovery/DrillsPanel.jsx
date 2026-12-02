@@ -3,9 +3,8 @@ import { DrillRow } from './shared.jsx'
 
 export function DrillsPanel({
   activeView,
-  drillTriggerRef,
   overview,
-  setSelectedDrillKey,
+  onOpenDrill,
   stale,
 }) {
   return (
@@ -44,10 +43,7 @@ export function DrillsPanel({
                   drill={drill}
                   recommended={!stale && drill.key === overview.next?.key}
                   stale={stale}
-                  onOpen={(key, trigger) => {
-                    drillTriggerRef.current = trigger
-                    setSelectedDrillKey(key)
-                  }}
+                  onOpen={onOpenDrill}
                 />
               ))}
             </tbody>

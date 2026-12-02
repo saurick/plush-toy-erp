@@ -170,7 +170,7 @@ export default function BusinessChainNodeLibrary({
         key={viewKey}
         ref={searchRef}
         aria-label={editingView ? '搜索节点库' : '搜索链路或业务节点'}
-        placeholder={editingView ? '查找可加入的节点' : '查找链路、步骤、单据或岗位'}
+        placeholder={editingView ? '查找可加入的节点' : '链路/步骤/单据/岗位'}
         resetKey={`${chainKey}:${searchReset}`}
         value={filters.search}
         initialDraft={searchDraft}

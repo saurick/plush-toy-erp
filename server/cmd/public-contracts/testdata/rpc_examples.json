@@ -23191,65 +23191,31 @@
   "workflow.get_workbench": {
     "basis": "handler-fixture",
     "data": {
-      "counts": {
-        "actionable": 1,
-        "approval": 0,
-        "risk": 0
+      "attention_counts": {
+        "blocked": 0,
+        "overdue": 1
       },
-      "items": [
-        {
-          "assignee_id": null,
-          "blocked_reason": null,
-          "business_status_key": null,
-          "completed_at": null,
-          "config_revision": null,
-          "created_at": -62135596800,
-          "created_by": null,
-          "critical_path": false,
-          "discovery": null,
-          "display_context": null,
-          "due_at": null,
-          "escalate_target_role_key": null,
-          "escalated_at": null,
-          "id": 1,
-          "last_urged_at": null,
-          "last_urged_by": null,
-          "last_urged_by_role_key": null,
-          "owner_pool_key": null,
-          "owner_role_key": "",
-          "payload": {},
-          "priority": 0,
-          "process_instance_id": null,
-          "process_node_instance_id": null,
-          "required_capability_key": null,
-          "source_id": 0,
-          "source_no": null,
-          "source_type": "",
-          "task_code": "",
-          "task_group": "",
-          "task_name": "",
-          "task_no": "RW20261018-0029",
-          "task_status_key": "ready",
-          "updated_at": -62135596800,
-          "updated_by": null,
-          "urge_count": 0,
-          "version": 1
-        }
-      ],
-      "limit": 8,
+      "counts": {
+        "actionable": 0,
+        "approval": 0,
+        "risk": 3
+      },
+      "items": [],
+      "limit": 20,
       "offset": 0,
-      "queue_key": "actionable",
+      "queue_key": "risk",
       "snapshot_at": 1792394186,
-      "total": 1
+      "total": 0
     },
     "message": "OK",
     "params": {
-      "limit": 8,
+      "attention": "blocked",
+      "keyword": "SO-DEMO-001",
+      "limit": 20,
       "offset": 0,
-      "queue_key": "actionable",
-      "sort": "time_desc"
+      "queue_key": "risk"
     },
-    "test": "TestWorkflowWorkbenchReturnsOneBoundedSnapshotForProjectedRoles"
+    "test": "TestWorkflowWorkbenchFiltersOnlyVisibleRiskQueue"
   },
   "workflow.list_business_states": {
     "basis": "backend-wire-shape",

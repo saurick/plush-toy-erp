@@ -235,8 +235,11 @@ export function assertPostgresColumnMetadata(columns, expected) {
         actual.character_maximum_length == null
           ? "varchar"
           : `varchar(${actual.character_maximum_length})`;
-    if (type === "numeric")
-      type = `numeric(${actual.numeric_precision},${actual.numeric_scale})`;
+    if (type === "numeric") {
+      const { numeric_precision: precision, numeric_scale: scale } = actual;
+      assert.equal(precision == null, scale == null, `${name}: incomplete PostgreSQL numeric metadata`);
+      if (precision != null) type = `numeric(${precision},${scale})`;
+    }
     assert.equal(
       type,
       expectedByKey.get(name).type,

@@ -4,7 +4,8 @@ import { CloseOutlined, LeftOutlined } from '@ant-design/icons'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import FilterSelect from '@/common/components/select/FilterSelect'
-import { DEV_FLOW_FINANCE_RELATIONS_TAB, DEV_FLOW_STATE_QUERY_KEYS as queryKeys, readDevFlowRelationFilters, patchDevFlowRelationFilters } from '../../pages/devFlowStateQuery.mjs'
+import Empty from '@/common/components/empty/AppEmpty.jsx'
+import { DEV_FLOW_FINANCE_RELATIONS_TAB, DEV_FLOW_PORTS_TAB, DEV_FLOW_STATE_QUERY_KEYS as queryKeys, readDevFlowRelationFilters, patchDevFlowRelationFilters } from '../../pages/devFlowStateQuery.mjs'
 import { devFlowExplorerChainURL } from '../../config/devRoutes.mjs'
 import { FLOW_READING_CONTEXT_KEYS } from '../../pages/devFlowViewContext.mjs'
 import { buildFulfillmentRelations, relationMatches, relationFiltersActive } from '../../config/devFulfillmentRelations.mjs'
@@ -28,6 +29,8 @@ import './taskFulfillmentGuide.css'
 import { ChainCapabilityLinks, ChainEvidenceLinks } from '../DevProductCoreRelations.jsx'
 import { DevReadingLink } from '../DevReadingNavigation.jsx'
 
+const FulfillmentPortsView = React.lazy(() => import('./FulfillmentPortsView.jsx'))
+
 const exceptionKeys = [
   queryKeys.exception,
   queryKeys.exceptionOrigin,
@@ -44,6 +47,7 @@ const structureTabs = [
   { value: 'main', label: '订单全流程' },
   { value: 'exceptions', label: '异常处理' },
   { value: DEV_FLOW_FINANCE_RELATIONS_TAB, label: '财务关联概览' },
+  { value: DEV_FLOW_PORTS_TAB, label: '输入输出端口' },
 ]
 const exceptionOptions = catalog.exception_guides.map(({ key, label }) => ({ value: key, label }))
 
@@ -67,6 +71,7 @@ export default function TaskFulfillmentGuide({
   const view = scoped ? 'main' : searchParams.get(queryKeys.roleTab) || 'main'
   const showMain = view === 'main'
   const showFinance = view === DEV_FLOW_FINANCE_RELATIONS_TAB
+  const showPorts = view === DEV_FLOW_PORTS_TAB
   const guideKey = searchParams.get(queryKeys.exception)
   const selection = guideKey
     ? selectFulfillmentException({
@@ -97,7 +102,7 @@ export default function TaskFulfillmentGuide({
     ? steps.find((step) => step.stage === selection.origin?.stage) ||
       selection.origin
     : current
-  const showDetail = Boolean(selection || (showMain && current))
+  const showDetail = !showPorts && Boolean(selection || (showMain && current))
 
   const filterActions = relations.filter((item) => steps.some((step) => step.stage === item.stage.stage)).flatMap((item) => item.actions)
   const matchingStages = new Set(relations.filter((item) => item.actions.some((action) => relationMatches(action, filters))).map((item) => item.stage.stage))
@@ -147,6 +152,13 @@ export default function TaskFulfillmentGuide({
       if (value !== 'main') next.set(queryKeys.roleTab, value)
       return next
     }, { state: { ...location.state, flowReturnFrames: [], flowRestoreFrame: null } })
+  const selectPort = (id) =>
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous)
+      if (id) next.set(queryKeys.portNode, id)
+      else next.delete(queryKeys.portNode)
+      return next
+    }, { state: { ...location.state, flowRestoreFrame: null } })
   const closeDetail = () => {
     update((next) => {
       (canReturn ? exceptionKeys : detailKeys).forEach((key) =>
@@ -193,7 +205,15 @@ export default function TaskFulfillmentGuide({
           />
         ) : null}
       </div>
-      {showFinance ? <FinanceRelationshipsView catalog={businessCatalog} /> : showMain ? (
+      {showFinance ? <FinanceRelationshipsView catalog={businessCatalog} /> : showPorts ? (
+        <React.Suspense fallback={<Empty variant="compact" state="loading" description="正在读取节点目录…" />}>
+          <FulfillmentPortsView
+            catalog={businessCatalog}
+            selectedId={searchParams.get(queryKeys.portNode)}
+            onSelect={selectPort}
+          />
+        </React.Suspense>
+      ) : showMain ? (
         <>
           <p className="erp-dev-fulfillment-guide__scope-bar" role="status">
             {filtered

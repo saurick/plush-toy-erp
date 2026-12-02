@@ -12,16 +12,19 @@ const riskRequest = Object.freeze({
 const taskBoardRequest = Object.freeze({ limit: 1, offset: 0 })
 
 function workbenchPage(params, id = params.offset + 1) {
+  const attentionCounts = params.keyword ? { overdue: 0, blocked: 1 } : { overdue: 1, blocked: 2 }
+  const total = params.attention ? attentionCounts[params.attention] : attentionCounts.blocked
   return {
     code: 0,
     data: {
       snapshot_at: 1_720_000_000,
       queue_key: params.queue_key,
-      total: 2,
+      total,
       limit: params.limit,
       offset: params.offset,
-      items: [{ id, version: 1, task_status_key: 'blocked' }],
+      items: params.offset < total ? [{ id, version: 1, task_status_key: 'blocked' }] : [],
       counts: { actionable: 0, risk: 2, approval: 0 },
+      attention_counts: attentionCounts,
     },
   }
 }
@@ -104,16 +107,40 @@ test('risk tasks request one bounded page and retains settled rows until the nex
     [{ method: 'get_workbench', params: riskRequest }]
   )
   assert.equal(view.current.riskResponseState.response.total, 2)
+  assert.deepEqual(view.current.riskAttentionCounts, { overdue: 1, blocked: 2 })
   assert.equal(view.container.textContent, '1')
   await view.renderQuery({
     riskRequest: { ...riskRequest, offset: 1 },
   })
   assert.equal(view.current.loading, true)
   assert.equal(view.container.textContent, '1')
+  assert.deepEqual(view.current.riskAttentionCounts, { overdue: 1, blocked: 2 })
   await view.act(async () => complete())
   await view.flush()
   assert.equal(view.current.loading, false)
   assert.equal(view.container.textContent, '2')
+})
+
+test('risk attention counts follow the applied keyword and remain available while changing attention or sort', async (t) => {
+  const pending = []
+  const view = await dashboardHarness(t, (_method, params) =>
+    view.calls.length === 1 ? workbenchPage(params) : new Promise((resolve) => {
+      pending.push(() => resolve(workbenchPage(params)))
+    })
+  )
+  await view.renderQuery()
+  await view.flush()
+  await view.renderQuery({ riskRequest: { ...riskRequest, attention: 'overdue', sort: 'time_desc' } })
+  assert.equal(view.current.riskResponseState?.response ?? null, null)
+  assert.deepEqual(view.current.riskAttentionCounts, { overdue: 1, blocked: 2 })
+  const filtered = { ...riskRequest, attention: 'overdue', keyword: 'SO-DEMO-001' }
+  await view.renderQuery({ riskRequest: filtered })
+  assert.equal(view.current.riskAttentionCounts, null)
+  await view.act(async () => pending[0]())
+  assert.equal(view.current.riskAttentionCounts, null)
+  await view.act(async () => pending[1]())
+  assert.deepEqual(view.current.riskAttentionCounts, { overdue: 0, blocked: 1 })
+  assert.equal(view.current.riskResponseState.response.total, 0)
 })
 
 test('a scope switch clears settled risk rows and rejects an older page response', async (t) => {
@@ -132,15 +159,43 @@ test('a scope switch clears settled risk rows and rejects an older page response
   assert.equal(view.current.riskResponseState.response.offset, 0)
   await view.renderQuery({ scopeKey: 'scope-b', riskRequest: nextRequest })
   assert.equal(view.current.riskResponseState?.response ?? null, null)
+  assert.equal(view.current.riskAttentionCounts, null)
   assert.equal(view.calls[1].init.signal.aborted, true)
   await view.act(async () => pending[0]())
   await view.flush()
   assert.equal(view.current.loading, true)
   assert.equal(view.current.riskResponseState?.response ?? null, null)
+  assert.equal(view.current.riskAttentionCounts, null)
   await view.act(async () => pending[1]())
   await view.flush()
   assert.equal(view.current.riskResponseState.scopeKey, 'scope-b')
   assert.equal(view.current.riskResponseState.response.queue_key, 'risk')
+  assert.deepEqual(view.current.riskAttentionCounts, { overdue: 1, blocked: 2 })
+})
+
+test('an independent risk total is reused across pages and drops a superseded search response', async (t) => {
+  const pending = []
+  const view = await dashboardHarness(t, (_method, params) => params.attention
+    ? workbenchPage(params)
+    : new Promise((resolve) => pending.push(() => resolve(workbenchPage(params)))))
+  const render = (keyword, offset = 0) => view.renderQuery({
+    riskRequest: { ...riskRequest, keyword, offset, attention: 'blocked' },
+    quickCountRequest: { ...riskRequest, keyword },
+  })
+  await render('样品')
+  const countRequest = view.calls.find(({ params }) => !params.attention)
+  assert.ok(countRequest)
+  assert.equal(countRequest.params.limit, 1)
+  await render('样品', 1)
+  assert.equal(pending.length, 1)
+  assert.equal(countRequest.init.signal.aborted, false)
+
+  await render('包装')
+  assert.equal(countRequest.init.signal.aborted, true)
+  await view.act(async () => pending[0]())
+  assert.equal(view.current.quickCountState, null)
+  await view.act(async () => pending[1]())
+  assert.equal(view.current.quickCountState.response.total, 1)
 })
 
 test('a failed risk page retains its settled rows and pagination until retry succeeds', async (t) => {
@@ -155,6 +210,7 @@ test('a failed risk page retains its settled rows and pagination until retry suc
   await view.flush()
   assert.equal(view.current.loading, false)
   assert(view.current.riskResponseState.error)
+  assert.equal(view.current.riskAttentionCounts, null)
   assert.equal(view.current.riskResponseState.response.offset, 0)
   assert.equal(view.current.riskResponseState.response.limit, 1)
   assert.equal(view.container.textContent, '1')
@@ -164,7 +220,38 @@ test('a failed risk page retains its settled rows and pagination until retry suc
   await view.flush()
   assert.equal(view.current.riskResponseState.error, '')
   assert.equal(view.current.riskResponseState.response.offset, 1)
+  assert.deepEqual(view.current.riskAttentionCounts, { overdue: 1, blocked: 2 })
   assert.equal(view.container.textContent, '2')
+})
+
+test('changing risk filters discards older results including when the replacement request fails', async (t) => {
+  let completePage
+  let fail = true
+  const view = await dashboardHarness(t, (_method, params) => {
+    if (params.offset === 1) {
+      return new Promise((resolve) => {
+        completePage = () => resolve(workbenchPage(params))
+      })
+    }
+    if (params.attention && fail) throw new Error('offline')
+    return workbenchPage(params, params.attention ? 3 : 1)
+  })
+  await view.renderQuery()
+  await view.flush()
+  await view.renderQuery({ riskRequest: { ...riskRequest, offset: 1 } })
+  assert.equal(view.container.textContent, '1')
+  const filtered = { ...riskRequest, keyword: 'SO-DEMO-001', attention: 'blocked' }
+  await view.renderQuery({ riskRequest: filtered })
+  await view.flush()
+  assert.equal(view.calls[1].init.signal.aborted, true)
+  assert.equal(view.container.textContent, '')
+  assert.ok(view.current.riskResponseState.error)
+  await view.act(async () => completePage())
+  assert.equal(view.container.textContent, '')
+  fail = false
+  await view.act(async () => view.current.reloadTaskData())
+  assert.deepEqual(view.calls.at(-1).params, filtered)
+  assert.equal(view.container.textContent, '3')
 })
 
 test('tracking views suspend task reads and resume through the same loader', async (t) => {

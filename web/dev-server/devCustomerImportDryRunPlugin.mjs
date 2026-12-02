@@ -795,6 +795,7 @@ export function createDevCustomerConfigMiddleware({
       sendJson(response, statusCode, {
         status: 'failed',
         ...(error?.draftCode ? { code: error.draftCode } : {}),
+        ...(error?.draftCode && error.blocks?.length ? { blocks: error.blocks } : {}),
         message:
           statusCode === 403
             ? '本地客户上下文不符合固定配置合同'

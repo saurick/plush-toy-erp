@@ -3,6 +3,13 @@
 .erp-dev-fulfillment-guide__heading > .erp-dev-relation-filters { flex: 1 1 100px; }
 .erp-dev-fulfillment-guide__role-select { width: 176px; max-width: 100%; }
 .erp-dev-fulfillment-guide__exception-select { width: 260px; max-width: 100%; }
+.erp-dev-fulfillment-ports { display: grid; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.erp-dev-fulfillment-ports__picker { width: min(100%, 36rem); }
+.erp-dev-fulfillment-ports__relations { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 16px; }
+.erp-dev-fulfillment-ports__relations > section { min-width: 0; }
+.erp-dev-fulfillment-ports__relations h4 { margin-block: 0 6px; font-size: var(--erp-font-body); }
+.erp-dev-fulfillment-ports__relations ul { display: grid; gap: 8px; margin: 0; padding-inline-start: 20px; }
+.erp-dev-fulfillment-ports__relations .ant-btn { height: auto; padding: 0; text-align: start; white-space: normal; }
 .erp-dev-fulfillment-guide :is(h2,h3) { margin: 0; font-size: 17px; }
 .erp-dev-fulfillment-guide p:where(:not(.erp-markdown-mermaid p)) { margin: 0; line-height: 1.7; }
 .erp-dev-fulfillment-guide__panel { min-width: 0; display: grid; gap: 16px; padding-top: 20px; border-top: 1px solid var(--erp-border); scroll-margin-top: 20px; }

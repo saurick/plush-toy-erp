@@ -14,7 +14,6 @@ import (
 )
 
 type productionWIPJSONRPCRepo struct {
-	biz.ProductionOrderRepo
 	aggregate  *biz.ProductionWIPAggregate
 	err        error
 	actionCall *biz.ProductionWIPCommand
@@ -117,10 +116,10 @@ func newProductionWIPJSONRPCTestDispatcher(t *testing.T, repo *productionWIPJSON
 	t.Helper()
 	logger := log.NewStdLogger(io.Discard)
 	dispatcher := &jsonrpcDispatcher{
-		log:               log.NewHelper(log.With(logger, "module", "service.jsonrpc.production_wip.test")),
-		adminReader:       stubAdminAccountReader{admin: admin},
-		productionOrderUC: biz.NewProductionOrderUsecase(repo),
-		customerConfigUC:  biz.NewCustomerConfigUsecase(newServiceCustomerConfigRepo()),
+		log:              log.NewHelper(log.With(logger, "module", "service.jsonrpc.production_wip.test")),
+		adminReader:      stubAdminAccountReader{admin: admin},
+		productionWIPUC:  biz.NewProductionWIPUsecase(repo),
+		customerConfigUC: biz.NewCustomerConfigUsecase(newServiceCustomerConfigRepo()),
 	}
 	activateOperationalFactTestCustomerConfig(t, dispatcher, customerConfigPublishParamsForRevision(t, "2026.07.17.production-wip"))
 	return dispatcher

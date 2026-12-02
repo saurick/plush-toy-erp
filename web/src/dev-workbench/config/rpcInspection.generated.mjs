@@ -30257,8 +30257,8 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'string',
       }), Object.freeze({
-        description: '解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, "keyword", 200)`。',
-        expression: 'getOptionalWorkflowTaskBoardString(pm, "keyword", 200)',
+        description: '解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, "keyword", workflowTaskBoardKeywordMaxRunes)`。',
+        expression: 'getOptionalWorkflowTaskBoardString(pm, "keyword", workflowTaskBoardKeywordMaxRunes)',
         name: 'keyword',
         required: '可选',
         source: Object.freeze({
@@ -30682,6 +30682,26 @@ export const RpcInspection = Object.freeze({
         symbol: 'jsonrpcDispatcher.handleWorkflow',
       }),
       parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, "attention", 32)`。',
+        expression: 'getOptionalWorkflowTaskBoardString(pm, "attention", 32)',
+        name: 'attention',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_workflow_task_board.go',
+          symbol: 'getWorkflowWorkbenchQuery',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, "keyword", workflowTaskBoardKeywordMaxRunes)`。',
+        expression: 'getOptionalWorkflowTaskBoardString(pm, "keyword", workflowTaskBoardKeywordMaxRunes)',
+        name: 'keyword',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_workflow_task_board.go',
+          symbol: 'getWorkflowWorkbenchQuery',
+        }),
+        type: 'string',
+      }), Object.freeze({
         description: '解析器 `getOptionalWorkflowTaskBoardInteger`；调用 `getOptionalWorkflowTaskBoardInteger(pm, "limit", biz.WorkCenterDefaultLimit, 1)`。',
         expression: 'getOptionalWorkflowTaskBoardInteger(pm, "limit", biz.WorkCenterDefaultLimit, 1)',
         name: 'limit',

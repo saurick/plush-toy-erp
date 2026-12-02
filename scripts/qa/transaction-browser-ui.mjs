@@ -78,6 +78,56 @@ export async function openMobileTaskList(page, options, role) {
   await expect(page.getByTestId('mobile-role-task-list')).toBeVisible();
 }
 
+export async function openMobileTaskDetail(page, options, task) {
+  await openMobileTaskList(page, options, task.owner_role_key);
+  await page.getByLabel("任务状态", { exact: true }).getByText(
+    isTerminalWorkflowTask(task) ? "已办" : "待办",
+    { exact: true },
+  ).click();
+  assert.ok(task.source_no, "a source task must expose its real business reference");
+  const search = mobileSearchPage(page);
+  await submitMobileListSearch(page, search.getByRole("searchbox"), task.source_no);
+  await openMobileTaskCard(search, task.id);
+  const detail = page.getByTestId("mobile-task-detail-screen");
+  await expect(detail).toBeVisible();
+  return detail;
+}
+
+export async function verifyMobileDesktopTask(page, options, client, task, forbiddenActions = []) {
+  assert.equal(task.task_status_key, "ready");
+  const detail = await openMobileTaskDetail(page, options, task);
+  await detail.getByRole("button", { name: "查看办理资料", exact: true }).click();
+  const summary = page.getByTestId("mobile-task-desktop-review");
+  const workspace = page.getByTestId("mobile-task-action-screen");
+  const editingNotice = workspace.getByRole("note", { name: "编辑方式", exact: true });
+  await expect(summary.or(editingNotice)).toBeVisible();
+  const hasSourceReview = await editingNotice.isVisible();
+  if (hasSourceReview) {
+    await expect(editingNotice).toHaveText("业务资料仅供查看，请在电脑端编辑。");
+    const source = workspace.getByTestId("mobile-task-fact-form");
+    await expect(source).toHaveAttribute("data-source-type", task.source_type);
+    await expect(source).toHaveAttribute("data-source-id", String(task.source_id));
+    await expect(source).toHaveAttribute("data-readonly", "true");
+    await expect(workspace.locator('[data-business-action-role="primary"]:visible:not(:disabled)')).toHaveCount(0);
+  } else {
+    await expect(summary.getByText("请在电脑办理，手机可查看资料和结果。", { exact: true })).toBeVisible();
+  }
+  for (const name of ["确认完成", ...forbiddenActions])
+    await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
+  await page.screenshot({ path: path.join(options.outputDir, `mobile-desktop-required-${task.id}.png`), fullPage: true });
+  const header = page.locator(".mobile-task-flow-header:visible");
+  await header.getByRole("button", { name: "返回任务详情", exact: true }).click();
+  await expect(detail).toBeVisible();
+  if (hasSourceReview && task.source_type === "production-orders") {
+    const source = detail.getByTestId("workflow-task-business-information").getByTestId("mobile-task-business-source");
+    await expect(source).toBeVisible();
+    await expect(source).toHaveAttribute("data-record-id", String(task.source_id));
+  }
+  const { task: current } = await client.rpc(task.owner_role_key, "workflow", "get_task", { task_id: task.id });
+  assert.equal(current.version, task.version);
+  assert.equal(current.task_status_key, "ready");
+}
+
 export async function openMobileSourceTask(page, options, client, role, sourceType, sourceID, groups) {
   assert.equal(options.mobile, true);
   const { tasks } = await client.rpc(role, "workflow", "list_tasks", {
@@ -89,18 +139,8 @@ export async function openMobileSourceTask(page, options, client, role, sourceTy
   assert.equal(candidates.length, 1, `${sourceType}:${sourceID} must have one authoritative task for ${groups.join(",")}`);
   const [task] = candidates;
   assert.ok(resolveMobileTaskBusinessEntry(task), "the actual source task must resolve to an exact task form");
-  await openMobileTaskList(page, options, role);
+  const detail = await openMobileTaskDetail(page, options, task);
   const completed = isTerminalWorkflowTask(task);
-  await page.getByLabel("任务状态", { exact: true }).getByText(
-    completed ? "已办" : "待办",
-    { exact: true },
-  ).click();
-  assert.ok(task.source_no, "a source task must expose its real business reference");
-  const search = mobileSearchPage(page);
-  await submitMobileListSearch(page, search.getByRole("searchbox"), task.source_no);
-  await openMobileTaskCard(search, task.id);
-  const detail = page.getByTestId("mobile-task-detail-screen");
-  await expect(detail).toBeVisible();
   const entry = detail.locator('.mobile-role-action-bar').getByRole("button", {
     name: completed ? /^(任务办理|查看办理资料)$/u : /^(任务办理|选择处理方式)$/u,
   });
@@ -316,6 +356,7 @@ export async function login(browser, options, role, report) {
     });
   };
   page.rpcNetwork = await trackBrowserRPCNetwork(context, page, {
+    onAssetError: (error) => (report.assetErrors ??= []).push(error),
     onFailure: (request, event) =>
       transportFailure(request, {
         errorText: event.errorText,
@@ -352,16 +393,6 @@ export async function login(browser, options, role, report) {
     counts: page.rpcNetwork.counts,
     cancellations: page.rpcNetwork.cancellations,
     history: page.rpcNetwork.history,
-  });
-  page.on("requestfailed", request => {
-    if (["script", "stylesheet"].includes(request.resourceType())) {
-      (report.assetErrors ??= []).push({ url: request.url(), failure: request.failure()?.errorText });
-    }
-  });
-  page.on("response", response => {
-    if (response.status() >= 400 && ["script", "stylesheet"].includes(response.request().resourceType())) {
-      (report.assetErrors ??= []).push({ url: response.url(), status: response.status() });
-    }
   });
   page.setDefaultTimeout(30000);
   page.on("pageerror", (error) =>

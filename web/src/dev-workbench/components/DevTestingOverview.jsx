@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Tag } from 'antd'
 import DevTimestamp from './DevTimestamp.jsx'
+import DevChainScenarioMatrix from './DevChainScenarioMatrix.jsx'
 import { SERVER_CI_STATUS } from './quality-gates/ServerCiEvidencePanel.jsx'
 import { WorkbenchSection } from './WorkbenchPattern.jsx'
 import { describeChainAuditResult } from '../config/devBusinessChainAudit.mjs'
@@ -87,25 +88,28 @@ export default function DevTestingOverview({ coverage, ci, section }) {
   const rows = section === 'ci' ? [ciResult] : localResults
 
   return (
-    <WorkbenchSection flat aria-label="最近验证结果" className="erp-dev-testing-overview">
-      <table className="erp-dev-tool-table erp-dev-testing-overview__results" aria-label="最近验证结果" data-table-lines="appearance">
-        <thead><tr><th scope="col">报告</th><th scope="col">结果</th><th scope="col">来源</th><th scope="col">时间</th></tr></thead>
-        <tbody>
-          {rows.map(({ label, to, result, tone, source, identity, time, timeHint }) => (
-            <tr key={label}>
-              <th scope="row"><Link className="erp-dev-reading-link" to={to}>{label}</Link></th>
-              <td><Tag className="erp-dev-testing-overview__status" bordered={false} data-tone={tone}>{result}</Tag></td>
-              <td>
-                <span className="erp-dev-testing-overview__source">
-                  <span>{source || '—'}</span>
-                  {identity ? <small><code title={identity}>{identity.slice(0, 12)}</code></small> : null}
-                </span>
-              </td>
-              <td><DevTimestamp value={time} missing="—" />{timeHint ? <> <small>{timeHint}</small></> : null}</td>
-            </tr>
+    <>
+      <WorkbenchSection flat aria-label="最近验证结果" className="erp-dev-testing-overview">
+        <table className="erp-dev-tool-table erp-dev-testing-overview__results" aria-label="最近验证结果" data-table-lines="appearance">
+          <thead><tr><th scope="col">报告</th><th scope="col">结果</th><th scope="col">来源</th><th scope="col">时间</th></tr></thead>
+          <tbody>
+            {rows.map(({ label, to, result, tone, source, identity, time, timeHint }) => (
+              <tr key={label}>
+                <th scope="row"><Link className="erp-dev-reading-link" to={to}>{label}</Link></th>
+                <td><Tag className="erp-dev-testing-overview__status" bordered={false} data-tone={tone}>{result}</Tag></td>
+                <td>
+                  <span className="erp-dev-testing-overview__source">
+                    <span>{source || '—'}</span>
+                    {identity ? <small><code title={identity}>{identity.slice(0, 12)}</code></small> : null}
+                  </span>
+                </td>
+                <td><DevTimestamp value={time} missing="—" />{timeHint ? <> <small>{timeHint}</small></> : null}</td>
+              </tr>
           ))}
-        </tbody>
-      </table>
-    </WorkbenchSection>
+          </tbody>
+        </table>
+      </WorkbenchSection>
+      {section !== 'ci' ? <DevChainScenarioMatrix data={audit} /> : null}
+    </>
   )
 }

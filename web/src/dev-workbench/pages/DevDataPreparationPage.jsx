@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { DatabaseOutlined, FileDoneOutlined, ReloadOutlined } from '@ant-design/icons'
 import {
   Alert,
@@ -22,6 +22,7 @@ import DevPageNav from '../components/DevPageNav.jsx'
 import { useDevTestingMobileNavigation } from '../components/DevTestingMobileNavigation.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
 import DevTimestamp from '../components/DevTimestamp.jsx'
+import DevRecordPlayback from '../components/DevRecordPlayback.jsx'
 import {
   DEV_DATA_PREPARATION_PROFILE_COPY,
   DEV_DATA_PREPARATION_PROFILE_KEYS,
@@ -261,12 +262,14 @@ function OperationIssues({ issues = [] }) {
 }
 
 function OperationReadback({ operation, acceptancePlan, lifecycleReceipt }) {
+  const [stageKey, setStageKey] = useState('')
   const { readback } = operation
   if (!readback) {
     return lifecycleReceipt ? <FullAcceptanceReceiptFacts receipt={lifecycleReceipt} /> : <Empty description="终态读回尚未生成" />
   }
 
   const presentation = READBACK_PRESENTATIONS[readback.profileKey](readback)
+  const activeStage = readback.stageTimings.find(({ key }) => key === stageKey) || readback.stageTimings[0]
 
   return (
     <Space direction="vertical" size={12} className="erp-dev-data-readback">
@@ -289,6 +292,21 @@ function OperationReadback({ operation, acceptancePlan, lifecycleReceipt }) {
               总耗时是墙钟时间；各阶段按唯一串行 runner 的真实开始和结束记录。
             </Text>
           </div>
+          <DevRecordPlayback
+            label="造数阶段执行回放"
+            items={readback.stageTimings.map((stage) => ({
+              key: stage.key,
+              label: acceptancePlan?.dataStages.find(({ key }) => key === stage.key)?.label || stage.key,
+              evidence: formatDuration(stage.durationMs),
+            }))}
+            value={activeStage.key}
+            onChange={setStageKey}
+          />
+          <WorkbenchFacts items={[
+            { label: '阶段开始', value: <DevTimestamp value={activeStage.startedAt} missing="未记录" /> },
+            { label: '阶段结束', value: <DevTimestamp value={activeStage.completedAt} missing="未记录" /> },
+          ]}
+          />
           <List
             size="small"
             dataSource={readback.stageTimings}
@@ -660,6 +678,7 @@ function DataPreparationWorkspace({ profileKey }) {
                 <Title level={1} className="erp-dev-hub-title">测试数据</Title>
               </div>
             }
+            primaryNavigation
             navigation={(
               <DevTaskNav
                 compact

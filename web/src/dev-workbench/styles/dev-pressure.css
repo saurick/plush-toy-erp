@@ -123,6 +123,11 @@
   align-items: center;
   gap: 10px;
   font-size: var(--erp-font-caption);
+  text-align: start;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
 .erp-dev-pressure-bar-line b {

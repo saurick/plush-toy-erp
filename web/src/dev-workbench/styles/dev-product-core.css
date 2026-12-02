@@ -17,6 +17,10 @@
   min-width: 0;
 }
 
+.erp-dev-product-core-page .erp-chain-design__workspace {
+  flex-basis: clamp(520px, calc(100vh - 190px), 640px);
+}
+
 .erp-dev-product-core-toolbar__actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 5ch auto;
@@ -118,4 +122,20 @@
   .erp-dev-product-core-group > .erp-directory-branch {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.erp-dev-product-node-catalog {
+  display: grid;
+  grid-template-rows: auto clamp(320px, 62vh, 620px);
+  min-width: 0;
+}
+
+.erp-dev-product-node-catalog > .erp-chain-design__library {
+  border-inline-start: 0;
+}
+
+.erp-dev-product-node-catalog .erp-chain-design__library-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  align-content: start;
 }

@@ -25,7 +25,17 @@ import {
   resolveDevPageTitle,
   resolveDevWorkbenchAreaKey,
 } from './devRoutes.mjs'
-import { DEV_LEGACY_WORKSPACE_ENTRIES, DEV_WORKSPACE_TOOLS, devWorkspaceViewSearch, getDevWorkspaceAreaTools, resolveDevLegacyWorkspaceAddress, resolveDevWorkspaceTool } from './devWorkspaceTools.mjs'
+import { DEV_WORKSPACE_TOOLS, devWorkspaceViewSearch, getDevWorkspaceAreaTools, resolveDevWorkspaceTool } from './devWorkspaceTools.mjs'
+import { DEV_WORKBENCH_JOURNEYS } from './devWorkbenchJourneys.mjs'
+import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
+import { resolveDevFlowExplorerEntry } from '../pages/devFlowExplorerNavigation.mjs'
+
+test('采购拒收任务的处置详情和报告定位同一正式动作', () => {
+  const [{ steps }] = DEV_WORKBENCH_JOURNEYS.filter(({ key }) => key === 'purchase-rejection')
+  const detail = resolveDevFlowExplorerEntry(new URLSearchParams(steps[1].detail.to.search), DEV_FLOW_STATE_CATALOG)
+  assert.equal(detail.error, undefined)
+  assert.equal(detail.verification.action.key, new URLSearchParams(steps.at(-1).to.search).get('step'))
+})
 
 const devToolTableSource = readFileSync(
   new URL('../components/DevToolTable.jsx', import.meta.url),
@@ -265,21 +275,13 @@ test('devHub: area tools follow navigation order and development resources own p
     /getDevWorkspaceAreaTools\(areaKey\)/u
   )
   assert.match(devWorkbenchAreaPageSource, /<DevToolTable/u)
-  assert.match(
-    devWorkbenchAreaPageSource,
-    /\{isDelivery \? \([\s\S]*?<DevTaskNav/u
-  )
-  assert.match(
-    devWorkbenchAreaPageSource,
-    /开发资源查看方式/u
-  )
-  assert.match(devWorkbenchAreaPageSource, /DEV_DEVELOPMENT_RESOURCES_VIEWS/u)
+  assert.match(devWorkbenchAreaPageSource, /<DeliveryWorkspace/u)
   assert.match(devWorkbenchAreaPageSource, /<DevProjectRelationships/u)
   assert.match(devToolTableSource, /DEV_PAGE_TITLE_BY_ROUTE\[item.route\]/u)
-  assert.match(devToolTableSource, /descriptionLabel = '用来做什么'/u)
+  assert.match(devToolTableSource, /用来做什么/u)
 })
 
-test('workbench tools preserve registered old destinations and select the owner of the actual view', () => {
+test('workbench tools expose 58 primary views and resolve each registered deep link to its tool', () => {
   assert.deepEqual(DEV_WORKSPACE_NAV_ITEMS.map(({ key }) => getDevWorkspaceAreaTools(key).map(({ label }) => label)), [
     ['工作总览'],
     ['能力与变更', '流程探索', '规则与事实', '岗位与任务'],
@@ -287,8 +289,8 @@ test('workbench tools preserve registered old destinations and select the owner 
     ['验证总览', '用例与覆盖', '执行与证据', '测试数据', 'CI 与门禁'],
     ['客户配置', '交付准备', '版本与环境', '安全与恢复'],
   ])
-  assert.equal(new Set(DEV_LEGACY_WORKSPACE_ENTRIES.map(({ route, search }) => route + search)).size, 33)
-  assert.equal(DEV_LEGACY_WORKSPACE_ENTRIES.length, 33)
+  assert.equal(DEV_WORKSPACE_TOOLS.length, 17)
+  assert.equal(DEV_WORKSPACE_TOOLS.flatMap(({ views }) => views).length, 58)
   const registered = new Set(Object.keys(DEV_PAGE_TITLE_BY_ROUTE))
   for (const item of DEV_WORKSPACE_TOOLS) {
     for (const view of item.views) {
@@ -297,10 +299,10 @@ test('workbench tools preserve registered old destinations and select the owner 
     }
   }
   for (const [path, query, hash, owner, view] of [
-    ['/__dev/testing', '?view=coverage', '#coverage-browser', 'CI 与门禁', 'CI 与服务器'],
+    ['/__dev/testing', '?view=coverage', '#coverage-browser', 'CI 与门禁', '浏览器作业'],
     ['/__dev/testing', '?view=server&section=targets', '', '版本与环境', '环境核验'],
     ['/__dev/testing', '?view=guide', '', '验证总览', '测试指引'],
-    ['/__dev/testing', '?view=archive&batch=sample', '', '执行与证据', '历史验证记录'],
+    ['/__dev/testing', '?view=archive&batch=sample', '', '执行与证据', '历史记录'],
     ['/__dev/business-chain-audit/', '?batch=sample', '', '执行与证据', '链路实测'],
     ['/__dev/status-flows', '?view=tracking&task=1', '', '流程探索', '实例跟踪'],
     ['/__dev/task-handling', '?role=warehouse&view=rules', '', '岗位与任务', '办理规则'],
@@ -315,22 +317,13 @@ test('workbench tools preserve registered old destinations and select the owner 
   const duties = resolveDevWorkspaceTool(permissionPath, '?panel=responsibilities').view
   const menu = resolveDevWorkspaceTool(permissionPath, '?tab=menu').view
   const dutySearch = devWorkspaceViewSearch(duties, permissionPath, '?target=finance&module=sales&tab=details')
-  assert.equal(dutySearch, '?target=finance&module=sales&tab=details&panel=responsibilities')
+  assert.equal(dutySearch, '?target=finance&module=sales')
   assert.equal(devWorkspaceViewSearch(menu, permissionPath, dutySearch), '?target=finance&module=sales&tab=menu')
   assert.equal(resolveDevWorkspaceTool('/__dev/unregistered'), null)
-  const browserReport = resolveDevLegacyWorkspaceAddress('/__dev/testing?view=coverage#coverage-browser')
-  assert.equal(browserReport.route + browserReport.search + browserReport.hash, '/__dev/testing?view=coverage#coverage-browser')
-  assert.equal(browserReport.description, 'CI 与门禁 → CI 与服务器')
-  const qualityFlow = resolveDevLegacyWorkspaceAddress('/__dev/flow-explorer?chain=purchase_to_inventory&panel=relations')
-  assert.equal(qualityFlow.description, '流程探索 → 链路探索')
-  assert.equal(qualityFlow.search, '?chain=purchase_to_inventory&panel=relations')
-  const oldRules = resolveDevLegacyWorkspaceAddress('/__dev/status-flows?view=states#states')
-  assert.equal(oldRules.route + oldRules.search + oldRules.hash, '/__dev/status-flows?view=states#states')
-  assert.equal(oldRules.description, '规则与事实 → 业务规则')
-  const oldProjectGraph = resolveDevLegacyWorkspaceAddress('/__dev/product-engineering?view=relationships#project-graph')
-  assert.equal(oldProjectGraph.description, '接口与数据 → 项目关系图')
-  assert.equal(resolveDevLegacyWorkspaceAddress('/__dev/unregistered?view=coverage'), null)
-  assert.equal(resolveDevLegacyWorkspaceAddress('/__developer?view=coverage'), null)
+  assert.equal(resolveDevWorkspaceTool('/__dev/status-flows', '?view=states', '#states')?.view.label, '状态流转')
+  assert.equal(resolveDevWorkspaceTool('/__dev/product-engineering', '?view=relationships', '#project-graph')?.view.label, '架构与数据')
+  const business = resolveDevWorkspaceTool('/__dev/testing', '?view=coverage&coverage=business').view
+  assert.equal(devWorkspaceViewSearch(business, '/__dev/testing', '?view=coverage&reportSource=snapshot&coverageDomain=fact-purchase'), '?view=coverage&coverage=business&reportSource=snapshot&coverageDomain=fact-purchase')
 })
 
 test('devHub: tools share one area registry without duplicate overview stage inventories', () => {

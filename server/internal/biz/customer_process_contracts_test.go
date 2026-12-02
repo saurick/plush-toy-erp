@@ -87,6 +87,107 @@ func TestRegisteredProcessHandoffsProtectConditionalAndFactBoundaries(t *testing
 	}
 }
 
+func TestCustomerProcessCandidateRequiresChosenOwnerAndSourcePermissions(t *testing.T) {
+	const processKey = ProcessKeySalesOrderAcceptance
+	const variant = CustomerProcessVariantSalesApprovalEngineeringPMC
+	const key = processKey + "/" + variant
+	fixture := func() CustomerConfigPublishInput {
+		in := validCustomerConfigInput()
+		addRuntimeProcessSelection(&in, processKey, "v1", variant, "sales_order")
+		return in
+	}
+	uc := NewCustomerConfigUsecase(newMemCustomerConfigRepo())
+	ready, err := CheckCustomerProcessDraft(fixture())
+	if err != nil || !ready.ProcessContracts[key].CanStart || len(ready.SupportedVariants) != 7 {
+		t.Fatalf("valid candidate was blocked: %+v %v", ready, err)
+	}
+	contract := ready.ProcessContracts[key]
+	if contract.Nodes[0].Ports.Input.Kind != "business_source" ||
+		len(contract.Nodes[1].Ports.Outputs) != 2 || len(contract.Nodes[len(contract.Nodes)-1].Ports.Outputs) != 0 {
+		t.Fatalf("canonical ports missing: %+v", contract.Nodes)
+	}
+	for _, test := range []struct {
+		name, node, code, capability string
+		mutate                       func(*CustomerConfigPublishInput)
+	}{
+		{
+			"primary owner lacks source read", "order_review", "owner_role_missing_source_capability", PermissionSalesOrderRead,
+			func(in *CustomerConfigPublishInput) {
+				for i := range in.AccessEntitlements {
+					item := &in.AccessEntitlements[i]
+					if item.RoleKey == SalesRoleKey && item.CapabilityKey == PermissionSalesOrderRead {
+						item.ScopeValue = "another-customer"
+					}
+				}
+				addCustomerProcessTestPool(in, "order_review", "sales_orders", PMCRoleKey, PermissionWorkflowTaskComplete)
+				addCustomerProcessTestPool(in, "order_review", "sales_orders", PMCRoleKey, PermissionSalesOrderRead)
+				for i := range in.WorkPoolMemberships {
+					if item := &in.WorkPoolMemberships[i]; item.PoolKey == "order_review" && item.RoleKey == PMCRoleKey {
+						item.Priority = 200
+					}
+				}
+			},
+		},
+		{
+			"engineering owner cannot complete BOM", "engineering_data", "owner_role_missing_source_capability", PermissionBOMActivate,
+			func(in *CustomerConfigPublishInput) {
+				for i := range in.RoleProfiles {
+					if profile := &in.RoleProfiles[i]; profile.RoleKey == EngineeringRoleKey {
+						profile.Revokes = append(profile.Revokes, PermissionBOMActivate)
+					}
+				}
+			},
+		},
+		{
+			"two equal human owners", "order_review", "owner_role_ambiguous", PermissionWorkflowTaskComplete,
+			func(in *CustomerConfigPublishInput) {
+				addCustomerProcessTestPool(in, "order_review", "sales_orders", PMCRoleKey, PermissionWorkflowTaskComplete)
+				addCustomerProcessTestPool(in, "order_review", "sales_orders", PMCRoleKey, PermissionSalesOrderRead)
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			in := fixture()
+			test.mutate(&in)
+			checked, err := CheckCustomerProcessDraft(in)
+			if err == nil || !slices.ContainsFunc(checked.Blocks, func(block CustomerProcessCandidateBlock) bool {
+				return block.NodeKey == test.node && block.Code == test.code && block.RequiredCapabilityKey == test.capability
+			}) {
+				t.Fatalf("candidate blocker=%+v err=%v", checked, err)
+			}
+			if _, err := uc.ValidateCustomerConfig(t.Context(), in); !errors.Is(err, ErrBadParam) {
+				t.Fatalf("Validate accepted an invalid owner: %v", err)
+			}
+			if _, err := uc.PublishCustomerConfig(t.Context(), in, 99); !errors.Is(err, ErrBadParam) {
+				t.Fatalf("Publish accepted an invalid owner: %v", err)
+			}
+		})
+	}
+	t.Run("disabled approval saves but will not start", func(t *testing.T) {
+		in := fixture()
+		in.CompiledSnapshot["approval_settings"] = approvalSettingsSnapshot([]ApprovalSettingItemInput{
+			{ApprovalKey: ApprovalSettingSalesOrder}, {ApprovalKey: ApprovalSettingPurchaseOrder}, {ApprovalKey: ApprovalSettingShipmentFinance},
+		})
+		checked, err := CheckCustomerProcessDraft(in)
+		if err != nil || checked.ProcessContracts[key].CanStart || !slices.Contains(checked.ProcessContracts[key].StartBlockedReasons, "approval_disabled") {
+			t.Fatalf("disabled approval state: %+v %v", checked, err)
+		}
+		if _, err := uc.ValidateCustomerConfig(t.Context(), in); err != nil {
+			t.Fatalf("validate disabled approval: %v", err)
+		}
+	})
+}
+
+func TestWorkflowOwnerRolesAtFirstPriorityPreservesPoolOrder(t *testing.T) {
+	order := []string{BossRoleKey, WarehouseRoleKey, FinanceRoleKey, SalesRoleKey}
+	eligible := map[string]struct{}{WarehouseRoleKey: {}, FinanceRoleKey: {}, SalesRoleKey: {}}
+	priorities := map[string]int{BossRoleKey: 1, WarehouseRoleKey: 100, FinanceRoleKey: 100, SalesRoleKey: 200}
+	roles, priority := workflowOwnerRolesAtFirstPriority(order, eligible, priorities)
+	if priority != 100 || !slices.Equal(roles, []string{WarehouseRoleKey, FinanceRoleKey}) {
+		t.Fatalf("role priority changed: roles=%v priority=%d", roles, priority)
+	}
+}
+
 func TestNormalizeCustomerProcessContractsExpandsCanonicalSalesVariants(t *testing.T) {
 	tests := []struct {
 		name          string

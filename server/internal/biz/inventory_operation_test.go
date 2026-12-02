@@ -9,7 +9,7 @@ import (
 
 func TestInventoryOperationCreateNormalizesCycleCountIntent(t *testing.T) {
 	repo := &inventoryOperationUsecaseRepoStub{}
-	uc := NewInventoryUsecase(repo)
+	uc := NewInventoryOperationUsecase(repo)
 	expected, counted := decimal.NewFromInt(10), decimal.NewFromInt(8)
 	got, err := uc.CreateInventoryOperation(context.Background(), &InventoryOperationCreate{
 		OperationNo: "  CC-1  ", OperationType: " cycle_count ", Reason: " 月盘 ", IdempotencyKey: " count-1 ", CreatedBy: 7,
@@ -25,7 +25,7 @@ func TestInventoryOperationCreateNormalizesCycleCountIntent(t *testing.T) {
 
 func TestInventoryOperationCreateAcceptsManualAdjustmentAsDraft(t *testing.T) {
 	repo := &inventoryOperationUsecaseRepoStub{}
-	uc := NewInventoryUsecase(repo)
+	uc := NewInventoryOperationUsecase(repo)
 	got, err := uc.CreateInventoryOperation(context.Background(), &InventoryOperationCreate{
 		OperationNo: "MA-1", OperationType: InventoryOperationManualAdjustment, Reason: "调整", IdempotencyKey: "ma-1", CreatedBy: 1,
 		Items: []InventoryOperationItemCreate{{LineNo: "1", SubjectType: InventorySubjectMaterial, SubjectID: 1, FromWarehouseID: 2, UnitID: 3, AdjustmentQuantity: decimal.NewFromInt(1)}},
@@ -37,7 +37,7 @@ func TestInventoryOperationCreateAcceptsManualAdjustmentAsDraft(t *testing.T) {
 
 func TestInventoryOperationDraftSaveNormalizesEditableFields(t *testing.T) {
 	repo := &inventoryOperationUsecaseRepoStub{}
-	uc := NewInventoryUsecase(repo)
+	uc := NewInventoryOperationUsecase(repo)
 	counted := decimal.RequireFromString("8.5")
 	note := "  复盘后修正  "
 	got, err := uc.SaveInventoryOperationDraft(context.Background(), &InventoryOperationDraftSave{
@@ -60,7 +60,7 @@ func TestInventoryOperationDraftSaveNormalizesEditableFields(t *testing.T) {
 }
 
 type inventoryOperationUsecaseRepoStub struct {
-	InventoryRepo
+	InventoryAdjustmentProcessCommandRepo
 	created    *InventoryOperationCreate
 	saved      *InventoryOperationDraftSave
 	intentHash string

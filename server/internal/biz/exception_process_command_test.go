@@ -155,7 +155,7 @@ func TestInventoryAdjustmentProcessCommandHandlersEnforceOwnerAndState(t *testin
 			Status: InventoryOperationStatusDraft, CreatedBy: 7,
 		},
 	}
-	uc := NewInventoryUsecase(repo)
+	uc := NewInventoryOperationUsecase(repo)
 	submit := &inventoryAdjustmentProcessCommandHandler{uc: uc, commandKey: ProcessDomainCommandInventoryAdjustmentSubmit}
 	input := exceptionProcessCommandInput(
 		ProcessDomainCommandInventoryAdjustmentSubmit,
@@ -348,7 +348,6 @@ func (r *exceptionOperationalFactRepoStub) ExecuteProductionExceptionForProcessC
 }
 
 type exceptionInventoryRepoStub struct {
-	InventoryRepo
 	InventoryOperationRepo
 
 	operation *InventoryOperation

@@ -93,44 +93,7 @@ func ResolveWorkflowTaskSourceAccessContract(task *WorkflowTask) WorkflowTaskSou
 		if !workflowTaskHasCompleteProcessRuntimeAnchor(task) || task.SourceID <= 0 || sourceType == "" {
 			return unresolvedWorkflowTaskSourceAccessContract(sourceType)
 		}
-		for _, rule := range formalWorkflowTaskSourceAccessRules {
-			if sourceType != rule.SourceType {
-				continue
-			}
-			required := append([]string(nil), rule.StaticSourceReadRules...)
-			requiredAny := append([]string(nil), rule.StaticSourceReadAny...)
-			if rule.Kind == WorkflowTaskSourceAccessKindProductionException {
-				if len(requiredAny) == 0 {
-					candidates, ok := SourceActionReadPermissionCandidates(
-						rule.SourceReadDomain,
-						rule.SourceReadMethod,
-					)
-					if !ok || len(candidates) == 0 {
-						return unresolvedWorkflowTaskSourceAccessContract(sourceType)
-					}
-					requiredAny = candidates
-				}
-			} else if len(required) == 0 {
-				resolved, ok := SourceActionReadPermissions(rule.SourceReadDomain, rule.SourceReadMethod)
-				if !ok || len(resolved) == 0 {
-					return unresolvedWorkflowTaskSourceAccessContract(sourceType)
-				}
-				required = resolved
-			}
-			kind := rule.Kind
-			if kind == "" {
-				kind = WorkflowTaskSourceAccessKindFormalRuntime
-			}
-			return WorkflowTaskSourceAccessContract{
-				Applicable:  true,
-				Resolved:    true,
-				Kind:        kind,
-				SourceType:  sourceType,
-				RequiredAll: required,
-				RequiredAny: requiredAny,
-			}
-		}
-		return unresolvedWorkflowTaskSourceAccessContract(sourceType)
+		return formalWorkflowTaskSourceAccessContract(sourceType)
 	}
 
 	switch {
@@ -184,6 +147,47 @@ func ResolveWorkflowTaskSourceAccessContract(task *WorkflowTask) WorkflowTaskSou
 	default:
 		return WorkflowTaskSourceAccessContract{Resolved: true, SourceType: sourceType}
 	}
+}
+
+func formalWorkflowTaskSourceAccessContract(sourceType string) WorkflowTaskSourceAccessContract {
+	for _, rule := range formalWorkflowTaskSourceAccessRules {
+		if sourceType != rule.SourceType {
+			continue
+		}
+		required := append([]string(nil), rule.StaticSourceReadRules...)
+		requiredAny := append([]string(nil), rule.StaticSourceReadAny...)
+		if rule.Kind == WorkflowTaskSourceAccessKindProductionException {
+			if len(requiredAny) == 0 {
+				candidates, ok := SourceActionReadPermissionCandidates(
+					rule.SourceReadDomain,
+					rule.SourceReadMethod,
+				)
+				if !ok || len(candidates) == 0 {
+					return unresolvedWorkflowTaskSourceAccessContract(sourceType)
+				}
+				requiredAny = candidates
+			}
+		} else if len(required) == 0 {
+			resolved, ok := SourceActionReadPermissions(rule.SourceReadDomain, rule.SourceReadMethod)
+			if !ok || len(resolved) == 0 {
+				return unresolvedWorkflowTaskSourceAccessContract(sourceType)
+			}
+			required = resolved
+		}
+		kind := rule.Kind
+		if kind == "" {
+			kind = WorkflowTaskSourceAccessKindFormalRuntime
+		}
+		return WorkflowTaskSourceAccessContract{
+			Applicable:  true,
+			Resolved:    true,
+			Kind:        kind,
+			SourceType:  sourceType,
+			RequiredAll: required,
+			RequiredAny: requiredAny,
+		}
+	}
+	return unresolvedWorkflowTaskSourceAccessContract(sourceType)
 }
 
 func unresolvedWorkflowTaskSourceAccessContract(sourceType string) WorkflowTaskSourceAccessContract {

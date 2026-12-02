@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 
 import { DEV_FLOW_STATE_CATALOG } from "../../web/src/dev-workbench/config/devFlowStateCatalog.mjs";
@@ -422,6 +423,61 @@ test("business chain digests distinguish reusable, reverify, and reseed data", (
     classifyManualAcceptanceBusinessChainDataReuse({}, current).status,
     MANUAL_ACCEPTANCE_BUSINESS_CHAIN_REUSE_STATUS.MUST_RESEED,
   );
+});
+
+test("a replacement rule and its named tests change verification without changing the dataset", () => {
+  const original = buildManualAcceptanceBusinessChainContract();
+  const catalog = cloneCatalog();
+  const [chain] = catalog.businessChains;
+  const step = chain.steps.find(({ key }) => key === "sales_order:starts_process:sales_acceptance");
+  step.verificationRuleIds = ["workflow-boundary"];
+  const replacement = buildManualAcceptanceBusinessChainContract({ catalog });
+  assert.equal(replacement.chainDataDigest, original.chainDataDigest);
+  assert.notEqual(replacement.chainVerificationDigest, original.chainVerificationDigest);
+  assert.notEqual(replacement.definitionSnapshot.digest, original.definitionSnapshot.digest);
+  const verified = replacement.verificationPlan.chains[0].steps.find(({ key }) => key === step.key);
+  assert.deepEqual(verified.verificationRules.map(({ id }) => id), ["workflow-boundary"]);
+  assert(verified.verificationRules[0].tests.some(({ file, name, gate }) => file && name && gate));
+
+  const historical = observedSnapshot(original.definitionSnapshot);
+  const frozen = JSON.stringify(historical);
+  const comparison = compareBusinessChainReportDefinition(historical, replacement.definitionSnapshot);
+  assert.equal(comparison.status, "changed");
+  assert.deepEqual(comparison.chains[0].stepChanges.map(({ key }) => key), [step.key]);
+  assert.equal(JSON.stringify(historical), frozen);
+  assert.equal(historical.chains[0].steps.find(({ key }) => key === step.key).status, "passed");
+});
+
+test("old snapshots without rule identity show changes only for proven differences", () => {
+  const current = buildManualAcceptanceBusinessChainContract();
+  const legacy = structuredClone(current.definitionSnapshot);
+  const sortKeys = (value) =>
+    Array.isArray(value) ? value.map(sortKeys) :
+      value && typeof value === "object" ? Object.fromEntries(
+        Object.keys(value).sort().map((key) => [key, sortKeys(value[key])]),
+      ) : value;
+  const digest = (value) => createHash("sha256").update(JSON.stringify(sortKeys(value))).digest("hex");
+  const oldVerificationPlan = {
+    contract: "manual-acceptance-business-chain-verification-shape-v1",
+    chains: current.verificationPlan.chains.map(({ chainKey, scenarios }) => ({ chainKey, scenarios })),
+  };
+  for (const chain of legacy.chains)
+    for (const step of chain.steps) delete step.verificationRules;
+  legacy.chainVerificationDigest = digest(oldVerificationPlan);
+  delete legacy.digest;
+  legacy.digest = digest(legacy);
+  const historical = observedSnapshot(legacy);
+  const frozen = JSON.stringify(historical);
+  const comparison = compareBusinessChainReportDefinition(historical, current.definitionSnapshot);
+  assert.equal(comparison.status, "changed");
+  assert(comparison.chains.every((chain) => chain.stepChanges.length === 0));
+
+  const updatedCatalog = cloneCatalog();
+  updatedCatalog.businessChains[0].steps[0].condition = "核对最新的来源状态";
+  const updated = buildManualAcceptanceBusinessChainContract({ catalog: updatedCatalog });
+  const updatedComparison = compareBusinessChainReportDefinition(historical, updated.definitionSnapshot);
+  assert.deepEqual(updatedComparison.chains[0].stepChanges.map(({ key }) => key), [legacy.chains[0].steps[0].key]);
+  assert.equal(JSON.stringify(historical), frozen);
 });
 
 test("presentation-only wording does not invalidate prepared data", () => {

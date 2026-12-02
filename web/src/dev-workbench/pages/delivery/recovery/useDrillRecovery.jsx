@@ -19,7 +19,6 @@ import useDevCustomerScope from '../../../hooks/useDevCustomerScope.mjs'
 
 export function useDrillRecovery() {
   const [selectedDrillKey, setSelectedDrillKey] = useState('')
-  const drillTriggerRef = useRef(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedViews = searchParams.getAll('view')
   const activeView =
@@ -182,7 +181,6 @@ export function useDrillRecovery() {
     activeView,
     customerReady,
     customerScope,
-    drillTriggerRef,
     loadError,
     loading,
     overview,

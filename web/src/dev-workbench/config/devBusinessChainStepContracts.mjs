@@ -100,6 +100,22 @@ const productionPreparationAccess = Object.freeze({
   additionalRead: { permission: PermissionCode.WAREHOUSE_INVENTORY_READ, label: '仓库范围内的可领量与缺口' },
 })
 
+const financePaymentPreparationAccess = Object.freeze([
+  {
+    action: 'operational_fact.create_finance_payment',
+    label: '登记收付款草稿',
+    roles: ['finance'],
+    anyOf: [PermissionCode.FINANCE_PAYMENT_CREATE],
+  },
+  {
+    action: 'customer_config.start_finance_payment_approval_process',
+    label: '对该收付款单启动审批',
+    roles: ['finance'],
+    anyOf: [PermissionCode.FINANCE_PAYMENT_CREATE],
+    sourceRead: 'customer_config.start_finance_payment_approval_process',
+  },
+])
+
 export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
   sales_to_production: Object.freeze({
     steps: Object.freeze({
@@ -816,6 +832,7 @@ capabilityKeys: [PermissionCode.FINANCE_PAYABLE_CONFIRM],
         responsibilityMode: 'human',
         ownerPoolKeys: ['finance'],
         capabilityKeys: [PermissionCode.FINANCE_PAYMENT_CREATE],
+        actionAccess: financePaymentPreparationAccess,
         stateRefs: [state('fact.finance_payment', 'DRAFT', 'result')],
         processNodeRefs: [processNode(FINANCE_PAYMENT_APPROVAL, 'finance_payment_approval')],
       }),
@@ -824,6 +841,7 @@ capabilityKeys: [PermissionCode.FINANCE_PAYABLE_CONFIRM],
         responsibilityMode: 'human',
         ownerPoolKeys: ['finance'],
         capabilityKeys: [PermissionCode.FINANCE_PAYMENT_CREATE],
+        actionAccess: financePaymentPreparationAccess,
         stateRefs: [state('fact.finance_payment', 'POSTED', 'precondition'), state('fact.finance_payment', 'DRAFT', 'result')],
         processNodeRefs: [processNode(FINANCE_PAYMENT_APPROVAL, 'finance_payment_approval')],
       }),
@@ -838,6 +856,8 @@ capabilityKeys: [PermissionCode.FINANCE_PAYABLE_CONFIRM],
       'open_finance_fact:starts_process:finance_payment_process': step({
         verificationRuleIds: ['finance-payment-flow'],
         responsibilityMode: 'human',
+        ownerPoolKeys: ['finance'],
+        actionAccess: financePaymentPreparationAccess,
         stateRefs: [
           state('fact.finance', 'POSTED', 'precondition'),
           state('fact.finance_payment', 'DRAFT', 'result'),

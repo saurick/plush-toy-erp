@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ReloadOutlined,
   SafetyCertificateOutlined,
@@ -16,9 +16,11 @@ import { Loading } from '@/common/components/loading'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
+import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import DevPermissionNavigationOverview from '../components/DevPermissionNavigationOverview.jsx'
 import DevPermissionRelationshipGraph from '../components/DevPermissionRelationshipGraph.jsx'
+import DevTaskResponsibilityMatrix from '../components/DevTaskResponsibilityMatrix.jsx'
 import DevRoleResponsibilityGraph from '../components/DevRoleResponsibilityGraph.jsx'
 import { buildRoleResponsibilityModel } from '../config/devRoleResponsibilities.mjs'
 import { WorkbenchEmpty } from '../components/WorkbenchPattern.jsx'
@@ -39,6 +41,7 @@ import {
 import { DEV_PAGINATION } from '../config/devPagination.mjs'
 import { DEV_FLOW_STATE_QUERY_KEYS } from './devFlowStateQuery.mjs'
 import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
+import { DEV_CUSTOMER_CONFIG_ROUTE, DEV_PERMISSION_RELATIONSHIPS_ROUTE } from '../config/devRoutes.mjs'
 import { buildFulfillmentRelations } from '../config/devFulfillmentRelations.mjs'
 import '../styles/dev-permission-relationships.css'
 
@@ -74,6 +77,7 @@ const resultTag = (status) => (
 
 export default function DevPermissionRelationshipsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const { state } = useLocation()
   const navigate = useNavigate()
   const [snapshot, setSnapshot] = useState(EMPTY)
   const [loading, setLoading] = useState(true)
@@ -111,8 +115,10 @@ export default function DevPermissionRelationshipsPage() {
     [viewMode, snapshot.roles, snapshot.accounts]
   )
   const requestedTarget = searchParams.get('target')
+  const requestedReadingRole = state?.flowReturnFrames?.at(-1)?.pathname === DEV_CUSTOMER_CONFIG_ROUTE
+  const requestedRoleMissing = requestedReadingRole && requestedTarget && !targetOptions.some((option) => option.value === requestedTarget)
   const targetKey =
-    requestedTarget === ''
+    requestedTarget === '' || requestedRoleMissing
       ? ''
       : targetOptions.some((option) => option.value === requestedTarget)
         ? requestedTarget
@@ -235,9 +241,9 @@ export default function DevPermissionRelationshipsPage() {
         } else if (key === 'target' || value) next.set(key, value)
         else next.delete(key)
       })
-      setSearchParams(next, { replace })
+      setSearchParams(next, { replace, state })
     },
-    [searchParams, setSearchParams]
+    [searchParams, setSearchParams, state]
   )
 
   const load = useCallback(async () => {
@@ -272,15 +278,15 @@ export default function DevPermissionRelationshipsPage() {
   }, [load])
 
   useEffect(() => {
-    if (loading || error || !targetOptions.length) return
+    if (loading || error || !targetOptions.length || window.location.pathname !== DEV_PERMISSION_RELATIONSHIPS_ROUTE) return
     const next = new URLSearchParams(searchParams)
     for (const key of ['view', 'focus']) next.delete(key)
-    next.set('target', targetKey)
+    if (!requestedRoleMissing) next.set('target', targetKey)
     if (viewMode === ROLE) next.delete('mode')
     if (requestedModule === ALL) next.delete('module')
     if (tabKey === 'graph') next.delete('tab')
     if (next.toString() !== searchParams.toString()) {
-      setSearchParams(next, { replace: true })
+      setSearchParams(next, { replace: true, state })
     }
   }, [
     loading,
@@ -290,6 +296,8 @@ export default function DevPermissionRelationshipsPage() {
     targetKey,
     viewMode,
     requestedModule,
+    requestedRoleMissing,
+    state,
     tabKey,
     setSearchParams,
   ])
@@ -309,6 +317,8 @@ export default function DevPermissionRelationshipsPage() {
       duty: '',
       activity: '',
       scope: '',
+      matrixRole: '',
+      matrixAction: '',
     })
   const closePanel = () => updateSearch({ panel: '' })
   const changeTab = (tab) =>
@@ -557,7 +567,7 @@ export default function DevPermissionRelationshipsPage() {
             >
               <SafetyCertificateOutlined />
             </span>
-            <Title level={1}>权限关系</Title>
+            <Title level={1}>岗位与任务</Title>
           </div>
         }
         tools={
@@ -570,9 +580,12 @@ export default function DevPermissionRelationshipsPage() {
             刷新结果
           </Button>
         }
-      />
+      >
+        <DevReadingReturn ready={!loading} />
+      </DevPageHeader>
       <main className="erp-dev-permission-relationships-shell">
         <Text type="secondary">登记开发库 · 只读查询</Text>
+        {!loading && !error && requestedRoleMissing ? <Alert type="warning" showIcon message={`登记开发库未读到岗位 ${requestedTarget}`} /> : null}
         <section className="erp-permission-relationship">
           <div
             className="erp-permission-relationship__toolbar"
@@ -634,6 +647,7 @@ export default function DevPermissionRelationshipsPage() {
             activeKey={tabKey}
             onChange={changeTab}
             destroyOnHidden
+            renderTabBar={tabKey === 'menu' ? () => null : undefined}
             items={[
               {
                 key: 'graph',
@@ -645,6 +659,8 @@ export default function DevPermissionRelationshipsPage() {
                     moduleOptions={moduleOptions}
                     targetLabel={targetLabel}
                     onChangeModule={(module) => updateSearch({ module })}
+                    onOpenMatrix={() => changeTab('details')}
+                    onOpenEvidence={() => updateSearch({ panel: 'evidence' })}
                   />
                 ),
               },
@@ -662,10 +678,26 @@ export default function DevPermissionRelationshipsPage() {
               },
               {
                 key: 'details',
-                label: '明细核对',
-                children: renderPanel(detailsView),
+                label: '责任矩阵',
+                children: renderPanel(
+                  <>
+                    <DevTaskResponsibilityMatrix
+                      role={viewMode === ROLE ? targetKey : context.roleKeys[0]}
+                      selectedRole={searchParams.get('matrixRole')}
+                      group={searchParams.get('matrixGroup')}
+                      actionKey={searchParams.get('matrixAction')}
+                      roleOptions={buildPermissionRelationshipTargetOptions({ roles: snapshot.roles })}
+                      onGroup={(matrixGroup) => updateSearch({ matrixGroup, matrixRole: '', matrixAction: '' })}
+                      onCell={(matrixGroup, matrixRole, matrixAction) => updateSearch({ matrixGroup, matrixRole, matrixAction })}
+                      onEvidence={() => updateSearch({
+                        mode: '', target: searchParams.get('matrixRole'), module: ALL, q: '', status: '', panel: 'evidence',
+                      })}
+                    />
+                    {detailsView}
+                  </>
+                ),
               },
-            ]}
+            ].filter(({ key }) => tabKey === 'menu' ? key === 'menu' : key !== 'menu')}
           />
         </section>
       </main>

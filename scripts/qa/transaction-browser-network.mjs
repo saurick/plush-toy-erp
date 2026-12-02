@@ -154,22 +154,37 @@ export async function trackBrowserRPCNetwork(context, page, options = {}) {
   });
   const history = [];
   const rpcRequests = new Set();
+  const assetURLs = options.onAssetError ? new Map() : null;
+  const isAuditedAsset = type => type === "Script" || type === "Stylesheet";
   const record = (event, data) => {
     history.push({ event, ...data });
     if (history.length > 512) history.shift();
   };
   session.on("Network.requestWillBeSent", ({ requestId, request, frameId, loaderId }) => {
+    // Use protocol events to observe assets without retaining Playwright request objects.
+    assetURLs?.set(requestId, request.url);
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/rpc/")) return;
     rpcRequests.add(requestId);
     record("started", { requestId, method: JSON.parse(request.postData || "{}").method, frameId, loaderId });
   });
-  session.on("Network.responseReceived", ({ requestId, response }) => {
+  session.on("Network.responseReceived", ({ requestId, response, type }) => {
+    if (response.status >= 400 && isAuditedAsset(type)) {
+      options.onAssetError?.({ url: response.url, status: response.status });
+    }
     if (!new URL(response.url).pathname.startsWith("/rpc/")) return;
     record("response", { requestId, status: response.status, serverRequestID: Object.entries(response.headers).find(([key]) => key.toLowerCase() === "x-request-id")?.[1] });
   });
-  session.on("Network.loadingFinished", ({ requestId }) => { if (rpcRequests.delete(requestId)) record("finished", { requestId }); });
-  session.on("Network.loadingFailed", ({ requestId, errorText, canceled }) => { if (rpcRequests.delete(requestId)) record("failed", { requestId, errorText, canceled }); });
+  session.on("Network.loadingFinished", ({ requestId }) => {
+    assetURLs?.delete(requestId);
+    if (rpcRequests.delete(requestId)) record("finished", { requestId });
+  });
+  session.on("Network.loadingFailed", ({ requestId, errorText, canceled, type }) => {
+    const url = assetURLs?.get(requestId);
+    assetURLs?.delete(requestId);
+    if (url && isAuditedAsset(type)) options.onAssetError({ url, failure: errorText });
+    if (rpcRequests.delete(requestId)) record("failed", { requestId, errorText, canceled });
+  });
   session.on("Page.frameNavigated", ({ frame }) => record("navigated", { frameId: frame.id, loaderId: frame.loaderId }));
   session.on("Network.requestWillBeSent", tracker.started);
   session.on("Network.responseReceived", tracker.responded);

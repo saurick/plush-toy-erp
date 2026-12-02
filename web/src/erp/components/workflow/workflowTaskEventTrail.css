@@ -2,9 +2,9 @@
   display: grid;
   min-width: 0;
   gap: 12px;
-  padding: 13px;
+  padding: var(--workflow-task-section-inset, 13px);
   border: 1px solid var(--erp-border);
-  border-radius: var(--erp-business-card-radius);
+  border-radius: var(--workflow-task-section-radius, var(--erp-business-card-radius));
   background: var(--erp-surface-bg);
   color: var(--erp-text);
 }
@@ -248,8 +248,8 @@
 }
 
 .workflow-task-event-trail--mobile {
-  border-radius: 16px;
-  padding: 16px;
+  border-radius: var(--workflow-task-section-radius, 16px);
+  padding: var(--workflow-task-section-inset, 16px);
 }
 
 .workflow-task-event-trail--mobile .workflow-task-event-trail__responsibility {
@@ -289,14 +289,6 @@
 .workflow-task-event-trail__heading-label > .anticon {
   color: var(--erp-text-muted);
   font-size: 16px;
-}
-
-.workflow-task-event-trail--compact {
-  padding: 0;
-  border: 0;
-  border-top: 1px solid var(--erp-border);
-  border-radius: 0;
-  background: transparent;
 }
 
 .workflow-task-event-trail--compact .workflow-task-event-trail__head h3 {

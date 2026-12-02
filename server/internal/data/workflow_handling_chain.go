@@ -108,7 +108,7 @@ func workflowHandlingChainSQL(taskID int, view biz.WorkflowHandlingChainView, sc
 		followupRelation = "a.task_group=t.task_group AND a.source_id>0 AND a.source_type=t.source_type AND a.source_id=t.source_id"
 		exceptionRelation += " OR (a.process_instance_id>0 AND t.chain_exception_id=0 AND a.chain_batch_id=t.chain_batch_id)"
 		// A failed reinspection belongs to its originating batch and can trigger a new decision.
-		exceptionRelation += " OR (t.source_type='quality_inspection' AND t.source_id=a.chain_trigger_inspection_id AND t.task_status_key='done')"
+		exceptionRelation += " OR (t.source_type='quality_inspection' AND t.source_id=a.chain_reinspection_id AND t.task_status_key='done')"
 	}
 	// Task detail follows the exact source, batch or exception identity. Sharing
 	// a sales order is only sufficient in the explicitly requested order view.
@@ -218,7 +218,8 @@ func workflowHandlingChainContextCTE(focused bool) string {
 	var relationFields, relationJoins string
 	if focused {
 		relationFields = `,
- e.quality_inspection_id AS chain_trigger_inspection_id,
+ CASE WHEN eb.origin_exception_decision_id<>e.id OR eb.origin_rework_fact_id IS NOT NULL
+  THEN e.quality_inspection_id END AS chain_reinspection_id,
  COALESCE(CASE WHEN f.fact_type='REWORK' THEN f.id END,b.origin_rework_fact_id,0) AS chain_rework_id,
  COALESCE(rr.root_id,0) AS chain_receipt_id`
 		relationJoins = `

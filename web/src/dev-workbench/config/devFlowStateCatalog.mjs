@@ -3023,23 +3023,39 @@ function normalizeProcessDefinition(definition) {
 export const processDefinitions = Object.freeze(RuntimeProcessTopology.map(normalizeProcessDefinition))
 
 export function customerProcessPreviewDefinition(definition, checked) {
-  const handoffs = checked?.processHandoffs?.[definition.key]
-  if (!handoffs?.length) return null
-  const edges = processDisplayEdges(definition, handoffs)
-  return {
-    ...definition,
-    nodes: definition.nodes.map((node) => ({
+  const compiled = checked?.processContracts?.[definition.key]
+  if (!compiled || compiled.processKey !== definition.processKey ||
+    compiled.processVersion !== definition.processVersion || compiled.variantKey !== definition.variantKey ||
+    compiled.businessRefType !== definition.businessRefType || compiled.nodes?.length !== definition.nodes.length) return null
+  const baseNodes = new Map(definition.nodes.map((node) => [node.key, node]))
+  const nodes = compiled.nodes.map((value) => {
+    const node = baseNodes.get(value.nodeKey)
+    if (!node || node.type !== value.nodeType || !value.ports?.input || !Array.isArray(value.ports?.outputs)) return null
+    baseNodes.delete(value.nodeKey)
+    return {
       ...node,
+      ownerPool: value.ownerPoolKey || null,
+      permission: freezeStrings(value.requiredCapabilities || (value.requiredCapabilityKey ? [value.requiredCapabilityKey] : [])),
+      candidateRoleKeys: freezeStrings(value.candidateRoleKeys),
+      sourceReadRequiredAny: freezeStrings(value.sourceReadRequiredAny),
+      commandKey: value.commandKey,
       ports: {
-        ...node.ports,
-        outputs: edges.filter(({ from }) => from === node.key).map(({ to, handoffType, branchPolicy }) => ({
+        businessRefType: compiled.businessRefType,
+        input: value.ports.input,
+        outputs: value.ports.outputs.map(({ to, evidence, branchPolicy }) => ({
           to,
-          evidence: handoffType,
+          evidence,
           ...(branchPolicy && { branchPolicy }),
         })),
       },
-    })),
-    edges,
+    }
+  })
+  if (nodes.some((node) => node === null)) return null
+  const handoffs = compiled.nodes.flatMap(({ ports }) => ports.outputs)
+  return {
+    ...definition,
+    nodes,
+    edges: processDisplayEdges({ ...definition, nodes }, handoffs),
   }
 }
 

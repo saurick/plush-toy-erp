@@ -245,7 +245,7 @@ export function createDevPressureScenarios({
         await page.locator('.ant-select-dropdown:visible .ant-select-item-option').first().click()
         await panel.getByText('历史候选 · 源码已变化', { exact: true }).waitFor()
         assert.equal(await panel.getByRole('table', { name: '压力测试关键结果', exact: true }).locator('tbody tr').count(), 4)
-        const tabs = page.getByRole('tablist', { name: '压力报告视图', exact: true })
+        const tabs = page.getByRole('tablist', { name: '压力报告内容', exact: true })
         const track = panel.getByRole('list', { name: '本次压力测试已记录的阶段', exact: true })
         const build = track.getByRole('button', { name: /^构建候选/u })
         await build.press('Enter')

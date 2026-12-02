@@ -4,10 +4,11 @@ import {
   SafetyCertificateOutlined,
 } from '@ant-design/icons'
 import { Alert, Button, Space, Typography } from 'antd'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { message, modal } from '@/common/utils/antdApp'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
+import { DevQualityChecksNavigation } from '../components/DevCiNavigation.jsx'
 import { useDevTestingMobileNavigation } from '../components/DevTestingMobileNavigation.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
 import DevTestingEnvironment from '../components/DevTestingEnvironment.jsx'
@@ -20,7 +21,6 @@ import {
   DEV_QUALITY_GATE_PROFILES,
   WORKSPACE_VIEW_ITEMS,
   getQualityGateViewGroup,
-  getQualityGateViewGroups,
   getQualityGateEnvironment,
   buildQualityGateViewSearch,
   createDevQualityGateClient,
@@ -65,6 +65,8 @@ const EMPTY_ASYNC_VIEW_STATE = Object.freeze({
 const LOADING_ASYNC_VIEW_STATE = Object.freeze({ ...EMPTY_ASYNC_VIEW_STATE, loading: true })
 
 export default function DevQualityGatesPage() {
+  const location = useLocation()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { menuTrigger, menuDrawer } = useDevTestingMobileNavigation()
   const client = useMemo(() => createDevQualityGateClient(), [])
@@ -131,8 +133,8 @@ export default function DevQualityGatesPage() {
   useEffect(() => {
     if (!parsed.valid) return
     const search = parsed.canonicalSearch || (parsed.canonicalMissingView && buildQualityGateViewSearch(DEFAULT_VIEW))
-    if (search) setSearchParams(search, { replace: true })
-  }, [parsed.canonicalMissingView, parsed.canonicalSearch, parsed.valid, setSearchParams])
+    if (search && window.location.pathname === location.pathname) setSearchParams(search, { replace: true, state: location.state })
+  }, [location.pathname, location.state, parsed.canonicalMissingView, parsed.canonicalSearch, parsed.valid, setSearchParams])
 
   const loadSummary = useCallback(
     async ({ quiet = false, signal } = {}) => {
@@ -273,9 +275,9 @@ export default function DevQualityGatesPage() {
       const values =
         viewValuesRef.current[nextView] || EMPTY_VIEW_STATE[nextView]
       const nextSearch = buildQualityGateViewSearch(nextView, values)
-      setSearchParams(new URLSearchParams(nextSearch.slice(1)))
+      setSearchParams(new URLSearchParams(nextSearch.slice(1)), { state: location.state })
     },
-    [activeView, setSearchParams]
+    [activeView, location.state, setSearchParams]
   )
 
   const updateViewValues = useCallback(
@@ -283,9 +285,9 @@ export default function DevQualityGatesPage() {
       const nextValues = { ...parsed.values, ...values }
       viewValuesRef.current[activeView] = nextValues
       const nextSearch = buildQualityGateViewSearch(activeView, nextValues)
-      setSearchParams(new URLSearchParams(nextSearch.slice(1)))
+      setSearchParams(new URLSearchParams(nextSearch.slice(1)), { state: location.state })
     },
-    [activeView, parsed.values, setSearchParams]
+    [activeView, location.state, parsed.values, setSearchParams]
   )
 
   const refresh = useCallback(async () => {
@@ -410,25 +412,25 @@ export default function DevQualityGatesPage() {
               {menuTrigger}
               <SafetyCertificateOutlined className="erp-dev-quality-header__icon" />
               <Title ref={titleRef} tabIndex={-1} level={1}>
-                质量门禁
+                CI 与门禁
               </Title>
             </Space>
           </div>
         }
-        navigation={
-          <DevTaskNav
-            idPrefix="quality-gates-group"
-            ariaLabel="质量门禁环境与规则"
-            items={getQualityGateViewGroups(standalone)}
+        onWorkspaceViewChange={({ search }, active) => {
+          if (!active && parsed.valid) selectView(search ? 'governance' : lastWorkspaceView.current)
+          return true
+        }}
+        navigation={activeGroup !== 'governance' ? (
+          <DevQualityChecksNavigation
             value={activeGroup}
-            onChange={(group) =>
-              selectView(group === 'workspace' ? lastWorkspaceView.current : group)
-            }
+            onChange={(group) => {
+              if (group === 'closeout') navigate('/__dev/testing?view=closeout', { state: location.state })
+              else selectView(group === 'workspace' ? lastWorkspaceView.current : group)
+            }}
             disabled={!parsed.valid}
-            compact
-            className="erp-dev-quality-tabs"
           />
-        }
+        ) : null}
         tools={
           <Button
             className="erp-dev-workbench-tools"
@@ -453,6 +455,7 @@ export default function DevQualityGatesPage() {
                 onClick={() =>
                   setSearchParams(new URLSearchParams({ view: DEFAULT_VIEW }), {
                     replace: true,
+                    state: location.state,
                   })
                 }
               >
@@ -465,8 +468,8 @@ export default function DevQualityGatesPage() {
         <section
           className="erp-dev-quality-group-panel"
           id={`quality-gates-group-panel-${activeGroup}`}
-          role="tabpanel"
-          aria-labelledby={`quality-gates-group-tab-${activeGroup}`}
+          role={activeGroup === 'governance' ? undefined : 'tabpanel'}
+          aria-labelledby={activeGroup === 'governance' ? undefined : `quality-gates-group-tab-${activeGroup}`}
         >
           <div className={`erp-dev-testing-scope${activeGroup === 'workspace' ? ' erp-dev-quality-local-scope' : ''}`}>
             <DevTestingEnvironment compact={activeGroup === 'workspace'} context={getQualityGateEnvironment(activeView, standalone)} />

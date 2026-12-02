@@ -705,6 +705,44 @@ func addRuntimeProcessSelection(in *CustomerConfigPublishInput, processKey, proc
 			PoolKey: catalog.PoolKey, RoleKey: item.roleKey, Strategy: ApprovalMemberStrategyPrimary, Priority: 100, Enabled: true,
 		})
 	}
+	switch processKey {
+	case ProcessKeySalesOrderAcceptance:
+		addCustomerProcessTestPool(in, "approval.sales_order", "sales_orders", BossRoleKey, PermissionSalesOrderRead)
+		addCustomerProcessTestPool(in, "order_review", "sales_orders", SalesRoleKey, PermissionWorkflowTaskComplete)
+		addCustomerProcessTestPool(in, "order_review", "sales_orders", SalesRoleKey, PermissionSalesOrderRead)
+		if variantKey == CustomerProcessVariantSalesApprovalEngineeringPMC {
+			addCustomerProcessTestPool(in, "engineering_data", "sales_orders", EngineeringRoleKey, PermissionWorkflowTaskComplete)
+			addCustomerProcessTestPool(in, "engineering_data", "sales_orders", EngineeringRoleKey, PermissionSalesOrderRead)
+			addCustomerProcessTestPool(in, "engineering_data", "sales_orders", EngineeringRoleKey, PermissionSalesOrderEngineeringUpdate)
+			addCustomerProcessTestPool(in, "engineering_data", "sales_orders", EngineeringRoleKey, PermissionBOMActivate)
+		}
+	case ProcessKeyMaterialSupply:
+		addCustomerProcessTestPool(in, "approval.purchase_order", "purchase_orders", BossRoleKey, PermissionPurchaseOrderRead)
+	case ProcessKeyFinishedGoodsDelivery:
+		addCustomerProcessTestPool(in, "approval.shipment_finance", "shipments", FinanceRoleKey, PermissionShipmentRead)
+		addCustomerProcessTestPool(in, "shipment_finance_release", "shipments", FinanceRoleKey, PermissionFinanceReceivableConfirm)
+	}
+}
+
+func addCustomerProcessTestPool(in *CustomerConfigPublishInput, poolKey, moduleKey, roleKey, capability string) {
+	if !slices.ContainsFunc(in.RoleProfiles, func(profile RoleProfileInput) bool { return profile.RoleKey == roleKey }) {
+		in.RoleProfiles = append(in.RoleProfiles, RoleProfileInput{RoleKey: roleKey, DisplayName: roleKey})
+	}
+	if !slices.ContainsFunc(in.WorkPools, func(pool WorkPoolInput) bool { return pool.PoolKey == poolKey }) {
+		in.WorkPools = append(in.WorkPools, WorkPoolInput{PoolKey: poolKey, ModuleKey: moduleKey, DisplayName: poolKey})
+	}
+	if !slices.ContainsFunc(in.WorkPoolMemberships, func(member WorkPoolMembershipInput) bool {
+		return member.PoolKey == poolKey && member.RoleKey == roleKey
+	}) {
+		in.WorkPoolMemberships = append(in.WorkPoolMemberships, WorkPoolMembershipInput{PoolKey: poolKey, RoleKey: roleKey, Priority: 100, Enabled: true})
+	}
+	if !slices.ContainsFunc(in.AccessEntitlements, func(entitlement AccessEntitlementInput) bool {
+		return entitlement.RoleKey == roleKey && entitlement.CapabilityKey == capability && entitlement.ScopeType == "customer" && entitlement.ScopeValue == in.CustomerKey
+	}) {
+		in.AccessEntitlements = append(in.AccessEntitlements, AccessEntitlementInput{
+			RoleKey: roleKey, CapabilityKey: capability, ScopeType: "customer", ScopeValue: in.CustomerKey, Enabled: true,
+		})
+	}
 }
 
 func TestCustomerConfigUsecasePublishActivateAndEffectiveSession(t *testing.T) {

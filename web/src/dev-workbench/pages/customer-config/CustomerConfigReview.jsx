@@ -1,15 +1,19 @@
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
 import { Button, Space, Tag, Typography } from 'antd'
 import AppModal from '@/common/components/modal/AppModal'
+import AppSelect from '@/common/components/select/AppSelect'
 import DevTaskNav from '../../components/DevTaskNav.jsx'
 import { WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from '../../components/WorkbenchPattern.jsx'
 import { AssetsPanel } from './AssetsPanel.jsx'
 import CustomerConfigExportPanel from './CustomerConfigExportPanel.jsx'
 import { CustomerExtensionRegistry } from './CustomerExtensionRegistry.jsx'
+import { CustomerConfigRelations } from './CustomerConfigRelations.jsx'
 import { CustomerPackageContents } from './CustomerPackageContents.jsx'
 import { DiffPanel } from './DiffPanel.jsx'
 import { ReviewEvidence } from './ReviewEvidence.jsx'
 import { guardItemLabel, RegistryCheckItem, StatusTag } from './presentation.jsx'
+import { buildCustomerConfigDevOverview } from '../../config/devCustomerConfig.mjs'
+import { buildCustomerConfigFieldRows } from './customerConfigFieldRows.mjs'
 import {
   CUSTOMER_CONFIG_REVIEW_TABS,
   DETAIL_EVIDENCE,
@@ -71,9 +75,17 @@ function OtherProcessDrafts({ summary, registryChecks }) {
 }
 
 export function CustomerConfigReview({
-  route, disabled, onlyOverrides, onOnlyOverridesChange, onUpdateDraftProcesses, onPrepareProcessCandidate,
+  route, disabled, onUpdateDraftProcesses, onPrepareProcessCandidate,
 }) {
   const { overview, activeSection, activeDetail } = route
+  const baseline = useMemo(() => route.baselineKey ? buildCustomerConfigDevOverview({ customerKey: route.baselineKey }) : null, [route.baselineKey])
+  const baselineReady = baseline?.status === 'ready'
+  const rows = useMemo(() => buildCustomerConfigFieldRows(overview, baselineReady ? baseline : null), [overview, baseline, baselineReady])
+  const baselines = [
+    { value: '', label: '系统默认' },
+    ...overview.registeredCustomers.filter(({ customerKey }) => customerKey !== overview.customerKey)
+      .map(({ customerKey, label }) => ({ value: customerKey, label })),
+  ]
   const exportOpen = activeDetail === DETAIL_EXPORT
   const exportTrigger = useRef(null)
   const wasExportOpen = useRef(false)
@@ -116,6 +128,14 @@ export function CustomerConfigReview({
             className="erp-dev-customer-review-toolbar"
             tools={(
               <Space wrap>
+                <AppSelect
+                  label="比较基线"
+                  aria-label="比较基线"
+                  value={baselineReady ? route.baselineKey : ''}
+                  options={baselines}
+                  onChange={route.selectBaseline}
+                  disabled={disabled}
+                />
                 <Tag color={hasIssues ? 'error' : 'success'}>{hasIssues ? '包结构受阻' : '包结构检查通过'}</Tag>
                 <Button disabled={disabled} onClick={() => route.selectDetail(DETAIL_EVIDENCE)}>校验与来源</Button>
                 <Button
@@ -155,23 +175,27 @@ export function CustomerConfigReview({
           >
             {activeSection === REVIEW_FIELDS ? (
               <DiffPanel
-                overview={overview}
+                rows={rows}
+                baseline={baselineReady}
+                route={route}
                 disabled={disabled}
-                onlyOverrides={onlyOverrides}
-                onOnlyOverridesChange={onOnlyOverridesChange}
                 onOpenPreview={() => route.selectDetail(DETAIL_PREVIEW)}
               />
             ) : null}
             {activeSection === REVIEW_FLOW ? (
-              <Suspense fallback={<p role="status">正在载入客户包的流程定义</p>}>
-                <CustomerStrategyReview
-                  summary={customerPackageSummary}
-                  disabled={disabled}
-                  onUpdateDraftProcesses={onUpdateDraftProcesses}
-                  onPrepareProcessCandidate={onPrepareProcessCandidate}
-                  onOpenReference={() => route.selectDetail(DETAIL_STRATEGY)}
-                />
-              </Suspense>
+              <>
+                <CustomerConfigRelations route={route} rows={rows} disabled={disabled} />
+                <Suspense fallback={<p role="status">正在载入客户包的流程定义</p>}>
+                  <CustomerStrategyReview
+                    summary={customerPackageSummary}
+                    disabled={disabled}
+                    onUpdateDraftProcesses={onUpdateDraftProcesses}
+                    onPrepareProcessCandidate={onPrepareProcessCandidate}
+                    onOpenReference={() => route.selectDetail(DETAIL_STRATEGY)}
+                  />
+                </Suspense>
+                <DiffPanel rows={rows} baseline={baselineReady} route={route} disabled={disabled} />
+              </>
             ) : null}
             {activeSection === REVIEW_EXTENSIONS ? (
               <CustomerExtensionRegistry summary={customerPackageSummary} disabled={disabled} />

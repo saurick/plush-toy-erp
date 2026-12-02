@@ -102,9 +102,9 @@ export async function assertChainNodeFilters(page, editor, assert) {
   await expect(firstSource).toBeFocused()
   await expect(firstSource).toHaveAccessibleDescription(/销售 · 协同任务/u)
   await expect(firstSource).not.toHaveAttribute('aria-current', 'true')
-  await editor.getByRole('tab', { name: '浏览流程', exact: true }).click()
+  await editor.getByRole('tab', { name: '链路探索', exact: true }).click()
   await expect(items).toBeHidden()
-  await editor.getByRole('tab', { name: '编辑视图', exact: true }).click()
+  await editor.getByRole('tab', { name: '设计草稿', exact: true }).click()
   await expect(branch).toHaveAttribute('aria-expanded', 'true')
   assert.equal(
     await read(),

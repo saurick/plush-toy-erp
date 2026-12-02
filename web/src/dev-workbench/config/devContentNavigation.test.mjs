@@ -33,6 +33,9 @@ const ruleDocuments = new Map([
   ['components/quality-gates/ServerCiJobGuideDrawer.jsx', ['scripts/qa/README.md']],
 ])
 const contextualTargets = new Map([
+  ['components/DevIntegrationArchitecture.jsx', [/^`\$\{DEV_DEVELOPMENT_RESOURCES_ROUTE\}\?view=relationships&example=architecture`$/u]],
+  ['components/DevWorkbenchJourney.jsx', ['step.detail.to']],
+  ['components/DevWorkspaceSearchResults.jsx', ['to']],
   ['components/DevProjectRelationships.jsx', ['route']],
   ['components/DevRelationshipReading.jsx', ['source.route ?? buildDevDocsLocation(source)']],
   ['components/DevSharedComponentGuide.jsx', [
@@ -49,7 +52,10 @@ const contextualTargets = new Map([
   ['components/DevVisualizationExamples.jsx', ['DEV_FLOW_EXPLORER_ROUTE']],
   ['components/WorkbenchPattern.jsx', ['item.to']],
   ['pages/DevBusinessChainAuditPage.jsx', ['DEV_QUALITY_ROUTE']],
-  ['pages/DevTestingPage.jsx', ['to']],
+  ['pages/DevBusinessUsabilityPage.jsx', ['/__dev/business-usability?view=results']],
+  ['pages/DevTestingPage.jsx', ['to', '/__dev/delivery?view=environments']],
+  ['pages/DevWorkbenchAreaPage.jsx', ['/__dev/visualization?type=relations&example=entities', '/__dev/testing?view=server&section=targets']],
+  ['pages/customer-config/CustomerConfigImpact.jsx', [/^`\$\{DEV_TESTING_ROUTE\}\?view=coverage&coverage=business`$/u]],
 ])
 const navigationCallbacks = /\b(?:onOpenView|onOpenTopics|onExploreChain|onExploreStage|onExploreNode|onOpenRules|onOpenRecords|openRoleSettings|openChain|openDutyChain|onOpenRole|onOpenChain)\b/u
 const permissionCallbacks = /\b(?:openRoleSettings|openChain|openDutyChain|onOpenRole|onOpenChain)\b/u
@@ -172,7 +178,7 @@ test('工作台内容区只保留受控对象关联、岗位配置和规则出�
         docProperties.some(({ key, value, computed }) => !computed && key?.name === 'headingId' && ['visualization-choices', 'workbench-visualization-entries'].includes(value?.value))
       const controlledReadingLink = relative === 'components/DevReadingNavigation.jsx' &&
         expression?.type === 'Identifier' && expression.name === 'to' &&
-        source.includes('if (!isProductCoreReadingDestination(to)) return')
+        source.includes('if (!isProductCoreReadingDestination(to) && !directoryReading) return')
       const previewDeviceSupport = relative === 'components/DevUIDesignPreviewToolbar.jsx' &&
         target === routes.DEV_TASK_HANDLING_ROUTE && source.includes("const supportLabel = '设备支持范围'")
       const contextualLink = samePageState || contextualDestination || samePageExample || permissionLink || customerApprovalLink || ruleDocumentLink || actionDataDictionaryLink || relationshipDictionaryLink || skillSourceLink || skillSourceRecovery || visualizationSourceLink || controlledReadingLink || previewDeviceSupport

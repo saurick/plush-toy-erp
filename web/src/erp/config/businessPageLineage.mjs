@@ -332,6 +332,11 @@ export const businessPageFlowDefinitions = Object.freeze(
         ],
         [
           'production-progress',
+          'production-progress',
+          'create_production_material_return',
+        ],
+        [
+          'production-progress',
           'quality-inspections',
           'execute_production_wip_action',
         ],
@@ -679,6 +684,7 @@ export const businessPageFlowDefinitions = Object.freeze(
           'production-progress',
           'save_production_rework_from_completion_draft',
         ],
+        ['production-orders', 'production-orders', 'adjust_production_order_plan'],
         [
           'processing-contracts',
           'processing-contracts',
@@ -1136,6 +1142,7 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
       'create_production_material_issue_from_order',
       'create_production_completion_from_order',
       'create_production_rework_from_completion',
+      'create_production_material_return',
     ],
     sourceTypes: ['PRODUCTION_ORDER', 'PRODUCTION_FACT'],
     downstreamPageKeys: ['production-exceptions', 'inventory'],

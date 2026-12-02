@@ -27,8 +27,8 @@ const draftOverrideKeys = new Set([
   'printTemplateDefaults',
 ])
 
-function draftError(statusCode, code) {
-  return Object.assign(new Error(code), { statusCode, draftCode: code })
+function draftError(statusCode, code, blocks) {
+  return Object.assign(new Error(code), { statusCode, draftCode: code, blocks })
 }
 
 function readDraftKey(input) {
@@ -154,11 +154,12 @@ async function checkDraftProcesses(projectRoot, manifest) {
   } catch {
     throw draftError(503, 'draft_process_checker_unavailable')
   }
-  if (['draft_process_modules_blocked', 'draft_process_selection_invalid'].includes(result?.code)) {
-    throw draftError(422, result.code)
+  if (['draft_process_modules_blocked', 'draft_process_roles_blocked', 'draft_process_selection_invalid'].includes(result?.code)) {
+    throw draftError(422, result.code, result.blocks)
   }
   if (result?.code !== '' || !runtimeProcessSelections.every(({ process_key: key, variant_key: variant }) =>
-    result.nodeKeys?.[key]?.length && result.processHandoffs?.[`${key}/${variant}`]?.length)) {
+    result.nodeKeys?.[key]?.length && result.processHandoffs?.[`${key}/${variant}`]?.length &&
+    result.processContracts?.[`${key}/${variant}`]?.nodes?.length) || !result.supportedVariants?.length) {
     throw draftError(503, 'draft_process_checker_unavailable')
   }
   return {
@@ -166,6 +167,9 @@ async function checkDraftProcesses(projectRoot, manifest) {
     nodeKeys: result.nodeKeys,
     processHandoffs: result.processHandoffs,
     approvalEnabled: result.approvalEnabled,
+    processContracts: result.processContracts,
+    supportedVariants: result.supportedVariants,
+    blocks: result.blocks,
   }
 }
 

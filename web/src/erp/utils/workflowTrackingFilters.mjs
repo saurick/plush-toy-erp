@@ -1,3 +1,4 @@
+import { WorkflowTaskAttention } from '../../common/consts/statuses.generated.mjs'
 import { getWorkflowTaskSourceTypeLabel } from './dashboardTaskDisplay.mjs'
 import { TASK_BOARD_ROLE_OPTIONS } from './workflowTaskBoard.mjs'
 import { normalizeWorkCenterPageSize } from './workCenterPagination.mjs'
@@ -22,8 +23,8 @@ export const TRACKING_STATUS_OPTIONS = [
 
 export const TRACKING_ROLE_OPTIONS = [{ value: '', label: '全部当前岗位' }, ...TASK_BOARD_ROLE_OPTIONS]
 export const TRACKING_ATTENTION_OPTIONS = [
-  { value: 'overdue', label: '只看逾期' },
-  { value: 'blocked', label: '只看受阻' },
+  { value: WorkflowTaskAttention.OVERDUE, label: '只看逾期' },
+  { value: WorkflowTaskAttention.BLOCKED, label: '只看受阻' },
 ]
 export const TRACKING_SOURCE_OPTIONS = [
   { value: '', label: '全部单据类型' },

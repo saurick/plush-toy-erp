@@ -4,7 +4,6 @@ import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
 async function openTaskDetail(page, task, mobile) {
   if (mobile) await page.getByTestId('mobile-role-bottom-nav').getByRole('tab', { name: /^任务管理/u }).click()
-  else await page.getByRole('button', { name: /^常规待办，/u }).click()
   await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
   return mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
 }

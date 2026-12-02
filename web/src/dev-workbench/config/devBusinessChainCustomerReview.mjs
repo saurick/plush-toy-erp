@@ -15,14 +15,6 @@ export const DEV_BUSINESS_CHAIN_CUSTOMER_REVIEW_COMPLETION_BOUNDARY =
 export const DEV_BUSINESS_CHAIN_CUSTOMER_REVIEW_FOOTER =
   '本文件用于业务需求校对，不单独证明已经实现、发布或经甲方验收。'
 
-const ATTENTION_SCENARIO_KINDS = new Set([
-  'interruption_recovery',
-  'unauthorized',
-  'wrong_state',
-  'correction',
-  'idempotency',
-])
-
 const ATTENTION_EDGE_KINDS = new Set(['returns', 'reworks', 'reverses'])
 
 const CHAIN_KIND_LABELS = Object.freeze({
@@ -169,17 +161,6 @@ function nodeNext(chain, node) {
   ).join('；')
 }
 
-function isAttentionEdge(chain, edge) {
-  return (
-    ATTENTION_EDGE_KINDS.has(edge.kind) ||
-    asArray(edge.scenarioKeys).some((scenarioKey) =>
-      [...ATTENTION_SCENARIO_KINDS].some((kind) =>
-        scenarioKey.endsWith(`.${kind}`)
-      )
-    )
-  )
-}
-
 function buildChainDiagramSource(chain, steps, positions) {
   return buildBusinessFlowMermaid({
     ...chain,
@@ -203,106 +184,6 @@ function buildChainDiagram(chain, steps) {
     parts: Object.freeze(parts),
     legend: DIAGRAM_LEGEND,
   })
-}
-
-function describeTransition(catalog, ref) {
-  const flow = asArray(catalog.flows).find(
-    (candidate) => candidate.key === ref.machineKey
-  )
-  const from = asArray(flow?.states).find(
-    (candidate) => candidate.key === ref.from
-  )
-  const to = asArray(flow?.states).find((candidate) => candidate.key === ref.to)
-  if (!flow || !from || !to) return ''
-  return `${flow.label}：${from.label} → ${to.label}`
-}
-
-function registeredExceptionEntries(catalog, chain, scenarios) {
-  const edgeByKey = new Map(chain.edges.map((edge) => [edge.key, edge]))
-  const nodeByKey = new Map(chain.nodes.map((node) => [node.key, node]))
-  const outgoingCounts = new Map(
-    chain.nodes.map((node) => [
-      node.key,
-      chain.edges.filter((edge) => edge.from === node.key).length,
-    ])
-  )
-  const entries = []
-  for (const scenario of scenarios) {
-    const edges = scenario.stepKeys
-      .map((stepKey) => edgeByKey.get(stepKey))
-      .filter(Boolean)
-      .filter(
-        (edge) =>
-          scenario.kind !== 'happy_path' ||
-          isAttentionEdge(chain, edge) ||
-          (outgoingCounts.get(edge.from) || 0) > 1
-      )
-    for (const edge of edges) {
-      entries.push({
-        customerFacing: scenario.kind === 'happy_path'
-          ? ATTENTION_EDGE_KINDS.has(edge.kind) || (outgoingCounts.get(edge.from) || 0) > 1
-          : ['interruption_recovery', 'correction'].includes(scenario.kind),
-        priority: 1,
-        groupKey:
-          scenario.kind === 'happy_path'
-            ? `registered_branch/${edge.key}`
-            : scenario.kind,
-        text: `${scenario.kind === 'happy_path' ? '已登记业务分支' : scenario.label}：${nodeByKey.get(edge.from)?.label || '上一步'} → ${nodeByKey.get(edge.to)?.label || '下一步'}（${edge.label}）`,
-      })
-    }
-    if (scenario.kind === 'happy_path') continue
-    for (const ref of scenario.stateTransitionRefs) {
-      const text = describeTransition(catalog, ref)
-      if (text) {
-        entries.push({
-          customerFacing: ['interruption_recovery', 'correction'].includes(scenario.kind),
-          priority: 0,
-          groupKey: scenario.kind,
-          text: `${scenario.label}：${text}`,
-        })
-      }
-    }
-  }
-  const seen = new Set()
-  return entries.filter((entry) => {
-    if (!entry.text || seen.has(entry.text)) return false
-    seen.add(entry.text)
-    return true
-  })
-}
-
-function exceptionPathsForNode(catalog, chain, node) {
-  const projection = buildDevBusinessChainProjection({
-    catalog,
-    chainKey: chain.key,
-    nodeKey: node.key,
-  })
-  const entries = registeredExceptionEntries(
-    catalog,
-    chain,
-    projection.scenarios
-  )
-  return Object.freeze(
-    entries.length > 0
-      ? entries.map((entry) => entry.text)
-      : [DEV_BUSINESS_CHAIN_CUSTOMER_REVIEW_UNDEFINED]
-  )
-}
-
-function compactExceptionPaths(entries) {
-  const seenGroups = new Set()
-  const compact = []
-  for (const entry of entries.filter((item) => item.customerFacing).sort((a, b) => a.priority - b.priority)) {
-    if (seenGroups.has(entry.groupKey)) continue
-    seenGroups.add(entry.groupKey)
-    compact.push(entry.text)
-    if (compact.length >= 6) break
-  }
-  return Object.freeze(
-    compact.length > 0
-      ? compact
-      : [DEV_BUSINESS_CHAIN_CUSTOMER_REVIEW_UNDEFINED]
-  )
 }
 
 function buildChainReview(catalog, chain) {
@@ -338,27 +219,14 @@ function buildChainReview(catalog, chain) {
         })
       ),
       next: nodeNext(chain, node),
-      exceptionPaths: exceptionPathsForNode(catalog, chain, node),
     }
   })
-  const exceptionEntries = registeredExceptionEntries(
-    catalog,
-    chain,
-    chain.acceptanceScenarios
-  )
-  const normalizedExceptionPaths =
-    exceptionEntries.length > 0
-      ? exceptionEntries.map((entry) => entry.text)
-      : [DEV_BUSINESS_CHAIN_CUSTOMER_REVIEW_UNDEFINED]
-
   return Object.freeze({
     chainName: chain.label,
     chainKind: CHAIN_KIND_LABELS[chain.kind] || '业务链',
     purpose: chain.summary,
     diagram: buildChainDiagram(chain, steps),
     steps: freezeList(steps),
-    displayExceptionPaths: compactExceptionPaths(exceptionEntries),
-    exceptionPaths: Object.freeze(normalizedExceptionPaths),
   })
 }
 

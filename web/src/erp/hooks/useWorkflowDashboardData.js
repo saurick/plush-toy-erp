@@ -23,6 +23,7 @@ export default function useWorkflowDashboardData({
   scopeKey,
   taskBoardRequest,
   riskRequest = null,
+  quickCountRequest = null,
   suspended = false,
   onBeforeTaskBoardLoad,
 }) {
@@ -30,6 +31,7 @@ export default function useWorkflowDashboardData({
   const [riskResponseState, setRiskResponseState] = useState(null)
   const [taskBoardResponseState, setTaskBoardResponseState] = useState(null)
   const [taskBoardSummaryState, setTaskBoardSummaryState] = useState(null)
+  const [quickCountState, setQuickCountState] = useState(null)
   const mountedRef = useRef(false)
   const scopeKeyRef = useRef(scopeKey)
   const beginLatestRequest = useLatestRequestCoordinator()
@@ -55,7 +57,29 @@ export default function useWorkflowDashboardData({
     [scopeKey, riskRequest]
   )
 
-  const reloadTaskData = useCallback(async () => {
+  const riskKeyword = riskRequest?.keyword || ''
+  const riskFilterKey = riskRequest
+    ? JSON.stringify([riskKeyword, riskRequest.attention || ''])
+    : ''
+  const quickCountKey = quickCountRequest ? getWorkflowTaskBoardRequestKey(quickCountRequest) : ''
+  const loadQuickCount = useCallback(async () => {
+    const request = beginLatestRequest('dashboard-quick-count')
+    try {
+      if (suspended || !quickCountKey) return
+      const params = JSON.parse(quickCountKey)
+      const read = params.queue_key ? getWorkflowWorkbench : getWorkflowTaskBoard
+      const response = await read(params, { signal: request.signal })
+      if (request.isCurrent()) setQuickCountState({ scopeKey, key: quickCountKey, response })
+    } catch (error) {
+      if (!isRpcAbortError(error) && request.isCurrent()) {
+        setQuickCountState({ scopeKey, key: quickCountKey, response: null, failed: true })
+      }
+    } finally {
+      request.finish()
+    }
+  }, [beginLatestRequest, quickCountKey, scopeKey, suspended])
+
+  const loadPage = useCallback(async () => {
     const request = beginLatestRequest('dashboard-load')
     const requestScopeKey = scopeKey
     if (suspended) {
@@ -82,9 +106,17 @@ export default function useWorkflowDashboardData({
       setRiskResponseState((current) => ({
         scopeKey: requestScopeKey,
         requestKey: riskRequestKey,
+        filterKey: riskFilterKey,
+        keyword: riskKeyword,
+        attentionCounts: current?.scopeKey === requestScopeKey && current.keyword === riskKeyword
+          ? current.attentionCounts
+          : null,
+        riskTotal: current?.scopeKey === requestScopeKey && current.keyword === riskKeyword
+          ? current.riskTotal
+          : undefined,
         sort: current?.sort,
         response:
-          current?.scopeKey === requestScopeKey
+          current?.scopeKey === requestScopeKey && current.filterKey === riskFilterKey
             ? current.response
             : null,
         error: '',
@@ -122,13 +154,17 @@ export default function useWorkflowDashboardData({
           request.isCurrent() &&
           scopeKeyRef.current === requestScopeKey
         ) {
-          setRiskResponseState({
+          setRiskResponseState((current) => ({
             scopeKey: requestScopeKey,
             requestKey: riskRequestKey,
+            filterKey: riskFilterKey,
+            keyword: riskKeyword,
+            attentionCounts: riskResult.attention_counts,
+            riskTotal: !riskRequest.attention ? riskResult.total : !riskKeyword ? riskResult.counts.risk : current?.riskTotal,
             sort: riskRequest.sort,
             response: riskResult,
             error: '',
-          })
+          }))
         }
       }
       return true
@@ -156,9 +192,12 @@ export default function useWorkflowDashboardData({
           setRiskResponseState((current) => ({
             scopeKey: requestScopeKey,
             requestKey: riskRequestKey,
+            filterKey: riskFilterKey,
+            keyword: riskKeyword,
+            attentionCounts: null,
             sort: current?.sort,
             response:
-              !accessLost && current?.scopeKey === requestScopeKey
+              !accessLost && current?.scopeKey === requestScopeKey && current.filterKey === riskFilterKey
                 ? current.response
                 : null,
             error: errorMessage,
@@ -186,23 +225,38 @@ export default function useWorkflowDashboardData({
     taskBoardOptionsScope,
     riskRequest,
     riskRequestKey,
+    riskFilterKey,
+    riskKeyword,
     scopeKey,
   ])
 
   useEffect(() => {
     mountedRef.current = true
-    reloadTaskData()
+    loadPage()
     return () => {
       mountedRef.current = false
     }
-  }, [reloadTaskData])
+  }, [loadPage])
+
+  useEffect(() => {
+    loadQuickCount()
+  }, [loadQuickCount])
+
+  const reloadTaskData = useCallback(async () => {
+    const [loaded] = await Promise.all([loadPage(), loadQuickCount()])
+    return loaded
+  }, [loadPage, loadQuickCount])
 
   const currentScope = (state) => (state?.scopeKey === scopeKey ? state : null)
+  const currentRisk = currentScope(riskResponseState)
   const summary = currentScope(taskBoardSummaryState)
   const options = summary?.optionsScope === taskBoardOptionsScope ? summary.response : null
   return {
     loading,
-    riskResponseState: currentScope(riskResponseState),
+    riskResponseState: currentRisk?.filterKey === riskFilterKey ? currentRisk : null,
+    riskAttentionCounts: riskRequest && currentRisk?.keyword === riskKeyword ? currentRisk.attentionCounts : null,
+    riskTotal: riskRequest && currentRisk?.keyword === riskKeyword ? currentRisk.riskTotal : undefined,
+    quickCountState: currentScope(quickCountState)?.key === quickCountKey ? quickCountState : null,
     taskBoardResponseState: currentScope(taskBoardResponseState),
     taskBoardSummaryState: summary,
     taskBoardFilterOptions: options && {

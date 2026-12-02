@@ -59,7 +59,6 @@ import {
   isEngineeringMaterialTask,
 } from '../../utils/engineeringMaterialTask.mjs'
 import MobileTaskActionScreen from '../components/MobileTaskActionScreen.jsx'
-import { documentTaskAccess } from '../../utils/progressBoardAccess.mjs'
 import { mobileProgressAccess } from '../utils/mobileProgress.mjs'
 import MobileTaskListScreen from '../components/MobileTaskListScreen.jsx'
 import useWorkflowTaskCalendarView from '../../hooks/useWorkflowTaskCalendarView.js'
@@ -129,7 +128,10 @@ function createMobileRoleTaskViewCounters() {
   )
 }
 
-const TRACKING_TABS = [MOBILE_MAIN_TAB_KEYS.TRACKING, MOBILE_MAIN_TAB_KEYS.FOLLOWUPS, MOBILE_MAIN_TAB_KEYS.EXCEPTIONS]
+function readLinkedDocumentSnapshot(snapshot) {
+  const linked = snapshot?.value?.linked
+  return linked ? { scope: snapshot.scope, value: { linked, linkedQuery: snapshot.value.linkedQuery } } : null
+}
 
 export default function MobileRoleTasksPage() {
   const calendarState = useWorkflowTaskCalendarView()
@@ -150,29 +152,22 @@ export default function MobileRoleTasksPage() {
     () => mobileProgressAccess(adminProfile, activeRoleKey),
     [activeRoleKey, adminProfile]
   )
-  const documentAccess = documentTaskAccess(adminProfile, activeRoleKey)
-  const canGroupTasks = canMountCustomerRuntime(adminProfile) && (documentAccess.supervise || documentAccess.roles.length > 0)
   const runtimeBuildIdentity = useRuntimeBuildIdentity()
   const canMountCustomerTasks = canMountCustomerRuntime(adminProfile)
   const canViewApprovalInbox = canViewWorkflowApprovalInbox(adminProfile)
-  const canViewTracking = hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ)
+  const canReadTasks = hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ)
+  const trackingSource = useMemo(() => canReadTasks ? readMobileTrackingSource(location.search) : null, [canReadTasks, location.search])
   const taskAccessIdentity =
     adminAccessRequestIdentity(adminProfile)
   const taskAccessScopeKey = `${activeRoleKey}|access:${taskAccessIdentity}|${canMountCustomerTasks ? 'ready' : 'blocked'}`
-  const [documentSnapshot, setDocumentSnapshot] = useState(() => window.history.state?.mobileDocumentTasks)
+  const [documentSnapshot, setDocumentSnapshot] = useState(() => readLinkedDocumentSnapshot(window.history.state?.mobileDocumentTasks))
   const documentState = documentSnapshot?.scope === taskAccessScopeKey ? documentSnapshot.value : {}
   const changeDocumentState = useCallback((change) => setDocumentSnapshot((current) => ({
-    scope: taskAccessScopeKey, value: { ...(current?.scope === taskAccessScopeKey ? current.value : {}), ...change },
+    scope: taskAccessScopeKey,
+    value: { ...(current?.scope === taskAccessScopeKey ? current.value : {}), ...change },
   })), [taskAccessScopeKey])
   const initialHistoryStateRef = useRef(readMobileTaskHistoryState())
   const initialHistoryCandidate = initialHistoryStateRef.current
-  const [trackingOriginSnapshot, setTrackingOriginSnapshot] = useState(() => initialHistoryCandidate.mobileTrackingOrigin)
-  const trackingOrigin = trackingOriginSnapshot?.scope === taskAccessScopeKey && (
-    [MOBILE_MAIN_TAB_KEYS.TODO, MOBILE_MAIN_TAB_KEYS.DONE].includes(trackingOriginSnapshot.tab)
-  ) ? trackingOriginSnapshot : null
-  const trackingTaskTab = trackingOrigin?.tab || MOBILE_MAIN_TAB_KEYS.TODO
-  const trackingReturnRef = useRef(null)
-  const [documentTasksReady, setDocumentTasksReady] = useState(false)
   const defaultMainTabKey = progressAccess.enabled && progressAccess.global
     ? MOBILE_MAIN_TAB_KEYS.PROGRESS
     : MOBILE_MAIN_TAB_KEYS.TODO
@@ -185,8 +180,8 @@ export default function MobileRoleTasksPage() {
       initialHistoryCandidate[MOBILE_TASK_HISTORY_SCOPE_KEY] || ''
     ).trim() ===
     mobileTaskQueryScope(taskAccessScopeKey, initialTaskQueryOptions)
-  const initialMainTabKey = readMobileTrackingSource(location.search) && canViewTracking
-    ? MOBILE_MAIN_TAB_KEYS.TRACKING
+  const initialMainTabKey = trackingSource
+    ? MOBILE_MAIN_TAB_KEYS.SOURCE_TRACKING
     : initialHistoryMatchesQuery
     ? mobileTaskHistoryChoice(
         initialHistoryCandidate[MOBILE_TASK_HISTORY_MAIN_TAB_KEY],
@@ -197,20 +192,16 @@ export default function MobileRoleTasksPage() {
   const [requestedMainTabKey, setActiveMainTabKey] = useState(initialMainTabKey)
   const activeMainTabKey =
     (requestedMainTabKey === MOBILE_MAIN_TAB_KEYS.PROGRESS && !progressAccess.enabled)
-    || (requestedMainTabKey === MOBILE_MAIN_TAB_KEYS.DOCUMENTS && !(documentState.linked?.scope === taskAccessScopeKey && canViewTracking))
-    || (TRACKING_TABS.includes(requestedMainTabKey) && !canViewTracking)
+    || (requestedMainTabKey === MOBILE_MAIN_TAB_KEYS.DOCUMENTS && !(documentState.linked?.scope === taskAccessScopeKey && canReadTasks))
+    || (requestedMainTabKey === MOBILE_MAIN_TAB_KEYS.SOURCE_TRACKING && !trackingSource)
       ? MOBILE_MAIN_TAB_KEYS.TODO
       : requestedMainTabKey
-  const trackingActive = TRACKING_TABS.includes(activeMainTabKey)
-  const documentGrouped = canGroupTasks && documentState.grouped === true &&
-    (activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DONE || (activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO && calendarState.layout !== 'calendar'))
-  const taskListTab = trackingActive ? trackingTaskTab : activeMainTabKey
-  const activeTaskQueryPageKey = mobileTaskQueryPageKey(taskListTab)
+  const activeTaskQueryPageKey = mobileTaskQueryPageKey(activeMainTabKey)
   const [taskQueryOptionsByPage, setTaskQueryOptionsByPage] = useState(() =>
     readMobileTaskQueryPages(
       initialHistoryCandidate,
       taskAccessScopeKey,
-      mobileTaskQueryPageKey(TRACKING_TABS.includes(initialMainTabKey) ? trackingTaskTab : initialMainTabKey),
+      mobileTaskQueryPageKey(initialMainTabKey),
       initialTaskQueryOptions
     )
   )
@@ -280,7 +271,6 @@ export default function MobileRoleTasksPage() {
   const lastFocusedTaskIDRef = useRef(
     initialHistoryState[MOBILE_TASK_HISTORY_TASK_KEY] || null
   )
-  const documentOpenerRef = useRef(null)
   const currentTaskScreenRef = useRef(initialHistoryScreen)
   const restoringHistoryTaskRef = useRef(
     Boolean(
@@ -367,10 +357,10 @@ export default function MobileRoleTasksPage() {
   const activeTaskViewKey = useMemo(
     () =>
       resolveMobileRoleTaskViewKey({
-        mainTabKey: taskListTab,
+        mainTabKey: activeMainTabKey,
         filterKey: visibleActiveFilterKey,
       }),
-    [taskListTab, visibleActiveFilterKey]
+    [activeMainTabKey, visibleActiveFilterKey]
   )
   const activeTaskSlot = taskSlots[activeTaskViewKey]
   const taskFeedbackScopeRef = useRef('')
@@ -721,12 +711,11 @@ export default function MobileRoleTasksPage() {
     (options = {}) => {
       const normalizedOptions =
         options && typeof options === 'object' ? options : {}
-      if (documentGrouped) setSearchRefreshKey((current) => current + 1)
       return loadTaskView(activeTaskViewKey, {
         showRefreshFeedback: normalizedOptions.showRefreshFeedback === true,
       })
     },
-    [activeTaskViewKey, documentGrouped, loadTaskView]
+    [activeTaskViewKey, loadTaskView]
   )
 
   const loadMoreActiveTaskView = useCallback(
@@ -862,18 +851,17 @@ export default function MobileRoleTasksPage() {
     ]
   )
 
-  const trackingKeepsTaskList = trackingActive && [MOBILE_MAIN_TAB_KEYS.TODO, MOBILE_MAIN_TAB_KEYS.DONE].includes(trackingOrigin?.tab)
   useEffect(() => {
-    if (!listSearchOpen && !trackingKeepsTaskList && !documentGrouped) return
+    if (!listSearchOpen) return
     const refreshSearch = () => {
-      if (listSearchOpen || documentGrouped) setSearchRefreshKey((current) => current + 1)
-      if (trackingKeepsTaskList || [MOBILE_MAIN_TAB_KEYS.TODO, MOBILE_MAIN_TAB_KEYS.DONE, MOBILE_MAIN_TAB_KEYS.MESSAGES].includes(activeMainTabKey)) {
+      setSearchRefreshKey((current) => current + 1)
+      if ([MOBILE_MAIN_TAB_KEYS.TODO, MOBILE_MAIN_TAB_KEYS.DONE, MOBILE_MAIN_TAB_KEYS.MESSAGES].includes(activeMainTabKey)) {
         refreshTasksAfterMutation({ refreshList: true }).catch(() => {})
       }
     }
     window.addEventListener(WORKFLOW_TASKS_CHANGED, refreshSearch)
     return () => window.removeEventListener(WORKFLOW_TASKS_CHANGED, refreshSearch)
-  }, [activeMainTabKey, documentGrouped, listSearchOpen, refreshTasksAfterMutation, trackingKeepsTaskList])
+  }, [activeMainTabKey, listSearchOpen, refreshTasksAfterMutation])
 
   const roleLabel = getMobileRoleLabel(activeRoleKey)
   const { loading } = activeTaskSlot
@@ -993,7 +981,7 @@ export default function MobileRoleTasksPage() {
     restoringHistoryTaskRef.current = Boolean(restoredTaskID)
     restoreListStateRef.current = !restoredScreen
     setActiveMainTabKey(
-      mobileTaskHistoryChoice(
+      trackingSource ? MOBILE_MAIN_TAB_KEYS.SOURCE_TRACKING : mobileTaskHistoryChoice(
         initialHistoryCandidate[MOBILE_TASK_HISTORY_MAIN_TAB_KEY],
         Object.values(MOBILE_MAIN_TAB_KEYS),
         MOBILE_MAIN_TAB_KEYS.TODO
@@ -1040,6 +1028,7 @@ export default function MobileRoleTasksPage() {
     restoreActionReceipt,
     taskScopeKey,
     selectedTaskID,
+    trackingSource,
   ])
 
   const { flush: flushMobileTaskDraftHistory, backup: backupMobileTaskDraft } =
@@ -1220,7 +1209,7 @@ export default function MobileRoleTasksPage() {
   )
 
   const handleSelectTaskID = useCallback(
-    async (taskID, { linked = false, progressPosition, documentOpener } = {}) => {
+    async (taskID, { linked = false, progressPosition } = {}) => {
       if (selectedTaskID !== taskID && taskFormLeaveGuard.current && !(await taskFormLeaveGuard.current())) return
       if (progressPosition && linked && selectedTaskID !== taskID) {
         const previous = window.history.state || {}
@@ -1245,7 +1234,6 @@ export default function MobileRoleTasksPage() {
           Number(scrollContainerRef.current?.scrollTop || 0)
         )
         lastFocusedTaskIDRef.current = taskID
-        documentOpenerRef.current = documentOpener || null
       }
       clearActionReceipt()
       setDetailAction(null)
@@ -1259,7 +1247,7 @@ export default function MobileRoleTasksPage() {
 
   const materialDraftRef = useRef(initialHistoryState[MOBILE_TASK_HISTORY_MATERIAL_DRAFT_KEY] || null)
   const trackingActionDraftRef = useRef(null)
-  const fromTracking = [MOBILE_MAIN_TAB_KEYS.TRACKING, MOBILE_MAIN_TAB_KEYS.FOLLOWUPS].includes(activeMainTabKey)
+  const fromTracking = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.SOURCE_TRACKING
   const materialDraftScopeRef = useRef(taskAccessScopeKey)
   const materialBusyRef = useRef(false)
   const materialTaskSettled =
@@ -1687,7 +1675,7 @@ approvedQuantity: detailApprovedQuantityValue,
       const restoredTab = historyState[MOBILE_TASK_HISTORY_MAIN_TAB_KEY]
       if (restoredTab === MOBILE_MAIN_TAB_KEYS.DOCUMENTS || restoredTab === MOBILE_MAIN_TAB_KEYS.PROGRESS) {
         setActiveMainTabKey(restoredTab)
-        setDocumentSnapshot(historyState.mobileDocumentTasks)
+        setDocumentSnapshot(readLinkedDocumentSnapshot(historyState.mobileDocumentTasks))
       }
       historyLoadedTaskCountsRef.current = readMobileRoleTaskLoadedCounts(
         historyState[MOBILE_TASK_HISTORY_LOADED_COUNTS_KEY],
@@ -1805,20 +1793,17 @@ approvedQuantity: detailApprovedQuantityValue,
     listScrollTopRef.current = scrollTop
   }, [])
 
-  const toggleTracking = (lastView) => {
-    if (trackingActive) {
-      trackingReturnRef.current = trackingOrigin
-      restoreListStateRef.current = Boolean(trackingOrigin)
-      setActiveMainTabKey(trackingTaskTab)
-      return
+  useEffect(() => {
+    if (trackingSource) setActiveMainTabKey(MOBILE_MAIN_TAB_KEYS.SOURCE_TRACKING)
+  }, [trackingSource])
+
+  const changeListView = (tab) => {
+    if (fromTracking) {
+      const search = new URLSearchParams(location.search)
+      for (const key of ['tracking', 'track_source_type', 'track_source_id']) search.delete(key)
+      navigate({ pathname: location.pathname, search: search.toString(), hash: location.hash }, { replace: true })
     }
-    setTrackingOriginSnapshot({
-      scope: taskAccessScopeKey,
-      tab: activeMainTabKey,
-      top: scrollContainerRef.current?.scrollTop || 0,
-    })
-    if (documentGrouped) setDocumentTasksReady(false)
-    setActiveMainTabKey(lastView)
+    setActiveMainTabKey(tab)
   }
 
   useLayoutEffect(() => {
@@ -1831,34 +1816,22 @@ approvedQuantity: detailApprovedQuantityValue,
     }
     const scrollContainer = scrollContainerRef.current
     if (!scrollContainer) return
-    const trackingReturn = trackingReturnRef.current
-    const restoringTrackingList = trackingReturn?.scope === taskAccessScopeKey && trackingReturn.tab === activeMainTabKey
-    if (documentGrouped && !documentTasksReady) return
-    if (restoringTrackingList) {
-      const awaitingResults = !documentGrouped && !activeTaskSlot.loaded && !activeTaskSlot.error && !(activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO && calendarState.layout === 'calendar')
-      if (awaitingResults) return
-    }
     const maximumScrollTop = Math.max(
       0,
       scrollContainer.scrollHeight - scrollContainer.clientHeight
     )
     const restoredScrollTop = Math.min(
-      restoringTrackingList ? trackingReturn.top : listScrollTopRef.current,
+      listScrollTopRef.current,
       maximumScrollTop
     )
     scrollContainer.scrollTop = restoredScrollTop
-    trackingReturnRef.current = null
     restoreListStateRef.current = false
-    if (restoringTrackingList) return
     const focusedTaskID = String(lastFocusedTaskIDRef.current || '')
     const taskCard = Array.from(
       scrollContainer.querySelectorAll('[data-mobile-task-id]')
     ).find((card) => card.dataset.mobileTaskId === focusedTaskID)
-    const opener = documentOpenerRef.current
-    documentOpenerRef.current = null
     const focusTarget =
-      (opener?.isConnected && opener) ||
-      taskCard?.querySelector('[data-document-task-entry], .erp-task-card__open') ||
+      taskCard?.querySelector('.erp-task-card__open') ||
       scrollContainer.querySelector('[data-testid="mobile-role-list-heading"]')
     // 条件重读只恢复列表位置，保留搜索框或筛选面板内的操作焦点。
     const searchHasFocus = document.activeElement?.closest('[role="search"], .erp-mobile-list-search-trigger')
@@ -1869,8 +1842,6 @@ approvedQuantity: detailApprovedQuantityValue,
     activeTaskSlot.loaded,
     actionReceipt,
     calendarState.layout,
-    documentGrouped,
-    documentTasksReady,
     listSearchVisible,
     activeFilterKey,
     activeMainTabKey,
@@ -1887,7 +1858,6 @@ approvedQuantity: detailApprovedQuantityValue,
       {
         ...window.history.state,
         mobileDocumentTasks: documentSnapshot,
-        mobileTrackingOrigin: trackingOrigin,
         [MOBILE_TASK_HISTORY_MAIN_TAB_KEY]: activeMainTabKey,
         [MOBILE_TASK_HISTORY_MESSAGE_TAB_KEY]: activeMessageTabKey,
         [MOBILE_TASK_HISTORY_FILTER_KEY]: activeFilterKey,
@@ -1903,7 +1873,6 @@ approvedQuantity: detailApprovedQuantityValue,
     )
   }, [
     documentSnapshot,
-    trackingOrigin,
     activeMainTabKey,
     activeMessageTabKey,
     activeFilterKey,
@@ -1930,18 +1899,14 @@ approvedQuantity: detailApprovedQuantityValue,
   const progressEntry = window.history.state?.[MOBILE_TASK_HISTORY_PROGRESS_KEY]
   const fromTaskProgress = progressEntry?.scope === taskAccessScopeKey && progressEntry.taskID === selectedTaskID && progressEntry.fromProgress
   const taskDetailBackLabel = fromTaskProgress ? '返回原任务进度' : listSearchVisible ? '返回搜索结果' :
-    activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DOCUMENTS ? '返回单据任务' : documentGrouped ? '返回单据汇总' : activeMainTabKey === MOBILE_MAIN_TAB_KEYS.EXCEPTIONS
-      ? window.history.state?.mobileWorkflowExceptions?.query?.view === 'tasks'
-        ? '返回关联待办'
-        : '返回异常跟踪'
-      : fromTracking
+    activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DOCUMENTS ? '返回单据任务' : fromTracking
       ? '返回流程跟踪'
       : activeMainTabKey === MOBILE_MAIN_TAB_KEYS.PROGRESS
       ? window.history.state?.mobileProgress?.selection?.section === 'tasks'
         ? '返回关联任务'
         : '返回进度'
       : '返回任务列表'
-  const taskReceiptBackLabel = listSearchVisible || documentGrouped || isLinkedTaskTab(activeMainTabKey) ? taskDetailBackLabel : null
+  const taskReceiptBackLabel = listSearchVisible || isLinkedTaskTab(activeMainTabKey) ? taskDetailBackLabel : null
 
   const sourceCollaborationActions = workflowTaskCollaborationModes([
     ...(selectedCanComplete ? ['complete'] : []),
@@ -2230,20 +2195,16 @@ render,
         handleSelectTaskID(task.id, { linked: true })
       }}
       />}
-      {(!screen || listSearchOpen || documentGrouped) && <MobileTaskListScreen
+      {(!screen || listSearchOpen) && <MobileTaskListScreen
         calendarState={calendarState}
         key={taskAccessScopeKey}
         progressAccess={progressAccess}
-        canGroupTasks={canGroupTasks}
-        documentGrouped={documentGrouped}
         documentState={documentState}
         onDocumentChange={changeDocumentState}
-        onDocumentResultsReady={setDocumentTasksReady}
-        onTrackingToggle={toggleTracking}
-        trackingTaskTab={trackingTaskTab}
+        trackingSource={trackingSource}
         accessScopeKey={taskAccessScopeKey}
         activeRoleKey={activeRoleKey}
-        onOpenLinkedTask={(taskID, documentOpener) => handleSelectTaskID(taskID, { linked: true, documentOpener })}
+        onOpenLinkedTask={(taskID) => handleSelectTaskID(taskID, { linked: true })}
         activeFilterKey={visibleActiveFilterKey}
         activeMainTabKey={activeMainTabKey}
         activeMessageTabKey={activeMessageTabKey}
@@ -2256,7 +2217,6 @@ render,
         authoritativeTaskCounts={authoritativeTaskCounts}
         taskStatusCounts={activeTaskSlot.error ? null : activeTaskSlot.status_counts}
         canViewApprovalInbox={canViewApprovalInbox}
-        canViewTracking={canViewTracking}
         canEnterDesktop={canEnterDesktop === true}
         doneTasks={doneTasks}
         filterItems={filterItems}
@@ -2289,7 +2249,7 @@ render,
         scrollContainerRef={scrollContainerRef}
         selectedTask={selectedTask}
         setActiveFilterKey={changeTaskFilter}
-        setActiveMainTabKey={setActiveMainTabKey}
+        setActiveMainTabKey={changeListView}
         setActiveMessageTabKey={changeRiskFilter}
         setDetailAction={setDetailAction}
         setSelectedTaskID={handleSelectTaskID}

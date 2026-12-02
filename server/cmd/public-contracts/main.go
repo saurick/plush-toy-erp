@@ -527,6 +527,7 @@ func collectCatalog(root string, review bool) (catalog, error) {
 	}
 	for _, source := range []struct{ path, prefix, export string }{
 		{"biz/workflow_task_board.go", "WorkflowTaskBoardSort", "WorkflowTaskBoardSort"},
+		{"biz/workflow_tracking.go", "WorkflowTaskAttention", "WorkflowTaskAttention"},
 		{"biz/business_progress.go", "BusinessProgressSort", "BusinessProgressSort"},
 		{"biz/sales_order_summary.go", "WorkbenchSummarySort", "WorkbenchSummarySort"},
 		{"biz/warehouse_production_work.go", "WarehouseProductionKind", "WarehouseProductionKind"},

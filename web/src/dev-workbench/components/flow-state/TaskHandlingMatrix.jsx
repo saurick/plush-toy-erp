@@ -1,6 +1,6 @@
-import React, { useLayoutEffect, useMemo, useRef } from 'react'
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, Tag } from 'antd'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import Table from '@/common/components/table/AppTable'
 import AppSelect from '@/common/components/select/AppSelect'
 import {
@@ -12,6 +12,7 @@ import { workflowTaskActionInput } from '../../../erp/utils/workflowTaskActionCo
 import { getRoleDisplayName } from '../../../erp/utils/roleKeys.mjs'
 import BusinessActionRelations from './BusinessActionRelations.jsx'
 import TaskHandlingFilters from './TaskHandlingFilters.jsx'
+import TaskHandlingExample, { TASK_HANDLING_EXAMPLES } from './TaskHandlingExample.jsx'
 
 import { PermissionCode, PermissionLabel } from '../../../common/consts/permissions.generated.mjs'
 import { DEV_PAGINATION } from '../../config/devPagination.mjs'
@@ -38,21 +39,39 @@ const INPUT_RULE_ROWS = [
 
 export default function TaskHandlingMatrix({ businessCatalog }) {
   const [params, setParams] = useSearchParams()
+  const { state } = useLocation()
+  const [example, setExample] = useState('')
+  const [receipts, setReceipts] = useState({})
+  const exampleOpener = useRef(null)
+  const openExample = (key, trigger) => {
+    exampleOpener.current = trigger
+    setExample(key)
+  }
+  const closeExample = () => {
+    const target = exampleOpener.current
+    setExample('')
+    requestAnimationFrame(() => {
+      if (target?.isConnected) target.focus({ preventScroll: true })
+    })
+  }
   const surface = useRef(null)
   const previousStage = useRef('')
   const listPosition = useRef(null)
 
-  const { role, kind, mobile, stage, action, page } = readTaskHandlingSearch(params)
+  const { role, kind, mobile, stage, action, page, q, examples } = readTaskHandlingSearch(params)
   const rows = TASK_HANDLING_ROWS
   const selected = rows.find((row) => row.key === stage)
+  const exampleRow = rows.find((row) => row.key === example)
   const filtered = rows.filter(
     (row) =>
       (!role || row.roleKeys.includes(role)) &&
       (!kind || row.kind === kind) &&
-      (!mobile || row.mobile === mobile)
+      (!mobile || row.mobile === mobile) &&
+      (!examples || TASK_HANDLING_EXAMPLES[row.key]) &&
+      (!q || `${row.label} ${row.group} ${row.input} ${row.handoff} ${TASK_HANDLING_EXAMPLES[row.key]?.source || ''}`.toLocaleLowerCase().includes(q.toLocaleLowerCase()))
   )
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / TASK_HANDLING_PAGE_SIZE)))
-  const update = (values) => setParams((before) => patchTaskHandlingSearch(before, values))
+  const update = (values) => setParams((before) => patchTaskHandlingSearch(before, values), { state })
   const patch = (key, value) =>
     update({
       [key]: value,
@@ -103,7 +122,12 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
       description={selected.group}
       data-task-detail
       tabIndex={-1}
-      tools={<Button onClick={returnToList}>返回任务清单</Button>}
+      tools={(
+        <>
+          {TASK_HANDLING_EXAMPLES[selected.key] ? <Button onClick={(event) => openExample(selected.key, event.currentTarget)}>办理示例</Button> : null}
+          <Button onClick={returnToList}>返回任务清单</Button>
+        </>
+      )}
     >
       <p>
         {selected.scope ||
@@ -198,12 +222,16 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
   return (
     <section ref={surface} tabIndex={-1} className="erp-dev-task-matrix" aria-label="任务清单">
       <TaskHandlingFilters
-        values={{ role, kind, mobile }}
+        values={{ role, kind, mobile, q, examples }}
         onChange={patch}
         onClear={() => update({
           role: null,
           kind: null,
           mobile: null,
+          q: null,
+          examples: null,
+          stage: null,
+          action: null,
           page: null,
         })}
       />
@@ -240,6 +268,16 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
                   {row.label}
                 </Button>
                 <small className="erp-dev-task-matrix__stage-group">{row.group}</small>
+                {TASK_HANDLING_EXAMPLES[row.key] ? (
+                  <Button
+                    type="link"
+                    size="small"
+                    aria-label={`${receipts[row.key] ? '查看模拟回执' : '办理示例'} ${row.label}`}
+                    onClick={(event) => openExample(row.key, event.currentTarget)}
+                  >
+                    {receipts[row.key] ? '查看模拟回执' : '办理示例'}
+                  </Button>
+                ) : null}
               </>
             ),
           },
@@ -283,6 +321,16 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
           },
         ]}
       />}
+      {exampleRow && params.get('view') !== 'rules' ? (
+        <TaskHandlingExample
+          key={example}
+          row={exampleRow}
+          roleName={getRoleDisplayName(role || exampleRow.roleKeys[0])}
+          receipt={receipts[example]}
+          onSave={(receipt) => setReceipts((current) => ({ ...current, [example]: receipt }))}
+          onClose={closeExample}
+        />
+      ) : null}
     </section>
   )
 }

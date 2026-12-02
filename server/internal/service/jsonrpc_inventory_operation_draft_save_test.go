@@ -18,11 +18,14 @@ func TestInventoryOperationDraftSaveJSONRPCKeepsServerTruthAndStrictParams(t *te
 	data, client := openInventoryRepoTestData(t, "jsonrpc_inventory_operation_draft_save")
 	fixtures := createInventoryTestFixtures(t, ctx, client)
 	logger := log.NewStdLogger(io.Discard)
-	uc := biz.NewInventoryUsecase(datarepo.NewInventoryRepo(data, logger))
+	repo := datarepo.NewInventoryRepo(data, logger)
+	uc := biz.NewInventoryUsecase(repo)
+	operationUC := biz.NewInventoryOperationUsecase(repo)
 	dispatcher := newInventoryJSONRPCTestData(data, workflowJSONRPCAdmin(
 		[]string{biz.WarehouseRoleKey},
 		biz.PermissionWarehouseAdjustmentCreate,
 	))
+	dispatcher.inventoryOperationUC = operationUC
 	dispatcher.customerConfigUC = biz.NewCustomerConfigUsecase(newServiceCustomerConfigRepo())
 	const configRevision = "2026.08.09.inventory-operation-draft-save"
 	configParams := customerConfigPublishParamsForRevision(t, configRevision)
@@ -38,7 +41,7 @@ func TestInventoryOperationDraftSaveJSONRPCKeepsServerTruthAndStrictParams(t *te
 		t.Fatal(err)
 	}
 	expected, counted := decimal.NewFromInt(10), decimal.NewFromInt(8)
-	created, err := uc.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{
+	created, err := operationUC.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{
 		OperationNo: "CC-RPC-SAVE", OperationType: biz.InventoryOperationCycleCount,
 		Reason: "月盘", IdempotencyKey: "cc-rpc-save", CreatedBy: 7,
 		Items: []biz.InventoryOperationItemCreate{{
@@ -79,7 +82,7 @@ func TestInventoryOperationDraftSaveJSONRPCKeepsServerTruthAndStrictParams(t *te
 	if err != nil || invalid == nil || invalid.Code != errcode.InvalidParam.Code {
 		t.Fatalf("strict target warehouse result=%#v err=%v", invalid, err)
 	}
-	current, err := uc.GetInventoryOperation(ctx, created.ID)
+	current, err := operationUC.GetInventoryOperation(ctx, created.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

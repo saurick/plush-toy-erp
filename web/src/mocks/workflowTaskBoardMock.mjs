@@ -1,6 +1,6 @@
 import { getBusinessDocumentSectionKey, getBusinessDocumentTypeKey } from '../erp/config/businessModules.mjs'
 import { WorkCenterPaginationPolicy } from '../common/consts/policies.generated.mjs'
-import { WorkflowTaskBoardSort } from '../common/consts/statuses.generated.mjs'
+import { WorkflowTaskAttention, WorkflowTaskBoardSort, WorkflowTaskStatus } from '../common/consts/statuses.generated.mjs'
 import { getWorkflowTaskIdentity } from '../erp/utils/workflowTaskIdentity.mjs'
 import { workflowTaskDocumentKey } from '../erp/utils/workflowTaskBoardContract.mjs'
 import { isWorkflowApprovalTask } from '../erp/utils/workflowTaskActionContract.mjs'
@@ -185,9 +185,33 @@ function compareTaskTimes(left, right, sort) {
   return sort === WorkflowTaskBoardSort.TIME_DESC ? b - a : a - b
 }
 
-export function sortWorkbenchMockTasks(tasks, sort) {
+function sortWorkbenchMockTasks(tasks, sort) {
   return tasks.sort((a, b) => compareTaskTimes(a, b, sort) ||
     normalizeText(a.task_name).localeCompare(normalizeText(b.task_name)) || compareTaskIDDescending(a, b))
+}
+
+export function buildWorkflowWorkbenchMock(queues, params, snapshotAt) {
+  const { queue_key, limit, offset, sort, keyword, attention } = params
+  let selected = queues[queue_key].filter((task) => matchesKeyword(task, keyword))
+  let attentionCounts
+  if (queue_key === 'risk') {
+    const overdue = selected.filter((task) => isTaskOverdue(task, snapshotAt))
+    const blocked = selected.filter((task) => taskStatus(task) === WorkflowTaskStatus.BLOCKED)
+    attentionCounts = { overdue: overdue.length, blocked: blocked.length }
+    if (attention === WorkflowTaskAttention.OVERDUE) selected = overdue
+    if (attention === WorkflowTaskAttention.BLOCKED) selected = blocked
+  }
+  sortWorkbenchMockTasks(selected, sort)
+  return {
+    snapshot_at: snapshotAt,
+    queue_key,
+    total: selected.length,
+    limit,
+    offset,
+    items: selected.slice(offset, offset + limit),
+    counts: { actionable: queues.actionable.length, approval: queues.approval.length, risk: queues.risk.length },
+    ...(attentionCounts && { attention_counts: attentionCounts }),
+  }
 }
 
 export function buildWorkflowTaskDocumentPageMock({ candidates, visibleTasks, params, snapshotAt }) {

@@ -2,13 +2,12 @@ import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { ReloadOutlined } from '@ant-design/icons'
 import { Button, Typography } from 'antd'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { DEV_PAGE_TITLE_BY_ROUTE, DEV_UI_DESIGN_ROUTE } from '../config/devRoutes.mjs'
 import { Loading } from '@/common/components/loading'
 import { lazyWithDynamicImportRetry } from '@/common/utils/lazyImportRetry.mjs'
-import Tabs from '@/common/components/navigation/SlidingTabs'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
+import DevTaskNav from '../components/DevTaskNav.jsx'
 import { resolveUIDesignPreviewMode, resolveUIDesignPreviewPage, UI_DESIGN_PREVIEW_MODES } from '../config/devUIDesign.mjs'
 
 const DevUIDesignPreview = lazyWithDynamicImportRetry(
@@ -28,7 +27,7 @@ const READING_VIEWS = [
 
 const SAMPLES_LABEL = '组件样例'
 const VIEWS = [
-  { key: 'preview', label: '可交互设计' },
+  { key: 'preview', label: '交互原稿' },
   { key: 'samples', label: SAMPLES_LABEL },
   ...READING_VIEWS,
 ]
@@ -161,17 +160,20 @@ export default function DevUIDesignPage() {
         className="erp-dev-ui-design-header"
         title={
           <Typography.Title level={1}>
-            {DEV_PAGE_TITLE_BY_ROUTE[DEV_UI_DESIGN_ROUTE]}
+            设计与组件
           </Typography.Title>
         }
+        primaryNavigation
         navigation={
-          <Tabs
-            activeKey={view}
-            items={VIEWS}
-            onChange={openView}
-            onTabClick={(key) => {
-              // A lazy reader can leave the previous tab visible while its URL is already active.
-              if (key === view && key !== viewFromParams(new URLSearchParams(window.location.search))) openView(key)
+          <DevTaskNav
+            ariaLabel="设计与组件视图"
+            compact
+            level="primary"
+            items={VIEWS.map(({ key, label }) => ({ value: key, label }))}
+            value={view}
+            onChange={(key) => {
+              // A lazy reader can still be on screen after the URL changes.
+              if (key !== view || key !== viewFromParams(new URLSearchParams(window.location.search))) openView(key)
             }}
           />
         }

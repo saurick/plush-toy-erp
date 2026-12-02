@@ -28,8 +28,13 @@ export default function WorkflowTaskReceipt({ task: sourceTask, events = [], sta
   const items = Array.isArray(receipt?.items) ? receipt.items : []
   return (
     <section className="workflow-task-info-card workflow-task-receipt" aria-label="办理结果" data-testid="workflow-task-action-receipt">
-      <div className="workflow-task-receipt__heading"><h2>{title || (state === 'loading' ? '正在读取办理结果' : '尚无办理结果')}</h2><Tag color={taskReadPending ? 'default' : status.color}>{taskReadPending ? '任务状态待确认' : receipt?.statusLabel || status.label}</Tag></div>
-      <p className="workflow-task-receipt__source">{getWorkflowTaskDisplayName(task)}</p>
+      <header className="workflow-task-receipt__header">
+        <div className="workflow-task-receipt__heading">
+          <h2>{title || (state === 'loading' ? '正在读取办理结果' : '尚无办理结果')}</h2>
+          <Tag color={taskReadPending ? 'default' : status.color}>{taskReadPending ? '任务状态待确认' : receipt?.statusLabel || status.label}</Tag>
+        </div>
+        <p className="workflow-task-receipt__source">{getWorkflowTaskDisplayName(task)}</p>
+      </header>
       {state === 'loading' && !receipt ? <Spin size="small" /> : state === 'error' && !receipt ? <Alert type="warning" message="办理结果暂时无法读取" /> : null}
       {(receipt || result) ? (
         <dl>

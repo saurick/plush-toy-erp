@@ -124,7 +124,7 @@ export function createDashboardTaskScenarios({
       verify: async (page) => {
         for (const [status, label] of [['done', '已完成'], ['rejected', '已驳回'], ['withdrawn', '已撤回']]) {
           if (status !== 'done') {
-            await page.getByRole('button', { name: /^(全部待办|全部分类)$/u, exact: true }).click()
+            await page.getByRole('button', { name: /^(全部待办|全部可见)，/u }).click()
             await page.waitForFunction(() => !new URLSearchParams(location.search).has('status'))
             await page.locator('.erp-task-board-filters').getByRole('button', { name: /^筛选/ }).click()
             const filters = page.getByRole('dialog', { name: '筛选条件', exact: true })
@@ -141,8 +141,8 @@ export function createDashboardTaskScenarios({
           assert.equal(await rows.count(), 1, '刷新恢复分类、状态与匹配记录')
           await page.screenshot({ path: path.resolve(outputDir, `task-board-terminal-${status}.png`) })
         }
-        await page.getByRole('button', { name: /^(全部待办|全部分类)$/u, exact: true }).click()
-        await page.getByRole('button', { name: /^(全部待办|全部分类)$/u, exact: true, pressed: true }).waitFor()
+        await page.getByRole('button', { name: /^(全部待办|全部可见)，/u }).click()
+        await page.getByRole('button', { name: /^(全部待办|全部可见)，/u, pressed: true }).waitFor()
         await page.waitForFunction(() => !new URLSearchParams(location.search).has('status'))
         assert.equal(await page.locator('.erp-task-board-lane--all').count(), 1)
         await assertNoHorizontalOverflow(page)
@@ -296,9 +296,8 @@ export function createDashboardTaskScenarios({
         await page
           .getByRole('region', { name: '任务管理', exact: true })
           .waitFor({ state: 'visible' })
-        await expectText(page, '常规待办')
-        await expectText(page, '异常处理')
-        await expectText(page, '到期提醒')
+        await expectText(page, '全部可见')
+        await expectText(page, '进行中')
         await expectText(page, '已结束')
         await assertTextAbsent(page, '内部来源')
         await assertNoDuplicatedAdminPageTitle(page, {
@@ -361,7 +360,9 @@ export function createDashboardTaskScenarios({
         await extraFilters.waitFor({ state: 'hidden' })
         assert.match(await moreFilters.innerText(), /筛选 · \d+/u)
         assert.match(await moreFilters.getAttribute('aria-label'), /^筛选，已应用 \d+ 项$/u)
-        await page.getByRole('button', { name: /异常处理/ }).click()
+        await page.getByRole('button', { name: /^全部可见，/u }).click()
+        await page.getByRole('tab', { name: '待我处理', exact: true }).click()
+        await page.getByRole('button', { name: /^异常待办，/u }).click()
         await page.waitForFunction(() => {
           const params = new URLSearchParams(location.search)
           return params.get('lane') === 'exception' && !params.has('status')
@@ -388,7 +389,7 @@ export function createDashboardTaskScenarios({
         await layoutSearch.fill('')
         await layoutSearch.press('Enter')
         await page
-          .getByRole('button', { name: /^(全部待办|全部分类)$/u, exact: true })
+          .getByRole('button', { name: /^(全部待办|全部可见)，/u })
           .click()
         await page
           .locator(
@@ -403,7 +404,7 @@ export function createDashboardTaskScenarios({
           scenarioName: 'erp-task-board-desktop',
         })
         const taskScopeFilter = page.locator('.erp-task-board-scope-filter')
-        await expectText(taskScopeFilter, '全部任务')
+        await expectText(taskScopeFilter, '任务查询')
         await expectText(taskScopeFilter, '待我审批')
         await taskScopeFilter.getByText('待我审批', { exact: true }).click()
         await page.waitForFunction(
@@ -935,7 +936,7 @@ export function createDashboardTaskScenarios({
         } finally {
           await page.unroute('**/rpc/workflow', approvalReceiptContextRoute)
         }
-        await taskScopeFilter.getByText('全部任务', { exact: true }).click()
+        await taskScopeFilter.getByText('任务查询', { exact: true }).click()
         await page.waitForFunction(
           () =>
             new URL(window.location.href).searchParams.get('mode') !==
@@ -1056,10 +1057,7 @@ export function createDashboardTaskScenarios({
         )
         await page.getByRole('button', { name: '刷新当前页' }).click()
         const actionableOverviewLane = page.locator('.erp-task-board-lane--all')
-        await page
-          .locator('.erp-task-progress-rail__item[data-lane="actionable"] .erp-task-progress-rail__value')
-          .filter({ hasText: /^38$/ })
-          .waitFor({ state: 'visible', timeout: 10_000 })
+        await page.getByRole('button', { name: /^进行中，共 [1-9]\d* 项$/u }).waitFor()
         assert.equal(
           await actionableOverviewLane.locator('.erp-task-table-row').filter({ hasText: /看板分页测试任务|看板跳转测试任务/ }).count(),
           20,
@@ -1076,7 +1074,7 @@ export function createDashboardTaskScenarios({
         await page.locator('.erp-task-board-lane--all tr[data-task-id]').first().waitFor()
         assert.equal(new URL(page.url()).searchParams.get('page'), '2', '刷新保留全部列表页码')
         assert.deepEqual(await page.locator('.erp-task-board-lane--all tr[data-task-id]').evaluateAll((rows) => rows.map((row) => row.dataset.taskId)), allSecondPage, '刷新恢复全部列表同一页')
-        await page.getByRole('button', { name: '全部分类', exact: true }).click()
+        await page.getByRole('button', { name: /^全部可见，/u }).click()
         await page.waitForFunction(() => !new URLSearchParams(location.search).has('page') && document.querySelector('.erp-task-board-lanes')?.getAttribute('aria-busy') === 'false')
         await page.setViewportSize({ width: 1920, height: 1080 })
         await assertDashboardTaskBoardLayout(page, {
@@ -1191,7 +1189,10 @@ export function createDashboardTaskScenarios({
             return false
           }
         })
-        await page.locator('.erp-task-progress-rail__item[data-lane="actionable"]').click()
+        await moreFilters.click()
+        const classificationField = extraFilters.getByRole('group', { name: '任务分类', exact: true })
+        await classificationField.getByRole('button', { name: '常规待办', exact: true }).click()
+        await extraFilters.getByRole('button', { name: '收起', exact: true }).click()
         await focusedTaskBoardRequest
         await page
           .locator('.erp-task-board-lanes[aria-busy="true"]')
@@ -1208,9 +1209,7 @@ export function createDashboardTaskScenarios({
           !partialRefreshDuring.outerLoading &&
             partialRefreshDuring.laneLoadingCount === 1 &&
             partialRefreshDuring.lanesBusy === 'true' &&
-            partialRefreshDuring.activeLabels.join(',') === '常规待办' &&
-            partialRefreshDuring.metricValues.join(',') ===
-              partialRefreshBefore.metricValues.join(',') &&
+            partialRefreshDuring.activeLabels.join(',') === '全部可见' &&
             Math.abs(
               partialRefreshDuring.summaryTop - partialRefreshBefore.summaryTop
             ) <= 1 &&
@@ -1579,9 +1578,7 @@ export function createDashboardTaskScenarios({
           })
         }
         await page.setViewportSize({ width: 1440, height: 900 })
-        await page
-          .getByRole('button', { name: /^(全部待办|全部分类)$/u, exact: true })
-          .click()
+        await page.getByRole('button', { name: '清空筛选', exact: true }).click()
         await page.waitForFunction(() => {
           const params = new URLSearchParams(window.location.search)
           return (
@@ -2661,8 +2658,8 @@ payload: {},
           .getByRole('region', { name: '任务管理', exact: true })
           .waitFor({ state: 'visible' })
         await expectText(page, '任务管理')
-        await expectText(page, '常规待办')
-        await expectText(page, '到期提醒')
+        await expectText(page, '全部可见')
+        await expectText(page, '进行中')
         await assertTextAbsent(page, '当前选中任务')
         await assertNoDuplicatedAdminPageTitle(page, {
           scenarioName: 'erp-task-board-mobile',
@@ -2812,7 +2809,7 @@ payload: {},
           .getByRole('region', { name: '任务管理', exact: true })
           .waitFor({ state: 'visible' })
         await expectText(page, '任务管理')
-        await expectText(page, '常规待办')
+        await expectText(page, '全部可见')
         await assertTextAbsent(page, '内部来源')
         await page.evaluate(async () => {
           const response = await fetch('/rpc/workflow', {

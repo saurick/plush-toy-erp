@@ -2,18 +2,26 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
+import SearchInput from '@/common/components/SearchInput'
 import source from '../../../../docs/engineering/可视化表达规范.md?raw'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
+import DevWorkspaceDocumentNav from '../components/DevWorkspaceDocumentNav.jsx'
+import DevTaskNav from '../components/DevTaskNav.jsx'
+import { DevReadingLink } from '../components/DevReadingNavigation.jsx'
 import { WorkbenchNotice, WorkbenchSection } from '../components/WorkbenchPattern.jsx'
 import DevVisualizationCatalog, { visualizationCatalogPrompt } from '../components/DevVisualizationCatalog.jsx'
 import { VisualizationExample, VISUALIZATION_EXAMPLES } from '../components/DevVisualizationExamples.jsx'
-import { readVisualizationChoices, resolveVisualizationChoice, resolveVisualizationExample } from '../config/devVisualization.mjs'
+import { readVisualizationChoices, readVisualizationEntries, resolveVisualizationChoice, resolveVisualizationExample } from '../config/devVisualization.mjs'
 import { DEV_PAGE_TITLE_BY_ROUTE, DEV_VISUALIZATION_ROUTE } from '../config/devRoutes.mjs'
 import { buildDevDocsLocation } from './devDocsNavigation.mjs'
 import '../styles/dev-visualization.css'
 
 const choices = readVisualizationChoices(source)
+const entries = readVisualizationEntries(source)
+const destinations = new Set(entries.flatMap(({ links }) => links.map(({ to }) => to)))
+const isVisualizationDestination = (to) => destinations.has(to)
+const DIRECTORY_VIEWS = [{ value: 'formal', label: '正式工作台图形' }, { value: 'examples', label: '教学图例' }]
 const catalogReady = choices.length === Object.keys(VISUALIZATION_EXAMPLES).length &&
   choices.every(({ value }) => Object.hasOwn(VISUALIZATION_EXAMPLES, value) && VISUALIZATION_EXAMPLES[value].length > 0)
 const catalog = choices.map((choice) => ({
@@ -25,6 +33,47 @@ const catalog = choices.map((choice) => ({
 function readEntryPosition(key) {
   const current = window.history.state
   return (current?.key ?? 'default') === key ? current?.visualizationReading : undefined
+}
+
+function WorkbenchVisualizationDirectory({ query, onQueryChange }) {
+  const keyword = query.trim().toLocaleLowerCase()
+  const results = entries.filter(({ label, links }) => !keyword || [label, ...links.map(({ name }) => name)]
+    .some((name) => name.toLocaleLowerCase().includes(keyword)))
+  return (
+    <WorkbenchSection
+      flat
+      title="正式工作台图形"
+      tools={<SearchInput allowClear placeholder="搜索正式图形" aria-label="搜索正式图形" value={query} onFilter={onQueryChange} />}
+    >
+      <div className="erp-dev-tool-table-wrap">
+        <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="正式工作台图形目录">
+          <thead><tr><th scope="col">表达</th><th scope="col">实际页面</th><th scope="col">依据与范围</th></tr></thead>
+          <tbody>
+            {results.map(({ label, links, note }) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                <td>
+                  {links.map(({ name, to }) => (
+                    <div key={to}>
+                      <DevReadingLink
+                        to={to}
+                        fromLabel="图形目录"
+                        directoryDestination={isVisualizationDestination}
+                        captureSourceContext={() => ({ visualizationQuery: query })}
+                      >{name}
+                      </DevReadingLink>
+                    </div>
+                  ))}
+                </td>
+                <td>{note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {results.length ? null : <p role="status">没有匹配的正式图形。</p>}
+      </div>
+    </WorkbenchSection>
+  )
 }
 
 function useVisualizationReading({ key, state }, category, urlQuery, rootRef) {
@@ -127,7 +176,26 @@ export default function DevVisualizationPage() {
   const [visited, setVisited] = useState(() => new Set())
   const [lastExample, setLastExample] = useState({})
   const rootRef = useRef(null)
-  const { query, changeQuery, rememberReadingPosition, source: directoryPosition } = useVisualizationReading(location, category, params.get('q') ?? '', rootRef)
+  const restored = location.state?.flowRestoreFrame?.sourceContext?.visualizationQuery
+  const { query, changeQuery, rememberReadingPosition, source: directoryPosition } = useVisualizationReading(location, category, restored ?? params.get('q') ?? '', rootRef)
+  const directoryView = active || params.get('catalog') === 'examples' ? 'examples' : 'formal'
+  const updateFormalSearch = (value) => {
+    changeQuery(value)
+    const next = new URLSearchParams(params)
+    if (value) next.set('q', value)
+    else next.delete('q')
+    if (next.toString() !== params.toString()) {
+      navigate({ search: next.toString() }, { replace: true, state: location.state, preventScrollReset: true })
+    }
+  }
+  const selectDirectoryView = (value) => {
+    if (value === directoryView) return
+    const next = new URLSearchParams(params)
+    for (const key of ['type', 'example', 'table', 'catalog', 'q']) next.delete(key)
+    if (value === 'examples') next.set('catalog', 'examples')
+    if (query) next.set('q', query)
+    navigate({ search: next.toString() }, { state: location.state })
+  }
 
   const activeValue = active?.value
   useEffect(() => {
@@ -160,6 +228,7 @@ export default function DevVisualizationPage() {
   directory.delete('type')
   directory.delete('example')
   directory.delete('table')
+  directory.set('catalog', 'examples')
   if (query) directory.set('q', query)
   else directory.delete('q')
 
@@ -168,6 +237,7 @@ export default function DevVisualizationPage() {
       <DevPageNav />
       <DevPageHeader
         title={<h1>{DEV_PAGE_TITLE_BY_ROUTE[DEV_VISUALIZATION_ROUTE]}</h1>}
+        navigation={<DevWorkspaceDocumentNav value="directory" />}
         tools={
           <>
             <Link
@@ -188,7 +258,10 @@ export default function DevVisualizationPage() {
         }
       />
       <main>
-        {!catalogReady ? (
+        <DevTaskNav compact idPrefix="dev-visualization-directory" ariaLabel="图形目录内容" items={DIRECTORY_VIEWS} value={directoryView} onChange={selectDirectoryView} />
+        <div role="tabpanel" id={`dev-visualization-directory-panel-${directoryView}`} aria-labelledby={`dev-visualization-directory-tab-${directoryView}`}>
+          {directoryView === 'formal' ? <WorkbenchVisualizationDirectory query={query} onQueryChange={updateFormalSearch} /> :
+        !catalogReady ? (
           <WorkbenchNotice tone="error" title="图例目录暂不可用" description="选用规则与图例登记需要核对。" />
         ) : (
           <>
@@ -269,6 +342,7 @@ export default function DevVisualizationPage() {
             </div>
           </>
         )}
+        </div>
       </main>
     </div>
   )

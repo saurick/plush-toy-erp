@@ -179,3 +179,22 @@ export const DEV_SYSTEM_ARCHITECTURE_FULL = Object.freeze({
     edge('bridge', 'gitlab', '读取验证与发布证据', 'reference'),
   ],
 })
+
+export const DEV_DEPLOYMENT_TOPOLOGY = Object.freeze({
+  nodes: [
+    node('public', '应用入口', '公网入口按登记的环境和部署版本读回；容器健康和公网可达性分别检查。', 'entry', 'delivery'),
+    DEV_SYSTEM_ARCHITECTURE_FULL.nodes.find(({ id }) => id === 'web'),
+    DEV_SYSTEM_ARCHITECTURE_SUMMARY.nodes.find(({ id }) => id === 'application'),
+    database,
+    storage,
+    DEV_SYSTEM_ARCHITECTURE_FULL.nodes.find(({ id }) => id === 'backup'),
+  ],
+  edges: [
+    edge('public', 'web', '访问页面'),
+    edge('web', 'application', '代理业务请求'),
+    edge('application', 'postgres', '业务事务'),
+    edge('application', 'attachments', '读取与保存附件'),
+    edge('postgres', 'backup', '数据库备份'),
+    edge('attachments', 'backup', '附件备份'),
+  ],
+})

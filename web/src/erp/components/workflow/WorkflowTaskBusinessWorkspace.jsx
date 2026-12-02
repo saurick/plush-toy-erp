@@ -120,7 +120,8 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
   }, [actual, needsBusinessProcess, profile.id, result, retry])
   const currentBusinessProcess = businessProcess?.task === actual && businessProcess.profileID === profile.id && businessProcess.result === result ? businessProcess : null
   const sameBusinessProcessSource = businessProcess?.task?.id === actual?.id && businessProcess?.task?.source_type === actual?.source_type && businessProcess?.task?.source_id === actual?.source_id && businessProcess?.profileID === profile.id
-  const readOnly = sourceOnly || (device === 'mobile' && taskNeedsDesktop(actual)) || currentResult?.taskReadState === 'error' || !canHandleWorkflowTaskBusiness(actual, profile, access, currentBusinessProcess?.failed ? null : currentBusinessProcess?.context)
+  const inventoryReview = mode === 'inventory'
+  const readOnly = sourceOnly || inventoryReview || (device === 'mobile' && taskNeedsDesktop(actual)) || currentResult?.taskReadState === 'error' || !canHandleWorkflowTaskBusiness(actual, profile, access, currentBusinessProcess?.failed ? null : currentBusinessProcess?.context)
   const commands = useMemo(() => sourceOnly ? [] : mobileTaskRelatedCommands(actual, profile, access.sourceAccess, { readOnly: readOnly || device === 'mobile' }).filter((item) => contract.relatedKinds.includes(item.kind)), [sourceOnly, actual, profile, access.sourceAccess, readOnly, device, contract])
   const command = commands.find((item) => item.kind === mode)
   useEffect(() => {
@@ -273,12 +274,12 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
       task: actual,
       overviewTask: expected,
       mode,
-      contract: sourceOnly ? { ...contract, actionKeys: [] } : contract,
+      contract: sourceOnly || inventoryReview ? { ...contract, actionKeys: [] } : contract,
       readOnly,
       sourceOnly,
       processing: readingResult,
       formEditing,
-      information,
+      information: inventoryReview ? null : information,
       sourceFailure: sourceFailure?.key === sourceReadKey ? sourceFailure : null,
       reportSourceReadError: sourceOnly ? reportSourceReadError : undefined,
       retrySource: readTaskAgain,
@@ -297,7 +298,7 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
   }), [
     parent, profile, allowedMenuPaths, sourceOnly, pageUIState, registerPageLeaveGuard,
     taskSourceParams, setTaskSourceParams, sourcePath, scope, actual, expected, taskCenterPath, entry, currentResult,
-    command, relatedReady, mode, related.source, selected, device, contract, readOnly, readingResult,
+    command, relatedReady, mode, inventoryReview, related.source, selected, device, contract, readOnly, readingResult,
     formEditing, information, sourceFailure, sourceReadKey, reportSourceReadError, readTaskAgain,
     controls.materialDraftRef, controls.collaborationExternal, controls.onCollaboration, reportBusinessBusy,
     actionHost, onResult, openResult, navigate, confirmLeave,

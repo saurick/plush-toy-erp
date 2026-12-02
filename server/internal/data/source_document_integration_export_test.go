@@ -101,7 +101,9 @@ func IntegrationInventoryTransfer(t *testing.T, d *Data, client *ent.Client, act
 	ctx := context.Background()
 	f := createInventoryPostgresFixtures(t, ctx, client)
 	to := createTestWarehouse(t, ctx, client, "SIM-TO-"+f.suffix)
-	uc := biz.NewInventoryUsecase(NewInventoryRepo(d, log.NewStdLogger(io.Discard)))
+	repo := NewInventoryRepo(d, log.NewStdLogger(io.Discard))
+	uc := biz.NewInventoryUsecase(repo)
+	operationUC := biz.NewInventoryOperationUsecase(repo)
 	_, err := uc.ApplyInventoryTxnAndUpdateBalance(ctx, &biz.InventoryTxnCreate{
 		SubjectType: biz.InventorySubjectMaterial, SubjectID: f.materialID, WarehouseID: f.warehouseID,
 		UnitID: f.unitID, TxnType: biz.InventoryTxnIn, Direction: 1, Quantity: decimal.NewFromInt(10),
@@ -110,7 +112,7 @@ func IntegrationInventoryTransfer(t *testing.T, d *Data, client *ent.Client, act
 	if err != nil {
 		t.Fatal(err)
 	}
-	op, err := uc.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{
+	op, err := operationUC.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{
 		OperationNo: "SIM-TRANSFER-" + f.suffix, OperationType: biz.InventoryOperationTransfer,
 		Reason: "模拟 WMS 仓间调拨", CreatedBy: actorID, IdempotencyKey: "sim-transfer-" + f.suffix,
 		Items: []biz.InventoryOperationItemCreate{{LineNo: "1", SubjectType: biz.InventorySubjectMaterial, SubjectID: f.materialID,

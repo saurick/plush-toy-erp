@@ -524,6 +524,17 @@ function matchesView(node, view) {
   return true
 }
 
+export function businessChainNodeSearchText(node) {
+  return [node.label, node.chainLabel, node.variantLabel, node.definition, ...node.searchLabels, ...node.roleLabels]
+    .join(' ')
+    .toLocaleLowerCase()
+}
+
+function nodeMatchesTerms(node, terms) {
+  const searchable = businessChainNodeSearchText(node)
+  return terms.every((term) => searchable.includes(term))
+}
+
 export function filterBusinessChainEntries(
   library,
   filters = {},
@@ -549,19 +560,7 @@ export function filterBusinessChainEntries(
           (!chain || node.chainKey === chain) &&
           (!role || node.roles.includes(role)) &&
           (!allowedIds || allowedIds.has(node.id)) &&
-          terms.every((term) =>
-            [
-              node.label,
-              node.chainLabel,
-              node.variantLabel,
-              node.definition,
-              ...node.searchLabels,
-              ...node.roleLabels,
-            ]
-              .join(' ')
-              .toLocaleLowerCase()
-              .includes(term)
-          )
+          (!terms.length || nodeMatchesTerms(node, terms))
       ),
     }))
     .filter((entry) => entry.nodes.length)

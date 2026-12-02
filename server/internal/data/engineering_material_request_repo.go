@@ -261,7 +261,7 @@ func (r *salesOrderRepo) SubmitEngineeringMaterialRequest(ctx context.Context, i
 			return nil, biz.ErrMaterialRequestNotReady
 		}
 		if result.Status != biz.MaterialRequestApproved {
-			if _, err := r.getEngineeringMaterialTask(ctx, tx.Client(), result); err != nil {
+			if _, err := r.getEngineeringMaterialTask(ctx, tx.Client(), result, biz.EngineeringMaterialTaskGroup(result.Status)); err != nil {
 				return nil, err
 			}
 		}
@@ -376,7 +376,10 @@ func (r *salesOrderRepo) ReviewEngineeringMaterialRequest(ctx context.Context, i
 	if err != nil {
 		return nil, err
 	}
-	if in.Action == "FINANCE_APPROVE" && row.Status == biz.MaterialRequestApproved && row.FinanceReviewedBy != nil && *row.FinanceReviewedBy == in.ActorID && sameOptionalString(current.FinanceReviewNote, in.Note) {
+	if in.Action == "FINANCE_APPROVE" && row.Status == biz.MaterialRequestApproved {
+		if err := r.verifyEngineeringMaterialFinanceReplay(ctx, tx.Client(), current, in); err != nil {
+			return nil, err
+		}
 		return current, nil
 	}
 	if row.Version != in.ExpectedVersion {

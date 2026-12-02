@@ -24,7 +24,6 @@ import './customer-config/customer-config-workflow.css'
 const { Title } = Typography
 
 function CustomerConfigTaskContent({ route, operations }) {
-  const [onlyOverrides, setOnlyOverrides] = useState(true)
   const { overview, activeTask, focusTestApply } = route
   const { isMutationRunning } = operations
 
@@ -33,7 +32,7 @@ function CustomerConfigTaskContent({ route, operations }) {
   if (activeTask === VALIDATION_TASK) {
     return (
       <ValidationPanel
-        importSummary={overview.importSummary}
+        route={route}
         dryRunState={operations.dryRunState}
         applyState={operations.applyState}
         focusApply={focusTestApply}
@@ -75,8 +74,6 @@ function CustomerConfigTaskContent({ route, operations }) {
     <CustomerConfigReview
       route={route}
       disabled={isMutationRunning}
-      onlyOverrides={onlyOverrides}
-      onOnlyOverridesChange={setOnlyOverrides}
       onUpdateDraftProcesses={canCreateLocalCustomerDraft(globalThis.location?.hostname) ? operations.requestUpdateDraftProcesses : undefined}
       onPrepareProcessCandidate={canCreateLocalCustomerDraft(globalThis.location?.hostname) ? operations.requestProcessCandidate : undefined}
     />
@@ -120,6 +117,7 @@ export default function DevCustomerConfigPage() {
             </Space>
           </div>
         }
+        primaryNavigation
         navigation={
           !isMissingCustomer ? (
             <DevTaskNav
@@ -127,7 +125,7 @@ export default function DevCustomerConfigPage() {
               level="primary"
               idPrefix="dev-customer"
               className="erp-dev-customer-journey"
-              ariaLabel="客户配置工作任务"
+              ariaLabel="客户配置视图"
               items={CUSTOMER_CONFIG_TASKS}
               value={activeTask}
               onChange={(task) => {

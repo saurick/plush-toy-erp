@@ -46,6 +46,7 @@ export default function BusinessActionRelations({
           <AppSelect
             aria-label="关联动作"
             label="关联动作"
+            allowClear={false /* 不可清空：关系图和办理条件必须对应一个关联动作。 */}
             value={action.key}
             virtual={false}
             options={actions.map((item) => ({

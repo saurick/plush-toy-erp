@@ -2,8 +2,11 @@ import {
   DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
   DEV_CUSTOMER_CONFIG_ROUTE,
   DEV_FLOW_EXPLORER_ROUTE,
+  DEV_PERMISSION_RELATIONSHIPS_ROUTE,
   DEV_PRODUCT_CORE_ROUTE,
   DEV_STATUS_FLOWS_ROUTE,
+  DEV_TASK_HANDLING_ROUTE,
+  DEV_TESTING_ROUTE,
   DEV_VERSION_CENTER_ROUTE,
   devFlowExplorerChainURL,
 } from './devRoutes.mjs'
@@ -11,6 +14,9 @@ import { chainStepAuditURL } from './devBusinessChainVerification.mjs'
 import { CHAIN_AUDIT_BATCH_PATTERN } from './devBusinessChainAudit.mjs'
 import { DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS } from './devBusinessChainStepContracts.mjs'
 import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
+import { ROLE_KEY_BY_POOL } from '../../../../config/catalog/customerWorkPoolRoles.mjs'
+import { DEV_DELIVERY_TARGETS } from './devDelivery.mjs'
+import { TASK_HANDLING_ROWS } from './devTaskHandling.mjs'
 
 // References join the capability ledger to existing chains; they carry no status or rules.
 export const PRODUCT_CORE_CHAIN_REFERENCES = Object.freeze([
@@ -60,6 +66,18 @@ export function isProductCoreReadingDestination(value) {
   if (url.pathname === DEV_CUSTOMER_CONFIG_ROUTE) {
     return onlyKeys(['customer', 'view', 'section']) && query.get('view') === 'preflight' &&
       query.get('section') === 'flow' && DEV_FLOW_STATE_CATALOG.overlays.some(({ key }) => key === query.get('customer'))
+  }
+  if (url.pathname === DEV_PERMISSION_RELATIONSHIPS_ROUTE) {
+    return onlyKeys(['target', 'tab']) && query.get('tab') === 'details' &&
+      Object.values(ROLE_KEY_BY_POOL).includes(query.get('target'))
+  }
+  if (url.pathname === DEV_TESTING_ROUTE) {
+    return onlyKeys(['view', 'section', 'target']) && query.get('view') === 'server' && query.get('section') === 'targets' &&
+      (!query.has('target') || DEV_DELIVERY_TARGETS.some(({ key }) => key === query.get('target')))
+  }
+  if (url.pathname === DEV_TASK_HANDLING_ROUTE) {
+    return onlyKeys(['role', 'stage']) && TASK_HANDLING_ROWS.some(({ key, roleKeys }) =>
+      key === query.get('stage') && roleKeys.includes(query.get('role')))
   }
   return url.pathname === DEV_VERSION_CENTER_ROUTE && onlyKeys(['view']) && query.get('view') === 'history'
 }

@@ -471,7 +471,7 @@ export function createCustomerSessionScenarios({
           if (request.url().endsWith('/rpc/workflow') && request.postDataJSON()?.method === 'get_workbench') riskRequests.push(request)
         })
         await page.goto(new URL('/erp/task-board?view=risk', page.url()).href)
-        await page.getByRole('tab', { name: '全部任务', selected: true }).waitFor()
+        await page.getByRole('tab', { name: '任务查询', selected: true }).waitFor()
         await page.waitForURL((url) => !url.searchParams.has('view'))
         assert.equal(await page.getByRole('tab', { name: '风险任务', exact: true }).count(), 0)
         assert.equal(riskRequests.length, 0)

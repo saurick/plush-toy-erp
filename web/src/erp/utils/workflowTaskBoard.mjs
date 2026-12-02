@@ -1,12 +1,16 @@
 import { workflowTaskPayload } from './workflowTaskPayload.mjs'
 import { businessDocumentSectionOptions, getBusinessDocumentSectionKey, getBusinessDocumentTypeKey } from '../config/businessModules.mjs'
-import { WorkflowTaskBoardSort, WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
+import { WorkflowTaskAttention, WorkflowTaskBoardSort, WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
 import { WORK_CENTER_DEFAULT_PAGE_SIZE, normalizeWorkCenterPageSize } from './workCenterPagination.mjs'
 import { WORKFLOW_TASK_DUE_OPTIONS } from './workflowTaskListFilters.mjs'
 import { isCompleteDateRange } from './filterDateRange.mjs'
 import { isWorkflowHistoryDateFilter } from './workflowRoleTaskHistory.mjs'
 import { DISCOVERY_FILTER_KEYS, DISCOVERY_REQUEST_KEYS, normalizeTaskDiscoveryFilters, taskDiscoveryRequest } from './workflowTaskDiscovery.mjs'
-import { getWorkflowTaskDueStatus } from './workflowDashboardStats.mjs'
+import {
+  getWorkflowTaskDueStatus,
+  isEscalatedWorkflowTask,
+  isHighPriorityWorkflowTask,
+} from './workflowDashboardStats.mjs'
 import { isTerminalWorkflowTask } from './workflowTaskLifecycle.mjs'
 import {
   getWorkflowTaskReason as resolveWorkflowTaskReason,
@@ -61,7 +65,7 @@ export function buildWorkflowTaskBoardRoleOptions(ownerRoleKeys = []) {
 
 export const TASK_BOARD_DUE_OPTIONS = WORKFLOW_TASK_DUE_OPTIONS
 
-export function getWorkflowTaskBoardStatusOptions(lane = 'all', mode = 'all') {
+export function getWorkflowTaskBoardStatusOptions(lane = 'all', mode = 'all', range = 'all') {
   const values = {
     actionable: ['all', 'ready'],
     exception: ['all', 'ready', 'blocked'],
@@ -71,7 +75,7 @@ export function getWorkflowTaskBoardStatusOptions(lane = 'all', mode = 'all') {
   return TASK_BOARD_STATUS_OPTIONS.filter(
     (option) =>
       (!values || values.includes(option.value)) &&
-      (mode !== 'todo' || !['done', 'rejected', 'withdrawn'].includes(option.value))
+      ((mode === 'all' && range !== 'open') || !isTerminalWorkflowTask({ task_status_key: option.value }))
   )
 }
 
@@ -132,7 +136,7 @@ export const TASK_BOARD_LANE_DEFINITIONS = Object.freeze([
   },
   {
     key: 'exception',
-    title: '异常处理',
+    title: '异常待办',
     description: '质量异常决策、处置执行及阻塞任务，关联原单据和处理分支。',
     actionLabel: '查看全部异常任务',
     tagColor: 'red',
@@ -153,6 +157,61 @@ export const TASK_BOARD_LANE_DEFINITIONS = Object.freeze([
   },
 ])
 
+export const TASK_BOARD_QUICK_OPTIONS = Object.freeze({
+  todo: [
+    { value: 'all', label: '全部待办' },
+    { value: 'exception', label: '异常待办' },
+    { value: 'due', label: '到期提醒' },
+  ],
+  approval: [
+    { value: 'all', label: '全部待审批' },
+    { value: 'blocked', label: '受阻' },
+  ],
+  risk: [
+    { value: 'all', label: '全部风险' },
+    { value: WorkflowTaskAttention.OVERDUE, label: '逾期' },
+    { value: WorkflowTaskAttention.BLOCKED, label: '受阻' },
+  ],
+  all: [
+    { value: 'all', label: '全部可见' },
+    { value: 'open', label: '进行中' },
+    { value: 'finished', label: '已结束' },
+  ],
+})
+
+export function getWorkflowTaskBoardClassificationOptions(mode) {
+  const lanes = TASK_BOARD_LANE_DEFINITIONS.filter(({ key }) =>
+    mode === 'todo' ? key === 'actionable' : key !== 'finished'
+  )
+  return [{ value: 'all', label: '全部分类' }, ...lanes.map(({ key, title }) => ({ value: key, label: title }))]
+}
+
+export function getWorkflowTaskBoardShortcut({ mode, lane, status, range }) {
+  if (mode === 'todo') return ['exception', 'due'].includes(lane) ? lane : 'all'
+  if (mode === 'approval') return status === 'blocked' ? 'blocked' : 'all'
+  if (lane === 'finished') return 'finished'
+  return range === 'open' ? 'open' : 'all'
+}
+
+export function selectWorkflowTaskBoardShortcut(filters, value) {
+  const next = { ...filters, page: 1 }
+  if (next.mode === 'todo') return { ...next, lane: value }
+  if (next.mode === 'approval') {
+    return {
+      ...next,
+      status: value === 'blocked' ? 'blocked' : next.status === 'blocked' ? 'all' : next.status,
+    }
+  }
+  return {
+    ...next,
+    range: value === 'open' ? 'open' : undefined,
+    lane: value === 'finished' ? 'finished' : next.lane === 'finished' ? 'all' : next.lane,
+    status: value !== 'finished' && isTerminalWorkflowTask({ task_status_key: next.status })
+      ? 'all'
+      : next.status,
+  }
+}
+
 const FILTER_QUERY_KEYS = Object.freeze({
   period: 'period',
   dateFrom: 'date_from',
@@ -160,12 +219,14 @@ const FILTER_QUERY_KEYS = Object.freeze({
   dueDateFrom: 'due_date_from',
   dueDateTo: 'due_date_to',
   keyword: 'q',
+  riskAttention: 'risk_attention',
   status: 'status',
   role: 'role',
   due: 'due',
   sourceType: 'source',
   sourceSection: 'source_section',
   lane: 'lane',
+  range: 'range',
   sort: 'sort',
   page: 'page',
   pageSize: 'pageSize',
@@ -261,6 +322,17 @@ export function getWorkflowTaskStatusRiskTags(task = {}, nowMs = Date.now()) {
   return tags
 }
 
+export function getWorkflowTaskBoardRiskTags(task) {
+  const tags = []
+  if (isHighPriorityWorkflowTask(task)) tags.push({ key: 'priority', label: '高优先级', color: 'orange' })
+  if (task.critical_path === true || workflowTaskPayload(task).critical_path === true) {
+    tags.push({ key: 'critical', label: '关键路径', color: 'orange' })
+  }
+  if (Number(task.urge_count) > 0) tags.push({ key: 'urged', label: '已催办', color: 'orange' })
+  if (isEscalatedWorkflowTask(task)) tags.push({ key: 'escalated', label: '已升级', color: 'red' })
+  return tags
+}
+
 export function getWorkflowTaskReason(task = {}) {
   return resolveWorkflowTaskReason(task)
 }
@@ -307,10 +379,11 @@ function normalizePositiveInteger(value, fallback = 1) {
 export function normalizeWorkflowTaskBoardFilters(filters = {}) {
   const mode = ['todo', 'approval'].includes(filters.mode) ? filters.mode : 'all'
   const status = normalizeKnownFilterValue(filters.status, STATUS_FILTER_VALUES)
-  const requestedLane = mode === 'todo' && filters.lane === 'finished'
+  const range = mode === 'all' && filters.range === 'open' ? 'open' : undefined
+  const requestedLane = (mode !== 'all' || range === 'open') && filters.lane === 'finished'
     ? 'all'
     : normalizeKnownFilterValue(filters.lane, LANE_FILTER_VALUES)
-  const lane = requestedLane === 'all' && mode !== 'todo' && isTerminalWorkflowTask({ task_status_key: status })
+  const lane = requestedLane === 'all' && mode === 'all' && !range && isTerminalWorkflowTask({ task_status_key: status })
     ? 'finished'
     : requestedLane
   const due = normalizeKnownFilterValue(filters.due, DUE_FILTER_VALUES)
@@ -329,7 +402,8 @@ export function normalizeWorkflowTaskBoardFilters(filters = {}) {
     ...(hasDueDates ? { dueDateFrom, dueDateTo } : {}),
     ...(lane === 'finished' && isWorkflowHistoryDateFilter(filters) && filters.period ? { period: filters.period, dateFrom: filters.dateFrom || '', dateTo: filters.dateTo || '' } : {}),
     keyword: String(filters.keyword || '').trim(),
-    status: getWorkflowTaskBoardStatusOptions(lane, mode).some(
+    ...(Object.values(WorkflowTaskAttention).includes(filters.riskAttention) ? { riskAttention: filters.riskAttention } : {}),
+    status: (mode === 'approval' && status === 'blocked') || getWorkflowTaskBoardStatusOptions(lane, mode, range).some(
       (option) => option.value === status
     )
       ? status
@@ -343,6 +417,7 @@ export function normalizeWorkflowTaskBoardFilters(filters = {}) {
     sourceType,
     sourceSection,
     lane,
+    ...(range ? { range } : {}),
     sort: normalizeKnownFilterValue(filters.sort, SORT_VALUES, 'smart'),
     mode,
     page: normalizePositiveInteger(filters.page),
@@ -371,7 +446,8 @@ export function workflowTaskBoardExtraFilterCount(filters = {}, { calendar = fal
   return [
     normalized.period,
     ...DISCOVERY_FILTER_KEYS.map((key) => normalized[key]),
-    normalized.status !== DEFAULT_TASK_BOARD_FILTERS.status,
+    normalized.status !== DEFAULT_TASK_BOARD_FILTERS.status && !(normalized.mode === 'approval' && normalized.status === 'blocked'),
+    !calendar && normalized.lane !== 'all' && normalized.lane !== getWorkflowTaskBoardShortcut(normalized),
     normalized.role !== DEFAULT_TASK_BOARD_FILTERS.role,
     !calendar && (normalized.due !== DEFAULT_TASK_BOARD_FILTERS.due || normalized.dueDateFrom || normalized.dueDateTo),
     normalized.sourceType !== DEFAULT_TASK_BOARD_FILTERS.sourceType || normalized.sourceSection !== DEFAULT_TASK_BOARD_FILTERS.sourceSection,
@@ -391,12 +467,14 @@ export function readWorkflowTaskBoardFiltersFromSearch(searchParams = '') {
     dueDateFrom: params.get(FILTER_QUERY_KEYS.dueDateFrom),
     dueDateTo: params.get(FILTER_QUERY_KEYS.dueDateTo),
     keyword: params.get(FILTER_QUERY_KEYS.keyword),
+    riskAttention: params.get('view') === 'risk' ? params.get(FILTER_QUERY_KEYS.riskAttention) : '',
     status: params.get(FILTER_QUERY_KEYS.status),
     role: params.get(FILTER_QUERY_KEYS.role),
     due: params.get(FILTER_QUERY_KEYS.due),
     sourceType: params.get(FILTER_QUERY_KEYS.sourceType),
     sourceSection: params.get(FILTER_QUERY_KEYS.sourceSection),
     lane: params.get(FILTER_QUERY_KEYS.lane),
+    range: params.get(FILTER_QUERY_KEYS.range),
     sort: params.get(FILTER_QUERY_KEYS.sort),
     mode: params.get(FILTER_QUERY_KEYS.mode),
     page: params.get(FILTER_QUERY_KEYS.page),
@@ -424,6 +502,7 @@ export function writeWorkflowTaskBoardFiltersToSearch(
   if (normalized.keyword) {
     params.set(FILTER_QUERY_KEYS.keyword, normalized.keyword)
   }
+  if (normalized.riskAttention) params.set(FILTER_QUERY_KEYS.riskAttention, normalized.riskAttention)
   if (normalized.status !== DEFAULT_TASK_BOARD_FILTERS.status) {
     params.set(FILTER_QUERY_KEYS.status, normalized.status)
   }
@@ -442,6 +521,7 @@ export function writeWorkflowTaskBoardFiltersToSearch(
   if (normalized.lane !== DEFAULT_TASK_BOARD_FILTERS.lane) {
     params.set(FILTER_QUERY_KEYS.lane, normalized.lane)
   }
+  if (normalized.range) params.set(FILTER_QUERY_KEYS.range, normalized.range)
   if (normalized.sort !== DEFAULT_TASK_BOARD_FILTERS.sort) {
     params.set(FILTER_QUERY_KEYS.sort, normalized.sort)
   }
@@ -477,6 +557,8 @@ export function buildWorkflowTaskBoardRequest(filters = {}, { calendar = false }
   if (normalized.keyword) params.keyword = normalized.keyword
   if (normalized.status !== DEFAULT_TASK_BOARD_FILTERS.status) {
     params.status = normalized.status
+  } else if (normalized.range === 'open') {
+    params.status = 'open'
   }
   if (normalized.role !== DEFAULT_TASK_BOARD_FILTERS.role) {
     params.owner_role_key = normalized.role
@@ -518,6 +600,39 @@ export function getWorkflowTaskBoardSummaryRequestKey(request = {}) {
     ...summaryRequest
   } = request
   return getWorkflowTaskBoardRequestKey(summaryRequest)
+}
+
+export function getWorkflowTaskBoardQuickCountRequest(filters, request) {
+  const shortcut = getWorkflowTaskBoardShortcut(filters)
+  if (filters.mode === 'todo' || (filters.mode === 'all' && shortcut === 'all')) return null
+  const other = filters.mode === 'approval' && shortcut === 'all' ? 'blocked' : 'all'
+  const comparison = buildWorkflowTaskBoardRequest(selectWorkflowTaskBoardShortcut(filters, other))
+  if (getWorkflowTaskBoardSummaryRequestKey(comparison) === getWorkflowTaskBoardSummaryRequestKey(request)) return null
+  return { ...comparison, lane_key: 'all', limit: 1, offset: 0, sort: 'smart' }
+}
+
+export function getWorkflowTaskBoardQuickCounts(filters, page, comparison) {
+  const { mode, lane } = filters
+  if (mode === 'todo') return { all: page?.total, exception: page?.counts.exception, due: page?.counts.due }
+  const shortcut = getWorkflowTaskBoardShortcut(filters)
+  const totalForLane = (board) => lane === 'all' ? board?.total : board?.counts[lane]
+  if (mode === 'approval') {
+    const isBlocked = shortcut === 'blocked'
+    return {
+      all: totalForLane(isBlocked ? comparison : page),
+      blocked: totalForLane(isBlocked ? page : comparison),
+    }
+  }
+  const all = comparison === undefined ? page : comparison
+  const historyCompatible = [filters.status, filters.due].every((value) => !value || value === 'all') &&
+    !filters.dueDateFrom && !filters.dueDateTo
+  return {
+    all: lane === 'finished' ? all?.total : totalForLane(all),
+    open: shortcut === 'open' ? totalForLane(page) : all ? (
+      lane === 'all' || lane === 'finished' ? all.total - all.counts.finished : all.counts[lane]
+    ) : undefined,
+    finished: shortcut === 'finished' ? page?.counts.finished : historyCompatible ? all?.counts.finished : null,
+  }
 }
 
 export function resolveWorkflowTaskBoardResponseState(
@@ -567,7 +682,7 @@ export function buildWorkflowTaskBoardModel(response = {}, filters = {}) {
   const total = normalizeNonNegativeInteger(normalizedResponse.total)
   const selectedLane = normalizedFilters.lane
   const definition = selectedLane === 'all'
-    ? { key: 'all', title: normalizedFilters.mode === 'todo' ? '全部待办' : normalizedFilters.mode === 'approval' ? '全部审批' : '全部任务' }
+    ? { key: 'all', title: TASK_BOARD_QUICK_OPTIONS[normalizedFilters.mode].find(({ value }) => value === getWorkflowTaskBoardShortcut(normalizedFilters)).label }
     : TASK_BOARD_LANE_DEFINITIONS.find((lane) => lane.key === selectedLane)
   const responseLane = responseLanes.get(selectedLane)
   const selectedLaneModel = {

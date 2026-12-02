@@ -915,26 +915,9 @@
 
 .erp-task-progress-rail {
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: 8px;
-  overflow-x: auto;
-}
-
-.erp-task-progress-rail__item {
-  display: flex;
-  flex: 0 0 auto;
-  min-height: 38px;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 6px;
-  padding: 6px 12px;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.erp-task-progress-rail__item--all {
-  padding-inline: 14px;
 }
 
 .erp-task-progress-rail__label {
@@ -942,11 +925,9 @@
 }
 
 .erp-task-progress-rail__value {
-  min-inline-size: 3ch;
   font-size: var(--erp-font-emphasis);
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  text-align: center;
 }
 
 .erp-task-progress-rail__item[data-lane='exception']
@@ -1023,10 +1004,6 @@ button.erp-production-process__step {
   .erp-task-progress-rail {
     gap: 6px;
     padding-bottom: 3px;
-  }
-
-  .erp-task-progress-rail__item {
-    min-height: 44px;
   }
 
   .erp-business-visual-switch {

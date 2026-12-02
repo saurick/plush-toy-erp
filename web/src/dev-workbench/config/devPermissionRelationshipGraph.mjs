@@ -160,6 +160,8 @@ function graphLabel(value = '') {
 
 function createGraphBuilder() {
   const lines = ['flowchart LR']
+  const nodes = []
+  const edges = []
   let sequence = 0
 
   const addNode = (label, className, nodeType) => {
@@ -168,19 +170,23 @@ function createGraphBuilder() {
     const type = nodeType === undefined ? { account: 'account', inactive: 'account', role: 'role', source: 'rule', scope: 'scope', approval: 'task', system: 'system' }[className] : nodeType
     const tone = { inactive: 'diagramMuted', effective: 'diagramSuccess', blocked: 'diagramWarning' }[className]
     lines.push(`  ${id}["${diagramIconLabel(graphLabel(label), type)}"]${tone ? `:::${tone}` : ''}`)
+    nodes.push({ id, key: id, label, description: label })
     return id
   }
 
   const addEdge = (from, to, label = '') => {
     if (!from || !to) return
+    const id = `E${edges.length + 1}`
     lines.push(
-      `  ${from}${label ? ` -->|"${graphLabel(label)}"| ` : ' --> '}${to}`
+      `  ${from} ${id}@-->${label ? `|"${graphLabel(label)}"|` : ''} ${to}`
     )
+    const title = `${nodes.find((node) => node.id === from).label} → ${nodes.find((node) => node.id === to).label}`
+    edges.push({ id, selectId: id, key: id, from, to, label: title, description: label })
   }
 
   const finish = () => lines.join('\n')
 
-  return { addNode, addEdge, finish }
+  return { addNode, addEdge, finish, nodes, edges }
 }
 
 function accessForRole(accessByRoleKey = {}, roleKey = '') {
@@ -646,6 +652,8 @@ function emptyModel(message = '请选择要查看的岗位或账号') {
   graph.addNode(message, 'source', null)
   return {
     chart: graph.finish(),
+    nodes: graph.nodes,
+    edges: graph.edges,
     rows: [],
     contextRows: [],
     warnings: [],
@@ -1106,6 +1114,8 @@ export function buildPermissionRelationshipModel({
             ? 'projection'
             : 'ready',
     chart: graph.finish(),
+    nodes: graph.nodes,
+    edges: graph.edges,
     rows,
     contextRows: rows.filter((row) =>
       ['account', 'source', 'scope', 'approval'].includes(row.kind)

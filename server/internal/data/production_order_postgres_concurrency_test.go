@@ -23,7 +23,7 @@ import (
 
 type productionOrderPGFixture struct {
 	materialWarehouseID int
-	uc                  *biz.ProductionOrderUsecase
+	uc                  *productionOrderTestUsecases
 	factUC              *biz.OperationalFactUsecase
 	data                *Data
 	client              *ent.Client
@@ -69,7 +69,7 @@ func openProductionOrderPGFixture(t *testing.T) productionOrderPGFixture {
 	logger := log.NewStdLogger(io.Discard)
 	return productionOrderPGFixture{
 		materialWarehouseID: materialWarehouse.ID,
-		uc:                  biz.NewProductionOrderUsecase(NewProductionOrderRepo(data, logger)),
+		uc:                  newProductionOrderTestUsecases(NewProductionOrderRepo(data, logger)),
 		factUC:              biz.NewOperationalFactUsecase(NewOperationalFactRepo(data, logger)), data: data,
 		client: client, actorID: actor.ID, unitID: unitRow.ID, materialID: materialRow.ID, productID: productRow.ID,
 		skuID: skuRow.ID, salesOrderID: salesOrder.ID, salesItemID: salesItem.ID, warehouseID: warehouse.ID, suffix: suffix,

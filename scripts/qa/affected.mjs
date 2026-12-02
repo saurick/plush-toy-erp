@@ -737,6 +737,9 @@ function devBrowserScenarioNames(file) {
   const chainNavigation = /DevFlowExplorer|devFlowExplorer|devBusinessChainNavigationScenarios|TaskFulfillmentGuide|devFlowViewContext|devFlowStateQuery|DevFlowStateObservatoryPage/u.test(file)
     ? ["dev-business-chain-navigation-desktop"]
     : [];
+  const fulfillmentPorts = /FulfillmentPortsView|BusinessChainDesignDetails|[Tt]askFulfillmentGuide|devBusinessChainNodeCatalog|devBusinessChainNavigationScenarios|devFlow(?:ViewContext|StateQuery)|DevFlowStateObservatoryPage/u.test(file)
+    ? ["dev-fulfillment-ports-desktop"]
+    : [];
   const rules = /BusinessRules|business-rules|stateRules\.css|StateRulesView|FlowRuleTables|devFlowViewContext|devFlowState(?:Query|RulePresentation)|DevFlowStateObservatoryPage|devRoutes|devHub|DevWorkbenchRoutes|devRelationshipPerspectives|BusinessActionRelations|TaskFulfillmentGuide|BusinessChainViews/u.test(file)
     ? ["dev-business-rules-navigation-desktop", "dev-business-rules-context-return-desktop", "dev-business-rules-selection-recovery-desktop"]
     : [];
@@ -769,11 +772,13 @@ function devBrowserScenarioNames(file) {
     "dev-workbench-document-and-guide-menus", "dev-ui-shared-component-catalog", "dev-business-chain-design-mainline-desktop",
     "dev-quality-gates-desktop-light",
   );
-  const related = [...growth, ...relations, ...chainNavigation, ...rules, ...directory];
+  const related = [...growth, ...relations, ...chainNavigation, ...fulfillmentPorts, ...rules, ...directory];
   const mappings = [
     [/dev-workbench-shared\.css/u, ["dev-workbench-all-page-menus", "dev-workbench-document-and-guide-menus", "dev-ui-shared-component-catalog"]],
     [/BusinessChain(?:Design|Exploration|Granularity|NodeCatalog|NodeLibrary|NodeFilter|Map|Reading|Employee|Export|EdgeLabel)|businessChain(?:Design|Export)|useBusinessChainDraft|DevFlowExplorer|devFlowExplorer/u, ["dev-flow-explorer-export-desktop", "dev-flow-explorer-overview-lanes-desktop", "dev-flow-explorer-dense-fit", "dev-flow-explorer-production-routing", "dev-flow-explorer-approval-outlets", "dev-flow-explorer-reading-desktop", "dev-flow-explorer-navigation-desktop", "dev-business-chain-design-desktop", "dev-business-chain-design-fullscreen-desktop", "dev-business-chain-design-viewport-desktop", "dev-business-chain-design-mainline-desktop", "dev-business-chain-map-desktop", "dev-business-chain-map-fit-width-desktop"]],
     [/ProductCoreRelations|ReadingNavigation|dev-reading-navigation/u, ["dev-page-product-core-desktop-light", "dev-business-chain-navigation-desktop", "dev-page-business-chain-audit-desktop-light", "dev-version-center-tabs-pagination-desktop"]],
+    [/DevProductCoreCatalogReader|DevIntegrationArchitecture|DevWorkspaceDocumentNav|DevWorkspaceSearch|devWorkspaceDocumentViews/u, ["dev-workbench-catalog-reading-desktop"]],
+    [/devWorkspaceTools|DevHubPage|DevWorkbenchJourney|devWorkbenchJourneys|devWorkbenchRecent|DeliveryWorkspace|dev-overview-workflow\.css/u, ["dev-page-overview-desktop-light", "dev-workbench-tool-views-desktop", "dev-workbench-journeys-desktop", "dev-ui-design-workbench-navigation-sync"]],
     [/DevPageHeader|styles\/dev-workbench-(?:density|layout)\.css/u, ["dev-workbench-action-placement-desktop-light", "dev-workbench-density-desktop-light", "dev-ui-design-workbench-navigation-sync", "dev-version-center-tabs-pagination-desktop", "dev-version-center-plan-lifecycle-desktop"]],
     [/DevSourceReferences|dev-source-references/u, ["dev-workbench-content-desktop-light", "dev-flow-rules-complete", "dev-page-integration-desktop-light", "dev-project-skills-guidance-desktop-light"]],
     [/TaskHandling|taskHandlingMatrix|devTaskHandling/u, ["dev-page-task-handling-desktop-light"]],

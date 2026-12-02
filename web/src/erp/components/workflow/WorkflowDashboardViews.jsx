@@ -14,7 +14,8 @@ import WorkflowTaskStatusTag from './WorkflowTaskStatusTag.jsx'
 import { openWorkflowTaskRow } from '../../utils/workflowTaskEntry.mjs'
 import { BusinessSearchInput } from '../business-list/BusinessListLayout.jsx'
 import {
-  TASK_BOARD_LANE_DEFINITIONS,
+  TASK_BOARD_QUICK_OPTIONS,
+  getWorkflowTaskBoardRiskTags,
   getWorkflowTaskReason,
   getWorkflowTaskStatusRiskTags,
   readWorkflowTaskTimeSort,
@@ -36,43 +37,32 @@ export function TaskBoardSearch({ value, onSearch }) {
 }
 
 export function TaskBoardProgressRail({
-  activeLane,
+  value,
   counts,
-  ready,
-  onSelectLane,
+  countError,
+  onChange,
   mode,
 }) {
   return (
-    <nav className="erp-task-progress-rail" aria-label="任务分类">
-      <FilterChip
-        className={`erp-task-progress-rail__item erp-task-progress-rail__item--all${activeLane === 'all' ? ' is-active' : ''}`}
-        selected={activeLane === 'all'}
-        aria-label={mode === 'todo' ? '全部待办' : mode === 'approval' ? '全部审批' : '全部分类'}
-        onClick={() => onSelectLane('all')}
-      >
-        <span className="erp-task-progress-rail__label">{mode === 'todo' ? '全部待办' : mode === 'approval' ? '全部审批' : '全部分类'}</span>
-      </FilterChip>
-      {TASK_BOARD_LANE_DEFINITIONS.filter(
-        (lane) => mode !== 'todo' || lane.key !== 'finished'
-      ).map((lane) => (
-        <FilterChip
-          key={lane.key}
-          data-lane={lane.key}
-          className={`erp-task-progress-rail__item${activeLane === lane.key ? ' is-active' : ''}`}
-          selected={activeLane === lane.key}
-          removable
-          aria-label={`${lane.title}，${ready ? `${counts[lane.key]} 项` : '数量读取中'}`}
-          onClick={() =>
-            onSelectLane(activeLane === lane.key ? 'all' : lane.key)
-          }
-        >
-          <span className="erp-task-progress-rail__label">{lane.title}</span>
-          <strong className="erp-task-progress-rail__value">
-            {ready ? counts[lane.key] : '—'}
-          </strong>
-        </FilterChip>
-      ))}
-    </nav>
+    <div className="erp-task-progress-rail" role="group" aria-label={mode === 'risk' ? '关注事项' : '任务分类'}>
+      {TASK_BOARD_QUICK_OPTIONS[mode].map(({ value: option, label }) => {
+        const count = counts[option]
+        const description = count === null ? '切换后查看数量' : count !== undefined ? `共 ${count} 项` : countError ? '数量暂不可用' : '数量读取中'
+        return (
+          <FilterChip
+            key={option}
+            data-lane={option}
+            className="erp-task-progress-rail__item"
+            selected={value === option}
+            aria-label={`${label}，${description}`}
+            onClick={() => onChange(value === option ? 'all' : option)}
+          >
+            <span className="erp-task-progress-rail__label">{label}</span>
+            <strong className="erp-task-progress-rail__value">{count ?? '—'}</strong>
+          </FilterChip>
+        )
+      })}
+    </div>
   )
 }
 
@@ -230,9 +220,10 @@ export function openTaskTableRow(event, task, onOpenTask) {
   openWorkflowTaskRow(event, () => onOpenTask(task))
 }
 
-export function TaskLane({ lane, keyword = '', loading = false, sort, onSort, onOpenTask }) {
+export function TaskLane({ lane, keyword = '', loading = false, sort, onSort, onOpenTask, emptyText, snapshotAt }) {
   const tableRef = React.useRef(null)
   const sticky = useBusinessListStickyHeader(tableRef, true)
+  const nowMs = snapshotAt ? snapshotAt * 1000 : undefined
   return (
     <section
       ref={tableRef}
@@ -280,7 +271,7 @@ export function TaskLane({ lane, keyword = '', loading = false, sort, onSort, on
             width: '18%',
             render: (_, task) => (
               <div className="erp-workbench-task-cell">
-                <WorkflowTaskTiming task={task} includeKeys={['due', 'ended']} showDueRisk={!getWorkflowTaskStatusRiskTags(task).some((tag) => tag.key === 'overdue' || tag.key === 'due_soon')} />
+                <WorkflowTaskTiming task={task} includeKeys={['due', 'ended']} showDueRisk={!getWorkflowTaskStatusRiskTags(task, nowMs).some((tag) => tag.key === 'overdue' || tag.key === 'due_soon')} />
               </div>
             ),
           },
@@ -291,7 +282,10 @@ export function TaskLane({ lane, keyword = '', loading = false, sort, onSort, on
             render: (_, task) => (
               <div className="erp-workbench-task-cell">
                 <Space size={[4, 4]} wrap>
-                  {getWorkflowTaskStatusRiskTags(task).map((tag) => (
+                  {[
+                    ...getWorkflowTaskStatusRiskTags(task, nowMs),
+                    ...(lane.key === 'risk' ? getWorkflowTaskBoardRiskTags(task) : []),
+                  ].map((tag) => (
                     <WorkflowTaskStatusTag key={tag.key} color={tag.color} tone={tag.key === 'status' ? task.task_status_key : tag.key}>
                       {tag.label}
                     </WorkflowTaskStatusTag>
@@ -341,9 +335,9 @@ export function TaskLane({ lane, keyword = '', loading = false, sort, onSort, on
           emptyText: (
             <Empty
               description={
-                lane.key === 'all'
+                emptyText || (lane.key === 'all'
                   ? '当前范围暂无匹配任务'
-                  : '当前分类暂无匹配任务'
+                  : '当前分类暂无匹配任务')
               }
             />
           ),

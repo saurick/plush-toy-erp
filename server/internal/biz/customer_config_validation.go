@@ -494,6 +494,9 @@ func normalizeCustomerConfigPublishInput(in CustomerConfigPublishInput) (Custome
 	if err := validateCustomerConfigModuleClosure(in.ModuleStates); err != nil {
 		return CustomerConfigPublishInput{}, fmt.Errorf("%w: invalid module dependency closure", err)
 	}
+	if err := validateEnabledCustomerProcessCandidates(in); err != nil {
+		return CustomerConfigPublishInput{}, err
+	}
 	return in, nil
 }
 

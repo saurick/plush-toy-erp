@@ -54,6 +54,66 @@ async function assertCompactTaskDrawer(page, assert) {
   assert.ok(Math.abs(geometry.right - geometry.viewport) <= 1, 'the drawer remains anchored to the right')
 }
 
+async function assertHistoricalReceiptLayout(page, receipt, { assert, mobile, capturePath }) {
+  await receipt.getByRole('region', { name: '来源业务当前资料', exact: true }).waitFor()
+  const records = page.getByTestId('workflow-task-event-trail').filter({ visible: true })
+  const details = records.getByRole('button', { name: '查看任务已完成记录详情', exact: true })
+  await details.waitFor()
+  await waitForFiniteAnimations(page)
+
+  const geometry = await receipt.evaluate((card) => {
+    const recordsCard = card.parentElement.querySelector('[data-testid="workflow-task-event-trail"]')
+    const source = card.querySelector('.workflow-task-receipt__source-details')
+    const rect = (element) => element.getBoundingClientRect()
+    const style = (element) => getComputedStyle(element)
+    const resultBox = rect(card)
+    const recordsBox = rect(recordsCard)
+    const sourceBox = rect(source)
+    const sourceTitle = rect(source.querySelector('h3'))
+    const timeline = recordsCard.querySelector('ol')
+    return {
+      resultBackground: style(card).backgroundColor,
+      recordsBackground: style(recordsCard).backgroundColor,
+      sourceBackground: style(source).backgroundColor,
+      resultRadius: parseFloat(style(card).borderTopLeftRadius),
+      recordsRadius: parseFloat(style(recordsCard).borderTopLeftRadius),
+      resultPadding: rect(card.querySelector('header')).left - resultBox.left,
+      recordsPadding: rect(timeline).left - recordsBox.left,
+      cardEdgeOffset: recordsBox.left - resultBox.left,
+      cardWidthOffset: recordsBox.width - resultBox.width,
+      recordsGap: recordsBox.top - rect(recordsCard.previousElementSibling).bottom,
+      sourceGap: sourceBox.top - rect(card.querySelector('dl')).bottom,
+      sourcePadding: sourceTitle.left - sourceBox.left,
+      sourceHeadingGap: rect(source.querySelector('dl')).top - sourceTitle.bottom,
+      overflow: Math.max(...[card, source, recordsCard].map((element) => element.scrollWidth - element.clientWidth)),
+    }
+  })
+  const screen = mobile ? page.getByTestId('mobile-task-receipt-screen') : page.locator('.erp-task-action-drawer')
+  await writeFile(`${capturePath}.json`, JSON.stringify(geometry, null, 2))
+  await screen.screenshot({ path: `${capturePath}.png` })
+  assert.equal(geometry.recordsBackground, geometry.resultBackground, JSON.stringify(geometry))
+  assert.notEqual(geometry.sourceBackground, 'rgba(0, 0, 0, 0)', JSON.stringify(geometry))
+  assert.notEqual(geometry.sourceBackground, geometry.resultBackground, JSON.stringify(geometry))
+  assert.ok(geometry.recordsRadius > 0 && geometry.recordsRadius === geometry.resultRadius, JSON.stringify(geometry))
+  assert.ok(geometry.recordsPadding >= 12 && Math.abs(geometry.recordsPadding - geometry.resultPadding) <= 1, JSON.stringify(geometry))
+  assert.ok(Math.abs(geometry.cardEdgeOffset) <= 1 && Math.abs(geometry.cardWidthOffset) <= 1, JSON.stringify(geometry))
+  assert.ok(geometry.recordsGap >= 10 && geometry.sourceGap >= 10 && geometry.sourcePadding >= 10 && geometry.sourceHeadingGap >= 6, JSON.stringify(geometry))
+  assert.ok(geometry.overflow <= 1, JSON.stringify(geometry))
+
+  if (!mobile) {
+    await records.getByRole('button', { name: '含关联任务', exact: true }).click()
+    await records.getByText('复核到货明细', { exact: false }).waitFor()
+    await records.getByRole('button', { name: '只看本任务', exact: true }).click()
+    await records.getByText('复核到货明细', { exact: false }).waitFor({ state: 'hidden' })
+    await screen.screenshot({ path: `${capturePath}-records.png` })
+  }
+
+  await details.click()
+  await page.getByText('精确时间', { exact: true }).filter({ visible: true }).waitFor()
+  await details.press('Escape')
+  assert.equal(await details.getAttribute('aria-expanded'), 'false')
+}
+
 async function assertTaskInformationTitleBands(page, { assert, mobile, related }) {
   const info = page.locator('.workflow-task-information:visible')
   const progress=info.getByRole('region',{name:'任务进度',exact:true})
@@ -353,6 +413,7 @@ export function createTaskUnifiedHandlingScenarios(deps) {
   }))
   const histories = historyBases.flatMap((base) => [true, false].map((mobile) => {
     const task = base.workflowTaskFixtures[0]
+    const checkReceiptLayout = task.source_type === 'purchase_receipt'
     task.created_at = Math.floor(Date.now() / 1000) - 120
     task.completed_at = Math.floor(Date.now() / 1000) - 60
     return {
@@ -360,18 +421,24 @@ export function createTaskUnifiedHandlingScenarios(deps) {
       name: `task-unified-history-${mobile ? 'mobile' : 'desktop'}-${task.source_type}`,
       path: mobile ? base.path : '/erp/task-board?lane=finished',
       viewport: mobile ? { width: 320, height: 568 } : { width: 1920, height: 1080 },
+      themeMode: mobile && checkReceiptLayout ? 'dark' : base.themeMode,
       beforeNavigate: async (page) => {
         await base.beforeNavigate(page)
         await page.route('**/rpc/workflow', async (route) => {
           const { id, method, params } = route.request().postDataJSON()
           if (method !== 'list_task_events' || params.task_id !== task.id) return route.fallback()
+          const items = [
+            { id: task.id * 10 + 2, task_id: task.id, ...(params.scope === 'flow' ? { task } : {}), event_type: 'payload_refreshed', task_version: task.version, created_at: task.completed_at + 30, reason: '资料整理不能替换办理结果' },
+            { id: task.id * 10 + 1, task_id: task.id, ...(params.scope === 'flow' ? { task } : {}), event_type: 'status_changed', from_status_key: 'ready', to_status_key: 'done', actor_role_key: task.owner_role_key, actor_display_name: '历史办理人', actor_username: 'sim_handler', reason: `已核对${task.source_no}并完成本次任务`, task_version: task.version, created_at: task.completed_at },
+          ]
+          if (!mobile && checkReceiptLayout && params.scope === 'flow') {
+            const related = { ...task, id: task.id + 100, task_name: '复核到货明细' }
+            items.push({ id: task.id * 10, task_id: related.id, task: related, event_type: 'created', task_version: related.version, created_at: task.created_at })
+          }
           return rpcResponder(route, id, {
-            items: [
-              { id: task.id * 10 + 2, task_id: task.id, ...(params.scope === 'flow' ? { task } : {}), event_type: 'payload_refreshed', task_version: task.version, created_at: task.completed_at + 30, reason: '资料整理不能替换办理结果' },
-              { id: task.id * 10 + 1, task_id: task.id, ...(params.scope === 'flow' ? { task } : {}), event_type: 'status_changed', from_status_key: 'ready', to_status_key: 'done', actor_role_key: task.owner_role_key, actor_display_name: '历史办理人', actor_username: 'sim_handler', reason: `已核对${task.source_no}并完成本次任务`, task_version: task.version, created_at: task.completed_at },
-            ],
+            items,
             truncated: false,
-            total: 2,
+            total: items.length,
             limit: params.limit,
             offset: 0,
           })
@@ -415,6 +482,10 @@ export function createTaskUnifiedHandlingScenarios(deps) {
         const expectedTime = new Date(task.completed_at * 1000).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
         await receipt.getByText(expectedTime, { exact: true }).waitFor()
         assert.equal(await receipt.getByText('资料整理不能替换办理结果', { exact: true }).count(), 0)
+        if (checkReceiptLayout) {
+          const capturePath = path.join(outputDir, `task-unified-history-${mobile ? 'mobile' : 'desktop'}-purchase-receipt-result`)
+          await assertHistoricalReceiptLayout(page, receipt, { assert, mobile, capturePath })
+        }
         await writeFile(path.join(outputDir, `task-unified-history-${mobile ? 'mobile' : 'desktop'}-${task.source_type}-receipt.json`), JSON.stringify({ actor: '历史办理人', completedAt: task.completed_at, reason: `已核对${task.source_no}并完成本次任务`, rendered: await receipt.innerText() }, null, 2))
         await steps.getByRole('tab').nth(1).click()
         assert.equal(await steps.getByRole('tab').nth(2).isEnabled(), true)
@@ -856,7 +927,7 @@ process_instance_id: null,
         if (mobile) await page.locator('button[type="submit"]:visible').click()
         else {
           await page.getByRole('button', { name: '核对并确认', exact: true }).click()
-          await page.locator('.ant-drawer-footer').getByRole('button', { name: /^(?:send )?确认通过$/u }).click()
+          await page.locator('.ant-drawer-footer').getByRole('button', { name: '确认通过', exact: true }).click()
         }
         await page.getByTestId('workflow-task-action-receipt').filter({ visible: true }).waitFor()
         assert.equal(submissions.length, 1)

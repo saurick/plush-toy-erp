@@ -11,184 +11,185 @@ import {
   DEV_WORKBENCH_AREA_KEYS,
   DEV_WORKSPACE_NAV_ITEMS,
 } from './devRoutes.mjs'
-import { resolveDevTestingNavKey } from './devTesting.mjs'
+import { resolveDevTestingNavKey, resolveDevTestingServerSection } from './devTesting.mjs'
 import { DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS, resolveDevFlowViewRoute } from '../pages/devFlowStateQuery.mjs'
+import { VISUALIZATION_DOCUMENT } from './devWorkspaceDocumentViews.mjs'
 
 const areas = DEV_WORKBENCH_AREA_KEYS
 const registeredEntries = [
   ...DEV_WORKSPACE_NAV_ITEMS,
   ...DEV_SECONDARY_NAV_ITEMS,
-  ...DEV_TESTING_NAV_ITEMS.filter((entry) => entry.search).map((entry) => ({ ...entry, areaKey: areas.quality })),
-  { key: 'version-guide', label: '发布操作指引', route: DEV_VERSION_GUIDE_ROUTE, areaKey: areas.delivery },
+  ...DEV_TESTING_NAV_ITEMS.filter((entry) => entry.search),
+  { key: 'version-guide', label: '发布操作指引', route: DEV_VERSION_GUIDE_ROUTE },
 ]
 const entriesByKey = new Map(registeredEntries.map((entry) => [entry.key, entry]))
-const routeEntries = new Map(registeredEntries.filter((entry) => !entry.search).map((entry) => [entry.route, entry]))
+const routeEntries = new Map(registeredEntries.filter((entry) => !entry.search).map((entry) => [entry.route, entry.key]))
 
-function view(sourceKey, label, search) {
+function view(sourceKey, label, search, related = []) {
   const source = entriesByKey.get(sourceKey)
-  return {
-    sourceKey,
-    label: label || source.label,
-    route: source.route,
-    search: search ?? source.search ?? '',
-  }
+  return { sourceKey, label, route: source.route, search: search ?? source.search ?? '', related }
 }
 
-function tool(areaKey, label, description, views) {
-  const first = views[0]
-  return { key: first.sourceKey, areaKey, label, description, route: first.route, search: first.search, views }
+function tool(key, areaKey, label, description, views) {
+  const { route, search } = views[0]
+  return { key, areaKey, label, description, route, search, views }
 }
 
 export const DEV_WORKSPACE_TOOLS = [
-  tool(areas.overview, '工作总览', '从业务地图与工具目录开始工作', [
-    view('overview', '工作总览'),
+  tool('overview', areas.overview, '工作总览', '从当前任务开始，按用途查找工具', [
+    view('overview', '任务入口'),
+    view('overview', '工具目录', '?view=tools', ['product-engineering', 'development-resources']),
+    view('overview', '最近活动', '?view=recent'),
   ]),
-  tool(areas.productEngineering, '能力与变更', '查产品边界及需求变更', [
-    view('product-core', '产品能力'),
+  tool('product-core', areas.productEngineering, '能力与变更', '查产品边界及需求变更', [
+    view('product-core', '能力目录'),
+    view('product-core', '需求变更', '?view=changes'),
   ]),
-  tool(areas.productEngineering, '流程探索', '从链路查办理条件、上下游、实际轨迹和设计视图', [
+  tool('flow-explorer', areas.productEngineering, '流程探索', '查节点输入、输出、办理条件、实际轨迹和设计视图', [
     view('flow-explorer', '链路探索'),
     view('status-flows', '履约与关系'),
     view('status-flows', '实例跟踪', '?view=tracking'),
     view('flow-explorer', '设计草稿', '?view=design'),
   ]),
-  tool(areas.productEngineering, '规则与事实', '查正式流程、状态变化、业务事实与财务口径', [
-    view('business-rules', '业务规则'),
+  tool('business-rules', areas.productEngineering, '规则与事实', '查正式流程、状态变化、业务事实与财务口径', [
+    view('business-rules', '状态流转'),
+    view('business-rules', '审批流程', '?view=processes'),
+    view('business-rules', '业务事实', '?view=facts'),
+    view('business-rules', '财务口径', '?view=finance_rules'),
   ]),
-  tool(areas.productEngineering, '岗位与任务', '查谁负责、设备能做什么、实际可见菜单与权限', [
+  tool('task-handling', areas.productEngineering, '岗位与任务', '查谁负责、设备能做什么、实际可见菜单与权限', [
     view('task-handling', '任务清单'),
     view('task-handling', '办理规则', '?view=rules'),
-    view('permission-relationships', '岗位职责', '?panel=responsibilities'),
+    view('permission-relationships', '岗位职责'),
     view('permission-relationships', '菜单权限', '?tab=menu'),
   ]),
-  tool(areas.developmentResources, '接口与数据', '查接口字段、权限、验证来源与项目关系', [
-    view('integration', '接口与集成'),
-    view('visualization', '采购表关系', '?type=relations&example=entities'),
-    view('development-resources', '项目关系图', '?view=relationships'),
+  tool('integration', areas.developmentResources, '接口与数据', '查接口字段、权限、验证来源与项目关系', [
+    view('integration', '接口目录'),
+    view('integration', '架构与数据', '?view=architecture'),
+    view('integration', '接入核对', '?view=guide'),
+    view('integration', '本轮变更', '?view=changes'),
   ]),
-  tool(areas.developmentResources, '设计与组件', '查看交互稿、组件样例、设计说明和设计依据', [
-    view('ui-design', '交互设计'),
+  tool('ui-design', areas.developmentResources, '设计与组件', '查看交互稿、组件样例、设计说明和设计依据', [
+    view('ui-design', '交互原稿'),
+    view('ui-design', '组件样例', '?page=controls'),
+    view('ui-design', '设计说明', '?view=specification'),
+    view('ui-design', '设计依据', '?view=rationale'),
   ]),
-  tool(areas.developmentResources, '文档与规范', '查项目文档、Skill、图例和页面说明', [
+  tool('docs', areas.developmentResources, '文档与规范', '查项目文档、Skill、图例和页面说明', [
     view('docs', '项目文档'),
-    view('project-skills', '项目 Skill'),
-    view('visualization', '可视化规范'),
-    view('business-usability', '页面说明检查'),
+    view('project-skills', '工程规范', '', ['business-usability']),
+    view('visualization', '可视化'),
   ]),
-  tool(areas.quality, '验证总览', '查链路覆盖、运行缺口和 CI 概况', [
-    view('quality', '测试总览'),
-    view('guide'),
+  tool('quality', areas.quality, '验证总览', '查链路覆盖、运行缺口和测试方法', [
+    view('quality', '质量概览'),
+    view('guide', '测试指引'),
   ]),
-  tool(areas.quality, '用例与覆盖', '查代码覆盖、业务场景和具名用例', [
-    view('coverage'),
-    view('rules'),
+  tool('coverage', areas.quality, '用例与覆盖', '查代码覆盖、业务场景和具名用例', [
+    view('rules', '用例规则'),
+    view('coverage', '业务覆盖', '?view=coverage&coverage=business'),
+    view('coverage', '代码覆盖'),
+    view('coverage', '验收要求', '?view=coverage&coverage=acceptance'),
   ]),
-  tool(areas.quality, '执行与证据', '查链路实测、完整回归、压力测试和历史验证回执', [
+  tool('business-chain-audit', areas.quality, '执行与证据', '查链路实测、完整回归、压力测试和历史验证回执', [
     view('business-chain-audit', '链路实测'),
-    view('full-acceptance'),
-    view('pressure'),
-    view('archive'),
+    view('full-acceptance', '完整回归'),
+    view('pressure', '性能与对账'),
+    view('archive', '历史记录'),
   ]),
-  tool(areas.quality, '测试数据', '准备和检查测试数据、前置条件与回执', [
-    view('data-preparation'),
+  tool('data-preparation', areas.quality, '测试数据', '准备和检查测试数据、前置条件与回执', [
+    view('data-preparation', '准备数据'),
+    view('data-preparation', '执行记录', '?view=receipts'),
   ]),
-  tool(areas.quality, 'CI 与门禁', '查 GitLab 作业、本地门禁和 Git 收口条件', [
-    view('quality-gates'),
-    view('server'),
-    view('testing', 'Git 收口检查', '?view=closeout'),
+  tool('quality-gates', areas.quality, 'CI 与门禁', '查 GitLab 作业、本地门禁和 Git 收口条件', [
+    view('server', '流水线'),
+    view('server', '浏览器作业', '?view=server&section=browser'),
+    view('quality-gates', '门禁检查', '', ['closeout']),
+    view('quality-gates', '门禁规则', '?view=governance'),
   ]),
-  tool(areas.delivery, '客户配置', '核对客户包、有效设置、草稿和发布条件', [
-    view('customer-config'),
+  tool('customer-config', areas.delivery, '客户配置', '核对客户包、有效设置、草稿和发布条件', [
+    view('customer-config', '配置与差异'),
+    view('customer-config', '校验与影响', '?view=import'),
+    view('customer-config', '发布交接', '?view=import&action=release'),
   ]),
-  tool(areas.delivery, '交付准备', '核对交付任务、数据库迁移与手动发布指引', [
-    view('delivery', '交付任务'),
-    view('database-migration'),
-    view('version-guide'),
+  tool('delivery', areas.delivery, '交付准备', '核对交付证据、数据库迁移与手动发布指引', [
+    view('delivery', '准备清单'),
+    view('database-migration', '数据迁移'),
+    view('version-guide', '发布指引'),
   ]),
-  tool(areas.delivery, '版本与环境', '查固定版本、发布记录与各目标环境的回执', [
-    view('version-center', '版本发布'),
-    view('delivery', '环境证据', '?view=environments'),
+  tool('version-center', areas.delivery, '版本与环境', '查固定版本、发布记录与各目标环境的回执', [
+    view('version-center', '版本与部署'),
+    view('version-center', '发布核验', '?view=overview'),
     view('server', '环境核验', '?view=server&section=targets'),
+    view('version-center', '耗时与记录', '?view=pipeline'),
   ]),
-  tool(areas.delivery, '安全与恢复', '核对目标安全、备份、恢复和演练回执', [
-    view('drill-recovery'),
+  tool('drill-recovery', areas.delivery, '安全与恢复', '核对目标安全、备份、恢复和演练回执', [
+    view('drill-recovery', '安全核验'),
+    view('drill-recovery', '恢复演练', '?view=drills'),
+    view('drill-recovery', '备份记录', '?view=backups'),
+    view('drill-recovery', '应急指引', '?view=emergency'),
   ]),
 ]
+
+export const DEV_WORKSPACE_START_TOOLS = ['flow-explorer', 'customer-config', 'coverage', 'business-chain-audit', 'delivery', 'version-center']
+  .map((key) => DEV_WORKSPACE_TOOLS.find((item) => item.key === key))
 
 const viewOwners = new Map()
 for (const item of DEV_WORKSPACE_TOOLS) {
   for (const itemView of item.views) {
-    const matches = viewOwners.get(itemView.sourceKey) || []
-    matches.push({ tool: item, view: itemView })
-    viewOwners.set(itemView.sourceKey, matches)
+    for (const sourceKey of [itemView.sourceKey, ...itemView.related]) {
+      const matches = viewOwners.get(sourceKey) || []
+      matches.push({ tool: item, view: itemView, criteria: new URLSearchParams(sourceKey === itemView.sourceKey ? itemView.search : '') })
+      viewOwners.set(sourceKey, matches)
+    }
   }
 }
 for (const matches of viewOwners.values()) {
-  matches.sort((left, right) => new URLSearchParams(right.view.search).size - new URLSearchParams(left.view.search).size)
-}
-
-function matchViewSearch(viewSearch, params) {
-  const entries = [...new URLSearchParams(viewSearch)]
-  return entries.length > 0 && entries.every(([key, value]) => params.get(key) === value)
+  matches.sort((left, right) => right.criteria.size - left.criteria.size)
 }
 
 export function resolveDevWorkspaceTool(pathname, search = '', hash = '') {
   const params = new URLSearchParams(search)
-  const view = params.get('view')?.trim()
+  const requestedView = params.get('view')?.trim()
+  if (pathname === '/__dev/flow-explorer' && params.get('new') === 'blank') params.set('view', 'design')
   let route = pathname.replace(/\/+$/u, '')
-  if (route === DEV_PRODUCT_ENGINEERING_ROUTE && view === 'relationships') route = DEV_DEVELOPMENT_RESOURCES_ROUTE
-  if ([DEV_STATUS_FLOWS_ROUTE, DEV_BUSINESS_RULES_ROUTE].includes(route) && Object.hasOwn(DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS, view)) {
-    route = resolveDevFlowViewRoute(view)
+  if (route === DEV_PRODUCT_ENGINEERING_ROUTE && requestedView === 'relationships') route = DEV_DEVELOPMENT_RESOURCES_ROUTE
+  if ([DEV_STATUS_FLOWS_ROUTE, DEV_BUSINESS_RULES_ROUTE].includes(route) && Object.hasOwn(DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS, requestedView)) {
+    route = resolveDevFlowViewRoute(requestedView)
+    if (['workflow', 'runtime', 'finance_records'].includes(requestedView)) params.set('view', 'tracking')
   }
-  let sourceKey = routeEntries.get(route)?.key
+  let sourceKey = routeEntries.get(route)
   if (route === DEV_QUALITY_ROUTE || route === DEV_TESTING_ROUTE) {
     const report = resolveDevTestingNavKey(route, search, hash)
-    sourceKey = report === 'overview' ? 'quality' : report === 'closeout' ? 'testing' : report
+    sourceKey = report === 'overview' ? 'quality' : report
+    if (report === 'server') {
+      params.set('view', 'server')
+      params.set('section', resolveDevTestingServerSection(new URLSearchParams(search), hash))
+    } else if (report === 'overview' && params.get('section') === 'ci') {
+      sourceKey = 'server'
+      params.set('view', 'server')
+    } else if (report === 'coverage' && params.get('coverage') === 'gates') {
+      params.set('coverage', 'acceptance')
+    }
+  }
+  if (sourceKey === 'overview' && (!requestedView && (params.has('q') || params.has('group')) || ['map', 'pinned', 'path'].includes(requestedView))) {
+    params.set('view', 'tools')
+  }
+  if (sourceKey === 'ui-design' && ['specification', 'rationale'].includes(requestedView)) params.delete('page')
+  if (sourceKey === 'version-center' && requestedView === 'history') params.set('view', 'pipeline')
+  if (sourceKey === 'docs' && params.get('path') === VISUALIZATION_DOCUMENT) sourceKey = 'visualization'
+  if (sourceKey === 'development-resources' && requestedView === 'relationships' ||
+      sourceKey === 'visualization' && params.get('example') === 'entities') {
+    sourceKey = 'integration'
+    params.set('view', 'architecture')
+  }
+  if (sourceKey === 'delivery' && requestedView === 'environments') {
+    sourceKey = 'server'
+    params.set('view', 'server')
+    params.set('section', 'targets')
   }
   const matches = viewOwners.get(sourceKey)
-  if (!matches?.length) return null
-  const source = entriesByKey.get(sourceKey)
-  return matches.find((match) => matchViewSearch(match.view.search, params)) ||
-    matches.find((match) => match.view.search === (source.search || '')) ||
-    { tool: matches[0].tool, view: null }
-}
-
-export const DEV_LEGACY_WORKSPACE_ENTRIES = registeredEntries.map((entry) => {
-  const current = resolveDevWorkspaceTool(entry.route, entry.search)?.tool
-  const areaKey = current?.areaKey || entry.areaKey || entry.key
-  const area = DEV_WORKSPACE_NAV_ITEMS.find((item) => item.key === areaKey)
-  const label = entry.legacyLabel || entry.label
-  return {
-    key: entry.key,
-    label,
-    title: label,
-    route: entry.route,
-    search: entry.search || '',
-    areaKey,
-    description: current?.label || area?.label,
-  }
-})
-
-export function resolveDevLegacyWorkspaceAddress(input) {
-  const address = input.trim()
-  if (!/^\/__dev(?:[/?#]|$)/u.test(address) || !/[?#]/u.test(address)) return null
-  const { pathname, search, hash } = new URL(address, 'https://workbench.invalid')
-  const registered = routeEntries.get(pathname.replace(/\/+$/u, ''))
-  if (!registered) return null
-
-  const resolved = resolveDevWorkspaceTool(pathname, search, hash)
-  const sourceKey = resolved?.view?.sourceKey || registered.key
-  const entry = DEV_LEGACY_WORKSPACE_ENTRIES.find((item) => item.key === sourceKey)
-  return {
-    ...entry,
-    route: pathname,
-    search,
-    hash,
-    areaKey: resolved?.tool.areaKey || entry.areaKey,
-    description: resolved?.view?.label && resolved.tool.label !== resolved.view.label
-      ? `${resolved.tool.label} → ${resolved.view.label}`
-      : resolved?.tool.label || entry.description,
-  }
+  const match = matches?.find(({ criteria }) => [...criteria].every(([key, value]) => params.get(key) === value)) || matches?.at(-1)
+  return match ? { tool: match.tool, view: match.view } : null
 }
 
 export function getDevWorkspaceAreaTools(areaKey) {
@@ -196,11 +197,35 @@ export function getDevWorkspaceAreaTools(areaKey) {
 }
 
 export function devWorkspaceViewSearch(view, pathname, search) {
-  if (view.route !== pathname || !['task-handling', 'permission-relationships'].includes(view.sourceKey)) return view.search
+  if (view.route !== pathname) {
+    if (!['customer-config', 'delivery', 'version-center', 'drill-recovery'].includes(view.sourceKey)) return view.search
+    const customer = new URLSearchParams(search).get('customer')
+    if (!customer) return view.search
+    const next = new URLSearchParams(view.search)
+    next.set('customer', customer)
+    return `?${next}`
+  }
   const params = new URLSearchParams(search)
   const selection = new URLSearchParams(view.search)
-  if (view.sourceKey === 'task-handling') params.delete('view')
-  if (selection.has('tab')) params.delete('panel')
+  if (pathname === DEV_TESTING_ROUTE) {
+    const existingReport = params.get('view')
+    const nextReport = selection.get('view')
+    const retained = existingReport === nextReport && nextReport === 'coverage'
+      ? ['reportSource', 'coverageDomain']
+      : existingReport === nextReport && nextReport === 'server' ? ['ciGroup', 'ciQuery'] : []
+    for (const key of retained) {
+      if (params.has(key)) selection.set(key, params.get(key))
+    }
+    return selection.size ? `?${selection}` : ''
+  }
+  if (view.sourceKey === 'permission-relationships') {
+    params.delete('tab')
+    params.delete('panel')
+  } else if (['business-rules', 'status-flows', 'task-handling', 'development-resources'].includes(view.sourceKey)) {
+    params.delete('view')
+  } else {
+    return view.search
+  }
   for (const [key, value] of selection) params.set(key, value)
   return params.size ? `?${params}` : ''
 }

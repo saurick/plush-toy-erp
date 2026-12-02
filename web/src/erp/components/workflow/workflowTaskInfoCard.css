@@ -1,4 +1,13 @@
-.workflow-task-info-card { --workflow-task-section-inset: 16px; min-width: 0; padding: var(--workflow-task-section-inset); border: 1px solid var(--erp-border); border-radius: 12px; background: var(--erp-surface-bg); color: var(--erp-text); }
+.workflow-task-info-card {
+  --workflow-task-section-inset: 16px;
+  --workflow-task-section-radius: 12px;
+  min-width: 0;
+  padding: var(--workflow-task-section-inset);
+  border: 1px solid var(--erp-border);
+  border-radius: var(--workflow-task-section-radius);
+  background: var(--erp-surface-bg);
+  color: var(--erp-text);
+}
 .workflow-task-info-card__heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .workflow-task-info-card__heading h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--workflow-task-section-title-size, var(--erp-font-emphasis)); font-weight: var(--workflow-task-section-title-weight, 600); }
 .workflow-task-info-card__title { min-width: 0; margin: 10px 0 0; font-size: 20px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
@@ -23,7 +32,7 @@
 }
 
 .mobile-role-tasks-page--task-info .mobile-detail-content { gap: 12px; background: var(--erp-surface-bg-soft); }
-.workflow-task-info-card--records.workflow-task-event-trail { --workflow-task-section-inset: 14px; padding: var(--workflow-task-section-inset); border: 1px solid var(--erp-border); border-radius: 12px; background: var(--erp-surface-bg); }
+.workflow-task-info-card--records.workflow-task-event-trail { --workflow-task-section-inset: 14px; }
 
 .workflow-task-info-card__details { margin-top: 12px; border-top: 1px solid var(--erp-border); }
 .workflow-task-info-card__details > h3 { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 10px; color: var(--erp-text-muted); }

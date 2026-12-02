@@ -1,4 +1,4 @@
-import React, { useId, useLayoutEffect, useRef } from 'react'
+import React, { useCallback, useId, useLayoutEffect, useRef } from 'react'
 import { Progress } from 'antd'
 import { Link } from 'react-router-dom'
 import {
@@ -159,6 +159,7 @@ export function WorkbenchEvidenceMeter({ percent, children }) {
 
 export function useWorkbenchDrawerFocus() {
   const selection = useRef(null)
+  const remember = useCallback((trigger) => { selection.current = { trigger, entered: false, closing: false } }, [])
   useLayoutEffect(() => () => { selection.current = null }, [])
   const restore = (entry) => window.requestAnimationFrame(() => {
     if (selection.current !== entry) return
@@ -166,7 +167,7 @@ export function useWorkbenchDrawerFocus() {
     if (entry.trigger.isConnected) entry.trigger.focus({ preventScroll: true })
   })
   return {
-    remember: (trigger) => { selection.current = { trigger, entered: false, closing: false } },
+    remember,
     close: () => {
       const entry = selection.current
       if (!entry) return

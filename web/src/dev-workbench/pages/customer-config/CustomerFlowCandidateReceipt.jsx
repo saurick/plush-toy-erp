@@ -3,7 +3,7 @@ import { Button, Typography } from 'antd'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import { DEV_DELIVERY_TARGETS } from '../../config/devDelivery.mjs'
 import { WorkbenchFacts, WorkbenchNotice } from '../../components/WorkbenchPattern.jsx'
-import { downloadCustomerConfigFile } from './customerConfigDownload.mjs'
+import { downloadBlob } from '@/common/utils/downloadBlob.mjs'
 
 export default function CustomerFlowCandidateReceipt({ candidate }) {
   const [target, setTarget] = useState('')
@@ -20,7 +20,7 @@ export default function CustomerFlowCandidateReceipt({ candidate }) {
         title="流程候选已通过登记合同校验"
         description={`预览版本 ${candidate.previewRevision}`}
         action={(
-          <Button onClick={() => downloadCustomerConfigFile(new Blob([JSON.stringify(candidate, null, 2)], { type: 'application/json' }), filename)}>
+          <Button onClick={() => downloadBlob(new Blob([JSON.stringify(candidate, null, 2)], { type: 'application/json' }), filename)}>
             下载流程候选
           </Button>
         )}

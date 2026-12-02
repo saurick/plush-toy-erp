@@ -42,6 +42,7 @@ import {
   isDevWorkbenchRequest,
 } from './devServerSecurity.mjs'
 import { resolveProjectNodeRuntime } from './devQaCoveragePlugin.mjs'
+import { readCiTopology } from './devCiTopology.mjs'
 
 export const DEV_QUALITY_GATE_API_PATH = '/__dev/api/qa/quality-gates'
 export const DEV_QUALITY_GATE_SESSION_API_PATH = `${DEV_QUALITY_GATE_API_PATH}/session`
@@ -919,7 +920,7 @@ function upsertStageTiming(operation, event, now) {
 }
 
 // History is a native navigation summary. Only exact-SHA jobs establish release proof.
-export async function loadDevQualityGateServerEvidence(provider, repository) {
+export async function loadDevQualityGateServerEvidence(provider, repository, root) {
   const [exact, history] = await Promise.allSettled([
     provider.listPipelineTimings({ limit: SERVER_CI_HISTORY_LIMIT, sha: repository.commit }),
     provider.listPipelineHistory({ limit: SERVER_CI_HISTORY_LIMIT }),
@@ -933,15 +934,16 @@ export async function loadDevQualityGateServerEvidence(provider, repository) {
   }
   const value = projectDevQualityGateServerEvidence(exact.value, repository, historyRuns)
   if (value.pipeline) {
-    try {
-      value.reports = await provider.readPipelineReports({
+    const [reports, topology] = await Promise.all([
+      Promise.resolve().then(() => provider.readPipelineReports({
         pipelineId: value.pipeline.id,
         sha: repository.commit,
         pipeline: exact.value.runs.find((run) => run.id === value.pipeline.id),
-      })
-    } catch {
-      value.reports = { status: 'unavailable', gitSha: repository.commit, pipelineId: value.pipeline.id, tests: null, coverage: [], testsUrl: null }
-    }
+      })).catch(() => ({ status: 'unavailable', gitSha: repository.commit, pipelineId: value.pipeline.id, tests: null, coverage: [], testsUrl: null })),
+      root ? readCiTopology(root, repository.commit, value.jobs.map(({ name }) => name)) : undefined,
+    ])
+    value.reports = reports
+    if (topology) value.topology = topology
   }
   return value
 }
@@ -1043,7 +1045,7 @@ export function createDevQualityGateService({
           projectRoot: root,
           env: serverEvidenceEnvironment,
         })
-        value = await loadDevQualityGateServerEvidence(provider, repository)
+        value = await loadDevQualityGateServerEvidence(provider, repository, root)
       }
       if (value?.kind !== DEV_QUALITY_GATE_SERVER_EVIDENCE_KIND) {
         throw new Error('server CI evidence projection is invalid')
@@ -1052,6 +1054,9 @@ export function createDevQualityGateService({
       value = unavailableServerEvidence(
         'GitLab CI 证据暂时不可读取，本执行端保存的回执不受影响。'
       )
+    }
+    if (!loadServerEvidence && (!value.topology || value.topology.status === 'unavailable')) {
+      value.topology = await readCiTopology(root, repository.commit, CI_STRICT_JOB_NAMES, 'configuration')
     }
     serverEvidenceCache = {
       key: cacheKey,

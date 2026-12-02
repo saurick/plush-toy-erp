@@ -47,7 +47,17 @@
 
 ## 维护与验证 / Skill Validation
 
-项目 Skill 的详细执行指引由工作台直接读取各 `SKILL.md`，专题与四项步骤说明的格式、同源和浏览器合同见[执行指引来源与维护](../../docs/engineering/研发效能工作台设计.md#skill-execution-guides)。修改流程时同步图和对应节点的前置条件、具体操作、完成标准与失败处理；图不产生额外授权或运行证据。
+项目 Skill 的执行指引与结构检查使用同一批 `SKILL.md`。在[工程规范](/__dev/project-skills)查当前图、步骤及原文。
+
+<a id="skill-execution-guides"></a>
+
+### 执行指引来源与维护
+
+在各 `SKILL.md` 的「执行流程 / Execution Guide」二级章节按实际机制分专题。三级标题用「中文专题 / stable-topic-key」，后接短范围说明和有方向的 Mermaid 流程图。每个独立声明的节点对应一条带 ID 和原文章节链接的说明，包含前置条件、具体操作、完成标准和失败处理。
+
+打开工作台核对专题切换、每个节点的四项说明、来源跳转及刷新恢复。来源或结构有缺口时可查诊断与原文。执行结论使用实际回执。
+
+### 结构检查
 
 仓库根目录运行 `node scripts/qa/skill-health.mjs`。这是项目 validator，仅使用现有 Node 与仓库代码，不依赖 Python、PyYAML、客户私有仓库或运行服务。`affected` 对 Markdown 与项目 Skill 变更选择同一入口，也核对被引用文档的章节变化。
 

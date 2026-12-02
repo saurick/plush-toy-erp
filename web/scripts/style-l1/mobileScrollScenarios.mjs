@@ -192,58 +192,12 @@ export function createMobileScrollScenarios(deps) {
   const tracking = {
     ...trackingBase,
     name: 'mobile-scroll-tracking',
-    beforeNavigate: async (page) => {
-      await trackingBase.beforeNavigate(page)
-      await page.route('**/rpc/workflow', async (route) => {
-        const body = route.request().postDataJSON()
-        if (body.method !== 'list_exceptions' || body.params.tracking_kind)
-          { return route.fallback() }
-        const items = Array.from({ length: 35 }, (_, index) => ({
-          key: `quality:${70000 + index}`,
-          number: `EX-SCROLL-${index + 1}`,
-          state: 'open',
-          reason: '模拟批次需要核对确认样与工艺说明',
-          batch_no: `WIP-SCROLL-${index + 1}`,
-          occurred_at: '2026-10-13T08:00:00Z',
-          tasks: [],
-          task_ids: [],
-          orders: [],
-          quality_photo_sources: [],
-        }))
-        const offset = body.params.offset || 0
-        await route.fulfill({
-          json: {
-            jsonrpc: '2.0',
-            id: body.id,
-            result: {
-              code: 0,
-              data: {
-                items: items.slice(offset, offset + (body.params.limit || 20)),
-                tasks: [],
-                orders: [],
-                total: 35,
-                view_total: 35,
-                open: 35,
-                closed: 0,
-                pending_plan: 35,
-                executing: 0,
-                pending_tasks: 0,
-                affected_orders: 0,
-              },
-            },
-          },
-        })
-      })
-    },
     verify: async (page) => {
       const scroll = page.getByTestId('mobile-role-scroll')
       const navigation = page.locator('.mobile-workspace-navigation')
-      await page
-        .getByRole('button', { name: '查流程与异常', exact: true })
-        .click()
       const panel = page.getByRole('region', { name: '流程跟踪', exact: true })
       await panel.getByRole('button', { name: '重新读取', exact: true }).click()
-      await panel.locator('.mobile-workflow-tracking-card').first().waitFor()
+      await panel.locator('[data-mobile-tracking-entry]').first().waitFor()
       await assertScrollEdge(
         page,
         assert,
@@ -259,31 +213,6 @@ export function createMobileScrollScenarios(deps) {
       )
       await page.screenshot({
         path: path.join(outputDir, 'mobile-scroll-tracking-list.png'),
-      })
-      await assertMobileBackToTop(page, scroll)
-      await navigation.getByText('异常跟踪', { exact: true }).click()
-      const exceptions = page.getByRole('region', {
-        name: '异常跟踪',
-        exact: true,
-      })
-      await exceptions.getByText('EX-SCROLL-1', { exact: true }).waitFor()
-      await assertScrollEdge(
-        page,
-        assert,
-        scroll,
-        exceptions.locator('.workflow-exceptions__controls')
-      )
-      await page.setViewportSize({ width: 320, height: 844 })
-      await assertPinnedControls(
-        page,
-        assert,
-        scroll,
-        [navigation, exceptions.locator('.workflow-exceptions__controls')],
-        '异常跟踪'
-      )
-      await assertNoHorizontalOverflow(page, '异常跟踪操作区')
-      await page.screenshot({
-        path: path.join(outputDir, 'mobile-scroll-exceptions.png'),
       })
       await assertMobileBackToTop(page, scroll)
     },

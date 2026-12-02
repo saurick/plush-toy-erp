@@ -1042,6 +1042,8 @@
     .task-info-band { --task-info-tint: var(--brand-soft); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px 10px; margin:calc(-1 * var(--task-info-inset, 0px)) calc(-1 * var(--task-info-inset, 0px)) 10px; padding:7px var(--task-info-inset, 13px); border-block-end:1px solid var(--line); border-radius:var(--task-info-radius, 9px) var(--task-info-radius, 9px) 0 0; background:var(--task-info-tint); }
     .task-info-band-title { display:flex; gap:8px; align-items:center; min-width:0; }
     .task-info-band .task-info-band-title h3 { margin:0; font-size:15px; font-weight:600; }
+    .task-section-summary > .task-info-band { min-height:46px; margin-block-end:calc(-1 * var(--task-info-inset, 0px)); border-block-end:0; border-radius:var(--task-info-radius, 9px); }
+    .task-section-summary-status { flex:1 1 0; min-width:0; color:var(--text-3); font-size:var(--font-caption, 12px); overflow-wrap:anywhere; }
     .task-info-band-icon { display:inline-grid; place-items:center; flex:0 0 28px; inline-size:28px; block-size:28px; border-radius:6px; background:color-mix(in srgb, var(--task-info-tint), var(--brand) 10%); }
     .task-info-band-icon svg { width:16px; height:16px; }
     .rm-flow-scroll .task-info-band button { min-height:44px; }
@@ -1382,7 +1384,6 @@
     .rm-back-top { position: absolute; z-index: 9; right: 16px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); color: var(--brand-strong); box-shadow: 0 8px 24px #0f172a2e; cursor: pointer; }
     .rm-back-top[hidden] { display: none; }
     .rm-back-top:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .rm-tracking-layer .drawer { position: relative; }
     .rm-head {
       position: sticky;
       top: 0;
@@ -1447,12 +1448,6 @@
     .rm-task-navigation > .rm-search-tab-row { margin-block-start:2px; }
     .rm-search-tab-row .rm-view-tabs, .rm-query-actions .rm-quick-filters { flex:1 1 0; min-width:0; margin-inline:0; }
     .rm-search-tab-row .rm-view-tabs { margin-block:0; }
-    .rm-task-actions { display:flex; align-items:center; flex:0 0 auto; gap:6px; margin-inline-start:auto; }
-    .rm-task-actions > .text-btn { flex:0 0 auto; min-height:44px; padding-inline:4px; white-space:nowrap; }
-    @container mobile-preview (max-width:350px) {
-      .rm-search-tab-row:has(.rm-task-actions) { flex-wrap:wrap; row-gap:0; }
-      .rm-search-tab-row:has(.rm-task-actions) .rm-view-tabs { flex-basis:min(184px, 100%); }
-    }
     .rm-query-actions .rm-quick-filters { padding:0; }
     .rm-query-actions { justify-content:flex-end; }
     .rm-query-actions > .tracking-quick-group { flex:1 1 0; min-width:0; overflow-x:auto; flex-wrap:nowrap; }
@@ -1507,30 +1502,12 @@
     .rm-preview-content .modal { max-width: 100%; max-height: 100%; }
     .rm-preview-content .drawer { max-width: 100%; }
     .rm-preview-content .toast-stack { max-width: calc(100% - 32px); }
-    .rm-tracking { display: grid; gap: 8px; padding: 0 12px 16px; }
     .rm-task-navigation { flex: 0 0 auto; background: var(--canvas); }
     .rm-list-controls { position: sticky; top: 0; z-index: 8; padding-block: 6px; background: var(--canvas); }
     .rm-list-controls::after, .rm-progress-controls::after { content: ''; position: absolute; inset: 100% 0 auto; height: 10px; pointer-events: none; opacity: 0; background: color-mix(in srgb, var(--canvas) 25%, transparent); backdrop-filter: blur(3px); mask-image: linear-gradient(#000, transparent); transition: opacity 160ms ease-out; }
     .rm-list-controls[data-scroll-edge=true]::after, .rm-progress-controls[data-scroll-edge=true]::after { opacity: 1; }
     @media (prefers-reduced-motion: reduce) { .rm-list-controls::after, .rm-progress-controls::after { transition: none; } }
-    .rm-tracking > .rm-list-controls { display: grid; gap: 8px; }
-    .rm-tracking-quick-status { display:flex; min-width:0; gap:8px; align-items:center; }
-    .rm-tracking-status { display:flex; min-width:0; overflow-x:auto; gap:6px; align-items:center; scrollbar-width:none; }
-    .rm-tracking-card { position: relative; display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); }
-    .rm-tracking-open { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: inherit; background: transparent; }
-    .rm-tracking-card > :not(.rm-tracking-open) { pointer-events: none; }
-    .rm-tracking-card .product-thumb { position: relative; pointer-events: auto; }
-    .rm-tracking-card .product-cell > div,.rm-tracking-layer .product-cell > div { min-width: 0; display: grid; gap: 4px; }
-    .rm-tracking-card .product-cell small,.rm-tracking-layer .product-cell small { color: var(--text-3); overflow-wrap: anywhere; }
-    .rm-tracking-owner { padding-top: 9px; border-top: 1px solid var(--line); font-size: 13px; }
     .rm-list-summary { margin: 0; text-align: center; }
-    .rm-tracking-filters { top: 152px; max-height: calc(100% - 168px); }
-    .rm-tracking-filters .rm-sheet-group { display: grid; gap: 8px; text-align: center; }
-    .rm-tracking-layer { position: absolute; inset: 0; z-index: 35; }
-    .rm-tracking-layer .drawer { width: 100%; height: 100%; max-height: 100%; border-radius: 0; }
-    .rm-tracking-layer .drawer-head,.rm-tracking-layer .drawer-body,.rm-tracking-layer .drawer-foot { padding: 12px; }
-    .rm-tracking-layer .drawer-foot { flex-wrap: wrap; }
-    .rm-tracking-layer .drawer-foot .data-note { flex: 1; font-size: 11px; }
     .workflow-tracking-current:not([hidden]) { display: grid; gap: 5px; margin: 10px 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; line-height: 1.6; }
     .workflow-tracking-current > div { min-width: 0; overflow-wrap: anywhere; }
     .workflow-tracking-step-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0 12px; }
@@ -1538,7 +1515,6 @@
     .workflow-tracking-step-list .btn[aria-pressed="true"] { border-color: var(--text-3); background: var(--surface-soft); }
     .workflow-tracking-history > summary, .workflow-tracking-association > summary { min-height: 44px; align-content: center; cursor: pointer; }
     .workflow-tracking-step-list small { display: block; color: var(--text-3); overflow-wrap: anywhere; }
-    .rm-tracking-layer .workflow-tracking-step-list { grid-template-columns: minmax(0, 1fr); }
     .drawer-head.workflow-tracking-head, .drawer-head.task-return-head { display: grid; grid-template-columns: 44px minmax(0,1fr) 44px; gap: 8px; min-height: 58px; padding: 6px 12px; }
     .workflow-tracking-head > .btn, .task-return-head > .btn { width: 44px; height: 44px; border-radius: 11px; }
     .workflow-tracking-head > strong, .task-return-head > strong { text-align: center; font-size: 18px; }
@@ -1546,8 +1522,6 @@
     .workflow-tracking-foot-controls { display: flex; flex: 1; min-width: 0; align-items: stretch; justify-content: flex-end; gap: 8px; }
     .workflow-tracking-foot-controls .btn { min-width: 0; max-width: 100%; height: auto; min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
     .workflow-tracking-foot-controls .btn:first-child { flex-shrink: 0; }
-    .rm-tracking-layer .workflow-tracking-foot-controls { display: grid; grid-template-columns: auto minmax(0,1fr); }
-    .rm-tracking-layer .workflow-tracking-foot-controls > .btn:only-child { grid-column: 1 / -1; }
     .rm-view-tabs {
       margin: 6px 12px 0;
       padding: 0;
@@ -1559,7 +1533,7 @@
       background: transparent;
     }
     .rm-view-tabs.rm-primary-tabs { min-height:46px; align-items:center; margin-top:2px; }
-    .rm-task-navigation :is(.rm-primary-tabs, .rm-tracking-views) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .rm-task-navigation .rm-primary-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .rm-task-navigation .rm-view-tabs > button { white-space:nowrap; }
     .rm-progress-controls .rm-primary-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .rm-progress-controls .rm-primary-tabs:has(> [data-value="statistics"]) { grid-template-columns:repeat(3,minmax(0,1fr)); }
@@ -1601,16 +1575,11 @@
     .rm-document-controls > .rm-quick-filters { flex-wrap:wrap; padding:0; overflow:visible; background:transparent; }
     .rm-document-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px 8px; }
     .rm-document-actions > .btn { min-height:44px; }
-    .rm-document-summary-tools { display:flex; justify-content:flex-end; }
-    .rm-document-summary-card { display:grid; gap:6px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow-wrap:anywhere; }
-    .rm-document-summary-card .entity-link,.rm-document-summary-tools > button { min-height:44px; }
-    .rm-document-summary-card small { display:block; color:var(--text-2); }
     .design-document-related { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
     .design-document-related section { padding:8px 10px; border:1px solid var(--line); border-radius:8px; }
     .design-document-related ul { list-style:none; margin:6px 0 0; padding:0; }
     .design-document-related li { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; }
     .design-document-related li > p { flex-basis:100%; margin:0; }
-    .rm-document-summary-card .design-document-related { grid-template-columns:minmax(0,1fr); }
     .rm-document-cards { padding-inline:8px; }
     .rm-document-card-source { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; gap:8px; }
     .rm-document-card-source > strong { color:var(--brand-strong); }
@@ -2604,6 +2573,14 @@
     .task-result-field.error textarea, .task-result-field.error ui-select { border-color: var(--danger); }
     .task-receipt { display: grid; gap: 8px; }
     .task-receipt-row { padding: 9px 10px; display: grid; grid-template-columns: 105px 1fr; gap: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-muted); }
+    .task-outcome-card { display:grid; min-width:0; gap:12px; overflow-wrap:anywhere; }
+    .task-outcome-card__header { display:grid; gap:4px; }
+    .task-outcome-card__heading { display:flex; align-items:start; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; }
+    .task-outcome-card__heading h3 { margin:0; font-size:18px; line-height:1.4; }
+    .task-outcome-card__header p { margin:0; color:var(--text-2); }
+    .task-outcome-card .detail-grid { grid-template-columns:5em minmax(0,1fr); gap:8px 12px; margin:0; }
+    .task-outcome-card__source { display:grid; gap:8px; padding:12px; border-radius:8px; background:var(--surface-muted); }
+    .task-outcome-card__source h4 { margin:0; font-size:14px; }
     .import-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
     .import-metric { min-height: 58px; padding: 9px 11px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-muted); }
     .import-metric span { color: var(--text-2); font-size: 12px; }
@@ -3167,6 +3144,7 @@
     .dev-appearance-trigger { width: 100%; }
     body[data-page="dev-workbench"] .shell { grid-template-rows: minmax(0, 1fr); }
     body[data-page="dev-workbench"] #topbar { display: none; }
+    .dev-design-task-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:8px}
     .dev-design-heading-actions { margin-left: auto; }
     .dev-delivery-groups { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
     .dev-delivery-groups h2 { margin: 0; font-size: 16px; }
@@ -3369,10 +3347,8 @@
     .progress-navigation-tabs::before,.statistics-report-tabs::before,.statistics-display-tabs::before,.task-tracking-tabs::before,.rm-view-tabs::before,.form-section-tabs::before {position:absolute;content:'';z-index:0;top:0;left:0;width:var(--erp-slider-width,0px);height:var(--erp-slider-height,0px);transform:translate(var(--erp-slider-x,0px),var(--erp-slider-y,0px));background:transparent;border-radius:0;box-shadow:inset 0 -2px 0 var(--brand);pointer-events:none;}
     .progress-navigation-tabs[data-sliding-ready=true]::before,.statistics-report-tabs[data-sliding-ready=true]::before,.statistics-display-tabs[data-sliding-ready=true]::before,.task-tracking-tabs[data-sliding-ready=true]::before,.rm-view-tabs[data-sliding-ready=true]::before,.form-section-tabs[data-sliding-ready=true]::before {transition:transform var(--erp-tab-motion-duration) var(--erp-tab-motion-easing),width var(--erp-tab-motion-duration) var(--erp-tab-motion-easing);}
     .segment.progress-navigation-tabs button,.segment.statistics-report-tabs button,.statistics-display-tabs button,.segment.task-tracking-tabs button,.rm-view-tabs button,.rm-view-tabs button.active {position:relative;z-index:1;background:transparent;box-shadow:none;}
-    .segment.task-tracking-tabs,.rm-view-tabs.rm-tracking-views { width:max-content; max-width:100%; }
-    .task-tracking-tabs::before,.rm-tracking-views::before { background:transparent; border-radius:0; box-shadow:inset 0 -2px 0 var(--brand); }
-    .rm-view-tabs.rm-tracking-views { margin-top:4px; }
-    .rm-tracking-views button { flex:0 0 auto; min-height:44px; }
+    .segment.task-tracking-tabs { width:max-content; max-width:100%; }
+    .task-tracking-tabs::before { background:transparent; border-radius:0; box-shadow:inset 0 -2px 0 var(--brand); }
     .role-mobile-device .rm-quick-filters { padding-block:0; }
     .role-mobile-device .rm-chip { position:relative; isolation:isolate; display:inline-flex; align-items:center; justify-content:center; gap:4px; min-height:44px; padding:6px 7px; border:0; border-radius:8px; background:transparent; font-size:15px; font-weight:500; }
     .role-mobile-device .rm-risk-filters { --rm-chip-inset-block:2px; }
@@ -3740,7 +3716,10 @@
     .tracking-quick-group { gap:6px; }
     .tracking-quick-row > .task-handling-toolbar { padding:0; }
     .tracking-quick-group .rm-chip { display:inline-flex; align-items:center; gap:6px; }
-    .rm-tracking-quick-status > .tracking-quick-group { flex:0 0 auto; }
+    :is(.command-row, .task-handling-toolbar):has(> .task-board-quick-filters) { flex-wrap:wrap; gap:7px; }
+    .tracking-quick-group.task-board-quick-filters { gap:8px; }
+    .task-board-quick-filters .rm-chip { font-weight:500; }
+    .task-board-quick-filters .filter-chip-count { margin:0; font-size:.9375rem; font-weight:650; opacity:1; }
     .board-surface:has(> .task-board-table) { padding:0; }
     .task-handling-board:has(.task-handling-table) { padding:0; gap:6px; }
     .task-handling-board:has(.task-handling-table) > .task-handling-toolbar { padding:6px 12px; }
@@ -4538,6 +4517,9 @@
         task.source = source.no;
         if (task.handling !== 'inbound') task.object = `${source.no} · ${getTaskListSubject(task)}`;
       });
+      Object.assign(tasks.find(task => task.id === 'T01'), { priority: 3 });
+      Object.assign(tasks.find(task => task.id === 'T02'), { critical_path: true });
+      Object.assign(tasks.find(task => task.id === 'T04'), { overdue: true, urge_count: 1, escalated_at: true });
       Object.assign(listConfig.purchase.rows.find(row => row.id === 'P01'), {status:'approved',statusText:'已审核',progress:'收货待入库'});
       for (const [id,progress] of [['S01','工程资料准备中'],['S02','工程用料待审核']]) Object.assign(listConfig.sales.rows.find(row=>row.id===id), {status:'active',statusText:'已生效',progress});
       refreshStatusCounts(listConfig.sales);refreshStatusCounts(listConfig.purchase);
@@ -4605,7 +4587,7 @@
         id: 'M09', task_no: 'RW20260925-0018', sourcePage: 'purchase', sourceRecordId: 'P03', status: 'done', order: 9, completedAt: '2026-09-25T09:18:00+08:00', result: 'done', title: '完成到货单交接', source: 'PO-20260922-005', object: 'A级 PP 棉 · 24 千克', role: '仓库', deadline: '今天 09:18 完成', state: '已完成', badge: 'success', access: 'readonly', actions: [], attachments: 1,
         facts: [['供应商','新源填充材料有限公司'],['到货数量','24 千克'],['交接岗位','质量'],['办理人','仓库 · 王宁']],
         history: [['本岗任务已完成','今天 09:18 · 王宁'],['质量待检任务已生成','今天 09:18 · 系统']],
-        receipt: { outcome: 'confirmed', action: '完成本岗', feedback: '数量与送货单一致，外包装完好，已移交待检区。', status: '已完成' }
+        receipt: { outcome: 'recorded', action: '完成本岗', feedback: '数量与送货单一致，外包装完好，已移交待检区。', status: '已完成' }
       },
       {
         id: 'M10', task_no: 'RW20260925-0019', status: 'done', order: 10, completedAt: '2026-09-25T10:26:00+08:00', result: 'done', title: '提交盘点差异说明', source: 'ST-20260925-004', object: '塑料眼 12mm / 黑 · 差异 40 个', role: '仓库', deadline: '今天 10:26 提交', state: '结果待确认', badge: 'warning', access: 'readonly', actions: [], attachments: 2,
@@ -4617,7 +4599,7 @@
         id: 'M11', task_no: 'RW20260925-0020', status: 'done', order: 11, completedAt: '2026-09-24T16:42:00+08:00', result: 'rejected', title: '退回标签补打申请', source: 'LB-20260924-012', object: '海洋系列抱枕 · 外箱标签', role: '仓库主管', deadline: '昨天 16:42 完成', state: '已退回', badge: 'danger', access: 'readonly', actions: [], attachments: 1,
         facts: [['销售订单','SO-20260923-011'],['申请岗位','包装'],['申请数量','24 片'],['退回原因','缺少标签版次']],
         history: [['申请已退回','昨天 16:42 · 仓库主管'],['补打申请已提交','昨天 16:30 · 包装']],
-        receipt: { outcome: 'confirmed', action: '退回上游', feedback: '请补充标签版次后重新提交。', status: '已退回' }
+        receipt: { outcome: 'recorded', action: '退回上游', feedback: '请补充标签版次后重新提交。', status: '已退回' }
       },
       {
         id: 'M12', task_no: 'RW20260925-0021', status: 'todo', order: 12, title: '确认本厂或外发安排', source: 'MO-20260922-026', object: '乐园限定挂件 · 手工组装', role: '生产', deadline: '截止 今天 15:00', state: '待处理', badge: 'info', access: 'actionable', actions: ['done','blocked'], attachments: 0,
@@ -5520,7 +5502,7 @@
       loginBusy: false, loginInvalid: [], loginCapsLock: false, loginDialog: null,
       loginSmsSending: false, loginSmsPhone: '', loginSmsDeadline: 0, loginSmsExpires: 0, loginSmsHint: '',
       page: window.__ERP_UI_DESIGN_ENTRY__ === 'production-hub' ? 'production-hub' : taskHandlingPreview ? 'tasks' : window.__ERP_UI_DESIGN_ENTRY__ === 'mobile-tasks' ? 'mobile-tasks' : window.__ERP_UI_DESIGN_ENTRY__ === 'workbench' ? 'dev-workbench' : window.__ERP_UI_DESIGN_ENTRY__ === 'help' ? 'help' : 'dashboard', status: 'all', search: '', selected: new Set(), sortKey: 'date', sortDir: 'asc', pageNo: 1, businessPageSize: 50,
-      devRPCCase: 'staging', devRPCFixed: false, devIntegrationView: 'inventory', devGraphCatalog: 'topics', devGraphModel: 'dag', devGraphExample: 'overview', devGraphNode: 'b', devGraphReading: 'map', devGraphZoomByCanvas: {}, devGraphSearch: '', devGraphCatalogHidden: false, devGraphTrail: [], devGraphReferences: false, devGraphHighlightReturns: true, devArea: 'overview', devTool: '', devViews: { overview: 'evidence', engineering: 'tools', resources: 'tools', quality: 'overview', delivery: 'prepare', versions: 'versions' }, devSearch: {}, devFilter: {}, devPinned: [], devState: 'data', devEvidence: 'missing', devOperation: null, devPrepared: null,
+      devRPCCase: 'staging', devRPCFixed: false, devIntegrationView: 'inventory', devGraphCatalog: 'topics', devGraphModel: 'dag', devGraphExample: 'overview', devGraphNode: 'b', devGraphReading: 'map', devGraphZoomByCanvas: {}, devGraphSearch: '', devGraphCatalogHidden: false, devGraphTrail: [], devGraphReferences: false, devGraphHighlightReturns: true, devArea: 'overview', devTool: '', devCatalogView: 'tools', devViews: { core: 'scope', overview: 'tasks', engineering: 'tools', resources: 'tools', quality: 'overview', delivery: 'prepare', versions: 'versions' }, devSearch: {}, devFilter: {}, devPinned: [], devState: 'data', devEvidence: 'missing', devOperation: null, devPrepared: null,
       devVersionTarget: 'demo-133',
       density: initialAppearance.density,
       tableLines: initialAppearance.tableLines,
@@ -5534,7 +5516,7 @@
       filterParty: '', filterOwner: 'all', filterRisk: 'all', filterIncludeEnded: true, filterDateFrom: '', filterDateTo: '',
       productionDateField: 'start',
       historySource: '客户档案',
-      overlay: null, drawer: null, taskStep: 1, taskMaxStep: 1, taskAction: 'complete', boardStatus: 'all', boardPage: 1, boardPageSize: 20, boardMode: taskHandlingPreview ? 'todo' : 'all', boardSearch: '', boardRole: 'all', trackingFilters: {}, trackingPageSizes: {},
+      overlay: null, drawer: null, taskStep: 1, taskMaxStep: 1, taskAction: 'complete', boardStatus: 'all', boardCategory: 'all', boardPage: 1, boardPageSize: 20, boardMode: taskHandlingPreview ? 'todo' : 'all', boardSearch: '', boardRole: 'all', trackingFilters: {}, trackingPageSizes: {},
       handlingTaskId: null, handlingError:'', handlingConfirmation:null,
       previewState: 'data', detailTab: 'basic', businessAction: 'primary', businessActionLabel: '', batchAction: '', summaryOpen: false, permissionRole: 'warehouse', permissionTab: 'roles', permissionDirty: false, permissionFullscreen: false,
       permissionNavigationView: 'menu', permissionSelectedOnly: false, permissionAccountStatus: '全部', permissionAccountSearch: '', permissionAccountEditor: null, permissionAccountDirty: false, permissionApprovalDirty: false, permissionSaved: null, permissionSearch: '',
@@ -5559,9 +5541,7 @@
       auditCategory: 'all', auditAction: '', auditResult: 'all', auditSearch: '', auditDate: 'today',
       progressView: 'orders', progressScope: 'active', progressDue: 'all', progressBlockedOnly: false, progressSearch: '', progressSelected: 'MP01',
       mobilePreviewState: 'data', mobileMain: 'tasks', mobileTab: 'todo', mobileQuick: 'all', mobileSearch: '', mobileSort: 'newest', mobileStatus: '',
-      mobileDocumentSummary: false,
-      mobileTrackingScope: 'visible', mobileTrackingQueries: { visible: {}, started: {}, participated: {} }, mobileTrackingOpen: false, mobileTrackingReturn: false,
-      mobilePreviewIdentity: 'role', mobilePreviewRole: '仓库', mobileReviewRole: 'all', mobileRiskSearch: '', mobileFollowupSearch: '', mobileHistorySearch: '', mobileHistory: {period:'',result:'',from:'',to:'',calendar:false,month:'2026-09',start:''},
+      mobilePreviewIdentity: 'role', mobilePreviewRole: '仓库', mobileReviewRole: 'all', mobileRiskSearch: '', mobileHistorySearch: '', mobileHistory: {period:'',result:'',from:'',to:'',calendar:false,month:'2026-09',start:''},
       mobileOptionsOpen: false, mobileScreen: 'list', mobileTaskId: null, mobileAction: 'done', mobileReason: '', mobileError: '',
       mobileVisibleCount: 4, mobileScrollTop: 0, mobileReceipt: null, mobileCanProgress: true,
       mobileProgressView: 'orders', mobileProgressSearch: '', mobileProgressDue: 'all', mobileProgressBlockedOnly: false, mobileProgressScope: 'active', mobileProgressId: null, mobileProgressTaskSource: null, mobileProgressDetailGroup: 'overview',
@@ -5700,9 +5680,7 @@
       if (mobileTopSearch?.id !== id) return '';
       const scope = id === 'mobile-progress-search'
         ? [state.mobileProgressView === 'production' ? '生产执行' : '订单交付', ({active:'未结束',all:'全部记录',ended:'已结束'})[state.mobileProgressScope], state.mobileProgressBlockedOnly && '任务受阻'].filter(Boolean)
-        : id === 'mobile-task-search'
-          ? [state.mobileMain === 'risk' ? state.mobileQuick === 'overdue' ? '超时' : '风险' : state.mobileTab === 'done' ? '已办' : '待办', ...mobileTaskSummary()]
-          : [({'mobile-tracking-search':'流程进度','mobile-followup-search':'单项跟进','mobile-exception-search':'异常跟踪'})[id]];
+        : [state.mobileMain === 'risk' ? state.mobileQuick === 'overdue' ? '超时' : '风险' : state.mobileTab === 'done' ? '已办' : '待办', ...mobileTaskSummary()];
       return `<header class="rm-top-search" data-query="${escapeHTML(value)}">
         <div class="rm-top-search-row" role="search" aria-label="顶栏搜索">
           <div class="rm-search">${icon('search')}<input id="${id}" type="search" enterkeyhint="search" maxlength="100" value="${escapeHTML(value)}" placeholder="${escapeHTML(placeholder)}" aria-label="${escapeHTML(label)}" /></div>
@@ -5713,9 +5691,8 @@
     }
 
     const mobileSearchStateFields = [
-      'mobileSearch', 'mobileRiskSearch', 'mobileHistorySearch', 'mobileFollowupSearch', 'mobileProgressSearch', 'mobileExceptionSearch',
+      'mobileSearch', 'mobileRiskSearch', 'mobileHistorySearch', 'mobileProgressSearch',
       'mobileVisibleCount', 'mobileQuick', 'mobileSort', 'mobileStatus', 'mobileHistory',
-      'mobileTrackingScope', 'mobileTrackingQueries', 'mobileExceptionState',
       'mobileProgressScope', 'mobileProgressDue', 'mobileProgressBlockedOnly', 'mobileDocumentTasks', 'mobileOptionsOpen'
     ];
     const mobileSearchStrips = '.rm-view-tabs, .rm-quick-filters, .tracking-quick-group';
@@ -5766,7 +5743,7 @@
       screen.prepend(header);
       screen.classList.add('rm-searching');
       const controls = screen.querySelectorAll(
-        '.rm-scroll :is(.rm-quick-filters,.tracking-quick-group,.rm-tracking-status) > .rm-chip'
+        '.rm-scroll :is(.rm-quick-filters,.tracking-quick-group) > .rm-chip'
       );
       const shortcuts = document.createElement('div');
       shortcuts.className = 'rm-top-search-shortcuts';
@@ -5807,7 +5784,7 @@
       if (!query) return;
       const literal = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const pattern = new RegExp(`(${literal})`, 'iu');
-      const cards = screen.querySelectorAll('.rm-task-card, .rm-progress-card, .rm-tracking-card, .rm-tracking > .rm-section');
+      const cards = screen.querySelectorAll('.rm-task-card, .rm-progress-card');
       for (const card of cards) {
         const textNodes = [];
         const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
@@ -6379,11 +6356,19 @@
     "overview",
     "工作总览",
     "/__dev",
-    "从业务地图与工具目录开始工作",
+    "从当前任务开始，按用途查找工具",
     [
       [
-        "工作总览",
+        "任务入口",
         "/__dev"
+      ],
+      [
+        "工具目录",
+        "/__dev?view=tools"
+      ],
+      [
+        "最近活动",
+        "/__dev?view=recent"
       ]
     ]
   ],
@@ -6394,8 +6379,12 @@
     "查产品边界及需求变更",
     [
       [
-        "产品能力",
+        "能力目录",
         "/__dev/product-core"
+      ],
+      [
+        "需求变更",
+        "/__dev/product-core?view=changes"
       ]
     ]
   ],
@@ -6403,7 +6392,7 @@
     "product-engineering",
     "流程探索",
     "/__dev/flow-explorer",
-    "从链路查办理条件、上下游、实际轨迹和设计视图",
+    "查节点输入、输出、办理条件、实际轨迹和设计视图",
     [
       [
         "链路探索",
@@ -6430,8 +6419,20 @@
     "查正式流程、状态变化、业务事实与财务口径",
     [
       [
-        "业务规则",
+        "状态流转",
         "/__dev/business-rules"
+      ],
+      [
+        "审批流程",
+        "/__dev/business-rules?view=processes"
+      ],
+      [
+        "业务事实",
+        "/__dev/business-rules?view=facts"
+      ],
+      [
+        "财务口径",
+        "/__dev/business-rules?view=finance_rules"
       ]
     ]
   ],
@@ -6451,7 +6452,7 @@
       ],
       [
         "岗位职责",
-        "/__dev/permission-relationships?panel=responsibilities"
+        "/__dev/permission-relationships"
       ],
       [
         "菜单权限",
@@ -6466,16 +6467,20 @@
     "查接口字段、权限、验证来源与项目关系",
     [
       [
-        "接口与集成",
+        "接口目录",
         "/__dev/integration"
       ],
       [
-        "采购表关系",
-        "/__dev/visualization?type=relations&example=entities"
+        "架构与数据",
+        "/__dev/integration?view=architecture"
       ],
       [
-        "项目关系图",
-        "/__dev/development-resources?view=relationships"
+        "接入核对",
+        "/__dev/integration?view=guide"
+      ],
+      [
+        "本轮变更",
+        "/__dev/integration?view=changes"
       ]
     ]
   ],
@@ -6486,8 +6491,20 @@
     "查看交互稿、组件样例、设计说明和设计依据",
     [
       [
-        "交互设计",
+        "交互原稿",
         "/__dev/ui-design"
+      ],
+      [
+        "组件样例",
+        "/__dev/ui-design?page=controls"
+      ],
+      [
+        "设计说明",
+        "/__dev/ui-design?view=specification"
+      ],
+      [
+        "设计依据",
+        "/__dev/ui-design?view=rationale"
       ]
     ]
   ],
@@ -6502,16 +6519,12 @@
         "/__dev/docs"
       ],
       [
-        "项目 Skill",
+        "工程规范",
         "/__dev/project-skills"
       ],
       [
-        "可视化规范",
+        "可视化",
         "/__dev/visualization"
-      ],
-      [
-        "页面说明检查",
-        "/__dev/business-usability"
       ]
     ]
   ],
@@ -6519,10 +6532,10 @@
     "quality",
     "验证总览",
     "/__dev/quality",
-    "查链路覆盖、运行缺口和 CI 概况",
+    "查链路覆盖、运行缺口和测试方法",
     [
       [
-        "测试总览",
+        "质量概览",
         "/__dev/quality"
       ],
       [
@@ -6534,16 +6547,24 @@
   [
     "quality",
     "用例与覆盖",
-    "/__dev/testing?view=coverage",
+    "/__dev/testing?view=coverage&coverage=rules",
     "查代码覆盖、业务场景和具名用例",
     [
       [
-        "本地覆盖报告",
+        "用例规则",
+        "/__dev/testing?view=coverage&coverage=rules"
+      ],
+      [
+        "业务覆盖",
+        "/__dev/testing?view=coverage&coverage=business"
+      ],
+      [
+        "代码覆盖",
         "/__dev/testing?view=coverage"
       ],
       [
-        "关键测试用例",
-        "/__dev/testing?view=coverage&coverage=rules"
+        "验收要求",
+        "/__dev/testing?view=coverage&coverage=acceptance"
       ]
     ]
   ],
@@ -6562,11 +6583,11 @@
         "/__dev/testing?view=full-acceptance"
       ],
       [
-        "压力报告",
+        "性能与对账",
         "/__dev/testing?view=pressure"
       ],
       [
-        "历史验证记录",
+        "历史记录",
         "/__dev/testing?view=archive"
       ]
     ]
@@ -6578,28 +6599,36 @@
     "准备和检查测试数据、前置条件与回执",
     [
       [
-        "测试数据",
+        "准备数据",
         "/__dev/data-preparation"
+      ],
+      [
+        "执行记录",
+        "/__dev/data-preparation?view=receipts"
       ]
     ]
   ],
   [
     "quality",
     "CI 与门禁",
-    "/__dev/quality-gates",
+    "/__dev/testing?view=server",
     "查 GitLab 作业、本地门禁和 Git 收口条件",
     [
       [
-        "质量门禁",
-        "/__dev/quality-gates"
-      ],
-      [
-        "CI 与服务器",
+        "流水线",
         "/__dev/testing?view=server"
       ],
       [
-        "Git 收口检查",
-        "/__dev/testing?view=closeout"
+        "浏览器作业",
+        "/__dev/testing?view=server&section=browser"
+      ],
+      [
+        "门禁检查",
+        "/__dev/quality-gates"
+      ],
+      [
+        "门禁规则",
+        "/__dev/quality-gates?view=governance"
       ]
     ]
   ],
@@ -6610,8 +6639,16 @@
     "核对客户包、有效设置、草稿和发布条件",
     [
       [
-        "客户配置",
+        "配置与差异",
         "/__dev/customer-config"
+      ],
+      [
+        "校验与影响",
+        "/__dev/customer-config?view=import"
+      ],
+      [
+        "发布交接",
+        "/__dev/customer-config?view=import&action=release"
       ]
     ]
   ],
@@ -6619,18 +6656,18 @@
     "delivery",
     "交付准备",
     "/__dev/delivery",
-    "核对交付任务、数据库迁移与手动发布指引",
+    "核对交付证据、数据库迁移与手动发布指引",
     [
       [
-        "交付任务",
+        "准备清单",
         "/__dev/delivery"
       ],
       [
-        "数据库迁移",
+        "数据迁移",
         "/__dev/database-migration"
       ],
       [
-        "发布操作指引",
+        "发布指引",
         "/__dev/version-center/guide"
       ]
     ]
@@ -6642,16 +6679,20 @@
     "查固定版本、发布记录与各目标环境的回执",
     [
       [
-        "版本发布",
+        "版本与部署",
         "/__dev/version-center"
       ],
       [
-        "环境证据",
-        "/__dev/delivery?view=environments"
+        "发布核验",
+        "/__dev/version-center?view=overview"
       ],
       [
         "环境核验",
         "/__dev/testing?view=server&section=targets"
+      ],
+      [
+        "耗时与记录",
+        "/__dev/version-center?view=pipeline"
       ]
     ]
   ],
@@ -6662,181 +6703,368 @@
     "核对目标安全、备份、恢复和演练回执",
     [
       [
-        "安全与恢复",
+        "安全核验",
         "/__dev/drill-recovery"
+      ],
+      [
+        "恢复演练",
+        "/__dev/drill-recovery?view=drills"
+      ],
+      [
+        "备份记录",
+        "/__dev/drill-recovery?view=backups"
+      ],
+      [
+        "应急指引",
+        "/__dev/drill-recovery?view=emergency"
       ]
     ]
   ]
 ];
-    const devWorkspaceLegacyEntries = [
-  [
-    "总览",
-    "/__dev",
-    "工作总览"
-  ],
-  [
-    "产品与业务",
-    "/__dev/product-engineering",
-    "业务梳理"
-  ],
-  [
-    "开发资源",
-    "/__dev/development-resources",
-    "接口与数据"
-  ],
-  [
-    "测试验证",
-    "/__dev/quality",
-    "验证总览"
-  ],
-  [
-    "交付运维",
-    "/__dev/delivery",
-    "交付准备"
-  ],
-  [
-    "产品能力",
-    "/__dev/product-core",
-    "能力与变更"
-  ],
-  [
-    "业务链路",
-    "/__dev/status-flows",
-    "流程探索"
-  ],
+    const devWorkspaceJourneys = [
+  {
+    "key": "purchase-rejection",
+    "label": "追查采购拒收",
+    "description": "沿到货、质检与拒收处置，核对退厂、补换和实际证据。",
+    "steps": [
+      {
+        "label": "采购链",
+        "to": "/__dev/flow-explorer?chain=purchase_to_inventory"
+      },
+      {
+        "label": "拒收处置",
+        "to": "/__dev/flow-explorer?chain=purchase_quality_disposition&node=rejected_purchase_quality",
+        "detail": {
+          "label": "处置规则与验证",
+          "to": {
+            "pathname": "/__dev/flow-explorer",
+            "search": "?chain=purchase_quality_disposition&step=rejected_purchase_quality%3Acreates_fact_draft%3Apurchase_disposition"
+          }
+        }
+      },
+      {
+        "label": "正式规则",
+        "to": {
+          "pathname": "/__dev/testing",
+          "search": "?view=coverage&coverage=rules&ruleQuery=%E9%A6%96%E6%AC%A1%E6%8B%92%E6%94%B6%E9%80%80%E5%8E%82%E4%B8%8E%E8%A1%A5%E6%8D%A2%E4%BA%A4%E6%8E%A5"
+        },
+        "detail": {
+          "label": "规则与具名测试",
+          "to": {
+            "pathname": "/__dev/testing",
+            "search": "?view=coverage&coverage=rules&rule=purchase-rejection-flow"
+          }
+        }
+      },
+      {
+        "label": "证据与缺口",
+        "to": {
+          "pathname": "/__dev/business-chain-audit",
+          "search": "?view=evidence&chain=purchase_quality_disposition&step=rejected_purchase_quality%3Acreates_fact_draft%3Apurchase_disposition"
+        }
+      }
+    ]
+  },
+  {
+    "key": "customer-configuration",
+    "label": "实施客户配置",
+    "description": "查看候选配置、流程与岗位差异，核对本地校验条件。",
+    "steps": [
+      {
+        "label": "候选配置",
+        "to": {
+          "pathname": "/__dev/customer-config"
+        },
+        "customerScoped": true
+      },
+      {
+        "label": "关系与差异",
+        "to": {
+          "pathname": "/__dev/customer-config",
+          "search": "?view=preflight&section=flow"
+        },
+        "customerScoped": true
+      },
+      {
+        "label": "本地预检",
+        "to": {
+          "pathname": "/__dev/customer-config",
+          "search": "?view=import"
+        },
+        "customerScoped": true
+      }
+    ]
+  },
+  {
+    "key": "case-evidence",
+    "label": "核对用例与执行证据",
+    "description": "从具名规则用例进入业务覆盖，再查实际执行回执。",
+    "steps": [
+      {
+        "label": "测试用例",
+        "to": {
+          "pathname": "/__dev/testing",
+          "search": "?view=coverage&coverage=rules&ruleQuery=%E5%90%88%E6%A0%BC%E8%A1%8C%E5%85%A5%E5%BA%93%E4%B8%8E%E5%BC%82%E5%B8%B8%E6%94%B6%E5%B0%BE"
+        },
+        "detail": {
+          "label": "查看用例与来源",
+          "to": {
+            "pathname": "/__dev/testing",
+            "search": "?view=coverage&coverage=rules&rule=purchase-inbound"
+          }
+        }
+      },
+      {
+        "label": "业务覆盖",
+        "to": {
+          "pathname": "/__dev/testing",
+          "search": "?view=coverage&coverage=business&coverageDomain=fact-purchase"
+        }
+      },
+      {
+        "label": "执行回执",
+        "to": {
+          "pathname": "/__dev/testing",
+          "search": "?view=archive&section=receipts"
+        }
+      }
+    ]
+  },
+  {
+    "key": "delivery-readiness",
+    "label": "准备交付并核验环境",
+    "description": "核对交付条件、固定制品、运行与目标环境的证据。",
+    "steps": [
+      {
+        "label": "准备清单",
+        "to": {
+          "pathname": "/__dev/delivery"
+        },
+        "customerScoped": true
+      },
+      {
+        "label": "版本与制品",
+        "to": {
+          "pathname": "/__dev/version-center"
+        },
+        "customerScoped": true
+      },
+      {
+        "label": "运行与数据结构",
+        "to": {
+          "pathname": "/__dev/database-migration",
+          "search": "?view=runtime"
+        }
+      },
+      {
+        "label": "目标环境核验",
+        "to": {
+          "pathname": "/__dev/testing",
+          "search": "?view=server&section=targets"
+        }
+      }
+    ]
+  }
+];
+    const devWorkspaceStartTools = [
   [
     "流程探索",
-    "/__dev/flow-explorer",
-    "流程探索"
-  ],
-  [
-    "业务规则",
-    "/__dev/business-rules",
-    "规则与事实"
-  ],
-  [
-    "任务办理",
-    "/__dev/task-handling",
-    "岗位与任务"
-  ],
-  [
-    "权限关系",
-    "/__dev/permission-relationships",
-    "岗位与任务"
-  ],
-  [
-    "交互设计",
-    "/__dev/ui-design",
-    "设计与组件"
-  ],
-  [
-    "接口与集成",
-    "/__dev/integration",
-    "接口与数据"
-  ],
-  [
-    "页面说明检查",
-    "/__dev/business-usability",
-    "文档与规范"
-  ],
-  [
-    "项目文档",
-    "/__dev/docs",
-    "文档与规范"
-  ],
-  [
-    "项目 Skill",
-    "/__dev/project-skills",
-    "文档与规范"
-  ],
-  [
-    "可视化规范",
-    "/__dev/visualization",
-    "文档与规范"
-  ],
-  [
-    "测试验证",
-    "/__dev/testing",
-    "验证总览"
-  ],
-  [
-    "链路实测报告",
-    "/__dev/business-chain-audit",
-    "执行与证据"
-  ],
-  [
-    "测试数据",
-    "/__dev/data-preparation",
-    "测试数据"
-  ],
-  [
-    "质量门禁",
-    "/__dev/quality-gates",
-    "CI 与门禁"
+    "/__dev/flow-explorer"
   ],
   [
     "客户配置",
-    "/__dev/customer-config",
-    "客户配置"
+    "/__dev/customer-config"
   ],
   [
-    "数据库迁移",
-    "/__dev/database-migration",
-    "交付准备"
+    "用例与覆盖",
+    "/__dev/testing?view=coverage&coverage=rules"
   ],
   [
-    "版本发布",
-    "/__dev/version-center",
-    "版本与环境"
+    "执行与证据",
+    "/__dev/business-chain-audit"
   ],
   [
-    "安全与恢复",
-    "/__dev/drill-recovery",
-    "安全与恢复"
+    "交付准备",
+    "/__dev/delivery"
   ],
   [
-    "本地覆盖报告",
-    "/__dev/testing?view=coverage",
-    "用例与覆盖"
-  ],
-  [
-    "完整回归",
-    "/__dev/testing?view=full-acceptance",
-    "执行与证据"
-  ],
-  [
-    "压力报告",
-    "/__dev/testing?view=pressure",
-    "执行与证据"
-  ],
-  [
-    "CI 与服务器",
-    "/__dev/testing?view=server",
-    "CI 与门禁"
-  ],
-  [
-    "历史验证记录",
-    "/__dev/testing?view=archive",
-    "执行与证据"
-  ],
-  [
-    "关键测试用例",
-    "/__dev/testing?view=coverage&coverage=rules",
-    "用例与覆盖"
-  ],
-  [
-    "测试指引",
-    "/__dev/testing?view=guide",
-    "验证总览"
-  ],
-  [
-    "发布操作指引",
-    "/__dev/version-center/guide",
-    "交付准备"
+    "版本与环境",
+    "/__dev/version-center"
   ]
 ];
+    const devWorkspaceCapabilityMap = {
+  "lanes": [
+    [
+      "销售、生产与出货",
+      [
+        [
+          "sales_to_production",
+          "销售受理到生产准备",
+          "/__dev/flow-explorer?chain=sales_to_production"
+        ],
+        [
+          "production_to_inventory",
+          "生产执行、成品入库与包装",
+          "/__dev/flow-explorer?chain=production_to_inventory"
+        ],
+        [
+          "delivery_to_settlement",
+          "成品出货到应收建立",
+          "/__dev/flow-explorer?chain=delivery_to_settlement"
+        ]
+      ]
+    ],
+    [
+      "采购、委外与库存",
+      [
+        [
+          "purchase_to_inventory",
+          "采购下单到入库应付",
+          "/__dev/flow-explorer?chain=purchase_to_inventory"
+        ],
+        [
+          "outsourcing_to_inventory",
+          "委外发料到回货应付",
+          "/__dev/flow-explorer?chain=outsourcing_to_inventory"
+        ],
+        [
+          "inventory_adjustment",
+          "盘点、调拨与库存调整",
+          "/__dev/flow-explorer?chain=inventory_adjustment"
+        ]
+      ]
+    ],
+    [
+      "异常与返工",
+      [
+        [
+          "production_exception",
+          "生产异常决策与执行",
+          "/__dev/flow-explorer?chain=production_exception"
+        ],
+        [
+          "purchase_quality_disposition",
+          "采购拒收处置",
+          "/__dev/flow-explorer?chain=purchase_quality_disposition"
+        ],
+        [
+          "outsourcing_quality_disposition",
+          "委外不合格回货处置",
+          "/__dev/flow-explorer?chain=outsourcing_quality_disposition"
+        ]
+      ]
+    ],
+    [
+      "收付款与业务纠正",
+      [
+        [
+          "finance_payment_and_reversal",
+          "首款、结算与退款",
+          "/__dev/flow-explorer?chain=finance_payment_and_reversal"
+        ],
+        [
+          "purchase_posting_corrections",
+          "采购入库的退货、调整与冲正",
+          "/__dev/flow-explorer?chain=purchase_posting_corrections"
+        ]
+      ]
+    ]
+  ],
+  "relations": [
+    [
+      "sales_to_production",
+      "purchase_to_inventory",
+      "用料批准后按厂商生成采购单"
+    ],
+    [
+      "sales_to_production",
+      "production_to_inventory",
+      "生产准备进入执行"
+    ],
+    [
+      "production_to_inventory",
+      "delivery_to_settlement",
+      "成品入库、质检与包装完成后安排出货"
+    ],
+    [
+      "purchase_to_inventory",
+      "production_to_inventory",
+      "合格材料供应生产"
+    ],
+    [
+      "outsourcing_to_inventory",
+      "production_to_inventory",
+      "合格回货进入库存与生产"
+    ],
+    [
+      "inventory_adjustment",
+      "purchase_to_inventory",
+      "横切修正采购库存"
+    ],
+    [
+      "inventory_adjustment",
+      "outsourcing_to_inventory",
+      "横切修正委外库存"
+    ],
+    [
+      "inventory_adjustment",
+      "production_to_inventory",
+      "横切修正生产库存"
+    ],
+    [
+      "purchase_to_inventory",
+      "purchase_quality_disposition",
+      "质检拒绝进入处置"
+    ],
+    [
+      "purchase_to_inventory",
+      "purchase_posting_corrections",
+      "过账后退货或调整"
+    ],
+    [
+      "purchase_posting_corrections",
+      "finance_payment_and_reversal",
+      "已记账差额由财务确认，核销与退款分别处理"
+    ],
+    [
+      "outsourcing_to_inventory",
+      "outsourcing_quality_disposition",
+      "回货不合格进入处置"
+    ],
+    [
+      "production_to_inventory",
+      "production_exception",
+      "在制异常进入决策"
+    ],
+    [
+      "production_exception",
+      "production_to_inventory",
+      "让步原批或返工重做新批按条件继续；报废原批终止"
+    ],
+    [
+      "delivery_to_settlement",
+      "finance_payment_and_reversal",
+      "应收进入收款、核销与冲正"
+    ],
+    [
+      "purchase_to_inventory",
+      "finance_payment_and_reversal",
+      "采购应付进入付款与核销"
+    ],
+    [
+      "outsourcing_to_inventory",
+      "finance_payment_and_reversal",
+      "委外应付进入付款与核销"
+    ],
+    [
+      "purchase_quality_disposition",
+      "purchase_to_inventory",
+      "补换待收重新进入收货与检验"
+    ]
+  ]
+};
     const devDesignAreas = {
-      overview: {label:'工作总览', icon:'home', description:'开发工具', views:[['evidence','全部工具'],['legacy','查找旧入口'],['pinned','常用工具'],['next','使用指南']]},
+      overview: {label:'工作总览', icon:'home', description:'开发工具', views:devWorkspaceToolEntries[0][4].map(([label,href])=>[new URL(href,'https://design.invalid').searchParams.get('view')||'tasks',label])},
       engineering: {label:'业务梳理', icon:'engineering', description:'产品能力、业务链路、流程探索、业务规则与权限。', views:[]},
       resources: {label:'研发资源', icon:'document', description:'接口、项目文档、Skill 与项目关系图。', views:[['tools','工具清单'],['relationships','项目关系图']]},
       quality: {label:'质量验证', icon:'shield', description:'按当前改动选择验证，结果绑定具体版本与环境。', views:[]},
@@ -6876,6 +7104,7 @@
       ['history', '操作记录', '结果直接点选，动作与记录归属用下拉。搜索、刷新和清空靠近筛选，记录数量与统计紧贴表格。'],
     ];
     const devDesignToolPages = {
+      core: {label:'能力与变更', views:[['scope','能力目录'],['changes','需求变更']]},
       affected: {label:'测试验证', views:[]},
       config: {label:'客户配置', views:[]},
       migration: {label:'数据库迁移', views:[]},
@@ -6962,6 +7191,18 @@
     function renderDevFinanceRelationshipsPreview() {
       return `<section class="dev-inline-panel" data-finance-workbench-preview><h3>财务关联概览</h3><p>总览、采购差额、月结对账和审批凭据各用一个内容页签。总览用一张三行图展示销售、采购、委外的财务主线，各专题在自己的页签展示图和说明。采购差额直接点选应付阶段和来源变化，图上方显示当前组合的办理结果。</p><p>点选步骤可在图旁查看短说明，办理说明、财务口径与只读记录在对应专题图下查阅。图上方直接显示布局、适配、缩放和全屏工具。</p><div class="dev-design-toolbar"><a class="btn" href="/__dev/status-flows?flow_tab=finance" target="_top">查看三行关联概览</a><a class="btn" href="/__dev/status-flows?flow_tab=finance&amp;finance_topic=purchase" target="_top">采购退货与数量差额</a><a class="btn" href="/__dev/status-flows?flow_tab=finance&amp;finance_topic=terms" target="_top">月结与期间对账</a><a class="btn" href="/__dev/status-flows?flow_tab=finance&amp;finance_topic=permissions" target="_top">审批、权限与凭据</a></div><p class="data-note">实际记录按当前登录环境的权限查询。</p></section>`;
     }
+    function renderDevFulfillmentPortsPreview(selected='') {
+      const chain='销售受理到生产准备';
+      const documentKey='node:generated_purchase_order';
+      const actionKey='step:material_request:creates_source:generated_purchase_order';
+      const nodes=[
+        {key:documentKey,label:'按厂商生成的已批准采购单',inputs:[{key:actionKey,label:'生成厂商采购单'}],outputs:[]},
+        {key:actionKey,label:'生成厂商采购单',inputs:[{label:'财务批准采购'}],outputs:[{key:documentKey,label:'按厂商生成的已批准采购单'}]},
+      ];
+      const node=nodes.find(item=>item.key===selected);
+      const group=(title,items)=>`<section aria-label="${title}"><h4>${items.length} 个${title}</h4>${items.length?items.map(item=>item.key?`<button class="btn" data-action="dev-flow-port-node" data-value="${item.key}">${item.label}</button>`:`<p>${item.label}</p>`).join(''):'<p>当前目录待登记</p>'}</section>`;
+      return `<section class="dev-inline-panel" aria-label="输入输出端口"><div class="dev-design-toolbar"><ui-select data-flow-port-choice aria-label="业务节点" placeholder="选择业务节点"><option value=""></option>${nodes.map(item=>`<option value="${item.key}" ${item.key===selected?'selected':''}>${chain} / ${item.label}</option>`).join('')}</ui-select><a class="btn" href="/__dev/status-flows?flow_tab=ports${node?`&amp;flow_port_node=${encodeURIComponent(node.key)}`:''}" target="_top">在工作台检索业务节点</a></div>${node?`<h4>${node.label}</h4><div class="dev-design-toolbar">${group('输入',node.inputs)}${group('输出',node.outputs)}</div>`:'<p>选择业务节点后查看输入与输出</p>'}</section>`;
+    }
     function renderDevFulfillmentPreview(role='all',stage='',exceptionKey='',planKey='',originKey='',handling=false,columns=6,directory='',selectedKey='',returnStep='') {
       const flow=taskDiscoveryCatalog.fulfillment_flow,guides=taskDiscoveryCatalog.exception_guides;
       const roleNames={all:'全部岗位',boss:'老板',sales:'业务',purchase:'采购',pmc:'PMC',production:'生产经理',warehouse:'仓库',quality:'品质',finance:'财务',engineering:'工程'};
@@ -6990,7 +7231,7 @@
       const node=(item,index)=>`<div class="dev-inline-stage${item.branch?' is-conditional':''}" data-inline-stage="${item.stage}" data-role-match="${matches(item)}"><button data-inline-card data-action="dev-flow-stage" data-value="${item.stage}" aria-pressed="${current===item}"><span>${index+1}</span><strong>${escapeHTML(item.label)}</strong>${item.branch?'<small>按约定</small>':''}</button>${item.handling.guides.map(key=>{const g=guides.find(item=>item.key===key);return `<div class="dev-inline-entry">${action(g.key,g.diagram.branch_label,'branch',`data-origin="${g.entry_stages.includes(item.stage)?item.stage:''}" data-return-stage="${item.stage}"`)}</div>`;}).join('')}</div>`;
       const groups=[['接单与备料',0,6],['加工生产',6,12],['入库与交付',12,17]];if(flow.length>17)groups.push(['环节待归类',17,flow.length]);
       const map=`<div class="dev-inline-map"><svg class="dev-inline-wires" aria-label="主流程阅读顺序与约定分支"></svg>${groups.map(([label,start,end])=>`<section class="dev-inline-phase"><h4>${label}<small>${start+1}—${end}</small></h4><div class="dev-inline-grid" style="grid-template-columns:repeat(${columns},minmax(0,1fr))">${flow.slice(start,end).map((s,i)=>node(s,start+i)).join('')}</div></section>`).join('')}</div><div class="dev-design-toolbar">独立业务 ${guides.filter(g=>!g.entry_stages.length).map(g=>action(g.key,g.label,'branch')).join('')}</div>`;
-      const directoryBody=directory==='finance'?renderDevFinanceRelationshipsPreview():directory==='exceptions'?renderDevExceptionDirectoryPreview(guide?.key):map;
+      const directoryBody=directory==='finance'?renderDevFinanceRelationshipsPreview():directory==='exceptions'?renderDevExceptionDirectoryPreview(guide?.key):directory==='ports'?renderDevFulfillmentPortsPreview(selectedKey):map;
       const roleChoice=directory?'':`<div class="dev-design-toolbar"><ui-select data-flow-role-choice aria-label="参与岗位" data-empty-value="all" placeholder="全部岗位">${Object.entries(roleNames).map(([key,label])=>`<option value="${key}" ${role===key?'selected':''}>${label}</option>`).join('')}</ui-select></div>`;
       return `<div data-inline-fulfillment data-flow-role="${role}" data-flow-stage="${stage}" data-flow-exception="${guide?.key||''}" data-flow-plan="${plan?.key||''}" data-flow-origin="${originKey}" data-flow-expanded="${mode}" data-flow-columns="${columns}" data-flow-directory-view="${directory}" data-flow-step="${selectedKey}" data-flow-return-step="${returnStep}">${roleChoice}${directoryBody}${(current||guide)?`<section class="dev-inline-panel" style="position:static;margin-top:16px"><div class="dev-design-toolbar">${guide&&current?action('',`返回 ${flow.indexOf(current)+1} · ${current.label}`,'back'):''}<h4>${escapeHTML(guide?.label||current.label)}</h4>${directory==='exceptions'?'':action('','收起详情','stage')}</div>${body}${guide?`<div><a href="/__dev/flow-explorer?chain=${encodeURIComponent(guide.business_chain)}" target="_top">在流程探索中查看链路</a></div>`:''}</section>`:''}</div>`;
     }
@@ -7034,7 +7275,7 @@
 
     function renderDevVisualizationPreview(key) {
       const steps=(label,nodes)=>`<div class="dev-git-lock-flow" role="img" aria-label="${label}">${nodes.map((node,index)=>`${index?'<span class="dev-git-lock-flow__arrow" aria-hidden="true">↓</span>':''}<div class="dev-git-lock-flow__node">${escapeHTML(node)}</div>`).join('')}</div>`;
-      if(key==='handling') return `<section><h3>任务办理</h3><p>在页头标题旁切换「任务清单」和「操作与填写规则」。在清单上方直接点选办理岗位、办理类型和手机支持。三组条件组合后立即更新清单，每组可选「不限」，也可一键清空。每页 12 项。点选事项核对正式规则，返回定位原页和原按钮。电脑覆盖同权限下全部人工办理，手机提供适用子集。</p><p><a href="/__dev/task-handling" target="_top">打开任务清单</a></p></section>`;
+      if(key==='handling') return `<section><h3>任务办理</h3><p>在页头标题旁切换「任务清单」和「操作与填写规则」。在清单上方直接点选办理岗位、办理类型和手机支持。三组条件组合后立即更新清单，每组可选「不限」，也可一键清空。每页 12 项。点选事项核对正式规则，返回定位原页和原按钮。电脑覆盖同权限下全部人工办理，手机提供适用子集。</p><p>收付款审批通过后，财务在电脑任务点击「确认收付款执行交接」，再到「收付款与核销」确认实际入账。</p><p><a href="/__dev/task-handling" target="_top">打开任务清单</a></p></section>`;
       if(key==='chain-audit') return `<section aria-label="链路实测报告页面说明"><p>链路摘要下方直接显示步骤；点链路筛选步骤，关闭详情保留原范围。</p><table class="dev-tool-table"><thead><tr><th>报告详情页签</th><th>查看内容</th></tr></thead><tbody><tr><th>报告概况</th><td>批次结论、时间、环境、源码和覆盖边界；路径、定义核对及场景覆盖按需打开</td></tr><tr><th>问题与复验</th><td>原始问题、影响与有证据的复验；历史失败保留</td></tr><tr><th>执行与证据</th><td>实际执行记录、原始文件和完整证据包</td></tr></tbody></table><p class="data-note">身份未证明、未执行与缺失保持明确；本交互样例不读取报告或运行测试。</p></section>`;
       if(key==='gates') return `<section><h3>质量门禁 · 环境与功能层级</h3><table class="dev-tool-table" aria-label="质量门禁环境与功能"><thead><tr><th>上层分组</th><th>功能</th><th>来源</th></tr></thead><tbody><tr><th>本地检查</th><td>本机诊断 / 改动缺口</td><td>本地执行回执与工作区改动</td></tr><tr><th>服务器 CI</th><td>CI 结果与 GitLab 精确入口</td><td>GitLab Runner · 已提交版本</td></tr><tr><th>门禁规则</th><td>门禁目录</td><td>通用规则 · 按工作区改动筛选</td></tr></tbody></table>
         <p class="data-note">工作区版本与 CI 对应版本分别标明；独立工作台显示服务端检查与诊断历史。</p>
@@ -7055,7 +7296,7 @@
             <div class="dev-git-lock-flow__branches">${actions.map(({label,destination})=>`<article>${label} → ${destination}</article>`).join('')}</div>
           </div>
           <h4>步骤核对</h4>
-          <label>办理步骤 <select data-dev-data-step>${actions.map(({label},index)=>`<option value="${index}">${label}</option>`).join('')}</select></label>
+          <label>办理步骤 <ui-select aria-label="办理步骤" data-dev-data-step data-required-selection>${actions.map(({label},index)=>`<option value="${index}">${label}</option>`).join('')}</ui-select></label>
           <div aria-live="polite">${actions.map(({description},index)=>`<p data-data-step-detail="${index}"${index?' hidden':''}>${description}</p>`).join('')}</div>
         </section>`;
         const sales=renderCoverageExample('sales','销售受理到生产准备','审批、工程与 PMC 任务',[
@@ -7102,7 +7343,7 @@
       </section>`;
       }
 
-      if(!['flows','rules'].includes(key)) return '';
+      if(!['flows','rules','explorer'].includes(key)) return '';
       const transitions=[
         {from:'草稿',to:'待审批',kind:'standard',condition:'资料完整并提交'},
         {from:'待审批',to:'已批准',kind:'standard',condition:'审批通过'},
@@ -7111,7 +7352,7 @@
       const ruleStates=[...new Set(transitions.flatMap(item=>[item.from,item.to]))];
       const ruleStateNode=label=>`<button class="btn dev-git-lock-flow__node" data-action="dev-rule-state" data-value="${label}" aria-pressed="false">${label}</button>`;
       if(key==='rules') return `<section data-dev-rules-preview aria-label="业务规则交互样例"><h3>业务规则 · 虚构样例</h3><section><h4>关联筛选与动作详情 · 交互示例</h4>${renderDevRelationExample()}</section><section data-flow-rules><div class="segment" role="tablist" aria-label="规则分类示例">${[['states','状态流转'],['processes','流程定义'],['facts','事实规则'],['finance','财务口径']].map(([key,label])=>`<button role="tab" class="${key==='states'?'active':''}" aria-selected="${key==='states'}" data-action="dev-rule-kind" data-value="${key}">${label}</button>`).join('')}</div><section data-dev-rule-preview data-rule-kind="states"><div class="dev-design-toolbar" role="group" aria-label="规则对象示例"><button class="btn" data-action="dev-rule-object" data-value="state" aria-pressed="true">采购订单</button><button class="btn" data-action="dev-rule-object" data-value="record" aria-pressed="false">财务红冲单</button></div><div data-rule-object-panel="state"><div class="dev-design-toolbar"><strong>采购订单</strong></div><div data-rule-panel="all"><div role="group" aria-label="完整状态图示">${transitions.map(item=>`<div class="dev-rule-preview-edge">${ruleStateNode(item.from)}<span aria-hidden="true">→</span>${ruleStateNode(item.to)}</div>`).join('')}</div><div aria-live="polite"><p data-rule-state-hint>点选状态查看进入和离开的条件。</p>${ruleStates.map(label=>`<section data-rule-state-detail="${label}" hidden><h4>${label}</h4><ul>${transitions.filter(item=>item.from===label||item.to===label).map(item=>`<li>${item.from} → ${item.to}：${item.condition}</li>`).join('')}</ul></section>`).join('')}</div><section><h4>完整转换清单（${transitions.length}）</h4><ul>${transitions.map(item=>`<li>${item.from} → ${item.to}：${item.condition}</li>`).join('')}</ul></section></div><h3>办理条件与影响 · 样例</h3><p class="data-note">说明已有规则，不能据此认定某条实时单据可以办理。</p><div class="table-wrap"><table class="dev-tool-table" aria-label="办理条件与影响样例"><thead><tr><th>动作与责任</th><th>办理条件与阻断</th><th>结果与纠正</th></tr></thead><tbody><tr><th>采购入库</th><td>核对本次就绪行的质检、仓库范围和采购剩余量；部分就绪不代表全部交接完成。</td><td>按实际就绪行入账；已过账错误通过正式取消、退货或调整纠正。<section><h4>规则依据</h4><p><a href="/__dev/docs?${new URLSearchParams({path:'docs/workflow/业务与协同流程地图.md'})}#${encodeURIComponent('采购到货质检与入库')}" target="_blank" rel="noopener noreferrer">查看采购到货与入库规则</a></p></section></td></tr></tbody></table></div><h3>主数据启停 · 样例</h3><div class="table-wrap"><table class="dev-tool-table" aria-label="逐对象启停规则样例"><thead><tr><th>对象</th><th>启停限制</th><th>历史与恢复</th></tr></thead><tbody><tr><th>材料</th><td>使用材料专属启停动作；不能套用仓库的库存清零条件。</td><td>历史引用保留；可通过同一动作重新启用。</td></tr><tr><th>仓库</th><td>编辑保存；停用前处理正数库存和材料默认仓引用。</td><td>原流水和仓库身份保留；重新启用仍编辑原仓库。</td></tr></tbody></table></div></div><div data-rule-object-panel="record" hidden><h3>财务红冲单 · 不可变记录样例</h3><div class="dev-git-lock-flow" role="img" aria-label="反向记录引用原记录"><div class="dev-git-lock-flow__node">反向记录</div><span aria-hidden="true">↓ 引用原记录</span><div class="dev-git-lock-flow__node">原记录 · 已过账</div></div><dl><dt>原记录</dt><dd>继续留存，不能更新或删除。</dd><dt>纠正方式</dt><dd>另建反向记录，不修改原行状态。</dd><dt>关联核对</dt><dd>保留原记录、反向记录和所属账款的关联。</dd></dl></div></section><section data-rule-kind="processes" hidden><div class="dev-design-toolbar"><strong>采购审批</strong></div><div class="dev-git-lock-flow" role="img" aria-label="采购审批路径样例"><span class="dev-git-lock-flow__node">提交采购订单</span><span aria-hidden="true">→</span><span class="dev-git-lock-flow__node">审批</span><span aria-hidden="true">→</span><span class="dev-git-lock-flow__node">通过 / 退回</span></div><section><h4>流程规则</h4><p>在实例跟踪查看真实运行步骤。</p><p><a href="/__dev/docs?${new URLSearchParams({path:'docs/workflow/业务与协同流程地图.md'})}#${encodeURIComponent('工程需求到采购合同')}" target="_blank" rel="noopener noreferrer">查看工程需求到采购合同</a></p></section></section><section data-rule-kind="facts" hidden><div class="dev-design-toolbar"><strong>采购入库</strong></div><dl><dt>何时生效</dt><dd>合格材料按采购收货正式过账后生效。</dd><dt>业务影响</dt><dd>增加合格库存，保留来源与批次。</dd><dt>如何纠正</dt><dd>通过退货、调整或冲正处理。</dd></dl><section><h4>事实规则</h4><p>实际记录在实例跟踪或所属业务页面查看。</p><p><a href="/__dev/docs?${new URLSearchParams({path:'docs/workflow/业务与协同流程地图.md'})}#${encodeURIComponent('采购到货质检与入库')}" target="_blank" rel="noopener noreferrer">查看采购到货与入库规则</a></p></section></section><section data-rule-kind="finance" hidden><div class="dev-design-toolbar"><strong>来源与金额</strong></div><dl><dt>销售应收</dt><dd>真实出货后按冻结来源生成。</dd><dt>采购应付</dt><dd>按已入库行和冻结价格生成，财务独立过账。</dd></dl><section><h4>规则依据与验证</h4><p>登记的测试不代表本次运行通过。</p></section></section></section></section>`;
-      return `<section data-dev-flow-preview aria-label="业务链路交互样例"><h3>业务链路 · 虚构样例</h3><div class="dev-design-toolbar"><div class="segment" role="tablist" aria-label="观察方式示例"><button role="tab" aria-selected="true" class="active" data-action="dev-flow-view" data-value="chain">业务结构</button><button role="tab" aria-selected="false" data-action="dev-flow-view" data-value="tracking">实例跟踪</button></div><span class="data-note" data-flow-panel="chain">流程设计，实际进度见「实例跟踪」</span><details data-preview-popup class="prototype-action-popup"><summary class="btn" aria-haspopup="menu">导出</summary><div class="prototype-action-popup-content"><button class="btn" data-action="dev-flow-export" data-value="当前视图">当前视图 · 打印 / PDF</button><button class="btn" data-action="dev-flow-export" data-value="客户校对稿">客户校对稿</button></div></details></div><div data-flow-panel="chain"><div class="segment" role="tablist" aria-label="流程视图示例">${[['main','订单全流程'],['exceptions','异常处理'],['finance','财务关联概览']].map(([key,label])=>`<button role="tab" class="${key==='main'?'active':''}" aria-selected="${key==='main'}" data-action="dev-flow-design-view" data-value="${key}">${label}</button>`).join('')}</div><div data-flow-design-panel="main">${renderDevFulfillmentPreview()}</div></div><div data-flow-panel="tracking" hidden><div class="dev-design-toolbar"><label class="search"><input aria-label="示例来源单号" placeholder="示例单号 SO-DEMO-001" value="SO-DEMO-001" /></label><button class="btn primary" data-action="dev-flow-find">定位</button></div><p class="data-note">关联任务、协同记录和流程轨迹共用当前查询对象。</p><p data-flow-empty>输入示例单号，定位关联任务。</p><div data-flow-example hidden><h4>SO-DEMO-001 · 关联任务</h4><table class="dev-tool-table"><thead><tr><th>业务环节</th><th>负责岗位</th><th>任务状态</th></tr></thead><tbody><tr><th>采购与来料 · 清点</th><td>仓库</td><td>已完成</td></tr><tr><th>外发裁片 · 回货质检</th><td>IQC</td><td>已完成，发现色差</td></tr></tbody></table><h4>异常分支 · 外发裁片</h4><p><span class="badge warning">待处理</span> 业务决定补料返工、改换厂商或放弃本批次。</p><p class="data-note">任务状态不代替业务结果；此处仅为虚构界面样例。</p><section><h4>协同记录 · 模拟任务</h4><p>当前责任：IQC · 待处理 · 原因：色差待确认</p><ol><li>模拟任务已创建</li><li>已记录色差，等待处理决定</li></ol><section><h4>查询依据</h4><p>正式页面按所选任务读取事件，保留事件时间和处理人。</p></section></section><section><h4>流程轨迹 · 模拟任务</h4><p>当前环节：质量处理 · IQC</p><ol><li>检验已结束</li><li>质量处理待办理</li></ol><section><h4>运行依据与责任核对</h4><p>正式页面保留实例版本、节点与责任来源；只显示实际查询结果。</p></section></section></div></div><p data-flow-export-result hidden role="status"></p></section>`;
+      return `<section data-dev-flow-preview aria-label="业务链路交互样例"><h3>业务链路 · 虚构样例</h3><div class="dev-design-toolbar"><div class="segment" role="tablist" aria-label="观察方式示例"><button role="tab" aria-selected="true" class="active" data-action="dev-flow-view" data-value="chain">业务结构</button><button role="tab" aria-selected="false" data-action="dev-flow-view" data-value="tracking">实例跟踪</button></div><span class="data-note" data-flow-panel="chain">流程设计，实际进度见「实例跟踪」</span><details data-preview-popup class="prototype-action-popup"><summary class="btn" aria-haspopup="menu">导出</summary><div class="prototype-action-popup-content"><button class="btn" data-action="dev-flow-export" data-value="当前视图">当前视图 · 打印 / PDF</button><button class="btn" data-action="dev-flow-export" data-value="客户校对稿">客户校对稿</button></div></details></div><div data-flow-panel="chain"><div class="segment" role="tablist" aria-label="流程视图示例">${[['main','订单全流程'],['exceptions','异常处理'],['finance','财务关联概览'],['ports','输入输出端口']].map(([key,label])=>`<button role="tab" class="${key==='main'?'active':''}" aria-selected="${key==='main'}" data-action="dev-flow-design-view" data-value="${key}">${label}</button>`).join('')}</div><div data-flow-design-panel="main">${renderDevFulfillmentPreview()}</div></div><div data-flow-panel="tracking" hidden><div class="dev-design-toolbar"><label class="search"><input aria-label="示例来源单号" placeholder="示例单号 SO-DEMO-001" value="SO-DEMO-001" /></label><button class="btn primary" data-action="dev-flow-find">定位</button></div><p class="data-note">关联任务、协同记录和流程轨迹共用当前查询对象。</p><p data-flow-empty>输入示例单号，定位关联任务。</p><div data-flow-example hidden><h4>SO-DEMO-001 · 关联任务</h4><table class="dev-tool-table"><thead><tr><th>业务环节</th><th>负责岗位</th><th>任务状态</th></tr></thead><tbody><tr><th>采购与来料 · 清点</th><td>仓库</td><td>已完成</td></tr><tr><th>外发裁片 · 回货质检</th><td>IQC</td><td>已完成，发现色差</td></tr></tbody></table><h4>异常分支 · 外发裁片</h4><p><span class="badge warning">待处理</span> 业务决定补料返工、改换厂商或放弃本批次。</p><p class="data-note">任务状态不代替业务结果；此处仅为虚构界面样例。</p><section><h4>协同记录 · 模拟任务</h4><p>当前责任：IQC · 待处理 · 原因：色差待确认</p><ol><li>模拟任务已创建</li><li>已记录色差，等待处理决定</li></ol><section><h4>查询依据</h4><p>正式页面按所选任务读取事件，保留事件时间和处理人。</p></section></section><section><h4>流程轨迹 · 模拟任务</h4><p>当前环节：质量处理 · IQC</p><ol><li>检验已结束</li><li>质量处理待办理</li></ol><section><h4>运行依据与责任核对</h4><p>正式页面保留实例版本、节点与责任来源；只显示实际查询结果。</p></section></section></div></div><p data-flow-export-result hidden role="status"></p></section>`;
     }
     function renderDevCiGuidePreview() {
       const flow=(label,nodes)=>`<div class="dev-git-lock-flow" role="img" aria-label="${label}">${nodes.map((node,index)=>`${index?'<span class="dev-git-lock-flow__arrow" aria-hidden="true">↓</span>':''}<div class="dev-git-lock-flow__node">${node}</div>`).join('')}</div>`;
@@ -7129,17 +7370,6 @@
       ];
       return `<section class="dev-ci-guide-preview" aria-label="CI/CD 流程与原理"><h3>CI/CD 流程与原理</h3><p class="data-note">机制示意；真实 Job 依赖、时间轴、配置与结果在对应工作台核对。</p>${sections.map(section=>`<section><h4>${section.title}</h4>${section.html}</section>`).join('')}</section>`;
     }
-    const devDesignGuide = [
-      {title:'明确改动', completion:'目标、范围、依据和完成标准明确。', tool:'guide'},
-      {title:'对照设计', completion:'默认页面、关键操作和返回路径清楚。', tool:'design'},
-      {title:'验证改动', completion:'影响范围内的检查有结果、有来源。', tool:'affected'},
-      {title:'准备交付', completion:'版本、目标、配置、迁移与恢复证据齐备。', tool:'config'},
-      {title:'发布版本', completion:'具体计划已确认并留下操作回执。', tool:'versions'},
-      {title:'核对结果', completion:'回执、版本、目标一致，健康与业务入口分别读回。', tool:'recovery'}
-    ];
-    function devDesignEmpty(label, action = '', {variant = 'default'} = {}) {
-      return `<div class="empty${variant === 'default' ? '' : ` empty--${variant}`}" role="status"><span>${escapeHTML(label)}</span>${action}</div>`;
-    }
     const devWorkspaceAreaForPreview = {overview:'overview', engineering:'product-engineering', resources:'development-resources', quality:'quality', delivery:'delivery'};
     function devWorkspaceActivePreviewTool() {
       const activeTool = state.devArea === 'resources' && state.devViews.resources === 'integration' ? 'integration' : state.devTool;
@@ -7149,12 +7379,18 @@
       return devWorkspaceToolEntries.find(row => row[0] === area && row[4].some(view => view[1] === url));
     }
     function devWorkspacePreviewLink(label, href, className, current = false) {
-      const report = devTestingDesignNavigation.find(([, ,path]) => path === href);
+      const url=new URL(href,'https://design.invalid');
+      const testingView=url.searchParams.get('view');
+      const report = devTestingDesignNavigation.find(([, ,path]) => path === href)
+        || (url.pathname==='/__dev/testing' && devTestingDesignNavigation.find(([key])=>key===testingView));
       const page = devDesignRecords.find(row => row.path === href);
       const area = {'/__dev':'overview', '/__dev/delivery':'delivery'}[href];
       const attrs = `class="${className}" aria-current="${current ? 'page' : 'false'}"`;
       if (area) return `<button ${attrs} data-action="dev-area" data-value="${area}">${escapeHTML(label)}</button>`;
-      if (report) return `<button ${attrs} data-action="dev-testing-page" data-value="${report[0]}">${escapeHTML(label)}</button>`;
+      if (report) {
+        const section=url.searchParams.get(report[0]==='coverage'?'coverage':'section');
+        return `<button ${attrs} data-action="dev-testing-page" data-value="${report[0]}"${section?` data-section="${escapeHTML(section)}"`:''}>${escapeHTML(label)}</button>`;
+      }
       if (page) return `<button ${attrs} data-action="dev-tool" data-value="${page.key}">${escapeHTML(label)}</button>`;
       return `<a ${attrs} href="${escapeHTML(href)}" target="_top">${escapeHTML(label)}</a>`;
     }
@@ -7271,12 +7507,10 @@
         panel.removeAttribute('aria-labelledby');
       }
       panel.setAttribute('aria-busy', String(state.devState === 'loading'));
-      if (state.devArea === 'overview' && state.devViews.overview === 'next') {
-        panel.innerHTML = devDesignReadState() || `<section class="surface dev-tool-library"><div class="dev-tool-list"><table class="dev-tool-table" aria-label="开发工具使用指南"><thead><tr><th>任务</th><th>检查重点</th><th>工具入口</th></tr></thead><tbody>${devDesignGuide.map(step=>`<tr><th>${step.title}</th><td>${step.completion}</td><td><button class="btn" data-action="dev-evidence" data-value="${step.tool}">查看相关工具</button></td></tr>`).join('')}</tbody></table></div></section>`;
-      } else if (state.devArea === 'overview' && state.devViews.overview === 'legacy') {
-        panel.innerHTML = renderDevWorkspaceLegacyEntries();
-      } else if (state.devArea === 'overview') {
-        panel.innerHTML = devDesignReadState() || renderDevToolLibrary();
+      if (state.devArea === 'overview') {
+        panel.innerHTML = state.devViews.overview === 'tasks' ? renderDevWorkbenchTasks()
+          : state.devViews.overview === 'recent' ? '<section class="surface dev-tool-library dev-inline-panel"><p>这里显示本标签页最近打开的工作台视图。</p><a class="btn" href="/__dev?view=recent" target="_top">查看工作台的最近活动</a></section>'
+          : devDesignReadState() || renderDevToolLibrary();
       } else {
         panel.innerHTML = devDesignReadState() || renderDevDesignContent();
       }
@@ -7339,12 +7573,6 @@
         filterJobs();
       }
       mountDevProjectGraph();
-      const heading = view.querySelector('.dev-design-heading');
-      heading.querySelector('.dev-design-toolbar')?.remove();
-      if (state.devArea === 'overview') {
-        const toolbar = panel.querySelector('.dev-tool-library > .dev-design-toolbar');
-        if (toolbar) heading.insertBefore(toolbar, heading.querySelector('.dev-design-heading-actions'));
-      }
       updateDevDesignTabs();
       for (const tabs of document.querySelectorAll('.dev-design-tabs')) devDesignTabObserver.observe(tabs);
       const search = document.querySelector('#dev-design-search:not([hidden])');
@@ -7363,24 +7591,50 @@
       if (['versions','migration'].includes(row.key) && state.devOperation?.kind === row.key && state.devOperation.status === 'complete') return {...row, status:'已核对', detail:'本页演示回执已读回；真实发布或迁移结果未证明。'};
       return row;
     }
-    function renderDevWorkspaceLegacyEntries() {
-      const search = state.devSearch.overview || '';
-      const keyword = search.trim().toLowerCase();
-      const rows = devWorkspaceLegacyEntries.filter(row => row.join(' ').toLowerCase().includes(keyword));
-      return `<section class="surface dev-tool-library"><div class="dev-design-toolbar"><label class="search">${icon('search')}<input id="dev-design-search" aria-label="搜索旧入口" placeholder="搜索旧名称或地址" value="${escapeHTML(search)}" /></label><span class="data-note">${rows.length} 个旧入口</span></div><div class="dev-tool-list">${rows.length ? `<table class="dev-tool-table" aria-label="旧入口去向"><thead><tr><th scope="col">旧入口</th><th scope="col">所在工具</th></tr></thead><tbody>${rows.map(([label, url, tool]) => `<tr><th scope="row"><a href="${escapeHTML(url)}" target="_top">${escapeHTML(label)}</a></th><td>${escapeHTML(tool)}</td></tr>`).join('')}</tbody></table>` : devDesignEmpty('没有匹配的工具', '<button class="btn" data-action="dev-clear">清除筛选</button>')}</div></section>`;
+    function renderDevWorkbenchTasks() {
+      const link = to => typeof to==='string' ? to : to.pathname+(to.search||'');
+      return `<section class="surface dev-tool-library dev-inline-panel" aria-label="从当前任务开始"><h2>从当前任务开始</h2><div class="dev-design-task-grid">${devWorkspaceJourneys.map(journey=>`<article class="surface dev-inline-panel"><h3>${escapeHTML(journey.label)}</h3><p>${escapeHTML(journey.description)}</p><p>${journey.steps.map(step=>`<a href="${escapeHTML(link(step.to))}" target="_top">${escapeHTML(step.label)}</a>`).join(' › ')}</p></article>`).join('')}</div><p><a class="btn" href="/__dev" target="_top">打开工作台任务入口</a></p><nav class="dev-design-toolbar" aria-label="常用工具直达">${devWorkspaceStartTools.map(([label,href])=>devWorkspacePreviewLink(label,href,'btn')).join('')}</nav></section>`;
+    }
+    function renderDevCapabilityCatalog() {
+      const tab = state.devCorePreview || 'map';
+      const { lanes, relations } = devWorkspaceCapabilityMap;
+      const chains = new Map(lanes.flatMap(([, group]) => group.map(chain => [chain[0], chain])));
+      const picked = chains.get(state.devCoreChain);
+      const related = key => relations.filter(([from,to]) => from===key || to===key);
+      const labelFor = key => escapeHTML(chains.get(key)[1]);
+      const tabs = [['map','业务地图'],['list','能力清单'],['nodes','标准节点库']];
+      const controls = tabs.map(([key,label]) => `<button class="btn" data-action="dev-core-preview" data-value="${key}" aria-pressed="${key===tab}">${label}</button>`).join('');
+      const source = (label,to) => `<a href="${escapeHTML(to)}" target="_top">${escapeHTML(label)}</a>`;
+      const open = `<section class="surface dev-inline-panel" aria-label="能力目录内容"><div class="dev-design-toolbar">${controls}</div>`;
+      if (tab !== 'map') return `${open}<p>${source('打开正式'+tabs.find(([key])=>key===tab)[1], '/__dev/product-core?catalog='+tab)}</p></section>`;
+      const groups = lanes.map(([label,nodes]) => {
+        const cards = nodes.map(([key,name,to]) => `<div class="dev-design-toolbar">${source(name,to)}<button class="btn" data-action="dev-core-chain" data-value="${key}" aria-pressed="${key===picked?.[0]}">上下游（${related(key).length}）</button></div>`).join('');
+        return `<section class="dev-inline-panel" aria-label="${escapeHTML(label)}"><h3>${escapeHTML(label)}</h3><div class="dev-design-task-grid">${cards}</div></section>`;
+      }).join('');
+      const detail = picked ? `<section><h3>${escapeHTML(picked[1])}的上下游</h3>${related(picked[0]).map(([from,to,label])=>`<p>${labelFor(from)} → ${labelFor(to)} · ${escapeHTML(label)}</p>`).join('')}${source('进入流程探索',picked[2])}</section>` : '';
+      const rows = relations.map(([from,to,label])=>`<tr><td>${labelFor(from)}</td><td>${escapeHTML(label)}</td><td>${labelFor(to)}</td></tr>`).join('');
+      return `${open}<h2>ERP 业务全景</h2>${groups}${detail}
+        <details><summary>跨链关系精确清单 · ${relations.length}</summary>
+          <table class="dev-tool-table" aria-label="跨链关系精确清单">
+            <thead><tr><th>来源链路</th><th>关系与条件</th><th>目标链路</th></tr></thead><tbody>${rows}</tbody>
+          </table>
+        </details>
+      </section>`;
     }
     function renderDevToolLibrary() {
       const area = state.devArea;
       const query = state.devSearch[area] || '', filter = state.devFilter[area] || 'all';
-      const entries = area === 'overview' ? devWorkspaceToolEntries.map(([areaKey, label, href, purpose]) => ({
+      const entries = area === 'overview' ? devWorkspaceToolEntries.filter(([areaKey])=>areaKey!=='overview').map(([areaKey, label, href, purpose, views]) => ({
         key: href, href, title: label, purpose, area: Object.keys(devWorkspaceAreaForPreview).find(key => devWorkspaceAreaForPreview[key] === areaKey),
-        source: devWorkspaceLegacyEntries.filter(([, , tool]) => tool === label).map(([name]) => name).join(' '), detail: '',
+        source: views.map(([name])=>name).join(' '), detail: '',
       })) : Object.keys(devDesignAreas).flatMap(key =>
         key === 'quality' ? devDesignRecords.filter(row => row.area === key) : devDesignNavigationRows(key)
       );
-      const records = entries.filter(row => (area === 'overview' || row.area === area) && (state.devViews.overview !== 'pinned' || area !== 'overview' || state.devPinned.includes(row.key)));
+      const division = state.devCatalogArea || 'engineering';
+      const areas = division==='resources' ? ['resources','quality'] : [division];
+      const records = entries.filter(row => (area === 'overview' ? areas.includes(row.area) : row.area === area) && (state.devCatalogView !== 'pinned' || area !== 'overview' || state.devPinned.includes(row.key)));
       const rows = records.filter(row => (filter === 'all' || row.area === filter) && `${row.title}${row.source}${row.detail}`.toLowerCase().includes(query.trim().toLowerCase()));
-      return `<section class="surface dev-tool-library" aria-label="工作台工具库"><div class="dev-design-toolbar"><label class="search">${icon('search')}<input id="dev-design-search" aria-label="搜索工作台条目" placeholder="搜索工具名称或用途" value="${escapeHTML(query)}" /></label><div class="filter-chips">${[['all','全部领域'],...Object.entries(devDesignAreas).filter(([key])=>key!=='overview').map(([key,value])=>[key,value.label])].filter(([key])=>area==='overview'||key==='all').map(([key,label])=>`<button class="btn ${filter===key?'active':''}" data-action="dev-filter" data-value="${key}">${label}</button>`).join('')}</div><span class="data-note">${rows.length} 个工具</span></div><div class="dev-tool-list">${rows.length ? `<table class="dev-tool-table" aria-label="开发工具对照"><thead><tr><th scope="col">工具</th><th scope="col">所属领域</th><th scope="col">用来做什么</th><th scope="col">常用</th></tr></thead><tbody>${rows.map(row=>`<tr><th scope="row">${row.href ? devWorkspacePreviewLink(row.title, row.href, 'btn dev-tool-link') : `<button class="btn dev-tool-link" data-action="dev-tool" data-value="${row.key}">${row.title}</button>`}</th><td>${devDesignAreas[row.area].label}</td><td>${row.purpose}</td><td><button class="btn icon-btn" data-action="dev-pin" data-value="${escapeHTML(row.key)}" aria-label="${state.devPinned.includes(row.key)?'取消置顶':'置顶'}${row.title}" aria-pressed="${state.devPinned.includes(row.key)}">${state.devPinned.includes(row.key)?'★':'☆'}</button></td></tr>`).join('')}</tbody></table>` : devDesignEmpty('没有匹配的工具', '<button class="btn" data-action="dev-clear">清除筛选</button>')}</div></section>`;
+      return `<section class="surface dev-tool-library" aria-label="工作台工具库">${area==='overview'?`<div class="dev-design-toolbar" aria-label="工具目录内容">${[['engineering','业务工具'],['resources','研发资源'],['delivery','交付工具']].map(([key,label])=>`<button class="btn" data-action="dev-catalog-area" data-value="${key}" aria-pressed="${key===division}">${label}</button>`).join('')}<button class="btn" data-action="dev-catalog-view" data-value="${state.devCatalogView==='pinned'?'tools':'pinned'}">仅看置顶</button><a class="btn" href="/__dev?view=tools&amp;catalog=path" target="_top">使用指南</a></div>`:''}<div class="dev-design-toolbar"><label class="search">${icon('search')}<input id="dev-design-search" aria-label="搜索工作台条目" placeholder="搜索工具名称或用途" value="${escapeHTML(query)}" /></label><div class="filter-chips">${[['all','全部领域'],...Object.entries(devDesignAreas).filter(([key])=>key!=='overview').map(([key,value])=>[key,value.label])].filter(([key])=>area==='overview'||key==='all').map(([key,label])=>`<button class="btn ${filter===key?'active':''}" data-action="dev-filter" data-value="${key}">${label}</button>`).join('')}</div><span class="data-note">${rows.length} 个工具</span></div><div class="dev-tool-list">${rows.length ? `<table class="dev-tool-table" aria-label="开发工具对照"><thead><tr><th scope="col">工具</th><th scope="col">所属领域</th><th scope="col">用来做什么</th><th scope="col">常用</th></tr></thead><tbody>${rows.map(row=>`<tr><th scope="row">${row.href ? devWorkspacePreviewLink(row.title, row.href, 'btn dev-tool-link') : `<button class="btn dev-tool-link" data-action="dev-tool" data-value="${row.key}">${row.title}</button>`}</th><td>${devDesignAreas[row.area].label}</td><td>${row.purpose}</td><td><button class="btn icon-btn" data-action="dev-pin" data-value="${escapeHTML(row.key)}" aria-label="${state.devPinned.includes(row.key)?'取消置顶':'置顶'}${row.title}" aria-pressed="${state.devPinned.includes(row.key)}">${state.devPinned.includes(row.key)?'★':'☆'}</button></td></tr>`).join('')}</tbody></table>` : devDesignEmpty('没有匹配的工具', '<button class="btn" data-action="dev-clear">清除筛选</button>')}</div></section>`;
     }
     function renderDevDeliveryTaskMap(view) {
       const tasks = {
@@ -7799,7 +8053,7 @@ active = new Set()
         </dialog>
         <section aria-labelledby="demo-testing-chain-heading">
           <div class="dev-design-toolbar"><h2 id="demo-testing-chain-heading">业务链路验证</h2>${devTestingDesignRead('链路实测报告')}</div>
-          <div class="dev-design-toolbar"><label for="demo-testing-batch">实测批次</label><select id="demo-testing-batch" data-testing-batch><option value="broad">综合验证样例</option><option value="focused">异常验证样例</option><option value="empty">暂无回执样例</option></select><span data-testing-batch-status role="status">${devTestingDesignBatchStatus('broad')}</span></div>
+          <div class="dev-design-toolbar"><label for="demo-testing-batch">实测批次</label><ui-select id="demo-testing-batch" aria-label="实测批次" data-testing-batch data-required-selection><option value="broad">综合验证样例</option><option value="focused">异常验证样例</option><option value="empty">暂无回执样例</option></ui-select><span data-testing-batch-status role="status">${devTestingDesignBatchStatus('broad')}</span></div>
           <div class="dev-verification-preview__lanes">${lanes}</div>
           <div id="demo-testing-chain-detail" class="dev-verification-preview__topic" hidden></div>
         </section>
@@ -7843,7 +8097,7 @@ active = new Set()
         <section aria-label="步骤明细"><h2 tabindex="-1">${selected?`${selected[1]} · 步骤`:'全部链路步骤'}</h2>
           <div class="dev-design-toolbar">
             <label class="search"><input type="search" aria-label="搜索环节、岗位或实际读回" placeholder="搜环节或岗位" data-testing-run-search="devTestingRunStepQuery" value="${escapeHTML(stepQuery)}"></label>
-            <label>步骤结果 <select data-testing-run-status>${['','当批通过','当批阻断','本批无记录'].map(value=>`<option value="${value}" ${value===status?'selected':''}>${value||'全部结果'}</option>`).join('')}</select></label>
+            <label>步骤结果 <ui-select aria-label="步骤结果" data-testing-run-status>${['','当批通过','当批阻断','本批无记录'].map(value=>`<option value="${value}" ${value===status?'selected':''}>${value||'全部结果'}</option>`).join('')}</ui-select></label>
             ${track?'<a href="#dev-testing-design-execution-track">执行轨迹</a>':''}
             ${selected?'<button class="btn" data-action="dev-testing-run-chain" data-value="">查看全部链路</button>':''}
           </div>
@@ -7875,7 +8129,7 @@ active = new Set()
       if (query) reportURL.searchParams.set('ruleQuery',query);
       return `<section class="surface dev-design-section" aria-label="关键测试用例示例">
         <div class="dev-design-toolbar">
-          <label>覆盖报告来源 <select data-testing-rule-source><option value="workspace" ${source==='workspace'?'selected':''}>当前工作区</option><option value="snapshot" ${source==='snapshot'?'selected':''}>历史隔离验证</option></select></label>
+          <label>覆盖报告来源 <ui-select aria-label="覆盖报告来源" data-testing-rule-source data-required-selection><option value="workspace" ${source==='workspace'?'selected':''}>当前工作区</option><option value="snapshot" ${source==='snapshot'?'selected':''}>历史隔离验证</option></ui-select></label>
           <label class="search"><input type="search" placeholder="搜规则或业务" aria-label="搜索关键规则" data-testing-rule-search value="${escapeHTML(query)}"></label>
           <button class="btn" data-action="dev-refresh">重读报告</button>
           <button class="btn" data-action="dev-refresh">重读数据库</button>
@@ -7935,10 +8189,10 @@ active = new Set()
             <span><strong>执行环境</strong> <span>${historical?'运行回执未登记':'执行机本地 · 隔离 PostgreSQL · 模拟数据'}</span></span>
             <span><strong>结果</strong> ${historical?'1 条链路 · 0/1 环节通过 · 1 阻断':'4 条链路 · 6/7 环节通过 · 1 未证明'}</span>
             <span><strong>证据状态</strong> 历史样例</span>
-            <label>实测批次 <select data-testing-run-batch>
+            <label>实测批次 <ui-select aria-label="实测批次" data-testing-run-batch data-required-selection>
               <option value="latest" ${!historical?'selected':''}>2026/11/28 17:00 · 设计样例</option>
               <option value="historical" ${historical?'selected':''}>2026/11/26 11:00 · 设计样例</option>
-            </select></label>
+            </ui-select></label>
             <details><summary>批次与运行命令</summary>
               <span><strong>${historical?'报告生成':'完成时间'}</strong> ${historical?'2026/11/26 11:00':'2026/11/28 17:00'}</span>
               <span><strong>运行命令</strong> ${historical?'<span>未证明</span>':'<code>node scripts/qa/transaction-browser-isolated.mjs --run --fulfillment-branches</code><button type="button" class="btn" data-action="dev-testing-copy">复制命令</button>'}</span>
@@ -8021,6 +8275,7 @@ active = new Set()
     function renderDevDesignContent() {
       const area = state.devArea, view = state.devTool&&state.devTool!=='affected'?state.devTool:state.devViews[area];
       if(!state.devTool&&area==='delivery')return renderDevDeliveryOverview(view);
+      if (view==='core') return state.devViews.core==='changes' ? '<section class="surface dev-inline-panel"><a class="btn" href="/__dev/product-core?view=changes" target="_top">打开正式需求变更</a></section>' : renderDevCapabilityCatalog();
       if (area === 'engineering') return renderDevToolLibrary();
       if (area === 'resources') return view === 'integration' ? renderDevProjectRelationships(true) : view === 'relationships' ? renderDevProjectRelationships() : renderDevToolLibrary();
       if (area === 'quality') return renderDevTestingPage();
@@ -8127,7 +8382,7 @@ active = new Set()
         return true;
       }
       if(action==='dev-relation-clear'){updateDevRelationExample(target.closest('[data-dev-relation-example]'),target.dataset.value);return true;}
-      if(['dev-flow-role','dev-flow-stage','dev-flow-issue','dev-flow-branch','dev-flow-exception-plan','dev-flow-step','dev-flow-substep','dev-flow-related','dev-flow-design-view','dev-flow-back'].includes(action)) {
+      if(['dev-flow-role','dev-flow-stage','dev-flow-issue','dev-flow-branch','dev-flow-exception-plan','dev-flow-step','dev-flow-substep','dev-flow-related','dev-flow-design-view','dev-flow-back','dev-flow-port-node'].includes(action)) {
         const scope=target.closest('[data-dev-flow-preview]'),panel=scope.querySelector('[data-flow-design-panel="main"]'),view=panel.querySelector('[data-inline-fulfillment]'),flow=taskDiscoveryCatalog.fulfillment_flow;
         let role=view.dataset.flowRole,stage=view.dataset.flowStage,source=view.dataset.flowException,plan=view.dataset.flowPlan,origin=view.dataset.flowOrigin,handling=view.dataset.flowExpanded==='true',directory=view.dataset.flowDirectoryView,selected=view.dataset.flowStep,returnStep=view.dataset.flowReturnStep||'';
         const value=target.dataset.value;
@@ -8147,7 +8402,7 @@ active = new Set()
         if(action==='dev-flow-back'){source='';plan='';origin='';handling=false;selected=returnStep;returnStep='';}
         if(action==='dev-flow-exception-plan'){if(value==='source')return true;plan=value;selected='';}
         if(action==='dev-flow-step')selected=value;
-        if(action==='dev-flow-substep')selected=value;
+        if(action==='dev-flow-substep'||action==='dev-flow-port-node')selected=value;
         panel.innerHTML=renderDevFulfillmentPreview(role,stage,source,plan,origin,handling,Number(view.dataset.flowColumns),directory,selected,returnStep);
         if(action==='dev-flow-exception-plan')panel.querySelector('[data-flow-plan-title]')?.focus();
         return true;
@@ -8208,12 +8463,27 @@ active = new Set()
         state.devPinned=state.devPinned.includes(key)?state.devPinned.filter(value=>value!==key):[key,...state.devPinned].slice(0,5);
         renderDevWorkbench(document.querySelector('#view'));return true;
       }
+      if (action==='dev-core-preview' || action==='dev-core-chain' || action==='dev-catalog-area') {
+        if(action==='dev-core-preview')state.devCorePreview=target.dataset.value;
+        else if(action==='dev-core-chain')state.devCoreChain=state.devCoreChain===target.dataset.value?'':target.dataset.value;
+        else {state.devCatalogArea=target.dataset.value;state.devFilter.overview='all';}
+        renderDevWorkbench(document.querySelector('#view'));
+        return true;
+      }
+      if (action==='dev-catalog-view') {
+        state.devCatalogView=target.dataset.value;
+        renderDevWorkbench(document.querySelector('#view'));
+        return true;
+      }
       if (action==='dev-area' || action==='dev-testing-page') {
         const testingPage = action==='dev-testing-page';
         const area = testingPage ? 'quality' : target.dataset.value;
         if (!devDesignAreas[area]) return true;
         if(state.devArea===area&&area!=='quality'&&!state.devTool&&state.devViews.resources!=='integration'&&state.page==='dev-workbench')return true;
-        if (area==='quality') state.devTestingPage=testingPage?target.dataset.value:'overview';
+        if (area==='quality') {
+          state.devTestingPage=testingPage?target.dataset.value:'overview';
+          if(target.dataset.section)state.devTestingSections={...state.devTestingSections,[state.devTestingPage]:target.dataset.section};
+        }
         if (testingPage && state.devArea===area) {
           setNavigationOpen(false);
           renderDevSidebar();
@@ -9626,6 +9896,59 @@ active = new Set()
     }
 
     const workCenterDemoSort = {};
+    const riskTaskBoardDemo = { boardSearch: '', boardPage: 1, boardPageSize: 20, attention: '' };
+    const taskBoardDemoChoices = {
+      todo: [['all', '全部待办'], ['blocked', '异常待办'], ['due', '到期提醒']],
+      approval: [['all', '全部待审批'], ['blocked', '受阻']],
+      risk: [['', '全部风险'], ['overdue', '逾期'], ['blocked', '受阻']],
+      all: [['all', '全部可见'], ['open', '进行中'], ['done', '已结束']],
+    };
+    const taskBoardDemoScopeState = {};
+    function activeTaskBoardQuery() {
+      return state.boardMode === 'risk' ? riskTaskBoardDemo : state;
+    }
+    function selectTaskBoardDemoMode(mode) {
+      const fields = ['boardSearch', 'boardPage', 'boardPageSize', 'boardStatus', 'boardCategory', 'boardRole'];
+      if (mode === state.boardMode) return;
+      if (['todo', 'approval', 'all'].includes(state.boardMode)) {
+        taskBoardDemoScopeState[state.boardMode] = {
+          filters: Object.fromEntries(fields.map(key => [key, state[key]])),
+          discovery: { ...taskDiscoveryDemo },
+        };
+      }
+      state.boardMode = mode;
+      if (['todo', 'approval', 'all'].includes(mode)) {
+        const saved = taskBoardDemoScopeState[mode];
+        Object.assign(state, {
+          boardSearch: '', boardPage: 1, boardPageSize: 20, boardStatus: 'all', boardCategory: 'all', boardRole: 'all',
+        }, saved?.filters);
+        for (const key of Object.keys(taskDiscoveryDemo)) delete taskDiscoveryDemo[key];
+        Object.assign(taskDiscoveryDemo, saved?.discovery);
+      }
+    }
+    function taskBoardDemoShortcutMatches(task, value, overdue) {
+      if (value === 'open') return task.lane !== 'done';
+      if (value === 'overdue') return overdue(task);
+      return !value || value === 'all' || task.lane === value;
+    }
+    function renderTaskBoardDemoShortcuts(mode, active, rows, overdue, category) {
+      const risk = mode === 'risk';
+      return `<div class="tracking-quick-group task-board-quick-filters" role="group" aria-label="${risk?'关注事项':'任务分类'}">${taskBoardDemoChoices[mode].map(([key, label]) => {
+        const count = rows.filter(task => taskBoardDemoShortcutMatches(task, key, overdue) &&
+          (risk || mode === 'todo' || key === 'done' || category === 'all' || task.lane === category)).length;
+        return `<button class="rm-chip ${active===key?'active':''}" data-action="${risk?'risk-task-attention':'board-status'}" data-value="${key}" aria-pressed="${active===key}" aria-label="${label}，共 ${count} 项">${label}<span class="filter-chip-count">${count}</span></button>`;
+      }).join('')}</div>`;
+    }
+    function taskBoardDemoRiskReasons(task, overdue) {
+      return [
+        overdue(task) && '逾期',
+        task.lane === 'blocked' && '受阻',
+        task.priority >= 3 && '高优先级',
+        task.critical_path && '关键路径',
+        task.urge_count > 0 && '已催办',
+        task.escalated_at && '已升级',
+      ].filter(Boolean);
+    }
     function workCenterSortHeader(scope, field, label, inline = false) {
       const current = workCenterDemoSort[scope];
       const direction = current?.field === field ? current.direction : '';
@@ -9634,7 +9957,7 @@ active = new Set()
       return inline ? button : `<th scope="col"${aria}>${button}</th>`;
     }
     function workCenterDemoRows(rows, scope) {
-      const sort = workCenterDemoSort[scope];
+      const sort = workCenterDemoSort[scope] || (scope === 'risk-tasks' ? { field: 'taskTime', direction: 'asc' } : null);
       if (!sort) return rows;
       const value = (row) => {
         if (sort.field === 'taskTime') {
@@ -9856,29 +10179,27 @@ return {orders,financeCustomers};})();
       }
       return [...groups.values()];
     }
-    function renderDocumentTaskDemoRecord(task, mobile) {
-      return `<li><button class="entity-link" data-action="${mobile ? 'mobile-open-task' : 'open-task'}" data-id="${escapeHTML(task.id)}">${escapeHTML(task.title)}</button><span>${escapeHTML(task.role)} · ${escapeHTML(demoAssignee(task))}</span><span>${escapeHTML(demoTaskTime(task))}</span>${task.reason ? `<p>${escapeHTML(task.reason)}</p>` : ''}</li>`;
+    function renderDocumentTaskDemoRecord(task) {
+      return `<li><button class="entity-link" data-action="open-task" data-id="${escapeHTML(task.id)}">${escapeHTML(task.title)}</button><span>${escapeHTML(task.role)} · ${escapeHTML(demoAssignee(task))}</span><span>${escapeHTML(demoTaskTime(task))}</span>${task.reason ? `<p>${escapeHTML(task.reason)}</p>` : ''}</li>`;
     }
-    function renderDocumentTaskDemoRow(group, mobile = false) {
+    function renderDocumentTaskDemoRow(group) {
       const task = group[0];
       const source = documentTaskDemoKey(task);
-      const device = mobile ? 'mobile' : 'desktop';
-      const sourceButton = source ? `<button type="button" class="entity-link" data-action="document-summary-source" data-device="${device}" data-value="${escapeHTML(source)}" aria-haspopup="dialog">${escapeHTML(source)}</button>` : '';
-      const title = source ? `${mobile ? sourceButton : copyValue(source, sourceButton)}<small>${group.length} 项匹配</small>` : '独立事项';
-      const item = `<button class="entity-link" data-action="${mobile ? 'mobile-open-task' : 'open-task'}" data-id="${escapeHTML(task.id)}">${escapeHTML(task.title)}</button> ${renderTaskListBadge(task)}`;
+      const sourceButton = source ? `<button type="button" class="entity-link" data-action="document-summary-source" data-value="${escapeHTML(source)}" aria-haspopup="dialog">${escapeHTML(source)}</button>` : '';
+      const title = source ? `${copyValue(source, sourceButton)}<small>${group.length} 项匹配</small>` : '独立事项';
+      const item = `<button class="entity-link" data-action="open-task" data-id="${escapeHTML(task.id)}">${escapeHTML(task.title)}</button> ${renderTaskListBadge(task)}`;
       const owner = `${escapeHTML(task.role)} · ${escapeHTML(demoAssignee(task))}`;
-      if (mobile) return `<article class="rm-document-summary-card"><div>${title}</div><div>${item}</div><div>${owner} · ${escapeHTML(demoTaskTime(task))}</div></article>`;
       return `<tr><td>${title}</td><td>${item}</td><td>${owner}</td><td>${escapeHTML(demoTaskTime(task))}</td></tr>`;
     }
-    function renderDocumentTaskDemoRelated(source, mobile) {
-      const visibleTasks = mobile ? getMobileReviewTasks() : tasks.filter(task=>state.boardRole==='all'||task.role===state.boardRole);
+    function renderDocumentTaskDemoRelated(source) {
+      const visibleTasks = tasks.filter(task=>state.boardRole==='all'||task.role===state.boardRole);
       return `<div class="design-document-related" aria-label="${escapeHTML(source)} 的关联事项">${[false,true].map(history=>{
         const related=visibleTasks.filter(row=>documentTaskDemoKey(row)===source && Boolean(row.status==='done' || row.lane==='done')===history);
-        return `<section aria-label="${history?'本单处理记录':'本单待处理'}"><strong>${history?'处理记录':'待处理'} ${related.length} 项</strong>${related.length ? `<ul>${related.map(row=>renderDocumentTaskDemoRecord(row,mobile)).join('')}</ul>` : '<p>暂无记录</p>'}</section>`;
+        return `<section aria-label="${history?'本单处理记录':'本单待处理'}"><strong>${history?'处理记录':'待处理'} ${related.length} 项</strong>${related.length ? `<ul>${related.map(renderDocumentTaskDemoRecord).join('')}</ul>` : '<p>暂无记录</p>'}</section>`;
       }).join('')}</div>`;
     }
-    function documentSummaryDemoToggle(mobile, pressed) {
-      return `<button type="button" class="btn ${pressed?'primary':''}" data-action="document-summary-toggle" data-device="${mobile?'mobile':'desktop'}" aria-pressed="${Boolean(pressed)}">按单据汇总</button>`;
+    function documentSummaryDemoToggle(pressed) {
+      return `<button type="button" class="btn ${pressed?'primary':''}" data-action="document-summary-toggle" aria-pressed="${Boolean(pressed)}">按单据汇总</button>`;
     }
     function renderProgressPage() {
       if(state.progressView==='statistics')return renderStatisticsPage();
@@ -11065,22 +11386,32 @@ return {orders,financeCustomers};})();
               "description": "发布时冻结产品、物料需求和固定工序路线，并生成 PMC 排程待办。"
             },
             {
+              "title": "核对备料与缺口",
+              "owner": "PMC / 生产 / 仓库",
+              "roles": [
+                "pmc",
+                "production",
+                "warehouse"
+              ],
+              "description": "打开备料核对，查看还需领、可领库存和缺口。调整了允许变更的数量或材料后重新核对。"
+            },
+            {
               "title": "推进工序与检验",
               "owner": "生产 / 品质",
               "roles": [
                 "production",
                 "quality"
               ],
-              "description": "打开备料核对，查看还需领、可领库存和缺口。调整了允许变更的数量或材料后重新核对。"
+              "description": "生产按在制批次推进布料加工、车缝、手工、包装及必要质检。"
             },
             {
-              "title": "完工后交仓库入库",
+              "title": "完工后办理余料退仓和成品入库",
               "owner": "生产 / 仓库",
               "roles": [
                 "production",
                 "warehouse"
               ],
-              "description": "生产按在制批次推进布料加工、车缝、手工、包装及必要质检。"
+              "description": "手工全部完成后，仓库从原领料办理余料退仓，并按成品记录办理成品入库。成品完成检验、查货与包装后再发货。"
             }
           ],
           "completion": "可以核对生产单的当前计划、工序、领料和缺口，并从生产记录追查已办的领料、完工和余料退仓。",
@@ -11466,22 +11797,32 @@ return {orders,financeCustomers};})();
               "description": "发布时冻结产品、物料需求和固定工序路线，并生成 PMC 排程待办。"
             },
             {
+              "title": "核对备料与缺口",
+              "owner": "PMC / 生产 / 仓库",
+              "roles": [
+                "pmc",
+                "production",
+                "warehouse"
+              ],
+              "description": "打开备料核对，查看还需领、可领库存和缺口。调整了允许变更的数量或材料后重新核对。"
+            },
+            {
               "title": "推进工序与检验",
               "owner": "生产 / 品质",
               "roles": [
                 "production",
                 "quality"
               ],
-              "description": "打开备料核对，查看还需领、可领库存和缺口。调整了允许变更的数量或材料后重新核对。"
+              "description": "生产按在制批次推进布料加工、车缝、手工、包装及必要质检。"
             },
             {
-              "title": "完工后交仓库入库",
+              "title": "完工后办理余料退仓和成品入库",
               "owner": "生产 / 仓库",
               "roles": [
                 "production",
                 "warehouse"
               ],
-              "description": "生产按在制批次推进布料加工、车缝、手工、包装及必要质检。"
+              "description": "手工全部完成后，仓库从原领料办理余料退仓，并按成品记录办理成品入库。成品完成检验、查货与包装后再发货。"
             }
           ],
           "completion": "可以核对生产单的当前计划、工序、领料和缺口，并从生产记录追查已办的领料、完工和余料退仓。",
@@ -12021,22 +12362,32 @@ return {orders,financeCustomers};})();
               "description": "发布时冻结产品、物料需求和固定工序路线，并生成 PMC 排程待办。"
             },
             {
+              "title": "核对备料与缺口",
+              "owner": "PMC / 生产 / 仓库",
+              "roles": [
+                "pmc",
+                "production",
+                "warehouse"
+              ],
+              "description": "打开备料核对，查看还需领、可领库存和缺口。调整了允许变更的数量或材料后重新核对。"
+            },
+            {
               "title": "推进工序与检验",
               "owner": "生产 / 品质",
               "roles": [
                 "production",
                 "quality"
               ],
-              "description": "打开备料核对，查看还需领、可领库存和缺口。调整了允许变更的数量或材料后重新核对。"
+              "description": "生产按在制批次推进布料加工、车缝、手工、包装及必要质检。"
             },
             {
-              "title": "完工后交仓库入库",
+              "title": "完工后办理余料退仓和成品入库",
               "owner": "生产 / 仓库",
               "roles": [
                 "production",
                 "warehouse"
               ],
-              "description": "生产按在制批次推进布料加工、车缝、手工、包装及必要质检。"
+              "description": "手工全部完成后，仓库从原领料办理余料退仓，并按成品记录办理成品入库。成品完成检验、查货与包装后再发货。"
             }
           ],
           "completion": "可以核对生产单的当前计划、工序、领料和缺口，并从生产记录追查已办的领料、完工和余料退仓。",
@@ -14766,8 +15117,8 @@ return {orders,financeCustomers};})();
         "key": "tracking",
         "title": "跟踪进度与异常",
         "paragraphs": [
-          "需要按单据找人协调时，在电脑「任务管理 → 全部任务」或手机「任务管理 → 待办 / 已办」的列表工具栏点「按单据汇总」。当前搜索和筛选会保留。点单号可在原行下查看有权限的待处理事项、责任人和处理记录，再点单号收起。点事项进入任务详情。核对实际交付和生产数量时打开「进度看板」。",
-          "跨单查流程、单项跟进或异常时，电脑在「任务管理 → 全部任务」点「查流程与异常」，手机在任务管理列表点同名按钮。查完可返回原任务列表，继续使用原查询条件。",
+          "需要按单据找人协调时，在电脑「任务管理 → 任务查询」选择「全部可见」「进行中」或「已结束」，再点「按单据汇总」。当前搜索和筛选会保留。点单号可查有权限的关联事项、责任人和处理记录，点事项进入任务详情。核对实际交付和生产数量时打开「进度看板」。",
+          "查看流程时，可在任务信息点「本次流程」，或从来源单据的相关任务、提交回执打开对应流程。电脑在流程查询中可点「返回任务查询」。手机的待办和已办按任务查找。",
           "在进度看板切换到「订单交付」，查看权限内产品行的交期、实际出货和待交数量。电脑端单击该行普通区域或最右侧的「查看进度」，手机端点进度卡，可核对当前卡点和处理结果。也可以从销售订单选中一单并点「查看交付进度」。管理层按授权切换全局整单、生产和经营统计。",
           "电脑端在「当前关注 / 处理人」点单项待办的任务名可打开任务详情，点多项待办的数量可查看本单待处理任务。",
           "进度看板的「订单交付」可在「整单」和「产品明细」间切换。整单看交期、阻塞和处理人，明细按产品核对已出货与剩余待交。电脑端在「订单交付」和「生产执行」的筛选中都可按姓名查找处理人或业务负责人。选中后立即更新，点「收起」返回看板。",
@@ -19171,10 +19522,14 @@ return {orders,financeCustomers};})();
       return `<span class="filter-trigger-group" role="group" aria-label="筛选操作"><button class="control ${active?'filter-active':''}" data-action="${openAction}" aria-label="筛选${activeLabel?`，${activeLabel}`:''}${active?`，已应用 ${count} 项`:''}" aria-haspopup="dialog" aria-expanded="${expanded}">${icon('filter')}筛选${active?` · ${count}`:''}</button>${active?`<button class="control filter-active filter-trigger-clear" data-action="${clearAction}" aria-label="清空筛选" title="清空额外条件，保留搜索与快捷筛选">${icon('close')}</button>`:''}</span>`;
     }
     function renderTaskFilterPopover() {
+      const risk = state.boardMode === 'risk';
       const tracking = ['visible','started','participated'].includes(state.boardMode);
       const f = state.trackingFilters[state.boardMode] || {};
       const select = (key, label, options) => renderDirectFilterChoices(label,f[key],options,'demo-tracking-choice',key,f.status==='completed'&&key==='role');
-      const fields = tracking ? `
+      const fields = risk ? renderDirectFilterChoices(
+        '风险任务排序', workCenterDemoSort['risk-tasks']?.direction || '',
+        [['','默认排序'],['asc','截止时间从早到晚'],['desc','截止时间从晚到早']], 'risk-task-sort', 'sort'
+      ) : tracking ? `
           ${select('role','当前岗位',[['','全部当前岗位'],['老板','老板'],['业务','业务'],['采购','采购'],['工程','工程'],['生产','生产'],['仓库','仓库'],['财务','财务'],['PMC','PMC'],['品质','品质']])}
           ${select('source','单据类型',[['','全部单据类型'],...taskDiscoveryCatalog.documents.filter(item=>['sales_order','purchase_order','production_order','outsourcing_order','shipment','purchase_receipt','finance_payment','inventory_operation','production_exception_decision','production_fact','quality_inspection','bom_header','engineering_material_request'].includes(item.key)).map(item=>[item.key,item.label])])}
           <div class="field"><label>日期范围 · 发起时间</label>${renderDesignDateTrigger('tracking','发起时间',[f.from||'',f.to||''])}</div>` : renderDirectFilterChoices('负责岗位',state.boardRole,[['all','不限'],...[...new Set(tasks.map(task=>task.role))].map(role=>[role,role])],'board-role-filter','role');
@@ -19183,7 +19538,13 @@ return {orders,financeCustomers};})();
       const right = Math.max(12, innerWidth - (trigger?.right || innerWidth - 12));
       const calendar = isDesktopTaskCalendarDemo();
       const deadline = calendar && taskCalendarDeadlineOptions.find(([key]) => key === taskCalendarDemo.desktop.selection);
-      const active = tracking ? [f.role,f.source,f.from||f.to].some(Boolean) : Boolean(deadline || state.boardRole !== 'all' || Object.values(taskDiscoveryDemo).some(Boolean));
+      const category = state.boardCategory || 'all';
+      const categoryOptions = [
+        ['all', '不限'], ['normal', '常规待办'],
+        ...(state.boardMode === 'todo' ? [] : [['blocked', '异常待办'], ['due', '到期提醒']]),
+      ];
+      const showCategory = !risk && !tracking && !calendar && state.boardStatus !== 'done';
+      const active = !risk && (tracking ? [f.role,f.source,f.from||f.to].some(Boolean) : Boolean(deadline || state.boardRole !== 'all' || (showCategory && category !== 'all') || Object.values(taskDiscoveryDemo).some(Boolean)));
       let deadlineField = '';
       if (calendar) {
         const { overdue, undated } = taskCalendarDemoBuckets(desktopTaskCalendarDemoRows());
@@ -19197,7 +19558,8 @@ return {orders,financeCustomers};})();
         style="--task-filter-anchor-top:${top}px;right:${right}px;width:min(560px,calc(100vw - 24px))">
         <div class="popover-head"><strong>筛选条件</strong><button class="btn ghost" data-action="task-filter-clear" ${active?'':'disabled'}>清空筛选</button></div>
         <div class="task-filter-body">
-          ${tracking?'':renderTaskDiscoveryControls()}
+          ${tracking||risk?'':renderTaskDiscoveryControls()}
+          ${showCategory ? renderDirectFilterChoices('任务分类', category, categoryOptions, 'board-category', 'category') : ''}
           <div class="filter-grid">${fields}</div>
           ${deadlineField}
         </div>
@@ -19243,23 +19605,30 @@ return {orders,financeCustomers};})();
       return `<div class="task-info-band"><div class="task-info-band-title"><span class="task-info-band-icon" aria-hidden="true">${icon(glyph)}</span><h3${titleClass?` class="${titleClass}"`:''}>${escapeHTML(title)}</h3>${help}</div>${actions}</div>`;
     }
 
-    function renderTaskProgressRow(title, label, action, { caption='', subtitle='', glyph='right', attributes='', help='' }={}) {
+    function renderTaskProgressRow(title, label, action, { caption='', subtitle='', summary='', glyph='right', attributes='', help='' }={}) {
       const entry=action?`<button type="button" class="task-progress-entry" data-action="${action}" aria-label="${label}" ${attributes}>${caption||label} ${icon(glyph)}</button>`:'';
-      return `<div class="task-progress-row">${entry}<div class="task-progress-identity"><span class="task-info-band-icon" aria-hidden="true">${icon('engineering')}</span><div class="task-progress-copy"><div class="task-progress-title"><h3>${title}</h3>${help}</div>${subtitle?`<small>${subtitle}</small>`:''}</div></div></div>`;
+      return `<div class="task-progress-row">${entry}<div class="task-progress-identity"><span class="task-info-band-icon" aria-hidden="true">${icon('engineering')}</span><div class="task-progress-copy"><div class="task-progress-title"><h3>${title}</h3>${help}</div>${subtitle?`<small>${subtitle}</small>`:''}</div></div>${summary?renderTaskSectionStatus(summary):''}</div>`;
+    }
+
+    function renderTaskSectionStatus(summary) {
+      return `<span class="task-section-summary-status">${escapeHTML(summary)}</span>`;
     }
 
     function renderFulfillmentChain(task, mobile=false) {
-      const sourceProcess=task.id==='H04'||task.id==='M-FOLLOW';
-      const hasProcess=sourceProcess||task.id==='H01'||task.id===mobileTrackingTask.id;
+      const sourceProcess=task.id==='H04';
+      const hasProcess=sourceProcess||task.id==='H01';
+      const standalone=!hasProcess&&!task.sourcePage&&!task.sourceRecordId&&!task.source&&!getTaskSourceSummary(task);
       const flow=renderTaskProgressRow('本次流程','查看流程详情',hasProcess?'open-task-process':'',{
-        subtitle:sourceProcess?'来源单据 · 销售订单受理':hasProcess?'销售订单受理':'',help:renderTaskScopeHelp('flow')
+        subtitle:sourceProcess?'来源单据 · 销售订单受理':hasProcess?'销售订单受理':'',
+        summary:standalone?'当前仅有本任务记录，尚无可核对的跨岗处理链。':'',help:renderTaskScopeHelp('flow')
       });
+      if(standalone)return `<section class="task-progress-section" aria-label="本次流程">${flow}</section><section class="task-progress-section task-section-summary" aria-label="任务进度">${renderTaskInfoBand('任务进度','task',{help:renderTaskScopeHelp('progress'),actions:renderTaskSectionStatus('此类任务未提供任务进度')})}</section>`;
       const batch=['H05','H06','H09'];
       const related=batch.includes(task.id)?tasks.filter(item=>batch.includes(item.id)):[];
       const fromDocument=(mobile?mobileTasks:tasks).filter(item=>task.sourceRecordId && item.sourcePage===task.sourcePage && item.sourceRecordId===task.sourceRecordId);
       const sample=(id,title,role,state,stage)=>({id,title,role,state,previewStage:stage,preview:true});
       if(sourceProcess) related.push(sample('sample-label','核对包装标签','业务','待办理','followup'));
-      if(task.id==='H01'||task.id===mobileTrackingTask.id) related.push(sample('sample-order-review','订单审批','老板','已完成','order'));
+      if(task.id==='H01') related.push(sample('sample-order-review','订单审批','老板','已完成','order'));
       if(batch.includes(task.id)) related.push(sample('sample-batch-check','安排并办理本工序','生产经理','已完成','production'));
       const records=[...new Map([task,...related,...fromDocument].map(item=>[item.id,item])).values()];
       const catalog=[
@@ -19498,7 +19867,7 @@ return {orders,financeCustomers};})();
     });
     document.addEventListener('change',event=>{
       if(event.target.matches('[data-relation-demo-filter],[data-relation-demo-action]')){updateDevRelationExample(event.target.closest('[data-dev-relation-example]'));return;}
-      const flowChoice=Object.entries({'data-flow-category':'dev-flow-branch','data-flow-role-choice':'dev-flow-role','data-flow-origin-choice':'dev-flow-related'}).find(([attribute])=>event.target.hasAttribute(attribute));
+      const flowChoice=Object.entries({'data-flow-category':'dev-flow-branch','data-flow-role-choice':'dev-flow-role','data-flow-origin-choice':'dev-flow-related','data-flow-port-choice':'dev-flow-port-node'}).find(([attribute])=>event.target.hasAttribute(attribute));
       if(flowChoice){
         const [attribute,action]=flowChoice;
         const scope=event.target.closest('[data-dev-flow-preview]');
@@ -19553,15 +19922,15 @@ return {orders,financeCustomers};})();
       if(['all','todo','approval'].includes(state.boardMode))fields.unshift(['subject','办理事项',[...new Set(tasks.filter(task=>(state.boardRole==='all'||task.role===state.boardRole)).map(task=>task.title))].map(title=>[title,title])]);
       return `<div class="task-handling-toolbar task-discovery-controls">${fields.map(([key,label,options])=>`<label class="control"><span>${label}</span><ui-select data-empty-value="" data-task-discovery="${key}" data-discovery-device="desktop" aria-label="${label}"><option value="">全部${label}</option>${options.map(([value,text])=>`<option value="${value}" ${filters[key]===value?'selected':''}>${escapeHTML(text)}</option>`).join('')}</ui-select></label>`).join('')}<button class="btn" data-action="task-discovery-clear" data-device="desktop">清除条件</button></div>`;
     }
-    function renderExceptionStates(mobile, matches) {
-      const active=(mobile?state.mobileExceptionState:state.exceptionState)||'';
+    function renderExceptionStates(matches) {
+      const active=state.exceptionState||'';
       // The H07 incident remains open when its associated task is completed.
       const options=[['','全部异常',matches?1:0],['open','未处理完',matches?1:0],['closed','已处理完',0]];
-      return `<div class="${mobile?'rm-quick-filters':'task-handling-toolbar'} exception-states" role="group" aria-label="异常处理状态">${options.map(([key,label,count])=>`<button class="rm-chip ${active===key?'active':''}" aria-pressed="${active===key}" data-action="${mobile?'mobile-exception-state':'exception-state'}" data-value="${key}">${label} <b>${count}</b>${key&&active===key?icon('close'):''}</button>`).join('')}</div>`;
+      return `<div class="task-handling-toolbar exception-states" role="group" aria-label="异常处理状态">${options.map(([key,label,count])=>`<button class="rm-chip ${active===key?'active':''}" aria-pressed="${active===key}" data-action="exception-state" data-value="${key}">${label} <b>${count}</b>${key&&active===key?icon('close'):''}</button>`).join('')}</div>`;
     }
-    function renderExceptionSummary(mobile, visible, pending) {
-      const active=(mobile?state.mobileExceptionView:state.exceptionView)||'';
-      const action=mobile?'mobile-exception-view':'exception-view';
+    function renderExceptionSummary(visible, pending) {
+      const active=state.exceptionView||'';
+      const action='exception-view';
       if(active)return `<div class="exception-detail-head"><button class="btn" data-action="${action}" data-value="">${icon('left')}返回异常跟踪</button><h3>${active==='tasks'?'关联待办':'关联订单'} ${visible&&(active!=='tasks'||pending)?1:0} 项</h3></div>`;
       return `<div class="exception-summary" aria-label="异常关联入口"><div class="exception-related-links">${[['tasks','关联待办',visible&&pending?1:0],['orders','关联订单',visible?1:0]].map(([key,label,count])=>`<button class="text-btn" data-action="${action}" data-value="${key}">${label} <strong>${count}</strong><span aria-hidden="true">›</span></button>`).join('')}</div></div>`;
     }
@@ -19572,23 +19941,23 @@ return {orders,financeCustomers};})();
       const selected=match&&state.exceptionState!=='closed';
       const visible=selected&&(view!=='tasks'||task.lane!=='done');
       const content=view==='orders'?`<strong>${escapeHTML(task.object)}</strong>`:view==='tasks'?`<strong>${escapeHTML(task.title)}</strong><p>${escapeHTML(demoTaskPath(task))} · ${demoAssignee(task)}</p><button class="btn primary" data-action="open-task" data-id="H07">查看关联任务</button>`:`<strong>裁片颜色与尺寸异常 · ${task.decisionPlan?'方案待审批':'待定方案'}</strong><p>${escapeHTML(task.object)}</p><p>${escapeHTML(task.reason)}</p><p>当前待办 · ${escapeHTML(task.role)}</p><button class="btn primary" data-action="open-task" data-id="H07">查看关联任务</button>`;
-      return `<section class="surface operation-surface"><div class="command-row tracking-command-row">${scope}${view?'':renderExceptionStates(false,match)+renderTaskDiscoveryControls()+`<label class="search">${icon('search')}<input id="board-search" value="${escapeHTML(state.boardSearch)}" placeholder="搜异常单或原因" data-search-hint="可搜索：异常单号、订单、批次、原因" /></label>`}</div></section><section class="surface board-surface task-handling-board">${renderExceptionSummary(false,selected,task.lane!=='done')}${visible?`<div class="task-handling-result">${content}</div>`:'<div class="empty">当前条件下没有匹配记录</div>'}</section>`;
+      return `<section class="surface operation-surface"><div class="command-row tracking-command-row">${scope}${view?'':renderExceptionStates(match)+renderTaskDiscoveryControls()+`<label class="search">${icon('search')}<input id="board-search" value="${escapeHTML(state.boardSearch)}" placeholder="搜异常单或原因" data-search-hint="可搜索：异常单号、订单、批次、原因" /></label>`}</div></section><section class="surface board-surface task-handling-board">${renderExceptionSummary(selected,task.lane!=='done')}${visible?`<div class="task-handling-result">${content}</div>`:'<div class="empty">当前条件下没有匹配记录</div>'}</section>`;
     }
     document.addEventListener('change',event=>{const key=event.target.dataset.taskDiscovery;if(!key)return;const filters=event.target.dataset.discoveryDevice==='mobile'?mobileTaskDiscoveryDemo():taskDiscoveryDemo;filters[key]=event.target.value;state.boardPage=1;state.mobileVisibleCount=4;renderView();renderFloating();});
 
     function trackingDemoMatches(f) {
       return (!f.role || f.role==='工程') && (!f.source || f.source==='sales_order') && f.attention!=='blocked' && (!f.from || f.from<=DEMO_TODAY) && (!f.to || f.to>=DEMO_TODAY) && (!f.keyword || '销售订单受理 SO-20260925-001 浅棕小熊 P-BEAR-01 BEAR-01'.toLowerCase().includes(f.keyword.toLowerCase()));
     }
-    function renderTrackingQuickFilters(f, mobile=false, filter='') {
-      const scope = mobile ? state.mobileTrackingScope : state.boardMode;
+    function renderTrackingQuickFilters(f) {
+      const scope = state.boardMode;
       const options = [['visible','相关流程'],['started','我发起的'],['participated','我参与的']];
-      const scopes = `<div class="tracking-quick-group" role="group" aria-label="跟踪范围">${options.map(([key,label])=>`<button class="rm-chip ${scope===key?'active':''}" data-action="${mobile?'mobile-tracking-scope':'demo-tracking-scope'}" data-value="${key}" aria-pressed="${scope===key}">${label}</button>`).join('')}</div>`;
-      const attention = `<div class="tracking-quick-group" role="group" aria-label="关注事项">${[['overdue','只看逾期'],['blocked','只看受阻']].map(([key,label])=>`<button class="rm-chip ${f.attention===key?'active':''}" data-action="${mobile?'mobile-tracking-attention':'tracking-attention'}" data-value="${key}" aria-pressed="${f.attention===key}" ${f.status==='completed'?'disabled':''}>${label}${f.attention===key?icon('close'):''}</button>`).join('')}</div>`;
-      return mobile ? `<div class="rm-query-actions">${scopes}${filter}</div><div class="rm-tracking-quick-status">${attention}${renderTrackingStates(f,true)}</div>` : `${scopes}${attention}`;
+      const scopes = `<div class="tracking-quick-group" role="group" aria-label="跟踪范围">${options.map(([key,label])=>`<button class="rm-chip ${scope===key?'active':''}" data-action="demo-tracking-scope" data-value="${key}" aria-pressed="${scope===key}">${label}</button>`).join('')}</div>`;
+      const attention = `<div class="tracking-quick-group" role="group" aria-label="关注事项">${[['overdue','只看逾期'],['blocked','只看受阻']].map(([key,label])=>`<button class="rm-chip ${f.attention===key?'active':''}" data-action="tracking-attention" data-value="${key}" aria-pressed="${f.attention===key}" ${f.status==='completed'?'disabled':''}>${label}${f.attention===key?icon('close'):''}</button>`).join('')}</div>`;
+      return `${scopes}${attention}`;
     }
-    function renderTrackingStates(f, mobile=false) {
+    function renderTrackingStates(f) {
       const active=Number(trackingDemoMatches(f));
-      return `<div class="${mobile?'rm-tracking-status':'task-handling-toolbar exception-states'}" role="group" aria-label="流转状态">${[['','全部状态',active],['active','进行中',active],['completed','已结束',0]].map(([key,label,count])=>`<button class="rm-chip ${(!f.status&&!key)||f.status===key?'active':''}" aria-pressed="${(!f.status&&!key)||f.status===key}" data-action="${mobile?'mobile-tracking-status':'tracking-status'}" data-value="${key}">${label}<span class="filter-chip-count">${count}</span>${key&&f.status===key?icon('close'):''}</button>`).join('')}</div>`;
+      return `<div class="task-handling-toolbar exception-states" role="group" aria-label="流转状态">${[['','全部状态',active],['active','进行中',active],['completed','已结束',0]].map(([key,label,count])=>`<button class="rm-chip ${(!f.status&&!key)||f.status===key?'active':''}" aria-pressed="${(!f.status&&!key)||f.status===key}" data-action="tracking-status" data-value="${key}">${label}<span class="filter-chip-count">${count}</span>${key&&f.status===key?icon('close'):''}</button>`).join('')}</div>`;
     }
 
     const taskCalendarDemo = {
@@ -19627,7 +19996,7 @@ return {orders,financeCustomers};})();
       const selected=view.selection==='overdue'?overdue:view.selection==='undated'?undated:active.filter(task=>taskCalendarDemoDates[task.id]===view.selection);
       const first=new Date(`${view.month}-01T00:00:00Z`), offset=(first.getUTCDay()+6)%7;
       const grid=Array.from({length:42},(_,i)=>{const date=new Date(first);date.setUTCDate(i-offset+1);const key=date.toISOString().slice(0,10);return key.startsWith(view.month)?`<button data-action="task-calendar-date" data-device="${device}" data-value="${key}" aria-label="${key}，${days[key]||0} 项待办" aria-pressed="${key===view.selection}" ${key==='2026-10-14'?'aria-current="date"':''} class="${key===view.selection?'active':''}"><span class="task-calendar-demo-date"><span>${date.getUTCDate()}</span></span>${days[key]?`<small aria-hidden="true">${days[key]>99?'99+':`${days[key]} 项`}</small>`:''}</button>`:'<span></span>';}).join('');
-      const agenda = mobile ? selected.map(renderMobileTaskCard).join('') : `<div class="table-wrap"><table class="task-board-table" aria-label="待办任务"><thead><tr><th>任务与关联内容</th><th>任务时间</th><th>状态与说明</th><th>负责岗位 / 承接方式</th></tr></thead><tbody>${selected.map(renderTaskBoardRow).join('')}</tbody></table></div>`;
+      const agenda = mobile ? selected.map(renderMobileTaskCard).join('') : `<div class="table-wrap"><table class="task-board-table" aria-label="待办任务"><thead><tr><th>任务与关联内容</th><th>任务时间</th><th>状态与说明</th><th>负责岗位 / 承接方式</th></tr></thead><tbody>${selected.map(task => renderTaskBoardRow(task)).join('')}</tbody></table></div>`;
       return `<section class="task-calendar-demo ${mobile?'task-calendar-demo--mobile':''}" aria-label="待办日历">${!mobile||!['overdue','undated'].includes(view.selection)?`<div class="task-calendar-demo-month"><div class="task-calendar-demo-head"><button class="btn" aria-label="上个月" data-action="task-calendar-month" data-device="${device}" data-value="-1">‹</button><strong>${Number(view.month.slice(0,4))} 年 ${Number(view.month.slice(5))} 月</strong><div class="task-calendar-demo-navigation"><button class="btn" aria-label="下个月" data-action="task-calendar-month" data-device="${device}" data-value="1">›</button><button class="btn task-calendar-demo-today" data-action="task-calendar-month" data-device="${device}" data-value="0">今天</button></div></div><div class="task-calendar-demo-week">${['一','二','三','四','五','六','日'].map(day=>`<span>${day}</span>`).join('')}</div><div class="task-calendar-demo-grid">${grid}</div></div>`:''}<div class="task-calendar-demo-items"><strong>${view.selection==='overdue'?'已逾期待办':view.selection==='undated'?'未设置截止日期':`${view.selection} 到期`} · ${selected.length} 项</strong>${selected.length?agenda:'<div class="empty">当前筛选下暂无待办</div>'}</div></section>`;
     }
 
@@ -19637,13 +20006,13 @@ return {orders,financeCustomers};})();
       const trackingActive = tracking || state.boardMode === 'exceptions';
       const taskScope = trackingActive ? 'all' : state.boardMode;
       const calendarSwitch=state.boardMode==='todo'?renderTaskCalendarSwitch():'';
-      const scope = `<div class="segment" aria-label="任务范围">${[['todo','待我处理'],['approval','待我审批'],['risk','风险任务'],['all','全部任务']].map(([key,label])=>`<button data-action="board-mode" data-value="${key}" class="${taskScope===key?'active':''}" aria-pressed="${taskScope===key}">${label}</button>`).join('')}</div>`;
-      const trackingEntry = taskScope === 'all' ? `<button type="button" class="text-btn" data-action="board-tracking" data-value="${trackingActive ? 'back' : 'open'}">${trackingActive ? '返回全部任务' : '查流程与异常'}</button>` : '';
+      const scope = `<div class="segment" aria-label="任务范围">${[['todo','待我处理'],['approval','待我审批'],['risk','风险任务'],['all','任务查询']].map(([key,label])=>`<button data-action="board-mode" data-value="${key}" class="${taskScope===key?'active':''}" aria-pressed="${taskScope===key}">${label}</button>`).join('')}</div>`;
+      const trackingReturn = trackingActive ? '<button type="button" class="text-btn" data-action="board-tracking-back">返回任务查询</button>' : '';
       const examples = '<button type="button" class="btn" data-action="open-task-handling-examples" aria-haspopup="dialog">办理样例</button>';
-      const header = `<section class="module-tabs-row"><h1>任务管理</h1>${scope}${trackingEntry}${renderPageActions(examples)}</section>`;
+      const header = `<section class="module-tabs-row"><h1>任务管理</h1>${scope}${trackingReturn}${renderPageActions(examples)}</section>`;
       if (state.previewState !== 'data') return header + renderDataState({title:'任务管理'});
       const grouped=state.boardMode==='all' && state.taskGrouping==='documents';
-      const documentSwitch=state.boardMode==='all'?documentSummaryDemoToggle(false,grouped):'';
+      const documentSwitch=state.boardMode==='all'?documentSummaryDemoToggle(grouped):'';
       const trackingViews=`<div class="task-toolbar-view-switch"><div class="segment task-tracking-tabs" aria-label="跟踪内容">${[['tracking','流程进度'],['followups','单项跟进'],['exceptions','异常跟踪']].map(([key,label])=>`<button data-action="tracking-view" data-value="${key}" class="${(state.boardMode==='exceptions'?'exceptions':followups?'followups':'tracking')===key?'active':''}" aria-pressed="${(state.boardMode==='exceptions'?'exceptions':followups?'followups':'tracking')===key}">${label}</button>`).join('')}</div></div>`;
       if (state.boardMode==='exceptions') return `${header}${renderExceptionRecordsDemo(trackingViews)}`;
       if (followups) {
@@ -19680,14 +20049,26 @@ return {orders,financeCustomers};})();
           ${matches?renderTrackingDrawer(false,true):'<section class="surface design-tracking-pane" aria-label="流程详情"><div class="empty">暂无可预览的流程</div></section>'}
         </div>`;
       }
-      const q = state.boardSearch.trim().toLowerCase();
-      const inScope = tasks.filter(t => (state.boardMode !== 'risk' || (t.lane !== 'done' && (t.lane === 'blocked' || t.overdue || t.risk || t.critical_path || t.priority >= 3 || t.urge_count > 0 || t.escalated_at))) && matchTaskDiscovery(t) && (!['todo','approval'].includes(state.boardMode) || t.lane !== 'done') && (state.boardMode !== 'approval' || t.approval) && (state.boardRole === 'all' || t.role === state.boardRole) && demoTaskMatchesSearch(t,q));
-      const filtered = inScope.filter(task => state.boardStatus === 'all' || task.lane === state.boardStatus);
-      const boardPageSize = state.boardPageSize || 20;
-      const sorted = workCenterDemoRows(filtered, 'tasks');
+      const risk = state.boardMode === 'risk';
+      const query = activeTaskBoardQuery();
+      const q = query.boardSearch.trim();
+      const sortScope = risk ? 'risk-tasks' : 'tasks';
+      const overdueTasks = risk ? new Set(taskCalendarDemoBuckets(tasks).overdue) : null;
+      const overdue = (task) => task.overdue || overdueTasks?.has(task);
+      const category = state.boardCategory || 'all';
+      const activeShortcut = risk ? query.attention : state.boardStatus;
+      const inScope = risk
+        ? tasks.filter(task => task.lane !== 'done' && taskBoardDemoRiskReasons(task, overdue).length && demoTaskMatchesSearch(task, q))
+        : tasks.filter(t => matchTaskDiscovery(t) && (!['todo','approval'].includes(state.boardMode) || t.lane !== 'done') && (state.boardMode !== 'approval' || t.approval) && (state.boardRole === 'all' || t.role === state.boardRole) && demoTaskMatchesSearch(t, q));
+      const filtered = inScope.filter(task => taskBoardDemoShortcutMatches(task, activeShortcut, overdue) &&
+        (risk || activeShortcut === 'done' || category === 'all' || task.lane === category));
+      const shortcuts = renderTaskBoardDemoShortcuts(state.boardMode, activeShortcut, inScope, overdue, category);
+      const filterCount = Number(state.boardRole !== 'all') + Number(category !== 'all' && activeShortcut !== 'done') + Object.values(taskDiscoveryDemo).filter(Boolean).length;
+      const boardPageSize = query.boardPageSize || 20;
+      const sorted = workCenterDemoRows(filtered, sortScope);
       const candidates = grouped ? groupDocumentTaskDemo(sorted) : sorted;
       const boardPageCount = Math.max(1, Math.ceil(candidates.length / boardPageSize));
-      const boardPage = Math.min(state.boardPage || 1, boardPageCount);
+      const boardPage = Math.min(query.boardPage || 1, boardPageCount);
       const displayedTasks = candidates.slice((boardPage - 1) * boardPageSize, boardPage * boardPageSize);
       const boardPager = `<nav class="statistics-pagination erp-task-pagination" aria-label="任务分页"><span role="status">第 ${candidates.length ? (boardPage-1)*boardPageSize+1 : 0}–${Math.min(boardPage*boardPageSize,candidates.length)} 条，共 ${candidates.length} 条</span><div class="statistics-pager"><button class="btn" data-action="board-page" data-page="${boardPage-1}" ${boardPage<=1?'disabled':''}>← 上一页</button><span>${boardPage} / ${boardPageCount}</span><button class="btn" data-action="board-page" data-page="${boardPage+1}" ${boardPage>=boardPageCount?'disabled':''}>下一页 →</button><ui-select data-board-page-size aria-label="每页任务数" data-required-selection>${[20,50,100].map(size=>`<option value="${size}" ${size===boardPageSize?'selected':''}>${size} 条 / 页</option>`).join('')}</ui-select></div></nav>`;
       if (isDesktopTaskCalendarDemo()) {
@@ -19695,33 +20076,41 @@ return {orders,financeCustomers};})();
         const filterCount = Number(Boolean(deadline)) + Number(state.boardRole !== 'all') + Object.values(taskDiscoveryDemo).filter(Boolean).length;
         return `${header}<section class="surface operation-surface"><div class="command-row">${documentSwitch}${calendarSwitch}<label class="search">${icon('search')}<input id="board-search" value="${escapeHTML(state.boardSearch)}" placeholder="搜索订单、产品、任务" /></label>${renderFilterTrigger(filterCount, 'open-task-filter', 'task-filter-clear-direct', deadline?.[1])}</div></section><section class="surface board-surface">${renderTaskCalendarDemo(desktopTaskCalendarDemoRows())}</section>`;
       }
-      if(taskHandlingPreview && !grouped) {
-        const categories=[['all',state.boardMode==='todo'?'全部待办':state.boardMode==='approval'?'全部审批':'全部分类'],['normal','常规待办'],['blocked','异常处理'],['due','到期提醒'],...(state.boardMode==='all'?[['done','已结束']]:[])];
+      if(taskHandlingPreview && !grouped && !risk) {
         const rows=displayedTasks.map(task=>`<tr data-lane="${task.lane}" data-action="open-task" data-id="${task.id}"><td><div class="product-cell">${renderProductThumb(0,getTaskListSubject(task))}<div><button class="workbench-task-entry" data-action="open-task" data-id="${task.id}" aria-label="查看${escapeHTML(task.title)}详情">${renderTaskHeading(task)}</button><small>${escapeHTML(task.object)}</small><small>${escapeHTML(demoTaskPath(task))}</small></div></div></td><td>${escapeHTML(listConfig[task.sourcePage]?.title||'业务单据')} · ${copyValue(getTaskListSource(task)?.no||task.object)}<small>${escapeHTML(demoTaskTime(task))}</small></td><td><span class="badge ${task.badge}">${escapeHTML(taskListStatusLabel(task))}</span><div class="task-reason">${escapeHTML(task.reason||'打开任务查看办理依据与处理记录。')}</div></td><td>${escapeHTML(task.role)}<small>${escapeHTML(demoAssignee(task))}</small></td></tr>`).join('');
-        return `${header}<section class="surface board-surface task-handling-board"><div class="task-handling-toolbar">${documentSwitch}${calendarSwitch}<div class="segment" aria-label="任务分类">${categories.map(([key,label])=>`<button class="${state.boardStatus===key?'active':''}" data-action="board-status" data-value="${key}" aria-pressed="${state.boardStatus===key}">${label}<b>${inScope.filter(task=>key==='all'||task.lane===key).length}</b></button>`).join('')}</div><label class="search">${icon('search')}<input id="board-search" value="${escapeHTML(state.boardSearch)}" placeholder="搜单号、产品、物料" data-search-hint="可搜索：订单、产品、物料、款号" aria-label="搜索任务" /></label>${renderFilterTrigger(Number(state.boardRole!=='all')+Object.values(taskDiscoveryDemo).filter(Boolean).length)}</div><div class="task-handling-table"><table class="task-board-table"><thead><tr><th>任务与关联内容</th>${workCenterSortHeader('tasks','taskTime','任务时间')}<th>状态与说明</th><th>负责岗位 / 处理人</th></tr></thead><tbody>${rows||'<tr><td colspan="4"><div class="empty">当前分类暂无匹配任务</div></td></tr>'}</tbody></table></div>${boardPager}</section>`;
+        return `${header}<section class="surface board-surface task-handling-board"><div class="task-handling-toolbar">${documentSwitch}${calendarSwitch}${shortcuts}<label class="search">${icon('search')}<input id="board-search" value="${escapeHTML(state.boardSearch)}" placeholder="搜单号、产品、物料" data-search-hint="可搜索：订单、产品、物料、款号" aria-label="搜索任务" /></label>${renderFilterTrigger(filterCount)}</div><div class="task-handling-table"><table class="task-board-table"><thead><tr><th>任务与关联内容</th>${workCenterSortHeader('tasks','taskTime','任务时间')}<th>状态与说明</th><th>负责岗位 / 处理人</th></tr></thead><tbody>${rows||'<tr><td colspan="4"><div class="empty">当前分类暂无匹配任务</div></td></tr>'}</tbody></table></div>${boardPager}</section>`;
       }
-      const lanes = [
-        ['normal','常规待办',''], ['blocked','异常处理','blocked'], ['due','到期提醒','due'], ['done','已结束','']
-      ].filter(([key])=>state.boardMode!=='todo'||key!=='done');
       const documentContent = grouped ? `<table class="task-board-table" aria-label="按单据汇总的任务列表"><thead><tr><th>来源单据</th><th>当前关注事项</th><th>负责岗位 / 办理人</th><th>任务时间</th></tr></thead><tbody>${displayedTasks.length ? displayedTasks.map(group=>renderDocumentTaskDemoRow(group)).join('') : '<tr><td colspan="4"><div class="empty">没有符合条件的任务</div></td></tr>'}</tbody></table>` : '';
-      const content = grouped ? '' : `<table class="task-board-table"><thead><tr><th>任务与关联内容</th>${workCenterSortHeader('tasks','taskTime','任务时间')}<th>状态与说明</th><th>负责岗位 / 承接方式</th></tr></thead><tbody>${displayedTasks.length ? displayedTasks.map(renderTaskBoardRow).join('') : `<tr><td colspan="4"><div class="empty">${state.boardStatus==='all'?'当前范围暂无待处理任务':'当前分类暂无匹配任务'}</div></td></tr>`}</tbody></table>`;
+      const emptyTasks = risk
+        ? (q || query.attention ? '当前筛选下暂无匹配的风险任务' : '当前暂无风险任务')
+        : (state.boardStatus==='all' ? '当前范围暂无待处理任务' : '当前分类暂无匹配任务');
+      const content = grouped ? '' : `<table class="task-board-table"><thead><tr><th>任务与关联内容</th>${workCenterSortHeader(sortScope,'taskTime','任务时间')}<th>状态与说明</th><th>负责岗位 / 承接方式</th></tr></thead><tbody>${displayedTasks.length ? displayedTasks.map(task => renderTaskBoardRow(task, risk ? taskBoardDemoRiskReasons(task, overdue) : [])).join('') : `<tr><td colspan="4"><div class="empty">${emptyTasks}</div></td></tr>`}</tbody></table>`;
+      if (risk) {
+        return `${header}<section class="surface operation-surface"><div class="command-row">
+          ${shortcuts}
+          <label class="search">${icon('search')}<input id="board-search" value="${escapeHTML(query.boardSearch)}" placeholder="搜单号、产品、物料" data-search-hint="可搜索：任务编号、任务、单号、产品、款号、物料、处理原因" /></label>
+          ${renderFilterTrigger(0)}
+        </div></section><section class="surface board-surface">${content}${boardPager}</section>`;
+      }
 
       return `
         ${header}
         <section class="surface operation-surface">
           <div class="command-row">
             ${documentSwitch}${calendarSwitch}
-            <div class="segment" aria-label="任务分类">${[['all',state.boardMode==='todo'?'全部待办':state.boardMode==='approval'?'全部审批':'全部分类'],...lanes].map(([key,label]) => { const count=inScope.filter(t=>key==='all'||t.lane===key).length; return `<button class="${state.boardStatus === key ? 'active' : ''}" data-action="board-status" data-value="${key}" aria-pressed="${state.boardStatus === key}">${label}<b>${count}</b></button>`; }).join('')}</div>
+            ${shortcuts}
             <label class="search">${icon('search')}<input id="board-search" value="${escapeHTML(state.boardSearch)}" placeholder="搜索订单、产品、任务" /></label>
-            ${renderFilterTrigger(Number(state.boardRole!=='all')+Object.values(taskDiscoveryDemo).filter(Boolean).length)}
+            ${renderFilterTrigger(filterCount)}
           </div>
         </section>
         <section class="surface board-surface">${documentContent||content}${boardPager}</section>`;
     }
 
-    function renderTaskBoardRow(task) {
+    function renderTaskBoardRow(task, riskReasons = []) {
       const heading = `<button class="workbench-task-entry" data-action="open-task" data-id="${task.id}" aria-label="查看${escapeHTML(task.title)}详情">${renderTaskHeading(task, '')}</button>`;
-      return `<tr data-action="open-task" data-id="${task.id}"><td>${renderTaskAssociation(task, false, heading)}</td><td>${escapeHTML(demoTaskTime(task))}</td><td>${renderTaskListBadge(task)}${task.reason ? `<div class="task-reason">${escapeHTML(task.reason)}</div>` : ''}</td><td>${escapeHTML(task.role)}<small>${escapeHTML(demoAssignee(task))}</small></td></tr>`;
+      const badges = (riskReasons.includes('受阻') ? '' : renderTaskListBadge(task)) +
+        riskReasons.map(label => ` <span class="badge ${['逾期', '受阻', '已升级'].includes(label) ? 'danger' : 'warning'}">${label}</span>`).join('');
+      return `<tr data-action="open-task" data-id="${task.id}"><td>${renderTaskAssociation(task, false, heading)}</td><td>${escapeHTML(demoTaskTime(task))}</td><td>${badges}${task.reason ? `<div class="task-reason">${escapeHTML(task.reason)}</div>` : ''}</td><td>${escapeHTML(task.role)}<small>${escapeHTML(demoAssignee(task))}</small></td></tr>`;
     }
 
 
@@ -20335,10 +20724,9 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       if(state.mobilePreviewIdentity !== 'admin' && state.mobileProgressView === 'statistics') state.mobileProgressView = 'orders';
       Object.assign(state, {
         mobileMain: 'tasks', mobileTab: 'todo', mobileQuick: 'all', mobileScreen: 'list',
-        mobileDocumentSummary: false,
-        mobileTaskId: null, mobileOptionsOpen: false, mobileTrackingOpen: false, mobileTrackingReturn: false,
+          mobileTaskId: null, mobileOptionsOpen: false,
         mobileProgressId: null, mobileProgressTaskSource: null, mobileReceipt: null, mobileReason: '', mobileError: '',
-        mobileSearch: '', mobileRiskSearch: '', mobileFollowupSearch: '', mobileHistorySearch: '', mobileSort: 'newest', mobileStatus: '',
+        mobileSearch: '', mobileRiskSearch: '', mobileHistorySearch: '', mobileSort: 'newest', mobileStatus: '',
         mobileVisibleCount: 4, mobileScrollTop: 0
       });
       Object.values(mobileTaskDiscoveryByView).forEach(filters => Object.keys(filters).forEach(key => delete filters[key]));
@@ -20352,8 +20740,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
     const mobileActionLabels = { done: '完成本岗', blocked: '标记阻塞', rejected: '退回上游', resume: '解除阻塞', urge: '催办' };
 
     function getMobileTask() {
-      if (state.mobileTaskId === mobileFollowupTask.id) return mobileFollowupTask;
-      return state.mobileTaskId === mobileTrackingTask.id ? mobileTrackingTask : mobileTasks.find(task => task.id === state.mobileTaskId) || null;
+      return mobileTasks.find(task => task.id === state.mobileTaskId) || null;
     }
 
     function getMobileReceipt(task) {
@@ -20444,45 +20831,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       </article>`;
     }
 
-    const mobileTrackingTask = {
-      id: 'M-TRACK', materialSummarySource: 'S01', status: 'todo', title: '工程资料', source: 'SO-20260925-001', object: '浅棕小熊 · P-BEAR-01', role: '工程', deadline: '进入岗位：工程', state: '待处理', badge: 'info', access: 'actionable', actions: ['done','blocked','urge'], attachments: 0,
-      facts: [['内部款号','BEAR-01'],['当前岗位','工程'],['发起人','业务小李']],
-      history: [['订单审批已通过','今天 09:20 · 审批负责人（老板）'],['销售订单已提交','今天 09:00 · 业务小李']]
-    };
-
-    const mobileFollowupTask = {
-      ...mobileTrackingTask, id: 'M-FOLLOW', title: '跟进包装图稿确认',
-      role: '业务', state: '待回复', materialSummarySource: '', history: []
-    };
-
-    function mobileTrackingQuery() { return state.mobileTrackingQueries[state.mobileTrackingScope]; }
-    function saveMobileTrackingScroll() { mobileTrackingQuery().scrollTop = document.querySelector('#mobile-task-scroll')?.scrollTop || 0; }
     function normalizeTrackingDemoFilters(filters) { return filters.status === 'completed' ? {...filters, role:'', attention:''} : filters; }
-    function changeMobileTrackingQuery(changes) { Object.assign(mobileTrackingQuery(), normalizeTrackingDemoFilters({...mobileTrackingQuery(), ...changes}), {scrollTop:0}); renderView(); }
-
-    function renderMobileTracking() {
-      const f = mobileTrackingQuery();
-      const matches = (!f.status || f.status==='active') && trackingDemoMatches(f);
-      const count = f.role ? 1 : 0;
-      const handled = mobileTrackingTask.status === 'done';
-      return `<section class="rm-tracking" aria-label="流程跟踪"><div class="rm-list-controls">
-        ${renderMobileListSearch('mobile-tracking-search', f.keyword || '', '单号/任务', '搜索流转记录', '可搜索：单号、任务、产品、款号')}
-        ${renderTrackingQuickFilters(f,true,renderMobileFilterControl(count,'流程',f.role?[`当前岗位：${f.role}`]:[],true))}</div>
-        ${matches?`<article class="rm-tracking-card">
-          <button class="rm-tracking-open" data-action="mobile-tracking-open" aria-haspopup="dialog" aria-label="流程跟踪：SO-20260925-001 · 销售订单受理"></button>
-          <div class="product-cell">${renderProductThumb(0,'浅棕小熊')}<div><strong>销售订单 · SO-20260925-001</strong><span>浅棕小熊（共 2 项关联内容）</span><small>产品编号 P-BEAR-01</small><small>内部款号 BEAR-01</small></div></div>
-          <div class="rm-tracking-owner">${handled?'等待后续业务处理':'<strong>工程资料</strong>　<strong class="task-responsibility-role">岗位：工程</strong> · 待处理'}</div>
-        </article><p class="data-note rm-list-summary" role="status">已显示全部 1 条</p>`:'<div class="rm-empty">当前筛选下没有匹配记录</div>'}
-      </section>`;
-    }
-
-    function renderMobileTrackingFilters() {
-      const f=mobileTrackingQuery();
-      const select=(key,label,options)=>`<div class="rm-sheet-group"><span>${label}</span><div class="rm-sheet-options" role="group" aria-label="${label}">${options.map(([value,text])=>`<button class="${(f[key]||'')===value?'active':''}" data-action="mobile-tracking-choice" data-field="${key}" data-value="${value}" ${f.status==='completed'&&key==='role'?'disabled':''}>${text}</button>`).join('')}</div></div>`;
-      return `<div class="rm-popover-layer" data-action="mobile-options-bg"><section class="rm-filter-popover rm-tracking-filters" role="dialog" aria-label="流转筛选"><div class="rm-sheet-head"><strong>流转筛选</strong><button class="rm-icon-button" data-action="mobile-options-close" aria-label="关闭筛选">${icon('close')}</button></div><div class="rm-filter-fields">
-        ${select('role','当前岗位',[['','全部当前岗位'],['业务','业务'],['老板','老板'],['工程','工程'],['PMC','PMC'],['采购','采购'],['仓库','仓库'],['质量','质量'],['财务','财务']])}
-        </div><div class="rm-sheet-foot"><button class="btn" data-action="mobile-tracking-reset" ${f.role?'':'disabled'}>重置筛选</button><button class="btn" data-action="mobile-options-close" aria-label="关闭筛选">收起</button></div></section></div>`;
-    }
 
     function renderMobileFilterControl(count, label, summary=[], compact=false) {
       const active=count>0||state.mobileOptionsOpen;
@@ -20501,7 +20850,6 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
     }
     function resetMobileFilters() {
       if(state.mobileMain==='progress') {state.mobileProgressScope='active';if(state.mobileProgressDue==='undated')state.mobileProgressDue='all';}
-      else if(state.mobileMain==='tasks'&&state.mobileTab==='tracking') Object.assign(mobileTrackingQuery(),{role:'',scrollTop:0});
       else {
         Object.keys(mobileTaskDiscoveryDemo()).forEach(key=>delete mobileTaskDiscoveryDemo()[key]);
         if(state.mobileMain==='tasks'&&state.mobileTab==='done') Object.assign(state.mobileHistory,{result:'',calendar:false,start:''});
@@ -20560,32 +20908,19 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       const rows = getMobileFilteredTasks();
       const visibleRows = rows.slice(0, state.mobileVisibleCount);
       const isTasks = state.mobileMain === 'tasks';
-      const isTracking = isTasks && state.mobileTab === 'tracking';
       const history=isTasks&&state.mobileTab==='done';
-      const isExceptions=isTasks&&state.mobileTab==='exceptions';
-      const isFollowups=isTasks&&state.mobileTab==='followups';
-      const trackingActive = isTracking || isExceptions || isFollowups;
-      const taskTab = trackingActive ? state.mobileTrackingListTab || 'todo' : state.mobileTab;
       const risk=state.mobileMain==='risk';
       const taskSearch=renderMobileListSearch('mobile-task-search',mobileListKeyword(),'搜任务或单号','搜索任务','可搜索：订单、产品、物料或款号');
       const taskSearchTrigger=mobileSearchTrigger('mobile-task-search');
-      const viewSearch = isTracking ? mobileSearchTrigger('mobile-tracking-search')
-        : isExceptions ? (state.mobileExceptionView ? '' : mobileSearchTrigger('mobile-exception-search'))
-        : isFollowups ? mobileSearchTrigger('mobile-followup-search') : taskSearchTrigger;
-      const followup = isFollowups ? `${renderMobileListSearch('mobile-followup-search',state.mobileFollowupSearch,'单号/任务','搜索流转记录')}${demoTaskMatchesSearch(mobileFollowupTask,state.mobileFollowupSearch) ? renderMobileTaskCard(mobileFollowupTask) : '<div class="rm-empty">当前筛选下没有匹配记录</div>'}` : '';
       const optionCount = mobileTaskFilterCount();
-      const canGroup = isTasks && !trackingActive && !calendar;
-      const groups = canGroup && state.mobileDocumentSummary ? groupDocumentTaskDemo(rows) : null;
       const quickItems = state.mobileMain === 'risk'
         ? [['risk','风险',mobileQuickCounts.risk],['overdue','超时',mobileQuickCounts.overdue]]
         : [['all','全部',mobileQuickCounts.all],['approval','审批',mobileQuickCounts.approval],['risk','风险',mobileQuickCounts.risk],['overdue','超时',mobileQuickCounts.overdue]];
       return `<div class="role-mobile-screen">
         <div class="rm-task-navigation">
-          ${isTasks ? `<div class="rm-search-tab-row"><div class="rm-view-tabs rm-primary-tabs" role="tablist" aria-label="任务状态">${[['todo','待办',mobileQuickCounts.all],['done','已办',getMobileReviewTasks().filter(task=>task.status==='done').length]].map(([key,label,count])=>`<button role="tab" aria-selected="${taskTab===key}" class="${taskTab===key?'active':''}" data-action="mobile-tab" data-value="${key}">${label}${count===null?'':` <b>${mobilePreviewCount(count)}</b>`}</button>`).join('')}</div><div class="rm-task-actions"><button type="button" class="text-btn" data-action="mobile-tracking-toggle" data-value="${trackingActive ? 'back' : 'open'}">${trackingActive ? '返回任务列表' : '查流程与异常'}</button>${viewSearch}</div></div>` : ''}
-          ${trackingActive?`<div class="rm-view-tabs rm-tracking-views" role="tablist" aria-label="跟踪内容">${[['tracking','流程进度'],['followups','单项跟进'],['exceptions','异常跟踪']].map(([key,label])=>`<button role="tab" aria-selected="${state.mobileTab===key}" class="${state.mobileTab===key?'active':''}" data-action="mobile-tracking-view" data-value="${key}">${label}</button>`).join('')}</div>`:''}
+          ${isTasks ? `<div class="rm-search-tab-row"><div class="rm-view-tabs rm-primary-tabs" role="tablist" aria-label="任务状态">${[['todo','待办',mobileQuickCounts.all],['done','已办',getMobileReviewTasks().filter(task=>task.status==='done').length]].map(([key,label,count])=>`<button role="tab" aria-selected="${state.mobileTab===key}" class="${state.mobileTab===key?'active':''}" data-action="mobile-tab" data-value="${key}">${label}${count===null?'':` <b>${mobilePreviewCount(count)}</b>`}</button>`).join('')}</div>${taskSearchTrigger}</div>` : ''}
         </div>
         <div class="rm-scroll" id="mobile-task-scroll">
-          ${isTracking ? renderMobileTracking() : isExceptions ? renderMobileExceptionRecords() : isFollowups ? followup : `
           <div class="rm-list-controls">
             ${risk ? '' : taskSearch}
             <div class="rm-query-actions">
@@ -20595,30 +20930,17 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
               ${isTasks&&state.mobileTab==='todo'?renderTaskCalendarSwitch(true):''}
               ${risk ? taskSearchTrigger : ''}
             </div>
-            ${canGroup ? `<div class="rm-document-summary-tools">${documentSummaryDemoToggle(true,state.mobileDocumentSummary)}</div>` : ''}
             ${risk ? taskSearch : ''}
           </div>
           ${calendar?renderTaskCalendarDemo(getMobileReviewTasks().filter(task=>matchTaskDiscovery(task,mobileTaskDiscoveryDemo())&&(!state.mobileStatus||(state.mobileStatus==='blocked'?task.state==='阻塞':task.access==='actionable'))&&demoTaskMatchesSearch(task,state.mobileSearch)),true):`
           ${history&&mobilePreviewHasRows(state.mobilePreviewState)?`<p class="data-note">已办任务 ${rows.length}${mobileHistorySummary()?` · ${mobileHistorySummary()}`:''}</p>`:''}
           <section class="rm-task-list" aria-busy="${['loading','switching','refreshing'].includes(state.mobilePreviewState)}" aria-label="${state.mobileMain === 'risk' ? '风险任务' : state.mobileTab === 'done' ? '已办任务' : '待办任务'}">
-            ${groups && mobilePreviewHasRows(state.mobilePreviewState) ? groups.length ? groups.slice(0,state.mobileVisibleCount).map(group=>renderDocumentTaskDemoRow(group,true)).join('') : '<div class="rm-empty">没有符合条件的任务</div>' : renderMobileTaskResults(rows,visibleRows,history)}
-          </section>`}` }
+            ${renderMobileTaskResults(rows,visibleRows,history)}
+          </section>`}
         </div>
         ${renderMobileBottomNav()}
-        ${state.mobileOptionsOpen ? isTracking ? renderMobileTrackingFilters() : renderMobileOptionsSheet() : ''}
+        ${state.mobileOptionsOpen ? renderMobileOptionsSheet() : ''}
       </div>`;
-    }
-
-    function renderMobileExceptionRecords() {
-      const task=mobileTasks.find(item=>item.id==='H07');
-      const query=state.mobileExceptionSearch||'';
-      const matches=task&&matchTaskDiscovery(task,mobileTaskDiscoveryDemo())&&(!query||`${task.source} ${task.reason}`.includes(query));
-      const count=Object.values(mobileTaskDiscoveryDemo()).filter(Boolean).length;
-      const view=state.mobileExceptionView||'';
-      const selected=matches&&state.mobileExceptionState!=='closed';
-      const visible=selected&&(view!=='tasks'||task.lane!=='done');
-      const content=view==='orders'?`<strong>${escapeHTML(task.source)}</strong>`:view==='tasks'?`<strong>${escapeHTML(task.title)}</strong><p>${escapeHTML(demoTaskPath(task))} · ${demoAssignee(task)}</p><button class="btn primary" data-action="mobile-open-task" data-id="H07">查看异常关联任务</button>`:`<strong>裁片颜色与尺寸异常 · ${task.decisionPlan?'方案待审批':'待定方案'}</strong><p>${escapeHTML(demoTaskPath(task))}</p><p>${escapeHTML(task.reason)}</p><p>当前待办 · ${escapeHTML(task.role)} · ${demoAssignee(task)}</p><button class="btn primary" data-action="mobile-open-task" data-id="H07">查看异常关联任务</button>`;
-      return `<section class="rm-tracking" aria-label="异常跟踪">${view?'':`<div class="rm-list-controls">${renderMobileListSearch('mobile-exception-search',query,'单号/原因','搜索异常单号、订单、批次或原因','可搜索：异常单号、订单、批次、原因')}${renderExceptionStates(true,matches)}</div>`}${renderExceptionSummary(true,selected,task.lane!=='done')}${visible?`<div class="rm-section">${content}</div>`:'<div class="rm-empty">当前条件下没有匹配记录</div>'}</section>`;
     }
 
     function renderMobileProfile() {
@@ -20644,7 +20966,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
     function renderMobileFlowHeader(task, current, title) {
       const receipt = getMobileReceipt(task);
       const fromProgressTasks = state.mobileProgressTaskSource || state.mobileProgressContext?.taskReturn;
-      const backLabel = ['detail','receipt'].includes(current) && fromProgressTasks ? '返回关联任务' : ['detail','receipt'].includes(current) && state.mobileTab==='exceptions' ? (state.mobileExceptionView==='tasks'?'返回关联待办':'返回异常跟踪') : '返回';
+      const backLabel = ['detail','receipt'].includes(current) && fromProgressTasks ? '返回关联任务' : '返回';
       const processAvailable = Boolean(task);
       const receiptAvailable = Boolean(receipt);
       const steps = [
@@ -20742,14 +21064,15 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       const receipt = getMobileReceipt(task) || { outcome: 'pending', action: resolveMobileActionLabel(state.mobileAction, task), feedback: state.mobileReason, status: '结果待确认' };
       const pending = receipt.outcome === 'pending';
       const recorded = receipt.outcome === 'recorded';
-      const returnLabel = state.mobileProgressTaskSource ? '返回关联任务' : state.mobileTab==='exceptions' ? (state.mobileExceptionView==='tasks'?'返回关联待办':'返回异常跟踪') : pending ? '返回列表' : '返回任务列表';
+      const returnLabel = state.mobileProgressTaskSource ? '返回关联任务' : pending ? '返回列表' : '返回任务列表';
       const title = recorded ? (receipt.action || '尚无办理结果') : pending ? '提交结果待确认' : task.approval ? '审批办理已确认' : '任务办理已确认';
       const description = pending ? '系统尚未确认本次提交是否生效，请先重新确认结果，避免重复办理。' : '';
       return `<div class="role-mobile-screen">
         ${renderMobileFlowHeader(task, 'receipt', '结果回执')}
         <main class="rm-flow-scroll">
-          <section class="rm-section rm-receipt-hero"><span class="rm-receipt-icon ${pending ? 'pending' : ''}">${icon(recorded ? 'history' : pending ? 'clock' : 'check')}</span><h2>${title}</h2>${description?`<p>${description}</p>`:''}</section>
-          <section class="rm-section"><h3>${escapeHTML(task.title)}</h3><span class="badge ${task.badge}">${escapeHTML(pending?`已知状态：${task.state}`:receipt.status)}</span></section>${recorded ? `<section class="rm-section">${renderTaskRecordHistory(task,true)}</section>` : `<section class="rm-section"><h3>本次办理</h3><dl class="rm-facts">
+          ${recorded ? renderTaskReceiptSummary(task, { mobile:true, receipt, title }) : `
+          <section class="rm-section rm-receipt-hero"><span class="rm-receipt-icon ${pending ? 'pending' : ''}">${icon(pending ? 'clock' : 'check')}</span><h2>${title}</h2>${description?`<p>${description}</p>`:''}</section>
+          <section class="rm-section"><h3>${escapeHTML(task.title)}</h3><span class="badge ${task.badge}">${escapeHTML(pending?`已知状态：${task.state}`:receipt.status)}</span></section><section class="rm-section"><h3>本次办理</h3><dl class="rm-facts">
             <div class="rm-fact"><dt>办理方式</dt><dd>${receipt.action}</dd></div>
             ${receipt.feedback?.trim()?`<div class="rm-fact"><dt>${task.approval ? '审批意见' : '办理说明'}</dt><dd>${escapeHTML(receipt.feedback)}</dd></div>`:''}
           </dl></section>`}
@@ -20981,7 +21304,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       }
       else if (state.mobileMain === 'progress') content = renderMobileProgress();
       else content = state.mobileMain === 'mine' ? renderMobileProfile() : renderMobileTaskList();
-      return content + (state.mobileTrackingOpen ? renderTrackingDrawer(true) : '');
+      return content;
     }
 
     function mobilePreviewScene() {
@@ -21075,7 +21398,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
     }
 
     function updateMobileBackToTop() {
-      document.querySelectorAll('.role-mobile-screen > .rm-scroll, .role-mobile-screen > .rm-flow-scroll, .rm-tracking-layer .drawer-body').forEach(scroll => {
+      document.querySelectorAll('.role-mobile-screen > .rm-scroll, .role-mobile-screen > .rm-flow-scroll').forEach(scroll => {
         scroll.querySelectorAll('.rm-list-controls, .rm-progress-controls').forEach(controls => {
           controls.dataset.scrollEdge = String(scroll.clientHeight > 0 && scroll.scrollHeight > scroll.clientHeight + 1 && getComputedStyle(controls).position === 'sticky' && scroll.scrollTop > (controls.dataset.scrollEdge === 'true' ? 1 : 4));
         });
@@ -21165,7 +21488,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       const taskScope = state.page==='tasks' ? view.querySelector('[aria-label="任务范围"]') : null;
       const trackingScope = state.page==='tasks' ? view.querySelector('.task-tracking-tabs') : null;
       const mobileProgressTabs = '.rm-progress-controls .rm-primary-tabs';
-      const mobileTabs = state.page==='mobile-tasks' ? ['.rm-view-tabs[aria-label="任务状态"]','.rm-tracking-views',mobileProgressTabs].map(selector=>[selector,view.querySelector(selector)]) : [];
+      const mobileTabs = state.page==='mobile-tasks' ? ['.rm-view-tabs[aria-label="任务状态"]',mobileProgressTabs].map(selector=>[selector,view.querySelector(selector)]) : [];
       if (state.page === 'dev-workbench') { renderDevWorkbench(view); return; }
       if (state.previewState === 'route-loading' && state.page !== 'mobile-tasks') {
         view.innerHTML=`<section class="state-surface" aria-busy="true"><div class="state-card" role="status"><span class="state-icon">${icon('refresh')}</span><h2>正在打开${escapeHTML(titleForPage())}</h2><p>页面内容准备中，您仍可使用左侧导航。</p></div></section>`;
@@ -21229,7 +21552,6 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
           const tabs=view.querySelector(selector),selected=tabs?.querySelector('.active');
           if(selected){tabs.style.setProperty('--erp-slider-x',`${selected.offsetLeft}px`);tabs.style.setProperty('--erp-slider-y',`${selected.offsetTop}px`);tabs.style.setProperty('--erp-slider-width',`${selected.offsetWidth}px`);tabs.style.setProperty('--erp-slider-height',`${selected.offsetHeight}px`);requestAnimationFrame(()=>{tabs.dataset.slidingReady='true';});}
         }
-        if(state.mobileTab==='tracking') requestAnimationFrame(()=>{const scroll=document.querySelector('#mobile-task-scroll');if(scroll)scroll.scrollTop=mobileTrackingQuery().scrollTop||0;});
       }
       const nextCalendarSwitch=view.querySelector('.task-calendar-switch');
       if(nextCalendarSwitch&&previousCalendarSwitch&&nextCalendarSwitch.dataset.device===previousCalendarSwitch.dataset.device){
@@ -21725,8 +22047,8 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       document.querySelector('#list-search')?.addEventListener('search-submit', e => { state.search = e.target.value; state.pageNo = 1; renderView(); document.querySelector('#list-search')?.focus(); setCaretEnd(document.querySelector('#list-search')); });
       document.querySelector('#business-page-size')?.addEventListener('change', e => { state.businessPageSize = Number(e.target.value); state.pageNo = 1; renderView(); });
       document.querySelector('#history-source')?.addEventListener('change', e => { state.historySource = e.target.value; state.search = ''; state.status = 'all'; state.pageNo = 1; state.selected.clear(); renderView(); document.querySelector('#history-source')?.focus(); });
-      document.querySelector('#board-search')?.addEventListener('search-submit', e => { state.boardSearch = e.target.value; state.boardPage=1; renderView(); document.querySelector('#board-search')?.focus(); setCaretEnd(document.querySelector('#board-search')); });
-      document.querySelector('[data-board-page-size]')?.addEventListener('change',event=>{state.boardPageSize=Number(event.target.value);state.boardPage=1;renderView();});
+      document.querySelector('#board-search')?.addEventListener('search-submit', e => { const query=activeTaskBoardQuery();query.boardSearch=e.target.value;query.boardPage=1;renderView();document.querySelector('#board-search')?.focus();setCaretEnd(document.querySelector('#board-search')); });
+      document.querySelector('[data-board-page-size]')?.addEventListener('change',event=>{const query=activeTaskBoardQuery();query.boardPageSize=Number(event.target.value);query.boardPage=1;renderView();});
       document.querySelector('[data-tracking-page-size]')?.addEventListener('change',event=>{state.trackingPageSizes[state.boardMode]=Number(event.target.value);renderView();});
       document.querySelectorAll('#view [data-tracking-filter]').forEach(input=>input.addEventListener(input.dataset.trackingFilter==='keyword'?'search-submit':'change',event=>{
         const key=input.dataset.trackingFilter;
@@ -21742,15 +22064,11 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       document.querySelector('#audit-search')?.addEventListener('search-submit', e => { state.auditSearch = e.target.value; renderView(); document.querySelector('#audit-search')?.focus(); setCaretEnd(document.querySelector('#audit-search')); });
       document.querySelector('#audit-result')?.addEventListener('change', e => { state.auditResult = e.target.value; renderView(); });
       document.querySelector('#audit-date')?.addEventListener('change', e => { state.auditDate = e.target.value; renderView(); });
-      document.querySelector('#mobile-tracking-search')?.addEventListener('search-submit', event=>{changeMobileTrackingQuery({keyword:event.target.value});});
-      document.querySelectorAll('[data-mobile-tracking-field]').forEach(input=>input.addEventListener('change',()=>changeMobileTrackingQuery({[input.dataset.mobileTrackingField]:input.value})));
-      bindSubmittedSearch(document.querySelector('#mobile-followup-search'), ({ target }) => { state.mobileFollowupSearch = target.value; renderView(); });
-      document.querySelector('#mobile-exception-search')?.addEventListener('search-submit',e=>{state.mobileExceptionSearch=e.target.value;renderView();});
       document.querySelector('#mobile-task-search')?.addEventListener('search-submit', e => { state[mobileListKeywordKey()] = e.target.value; state.mobileVisibleCount = 4; renderView();  });
       document.querySelector('#mobile-progress-search')?.addEventListener('search-submit', e => { state.mobileProgressSearch = e.target.value; renderView();  });
       document.querySelector('#permission-search')?.addEventListener('search-submit', e => { state.permissionSearch = e.target.value;  renderView(); document.querySelector('#permission-search')?.focus(); setCaretEnd(document.querySelector('#permission-search')); });
       document.querySelector('#permission-account-search')?.addEventListener('search-submit',e=>{state.permissionAccountSearch=e.target.value;renderView();const input=document.querySelector('#permission-account-search');input?.focus();setCaretEnd(input);});
-      document.querySelectorAll('#list-search, #board-search, #progress-search, #production-route-search, #delivery-search, #finance-due-search, #dashboard-summary-search, #audit-search, #mobile-tracking-search, #mobile-exception-search, #mobile-task-search, #mobile-progress-search, #permission-search, #permission-account-search, [data-tracking-filter="keyword"]').forEach(input=>bindSubmittedSearch(input));
+      document.querySelectorAll('#list-search, #board-search, #progress-search, #production-route-search, #delivery-search, #finance-due-search, #dashboard-summary-search, #audit-search, #mobile-task-search, #mobile-progress-search, #permission-search, #permission-account-search, [data-tracking-filter="keyword"]').forEach(input=>bindSubmittedSearch(input));
       document.querySelector('#permission-account-status')?.addEventListener('change',e=>{state.permissionAccountStatus=e.target.value;renderView();});
       document.querySelector('#permission-account-form')?.addEventListener('input',()=>{state.permissionAccountDirty=true;});
       document.querySelector('#mobile-reason')?.addEventListener('input', e => { state.mobileReason = e.target.value; state.mobileError = ''; });
@@ -22506,8 +22824,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
         const related=row?businessRecordTasks(config,row):[];
         return `<div class="drawer-layer" data-action="drawer-bg"><aside class="drawer" role="dialog" aria-modal="true" aria-label="流程跟踪"><header class="drawer-head workflow-tracking-head"><button class="btn ghost icon-btn" data-action="close-drawer" aria-label="返回相关任务">${icon('left')}</button><strong>流程跟踪</strong></header><div class="drawer-body"><section class="detail-section"><h3>${escapeHTML(row?.no||'')}</h3><p class="data-note">关联任务进度；进入具体任务查看处理要求与反馈。</p>${related.map(task=>`<div class="task-handling-check"><div><strong>${escapeHTML(task.title)}</strong><small>${escapeHTML(task.role)} · ${escapeHTML(task.state)} · ${escapeHTML(demoTaskTime(task))}</small></div><button class="btn" data-action="open-task" data-id="${task.id}">查看任务</button></div>`).join('')||'<div class="empty">当前单据暂无可见流转任务</div>'}</section></div></aside></div>`;
       }
-      const closeAction=mobile?'mobile-tracking-close':'close-drawer';
-      const handled=mobile?mobileTrackingTask.status==='done':taskHandlingPreview&&tasks.find(task=>task.id==='H01').lane==='done';
+      const handled=mobile?getMobileTask()?.status==='done':taskHandlingPreview&&tasks.find(task=>task.id==='H01').lane==='done';
       const productGallery = renderProductGalleryThumb([
         { kind:'product', name:'浅棕小熊', code:'P-BEAR-01', imageSeed:0 },
         { kind:'product', name:'长耳兔', code:'P-RABBIT-01', imageSeed:1 }
@@ -22553,9 +22870,9 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       if(taskProcess) return body;
       const footer = `<footer class="drawer-foot workflow-tracking-foot"><div class="workflow-tracking-foot-controls"><button class="btn" data-action="refresh">${icon('refresh')}刷新进度</button>${handled?'':'<button class="btn primary" data-action="open-tracking-task">去处理工程资料</button>'}</div></footer>`;
       if(pane)return `<section class="surface design-tracking-pane" id="design-tracking-detail" aria-label="流程详情">${body}${footer}</section>`;
-      return `<div class="drawer-layer ${mobile?'rm-tracking-layer':''}" data-action="${mobile?'mobile-tracking-bg':'drawer-bg'}">
+      return `<div class="drawer-layer" data-action="drawer-bg">
         <aside class="drawer" role="dialog" aria-modal="true" aria-label="流程跟踪">
-          <header class="drawer-head workflow-tracking-head"><button class="btn ghost icon-btn" data-action="${closeAction}" aria-label="返回列表">${icon('left')}</button><strong>流程跟踪</strong></header>
+          <header class="drawer-head workflow-tracking-head"><button class="btn ghost icon-btn" data-action="close-drawer" aria-label="返回列表">${icon('left')}</button><strong>流程跟踪</strong></header>
           ${body}${footer}
         </aside>
       </div>`;
@@ -22601,9 +22918,19 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       scroller.querySelector('[data-action="open-task-process"]')?.focus({preventScroll:true});
     }
 
-    function renderTaskReceiptSummary(task) {
-      const receipt=task.receipt;
-      return `<section class="detail-section"><div class="task-overview-heading"><h3>${escapeHTML(receipt?.action||'尚无办理结果')}</h3><span class="badge ${task.badge}">${escapeHTML(task.state)}</span></div><p>${escapeHTML(task.title)}</p>${receipt?(receipt.feedback?.trim()?`<dl class="detail-grid"><dt>办理说明</dt><dd>${escapeHTML(receipt.feedback)}</dd></dl>`:''):'<p class="data-note">尚未记录本任务的办理结果。</p>'}</section><section class="detail-section">${renderTaskRecordHistory(task)}</section>`;
+    function renderTaskReceiptSummary(task, { mobile=false, receipt=task.receipt, title=receipt?.action||'尚无办理结果' }={}) {
+      const sectionClass=mobile?'rm-section':'detail-section';
+      const source=task.lane==='done'||task.status==='done'?getTaskListSource(task):null;
+      const currentSource=source?.no?`<section class="task-outcome-card__source" aria-label="来源业务当前资料"><h4>来源业务当前资料</h4><dl class="detail-grid"><dt>业务单号</dt><dd>${escapeHTML(source.no)}</dd></dl></section>`:'';
+      const feedback=receipt?.feedback?.trim()?`<dl class="detail-grid"><dt>办理说明</dt><dd>${escapeHTML(receipt.feedback)}</dd></dl>`:'';
+      return `<section class="${sectionClass} task-outcome-card">
+        <header class="task-outcome-card__header">
+          <div class="task-outcome-card__heading"><h3>${escapeHTML(title)}</h3><span class="badge ${task.badge}">${escapeHTML(receipt?.status||task.state)}</span></div>
+          <p>${escapeHTML(task.title)}</p>
+        </header>
+        ${receipt?feedback:'<p class="data-note">尚未记录本任务的办理结果。</p>'}
+        ${currentSource}
+      </section><section class="${sectionClass}">${renderTaskRecordHistory(task,mobile)}</section>`;
     }
 
     function renderTaskDrawer(task) {
@@ -22648,7 +22975,11 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
         const fields=recordDetailFields(source,listConfig[task.sourcePage]).slice(1).map(([label,value,className])=>renderTaskReadOnlyFields([[label,value]],className?'task-source-facts__field task-source-facts__field--wide':'task-source-facts__field')).join('');
         return wrap(`${currentSourceTitle}${renderTaskFactsTable(fields)}`);
       }
-      if(!summary?.rows.length)return information?wrap(`<p class="empty" role="status">${task.materialSummarySource?'本次用料资料可从材料汇总查看':task.sourceRecordId?'未读取到任务对应的来源单据':'未关联业务单据'}</p>`):'';
+      if(!summary?.rows.length){
+        if(!information)return '';
+        if(!task.materialSummarySource&&!task.sourceRecordId&&!task.source)return `<section class="detail-section task-info-section task-section-summary">${renderTaskInfoBand('业务资料','document',{actions:renderTaskSectionStatus('未关联业务单据')})}</section>`;
+        return wrap(`<p class="empty" role="status">${task.materialSummarySource?'本次用料资料可从材料汇总查看':'未读取到任务对应的来源单据'}</p>`);
+      }
       if(information&&!task.sourceSummary){
         const fields=summary.rows.map(([label,value])=>{
           const text=String(value??'');
@@ -22892,7 +23223,6 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       state.mobileReason = '';
       state.mobileError = '';
       state.mobileReceipt = null;
-      if (state.mobileTrackingReturn) { state.mobileTrackingOpen=true; state.mobileTrackingReturn=false; }
       renderView();
       if (progressTaskReturn) restoreProgressDesignPosition(progressTaskReturn);
       requestAnimationFrame(() => {
@@ -22956,7 +23286,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       }
       if (action === 'mobile-search-open') { openMobileTopSearch(target.dataset.mobileSearchTarget); return; }
       if (action === 'mobile-search-close') { closeMobileTopSearch(); return; }
-      if (action === 'nav') { if (target.dataset.page==='tasks' && target.closest('#sidebar')) {state.boardMode='todo';state.boardStatus='all';state.boardSearch='';state.boardRole='all';state.boardPage=1;} if (target.dataset.page==='print') state.printTab='samples'; navigate(target.dataset.page); }
+      if (action === 'nav') { if (target.dataset.page==='tasks' && target.closest('#sidebar')) {selectTaskBoardDemoMode('todo');state.boardStatus='all';state.boardCategory='all';state.boardSearch='';state.boardRole='all';state.boardPage=1;} if (target.dataset.page==='print') state.printTab='samples'; navigate(target.dataset.page); }
       else if (action === 'module-tab') { rememberEntity();state.moduleTabs[state.page]=target.dataset.value;restoreEntity(target.dataset.value);if(state.page==='production-hub')state.productionRecordsView=target.dataset.value==='production-execution'?'route':'list';state.overlay=null;state.drawer=null;renderAll(); }
       else if (action === 'open-route-view') navigate(target.dataset.page);
       else if (action === 'state-reset') { applyBusinessPreviewState('data'); state.status = 'all'; state.search = ''; state.pageNo = 1; state.selected.clear(); resetListFilters(); renderAll(); }
@@ -22982,8 +23312,6 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       }
       else if (action === 'mobile-help-back') returnFromMobileHelp();
       else if (action === 'mobile-main') {
-        if(state.mobileMain==='tasks' && state.mobileTab==='tracking')saveMobileTrackingScroll();
-        state.mobileTrackingOpen=false;state.mobileTrackingReturn=false;
         state.mobileMain = target.dataset.value;
         state.mobileScreen = 'list'; state.mobileTaskId = null; state.mobileProgressId = null; state.mobileProgressTaskSource = null; state.mobileOptionsOpen = false;
         state.mobileSearch = ''; state.mobileVisibleCount = 4;
@@ -22991,78 +23319,31 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
         else if (state.mobileMain === 'tasks') state.mobileQuick = 'all';
         renderView();
       }
-      else if (action === 'mobile-tab') { if(state.mobileTab==='tracking')saveMobileTrackingScroll();state.mobileTab=target.dataset.value;state.mobileOptionsOpen=false;state.mobileQuick='all';state.mobileVisibleCount=4;renderView(); }
-      else if (action === 'mobile-tracking-toggle') {
-        const returning=target.dataset.value==='back';
-        if(returning){
-          if(state.mobileTab==='tracking')saveMobileTrackingScroll();
-          state.mobileLastTrackingView=state.mobileTab;
-          state.mobileTab=state.mobileTrackingListTab||'todo';
-        }else{
-          state.mobileTrackingListTab=state.mobileTab;
-          state.mobileTrackingListScroll=document.querySelector('#mobile-task-scroll')?.scrollTop||0;
-          state.mobileTab=state.mobileLastTrackingView||'tracking';
-        }
-        state.mobileOptionsOpen=false;
-        renderView();
-        if(returning)document.querySelector('#mobile-task-scroll').scrollTop=state.mobileTrackingListScroll||0;
-        document.querySelector('[data-action="mobile-tracking-toggle"]')?.focus({preventScroll:true});
-      }
-      else if (action === 'mobile-tracking-view') {if(state.mobileTab==='tracking')saveMobileTrackingScroll();state.mobileTab=target.dataset.value;state.mobileLastTrackingView=state.mobileTab;state.mobileOptionsOpen=false;renderView();}
+      else if (action === 'mobile-tab') { state.mobileTab=target.dataset.value;state.mobileOptionsOpen=false;state.mobileQuick='all';state.mobileVisibleCount=4;renderView(); }
       else if (action === 'tracking-status') {state.trackingFilters[state.boardMode]=normalizeTrackingDemoFilters({...state.trackingFilters[state.boardMode],status:state.trackingFilters[state.boardMode]?.status===target.dataset.value?'':target.dataset.value});renderView();}
       else if (action === 'tracking-attention') {
         const current = state.trackingFilters[state.boardMode] || {};
         state.trackingFilters[state.boardMode] = {...current, attention:current.attention===target.dataset.value?'':target.dataset.value};
         renderView();
       }
-      else if (action === 'mobile-tracking-status') changeMobileTrackingQuery({status:mobileTrackingQuery().status===target.dataset.value?'':target.dataset.value});
-      else if (action === 'mobile-tracking-attention') changeMobileTrackingQuery({attention:mobileTrackingQuery().attention===target.dataset.value?'':target.dataset.value});
-      else if (action === 'mobile-tracking-reset') {resetMobileFilters();renderView();}
-      else if (action === 'mobile-tracking-scope') {
-        const searchFilters = mobileTopSearch ? {...mobileTrackingQuery(),scrollTop:0} : null;
-        saveMobileTrackingScroll();
-        state.mobileTrackingScope=target.dataset.value;
-        if (searchFilters) Object.assign(mobileTrackingQuery(),searchFilters);
-        state.mobileOptionsOpen=false;
-        renderView();
-      }
-      else if (action === 'mobile-tracking-calendar') {const f=mobileTrackingQuery();state.mobileFilterDateKind='tracking';Object.assign(state.mobileHistory,{calendar:true,start:f.from||'',end:f.to||''});renderView();}
-      else if (action === 'mobile-tracking-open') {saveMobileTrackingScroll();state.mobileTrackingOpen=true;renderView();requestAnimationFrame(()=>document.querySelector('.rm-tracking-layer .close')?.focus());}
-      else if (action === 'mobile-tracking-close' || action === 'mobile-tracking-bg' && event.target===target) {state.mobileTrackingOpen=false;renderView();requestAnimationFrame(()=>document.querySelector('.rm-tracking-open')?.focus({preventScroll:true}));}
-      else if (action === 'open-tracking-task' && state.page==='mobile-tasks') {state.mobileTrackingOpen=false;state.mobileTrackingReturn=true;state.mobileTaskId=mobileTrackingTask.id;state.mobileScreen='detail';state.mobileAction='done';state.mobileReason='';state.mobileError='';renderView();}
-
-      else if (action === 'mobile-quick') { state.mobileQuick = state.mobileQuick===target.dataset.value?(state.mobileMain==='risk'?'risk':'all'):target.dataset.value; state.mobileVisibleCount = 4; renderView(); }
-      else if (action === 'mobile-more') { state.mobileVisibleCount += 4; renderView(); }
-      else if (action === 'mobile-refresh') toast('岗位任务已刷新');
-      else if (action === 'mobile-state-retry') applyMobilePreviewState('data');
-      else if (action === 'mobile-state-clear') {resetMobileFilters();state.mobileQuick='all';state[mobileListKeywordKey()]='';applyMobilePreviewState('data');}
-      else if (action === 'task-discovery-select') {const key=target.dataset.field;taskDiscoveryDemo[key]=target.dataset.value;renderView();renderFloating();}
-      else if (action === 'demo-tracking-choice') {state.trackingFilters[state.boardMode]=normalizeTrackingDemoFilters({...state.trackingFilters[state.boardMode],[target.dataset.field]:target.dataset.value});renderView();renderFloating();}
-      else if (action === 'demo-tracking-scope') {state.boardMode=target.dataset.value;state.trackingLastScope=target.dataset.value;renderView();renderFloating();}
-      else if (action === 'demo-filter-choice') {state[target.dataset.field]=target.dataset.field==='filterIncludeEnded'?target.dataset.value==='yes':target.dataset.value;state.pageNo=1;if(isFinanceDueView(currentPageConfig()))state.visualPages[currentPageConfig().key]=1;state.selected.clear();renderView();renderFloating();}
-      else if (action === 'mobile-discovery-select') {const saved=document.querySelector('.rm-filter-fields')?.scrollTop||0;mobileTaskDiscoveryDemo()[target.dataset.field]=target.dataset.value;renderView();requestAnimationFrame(()=>{const area=document.querySelector('.rm-filter-fields');if(area)area.scrollTop=saved;});}
-      else if (action === 'mobile-tracking-choice') changeMobileTrackingQuery({[target.dataset.field]:target.dataset.value});
       else if (action === 'mobile-options') { state.mobileOptionsOpen = !state.mobileOptionsOpen; renderView(); }
       else if (action === 'mobile-options-close') { state.mobileOptionsOpen = false; renderView(); }
       else if (action === 'mobile-options-bg' && event.target === target) { state.mobileOptionsOpen = false; renderView(); }
       else if (action === 'mobile-history-quick') {const f=state.mobileHistory;Object.assign(f,{period:f.period===target.dataset.value?'':target.dataset.value,from:'',to:'',calendar:false,start:'',end:''});state.mobileVisibleCount=4;renderView();}
       else if (action === 'mobile-history-period') { Object.assign(state.mobileHistory,{period:target.dataset.value,from:'',to:'',calendar:false,start:''});state.mobileVisibleCount=4;renderView(); }
       else if (action === 'mobile-history-result') {state.mobileHistory.result=target.dataset.value;state.mobileVisibleCount=4;renderView();}
-      else if (action === 'mobile-exception-view') {const next=target.dataset.value;if(next)state.mobileExceptionReturnScroll=document.querySelector('#mobile-task-scroll')?.scrollTop||0;state.mobileExceptionView=next;renderView();requestAnimationFrame(()=>{const scroll=document.querySelector('#mobile-task-scroll');if(scroll)scroll.scrollTop=next?0:state.mobileExceptionReturnScroll||0;});}
       else if (action === 'exception-view') {state.exceptionView=target.dataset.value;renderView();}
-      else if (action === 'mobile-exception-state') {state.mobileExceptionState=state.mobileExceptionState===target.dataset.value?'':target.dataset.value;renderView();}
       else if (action === 'exception-state') {state.exceptionState=state.exceptionState===target.dataset.value?'':target.dataset.value;renderView();}
       else if (action === 'mobile-history-reset') {resetMobileFilters();renderView();}
       else if (action === 'mobile-history-calendar') {state.mobileFilterDateKind='history';Object.assign(state.mobileHistory,{calendar:true,start:state.mobileHistory.period==='custom'?state.mobileHistory.from:'',end:state.mobileHistory.period==='custom'?state.mobileHistory.to:''});renderView();}
       else if (action === 'mobile-history-date-cancel') {state.mobileHistory.calendar=false;state.mobileFilterDateKind='';renderView();}
-      else if (action === 'mobile-history-date-apply') {const f=state.mobileHistory;if(f.start&&f.end&&f.start<=f.end){if(state.mobileFilterDateKind==='tracking'){Object.assign(mobileTrackingQuery(),{from:f.start,to:f.end});f.calendar=false;}else Object.assign(f,{period:'custom',from:f.start,to:f.end,calendar:false});state.mobileFilterDateKind='';state.mobileVisibleCount=4;state.mobileOptionsOpen=false;}renderView();}
+      else if (action === 'mobile-history-date-apply') {const f=state.mobileHistory;if(f.start&&f.end&&f.start<=f.end){Object.assign(f,{period:'custom',from:f.start,to:f.end,calendar:false});state.mobileFilterDateKind='';state.mobileVisibleCount=4;state.mobileOptionsOpen=false;}renderView();}
       else if (action === 'mobile-history-month') {const d=new Date(`${state.mobileHistory.month}-01T12:00:00`);d.setMonth(d.getMonth()+Number(target.dataset.value));state.mobileHistory.month=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;renderView();}
       else if (action === 'mobile-history-day') {const f=state.mobileHistory,value=target.dataset.value;if(!f.start||f.end||value<f.start){f.start=value;f.end='';}else f.end=value;renderView();}
       else if (action === 'mobile-sort') { state.mobileSort = target.dataset.value; state.mobileVisibleCount = 4; renderView(); }
       else if (action === 'mobile-status') { state.mobileStatus = target.dataset.value; state.mobileVisibleCount = 4; renderView(); }
       else if (action === 'mobile-calendar-filter') {const view=taskCalendarDemo.mobile;view.selection=target.dataset.value==='date'?(view.month==='2026-10'?'2026-10-14':`${view.month}-01`):target.dataset.value;renderView();}
       else if (action === 'mobile-filter-clear') {const key=target.dataset.value,f=mobileTaskDiscoveryDemo();if(key==='person'){delete f.person;}else if(key==='deadline'){const view=taskCalendarDemo.mobile;view.selection=view.month==='2026-10'?'2026-10-14':`${view.month}-01`;}else if(key==='status')state.mobileStatus='';else if(key==='sort')state.mobileSort='newest';else if(key==='period')Object.assign(state.mobileHistory,{period:'',from:'',to:''});else if(key==='result')state.mobileHistory.result='';renderView();}
-      else if (action === 'mobile-tracking-filter-clear') changeMobileTrackingQuery(target.dataset.value==='date'?{from:'',to:''}:{[target.dataset.value]:''});
       else if (action === 'mobile-progress-filter-clear') {if(target.dataset.value==='scope')state.mobileProgressScope='active';else state.mobileProgressDue='all';renderView();}
       else if (action === 'mobile-options-reset') {resetMobileFilters();renderView();}
       else if (action === 'mobile-filter-clear-all') {resetMobileFilters();state.mobileOptionsOpen=false;renderView();requestAnimationFrame(()=>document.querySelector('.rm-filter-button')?.focus({preventScroll:true}));}
@@ -23226,16 +23507,30 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       else if (action === 'finance-due-filter') { state.financeDueFilter=target.dataset.value;refreshVisual(); }
       else if (action === 'status') { state.status = state.status===target.dataset.value?'all':target.dataset.value; state.pageNo = 1; state.selected.clear(); renderView(); }
       else if (action === 'task-discovery-clear') {const filters=target.dataset.device==='mobile'?mobileTaskDiscoveryDemo():taskDiscoveryDemo;Object.keys(filters).forEach(key=>delete filters[key]);renderView();renderFloating();}
-      else if (action === 'board-mode') { state.boardMode=target.dataset.value; state.boardStatus='all'; state.boardPage=1; state.overlay=null; renderView(); renderFloating(); }
-      else if (action === 'board-tracking') {
-        const last=['exceptions','followups'].includes(state.trackingLastView)?state.trackingLastView:state.trackingLastScope||'visible';
-        state.boardMode=target.dataset.value==='back'?'all':last;
+      else if (action === 'board-mode') { selectTaskBoardDemoMode(target.dataset.value); state.overlay=null; renderView(); renderFloating(); }
+      else if (action === 'board-tracking-back') {
+        selectTaskBoardDemoMode('all');
         state.overlay=null;
         renderView();renderFloating();
-        document.querySelector('[data-action="board-tracking"]')?.focus({preventScroll:true});
+        document.querySelector('[data-action="board-mode"][data-value="all"]')?.focus({preventScroll:true});
       }
-      else if (action === 'tracking-view') { state.trackingLastView=target.dataset.value;state.boardMode=target.dataset.value==='tracking'?(state.trackingLastScope||'visible'):target.dataset.value;state.overlay=null;renderView();renderFloating(); }
+      else if (action === 'tracking-view') { selectTaskBoardDemoMode(target.dataset.value==='tracking'?'visible':target.dataset.value);state.overlay=null;renderView();renderFloating(); }
       else if (action === 'open-task-filter') { state.overlay='task-filter'; renderFloating(); }
+      else if (action === 'risk-task-attention') {
+        const attention = target.dataset.value;
+        riskTaskBoardDemo.attention = riskTaskBoardDemo.attention === attention ? '' : attention;
+        riskTaskBoardDemo.boardPage = 1;
+        renderView();
+        document.querySelector(`[data-action="risk-task-attention"][data-value="${attention}"]`)?.focus({ preventScroll: true });
+      }
+      else if (action === 'risk-task-sort') {
+        const direction = target.dataset.value;
+        if (direction) workCenterDemoSort['risk-tasks'] = { field: 'taskTime', direction };
+        else delete workCenterDemoSort['risk-tasks'];
+        riskTaskBoardDemo.boardPage = 1;
+        renderView();
+        renderFloating();
+      }
       else if (action === 'board-role-filter') { state.boardRole=target.dataset.value; state.boardPage=1; renderView(); renderFloating(); }
       else if (action === 'task-filter-clear' || action === 'task-filter-clear-direct') {
         const direct = action === 'task-filter-clear-direct';
@@ -23244,6 +23539,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
           state.trackingFilters[state.boardMode] = { keyword: filters?.keyword || '', status: filters?.status || '', attention: filters?.attention || '' };
         } else {
           state.boardRole = 'all';
+          state.boardCategory = 'all';
           state.boardPage = 1;
           Object.keys(taskDiscoveryDemo).forEach(key => delete taskDiscoveryDemo[key]);
           if (isDesktopTaskCalendarDemo()) taskCalendarDemo.desktop.selection = taskCalendarDemoDefaultDate(taskCalendarDemo.desktop.month);
@@ -23260,6 +23556,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
         if (direction) workCenterDemoSort[scope] = { field, direction };
         else delete workCenterDemoSort[scope];
         if (scope === 'tasks') state.boardPage = 1;
+        if (scope === 'risk-tasks') riskTaskBoardDemo.boardPage = 1;
         if (scope === 'delivery-progress') state.visualPages[scope] = 1;
         if (scope === 'statistics') {
           statisticsDesignState.sort = direction ? field : 'count';
@@ -23268,19 +23565,30 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
         renderView();
         document.querySelector(`[data-action="work-center-sort"][data-scope="${scope}"][data-key="${field}"]`)?.focus({ preventScroll:true });
       }
-      else if (action === 'board-status') { state.boardStatus = target.dataset.value; state.boardPage=1; renderView(); }
-      else if (action === 'board-page') { state.boardPage=Number(target.dataset.page); renderView(); }
-      else if (action === 'document-summary-toggle') {
-        const { device } = target.dataset;
-        if (device === 'mobile') state.mobileDocumentSummary = !state.mobileDocumentSummary;
-        else state.taskGrouping = state.taskGrouping === 'documents' ? 'tasks' : 'documents';
+      else if (action === 'board-status') {
+        const value = target.dataset.value;
+        state.boardStatus = state.boardStatus === value ? 'all' : value;
+        if (state.boardMode === 'todo' || value === 'done') state.boardCategory = 'all';
+        state.boardPage = 1;
         renderView();
-        document.querySelector(`[data-action="document-summary-toggle"][data-device="${device}"]`)?.focus({preventScroll:true});
+      }
+      else if (action === 'board-category') {
+        state.boardCategory = target.dataset.value;
+        if (state.boardMode === 'todo') state.boardStatus = 'all';
+        state.boardPage = 1;
+        renderView();
+        renderFloating();
+      }
+      else if (action === 'board-page') { activeTaskBoardQuery().boardPage=Number(target.dataset.page); renderView(); }
+      else if (action === 'document-summary-toggle') {
+        state.taskGrouping = state.taskGrouping === 'documents' ? 'tasks' : 'documents';
+        renderView();
+        document.querySelector('[data-action="document-summary-toggle"]')?.focus({preventScroll:true});
       }
       else if (action === 'document-summary-source') {
-        const { device, value } = target.dataset;
+        const { value } = target.dataset;
         pushBusinessContext();
-        state.infoModal={title:`${value} · 关联事项`,html:renderDocumentTaskDemoRelated(value,device==='mobile')};
+        state.infoModal={title:`${value} · 关联事项`,html:renderDocumentTaskDemoRelated(value)};
         state.overlay='info';renderFloating();
       }
       else if (action === 'progress-view') { switchProgressDesignView(target.dataset.value); state.progressSelected=''; renderView(); }
@@ -23790,7 +24098,6 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
         else if (state.drawer) closeLinkedDrawer();
         else if (state.permissionFullscreen) setPermissionFullscreen(false);
         else if (formFullscreen) setFormFullscreen(false);
-        else if (state.page==='mobile-tasks' && state.mobileTrackingOpen) {state.mobileTrackingOpen=false;renderView();requestAnimationFrame(()=>document.querySelector('.rm-tracking-open')?.focus());}
         else if (state.page === 'mobile-tasks' && state.mobileOptionsOpen) { state.mobileOptionsOpen = false; renderView(); }
         else if (state.page === 'mobile-tasks' && state.mobileScreen === 'help') returnFromMobileHelp();
         else if (state.page === 'mobile-tasks' && ['progress-detail','linked-progress-tasks'].includes(state.mobileScreen)) { state.mobileProgressId = null; state.mobileProgressTaskSource = null; returnToMobileList(); }
@@ -23800,7 +24107,7 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && state.page === 'mobile-tasks') {
         event.preventDefault();
-        const search = document.querySelector('#mobile-task-search, #mobile-tracking-search, #mobile-progress-search'); search?.focus();
+        const search = document.querySelector('#mobile-task-search, #mobile-progress-search'); search?.focus();
       }
     });
 

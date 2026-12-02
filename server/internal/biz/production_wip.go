@@ -272,11 +272,17 @@ type ProductionWIPCommand struct {
 	IntentHash string
 }
 
-// ProductionWIPRepo is implemented by productionOrderRepo in the data layer.
-// Keeping it optional avoids a new provider and preserves existing constructors.
 type ProductionWIPRepo interface {
 	GetProductionWIP(ctx context.Context, productionOrderID int) (*ProductionWIPAggregate, error)
 	ApplyProductionWIPCommand(ctx context.Context, in *ProductionWIPCommand) (*ProductionWIPAggregate, error)
+}
+
+type ProductionWIPUsecase struct {
+	repo ProductionWIPRepo
+}
+
+func NewProductionWIPUsecase(repo ProductionWIPRepo) *ProductionWIPUsecase {
+	return &ProductionWIPUsecase{repo: repo}
 }
 
 type productionWIPRouteStep struct {
@@ -436,24 +442,16 @@ func SelectProductionWIPFabricRequirements(itemID int, requirements []*Productio
 	return selected, nil
 }
 
-func (uc *ProductionOrderUsecase) GetProductionWIP(ctx context.Context, productionOrderID int) (*ProductionWIPAggregate, error) {
+func (uc *ProductionWIPUsecase) GetProductionWIP(ctx context.Context, productionOrderID int) (*ProductionWIPAggregate, error) {
 	if uc == nil || uc.repo == nil || productionOrderID <= 0 {
 		return nil, ErrBadParam
 	}
-	repo, ok := uc.repo.(ProductionWIPRepo)
-	if !ok {
-		return nil, ErrProductionWIPUnavailable
-	}
-	return repo.GetProductionWIP(ctx, productionOrderID)
+	return uc.repo.GetProductionWIP(ctx, productionOrderID)
 }
 
-func (uc *ProductionOrderUsecase) ApplyProductionWIPAction(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
+func (uc *ProductionWIPUsecase) ApplyProductionWIPAction(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
 	if uc == nil || uc.repo == nil || in == nil {
 		return nil, ErrBadParam
-	}
-	repo, ok := uc.repo.(ProductionWIPRepo)
-	if !ok {
-		return nil, ErrProductionWIPUnavailable
 	}
 	normalized, err := normalizeProductionWIPAction(*in)
 	if err != nil {
@@ -468,42 +466,42 @@ func (uc *ProductionOrderUsecase) ApplyProductionWIPAction(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return repo.ApplyProductionWIPCommand(ctx, &ProductionWIPCommand{ProductionWIPAction: normalized, IntentHash: hash})
+	return uc.repo.ApplyProductionWIPCommand(ctx, &ProductionWIPCommand{ProductionWIPAction: normalized, IntentHash: hash})
 }
 
-func (uc *ProductionOrderUsecase) SplitProductionWIPBatch(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
+func (uc *ProductionWIPUsecase) SplitProductionWIPBatch(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
 	return uc.applyNamedProductionWIPAction(ctx, in, ProductionWIPActionSplitBatch)
 }
 
-func (uc *ProductionOrderUsecase) AssignProductionWIPExecution(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
+func (uc *ProductionWIPUsecase) AssignProductionWIPExecution(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
 	return uc.applyNamedProductionWIPAction(ctx, in, ProductionWIPActionAssignExecution)
 }
 
-func (uc *ProductionOrderUsecase) CancelProductionWIPBatch(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
+func (uc *ProductionWIPUsecase) CancelProductionWIPBatch(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
 	return uc.applyNamedProductionWIPAction(ctx, in, ProductionWIPActionCancelBatch)
 }
 
-func (uc *ProductionOrderUsecase) StartProductionWIPOperation(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
+func (uc *ProductionWIPUsecase) StartProductionWIPOperation(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
 	return uc.applyNamedProductionWIPAction(ctx, in, ProductionWIPActionStartOperation)
 }
 
-func (uc *ProductionOrderUsecase) CompleteProductionWIPOperation(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
+func (uc *ProductionWIPUsecase) CompleteProductionWIPOperation(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
 	return uc.applyNamedProductionWIPAction(ctx, in, ProductionWIPActionCompleteOperation)
 }
 
-func (uc *ProductionOrderUsecase) TransferProductionWIPToNextOperation(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
+func (uc *ProductionWIPUsecase) TransferProductionWIPToNextOperation(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
 	return uc.applyNamedProductionWIPAction(ctx, in, ProductionWIPActionTransferToNextOperation)
 }
 
-func (uc *ProductionOrderUsecase) ReceiveProductionWIPOutsourcingReturn(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
+func (uc *ProductionWIPUsecase) ReceiveProductionWIPOutsourcingReturn(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
 	return uc.applyNamedProductionWIPAction(ctx, in, ProductionWIPActionReceiveOutsourcingReturn)
 }
 
-func (uc *ProductionOrderUsecase) ConfirmProductionWIPPackagingMaterial(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
+func (uc *ProductionWIPUsecase) ConfirmProductionWIPPackagingMaterial(ctx context.Context, in *ProductionWIPAction) (*ProductionWIPAggregate, error) {
 	return uc.applyNamedProductionWIPAction(ctx, in, ProductionWIPActionConfirmPackagingMaterial)
 }
 
-func (uc *ProductionOrderUsecase) applyNamedProductionWIPAction(ctx context.Context, in *ProductionWIPAction, action string) (*ProductionWIPAggregate, error) {
+func (uc *ProductionWIPUsecase) applyNamedProductionWIPAction(ctx context.Context, in *ProductionWIPAction, action string) (*ProductionWIPAggregate, error) {
 	if in == nil {
 		return nil, ErrBadParam
 	}

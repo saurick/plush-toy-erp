@@ -82,7 +82,7 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
         assert.equal(await page.locator('.erp-task-progress-rail__value').count(), 3)
         await page.locator('.erp-task-progress-rail [data-lane="exception"]').click()
         await page.waitForURL(/lane=exception/)
-        await page.getByRole('button', { name: /^(全部待办|全部分类)$/u, exact: true }).click()
+        await page.getByRole('button', { name: /^全部待办，/u }).click()
         await page.locator('.erp-task-board-lanes--focused').waitFor()
       }
       assert.equal(await header.locator('.erp-business-page-header-card__stat').count(), 0)
@@ -189,7 +189,7 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
       const results = []
       for (const [route, selector, labels] of [
         ['/erp/dashboard', '.erp-business-page-header-card', []],
-        ['/erp/task-board?mode=todo', '.erp-task-management-header', ['待我处理', '待我审批', '全部任务']],
+        ['/erp/task-board?mode=todo', '.erp-task-management-header', ['待我处理', '待我审批', '任务查询']],
         ['/erp/business-dashboard', '.erp-business-page-header-card', ['订单交付', '生产执行', '经营统计']],
         ['/erp/production/progress', '.erp-business-module-header', ['生产订单', '生产执行', '生产记录', '异常处理']],
         ['/erp/finance/payments', '.erp-business-page-header-card', ['应收', '应付', '收付款', '对账', '发票']],

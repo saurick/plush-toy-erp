@@ -26,7 +26,7 @@ const ports = Object.freeze({
   auxStart: 15200,
 })
 
-test('Vite CLI bundles its shared browser policy from the actual config file', async () => {
+test('Vite CLI resolves the browser policy and the ERP dependency entry', async () => {
   const config = await resolveConfig({
     configFile: path.join(import.meta.dirname, 'vite.config.mjs'),
     root: import.meta.dirname,
@@ -34,6 +34,7 @@ test('Vite CLI bundles its shared browser policy from the actual config file', a
   }, 'serve', 'development')
   assert(config.plugins.some((plugin) => plugin.name === 'plush-dev-browser-policy'))
   assert.equal(config.server.open, false)
+  assert.deepEqual(config.optimizeDeps.entries, ['index.html'])
 })
 
 test('Vite build resolves without the development browser launcher', () => {

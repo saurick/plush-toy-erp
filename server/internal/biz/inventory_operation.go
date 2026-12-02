@@ -122,55 +122,49 @@ type InventoryOperationFilter struct {
 }
 
 type InventoryOperationRepo interface {
+	InventoryAdjustmentProcessCommandRepo
 	CreateInventoryOperation(context.Context, *InventoryOperationCreate, string) (*InventoryOperation, error)
 	PostInventoryOperation(context.Context, *InventoryOperationMutation) (*InventoryOperation, error)
 	CancelInventoryOperation(context.Context, *InventoryOperationMutation) (*InventoryOperation, error)
 	GetInventoryOperation(context.Context, int) (*InventoryOperation, error)
 	ListInventoryOperationsForAccess(context.Context, InventoryOperationFilter, WarehouseDataScope) ([]*InventoryOperation, int, error)
-}
-
-type InventoryOperationDraftSaveRepo interface {
 	SaveInventoryOperationDraft(context.Context, *InventoryOperationDraftSave) (*InventoryOperation, error)
 }
 
-func (uc *InventoryUsecase) CreateInventoryOperation(ctx context.Context, in *InventoryOperationCreate) (*InventoryOperation, error) {
+type InventoryOperationUsecase struct {
+	repo InventoryOperationRepo
+}
+
+func NewInventoryOperationUsecase(repo InventoryOperationRepo) *InventoryOperationUsecase {
+	return &InventoryOperationUsecase{repo: repo}
+}
+
+func (uc *InventoryOperationUsecase) CreateInventoryOperation(ctx context.Context, in *InventoryOperationCreate) (*InventoryOperation, error) {
 	if uc == nil || uc.repo == nil || in == nil {
-		return nil, ErrBadParam
-	}
-	repo, ok := any(uc.repo).(InventoryOperationRepo)
-	if !ok {
 		return nil, ErrBadParam
 	}
 	n, hash, err := normalizeInventoryOperationCreate(in)
 	if err != nil {
 		return nil, err
 	}
-	return repo.CreateInventoryOperation(ctx, n, hash)
+	return uc.repo.CreateInventoryOperation(ctx, n, hash)
 }
 
-func (uc *InventoryUsecase) SaveInventoryOperationDraft(ctx context.Context, in *InventoryOperationDraftSave, actorID int) (*InventoryOperation, error) {
+func (uc *InventoryOperationUsecase) SaveInventoryOperationDraft(ctx context.Context, in *InventoryOperationDraftSave, actorID int) (*InventoryOperation, error) {
 	if uc == nil || uc.repo == nil || in == nil || actorID <= 0 {
-		return nil, ErrBadParam
-	}
-	repo, ok := any(uc.repo).(InventoryOperationDraftSaveRepo)
-	if !ok {
 		return nil, ErrBadParam
 	}
 	normalized, err := normalizeInventoryOperationDraftSave(in, actorID)
 	if err != nil {
 		return nil, err
 	}
-	return repo.SaveInventoryOperationDraft(ctx, normalized)
+	return uc.repo.SaveInventoryOperationDraft(ctx, normalized)
 }
-func (uc *InventoryUsecase) PostInventoryOperation(ctx context.Context, in *InventoryOperationMutation) (*InventoryOperation, error) {
+func (uc *InventoryOperationUsecase) PostInventoryOperation(ctx context.Context, in *InventoryOperationMutation) (*InventoryOperation, error) {
 	if !validInventoryOperationMutation(uc, in) {
 		return nil, ErrBadParam
 	}
-	repo, ok := any(uc.repo).(InventoryOperationRepo)
-	if !ok {
-		return nil, ErrBadParam
-	}
-	item, err := repo.GetInventoryOperation(ctx, in.ID)
+	item, err := uc.repo.GetInventoryOperation(ctx, in.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -180,33 +174,25 @@ func (uc *InventoryUsecase) PostInventoryOperation(ctx context.Context, in *Inve
 	if InventoryOperationRequiresApproval(item.OperationType) {
 		return nil, ErrProcessRuntimeRequired
 	}
-	return repo.PostInventoryOperation(ctx, in)
+	return uc.repo.PostInventoryOperation(ctx, in)
 }
-func (uc *InventoryUsecase) CancelInventoryOperation(ctx context.Context, in *InventoryOperationMutation) (*InventoryOperation, error) {
+func (uc *InventoryOperationUsecase) CancelInventoryOperation(ctx context.Context, in *InventoryOperationMutation) (*InventoryOperation, error) {
 	if !validInventoryOperationMutation(uc, in) {
-		return nil, ErrBadParam
-	}
-	repo, ok := any(uc.repo).(InventoryOperationRepo)
-	if !ok {
 		return nil, ErrBadParam
 	}
 	in.Reason = strings.TrimSpace(in.Reason)
 	if in.Reason == "" || len([]rune(in.Reason)) > 255 {
 		return nil, ErrBadParam
 	}
-	return repo.CancelInventoryOperation(ctx, in)
+	return uc.repo.CancelInventoryOperation(ctx, in)
 }
-func (uc *InventoryUsecase) GetInventoryOperation(ctx context.Context, id int) (*InventoryOperation, error) {
+func (uc *InventoryOperationUsecase) GetInventoryOperation(ctx context.Context, id int) (*InventoryOperation, error) {
 	if uc == nil || uc.repo == nil || id <= 0 {
 		return nil, ErrBadParam
 	}
-	repo, ok := any(uc.repo).(InventoryOperationRepo)
-	if !ok {
-		return nil, ErrBadParam
-	}
-	return repo.GetInventoryOperation(ctx, id)
+	return uc.repo.GetInventoryOperation(ctx, id)
 }
-func (uc *InventoryUsecase) ListInventoryOperationsForAccess(ctx context.Context, filter InventoryOperationFilter, scope WarehouseDataScope) ([]*InventoryOperation, int, error) {
+func (uc *InventoryOperationUsecase) ListInventoryOperationsForAccess(ctx context.Context, filter InventoryOperationFilter, scope WarehouseDataScope) ([]*InventoryOperation, int, error) {
 	if uc == nil || uc.repo == nil {
 		return nil, 0, ErrBadParam
 	}
@@ -226,11 +212,7 @@ func (uc *InventoryUsecase) ListInventoryOperationsForAccess(ctx context.Context
 	if filter.Limit <= 0 || filter.Limit > 200 {
 		filter.Limit = 50
 	}
-	repo, ok := any(uc.repo).(InventoryOperationRepo)
-	if !ok {
-		return nil, 0, ErrBadParam
-	}
-	return repo.ListInventoryOperationsForAccess(ctx, filter, NormalizeWarehouseDataScope(scope))
+	return uc.repo.ListInventoryOperationsForAccess(ctx, filter, NormalizeWarehouseDataScope(scope))
 }
 
 func normalizeInventoryOperationCreate(in *InventoryOperationCreate) (*InventoryOperationCreate, string, error) {
@@ -320,7 +302,7 @@ func normalizeInventoryOperationDraftSave(in *InventoryOperationDraftSave, actor
 	return &o, nil
 }
 
-func validInventoryOperationMutation(uc *InventoryUsecase, in *InventoryOperationMutation) bool {
+func validInventoryOperationMutation(uc *InventoryOperationUsecase, in *InventoryOperationMutation) bool {
 	return uc != nil && uc.repo != nil && in != nil && in.ID > 0 && in.ExpectedVersion > 0 && in.ActorID > 0
 }
 

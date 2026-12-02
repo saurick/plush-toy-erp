@@ -1,3 +1,4 @@
+import { WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
 import { taskHandlingPolicy } from './taskHandlingPolicy.mjs'
 import { isEngineeringMaterialTask } from './engineeringMaterialTask.mjs'
 
@@ -54,22 +55,37 @@ const sourceActions = {
   production_exception_decision: ['production-exception-execute'],
 }
 
+const workflowConfirmations = {
+  production_scheduling: '确认生产安排',
+  production_exception: '确认返工安排',
+  finance_payment_execution: '确认收付款执行交接',
+}
+
 export const WORKFLOW_TASK_BUSINESS_ACTIONS = Object.freeze(
   Object.fromEntries(Object.entries(contracts).map(([key, actions]) => [key, Object.freeze(actions)]))
 )
 
 export function workflowTaskBusinessContract(task) {
   const policy = taskHandlingPolicy(task)
-  const coordination = task?.task_group === 'business_followup' || policy?.kind === 'coordination'
-  const actions = coordination ? [] : WORKFLOW_TASK_BUSINESS_ACTIONS[task?.task_group] || sourceActions[task?.source_type] || []
+  const group = task?.task_group
+  const status = task?.task_status_key
+  const coordination = group === 'business_followup' || policy?.kind === 'coordination'
+  const financeExecution = group === 'finance_payment_execution'
+  const canOfferBusinessActions = !coordination && (!financeExecution || status === WorkflowTaskStatus.DONE)
+  const sourceType = task?.source_type || ''
+  const inventoryLookup = status === WorkflowTaskStatus.DONE && (
+    (group === 'handoff_receipt_inbound' && sourceType === 'purchase_receipt') ||
+    (group === 'handoff_production_inbound' && sourceType === 'production_fact')
+  )
+  const productionPlan = group === 'production_scheduling' && sourceType === 'sales_order'
   return {
     kind: coordination ? 'coordination' : policy?.kind || null,
-    editorWidth: task?.task_group === 'handoff_receipt_payable' ? 'form' : 'workspace',
+    editorWidth: group === 'handoff_receipt_payable' ? 'form' : 'workspace',
     containedBusiness: isEngineeringMaterialTask(task) || (!coordination && policy?.kind !== 'decision'),
-    actionKeys: actions,
-    relatedKinds: task?.task_group === 'production_scheduling' && task?.source_type === 'sales_order' ? ['production_plan'] : [],
-    workflowConfirmation: ({ production_scheduling: '确认生产安排', production_exception: '确认返工安排' })[task?.task_group] || '',
-    sourceType: task?.source_type || '',
+    actionKeys: canOfferBusinessActions ? WORKFLOW_TASK_BUSINESS_ACTIONS[group] || sourceActions[sourceType] || [] : [],
+    relatedKinds: inventoryLookup ? ['inventory'] : productionPlan ? ['production_plan'] : [],
+    workflowConfirmation: financeExecution && status !== WorkflowTaskStatus.READY ? '' : workflowConfirmations[group] || '',
+    sourceType,
     sourceID: Number.isSafeInteger(task?.source_id) && task.source_id > 0 ? task.source_id : null,
   }
 }

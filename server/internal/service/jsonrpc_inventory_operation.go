@@ -11,6 +11,9 @@ import (
 )
 
 func (d *jsonrpcDispatcher) handleInventoryOperation(ctx context.Context, method, id string, pm map[string]any, actorID int) (string, *v1.JsonrpcResult, error) {
+	if d.inventoryOperationUC == nil {
+		return id, &v1.JsonrpcResult{Code: errcode.Internal.Code, Message: errcode.Internal.Message}, nil
+	}
 	switch method {
 	case "get_inventory_operation", "list_inventory_operations":
 		if res := d.RequireAdminAnyPermission(ctx, biz.PermissionWarehouseAdjustmentCreate, biz.PermissionWarehouseAdjustmentApprove); res != nil {
@@ -37,7 +40,7 @@ func (d *jsonrpcDispatcher) handleInventoryOperation(ctx context.Context, method
 		if err := validateInventoryOperationCreateScope(in, scope); err != nil {
 			return id, d.mapInventoryError(ctx, err), nil
 		}
-		item, err := d.inventoryUC.CreateInventoryOperation(ctx, in)
+		item, err := d.inventoryOperationUC.CreateInventoryOperation(ctx, in)
 		return id, inventoryOperationResult(ctx, d, item, err), nil
 	case "save_inventory_operation_draft":
 		in, ok := inventoryOperationDraftSaveFromParams(pm)
@@ -51,7 +54,7 @@ func (d *jsonrpcDispatcher) handleInventoryOperation(ctx context.Context, method
 		if err := validateInventoryOperationDraftSaveScope(in, current, scope); err != nil {
 			return id, d.mapInventoryError(ctx, err), nil
 		}
-		item, err := d.inventoryUC.SaveInventoryOperationDraft(ctx, in, actorID)
+		item, err := d.inventoryOperationUC.SaveInventoryOperationDraft(ctx, in, actorID)
 		return id, inventoryOperationResult(ctx, d, item, err), nil
 	case "post_inventory_operation":
 		if !jsonRPCParamsAllowed(pm, "id", "expected_version") {
@@ -70,7 +73,7 @@ func (d *jsonrpcDispatcher) handleInventoryOperation(ctx context.Context, method
 			return id, inventoryAdjustmentProcessRequiredResult(), nil
 		}
 		pkglogger.SetRequestObject(ctx, "inventory_operation", operationID)
-		item, err := d.inventoryUC.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: operationID, ExpectedVersion: expectedVersion, ActorID: actorID})
+		item, err := d.inventoryOperationUC.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: operationID, ExpectedVersion: expectedVersion, ActorID: actorID})
 		return id, inventoryOperationResult(ctx, d, item, err), nil
 	case "cancel_inventory_operation":
 		if !jsonRPCParamsAllowed(pm, "id", "expected_version", "reason") {
@@ -84,7 +87,7 @@ func (d *jsonrpcDispatcher) handleInventoryOperation(ctx context.Context, method
 		if _, err := d.getInventoryOperationForScope(ctx, operationID, scope); err != nil {
 			return id, d.mapInventoryError(ctx, err), nil
 		}
-		item, err := d.inventoryUC.CancelInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: operationID, ExpectedVersion: expectedVersion, ActorID: actorID, Reason: getString(pm, "reason")})
+		item, err := d.inventoryOperationUC.CancelInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: operationID, ExpectedVersion: expectedVersion, ActorID: actorID, Reason: getString(pm, "reason")})
 		return id, inventoryOperationResult(ctx, d, item, err), nil
 	case "get_inventory_operation":
 		if !jsonRPCParamsAllowed(pm, "id") {
@@ -115,7 +118,7 @@ func (d *jsonrpcDispatcher) handleInventoryOperation(ctx context.Context, method
 		if offset < 0 {
 			offset = 0
 		}
-		items, total, err := d.inventoryUC.ListInventoryOperationsForAccess(ctx, biz.InventoryOperationFilter{OperationType: getString(pm, "operation_type"), Status: getString(pm, "status"), CreatedBy: creatorID, Limit: limit, Offset: offset}, scope)
+		items, total, err := d.inventoryOperationUC.ListInventoryOperationsForAccess(ctx, biz.InventoryOperationFilter{OperationType: getString(pm, "operation_type"), Status: getString(pm, "status"), CreatedBy: creatorID, Limit: limit, Offset: offset}, scope)
 		if err != nil {
 			return id, d.mapInventoryError(ctx, err), nil
 		}
@@ -188,7 +191,7 @@ func validateInventoryOperationScope(item *biz.InventoryOperation, scope biz.War
 }
 
 func (d *jsonrpcDispatcher) getInventoryOperationForScope(ctx context.Context, id int, scope biz.WarehouseDataScope) (*biz.InventoryOperation, error) {
-	item, err := d.inventoryUC.GetInventoryOperation(ctx, id)
+	item, err := d.inventoryOperationUC.GetInventoryOperation(ctx, id)
 	if err != nil {
 		return nil, err
 	}

@@ -53,7 +53,7 @@ export function createProductChangeDraftScenario() {
       const park = dialog.getByRole('button', { name: '暂存并返回', exact: true })
       const save = dialog.getByRole('button', { name: '保存记录', exact: true })
       const heading = page.locator('.erp-dev-product-core-page > header h1')
-      const nav = page.getByRole('tablist', { name: '产品能力视图', exact: true })
+      const nav = page.getByRole('tablist', { name: '能力与变更视图', exact: true })
       const catalog = nav.getByRole('tab', { name: '能力目录', exact: true })
       const changes = nav.getByRole('tab', { name: '需求变更', exact: true })
       const capabilitySearch = page.getByRole('textbox', { name: '搜索产品能力', exact: true })

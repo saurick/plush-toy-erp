@@ -258,11 +258,11 @@ export default function BusinessChainStepVerification({
           <WorkbenchFacts items={[
             { label: '办理岗位', value: describeDevBusinessChainResponsibility(step.responsibility) },
             { label: '必需输入', value: `${input.kind} · ${input.node.label}` },
-            ...step.ports.requiredReferences.map(({ objectKey }) => ({
-              label: '还需核对', value: chain.nodes.find(({ key }) => key === objectKey).label,
-            })),
+            ...step.ports.requiredReferences
+              .filter(({ objectKey }) => step.ports.outcomeKind !== 'requires' || objectKey !== output.node.key)
+              .map(({ objectKey }) => ({ label: '还需核对', value: chain.nodes.find(({ key }) => key === objectKey).label })),
             { label: '办理条件', value: [description.condition, ...description.preconditions].filter(Boolean).join('；') || '按来源状态和下方登记规则办理' },
-            ...(step.ports.outcomeKind === 'requires' ? [] : [{ label: '业务产出', value: `${output.kind} · ${output.node.label}` }]),
+            { label: step.ports.outcomeKind === 'requires' ? '交接对象' : '业务产出', value: `${output.kind} · ${output.node.label}` },
             { label: '状态变化', value: description.results.join('；') || '以所属领域动作的正式结果为准' },
             ...(quantityRules.length ? [{ label: '数量或金额门禁', value: quantityRules.map(({ label }) => label).join('、') }] : []),
             ...(!access.length && step.responsibility.capabilityKeys.length ? [{

@@ -485,7 +485,15 @@ function completeReport() {
       ...(/^(?:mobile_)?(?:finance_|refund_)/u.test(key) ? { registrationSurface: 'desktop browser', postSurface: 'desktop browser', approvalSurface: key.startsWith('mobile_') ? 'mobile task' : 'desktop browser', reversalSurface: 'desktop browser', ...(key.startsWith('mobile_') ? { completedTaskReadOnly: true } : {}) } : {}),
       ...(key.endsWith('inventory') ? { draftSurface: 'desktop browser', postSurface: 'desktop browser', ...(key === 'mobile_inventory' ? { completedInboundReadOnly: true, mobileAdjustmentUnavailable: true } : {}) } : {}),
       ...(key.endsWith("quality") ? { correctionSurface: "real browser", correctionCreatedInBrowser: true, correctionReasonRequired: true, correctionReplayAfterDecisionExact: true, transportFaults: [{ method: "correct_quality_inspection_result", injected: true, backendCode: 0, requestID: `correction-${key}` }] } : {}),
-      ...(key.endsWith("production") ? structuredClone(productionFields) : {}),
+      ...(key.endsWith("production") ? {
+        ...structuredClone(productionFields),
+        actions: productionFields.actions.map((action, index) => {
+          if (action.action === "PASS_QUALITY") return { ...action };
+          const mobile = key === "mobile_production" && [1, 2, 3, 7, 11, 12, 13, 14, 15].includes(index);
+          return { ...action, surface: mobile ? "mobile task" : "desktop browser", ...(mobile ? { taskID: index + 1000 } : {}) };
+        }),
+        ...(key === "mobile_production" ? { mobileAuthoringTaskID: 401, mobileCompletionTaskID: 402 } : {}),
+      } : {}),
       ...(key.endsWith("shipment")
         ? {
             productionOrderID: 101,
@@ -634,6 +642,9 @@ test("partial flows, zero execution, browser errors and failed real writes canno
     (report) => { report.flows.find(({ key }) => key === 'mobile_refund_supplier').reversalSurface = 'mobile task'; },
     (report) => { report.flows.find(({ key }) => key === 'mobile_production').planningSurface = 'mobile'; },
     (report) => { report.flows.find(({ key }) => key === 'mobile_production').mobilePlanWriteUnavailable = false; },
+    (report) => { report.flows.find(({ key }) => key === 'mobile_production').actions[0].surface = 'mobile task'; },
+    (report) => { report.flows.find(({ key }) => key === 'mobile_production').actions[2].taskID = null; },
+    (report) => { report.flows.find(({ key }) => key === 'mobile_production').mobileCompletionTaskID = null; },
     (report) => {
       report.flows.find(({ key }) => key === "production").actions.pop();
     },

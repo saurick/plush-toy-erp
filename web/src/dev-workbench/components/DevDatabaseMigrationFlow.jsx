@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
+import { WorkbenchFacts } from './WorkbenchPattern.jsx'
 
 const UPGRADE_FLOW = `flowchart TB
   candidate("固定候选版本<br/>在演练库升级并验证")
@@ -19,7 +21,19 @@ const UPGRADE_FLOW = `flowchart TB
   class transaction transactionBoundary
 `
 
+const UPGRADE_STEPS = [
+  { id: 'candidate', label: '固定候选版本', description: '在隔离演练库核对当前结构、待迁移序列和业务验证。' },
+  { id: 'maintenance', label: '暂停写入与准备恢复点', description: '升级计划确认前复核目标和恢复点。以本页准备结果及备份读回为准。' },
+  { id: 'transaction', label: '数据库迁移事务', description: '核对迁移记录、当前结构版本与计划版本。确认提交结果后再继续。' },
+  { id: 'verify', label: '重启与验证', description: '读回运行版本、就绪、登录与关键业务。' },
+  { id: 'rollback', label: '提交前失败', description: '核对数据库实际状态及本次事务回滚，再决定恢复匹配的运行版本。' },
+  { id: 'activate', label: '恢复日常使用', description: '确认新运行版本与结构匹配，按同次操作回执核对恢复结果。' },
+  { id: 'recovery', label: '提交后验证失败', description: '保持维护状态，核对已提交迁移与成套恢复证据。' },
+]
+
 export default function DevDatabaseMigrationFlow() {
+  const [step, select] = useState('candidate')
+  const selected = UPGRADE_STEPS.find(({ id }) => id === step)
   return (
     <section className="erp-dev-reading-section erp-dev-static-guidance">
       <h3>事务与恢复边界</h3>
@@ -34,6 +48,14 @@ export default function DevDatabaseMigrationFlow() {
             label="数据库完整升级流程图"
             showSourceOnError={false}
             flowchartHtmlLabels={false}
+            interactiveNodes={UPGRADE_STEPS}
+            selectedNodeId={step}
+            onNodeSelect={select}
+          />
+          <WorkbenchFacts items={[
+            { label: '所选环节', value: selected.label },
+            { label: '核对依据', value: selected.description },
+          ]}
           />
         </figure>
         <div className="erp-dev-database-migration-guide__notes">

@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react'
 import { Button, Tag } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
+import { useLocation, useSearchParams } from 'react-router-dom'
+import AppSelect from '@/common/components/select/AppSelect.jsx'
 
 import DevTestingDetails from './DevTestingDetails.jsx'
 import { WorkbenchNotice, WorkbenchSection, WorkbenchToolbar } from './WorkbenchPattern.jsx'
 import DevTimestamp from './DevTimestamp.jsx'
-import { readDevVerificationEvidence } from '../config/devVerificationEvidence.mjs'
+import DevDeploymentTopology from './DevDeploymentTopology.jsx'
+import { useDevVerificationEvidence } from '../hooks/useDevVerificationEvidence.mjs'
 import {
   DEV_DELIVERY_TARGETS,
   deliveryStatusPresentation,
@@ -165,37 +167,9 @@ function TargetRow({ target, loading, failed }) {
 }
 
 export default function DevVerificationEvidence({ compact = false, targetsOnly = false }) {
-  const [state, setState] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [failed, setFailed] = useState(false)
-  const [reload, setReload] = useState(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-    setFailed(false)
-    setState((current) => current ? { ...current, pending: { ci: !targetsOnly, targets: DEV_DELIVERY_TARGETS.map(({ key }) => key) } } : current)
-    readDevVerificationEvidence({
-      signal: controller.signal,
-      includeCi: !targetsOnly,
-      onUpdate: (next) => {
-        if (controller.signal.aborted) return
-        setState((current) => ({
-          ...next,
-          ci: (next.pending.ci || next.failed.ci) && current?.ci.evidence ? current.ci : next.ci,
-          ciRepository: (next.pending.ci || next.failed.ci) && current?.ci.evidence ? current.ciRepository : next.ciRepository,
-          targets: next.targets.map((target) => next.pending.targets.includes(target.key) || next.failed.targets.includes(target.key)
-            ? current?.targets.find((previous) => previous.key === target.key) || target : target),
-        }))
-      },
-    })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true)
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
-    return () => controller.abort()
-  }, [reload, targetsOnly])
+  const [params, setParams] = useSearchParams()
+  const location = useLocation()
+  const { state, loading, failed, refresh: reload } = useDevVerificationEvidence({ targetsOnly })
   const ciLoading = loading && (!state || state.pending?.ci)
   const stale = Boolean(state?.ci.evidence && (ciLoading || failed || state?.failed?.ci))
   const ciResult = <Tag color={ciLoading || stale ? undefined : state?.ci.passed ? 'success' : state?.ci.evidence?.status === 'failed' ? 'error' : 'warning'}>{ciLoading ? '核对中' : stale ? '上次读取' : state?.ci.evidence ? state.ci.passed ? SERVER_CI_STATUS.passed : state.ci.evidence.status === 'passed' ? '历史 CI 通过' : SERVER_CI_STATUS[state.ci.evidence.status] || '未证明' : '未取得证据'}</Tag>
@@ -207,7 +181,14 @@ export default function DevVerificationEvidence({ compact = false, targetsOnly =
   const unalignedTargets = targets
     .filter(({ target }) => target.runtimeSha && !target.current)
     .map(({ target }) => target.shortLabel)
-  const refresh = <Button icon={<ReloadOutlined aria-hidden="true" />} loading={loading} onClick={() => setReload((value) => value + 1)}>重新核对服务器</Button>
+  const topology = targets.find(({ target }) => target.key === params.get('target')) || targets[0]
+  const selectTopology = (key) => {
+    const next = new URLSearchParams(params)
+    if (key) next.set('target', key)
+    else next.delete('target')
+    setParams(next, { state: location.state, preventScrollReset: true })
+  }
+  const refresh = <Button icon={<ReloadOutlined aria-hidden="true" />} loading={loading} onClick={reload}>重新核对服务器</Button>
   const source = <>源码 <code>{state?.repository?.commit?.slice(0, 12) || '未读取'}</code>{state?.repository?.dirty ? ' · 有未提交改动' : ''} · <DevTimestamp value={state?.readAt} action="读取于" missing="尚未取得读取时间" /></>
   const ciDetails = (
     <>
@@ -282,6 +263,25 @@ export default function DevVerificationEvidence({ compact = false, targetsOnly =
               ))}
             </div>
           }
+        />
+      ) : null}
+      {targetsOnly ? (
+        <DevDeploymentTopology
+          target={topology.target}
+          runtime={topology.target.runtime}
+          publicEntry={topology.target.publicEntry}
+          verification={topology.target.verification}
+          operation={topology.target.operation}
+          stale={Boolean(topology.target.runtimeSha && (topology.loading || topology.failed))}
+          tools={(
+            <AppSelect
+              label="查看目标环境"
+              aria-label="查看目标环境"
+              value={topology.target.key}
+              options={targets.map(({ target }) => ({ value: target.key, label: target.shortLabel }))}
+              onChange={selectTopology}
+            />
+          )}
         />
       ) : null}
       {details}

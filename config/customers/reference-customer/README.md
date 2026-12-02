@@ -22,7 +22,7 @@
 | 品牌与菜单 | 菜单隐藏项在 JSON 的 `desktopMenu.hiddenItemKeys` 中记录。 | `label` 用作品牌名称。其他品牌样式和菜单使用产品默认。 |
 | 个人信息告知 | 正式交付前核对并填写客户确认的主体、联系渠道、存储、适用版本、日期及服务商。 | 草稿使用通用告知预览。 |
 | 模块、岗位与列表 / CSV 列 | 按确认结果填写 `moduleStates`、`roleProfiles`、`fieldPolicyOverrides`。只读或关闭模块时填写原因。 | 模块按目录默认启用，岗位能力和列可见性沿用产品默认。 |
-| 责任与流程 | 从 `runtimeProcessSelections` 选择已登记的流程变体，可用 `workPoolRoleOverrides` 设置有差异的责任归属。 | 沿用既有责任配置。客户流程变体按显式选择编译。 |
+| 责任与流程 | 从 `runtimeProcessSelections` 选择已登记的流程变体，可用 `workPoolRoleOverrides` 设置有差异的责任归属。 | 沿用既有责任配置。PMC 评审和工程资料岗位可查看关联订单，工程岗位可办理订单工程资料。自定义岗位能力须满足所选流程。 |
 | 合同打印默认方 | 使用采购或委外合同抬头时，在 `printTemplateDefaults` 填已确认的甲方名称及适用的公开联络信息。 | 按业务单据取供应商、明细和金额。 |
 
 1. 在仓库根目录执行原有检查，把 `acme-toys` 换成实际客户标识。输出应显示该客户的 `customer package validate ok` 和 `customer config runtime manifest preview ok`。

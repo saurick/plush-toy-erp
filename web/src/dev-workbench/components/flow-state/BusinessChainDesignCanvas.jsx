@@ -103,6 +103,9 @@ export default function BusinessChainDesignCanvas({
   setLayout,
   returnAction,
   resultTriggerId,
+  overviewTools,
+  onSelectOverviewChain,
+  renderOverviewChainAction,
   fullscreen,
   toggleFullscreen,
   fullscreenButtonRef,
@@ -267,7 +270,8 @@ export default function BusinessChainDesignCanvas({
     for (const { id } of projected.nodes) availableLayers.add(businessChainStepLayer(library.byId.get(id), library))
   }
   const nextDirection = direction === 'TB' ? 'LR' : 'TB'
-  const overviewWidth = overview ? viewportSize.width : 0
+  // The capability overview keeps the three chains of each lane together on desktop.
+  const overviewWidth = overview && (!overviewTools || viewportSize.width < 760) ? viewportSize.width : 0
   const reading = useMemo(() => overview
     ? arrangeBusinessChainOverview(visibleGraph, library.overview, { viewportWidth: overviewWidth, direction })
     : visibleGraph, [overview, visibleGraph, library.overview, overviewWidth, direction])
@@ -777,7 +781,7 @@ export default function BusinessChainDesignCanvas({
   }
   const cardActions = selectedSummary ? (
     map.chainKey !== selectedSummary.value
-      ? <Button onClick={() => onNavigateChain(selectedSummary.value)}>只看这条链路</Button>
+      ? renderOverviewChainAction?.(selectedSummary.value) || <Button onClick={() => onNavigateChain(selectedSummary.value)}>只看这条链路</Button>
       : null
   ) : selection?.overview ? null : selection?.summary ? (
     <>
@@ -892,6 +896,7 @@ export default function BusinessChainDesignCanvas({
     ) {
       event.preventDefault()
       if (connecting) cancelConnection()
+      else if (selection?.detailsOnly && !panning) close()
       else cancel()
       return
     }
@@ -944,7 +949,7 @@ export default function BusinessChainDesignCanvas({
     >
       <div className="erp-chain-design__toolbar-row erp-chain-design__reading-controls" role="group" aria-label="阅读范围与视图">
         {scopeField}
-        <BusinessChainDesignViewPanel
+        {!overviewTools ? <BusinessChainDesignViewPanel
           mode={viewMode}
           layout={layout}
           onModeChange={(value) => {
@@ -953,7 +958,7 @@ export default function BusinessChainDesignCanvas({
             setNotice('')
           }}
           onLayoutChange={setLayout}
-        />
+        /> : null}
         {projected.salesAcceptance && (
           <BusinessChainDesignPopover
             kind="sales-variant"
@@ -968,19 +973,20 @@ export default function BusinessChainDesignCanvas({
             ))}
           </BusinessChainDesignPopover>
         )}
-        <BusinessChainDesignPicker
+        {!overviewTools ? <BusinessChainDesignPicker
           kind="role"
           value={selectedRoles.map(({ value }) => value)}
           groups={roleGroups}
           onChange={(highlightedRoles) => setReadingOptions({ highlightedRoles })}
           hint={overview && nodes.length > 0 ? '进入业务步骤或节点明细后，可查看办理岗位。' : undefined}
-        />
+        /> : null}
         <span className="erp-chain-design__scope-label erp-chain-design__scope-summary" role="status" aria-label="当前探索范围">
           {focusedName && <span className="erp-chain-design__scope-focus" title={focusedName}>局部 {focusedName}</span>}
           <span className="erp-chain-design__scope-count">{scopeCount}</span>
         </span>
       </div>
       <div className="erp-chain-design__toolbar-row" role="group" aria-label="显示内容与画布操作">
+        {overviewTools}
         {availableLayers.size > 0 && (
           <div className="erp-chain-design__display-controls">
             <BusinessChainLayerFilter
@@ -1366,6 +1372,8 @@ export default function BusinessChainDesignCanvas({
                     onClick={() => {
                       if (!node.summary) {
                         inspect(node.id)
+                      } else if (globalOverview && onSelectOverviewChain) {
+                        onSelectOverviewChain(node.chainKey)
                       } else if (node.chainKey === map.chainKey) {
                         cancel()
                         setViewMode('mainline')

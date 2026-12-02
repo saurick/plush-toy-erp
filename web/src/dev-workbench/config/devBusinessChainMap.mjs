@@ -7,7 +7,7 @@ import {
   layoutBusinessChainDraft,
   projectBusinessChainDraft,
 } from './devBusinessChainDesignView.mjs'
-import { arrangeBusinessChainOverview, arrangeBusinessChainReading, businessChainOverviewMainRelations, businessChainOverviewPositions } from './devBusinessChainReading.mjs'
+import { arrangeBusinessChainOverview, arrangeBusinessChainReading, businessChainOverviewMainRelations, businessChainOverviewPositions, businessChainRelationLayer } from './devBusinessChainReading.mjs'
 
 const pair = ({ from, to }) => JSON.stringify([from, to])
 const unique = (values) => [...new Set(values)]
@@ -401,7 +401,7 @@ export function ensureBusinessChainMapLayout(draft, library) {
   return map.focusPositions ? extendFocusPositions(laidOut, library) : laidOut
 }
 
-function projectVisibleBusinessChainMap(draft, library, map, mode) {
+function projectVisibleBusinessChainMap(draft, library, map, mode, overviewView) {
   // Only scope actions load related objects; changing detail never adds unsaved graph content.
   const region = detailedRegion(draft, library, true)
   const wholeDetail = map.scope === 'whole' && map.chainKey === 'all' && mode !== 'overview'
@@ -435,21 +435,24 @@ function projectVisibleBusinessChainMap(draft, library, map, mode) {
     ).length,
   }))
   const overviewRelations = map.scope === 'whole' && map.chainKey === 'all'
-    ? businessChainOverviewMainRelations(library.overview)
+    ? overviewView === 'all' ? library.overview.relations : businessChainOverviewMainRelations(library.overview)
     : []
   return {
     nodes: summaries,
     edges: overviewRelations
       .filter((edge) => chains.includes(edge.fromChainKey) && chains.includes(edge.toChainKey))
-      .map((edge) => ({
-        key: edge.key,
-        from: `map:${edge.fromChainKey}`,
-        to: `map:${edge.toChainKey}`,
-        kind: 'known',
-        paths: [],
-        overview: edge,
-        readingLabel: '',
-      })),
+      .map((edge) => {
+        const layer = businessChainRelationLayer(edge)
+        return {
+          key: edge.key,
+          from: `map:${edge.fromChainKey}`,
+          to: `map:${edge.toChainKey}`,
+          kind: ['exception', 'correction'].includes(layer) ? layer : 'known',
+          paths: [],
+          overview: edge,
+          readingLabel: overviewView ? edge.readingLabel || '' : '',
+        }
+      }),
     ...(summaries.length === 1 && summaries[0].chainKey === map.chainKey ? { scopeSummary: summaries[0] } : {}),
   }
 }
@@ -507,9 +510,9 @@ function projectSalesAcceptance(graph, library, variant, autoLayout = false) {
   return { ...graph, nodes, edges: visibleEdges, salesAcceptance: true }
 }
 
-export function projectBusinessChainMap(draft, library, mode = 'mainline', { automaticLayout = false } = {}) {
+export function projectBusinessChainMap(draft, library, mode = 'mainline', { automaticLayout = false, overviewView } = {}) {
   const map = businessChainMapState(draft, library)
-  const graph = projectVisibleBusinessChainMap(draft, library, map, mode)
+  const graph = projectVisibleBusinessChainMap(draft, library, map, mode, overviewView)
   if (mode === 'overview' && map.scope === 'whole' && map.chainKey === 'all') {
     return arrangeBusinessChainOverview(graph, library.overview)
   }

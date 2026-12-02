@@ -100,8 +100,15 @@ export function createDevVersionCenterPlanLifecycleScenarios({ assert, assertNoH
         const fullHeight = await current.evaluate(node => node.getBoundingClientRect().height)
         const nav = page.getByRole('tablist').filter({ has: page.getByRole('tab', { name: '版本与部署' }) })
         const navBefore = await nav.boundingBox()
+        const switchVersionView = async (label) => {
+          const tab = page.getByRole('tab', { name: label, exact: true })
+          if (!await tab.isVisible() && ['发布与部署耗时', '操作记录'].includes(label)) {
+            await page.getByRole('tab', { name: '耗时与记录', exact: true }).click()
+          }
+          await tab.click()
+        }
         for (const [label, view] of [['发布检查', 'overview'], ['发布与部署耗时', 'pipeline'], ['操作记录', 'history']]) {
-          await page.getByRole('tab', { name: label, exact: true }).click()
+          await switchVersionView(label)
           await waitForView(page, view)
           assert.equal(await current.getByRole('button', { name: '确认部署', exact: true }).count(), 0)
           assert.equal(await current.locator('.ant-card-head').count(), 0)
@@ -111,7 +118,7 @@ export function createDevVersionCenterPlanLifecycleScenarios({ assert, assertNoH
           assert(Math.abs(navBefore.y - navAfter.y) <= 1 && Math.abs(navBefore.height - navAfter.height) <= 1, 'switching tabs must preserve navigation geometry')
           await assertNoHorizontalOverflow(page, `plan lifecycle ${view}`)
         }
-        await page.getByRole('tab', { name: '发布与部署耗时', exact: true }).click()
+        await switchVersionView('发布与部署耗时')
         await waitForView(page, 'pipeline')
         await page.setViewportSize({ width: 1280, height: 800 })
         await assertNoHorizontalOverflow(page, 'plan lifecycle compact desktop width')
@@ -136,7 +143,7 @@ export function createDevVersionCenterPlanLifecycleScenarios({ assert, assertNoH
           tabs: Array.from(document.querySelectorAll('[role="tab"]')).map(node => ({ text: node.textContent, selected: node.getAttribute('aria-selected'), visible: node.getClientRects().length > 0 })),
         })))
         assert.equal(await current.count(), 0)
-        await page.getByRole('tab', { name: '操作记录', exact: true }).click()
+        await switchVersionView('操作记录')
         await waitForView(page, 'history')
         const abandoned = page.getByRole('row').filter({ hasText: '已放弃' })
         await page.getByLabel('当前筛选的操作统计').getByText('已放弃 1', { exact: true }).waitFor()
@@ -197,7 +204,7 @@ export function createDevVersionCenterPlanLifecycleScenarios({ assert, assertNoH
         await page.getByRole('button', { name: '刷新状态', exact: true }).click()
         await page.getByText('有 1 条操作结果未证明，请先核对目标与原始回执', { exact: true }).waitFor()
         assert.equal(await current.count(), 0)
-        await page.getByRole('tab', { name: '操作记录', exact: true }).click()
+        await switchVersionView('操作记录')
         const history = page.getByRole('region', { name: '操作记录', exact: true })
         const checkResult = history.getByRole('button', { name: '核对结果', exact: true })
         await checkResult.waitFor()

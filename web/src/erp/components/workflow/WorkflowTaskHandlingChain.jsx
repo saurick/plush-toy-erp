@@ -32,7 +32,7 @@ const SOURCE_PROCESS_PERMISSIONS = {
   purchase_order: PermissionCode.PURCHASE_ORDER_READ,
 }
 
-function TaskProgressRow({ title, kind, subtitle, unavailable, children, ...actionProps }) {
+function TaskProgressRow({ title, kind, subtitle, summary, unavailable, children, ...actionProps }) {
   const subtitleID = React.useId()
 
   return (
@@ -57,6 +57,7 @@ function TaskProgressRow({ title, kind, subtitle, unavailable, children, ...acti
           {subtitle ? <span id={subtitleID} className="workflow-task-progress__subtitle">{subtitle}</span> : null}
         </div>
       </div>
+      {summary ? <span className="workflow-task-section-summary__status">{summary}</span> : null}
     </div>
   )
 }
@@ -158,6 +159,7 @@ export default function WorkflowTaskHandlingChain({
   const materialNotice = source ? '当前账号未开放用料审批记录查看。' : '用料来源无法核对，请刷新任务。'
   const flowDenied = state === 'denied'
   const flowUnavailable = flowDenied || (showEmptySections && ((!processLinked && !canReadSourceProcess && (!materialTask || materialUnavailable)) || (state === 'ready' && !canTrack)))
+  const flowSummary = showEmptySections && standaloneTask && flowUnavailable && state === 'ready' && !canTrack ? model.handoffLabel : ''
   const deniedNotice = '当前账号无权查看流程详情。'
   let trackingOverview
   if (trackingHost && !canTrack) {
@@ -197,7 +199,8 @@ export default function WorkflowTaskHandlingChain({
           title="本次流程"
           kind="flow"
           unavailable={flowUnavailable}
-          subtitle={currentProgressTitle}
+          subtitle={flowSummary ? undefined : currentProgressTitle}
+          summary={flowSummary}
           aria-label="查看流程详情"
           onClick={(event) => onOpenTracking?.(event.currentTarget)}
         >
@@ -214,7 +217,7 @@ export default function WorkflowTaskHandlingChain({
               </Button>
             ) : null}
           </div>
-        ) : processLinked ? null : standaloneTask ? (
+        ) : processLinked || flowSummary ? null : standaloneTask ? (
           <p className="workflow-task-progress__content erp-task-handling-note">{model.handoffLabel}</p>
         ) : model ? (
           <div className="workflow-task-progress__content">

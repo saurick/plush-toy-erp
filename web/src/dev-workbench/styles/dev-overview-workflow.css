@@ -13,19 +13,18 @@
   border-radius: 10px;
   background: var(--erp-surface-bg);
 }
-.erp-dev-overview-library__toolbar {
-  display: grid;
-  grid-template-columns: minmax(180px, 340px) 136px max-content 7em;
+.erp-dev-overview-library__toolbar,
+.erp-dev-overview-library__subnav {
+  display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   min-width: 0;
-  flex: 1 1 600px;
+  padding: 6px 12px;
 }
 .erp-dev-overview-library__toolbar .erp-search-input {
-  width: 100%;
-}
-.erp-dev-overview-library__toolbar .ant-select {
-  min-width: 136px;
+  flex: 0 1 270px;
+  min-width: min(100%, 170px);
 }
 .erp-dev-overview-library__count {
   white-space: nowrap;
@@ -51,11 +50,6 @@
 .erp-dev-tool-table__identity .ant-btn {
   color: var(--erp-text-muted);
 }
-.erp-dev-tool-table__source {
-  max-width: min(420px, 75vw);
-  font-size: var(--erp-font-small);
-  overflow-wrap: anywhere;
-}
 .erp-dev-tool-table__group,
 .erp-dev-tool-table__usage {
   white-space: nowrap;
@@ -63,6 +57,83 @@
 .erp-dev-tool-table__pin {
   text-align: center;
 }
+.erp-dev-journey-start {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-business-card-radius);
+  background: var(--erp-surface-bg);
+}
+
+.erp-dev-journey-start > h2 {
+  margin: 0 0 10px;
+  font-size: var(--erp-font-emphasis);
+}
+
+.erp-dev-journey-start__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.erp-dev-journey-card {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-business-card-radius);
+  background: var(--erp-surface-bg-soft);
+}
+
+.erp-dev-journey-card h3 {
+  margin: 0;
+  font-size: var(--erp-font-emphasis);
+}
+
+.erp-dev-journey-card p {
+  margin: 4px 0 6px;
+  color: var(--erp-text-muted);
+}
+
+.erp-dev-journey-card ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+}
+
+.erp-dev-journey-card li + li::before {
+  content: '›';
+  margin-inline-end: 6px;
+}
+
+.erp-dev-journey-card > .ant-btn {
+  margin-block-start: auto;
+}
+
+.erp-dev-overview-start-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 8px 12px;
+  margin-block-start: 8px;
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-business-card-radius);
+  background: var(--erp-surface-bg);
+}
+
+@media (max-width: 760px) {
+  .erp-dev-journey-start__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .erp-dev-hub-map__lane {
   display: grid;
   gap: 8px;

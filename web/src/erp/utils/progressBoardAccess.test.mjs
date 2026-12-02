@@ -16,13 +16,13 @@ function profile(roles, permissions, effectiveRoles = roles) {
 test('task permission opens the document task grouping without granting a business progress view', () => {
   for (const { value } of TASK_BOARD_ROLE_OPTIONS) {
     const account = profile([value], [PermissionCode.WORKFLOW_TASK_READ])
+    assert.deepEqual(documentTaskAccess(account).roles.map((role) => role.value), [value])
     for (const mobileRole of [undefined, value]) {
-      assert.deepEqual(documentTaskAccess(account, mobileRole).roles.map((role) => role.value), [value])
       assert.deepEqual(progressBoardViews(progressBoardAccess(account, mobileRole)), [])
     }
   }
   const narrowed = profile(['sales', 'finance'], [PermissionCode.WORKFLOW_TASK_READ], ['sales'])
-  assert.deepEqual(documentTaskAccess(narrowed, 'finance').roles, [])
+  assert.deepEqual(documentTaskAccess(narrowed).roles.map(({ value }) => value), ['sales'])
 })
 
 test('sales and global views use separate source rights', () => {
@@ -48,12 +48,9 @@ test('cross-role follow-up requires both board and workflow supervision permissi
   assert.equal(documentTaskAccess(profile(['boss'], [read, supervise])).supervise, false)
   assert.equal(documentTaskAccess(profile(['boss'], [global, supervise])).supervise, false)
   const manager = profile(['boss'], [read, global, supervise])
-  for (const mobileRole of [undefined, 'boss']) {
-    const access = documentTaskAccess(manager, mobileRole)
-    assert.equal(access.supervise, true)
-    assert.deepEqual(access.roles.map(({ value }) => value), ['boss'])
-    assert.equal(access.supervise, true)
-  }
+  const access = documentTaskAccess(manager)
+  assert.equal(access.supervise, true)
+  assert.deepEqual(access.roles.map(({ value }) => value), ['boss'])
   const managerWithoutBusinessRole = documentTaskAccess(profile([], [read, global, supervise]))
   assert.equal(managerWithoutBusinessRole.supervise, true)
 })

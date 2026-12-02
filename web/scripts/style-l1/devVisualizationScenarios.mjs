@@ -12,6 +12,8 @@ export function createDevVisualizationScenarios({ assert, assertNoHorizontalOver
         const { pathname } = new URL(request.url())
         if (/^\/(?:api|rpc|templates)(?:\/|$)/u.test(pathname)) businessRequests.push(pathname)
       })
+      await expect(page.getByRole('table', { name: '正式工作台图形目录' }).locator('tbody tr')).toHaveCount(18)
+      await page.getByRole('tab', { name: '教学图例', exact: true }).click()
       const directory = page.getByRole('region', { name: '按问题选图', exact: true })
       const search = directory.getByRole('searchbox', { name: '搜索问题或图名' })
       const back = page.getByRole('link', { name: '返回图例目录', exact: true })

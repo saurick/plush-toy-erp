@@ -89,13 +89,18 @@ import {
   buildWorkflowTaskBoardRoleOptions,
   buildWorkflowTaskBoardModel,
   buildWorkflowTaskBoardRequest,
+  getWorkflowTaskBoardClassificationOptions,
+  getWorkflowTaskBoardQuickCountRequest,
+  getWorkflowTaskBoardQuickCounts,
   getWorkflowTaskBoardRequestKey,
+  getWorkflowTaskBoardShortcut,
   getWorkflowTaskBoardStatusOptions,
   getWorkflowTaskBoardDueOptions,
   getWorkflowTaskReason,
   workflowTaskBoardExtraFilterCount,
   readWorkflowTaskBoardFiltersFromSearch,
   resolveWorkflowTaskBoardResponseState,
+  selectWorkflowTaskBoardShortcut,
   writeWorkflowTaskBoardFiltersToSearch,
 } from '../utils/workflowTaskBoard.mjs'
 import { normalizeWorkCenterPageSize, WORK_CENTER_PAGE_SIZE_OPTIONS } from '../utils/workCenterPagination.mjs'
@@ -123,7 +128,7 @@ const TASK_BOARD_SCOPE_OPTIONS = Object.freeze([
     value: 'approval',
   },
   { label: '风险任务', value: 'risk' },
-  { label: '全部任务', value: 'all' },
+  { label: '任务查询', value: 'all' },
 ])
 
 const TASK_BOARD_PAGE_SCROLL_GAP = 12
@@ -285,10 +290,17 @@ export default function DashboardPage() {
   const documentRequest = { ...taskBoardRequest, offset: 0 }
   const riskRequest = useMemo(() => riskView ? ({
     queue_key: 'risk',
+    ...(filters.keyword ? { keyword: filters.keyword } : {}),
+    ...(filters.riskAttention ? { attention: filters.riskAttention } : {}),
     ...(['time_asc', 'time_desc'].includes(filters.sort) ? { sort: filters.sort } : {}),
     limit: filters.pageSize,
     offset: (filters.page - 1) * filters.pageSize,
-  }) : null, [riskView, filters.page, filters.pageSize, filters.sort])
+  }) : null, [riskView, filters.keyword, filters.riskAttention, filters.page, filters.pageSize, filters.sort])
+  const quickCountRequest = riskRequest
+    ? riskRequest.keyword && riskRequest.attention
+      ? { queue_key: 'risk', keyword: riskRequest.keyword, limit: 1, offset: 0 }
+      : null
+    : calendarView ? null : getWorkflowTaskBoardQuickCountRequest(filters, taskBoardRequest)
 
   const preserveTaskBoardTransitionHeight = useCallback(
     (nextRequest = taskBoardRequest) => {
@@ -308,6 +320,9 @@ export default function DashboardPage() {
   const {
     loading,
     riskResponseState,
+    riskAttentionCounts,
+    riskTotal,
+    quickCountState,
     taskBoardResponseState,
     taskBoardSummaryState,
     taskBoardFilterOptions,
@@ -319,6 +334,7 @@ export default function DashboardPage() {
     scopeKey: workflowWorkbenchScopeKey,
     taskBoardRequest,
     riskRequest,
+    quickCountRequest,
     suspended: Boolean(trackingScope || exceptionsView || linkedSource),
     onBeforeTaskBoardLoad: preserveTaskBoardTransitionHeight,
   })
@@ -395,6 +411,12 @@ export default function DashboardPage() {
     Boolean(taskBoardSummaryResponse) || taskBoardReady
   const taskBoardCounts =
     taskBoardSummaryResponse?.counts || taskBoardModel.counts
+  const taskBoardShortcut = getWorkflowTaskBoardShortcut(filters)
+  const taskBoardQuickCounts = getWorkflowTaskBoardQuickCounts(
+    filters,
+    taskBoardSummaryResponse,
+    quickCountRequest ? quickCountState?.response ?? null : undefined
+  )
   const taskBoardInitialLoading =
     !taskBoardHasLoaded &&
     !taskBoardResponse &&
@@ -436,7 +458,8 @@ export default function DashboardPage() {
   )
   const statusOptions = getWorkflowTaskBoardStatusOptions(
     filters.lane,
-    filters.mode
+    filters.mode,
+    filters.range
   )
   const dueOptions = getWorkflowTaskBoardDueOptions(filters.lane)
   const actionMeta = actionMode
@@ -552,6 +575,7 @@ export default function DashboardPage() {
 
   const riskResponse = riskView ? riskResponseState?.response : null
   const riskError = riskResponseState?.requestKey === riskRequestKey ? riskResponseState.error : ''
+  const riskLoading = loading || !riskResponseState
   useEffect(() => {
     if (!riskResponse || riskResponseState.requestKey !== riskRequestKey ||
         riskResponse.offset !== riskRequest.offset || riskResponse.limit !== riskRequest.limit) return
@@ -632,7 +656,8 @@ export default function DashboardPage() {
       page: 1,
     }
     pendingTaskBoardPageScrollRef.current = null
-    if (!riskView) preserveTaskBoardTransitionHeight(buildWorkflowTaskBoardRequest(nextFilters))
+    if (riskView) pendingRiskPage.current = null
+    else preserveTaskBoardTransitionHeight(buildWorkflowTaskBoardRequest(nextFilters))
     setSearchParams(
       writeWorkflowTaskBoardFiltersToSearch(searchParams, nextFilters),
       { replace: true }
@@ -641,13 +666,13 @@ export default function DashboardPage() {
 
   const clearFilters = () => {
     pendingTaskBoardPageScrollRef.current = null
-    const nextFilters = {
+    const nextFilters = selectWorkflowTaskBoardShortcut({
       keyword: filters.keyword,
-      lane: filters.lane,
+      lane: 'all',
       mode: filters.mode,
       sort: filters.sort,
       pageSize: filters.pageSize,
-    }
+    }, taskBoardShortcut)
     preserveTaskBoardTransitionHeight(
       buildWorkflowTaskBoardRequest(nextFilters)
     )
@@ -657,24 +682,21 @@ export default function DashboardPage() {
       : nextParams, { replace: true })
   }
 
-  const selectTaskView = (view, restoreTrackingView = false) => {
+  const selectTaskView = (view) => {
     if (taskViewsRef.current?.session !== workflowWorkbenchScopeKey) {
       taskViewsRef.current = {
         session: workflowWorkbenchScopeKey,
         filters: {},
         tracking: 'visible',
-        trackingView: 'tracking',
       }
     }
     const views = taskViewsRef.current
     if (trackingActive) {
       if (trackingScope) views.tracking = trackingScope
-      views.trackingView = exceptionsView ? 'exceptions' : followupsView ? 'followups' : 'tracking'
     } else {
       views.filters[riskView ? 'risk' : filters.mode] = filters
       if (filters.mode === 'all' && !riskView && !linkedSource) views.allByDocument = groupByDocument
     }
-    if (view === 'tracking' && restoreTrackingView) view = views.trackingView
     const isTrackingView = ['tracking', 'followups', 'exceptions'].includes(view)
     const next = isTrackingView
       ? new URLSearchParams(searchParams)
@@ -702,26 +724,6 @@ export default function DashboardPage() {
       next.delete('track_id')
       return next
     })
-  }
-
-  const selectTaskBoardLane = (lane) => {
-    const nextFilters = {
-      ...filters,
-      lane,
-      sort: 'smart',
-      page: 1,
-      status: lane === 'all' && isTerminalWorkflowTask({ task_status_key: filters.status })
-        ? 'all'
-        : filters.status,
-    }
-    pendingTaskBoardPageScrollRef.current = null
-    preserveTaskBoardTransitionHeight(
-      buildWorkflowTaskBoardRequest(nextFilters)
-    )
-    setSearchParams(
-      writeWorkflowTaskBoardFiltersToSearch(searchParams, nextFilters),
-      { replace: true }
-    )
   }
 
   const selectTaskBoardPage = (page, pageSize = filters.pageSize) => {
@@ -1022,9 +1024,16 @@ export default function DashboardPage() {
                 )}
               onChange={selectTaskView}
             />
-            {canViewTracking && (allTasksActive || trackingActive) ? (
-              <Button size="small" type="link" onClick={() => selectTaskView(trackingActive ? 'all' : 'tracking', true)}>
-                {trackingActive ? '返回全部任务' : '查流程与异常'}
+            {trackingActive ? (
+              <Button
+                size="small"
+                type="link"
+                onClick={() => {
+                  taskFocusScopeRef.current?.querySelector('.erp-task-board-scope-filter [role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
+                  selectTaskView('all')
+                }}
+              >
+                返回任务查询
               </Button>
             ) : null}
           </div>
@@ -1056,18 +1065,38 @@ export default function DashboardPage() {
             <div data-page-table-toolbar>
               <BusinessOperationPanel
                 compact
-                filters={<SelectFilter
-                  purpose="sort"
-                  emptyValue="smart"
-                  aria-label="风险任务排序"
-                  value={filters.sort}
-                  options={[
-                    { value: 'smart', label: '默认排序' },
-                    { value: 'time_asc', label: '截止时间从早到晚' },
-                    { value: 'time_desc', label: '截止时间从晚到早' },
-                  ]}
-                  onChange={(sort) => updateFilter('sort', sort)}
-                />}
+                filters={
+                  <>
+                    <TaskBoardProgressRail
+                      inline
+                      mode="risk"
+                      counts={{ ...riskAttentionCounts, all: riskError ? undefined : riskTotal ?? quickCountState?.response?.total }}
+                      countError={Boolean(riskError) || quickCountState?.failed}
+                      value={filters.riskAttention || 'all'}
+                      onChange={(value) => {
+                        const riskAttention = value === 'all' ? undefined : value
+                        if (riskAttention !== filters.riskAttention) updateFilter('riskAttention', riskAttention)
+                      }}
+                    />
+                    <TaskBoardSearch
+                      primarySearch
+                      value={filters.keyword}
+                      onSearch={(keyword) => updateFilter('keyword', keyword)}
+                    />
+                    <SelectFilter
+                      purpose="sort"
+                      emptyValue="smart"
+                      aria-label="风险任务排序"
+                      value={filters.sort}
+                      options={[
+                        { value: 'smart', label: '默认排序' },
+                        { value: 'time_asc', label: '截止时间从早到晚' },
+                        { value: 'time_desc', label: '截止时间从晚到早' },
+                      ]}
+                      onChange={(sort) => updateFilter('sort', sort)}
+                    />
+                  </>
+                }
               />
             </div>
             <Card className="erp-business-data-table-card erp-work-center-results">
@@ -1078,25 +1107,30 @@ export default function DashboardPage() {
                 description={riskError}
                 action={<Button onClick={reloadTaskData}>重新加载</Button>}
               /> : null}
-              <TaskLane
-                lane={{ key: 'risk', title: '风险任务', tasks: riskResponse?.items || [] }}
-                sort={riskResponse ? riskResponseState.sort : ''}
-                onOpenTask={openTaskDrawer}
-                loading={loading}
-                onSort={(sort) => updateFilter('sort', sort || 'smart')}
-              />
-              <WorkflowTaskPagination
-                total={riskResponse?.total || 0}
-                current={riskResponse ? Math.floor(riskResponse.offset / riskResponse.limit) + 1 : filters.page}
-                pageSize={riskResponse?.limit || filters.pageSize}
-                loading={loading}
-                error={Boolean(riskError)}
-                onChange={selectRiskPage}
-              />
+              {(!riskError || riskResponse) && (
+                <>
+                  <TaskLane
+                    lane={{ key: 'risk', title: '风险任务', tasks: riskResponse?.items || [] }}
+                    sort={riskResponse ? riskResponseState.sort : ''}
+                    snapshotAt={riskResponse?.snapshot_at}
+                    keyword={filters.keyword}
+                    onOpenTask={openTaskDrawer}
+                    loading={riskLoading}
+                    onSort={(sort) => updateFilter('sort', sort || 'smart')}
+                    emptyText={filters.keyword || filters.riskAttention ? '当前筛选下暂无匹配的风险任务' : '当前暂无风险任务'}
+                  />
+                  <WorkflowTaskPagination
+                    total={riskResponse?.total || 0}
+                    current={riskResponse ? Math.floor(riskResponse.offset / riskResponse.limit) + 1 : filters.page}
+                    pageSize={riskResponse?.limit || filters.pageSize}
+                    loading={riskLoading}
+                    error={Boolean(riskError)}
+                    onChange={selectRiskPage}
+                  />
+                </>
+              )}
             </Card>
           </div>
-            ) : !trackingScope && !exceptionsView && !groupByDocument && taskBoardInitialLoading ? (
-              <Card className="erp-business-data-table-card" loading />
             ) : exceptionsView || trackingScope ? (
               <div className={`erp-dashboard-block${exceptionsView ? '' : ' erp-workflow-tracking-workspace'}`}>
                 <Card className="erp-business-operation-panel" data-page-table-toolbar>
@@ -1177,10 +1211,10 @@ export default function DashboardPage() {
                             <TaskBoardProgressRail
                               inline
                               mode={filters.mode}
-                              activeLane={filters.lane}
-                              counts={taskBoardCounts}
-                              ready={taskBoardMetricsReady}
-                              onSelectLane={selectTaskBoardLane}
+                              value={taskBoardShortcut}
+                              counts={taskBoardQuickCounts}
+                              countError={Boolean(taskBoardLoadError) || quickCountState?.failed}
+                              onChange={(shortcut) => updateFilter(selectWorkflowTaskBoardShortcut(filters, shortcut))}
                             />
                           )}
                           <TaskBoardSearch
@@ -1221,8 +1255,17 @@ export default function DashboardPage() {
                               onChange={(value) => updateFilter('role', value)}
                             />
                           ) : null}
+                          {!calendarView && filters.lane !== 'finished' && (
+                            <SelectFilter
+                              aria-label="任务分类"
+                              emptyValue="all"
+                              value={filters.mode === 'todo' && filters.lane !== 'actionable' ? 'all' : filters.lane}
+                              options={getWorkflowTaskBoardClassificationOptions(filters.mode)}
+                              onChange={(lane) => updateFilter('lane', lane)}
+                            />
+                          )}
                           {calendarView ||
-                          filters.lane === 'all' ||
+                          (filters.lane === 'all' && !(filters.mode === 'approval' && taskBoardShortcut === 'blocked')) ||
                           filters.lane === 'finished' ? (
                             <SelectFilter
                               aria-label="任务状态"
@@ -1320,7 +1363,7 @@ export default function DashboardPage() {
                         ref={taskBoardLanesRef}
                         className="erp-task-board-lanes erp-task-board-lanes--focused"
                         aria-label="任务管理分类"
-                        aria-busy={taskBoardUpdating}
+                        aria-busy={taskBoardInitialLoading || taskBoardUpdating}
                       >
                         {taskLanes.map((lane) => (
                           <TaskLane
@@ -1329,7 +1372,7 @@ export default function DashboardPage() {
                             lane={lane}
                             sort={filters.sort}
                             onSort={(sort) => updateFilter('sort', sort || 'smart')}
-                            loading={taskBoardUpdating}
+                            loading={taskBoardInitialLoading || taskBoardUpdating}
                             onOpenTask={openTaskDrawer}
                           />
                         ))}
@@ -1343,7 +1386,7 @@ export default function DashboardPage() {
                         taskBoardReady ? taskBoardModel.page : filters.page
                       }
                       pageSize={filters.pageSize}
-                      loading={taskBoardUpdating}
+                      loading={taskBoardInitialLoading || taskBoardUpdating}
                       error={Boolean(taskBoardLoadError)}
                       onChange={selectTaskBoardPage}
                     />

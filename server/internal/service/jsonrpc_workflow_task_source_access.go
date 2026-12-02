@@ -136,7 +136,7 @@ func (d *jsonrpcDispatcher) workflowTaskInventoryOperationSourceAccess(
 	admin *biz.AdminUser,
 	task *biz.WorkflowTask,
 ) workflowTaskSourceAccessDecision {
-	if d == nil || d.adminManageUC == nil || d.inventoryUC == nil ||
+	if d == nil || d.adminManageUC == nil || d.inventoryOperationUC == nil ||
 		admin == nil || task == nil || task.SourceID <= 0 {
 		return workflowTaskSourceAccessCheckFailed()
 	}
@@ -144,7 +144,7 @@ func (d *jsonrpcDispatcher) workflowTaskInventoryOperationSourceAccess(
 	if err != nil {
 		return workflowTaskSourceAccessCheckFailed()
 	}
-	item, err := d.inventoryUC.GetInventoryOperation(ctx, task.SourceID)
+	item, err := d.inventoryOperationUC.GetInventoryOperation(ctx, task.SourceID)
 	if err != nil || item == nil ||
 		!biz.InventoryOperationRequiresApproval(item.OperationType) ||
 		validateInventoryOperationScope(item, biz.NormalizeWarehouseDataScope(scope)) != nil {

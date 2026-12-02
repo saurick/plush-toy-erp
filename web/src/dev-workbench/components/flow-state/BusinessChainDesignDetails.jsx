@@ -20,7 +20,7 @@ import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
 import { ChainApprovalDetails } from './BusinessChainReadingDetails.jsx'
 import { WorkbenchFacts } from '../WorkbenchPattern.jsx'
 
-export function ChainDesignEvidence({ evidence }) {
+export function ChainDesignEvidence({ evidence, summarizedStates = [] }) {
   if (!evidence) return null
   return (
     <div className="erp-chain-design__evidence">
@@ -34,7 +34,7 @@ export function ChainDesignEvidence({ evidence }) {
         <strong>接入条件：</strong>
         {evidence.condition || '按下列状态与办理约束核对。'}
       </p>
-      {evidence.preconditions.map((text) => (
+      {evidence.preconditions.filter((text) => !summarizedStates.includes(text)).map((text) => (
         <p key={text}>{text}</p>
       ))}
       {evidence.guards.map((text) => (
@@ -44,7 +44,7 @@ export function ChainDesignEvidence({ evidence }) {
         <strong>办理岗位：</strong>
         {evidence.responsibility}
       </p>
-      {evidence.results.map((text) => (
+      {evidence.results.filter((text) => !summarizedStates.includes(text)).map((text) => (
         <p key={text} className="erp-chain-design__state-path">
           {text}
         </p>
@@ -53,6 +53,84 @@ export function ChainDesignEvidence({ evidence }) {
         依据：{evidence.chainLabel} · {evidence.label}
       </p>
     </div>
+  )
+}
+
+function nodeHandoffFacts(library, node, runtimePorts, actionEvidence) {
+  if (runtimePorts) {
+    return [
+      { label: '同一业务来源', value: <code>{runtimePorts.businessRefType}</code> },
+      {
+        label: '必需输入',
+        value: runtimePorts.input.kind === 'business_source'
+          ? '启动时登记的来源单据'
+          : <code>{runtimePorts.input.evidence}</code>,
+      },
+      ...runtimePorts.outputs.map(({ to, evidence }) => {
+        const target = library.byId.get(`process:${node.chainKey}:${node.processNode.definitionKey}:${to}`)
+        return {
+          key: `${to}:${evidence}`,
+          label: '交接输出',
+          value: <>{target.label} · <code>{evidence}</code></>,
+        }
+      }),
+      ...(!runtimePorts.outputs.length ? [{ label: '流程结果', value: '本次流程在此结束' }] : []),
+    ]
+  }
+  if (actionEvidence) {
+    const preconditions = actionEvidence.preconditions.join('；')
+    const changes = node.atomicEvidence?.results.join('；')
+    return [
+      { label: '上游业务输入', value: node.input },
+      ...(preconditions && preconditions !== node.input ? [{ label: '前置状态', value: preconditions }] : []),
+      { label: node.source.ports.outcomeKind === 'requires' ? '交接对象' : '业务产出', value: node.output },
+      ...(changes && changes !== node.output ? [{ label: '状态变化', value: changes }] : []),
+    ]
+  }
+  const upstream = businessChainNeighbors(library, node.id, 'upstream')
+  const downstream = businessChainNeighbors(library, node.id, 'downstream')
+  const producers = upstream.filter((edge) => !edge.dependency).map(({ from }) => from)
+  const consumers = [
+    ...downstream.map(({ to }) => to),
+    ...upstream.filter((edge) => edge.dependency).map(({ from }) => from),
+  ]
+  const names = (ids) => [...new Set(ids)].map((id) => library.byId.get(id).label).join('、')
+  return [
+    { label: '形成此对象', value: names(producers) || (node.entry ? '本链路的来源' : '当前目录待登记') },
+    { label: '使用或引用此对象', value: names(consumers) || (node.terminal ? '本次办理在此结束' : '当前目录待登记') },
+  ]
+}
+
+function nodeActionEvidence(catalog, node) {
+  if (node.processNode || node.splitInto?.length || !node.source.ports) return null
+  return node.atomicEvidence || describeDevBusinessChainStep(catalog, node.source)
+}
+
+export function BusinessChainNodePorts({ catalog, library, node, onInspect, actionEvidence = nodeActionEvidence(catalog, node) }) {
+  const runtimePorts = node.processNode ? node.source.ports : null
+  return (
+    <section className="erp-chain-design__node-io" aria-label="输入与输出">
+      <h4>输入与输出</h4>
+      {node.splitInto?.length ? (
+        <section aria-label="分组中的独立节点">
+          <strong>{node.splitMode === 'sequence' ? '独立办理步骤' : '分支与具体节点'}</strong>
+          <p>
+            {node.splitMode === 'sequence'
+              ? '选择具体步骤查看输入、输出和办理条件。'
+              : '按业务来源选择分支，查看各自的输入、输出和办理条件。'}
+          </p>
+          {node.splitInto.map((id) => {
+            const item = library.byId.get(id)
+            return (
+              <div key={id}>
+                <Button onClick={() => onInspect(item.representedBy || id)}>{item.label}</Button>
+                <small>{item.variantLabel || item.chainLabel}</small>
+              </div>
+            )
+          })}
+        </section>
+      ) : <WorkbenchFacts items={nodeHandoffFacts(library, node, runtimePorts, actionEvidence)} />}
+    </section>
   )
 }
 
@@ -151,6 +229,10 @@ export default function BusinessChainDesignDetails({
 }) {
   const [tab, setTab] = useState('neighbors')
   const runtimePorts = node.processNode ? node.source.ports : null
+  const actionEvidence = nodeActionEvidence(catalog, node)
+  const summarizedStates = actionEvidence
+    ? [...actionEvidence.preconditions, ...(node.atomicEvidence?.results || [])]
+    : []
   const approvals = useMemo(() => businessChainApprovalChoices(catalog, library, node), [catalog, library, node])
   const handoffs = catalog.businessChainOverview.relations.filter((relation) => relation.fromChainKey === node.chainKey)
   const context = businessChainNodeContext(library, node.id)
@@ -190,41 +272,8 @@ export default function BusinessChainDesignDetails({
           </Button>
         </p>
       ) : null}
-      {node.splitInto?.length ? (
-        <section
-          className="erp-chain-design__related"
-          aria-label="分组中的独立节点"
-        >
-          <strong>
-            {node.splitMode === 'sequence' ? '独立办理步骤' : '分支与具体节点'}
-          </strong>
-          <p>
-            {node.splitMode === 'sequence'
-              ? '分别查看每个动作的条件和结果；条件分支以接入规则为准。'
-              : '按来源选择节点，分支之间不表示先后顺序。'}
-          </p>
-          {node.splitInto.map((id) => {
-            const item = library.byId.get(id)
-            return (
-              <div key={id}>
-                <Button onClick={() => follow(item.representedBy || id)}>
-                  {item.label}
-                </Button>
-                <small>{item.variantLabel || item.chainLabel}</small>
-              </div>
-            )
-          })}
-        </section>
-      ) : null}
-      {['rules', 'related'].includes(tab) && node.input ? (
-        <p>
-          <strong>输入：</strong>
-          {node.input}
-          <br />
-          <strong>结果：</strong>
-          {node.output}
-        </p>
-      ) : ['rules', 'related'].includes(tab) && node.source.summary ? (
+      <BusinessChainNodePorts catalog={catalog} library={library} node={node} actionEvidence={actionEvidence} onInspect={follow} />
+      {['rules', 'related'].includes(tab) && node.source.summary ? (
         <p>{node.source.summary}</p>
       ) : null}
       <SlidingTabList
@@ -361,23 +410,6 @@ export default function BusinessChainDesignDetails({
         </div>
       ) : (
         <div className="erp-chain-design__related">
-          {runtimePorts ? (
-            <section aria-label="正式交接端口">
-              <h4>正式交接</h4>
-              <WorkbenchFacts
-                items={[
-                  { label: '同一业务来源', value: <code>{runtimePorts.businessRefType}</code> },
-                  { label: '必需输入', value: runtimePorts.input.kind === 'business_source' ? '启动时登记的来源单据' : <code>{runtimePorts.input.evidence}</code> },
-                  ...runtimePorts.outputs.map(({ to, evidence }) => ({
-                    key: to,
-                    label: library.byId.get(`process:${node.chainKey}:${node.processNode.definitionKey}:${to}`).label,
-                    value: <code>{evidence}</code>,
-                  })),
-                  ...(!runtimePorts.outputs.length ? [{ label: '结果', value: '流程在此结束' }] : []),
-                ]}
-              />
-            </section>
-          ) : null}
           {!node.steps.length ? (
             <p>
               <strong>办理岗位：</strong>
@@ -388,7 +420,7 @@ export default function BusinessChainDesignDetails({
             </p>
           ) : null}
           {node.atomicEvidence ? (
-            <ChainDesignEvidence evidence={node.atomicEvidence} />
+            <ChainDesignEvidence evidence={node.atomicEvidence} summarizedStates={summarizedStates} />
           ) : (
             node.steps.map((step) => (
               <section
@@ -397,8 +429,9 @@ export default function BusinessChainDesignDetails({
               >
                 <strong>{step.label}</strong>
                 <ChainDesignEvidence
+                  summarizedStates={summarizedStates}
                   evidence={{
-                    ...describeDevBusinessChainStep(catalog, step),
+                    ...(actionEvidence || describeDevBusinessChainStep(catalog, step)),
                     step,
                     chainLabel: node.chainLabel,
                     guards: step.stateTransitionRefs.flatMap((ref) => {

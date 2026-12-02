@@ -1,19 +1,9 @@
-import path from 'node:path'
 import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { progressFixtureData } from './businessProgressFixtures.mjs'
 import { assertControlCursor } from './controlAffordanceAssertions.mjs'
 import { BUSINESS_ROUTE_PATHS } from '../../src/erp/utils/masterDataOrderView.mjs'
 import { assertTaskCopy } from './taskCopyAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
-
-async function assertMobileDocumentTaskLayout(assert, region, label) {
-  const overflow = await region.evaluate((element) => [...element.querySelectorAll('div')]
-    .filter((node) => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1 &&
-      ['scroll', 'auto'].includes(getComputedStyle(node).overflowX))
-    .map((node) => `${node.className}: ${node.scrollWidth}/${node.clientWidth}px`))
-  assert.deepEqual(overflow, [], `${label}需能在手机上纵向读完`)
-  assert.equal(await region.getByRole('table').count(), 0, `${label}使用手机列表`)
-}
 
 export function createDeliveryBoardScenarios({
   assert, assertNoHorizontalOverflow, customerRuntimeEffectiveSession, outputDir,
@@ -87,16 +77,6 @@ payload: {},
       if (item.assignee_id) item.discovery = { assignee_name: '跟单经办' }
     }
     const inaccessible = { ...items[3], id: 805, assignee_id: 55, owner_role_key: 'finance', task_name: '财务私有处理记录' }
-    const extraDocuments = Array.from({ length: 21 }, (_, index) => ({
-      ...items[1],
-      id: 901 + index,
-      task_code: `RW20261120-${1901 + index}`,
-      task_name: '核对来料数量与本批次实际收货记录',
-      source_type: 'purchase_receipt',
-      source_id: 901 + index,
-      source_no: `PR20261124WAREHOUSEMOBILE${String(index + 1).padStart(3, '0')}`,
-      due_at: null,
-    }))
     const documentCalls = []
     return {
       ...common,
@@ -107,7 +87,6 @@ payload: {},
         hasTouch: true,
         viewport: { width: 390, height: 844 },
         deviceScaleFactor: 3,
-        expectedConsoleErrorPatterns: [/\[path=\/m\/sales\/tasks\]: Failed to load resource: the server responded with a status of 503 \(Service Unavailable\).*\/rpc\/workflow:0:0$/u],
       } : {}),
       adminProfile: {
         id: 1,
@@ -129,17 +108,12 @@ workPools: roles,
         pages: ['business-dashboard', 'task-board', 'sales-orders'],
         workflow_visible_owner_role_keys_by_capability: { 'workflow.task.read': roles, 'workflow.task.complete': roles },
       },
-      workflowTaskFixtures: [...items, inaccessible, ...extraDocuments],
+      workflowTaskFixtures: [...items, inaccessible],
       beforeNavigate: async (page) => {
         documentCalls.length = 0
-        let failedPage = false
         await page.route('**/rpc/workflow', (route) => {
           const { method, params = {} } = route.request().postDataJSON()
           if (params.document_view) documentCalls.push({ method, ...params })
-          if (mobile && params.document_view === 'groups' && params.document_offset === 20 && !failedPage) {
-            failedPage = true
-            return route.fulfill({ status: 503, json: {} })
-          }
           return route.fallback()
         })
         await page.route('**/rpc/business', (route) => {
@@ -156,149 +130,107 @@ workPools: roles,
         })
       },
       verify: async (page) => {
-        if (mobile) await page.getByTestId('mobile-role-nav-tasks').click()
-        else await page.getByRole('tab', { name: '全部任务', exact: true }).click()
-        const panel = page.getByRole('region', { name: '按单据汇总的任务列表', exact: true })
-        const toggle = page.getByRole('button', { name: '按单据汇总', exact: true })
-        const related = page.getByRole('dialog', { name: '单据关联事项', exact: true })
-        const documentButton = (region) => region.getByRole('button', { name: 'SO-0001 关联事项', exact: true })
-        const pending = related.getByRole('region', { name: '本单待处理', exact: true })
-        const history = related.getByRole('region', { name: '本单处理记录', exact: true })
-        const pendingTask = pending.getByRole('button', { name: /跟进出货预约/u })
-        const backLabel = '返回单据汇总'
-        const desktopSearch = page.getByPlaceholder('搜单号、产品、物料')
-        const desktopClass = page.getByRole('navigation', { name: '任务分类', exact: true }).getByRole('button', { name: /^异常处理/u })
-        const selectedClass = desktopClass.and(page.locator('[aria-pressed="true"]'))
-        if (!mobile) {
+        if (mobile) {
+          await page.getByTestId('mobile-role-nav-tasks').click()
+          const actions = page.getByTestId('mobile-task-list-toolbar')
+          assert.equal(await actions.getByRole('button', { name: '按单据汇总', exact: true }).count(), 0)
+          const searchPage = mobileSearchPage(page)
+          const search = searchPage.getByPlaceholder('搜任务或单号')
+          await submitMobileListSearch(page, search, 'SO-0001')
+          const pending = searchPage.getByRole('button', { name: '查看跟进出货预约详情', exact: true })
+          await pending.click()
+          await page.getByTestId('mobile-task-detail-screen').waitFor()
+          await page.getByRole('button', { name: '返回搜索结果', exact: true }).click()
+          await pending.waitFor()
+          assert.equal(await search.inputValue(), 'SO-0001')
+          assert.equal(documentCalls.length, 0)
+          await cancelMobileListSearch(page)
+          await page.getByTestId('mobile-role-nav-progress').click()
+        } else {
+          await page.getByRole('tab', { name: '任务查询', exact: true }).click()
+          const panel = page.getByRole('region', { name: '按单据汇总的任务列表', exact: true })
+          const toggle = page.getByRole('button', { name: '按单据汇总', exact: true })
+          const related = page.getByRole('dialog', { name: '单据关联事项', exact: true })
+          const documentButton = (region) => region.getByRole('button', { name: 'SO-0001 关联事项', exact: true })
+          const pending = related.getByRole('region', { name: '本单待处理', exact: true })
+          const history = related.getByRole('region', { name: '本单处理记录', exact: true })
+          const pendingTask = pending.getByRole('button', { name: /跟进出货预约/u })
+          const backLabel = '返回单据汇总'
+          const desktopSearch = page.getByPlaceholder('搜单号、产品、物料')
+          const desktopFilters = page.getByRole('dialog', { name: '筛选条件', exact: true })
+          const filterTrigger = page.getByRole('button', { name: /^筛选/u }).first()
+          const desktopClass = desktopFilters.getByRole('group', { name: '任务分类', exact: true }).getByRole('button', { name: '异常待办', exact: true })
           await desktopSearch.fill('SO-0001')
           await desktopSearch.press('Enter')
           await page.waitForURL((url) => url.searchParams.get('q') === 'SO-0001')
+          await filterTrigger.click()
           await desktopClass.click()
-          await selectedClass.waitFor()
-        }
-        await toggle.click()
-        await panel.waitFor()
-        assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
-        assert.equal(await page.getByRole('tab', { name: '按单据', exact: true }).count(), 0)
-        if (mobile) {
-          const cards = panel.getByRole('list', { name: '单据及独立事项', exact: true })
-          const rows = cards.locator(':scope > li')
-          await rows.nth(19).waitFor()
-          assert.equal(await rows.count(), 20)
-          const next = panel.getByRole('button', { name: '下一页', exact: true })
-          const geometry = await next.boundingBox()
-          assert(geometry.width >= 44 && geometry.height >= 44, '手机汇总分页保留触控面积')
-          await next.click()
-          const retry = panel.getByRole('button', { name: '重试', exact: true })
-          await retry.waitFor()
-          await retry.click()
-          await documentButton(panel).waitFor()
-          assert.equal(await rows.count(), 2, '手机汇总第二页替换当前分页记录')
-          const secondPage = documentCalls.filter(({ document_view, document_offset }) => document_view === 'groups' && document_offset === 20)
-          assert.equal(secondPage.length, 2)
-          assert(secondPage.every(({ role_key }) => role_key === 'sales'))
-          for (const width of [390, 320]) {
-            await page.setViewportSize({ width, height: 844 })
-            await assertMobileDocumentTaskLayout(assert, panel, `单据汇总 ${width}px`)
-          }
-        } else {
+          await desktopFilters.getByRole('button', { name: '收起', exact: true }).click()
+          await page.waitForURL((url) => url.searchParams.get('lane') === 'exception')
+          await toggle.click()
+          await panel.waitFor()
+          assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
+          assert.equal(await page.getByRole('tab', { name: '按单据', exact: true }).count(), 0)
           await panel.getByRole('table').waitFor()
           assert.equal(await desktopSearch.inputValue(), 'SO-0001')
-          assert(await selectedClass.isVisible(), '打开汇总后保留已应用的异常分类')
-        }
+          assert.equal(new URL(page.url()).searchParams.get('lane'), 'exception', '打开汇总后保留已应用的异常分类')
 
-        const source = documentButton(panel)
-        await source.scrollIntoViewIfNeeded()
-        const copy = panel.getByRole('button', { name: '复制单号 SO-0001', exact: true })
-        const [entryBox, copyBox] = await Promise.all([source.boundingBox(), copy.boundingBox()])
-        const copyGap = copyBox.x - entryBox.x - entryBox.width
-        if (mobile) {
-          assert(copyGap >= 7 && copyGap <= 9, '手机版保留原单号与复制操作间距')
-          assert(copyBox.width >= 44 && copyBox.height >= 44, '手机短单号复制的触区至少 44px')
-        } else {
+          const source = documentButton(panel)
+          await source.scrollIntoViewIfNeeded()
+          const copy = panel.getByRole('button', { name: '复制单号 SO-0001', exact: true })
+          const [entryBox, copyBox] = await Promise.all([source.boundingBox(), copy.boundingBox()])
+          const copyGap = copyBox.x - entryBox.x - entryBox.width
           assert(copyGap >= 3 && copyGap <= 5 && Math.abs(entryBox.y + entryBox.height / 2 - copyBox.y - copyBox.height / 2) <= 1,
             `桌面短单号与复制同排：${JSON.stringify({ entryBox, copyBox })}`)
-        }
-        await assertTaskCopy(page, copy, 'SO-0001', { keyboard: !mobile })
-        assert.equal(await related.isVisible(), false, '复制单号不打开关联事项')
-        assert.equal(await source.getAttribute('aria-haspopup'), 'dialog')
-        const sourceElement = await source.elementHandle()
-        const before = await source.boundingBox()
-        await source.click()
-        await pendingTask.waitFor()
-        await history.getByText('处理结果：已按客户确认日期核对', { exact: true }).waitFor()
-        assert.equal(await history.getByText('财务私有处理记录').count(), 0)
-        assert.equal(await page.getByRole('dialog', { name: '流程跟踪', exact: true }).count(), 0)
-        assert(Math.abs((await sourceElement.boundingBox()).y - before.y) <= 1, '展开时保留单号所在行的位置')
-        if (mobile) await assertMobileDocumentTaskLayout(assert, related, '展开后手机单据汇总 320px')
-        await page.screenshot({ path: path.join(outputDir, `${mobile ? 'mobile' : 'desktop'}-document-summary-expanded.png`) })
-        await page.keyboard.press('Escape')
-        await history.waitFor({ state: 'hidden' })
-        await source.and(page.locator(':focus')).waitFor()
-        await toggle.click()
-        await panel.waitFor({ state: 'hidden' })
-        await toggle.click()
-        await source.click()
-        await pendingTask.waitFor()
-        await pendingTask.click()
-        const taskDetail = mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
-        await taskDetail.waitFor()
-        await taskDetail.getByRole('button', { name: mobile ? '选择处理方式' : '任务办理', exact: true }).click()
-        const action = mobile ? page.getByTestId('mobile-task-action-screen') : taskDetail.locator('#erp-task-action-step-action')
-        if (!mobile) await action.getByRole('radio', { name: '完成跟进任务', exact: true }).click()
-        await action.locator('textarea').fill(resultText)
-        if (!mobile) await taskDetail.getByRole('button', { name: '核对并确认', exact: true }).click()
-        const submit = mobile ? action.locator('button[type="submit"]') : taskDetail.getByRole('button', { name: /确认完成/u })
-        const [response] = await Promise.all([
-          page.waitForResponse((res) => res.url().includes('/rpc/workflow') && res.request().postDataJSON()?.method === 'complete_task_action'),
-          submit.click(),
-        ])
-        const { result } = await response.json()
-        assert.equal(result.code, 0, result.message)
-        assert.equal(result.data.task.id, 803)
-        assert.equal(result.data.task.task_status_key, 'done')
-        const receipt = mobile ? page.getByTestId('mobile-task-receipt-screen') : taskDetail
-        await receipt.getByRole('button', { name: backLabel, exact: true }).last().click()
-        await taskDetail.waitFor({ state: 'hidden' })
-        await history.getByText(`处理结果：${resultText}`, { exact: true }).waitFor()
-        await waitForFiniteAnimations(page, { selector: '.ant-drawer' })
-        if (!mobile) {
+          await assertTaskCopy(page, copy, 'SO-0001', { keyboard: true })
+          assert.equal(await related.isVisible(), false, '复制单号不打开关联事项')
+          assert.equal(await source.getAttribute('aria-haspopup'), 'dialog')
+          const sourceElement = await source.elementHandle()
+          const before = await source.boundingBox()
+          await source.click()
+          await pendingTask.waitFor()
+          await history.getByText('处理结果：已按客户确认日期核对', { exact: true }).waitFor()
+          assert.equal(await history.getByText('财务私有处理记录').count(), 0)
+          assert.equal(await page.getByRole('dialog', { name: '流程跟踪', exact: true }).count(), 0)
+          assert(Math.abs((await sourceElement.boundingBox()).y - before.y) <= 1, '展开时保留单号所在行的位置')
+          await page.keyboard.press('Escape')
+          await history.waitFor({ state: 'hidden' })
+          await source.and(page.locator(':focus')).waitFor()
+          await toggle.click()
+          await panel.waitFor({ state: 'hidden' })
+          await toggle.click()
+          await source.click()
+          await pendingTask.waitFor()
+          await pendingTask.click()
+          const taskDetail = page.locator('.erp-task-action-drawer')
+          await taskDetail.waitFor()
+          await taskDetail.getByRole('button', { name: '任务办理', exact: true }).click()
+          const action = taskDetail.locator('#erp-task-action-step-action')
+          await action.getByRole('radio', { name: '完成跟进任务', exact: true }).click()
+          await action.locator('textarea').fill(resultText)
+          await taskDetail.getByRole('button', { name: '核对并确认', exact: true }).click()
+          const submit = taskDetail.getByRole('button', { name: /确认完成/u })
+          const [response] = await Promise.all([
+            page.waitForResponse((res) => res.url().includes('/rpc/workflow') && res.request().postDataJSON()?.method === 'complete_task_action'),
+            submit.click(),
+          ])
+          const { result } = await response.json()
+          assert.equal(result.code, 0, result.message)
+          assert.equal(result.data.task.id, 803)
+          assert.equal(result.data.task.task_status_key, 'done')
+          await taskDetail.getByRole('button', { name: backLabel, exact: true }).last().click()
+          await taskDetail.waitFor({ state: 'hidden' })
+          await history.getByText(`处理结果：${resultText}`, { exact: true }).waitFor()
+          await waitForFiniteAnimations(page, { selector: '.ant-drawer' })
           const focus = await related.evaluate((node) => ({
             inside: document.activeElement?.closest('.ant-drawer') === node.closest('.ant-drawer'),
             tag: document.activeElement?.tagName,
             layer: document.activeElement?.closest('.ant-drawer')?.className,
           }))
           assert(focus.inside, `桌面回执返回关联事项后恢复抽屉内焦点：${JSON.stringify(focus)}`)
-        }
-        await page.keyboard.press('Escape')
-        await related.waitFor({ state: 'hidden' })
-        await source.and(page.locator(':focus')).waitFor()
-        if (mobile) {
-          const searchPage = mobileSearchPage(page)
-          const search = searchPage.getByPlaceholder('搜任务或单号')
-          await submitMobileListSearch(page, search, '没有匹配的单据')
-          await searchPage.getByText('没有符合条件的任务', { exact: true }).waitFor()
-          await submitMobileListSearch(page, search, 'SO-0001')
-          await documentButton(searchPage).waitFor()
-          assert.equal(await search.inputValue(), 'SO-0001')
-          const filter = page.getByRole('dialog', { name: '筛选任务', exact: true })
-          await searchPage.getByTestId('mobile-task-list-filter-trigger').click()
-          await filter.getByRole('group', { name: '单据类型', exact: true }).getByRole('button', { name: '销售订单', exact: true }).click()
-          await filter.getByRole('button', { name: '关闭筛选', exact: true }).click()
-          await documentButton(searchPage).waitFor()
-          const searchToggle = searchPage.getByRole('button', { name: '按单据汇总', exact: true })
-          await searchToggle.click()
-          await searchPage.getByText('确认包装规格', { exact: true }).waitFor()
-          assert.equal(await search.inputValue(), 'SO-0001')
-          await searchToggle.click()
-          await documentButton(searchPage).click()
-          await related.getByRole('region', { name: '本单处理记录', exact: true }).getByText(`处理结果：${resultText}`, { exact: true }).waitFor()
-          assert(documentCalls.some((call) => call.method === 'list_role_tasks' && call.keyword === 'SO-0001' && call.view_key === 'todo' && call.source_type === 'sales_order'))
           await page.keyboard.press('Escape')
           await related.waitFor({ state: 'hidden' })
-          await cancelMobileListSearch(page)
-          await page.getByTestId('mobile-role-nav-progress').click()
-        } else {
+          await source.and(page.locator(':focus')).waitFor()
           assert.equal(await desktopSearch.inputValue(), 'SO-0001')
           const groups = documentCalls.filter((call) => call.document_view === 'groups')
             .map(({ method, keyword, lane_key }) => ({ method, keyword, lane: lane_key }))

@@ -36,8 +36,10 @@ type jsonrpcDispatcher struct {
 	businessStatisticsUC   *biz.BusinessStatisticsUsecase
 	purchaseOrderUC        *biz.PurchaseOrderUsecase
 	productionOrderUC      *biz.ProductionOrderUsecase
+	productionWIPUC        *biz.ProductionWIPUsecase
 	outsourcingOrderUC     *biz.OutsourcingOrderUsecase
 	inventoryUC            *biz.InventoryUsecase
+	inventoryOperationUC   *biz.InventoryOperationUsecase
 	bomUC                  *biz.BOMUsecase
 	productionFactUC       *biz.ProductionFactUsecase
 	outsourcingFactUC      *biz.OutsourcingFactUsecase
@@ -66,8 +68,10 @@ func newJSONRPCDispatcher(
 	salesOrderUC *biz.SalesOrderUsecase,
 	purchaseOrderUC *biz.PurchaseOrderUsecase,
 	productionOrderUC *biz.ProductionOrderUsecase,
+	productionWIPUC *biz.ProductionWIPUsecase,
 	outsourcingOrderUC *biz.OutsourcingOrderUsecase,
 	inventoryUC *biz.InventoryUsecase,
+	inventoryOperationUC *biz.InventoryOperationUsecase,
 	bomUC *biz.BOMUsecase,
 	operationalFactUC *biz.OperationalFactUsecase,
 	attachmentUC *biz.BusinessAttachmentUsecase,
@@ -103,11 +107,17 @@ func newJSONRPCDispatcher(
 	if productionOrderUC == nil {
 		panic("newJSONRPCDispatcher: productionOrderUC is nil")
 	}
+	if productionWIPUC == nil {
+		panic("newJSONRPCDispatcher: productionWIPUC is nil")
+	}
 	if outsourcingOrderUC == nil {
 		panic("newJSONRPCDispatcher: outsourcingOrderUC is nil")
 	}
 	if inventoryUC == nil {
 		panic("newJSONRPCDispatcher: inventoryUC is nil")
+	}
+	if inventoryOperationUC == nil {
+		panic("newJSONRPCDispatcher: inventoryOperationUC is nil")
 	}
 	if bomUC == nil {
 		panic("newJSONRPCDispatcher: bomUC is nil")
@@ -148,7 +158,7 @@ func newJSONRPCDispatcher(
 	if err := biz.RegisterFinancePaymentProcessDomainCommandHandlers(processRuntimeUC, operationalFactUC.FinanceFactUsecase); err != nil {
 		panic(fmt.Sprintf("newJSONRPCDispatcher: register finance payment process command handlers: %v", err))
 	}
-	if err := biz.RegisterInventoryAdjustmentProcessDomainCommandHandlers(processRuntimeUC, inventoryUC); err != nil {
+	if err := biz.RegisterInventoryAdjustmentProcessDomainCommandHandlers(processRuntimeUC, inventoryOperationUC); err != nil {
 		panic(fmt.Sprintf("newJSONRPCDispatcher: register inventory adjustment process command handlers: %v", err))
 	}
 	if err := biz.RegisterProductionExceptionProcessDomainCommandHandlers(processRuntimeUC, operationalFactUC.ProductionFactUsecase); err != nil {
@@ -184,8 +194,10 @@ func newJSONRPCDispatcher(
 		salesOrderUC:           salesOrderUC,
 		purchaseOrderUC:        purchaseOrderUC,
 		productionOrderUC:      productionOrderUC,
+		productionWIPUC:        productionWIPUC,
 		outsourcingOrderUC:     outsourcingOrderUC,
 		inventoryUC:            inventoryUC,
+		inventoryOperationUC:   inventoryOperationUC,
 		bomUC:                  bomUC,
 		productionFactUC:       operationalFactUC.ProductionFactUsecase,
 		outsourcingFactUC:      operationalFactUC.OutsourcingFactUsecase,

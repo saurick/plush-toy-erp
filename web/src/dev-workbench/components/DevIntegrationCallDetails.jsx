@@ -4,9 +4,10 @@ import { Button, Tag, Tooltip } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { Markdown } from '@/common/components/markdown'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
-import { RpcTransport } from '@/common/consts/rpcMethods.generated.mjs'
+import { RpcMethod, RpcTransport } from '@/common/consts/rpcMethods.generated.mjs'
 import { copyTextToClipboard } from '@/common/utils/clipboard.mjs'
 import { buildIntegrationCurl } from '../config/devIntegration.mjs'
+import DevIntegrationRequestExample from './DevIntegrationRequestExample.jsx'
 
 function FieldDescription({ field }) {
   const source = field.description || ''
@@ -20,7 +21,7 @@ function FieldDescription({ field }) {
   return <Markdown source={[description, guard ? `拒绝条件：${guard[1]}` : ''].filter(Boolean).join('\n\n')} />
 }
 
-export default function DevIntegrationCallDetails({ entry, view, format, onFormatChange, onContract }) {
+export default function DevIntegrationCallDetails({ entry, view, format, onFormatChange, onContract, onSequence, sequenceRef, exampleMemory }) {
   const [copyState, setCopyState] = useState('')
   const copyAttempt = useRef(0)
   const manualCopy = useRef(null)
@@ -120,6 +121,9 @@ export default function DevIntegrationCallDetails({ entry, view, format, onForma
       ) : null}
       {part?.invalidExample ? (
         <p role="status">示例报文未通过合同格式核对，暂不提供复制。</p>
+      ) : null}
+      {view === 'request' && entry.key === `purchase.${RpcMethod.purchase.POST_PURCHASE_RECEIPT}` ? (
+        <DevIntegrationRequestExample documentation={entry.contract?.documentation} onSequence={onSequence} sequenceRef={sequenceRef} remembered={exampleMemory} />
       ) : null}
       {example ? (
         <section className="erp-dev-integration__example-section" aria-label={exampleLabel}>

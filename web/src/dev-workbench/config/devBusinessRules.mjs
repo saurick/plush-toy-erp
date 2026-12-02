@@ -170,6 +170,7 @@ export function filterBusinessRuleRows(
       (!category || entry.category === category) &&
       (!keyword ||
         [
+          entry.id,
           entry.label,
           entry.standard,
           entry.domain,

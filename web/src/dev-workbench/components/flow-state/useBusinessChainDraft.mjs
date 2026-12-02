@@ -27,11 +27,11 @@ export function createBusinessChainReadingDraft(library, range = 'all') {
   }
 }
 
-export function useBusinessChainReadingDraft(library, range = 'all') {
+export function useBusinessChainReadingDraft(library, range = 'all', storageKey = CHAIN_EXPLORER_READING_KEY) {
   const state = useState(() => {
     if (range === 'all') {
       try {
-        const saved = window.sessionStorage.getItem(CHAIN_EXPLORER_READING_KEY)
+        const saved = window.sessionStorage.getItem(storageKey)
         if (saved !== null) return parseBusinessChainDraft(saved, library)
       } catch {
         // A stale reading position can be rebuilt from the current catalog.
@@ -42,11 +42,11 @@ export function useBusinessChainReadingDraft(library, range = 'all') {
   const [draft] = state
   useEffect(() => {
     try {
-      window.sessionStorage.setItem(CHAIN_EXPLORER_READING_KEY, JSON.stringify(draft))
+      window.sessionStorage.setItem(storageKey, JSON.stringify(draft))
     } catch {
       // Tab storage is optional for browsing. The open page keeps its current position.
     }
-  }, [draft])
+  }, [draft, storageKey])
   return state
 }
 

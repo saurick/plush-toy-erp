@@ -6,7 +6,12 @@ import {
   buildWorkflowTaskBoardModel,
   buildWorkflowTaskBoardRequest,
   buildWorkflowTaskBoardRoleOptions,
+  getWorkflowTaskBoardClassificationOptions,
+  getWorkflowTaskBoardQuickCountRequest,
+  getWorkflowTaskBoardQuickCounts,
   getWorkflowTaskBoardRequestKey,
+  getWorkflowTaskBoardRiskTags,
+  getWorkflowTaskBoardShortcut,
   getWorkflowTaskBoardSummaryRequestKey,
   getWorkflowTaskBoardStatusOptions,
   getWorkflowTaskBoardDueOptions,
@@ -22,6 +27,7 @@ import {
   workflowTaskBoardExtraFilterCount,
   readWorkflowTaskBoardFiltersFromSearch,
   resolveWorkflowTaskBoardResponseState,
+  selectWorkflowTaskBoardShortcut,
   TASK_BOARD_ROLE_OPTIONS,
   writeWorkflowTaskBoardFiltersToSearch,
 } from './workflowTaskBoard.mjs'
@@ -67,7 +73,7 @@ test('移除的事项条件不恢复、不请求，清理旧链接时保留其�
 })
 
 test('task filter count excludes search, visible category and sorting, counting a date range once', () => {
-  assert.equal(workflowTaskBoardExtraFilterCount({ keyword: '小熊', mode: 'approval', lane: 'actionable', sort: 'newest' }), 0)
+  assert.equal(workflowTaskBoardExtraFilterCount({ keyword: '小熊', mode: 'approval', lane: 'actionable', sort: 'newest' }), 1)
   assert.equal(workflowTaskBoardExtraFilterCount({ lane: 'finished', period: 'custom', dateFrom: '2026-10-01', dateTo: '2026-10-22', status: 'done', role: 'warehouse', sourceType: 'sales_order' }), 4)
   assert.equal(workflowTaskBoardExtraFilterCount({ due: 'overdue' }), 1)
   assert.equal(workflowTaskBoardExtraFilterCount({ due: 'overdue' }, { calendar: true }), 0)
@@ -103,10 +109,85 @@ test('terminal status filters focus the finished category and survive URL restor
     assert.equal(request.owner_role_key, 'warehouse')
     assert.equal(request.limit, WORK_CENTER_DEFAULT_PAGE_SIZE)
     assert.deepEqual(readWorkflowTaskBoardFiltersFromSearch(writeWorkflowTaskBoardFiltersToSearch('', filters)), filters)
-    assert.equal(buildWorkflowTaskBoardRequest({ mode: 'approval', status }).lane_key, 'finished')
+    assert.equal(buildWorkflowTaskBoardRequest({ mode: 'approval', status }).lane_key, 'all')
   }
   assert.equal(readWorkflowTaskBoardFiltersFromSearch('status=ready').lane, 'all')
   assert.equal(readWorkflowTaskBoardFiltersFromSearch('lane=exception&status=done').status, 'all')
+})
+
+test('待办常规分类仍可从筛选查看，审批受阻走独立状态筛选并统计完整结果', () => {
+  const regular = readWorkflowTaskBoardFiltersFromSearch('mode=todo&lane=actionable')
+  assert.equal(getWorkflowTaskBoardShortcut(regular), 'all')
+  assert.equal(workflowTaskBoardExtraFilterCount(regular), 1)
+  assert.deepEqual(getWorkflowTaskBoardClassificationOptions('todo').map(({ label }) => label), ['全部分类', '常规待办'])
+  assert.equal(buildWorkflowTaskBoardRequest(regular).lane_key, 'actionable')
+
+  const approval = readWorkflowTaskBoardFiltersFromSearch('mode=approval&q=包装&role=warehouse&sort=newest&page=2')
+  const blocked = selectWorkflowTaskBoardShortcut(approval, 'blocked')
+  const request = buildWorkflowTaskBoardRequest(blocked)
+  assert.deepEqual(request, {
+    approval_only: true,
+    status: 'blocked',
+    lane_key: 'all',
+    keyword: '包装',
+    owner_role_key: 'warehouse',
+    sort: 'newest',
+    limit: 20,
+    offset: 0,
+  })
+  assert.equal(buildWorkflowTaskBoardRequest(selectWorkflowTaskBoardShortcut(blocked, 'all')).status, undefined)
+  assert.equal(getWorkflowTaskBoardShortcut(readWorkflowTaskBoardFiltersFromSearch(writeWorkflowTaskBoardFiltersToSearch('', blocked))), 'blocked')
+  assert.deepEqual(getWorkflowTaskBoardQuickCountRequest(blocked, request), {
+    approval_only: true,
+    lane_key: 'all',
+    keyword: '包装',
+    owner_role_key: 'warehouse',
+    sort: 'smart',
+    limit: 1,
+    offset: 0,
+  })
+  assert.deepEqual(getWorkflowTaskBoardQuickCounts(blocked, { total: 28 }, { total: 51 }), { all: 51, blocked: 28 })
+})
+
+test('任务查询按真实状态恢复进行中和历史，并保留适用的独立条件', () => {
+  const all = readWorkflowTaskBoardFiltersFromSearch('view=documents&q=样品&source=sales_order&sort=time_desc&page=2')
+  const ongoing = selectWorkflowTaskBoardShortcut(all, 'open')
+  const search = writeWorkflowTaskBoardFiltersToSearch('view=documents', ongoing)
+  assert.equal(search.get('view'), 'documents')
+  assert.equal(search.get('range'), 'open')
+  const restored = readWorkflowTaskBoardFiltersFromSearch(search)
+  assert.equal(getWorkflowTaskBoardShortcut(restored), 'open')
+  const request = buildWorkflowTaskBoardRequest(restored)
+  assert.deepEqual(request, {
+    lane_key: 'all',
+    status: 'open',
+    keyword: '样品',
+    source_type: 'sales_order',
+    source_section: 'sales',
+    sort: 'time_desc',
+    limit: 20,
+    offset: 0,
+  })
+  assert.equal(getWorkflowTaskBoardQuickCountRequest(restored, request).status, undefined)
+  const full = { total: 85, counts: { actionable: 32, exception: 13, due: 24, finished: 16 } }
+  assert.deepEqual(getWorkflowTaskBoardQuickCounts(restored, { total: 69 }, full), { all: 85, open: 69, finished: 16 })
+  const ready = readWorkflowTaskBoardFiltersFromSearch('status=ready')
+  const due = readWorkflowTaskBoardFiltersFromSearch('due=overdue')
+  assert.equal(getWorkflowTaskBoardQuickCounts(ready, full).finished, null)
+  assert.equal(getWorkflowTaskBoardQuickCounts(due, full).finished, null)
+  const history = readWorkflowTaskBoardFiltersFromSearch('lane=finished&period=custom&date_from=2026-10-01&date_to=2026-10-22&status=withdrawn')
+  assert.equal(getWorkflowTaskBoardShortcut(history), 'finished')
+  assert.equal(buildWorkflowTaskBoardRequest(history).status, 'withdrawn')
+  assert.equal(buildWorkflowTaskBoardRequest(history).date_from, '2026-10-01')
+  assert.equal(buildWorkflowTaskBoardRequest(selectWorkflowTaskBoardShortcut(history, 'all')).status, undefined)
+})
+
+test('risk rows display every recorded reason independently of the work queue status', () => {
+  assert.deepEqual(getWorkflowTaskBoardRiskTags({
+    priority: 3, critical_path: true, urge_count: 2, escalated_at: now,
+  }).map(({ label }) => label), ['高优先级', '关键路径', '已催办', '已升级'])
+  assert.deepEqual(getWorkflowTaskBoardRiskTags({ critical_path: false, payload: { critical_path: true } }).map(({ label }) => label), ['关键路径'])
+  assert.deepEqual(getWorkflowTaskBoardRiskTags({ priority: 2, last_urged_at: now, payload: { is_critical_path: true } }), [])
 })
 
 test('workflowTaskBoard: 待我处理保留网址范围，清除结束状态并使用专属查询', () => {

@@ -279,7 +279,9 @@ export default function InventoryLedgerPage() {
   const rows = listResult?.rows || EMPTY_INVENTORY_ROWS
   const total = listResult?.total || 0
   const previousView = useRef(activeView)
-  const routeLotID = taskStock?.lot_id || searchParamPositiveInt(searchParams, 'lot_id')
+  const taskWarehouseID = taskStock?.warehouse_id
+  const taskLotID = taskStock?.lot_id
+  const routeLotID = taskLotID || searchParamPositiveInt(searchParams, 'lot_id')
   const routeSourceID = searchParamPositiveInt(searchParams, 'source_id')
   const routeInventoryOperationID = searchParamPositiveInt(
     searchParams,
@@ -400,8 +402,8 @@ export default function InventoryLedgerPage() {
         stock_category: stockCategory || undefined,
         subject_id: subjectID || undefined,
         product_sku_id: productSkuID || undefined,
-        warehouse_id: warehouseID || undefined,
-        lot_id: lotID || routeLotID || undefined,
+        warehouse_id: taskWarehouseID || warehouseID || undefined,
+        lot_id: taskLotID || lotID || routeLotID || undefined,
         keyword: trimOptional(
           linkedDocumentRequestKeyword({
             localKeyword: keyword,
@@ -423,6 +425,8 @@ export default function InventoryLedgerPage() {
       subjectID,
       stockCategory,
       subjectType,
+      taskLotID,
+      taskWarehouseID,
       warehouseID,
     ]
   )

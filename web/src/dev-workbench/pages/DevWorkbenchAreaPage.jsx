@@ -7,18 +7,16 @@ import {
   DeploymentUnitOutlined,
   MenuOutlined,
 } from '@ant-design/icons'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Typography } from 'antd'
 import { DeliveryWorkspace } from './delivery/DeliveryWorkspace.jsx'
 import DevEnvironmentEvidencePanel from '../components/DevEnvironmentEvidencePanel.jsx'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
-import DevTaskNav from '../components/DevTaskNav.jsx'
 import DevCustomerScopeSelector from '../components/DevCustomerScopeSelector.jsx'
 import useDevCustomerScope from '../hooks/useDevCustomerScope.mjs'
 import DevToolTable from '../components/DevToolTable.jsx'
 import DevProjectRelationships from '../components/DevProjectRelationships.jsx'
-import { DEV_DEVELOPMENT_RESOURCES_VIEWS } from '../config/devRelationshipPerspectives.mjs'
 import {
   DEV_PAGE_TITLE_BY_ROUTE,
   DEV_DELIVERY_ROUTE,
@@ -46,14 +44,8 @@ const AREA_PRESENTATION = {
     icon: <DeploymentUnitOutlined />,
   },
 }
-const DELIVERY_VIEWS = [
-  { value: 'prepare', label: '交付任务' },
-  { value: 'environments', label: '环境证据' },
-]
 export default function DevWorkbenchAreaPage({ areaKey }) {
   const [searchParams, setSearchParams] = useSearchParams()
-  const location = useLocation()
-  const navigate = useNavigate()
   const presentation = AREA_PRESENTATION[areaKey]
   const items = getDevWorkspaceAreaTools(areaKey)
   const isDevelopmentResources = areaKey === DEV_WORKBENCH_AREA_KEYS.developmentResources
@@ -84,15 +76,12 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
       ? 'environments'
       : 'prepare'
   const resourceView = searchParams.get('view') === 'relationships' ? 'relationships' : 'tools'
-  const changeResourceView = (view) => {
-    if (view === resourceView) return
-    const next = new URLSearchParams(searchParams)
-    next.set('view', view)
-    navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { state: location.state, preventScrollReset: true })
-  }
   if (!presentation) {
     throw new Error(`unknown dev workbench area: ${String(areaKey || '')}`)
   }
+  const title = isDelivery
+    ? (activeView === 'prepare' ? '交付准备' : '版本与环境')
+    : (isDevelopmentResources && resourceView === 'relationships' ? '接口与数据' : presentation.title)
 
   return (
     <div
@@ -101,10 +90,7 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
     >
       <DevPageNav
         id={isDevelopmentResources ? workbenchNavigation : undefined}
-        onActiveRouteClick={isDevelopmentResources ? () => {
-          if (workbenchMenuOpen) toggleMenu(false)
-          changeResourceView('tools')
-        } : undefined}
+        onActiveRouteClick={isDevelopmentResources && workbenchMenuOpen ? () => toggleMenu(false) : undefined}
         compactAction={isDevelopmentResources ? (
           <Button
             ref={menuClose}
@@ -140,43 +126,9 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
               {presentation.icon}
             </span>
             <Title level={1} className="erp-dev-hub-title">
-              {presentation.title}
+              {title}
             </Title>
           </div>
-        }
-        navigation={
-          isDelivery || isDevelopmentResources ? (
-            <>
-              {isDelivery ? (
-                <DevTaskNav
-                  compact
-                  level="primary"
-                  className="erp-dev-delivery-taskbar"
-                  idPrefix="dev-delivery"
-                  ariaLabel="交付运维视图"
-                  items={DELIVERY_VIEWS}
-                  value={activeView}
-                  onChange={(value) => {
-                    const next = new URLSearchParams(searchParams)
-                    next.set('view', value)
-                    setSearchParams(next)
-                  }}
-                />
-              ) : null}
-              {isDevelopmentResources ? (
-                <DevTaskNav
-                  compact
-                  level="primary"
-                  className="erp-dev-product-view-tabs"
-                  idPrefix="dev-development-resources"
-                  ariaLabel="开发资源查看方式"
-                  items={DEV_DEVELOPMENT_RESOURCES_VIEWS}
-                  value={resourceView}
-                  onChange={changeResourceView}
-                />
-              ) : null}
-            </>
-          ) : null
         }
       >
         {isDelivery ? (
@@ -200,11 +152,9 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
         <div
           hidden={(isDelivery && activeView !== 'prepare') || (isDevelopmentResources && resourceView !== 'tools')}
           id={isDelivery ? 'dev-delivery-panel-prepare' : isDevelopmentResources ? 'dev-development-resources-panel-tools' : undefined}
-          role={isDelivery || isDevelopmentResources ? 'tabpanel' : undefined}
-          aria-labelledby={isDelivery ? 'dev-delivery-tab-prepare' : isDevelopmentResources ? 'dev-development-resources-tab-tools' : undefined}
         >
           {isDelivery ? (
-            <DeliveryWorkspace items={items} scope={customerScope} />
+            activeView === 'prepare' ? <DeliveryWorkspace scope={customerScope} /> : null
           ) : (
             <section
               className="erp-dev-area-tools"
@@ -221,9 +171,9 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
           <section
             hidden={resourceView !== 'relationships'}
             id="dev-development-resources-panel-relationships"
-            role="tabpanel"
-            aria-labelledby="dev-development-resources-tab-relationships"
+            aria-label="架构与数据"
           >
+            <Link className="erp-dev-reading-link" to="/__dev/visualization?type=relations&example=entities">采购表关系</Link>
             <DevProjectRelationships active={resourceView === 'relationships'} />
           </section>
         ) : null}
@@ -231,11 +181,13 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
           <section
             hidden={activeView !== 'environments'}
             id="dev-delivery-panel-environments"
-            role="tabpanel"
-            aria-labelledby="dev-delivery-tab-environments"
+            aria-label="环境证据"
           >
             {activeView === 'environments' ? (
-              <DevEnvironmentEvidencePanel />
+              <>
+                <Link className="erp-dev-reading-link" to="/__dev/testing?view=server&section=targets">核对目标环境</Link>
+                <DevEnvironmentEvidencePanel />
+              </>
             ) : null}
           </section>
         ) : null}

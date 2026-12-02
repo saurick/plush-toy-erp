@@ -166,11 +166,6 @@
   min-width: 0;
 }
 
-.erp-task-board-controls .erp-task-progress-rail {
-  flex-wrap: wrap;
-  overflow: visible;
-}
-
 @container task-board (max-width: 960px) {
   .erp-task-board-controls .erp-business-operation-panel__command {
     flex-wrap: wrap;

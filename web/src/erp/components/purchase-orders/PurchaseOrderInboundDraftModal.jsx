@@ -198,6 +198,7 @@ export default function PurchaseOrderInboundDraftModal({
   loading,
   loadError,
   submitting,
+  mobileTask = false,
   referenceDataReady = false,
   hasRemaining,
   resolveSupplierName,
@@ -373,6 +374,7 @@ export default function PurchaseOrderInboundDraftModal({
         layout="vertical"
         disabled={disabled}
         className="erp-business-action-form erp-purchase-arrival__form"
+        data-mobile-arrival={mobileTask ? '' : undefined}
         onValuesChange={markChanged}
         onFocusCapture={() => {
           initialFocusRef.current = true
@@ -381,6 +383,7 @@ export default function PurchaseOrderInboundDraftModal({
         <section
           className="erp-purchase-arrival__receipt"
           aria-label="收货信息"
+          data-stacked={mobileTask ? '' : undefined}
         >
           <Form.Item
             name="received_at"
@@ -418,7 +421,7 @@ export default function PurchaseOrderInboundDraftModal({
             description="按采购单位填写，空白记录不保存"
             groupCount={showGroupControls ? disclosureGroups.length : undefined}
             groupActions={showGroupControls ? <BusinessLineItemGroupControls controller={disclosure} form={form} label="采购到货清点明细" /> : null}
-            scrollControls
+            scrollControls={!mobileTask}
           />
           {loadError ? (
             <Alert

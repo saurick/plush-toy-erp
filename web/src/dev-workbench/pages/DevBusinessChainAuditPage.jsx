@@ -20,7 +20,7 @@ import {
   purchaseInboundReplaySteps,
 } from '../../../../scripts/qa/lib/purchase-inbound-replay-evidence.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import { WorkbenchExecutionTrack, WorkbenchFacts, WorkbenchReading, WorkbenchSection, WorkbenchToolbar, useWorkbenchDrawerFocus } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchReading, WorkbenchSection, WorkbenchToolbar, useWorkbenchDrawerFocus } from '../components/WorkbenchPattern.jsx'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import { DEV_PAGE_TITLE_BY_ROUTE, DEV_BUSINESS_CHAIN_AUDIT_ROUTE, DEV_QUALITY_ROUTE } from '../config/devRoutes.mjs'
 import Select from '@/common/components/select/AppSelect'
@@ -32,6 +32,8 @@ import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
 import { DEV_PAGINATION } from '../config/devPagination.mjs'
 import DevTaskNav from '../components/DevTaskNav.jsx'
 import DevTimestamp from '../components/DevTimestamp.jsx'
+import DevChainScenarioMatrix from '../components/DevChainScenarioMatrix.jsx'
+import DevRecordPlayback from '../components/DevRecordPlayback.jsx'
 import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
 import { ChainCapabilityLinks } from '../components/DevProductCoreRelations.jsx'
 import DevChainAuditEvidence, {
@@ -100,6 +102,10 @@ function renderStepDetails(row, data) {
     <>
       {hasPurchaseReplay ? <PurchaseInboundEvidence key={data.batch} data={data} file={PURCHASE_INBOUND_REPLAY_FILE} /> : null}
       <dl className="erp-dev-chain-audit__details">
+        <dt>本次结果</dt>
+        <dd><ChainAuditState status={row.status} /></dd>
+        <dt>执行读回</dt>
+        <dd>{row.observed || '该步骤暂无执行读回。'}</dd>
         <dt>岗位</dt>
         <dd>{row.responsibleRole}</dd>
         <dt>证据层级</dt>
@@ -118,6 +124,7 @@ function renderStepDetails(row, data) {
           </React.Fragment>
         ))}
       </dl>
+      {row.evidence?.length ? <ChainAuditEvidenceLinks data={data} items={row.evidence} /> : null}
     </>
   )
 }
@@ -254,8 +261,6 @@ function PurchaseInboundEvidence({ data, file, showSource = false }) {
 function ChainReportContext({ data, chain }) {
   const { report } = data
   const comparison = data.definitionComparison
-  const selectedChains = chain === 'all' ? report.chains : report.chains.filter((item) => item.key === chain)
-  const scenarioKinds = [...new Map(report.chains.flatMap((item) => item.scenarios).map((row) => [row.key, row.label])).entries()]
   return (
     <div className="erp-dev-chain-audit__stack">
       <p className="erp-dev-chain-audit__verdict">{report.verdict}</p>
@@ -391,25 +396,7 @@ function ChainReportContext({ data, chain }) {
           </div>
         </section>
       </AuditSection>
-      <AuditSection title="场景覆盖">
-        <Table
-          size="small"
-          rowKey="key"
-          pagination={false}
-          dataSource={selectedChains}
-          scroll={{ x: 1200 }}
-          columns={[
-            { title: '链路', dataIndex: 'label', width: 200 },
-            ...scenarioKinds.map(([key, label]) => ({
-              title: label,
-              key,
-              render: (_, row) =>
-                row.scenarios.find((item) => item.key === key)?.result ||
-                '未登记',
-            })),
-          ]}
-        />
-      </AuditSection>
+      <DevChainScenarioMatrix data={data} chainKey={chain} />
       <section className="erp-dev-chain-audit__limits">
         <h3>覆盖边界</h3>
         <ul>{report.coverageLimits.map((limit) => <li key={limit}>{limit}</li>)}</ul>
@@ -564,7 +551,13 @@ function ChainSteps({ data, chain, status, keyword, stepKey, stepFocus, updateQu
       />
       {selectedChain && focusedStep ? (
         <WorkbenchSection flat id="chain-audit-execution-track" aria-label="所选链路执行轨迹" tabIndex={-1}>
-          <WorkbenchExecutionTrack
+          <WorkbenchFacts items={[
+            { label: '批次开始', value: <DevTimestamp value={data.execution?.status === 'verified' ? data.execution.startedAt : null} missing="待证明" /> },
+            { label: '批次结束', value: <DevTimestamp value={data.execution?.status === 'verified' ? data.execution.finishedAt : null} missing="待证明" /> },
+            { label: '时间口径', value: '轨迹按环节顺序排列。当前回执未登记逐环节起止时间。' },
+          ]}
+          />
+          <DevRecordPlayback
             label="所选链路执行轨迹"
             items={rows.map((row, index) => ({
               key: row.key,
@@ -573,7 +566,7 @@ function ChainSteps({ data, chain, status, keyword, stepKey, stepFocus, updateQu
               disconnected: index > 0 && rows[index - 1].number + 1 !== row.number,
             }))}
             value={focusedStep.key}
-            onChange={(key) => updateQuery({ stepFocus: key })}
+            onChange={(key) => updateQuery({ stepFocus: key }, true)}
           />
           <WorkbenchFacts items={[
             { label: '当前步骤', value: focusedStep.label },
@@ -646,7 +639,7 @@ export default function DevBusinessChainAuditPage() {
     next.set('batch', batch)
     setSearchParams(next, { replace: true, state: navigationState })
   }, [batch, searchParams, setSearchParams, navigationState])
-  const updateQuery = (patch) => {
+  const updateQuery = (patch, replace = false) => {
     const next = new URLSearchParams(searchParams)
     if (batch) next.set('batch', batch)
     Object.entries(patch).forEach(([key, value]) =>
@@ -654,7 +647,7 @@ export default function DevBusinessChainAuditPage() {
     )
     if (next.get('chain') !== PURCHASE_INBOUND_CHAIN || next.get('step') !== PURCHASE_INBOUND_STEP) next.delete('purchaseEvidence')
     if (next.toString() !== searchParams.toString()) {
-      setSearchParams(next, { preventScrollReset: true, state: navigationState })
+      setSearchParams(next, { replace, preventScrollReset: true, state: navigationState })
     }
   }
   const selectView = (value) => {
@@ -738,6 +731,7 @@ export default function DevBusinessChainAuditPage() {
           <Title level={1}>{DEV_PAGE_TITLE_BY_ROUTE[DEV_BUSINESS_CHAIN_AUDIT_ROUTE]}</Title>
         </div>
       )}
+      primaryNavigation={reading}
       navigation={<DevTaskNav compact idPrefix="chain-audit" ariaLabel="链路实测报告视图" items={CHAIN_AUDIT_TABS} value={view} onChange={selectView} />}
       tools={(
         <>

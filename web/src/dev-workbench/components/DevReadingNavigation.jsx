@@ -6,10 +6,11 @@ import { isProductCoreReadingDestination } from '../config/devProductCoreRelatio
 import '../styles/dev-reading-navigation.css'
 
 // Use the flow reader's existing history frames, including its scroll and focus contract.
-export function DevReadingLink({ to, fromLabel, explorerPurpose, children, className = '', ...props }) {
+export function DevReadingLink({ to, fromLabel, explorerPurpose, captureSourceContext, directoryDestination, children, className = '', ...props }) {
   const location = useLocation()
   const navigate = useNavigate()
-  if (!isProductCoreReadingDestination(to)) return <span>{children}（关联待核对）</span>
+  const directoryReading = directoryDestination?.(to) === true
+  if (!isProductCoreReadingDestination(to) && !directoryReading) return <span>{children}（关联待核对）</span>
   return (
     <Link
       {...props}
@@ -21,11 +22,14 @@ export function DevReadingLink({ to, fromLabel, explorerPurpose, children, class
         const frame = {
           pathname: location.pathname,
           search: location.search.replace(/^\?/u, ''),
+          hash: location.hash,
           label: fromLabel,
           scroll: window.scrollY,
           focus: (event.currentTarget.getAttribute('aria-label') || event.currentTarget.textContent).trim(),
           taskScoped: false,
+          ...(directoryReading ? { sharedHeader: true } : {}),
           ...(explorerPurpose ? { explorerPurpose } : {}),
+          ...(captureSourceContext ? { sourceContext: captureSourceContext() } : {}),
         }
         navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, {
           replace: true,
@@ -58,7 +62,7 @@ export function restoreDevReadingPosition({ scroll, focus }) {
   return true
 }
 
-export function DevReadingReturn({ ready = true }) {
+export function DevReadingReturn({ ready = true, sharedHeader = false }) {
   const location = useLocation()
   const navigate = useNavigate()
   const frames = location.state?.flowReturnFrames || []
@@ -66,8 +70,8 @@ export function DevReadingReturn({ ready = true }) {
   const handledFrame = useRef('')
   useLayoutEffect(() => {
     const frame = location.state?.flowRestoreFrame
-    if (!ready || !frame || frame.pathname !== location.pathname) return undefined
-    const identity = JSON.stringify([frame.pathname, frame.search, frame.scroll, frame.focus])
+    if (!ready || !frame || frame.pathname !== location.pathname || Boolean(frame.sharedHeader) !== sharedHeader) return undefined
+    const identity = JSON.stringify([frame.pathname, frame.search, frame.hash, frame.scroll, frame.focus])
     if (handledFrame.current === identity) return undefined
     const observer = new ResizeObserver(restore)
     const contentObserver = new MutationObserver(restore)
@@ -102,12 +106,12 @@ export function DevReadingReturn({ ready = true }) {
     contentObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-mermaid-status', 'data-graph-status'] })
     inputs.forEach((event) => window.addEventListener(event, stop, true))
     return dispose
-  }, [ready, location.key, location.pathname, location.search, location.hash, location.state, navigate])
-  return previous ? (
+  }, [ready, sharedHeader, location.key, location.pathname, location.search, location.hash, location.state, navigate])
+  return previous && Boolean(previous.sharedHeader) === sharedHeader ? (
     <Button
       type="link"
       icon={<LeftOutlined aria-hidden />}
-      onClick={() => navigate({ pathname: previous.pathname, search: previous.search ? `?${previous.search}` : '' }, {
+      onClick={() => navigate({ pathname: previous.pathname, search: previous.search ? `?${previous.search}` : '', hash: previous.hash || '' }, {
         state: {
           ...location.state,
           flowReturnFrames: frames.slice(0, -1),

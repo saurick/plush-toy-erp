@@ -23,7 +23,7 @@ import {
   workflowMockCanViewTask,
   workflowMockPermissionAllowed,
 } from './workflowTaskMockAuthorization.mjs'
-import { sortWorkbenchMockTasks, buildWorkflowTaskBoardMock } from './workflowTaskBoardMock.mjs'
+import { buildWorkflowWorkbenchMock, buildWorkflowTaskBoardMock } from './workflowTaskBoardMock.mjs'
 import { buildWorkflowRoleTaskPageMock } from './workflowRoleTaskMock.mjs'
 
 function mockAdminAccessToken() {
@@ -1608,23 +1608,10 @@ export function setupJsonRpcMockServer() {
                   )
               ),
             }
-            sortWorkbenchMockTasks(queues[queueKey], params.sort)
             responseBody = {
               jsonrpc: '2.0',
               id,
-              result: makeBizResult({
-                snapshot_at: snapshotAt,
-                queue_key: queueKey,
-                total: queues[queueKey].length,
-                limit,
-                offset,
-                items: queues[queueKey].slice(offset, offset + limit),
-                counts: {
-                  actionable: queues.actionable.length,
-                  approval: queues.approval.length,
-                  risk: queues.risk.length,
-                },
-              }),
+              result: makeBizResult(buildWorkflowWorkbenchMock(queues, { ...params, queue_key: queueKey, limit, offset }, snapshotAt)),
               error: '',
             }
           }

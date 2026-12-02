@@ -15,7 +15,7 @@ const (
 )
 
 type inventoryAdjustmentProcessCommandHandler struct {
-	uc         *InventoryUsecase
+	uc         *InventoryOperationUsecase
 	commandKey string
 }
 
@@ -26,8 +26,8 @@ type InventoryAdjustmentProcessCommandRepo interface {
 	PostInventoryOperationForProcessCommand(ctx context.Context, id int, command *ProcessDomainCommandInput, result *ProcessDomainCommandResult, actorID int) (*InventoryOperation, error)
 }
 
-func RegisterInventoryAdjustmentProcessDomainCommandHandlers(processRuntimeUC *ProcessRuntimeUsecase, inventoryUC *InventoryUsecase) error {
-	if processRuntimeUC == nil || inventoryUC == nil {
+func RegisterInventoryAdjustmentProcessDomainCommandHandlers(processRuntimeUC *ProcessRuntimeUsecase, inventoryUC *InventoryOperationUsecase) error {
+	if processRuntimeUC == nil || inventoryUC == nil || inventoryUC.repo == nil {
 		return ErrBadParam
 	}
 	for _, commandKey := range []string{
@@ -111,10 +111,7 @@ func (h *inventoryAdjustmentProcessCommandHandler) ExecuteProcessDomainCommand(c
 	default:
 		return nil, ErrBadParam
 	}
-	repo, ok := any(h.uc.repo).(InventoryAdjustmentProcessCommandRepo)
-	if !ok {
-		return nil, ErrProcessDomainCommandHandlerNotFound
-	}
+	repo := h.uc.repo
 	reason := strings.TrimSpace(processCommandStringFromPayload(in.Payload, processDecisionPayloadReason))
 	var err error
 	switch h.commandKey {

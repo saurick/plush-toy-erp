@@ -351,7 +351,10 @@ test('resumes a fully saved draft after preserving a concurrent registry edit', 
 })
 
 test('release readiness paths bind one explicit registered batch', () => {
-  assert.deepEqual(buildReleaseReadinessPaths('yoyoosun', '2026-07-11'), {
+  const customerKey = 'yoyoosun'
+  const deploymentTarget = 'customer-test-133'
+  const operationId = '33333333-3333-4333-8333-333333333333'
+  assert.deepEqual(buildReleaseReadinessPaths(customerKey, '2026-07-11', deploymentTarget, operationId), {
     releaseBatch: '2026-07-11',
     evidenceDir: path.join(
       'deployments',
@@ -364,15 +367,19 @@ test('release readiness paths bind one explicit registered batch', () => {
       'output',
       'customers',
       'yoyoosun',
-      'customer-config-runtime-manifest.ui-release.2026-07-11.json'
+      'release-checks',
+      '2026-07-11',
+      deploymentTarget,
+      operationId,
+      'customer-config-runtime-manifest.json'
     ),
   })
   assert.throws(
-    () => buildReleaseReadinessPaths('yoyoosun', '../2026-07-11'),
+    () => buildReleaseReadinessPaths(customerKey, '../2026-07-11', deploymentTarget, operationId),
     /Invalid release batch/u
   )
   assert.throws(
-    () => buildReleaseReadinessPaths('yoyoosun', ''),
+    () => buildReleaseReadinessPaths(customerKey, '', deploymentTarget, operationId),
     /Invalid release batch/u
   )
 })
@@ -642,18 +649,18 @@ test('LAN history and fixed actions share the protected workbench session', asyn
 test('release readiness requires a registered batch and persists a terminal operation', async (t) => {
   const root = await temporaryRoot(t)
   const calls = []
+  const request = { customerKey: 'yoyoosun', deploymentTarget: 'customer-test-133', idempotencyKey: IDEMPOTENCY.releaseReadiness }
   const service = createDevCustomerConfigService({
     projectRoot: root,
     releaseBatchLister: async () => ['2026-07-11'],
-    releaseReadinessRunner: async (projectRoot, customerKey, releaseBatch) => {
-      calls.push({ projectRoot, customerKey, releaseBatch })
+    releaseReadinessRunner: async (projectRoot, customerKey, releaseBatch, deploymentTarget, operationId) => {
+      calls.push({ projectRoot, customerKey, releaseBatch, deploymentTarget, operationId })
       return {
         status: 'ready',
         customerKey,
-        releaseBatch,
+        deploymentTarget,
+        ...buildReleaseReadinessPaths(customerKey, releaseBatch, deploymentTarget, operationId),
         generatedAt: '2026-09-25T01:00:00.000Z',
-        manifestPath: 'output/runtime.json',
-        evidenceDir: `deployments/${customerKey}/evidence/releases/${releaseBatch}`,
         summary: { revision: 'v1' },
         missing: [],
       }
@@ -665,29 +672,27 @@ test('release readiness requires a registered batch and persists a terminal oper
   })
   await assert.rejects(
     service.act('release-readiness', {
-      customerKey: 'yoyoosun',
-      idempotencyKey: IDEMPOTENCY.releaseReadiness,
+      ...request,
       releaseBatch: '2026-07-10',
     }),
     /registered/u
   )
   const result = await service.act('release-readiness', {
-    customerKey: 'yoyoosun',
-    idempotencyKey: IDEMPOTENCY.releaseReadiness,
+    ...request,
     releaseBatch: '2026-07-11',
   })
   assert.equal(result.statusCode, 200)
   assert.equal(result.payload.operation.status, 'passed')
   assert.equal(result.payload.operation.terminal, true)
   assert.deepEqual(calls, [
-    { projectRoot: root, customerKey: 'yoyoosun', releaseBatch: '2026-07-11' },
+    { projectRoot: root, customerKey: request.customerKey, releaseBatch: '2026-07-11', deploymentTarget: request.deploymentTarget, operationId: result.payload.operation.id },
   ])
   const reused = await service.act('release-readiness', {
-    customerKey: 'yoyoosun',
-    idempotencyKey: IDEMPOTENCY.releaseReadiness,
+    ...request,
     releaseBatch: '2026-07-11',
   })
   assert.equal(reused.payload.reused, true)
+  assert.equal(reused.payload.operation.id, result.payload.operation.id)
   assert.equal(calls.length, 1)
   assert.equal(service.operations('yoyoosun').length, 1)
 })

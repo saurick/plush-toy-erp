@@ -32,46 +32,47 @@ func TestInventoryOperationTransferPostCancelAndReplay(t *testing.T) {
 		SaveX(ctx)
 	repo := NewInventoryRepo(data, log.NewStdLogger(io.Discard))
 	uc := biz.NewInventoryUsecase(repo)
+	operationUC := biz.NewInventoryOperationUsecase(repo)
 	_, err := uc.ApplyInventoryTxnAndUpdateBalance(ctx, &biz.InventoryTxnCreate{SubjectType: biz.InventorySubjectMaterial, SubjectID: fixtures.materialID, WarehouseID: fixtures.warehouseID, LotID: &lot.ID, TxnType: biz.InventoryTxnIn, Direction: 1, Quantity: decimal.NewFromInt(10), UnitID: fixtures.unitID, SourceType: "TEST", IdempotencyKey: "inventory-operation-seed"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	mismatched := &biz.InventoryOperationCreate{OperationNo: "TR-MISMATCH", OperationType: biz.InventoryOperationTransfer, Reason: "禁止调拨换批", IdempotencyKey: "tr-mismatch", CreatedBy: 1, Items: []biz.InventoryOperationItemCreate{{LineNo: "1", SubjectType: biz.InventorySubjectMaterial, SubjectID: fixtures.materialID, FromWarehouseID: fixtures.warehouseID, FromLotID: &lot.ID, ToWarehouseID: &to.ID, ToLotID: &otherLot.ID, UnitID: fixtures.unitID, AdjustmentQuantity: decimal.NewFromInt(1)}}}
-	if _, err := uc.CreateInventoryOperation(ctx, mismatched); !errors.Is(err, biz.ErrBadParam) {
+	if _, err := operationUC.CreateInventoryOperation(ctx, mismatched); !errors.Is(err, biz.ErrBadParam) {
 		t.Fatalf("mismatched transfer lot err=%v", err)
 	}
 	in := &biz.InventoryOperationCreate{OperationNo: "TR-1", OperationType: biz.InventoryOperationTransfer, Reason: "移仓", IdempotencyKey: "tr-1", CreatedBy: 1, Items: []biz.InventoryOperationItemCreate{{LineNo: "1", SubjectType: biz.InventorySubjectMaterial, SubjectID: fixtures.materialID, FromWarehouseID: fixtures.warehouseID, FromLotID: &lot.ID, ToWarehouseID: &to.ID, UnitID: fixtures.unitID, AdjustmentQuantity: decimal.NewFromInt(4)}}}
-	created, err := uc.CreateInventoryOperation(ctx, in)
+	created, err := operationUC.CreateInventoryOperation(ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if created.Items[0].ToLotID == nil || *created.Items[0].ToLotID != lot.ID {
 		t.Fatalf("transfer target lot = %#v, want source lot %d", created.Items[0].ToLotID, lot.ID)
 	}
-	replay, err := uc.CreateInventoryOperation(ctx, in)
+	replay, err := operationUC.CreateInventoryOperation(ctx, in)
 	if err != nil || replay.ID != created.ID {
 		t.Fatalf("replay=%#v err=%v", replay, err)
 	}
-	posted, err := uc.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: created.Version, ActorID: 2})
+	posted, err := operationUC.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: created.Version, ActorID: 2})
 	if err != nil || posted.Status != biz.InventoryOperationStatusPosted {
 		t.Fatalf("posted=%#v err=%v", posted, err)
 	}
 	assertInventoryOperationLotBalance(t, ctx, uc, fixtures.materialID, fixtures.warehouseID, lot.ID, fixtures.unitID, "6")
 	assertInventoryOperationLotBalance(t, ctx, uc, fixtures.materialID, to.ID, lot.ID, fixtures.unitID, "4")
-	postReplay, err := uc.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: created.Version, ActorID: 2})
+	postReplay, err := operationUC.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: created.Version, ActorID: 2})
 	if err != nil || postReplay.ID != posted.ID {
 		t.Fatalf("post replay=%#v err=%v", postReplay, err)
 	}
-	if _, err := uc.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: created.Version, ActorID: 9}); !errors.Is(err, biz.ErrInventoryOperationVersionConflict) {
+	if _, err := operationUC.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: created.Version, ActorID: 9}); !errors.Is(err, biz.ErrInventoryOperationVersionConflict) {
 		t.Fatalf("different-actor post replay err=%v", err)
 	}
-	cancelled, err := uc.CancelInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: posted.Version, ActorID: 2, Reason: "调拨撤销"})
+	cancelled, err := operationUC.CancelInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: posted.Version, ActorID: 2, Reason: "调拨撤销"})
 	if err != nil || cancelled.Status != biz.InventoryOperationStatusCancelled {
 		t.Fatalf("cancel=%#v err=%v", cancelled, err)
 	}
 	assertInventoryOperationLotBalance(t, ctx, uc, fixtures.materialID, fixtures.warehouseID, lot.ID, fixtures.unitID, "10")
 	assertInventoryOperationLotBalance(t, ctx, uc, fixtures.materialID, to.ID, lot.ID, fixtures.unitID, "0")
-	if _, err := uc.CancelInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: posted.Version, ActorID: 2, Reason: "不同原因"}); !errors.Is(err, biz.ErrInventoryOperationVersionConflict) {
+	if _, err := operationUC.CancelInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: posted.Version, ActorID: 2, Reason: "不同原因"}); !errors.Is(err, biz.ErrInventoryOperationVersionConflict) {
 		t.Fatalf("different-intent cancel replay err=%v", err)
 	}
 }
@@ -82,14 +83,15 @@ func TestInventoryOperationCycleCountStaleAndManualAdjustmentGuard(t *testing.T)
 	fixtures := createInventoryTestFixtures(t, ctx, client)
 	repo := NewInventoryRepo(data, log.NewStdLogger(io.Discard))
 	uc := biz.NewInventoryUsecase(repo)
+	operationUC := biz.NewInventoryOperationUsecase(repo)
 	_, _ = uc.ApplyInventoryTxnAndUpdateBalance(ctx, &biz.InventoryTxnCreate{SubjectType: biz.InventorySubjectMaterial, SubjectID: fixtures.materialID, WarehouseID: fixtures.warehouseID, TxnType: biz.InventoryTxnIn, Direction: 1, Quantity: decimal.NewFromInt(10), UnitID: fixtures.unitID, SourceType: "TEST", IdempotencyKey: "count-seed"})
 	expected, counted := decimal.NewFromInt(10), decimal.NewFromInt(8)
-	count, err := uc.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{OperationNo: "CC-1", OperationType: biz.InventoryOperationCycleCount, Reason: "月盘", IdempotencyKey: "cc-1", CreatedBy: 1, Items: []biz.InventoryOperationItemCreate{{LineNo: "1", SubjectType: biz.InventorySubjectMaterial, SubjectID: fixtures.materialID, FromWarehouseID: fixtures.warehouseID, UnitID: fixtures.unitID, ExpectedQuantity: &expected, CountedQuantity: &counted}}})
+	count, err := operationUC.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{OperationNo: "CC-1", OperationType: biz.InventoryOperationCycleCount, Reason: "月盘", IdempotencyKey: "cc-1", CreatedBy: 1, Items: []biz.InventoryOperationItemCreate{{LineNo: "1", SubjectType: biz.InventorySubjectMaterial, SubjectID: fixtures.materialID, FromWarehouseID: fixtures.warehouseID, UnitID: fixtures.unitID, ExpectedQuantity: &expected, CountedQuantity: &counted}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, _ = uc.ApplyInventoryTxnAndUpdateBalance(ctx, &biz.InventoryTxnCreate{SubjectType: biz.InventorySubjectMaterial, SubjectID: fixtures.materialID, WarehouseID: fixtures.warehouseID, TxnType: biz.InventoryTxnIn, Direction: 1, Quantity: decimal.NewFromInt(1), UnitID: fixtures.unitID, SourceType: "TEST", IdempotencyKey: "count-race"})
-	if _, err := uc.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: count.ID, ExpectedVersion: count.Version, ActorID: 2}); !errors.Is(err, biz.ErrProcessRuntimeRequired) {
+	if _, err := operationUC.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: count.ID, ExpectedVersion: count.Version, ActorID: 2}); !errors.Is(err, biz.ErrProcessRuntimeRequired) {
 		t.Fatalf("count bypassed review: %v", err)
 	}
 	count = approveInventoryCountForTest(t, ctx, repo, count)
@@ -97,11 +99,11 @@ func TestInventoryOperationCycleCountStaleAndManualAdjustmentGuard(t *testing.T)
 		t.Fatalf("stale err=%v", err)
 	}
 	manual := &biz.InventoryOperationCreate{OperationNo: "MA-1", OperationType: biz.InventoryOperationManualAdjustment, Reason: "审批调整", IdempotencyKey: "ma-1", CreatedBy: 1, Items: []biz.InventoryOperationItemCreate{{LineNo: "1", SubjectType: biz.InventorySubjectMaterial, SubjectID: fixtures.materialID, FromWarehouseID: fixtures.warehouseID, UnitID: fixtures.unitID, AdjustmentQuantity: decimal.NewFromInt(-20)}}}
-	created, err := uc.CreateInventoryOperation(ctx, manual)
+	created, err := operationUC.CreateInventoryOperation(ctx, manual)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := uc.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: created.Version, ActorID: 1}); !errors.Is(err, biz.ErrProcessRuntimeRequired) {
+	if _, err := operationUC.PostInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: created.Version, ActorID: 1}); !errors.Is(err, biz.ErrProcessRuntimeRequired) {
 		t.Fatalf("manual adjustment direct post guard err=%v", err)
 	}
 	if _, err := repo.submitInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: created.Version, ActorID: 9}, nil, nil); !errors.Is(err, biz.ErrInventoryOperationSubmitOwner) {
@@ -127,7 +129,7 @@ func TestInventoryOperationCycleCountStaleAndManualAdjustmentGuard(t *testing.T)
 	if _, err := repo.postInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: approved.Version, ActorID: 1}, nil, nil); !errors.Is(err, biz.ErrInventoryInsufficientStock) {
 		t.Fatalf("negative guard err=%v", err)
 	}
-	current, err := uc.GetInventoryOperation(ctx, created.ID)
+	current, err := operationUC.GetInventoryOperation(ctx, created.ID)
 	if err != nil || current.Status != biz.InventoryOperationStatusApproved || current.Version != approved.Version {
 		t.Fatalf("failed post changed source document current=%#v err=%v", current, err)
 	}
@@ -139,6 +141,7 @@ func TestInventoryOperationDraftSaveUsesServerBalanceAndCAS(t *testing.T) {
 	fixtures := createInventoryTestFixtures(t, ctx, client)
 	repo := NewInventoryRepo(data, log.NewStdLogger(io.Discard))
 	uc := biz.NewInventoryUsecase(repo)
+	operationUC := biz.NewInventoryOperationUsecase(repo)
 	_, err := uc.ApplyInventoryTxnAndUpdateBalance(ctx, &biz.InventoryTxnCreate{
 		SubjectType: biz.InventorySubjectMaterial, SubjectID: fixtures.materialID,
 		WarehouseID: fixtures.warehouseID, TxnType: biz.InventoryTxnIn, Direction: 1,
@@ -149,7 +152,7 @@ func TestInventoryOperationDraftSaveUsesServerBalanceAndCAS(t *testing.T) {
 		t.Fatal(err)
 	}
 	expected, counted := decimal.NewFromInt(10), decimal.NewFromInt(8)
-	created, err := uc.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{
+	created, err := operationUC.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{
 		OperationNo: "CC-SAVE-1", OperationType: biz.InventoryOperationCycleCount,
 		Reason: "月盘", IdempotencyKey: "cc-save-1", CreatedBy: 1,
 		Items: []biz.InventoryOperationItemCreate{{
@@ -172,7 +175,7 @@ func TestInventoryOperationDraftSaveUsesServerBalanceAndCAS(t *testing.T) {
 	}
 	corrected := decimal.NewFromInt(9)
 	note := "复盘修正"
-	saved, err := uc.SaveInventoryOperationDraft(ctx, &biz.InventoryOperationDraftSave{
+	saved, err := operationUC.SaveInventoryOperationDraft(ctx, &biz.InventoryOperationDraftSave{
 		ID: created.ID, ExpectedVersion: created.Version, OperationNo: "CC-SAVE-1A", Reason: "复盘",
 		Items: []biz.InventoryOperationDraftItemSave{{ID: created.Items[0].ID, CountedQuantity: &corrected, Note: &note}},
 	}, 1)
@@ -182,13 +185,13 @@ func TestInventoryOperationDraftSaveUsesServerBalanceAndCAS(t *testing.T) {
 	if saved.Version != created.Version+1 || saved.OperationNo != "CC-SAVE-1A" || len(saved.Items) != 1 || saved.Items[0].ExpectedQuantity == nil || saved.Items[0].ExpectedQuantity.String() != "11" || saved.Items[0].CountedQuantity == nil || saved.Items[0].CountedQuantity.String() != "9" || saved.Items[0].AdjustmentQuantity.String() != "-2" {
 		t.Fatalf("saved=%#v item=%#v", saved, saved.Items)
 	}
-	if _, err := uc.SaveInventoryOperationDraft(ctx, &biz.InventoryOperationDraftSave{
+	if _, err := operationUC.SaveInventoryOperationDraft(ctx, &biz.InventoryOperationDraftSave{
 		ID: saved.ID, ExpectedVersion: created.Version, OperationNo: saved.OperationNo, Reason: saved.Reason,
 		Items: []biz.InventoryOperationDraftItemSave{{ID: saved.Items[0].ID, CountedQuantity: &corrected}},
 	}, 1); !errors.Is(err, biz.ErrInventoryOperationVersionConflict) {
 		t.Fatalf("stale save err=%v", err)
 	}
-	if _, err := uc.SaveInventoryOperationDraft(ctx, &biz.InventoryOperationDraftSave{
+	if _, err := operationUC.SaveInventoryOperationDraft(ctx, &biz.InventoryOperationDraftSave{
 		ID: saved.ID, ExpectedVersion: saved.Version, OperationNo: saved.OperationNo, Reason: saved.Reason,
 		Items: []biz.InventoryOperationDraftItemSave{{ID: saved.Items[0].ID, CountedQuantity: &corrected}},
 	}, 2); !errors.Is(err, biz.ErrInventoryOperationSaveOwner) {
@@ -201,7 +204,7 @@ func TestManualInventoryOperationDraftSaveStopsAfterProcessStart(t *testing.T) {
 	data, client := openInventoryRepoTestData(t, "inventory_operation_draft_process")
 	fixtures := createInventoryTestFixtures(t, ctx, client)
 	repo := NewInventoryRepo(data, log.NewStdLogger(io.Discard))
-	uc := biz.NewInventoryUsecase(repo)
+	uc := biz.NewInventoryOperationUsecase(repo)
 	created, err := uc.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{
 		OperationNo: "MA-SAVE-1", OperationType: biz.InventoryOperationManualAdjustment,
 		Reason: "人工调整", IdempotencyKey: "ma-save-1", CreatedBy: 1,
@@ -277,6 +280,7 @@ func TestInventoryOperationCountZeroAndMixedLinesRetainAudit(t *testing.T) {
 			second := createTestWarehouse(t, ctx, client, "COUNT-SECOND")
 			repo := NewInventoryRepo(data, log.NewStdLogger(io.Discard))
 			uc := biz.NewInventoryUsecase(repo)
+			operationUC := biz.NewInventoryOperationUsecase(repo)
 			expected := decimal.NewFromInt(10)
 			lines := []biz.InventoryOperationItemCreate{}
 			for index, warehouse := range []int{f.warehouseID, second.ID} {
@@ -291,11 +295,11 @@ func TestInventoryOperationCountZeroAndMixedLinesRetainAudit(t *testing.T) {
 				lines = append(lines, biz.InventoryOperationItemCreate{LineNo: fmt.Sprint(index + 1), SubjectType: biz.InventorySubjectMaterial, SubjectID: f.materialID, FromWarehouseID: warehouse, UnitID: f.unitID, ExpectedQuantity: &expected, CountedQuantity: &counted})
 			}
 			input := &biz.InventoryOperationCreate{OperationNo: "COUNT-ZERO", OperationType: biz.InventoryOperationCycleCount, Reason: "逐行实盘", IdempotencyKey: "count-zero", CreatedBy: 1, Items: lines}
-			created, err := uc.CreateInventoryOperation(ctx, input)
+			created, err := operationUC.CreateInventoryOperation(ctx, input)
 			if err != nil {
 				t.Fatal(err)
 			}
-			replay, err := uc.CreateInventoryOperation(ctx, input)
+			replay, err := operationUC.CreateInventoryOperation(ctx, input)
 			if err != nil || replay.ID != created.ID {
 				t.Fatalf("create replay: %v", err)
 			}
@@ -319,7 +323,7 @@ func TestInventoryOperationCountZeroAndMixedLinesRetainAudit(t *testing.T) {
 			if mixed && (txns[0].SourceNo != "COUNT-ZERO" || txns[0].SourceDocumentID != created.ID) {
 				t.Fatalf("trace lost: %#v", txns[0])
 			}
-			cancelled, err := uc.CancelInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: posted.Version, ActorID: 1, Reason: "重新盘点"})
+			cancelled, err := operationUC.CancelInventoryOperation(ctx, &biz.InventoryOperationMutation{ID: created.ID, ExpectedVersion: posted.Version, ActorID: 1, Reason: "重新盘点"})
 			if err != nil || cancelled.Status != biz.InventoryOperationStatusCancelled {
 				t.Fatalf("cancel: %v", err)
 			}

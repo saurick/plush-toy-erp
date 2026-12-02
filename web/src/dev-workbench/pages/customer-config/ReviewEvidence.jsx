@@ -13,7 +13,7 @@ import {
 
 const { Text } = Typography
 
-export function ReviewEvidence({ consoleSummary, customerPackageSummary, menuSummary, fieldNumberingSummary, blockers }) {
+export function PackageValidationChecks({ consoleSummary, blockers }) {
   const counts = new Map()
   for (const check of consoleSummary.validationChecks) {
     counts.set(check.status, (counts.get(check.status) || 0) + 1)
@@ -25,32 +25,38 @@ export function ReviewEvidence({ consoleSummary, customerPackageSummary, menuSum
   ]
 
   return (
-    <>
-      <WorkbenchSection
-        flat
-        title="配置校验"
-        description={`当前工作区 · ${summary}`}
-        className="erp-dev-customer-panel erp-dev-customer-panel--wide"
-      >
-        {blockers}
-        <div className="erp-dev-tool-table-wrap">
-          <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="配置校验明细">
-            <thead>
-              <tr><th scope="col">校验项</th><th scope="col">级别</th><th scope="col">结果</th><th scope="col">依据</th></tr>
-            </thead>
-            <tbody>
-              {validations.map((item) => (
-                <tr key={item.key}>
-                  <th scope="row">{item.label}</th>
-                  <td>{item.level}</td>
-                  <td>{item.status === 'passed' ? statusText(item.status) : <StatusTag status={item.status} />}</td>
-                  <td>{item.note}</td>
-                </tr>
+    <WorkbenchSection
+      flat
+      title="配置校验"
+      description={`当前工作区 · ${summary}`}
+      className="erp-dev-customer-panel erp-dev-customer-panel--wide"
+    >
+      {blockers}
+      <div className="erp-dev-tool-table-wrap">
+        <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="配置校验明细">
+          <thead>
+            <tr><th scope="col">校验项</th><th scope="col">级别</th><th scope="col">结果</th><th scope="col">依据</th></tr>
+          </thead>
+          <tbody>
+            {validations.map((item) => (
+              <tr key={item.key}>
+                <th scope="row">{item.label}</th>
+                <td>{item.level}</td>
+                <td>{item.status === 'passed' ? statusText(item.status) : <StatusTag status={item.status} />}</td>
+                <td>{item.note}</td>
+              </tr>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </WorkbenchSection>
+          </tbody>
+        </table>
+      </div>
+    </WorkbenchSection>
+  )
+}
+
+export function ReviewEvidence({ consoleSummary, customerPackageSummary, menuSummary, fieldNumberingSummary, blockers }) {
+  return (
+    <>
+      <PackageValidationChecks consoleSummary={consoleSummary} blockers={blockers} />
       <WorkbenchSection flat title="预检结果" className="erp-dev-customer-panel erp-dev-customer-panel--wide">
         <div className="erp-dev-tool-table-wrap">
           <table className="erp-dev-tool-table erp-dev-customer-preflight-table" data-table-lines="appearance" aria-label="客户配置预检步骤">

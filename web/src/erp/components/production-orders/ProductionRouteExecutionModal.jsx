@@ -106,6 +106,7 @@ const ACTION_TITLE = Object.freeze({
   [PRODUCTION_WIP_ACTION.TRANSFER_TO_NEXT_OPERATION]: '转入下道工序',
   [PRODUCTION_WIP_ACTION.CONFIRM_PACKAGING_MATERIAL]: '确认包材要求',
 })
+const PACKAGING_ASSIGNMENT_LABEL = '安排查货包装'
 
 export default function ProductionRouteExecutionModal({
   open,
@@ -136,6 +137,7 @@ export default function ProductionRouteExecutionModal({
   const handling = useMemo(() => taskNavigation?.productionHandling ||
     (sourceTask && ['production_wip_batch', 'production_packaging_confirmation'].includes(sourceTask.source_type)
       ? { taskID: sourceTask.id, group: sourceTask.task_group, sourceID: sourceTask.source_id, sourceType: sourceTask.source_type } : null), [taskNavigation?.productionHandling, sourceTask])
+  const packagingConfirmationOnly = handling?.sourceType === 'production_packaging_confirmation'
   const reportBusinessResult = useWorkflowTaskBusinessResult()
   const navigate = useBusinessNavigate()
   const modal = useModal()
@@ -262,7 +264,7 @@ export default function ProductionRouteExecutionModal({
     const allBatches = Array.isArray(aggregate?.batches) ? aggregate.batches : []
     const batches = handling?.sourceType === 'production_wip_batch'
       ? allBatches.filter((batch) => Number(batch.id) === handling.sourceID)
-      : handling?.sourceType === 'production_packaging_confirmation'
+      : packagingConfirmationOnly
         ? allBatches.filter((batch) => Number(batch.production_order_item_id) === Number(initialItemID))
         : hasProcessEntry ? allBatches.filter((batch) => Number(batch.id) === Number(initialBatchID)) : allBatches
     if (!batchScopeEnabled) return batches
@@ -270,7 +272,7 @@ export default function ProductionRouteExecutionModal({
     return batches.filter(
       (batch) => batch.origin_rework_fact_id === scopedReworkFactID
     )
-  }, [aggregate, batchScopeEnabled, scopedReworkFactID, handling, initialItemID, hasProcessEntry, initialBatchID])
+  }, [aggregate, batchScopeEnabled, scopedReworkFactID, handling, packagingConfirmationOnly, initialItemID, hasProcessEntry, initialBatchID])
   const scopedBatchMissing = Boolean(
     aggregate?.initialized && batchScopeEnabled && displayedBatches.length === 0
   )
@@ -452,8 +454,8 @@ export default function ProductionRouteExecutionModal({
   }, [canReadOutsourcingContracts, currentOperation])
 
   const activeActionTitle = currentOperation?.operation_code === 'PACKAGING'
-    ? ({ [PRODUCTION_WIP_ACTION.ASSIGN_EXECUTION]: '安排查货包装', [PRODUCTION_WIP_ACTION.START_OPERATION]: '查货完成，开始包装', [PRODUCTION_WIP_ACTION.COMPLETE_OPERATION]: '确认包装完成' }[activeAction] || ACTION_TITLE[activeAction])
-    : activeAction === PRODUCTION_WIP_ACTION.TRANSFER_TO_NEXT_OPERATION && nextOperation?.operation_code === 'PACKAGING' ? '安排查货包装' : ACTION_TITLE[activeAction]
+    ? ({ [PRODUCTION_WIP_ACTION.ASSIGN_EXECUTION]: PACKAGING_ASSIGNMENT_LABEL, [PRODUCTION_WIP_ACTION.START_OPERATION]: '查货完成，开始包装', [PRODUCTION_WIP_ACTION.COMPLETE_OPERATION]: '确认包装完成' }[activeAction] || ACTION_TITLE[activeAction])
+    : activeAction === PRODUCTION_WIP_ACTION.TRANSFER_TO_NEXT_OPERATION && nextOperation?.operation_code === 'PACKAGING' ? PACKAGING_ASSIGNMENT_LABEL : ACTION_TITLE[activeAction]
   const activeActionSuccess = currentOperation?.operation_code === 'PACKAGING' && activeAction === PRODUCTION_WIP_ACTION.COMPLETE_OPERATION ? '包装已完成，库存不重复入库' : ACTION_SUCCESS_TEXT[activeAction]
 
   const selectAction = async (action) => {
@@ -1287,14 +1289,19 @@ onCancel: () => resolve(false),
                 },
               ]
             : []),
-          {
-            key: 'batch',
-            label: '当前在制批次',
-            children: selectedBatch
-              ? productionWipBatchLabel(selectedBatch, selectedOrderItem)
-              : '尚未选择',
-          },
-          ...(selectedBatch?.finished_goods_receipt_id ? [{ key: 'finished-goods-receipt', label: '成品入库单', children: aggregate?.finishedGoodsReceipts?.find((receipt) => Number(receipt.id) === Number(selectedBatch.finished_goods_receipt_id))?.fact_no || '收仓来源待核对' }] : []),
+          ...(packagingConfirmationOnly && positiveSafeInteger(selectedOrderItem?.line_no)
+            ? [{ key: 'line', label: '订单明细', children: `第 ${selectedOrderItem.line_no} 行` }]
+            : []),
+          ...(!packagingConfirmationOnly
+            ? [
+                {
+                  key: 'batch',
+                  label: '当前在制批次',
+                  children: selectedBatch ? productionWipBatchLabel(selectedBatch, selectedOrderItem) : '尚未选择',
+                },
+                ...(selectedBatch?.finished_goods_receipt_id ? [{ key: 'finished-goods-receipt', label: '成品入库单', children: aggregate?.finishedGoodsReceipts?.find((receipt) => Number(receipt.id) === Number(selectedBatch.finished_goods_receipt_id))?.fact_no || '收仓来源待核对' }] : []),
+              ]
+            : []),
           ...(!assignmentOnly
             ? [
                 {
@@ -1357,7 +1364,7 @@ onCancel: () => resolve(false),
             请返回任务详情刷新后重试；仍无法办理时，到电脑端生产订单核对返工进度。
           </Text>
         </Empty>
-      ) : aggregate?.initialized ? (
+      ) : aggregate?.initialized && !packagingConfirmationOnly ? (
         <Space direction="vertical" size="large" style={{ width: '100%' }}>
           <section>
             <Title level={5}>{assignmentOnly ? '返工批次' : '在制批次'}</Title>
@@ -1490,7 +1497,7 @@ onCancel: () => resolve(false),
                             selectAction(PRODUCTION_WIP_ACTION.ASSIGN_EXECUTION)
                           }
                         >
-                          安排加工
+                          {currentOperation?.operation_code === 'PACKAGING' ? PACKAGING_ASSIGNMENT_LABEL : '安排加工'}
                         </Button>
                       ) : null}
                       {actionVisible(PRODUCTION_WIP_ACTION.CANCEL_BATCH) ? (
@@ -1582,7 +1589,7 @@ onCancel: () => resolve(false),
                             )
                           }
                         >
-                          {nextOperation?.operation_code === 'PACKAGING' ? '安排查货包装' : '移交下道工序'}
+                          {nextOperation?.operation_code === 'PACKAGING' ? PACKAGING_ASSIGNMENT_LABEL : '移交下道工序'}
                         </Button>
                       ) : null}
                     </>

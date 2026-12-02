@@ -19,6 +19,7 @@ type recordingWorkflowRevisionJSONRPCRepo struct {
 	boardQuery     biz.WorkflowTaskBoardQuery
 	roleQuery      biz.WorkflowRoleTaskViewQuery
 	workbenchQuery biz.WorkflowWorkbenchQuery
+	workbenchPage  *biz.WorkflowWorkbenchPage
 }
 
 func (r *recordingWorkflowRevisionJSONRPCRepo) ListWorkflowTasks(_ context.Context, filter biz.WorkflowTaskFilter) ([]*biz.WorkflowTask, int, error) {
@@ -119,6 +120,11 @@ func TestWorkflowTaskDocumentProjectionUsesExistingRPCScopes(t *testing.T) {
 
 func (r *recordingWorkflowRevisionJSONRPCRepo) GetWorkflowWorkbench(_ context.Context, query biz.WorkflowWorkbenchQuery) (*biz.WorkflowWorkbenchPage, error) {
 	r.workbenchQuery = query
+	if r.workbenchPage != nil {
+		page := *r.workbenchPage
+		page.SnapshotAt, page.QueueKey, page.Limit, page.Offset = query.SnapshotAt, query.QueueKey, query.Limit, query.Offset
+		return &page, nil
+	}
 	return &biz.WorkflowWorkbenchPage{
 		SnapshotAt: query.SnapshotAt,
 		QueueKey:   query.QueueKey,

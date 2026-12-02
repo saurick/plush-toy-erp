@@ -32,6 +32,37 @@ test('coordination and review tasks use task decisions rather than source docume
   assert.equal(workflowTaskBusinessContract({ source_type: 'unknown' }).actionKeys.length, 0)
 })
 
+test('已办的材料和成品入库只提供各自正式来源的批次核对', () => {
+  for (const [task_group, source_type] of [
+    ['handoff_receipt_inbound', 'purchase_receipt'],
+    ['handoff_production_inbound', 'production_fact'],
+  ]) {
+    const task = { task_group, source_type, source_id: 42, task_status_key: 'done' }
+    assert.deepEqual(workflowTaskBusinessContract(task).relatedKinds, ['inventory'])
+    assert.deepEqual(workflowTaskBusinessContract({ ...task, task_status_key: 'ready' }).relatedKinds, [])
+    const mismatched = source_type === 'production_fact' ? 'purchase_receipt' : 'production_fact'
+    assert.deepEqual(workflowTaskBusinessContract({ ...task, source_type: mismatched }).relatedKinds, [])
+  }
+})
+
+test('收付款执行任务提供单独的交接确认，审批和普通来源查看不提供', () => {
+  const source = { source_type: 'finance_payment', source_id: 42 }
+  const execution = { ...source, task_group: 'finance_payment_execution' }
+  const ready = workflowTaskBusinessContract({ ...execution, task_status_key: 'ready' })
+  assert.equal(ready.workflowConfirmation, '确认收付款执行交接')
+  assert.deepEqual(ready.actionKeys, [])
+  const blocked = workflowTaskBusinessContract({ ...execution, task_status_key: 'blocked' })
+  assert.equal(blocked.workflowConfirmation, '')
+  assert.deepEqual(blocked.actionKeys, [])
+  const done = workflowTaskBusinessContract({ ...execution, task_status_key: 'done' })
+  assert.equal(done.workflowConfirmation, '')
+  assert.equal(workflowTaskBusinessActionAllowed(done, 'payment-allocation'), true)
+  assert.equal(workflowTaskBusinessContract({ ...source, task_group: 'finance_payment_approval' }).workflowConfirmation, '')
+  const sourceView = workflowTaskBusinessContract(source)
+  assert.equal(sourceView.workflowConfirmation, '')
+  assert.equal(workflowTaskBusinessActionAllowed(sourceView, 'payment-allocation'), true)
+})
+
 test('采购应付复用普通宽度表单与财务确认动作，采购补价保留明细编辑工作区', () => {
   const payable = workflowTaskBusinessContract({ task_group: 'handoff_receipt_payable' })
   assert.equal(payable.editorWidth, 'form')

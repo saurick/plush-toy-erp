@@ -89,6 +89,7 @@ func newCustomerConfigTestDispatcherWithReposAndRuntimeRepo(
 		panic(err)
 	}
 	var inventoryUC *biz.InventoryUsecase
+	var inventoryOperationUC *biz.InventoryOperationUsecase
 	if inventoryRepo != nil {
 		inventoryUC = biz.NewInventoryUsecase(inventoryRepo)
 		if err := biz.RegisterPurchaseReceiptProcessDomainCommandHandlers(processRuntimeUC, inventoryUC.PurchaseReceiptUsecase); err != nil {
@@ -100,8 +101,11 @@ func newCustomerConfigTestDispatcherWithReposAndRuntimeRepo(
 		if err := biz.RegisterInventoryProcessDomainCommandHandlers(processRuntimeUC, inventoryUC); err != nil {
 			panic(err)
 		}
-		if err := biz.RegisterInventoryAdjustmentProcessDomainCommandHandlers(processRuntimeUC, inventoryUC); err != nil {
-			panic(err)
+		if operationRepo, ok := inventoryRepo.(biz.InventoryOperationRepo); ok {
+			inventoryOperationUC = biz.NewInventoryOperationUsecase(operationRepo)
+			if err := biz.RegisterInventoryAdjustmentProcessDomainCommandHandlers(processRuntimeUC, inventoryOperationUC); err != nil {
+				panic(err)
+			}
 		}
 	}
 	var operationalFactUC *biz.OperationalFactUsecase
@@ -130,19 +134,20 @@ func newCustomerConfigTestDispatcherWithReposAndRuntimeRepo(
 		panic(err)
 	}
 	return &jsonrpcDispatcher{
-		log:                log.NewHelper(logger),
-		adminManageUC:      biz.NewAdminManageUsecase(adminRepo, logger, tracesdk.NewTracerProvider()),
-		customerConfigUC:   customerConfigUC,
-		processRuntimeUC:   processRuntimeUC,
-		salesOrderUC:       salesOrderUC,
-		purchaseOrderUC:    purchaseOrderUC,
-		inventoryUC:        inventoryUC,
-		productionFactUC:   operationalFactUC.ProductionFactUsecase,
-		outsourcingFactUC:  operationalFactUC.OutsourcingFactUsecase,
-		shipmentUC:         operationalFactUC.ShipmentUsecase,
-		stockReservationUC: operationalFactUC.StockReservationUsecase,
-		financeFactUC:      operationalFactUC.FinanceFactUsecase,
-		adminReader:        adminRepo,
+		log:                  log.NewHelper(logger),
+		adminManageUC:        biz.NewAdminManageUsecase(adminRepo, logger, tracesdk.NewTracerProvider()),
+		customerConfigUC:     customerConfigUC,
+		processRuntimeUC:     processRuntimeUC,
+		salesOrderUC:         salesOrderUC,
+		purchaseOrderUC:      purchaseOrderUC,
+		inventoryUC:          inventoryUC,
+		inventoryOperationUC: inventoryOperationUC,
+		productionFactUC:     operationalFactUC.ProductionFactUsecase,
+		outsourcingFactUC:    operationalFactUC.OutsourcingFactUsecase,
+		shipmentUC:           operationalFactUC.ShipmentUsecase,
+		stockReservationUC:   operationalFactUC.StockReservationUsecase,
+		financeFactUC:        operationalFactUC.FinanceFactUsecase,
+		adminReader:          adminRepo,
 	}, processRuntimeRepo
 }
 
@@ -2213,6 +2218,19 @@ func setFormalRuntimeProcessSelection(payload map[string]any, processKey, proces
 	pools, _ := payload["work_pools"].([]any)
 	memberships, _ := payload["work_pool_memberships"].([]any)
 	entitlements, _ := payload["access_entitlements"].([]any)
+	ensureEntitlement := func(roleKey, capability string) {
+		for _, raw := range entitlements {
+			item, _ := raw.(map[string]any)
+			if item["role_key"] == roleKey && item["capability_key"] == capability &&
+				item["scope_type"] == "customer" && item["scope_value"] == biz.DefaultCustomerKey && item["enabled"] == true {
+				return
+			}
+		}
+		entitlements = append(entitlements, map[string]any{
+			"role_key": roleKey, "capability_key": capability,
+			"scope_type": "customer", "scope_value": biz.DefaultCustomerKey, "enabled": true,
+		})
+	}
 	for _, approvalPool := range approvalPools {
 		hasPool := false
 		for _, raw := range pools {
@@ -2231,24 +2249,24 @@ func setFormalRuntimeProcessSelection(payload map[string]any, processKey, proces
 				"strategy": biz.ApprovalMemberStrategyPrimary, "priority": float64(100), "enabled": true,
 			})
 		}
-		hasApprovalEntitlement := false
-		for _, raw := range entitlements {
-			item, _ := raw.(map[string]any)
-			if item["role_key"] == approvalPool.roleKey &&
-				item["capability_key"] == biz.PermissionWorkflowTaskApprove &&
-				item["scope_type"] == "customer" &&
-				item["scope_value"] == biz.DefaultCustomerKey &&
-				item["enabled"] == true {
-				hasApprovalEntitlement = true
-				break
-			}
-		}
-		if !hasApprovalEntitlement {
-			entitlements = append(entitlements, map[string]any{
-				"role_key": approvalPool.roleKey, "capability_key": biz.PermissionWorkflowTaskApprove,
-				"scope_type": "customer", "scope_value": biz.DefaultCustomerKey, "enabled": true,
-			})
-		}
+		ensureEntitlement(approvalPool.roleKey, biz.PermissionWorkflowTaskApprove)
+	}
+	switch processKey {
+	case biz.ProcessKeySalesOrderAcceptance:
+		ensureEntitlement(biz.BossRoleKey, biz.PermissionSalesOrderRead)
+	case biz.ProcessKeyMaterialSupply:
+		ensureEntitlement(biz.BossRoleKey, biz.PermissionPurchaseOrderRead)
+	case biz.ProcessKeyFinishedGoodsDelivery:
+		ensureEntitlement(biz.FinanceRoleKey, biz.PermissionShipmentRead)
+	}
+	if processKey == biz.ProcessKeyFinishedGoodsDelivery {
+		pools = append(pools, map[string]any{
+			"pool_key": "shipment_finance_release", "module_key": "shipments", "display_name": "财务放行确认",
+		})
+		memberships = append(memberships, map[string]any{
+			"pool_key": "shipment_finance_release", "role_key": biz.FinanceRoleKey, "enabled": true,
+		})
+		ensureEntitlement(biz.FinanceRoleKey, biz.PermissionFinanceReceivableConfirm)
 	}
 	payload["work_pools"] = pools
 	payload["work_pool_memberships"] = memberships

@@ -494,21 +494,14 @@ offset: params.offset || 0,
         assert.notDeepEqual(await taskOrder(), earliest)
         await sortButton.press('Enter')
         assert.deepEqual(await taskOrder(), originalOrder)
-        await frame.getByRole('button', { name: '全部任务', exact: true }).click()
-        await frame.getByRole('button', { name: '查流程与异常', exact: true }).click()
-        const trackingViews = frame.locator('.task-tracking-tabs')
-        await trackingViews.evaluate((node) => { node.dataset.stableControl = 'tracking-toolbar' })
-        for (const kind of ['tracking', 'exceptions', 'tracking']) {
-          await trackingViews.locator(`[data-value="${kind}"]`).click()
-          const centers = await frame.locator('.tracking-command-row').evaluate((node) => (
-            ['.task-tracking-tabs', '[role="group"]', '.search'].map((selector) => {
-              const box = node.querySelector(selector).getBoundingClientRect()
-              return box.top + box.height / 2
-            })
-          ))
-          assert(Math.max(...centers) - Math.min(...centers) <= 2, JSON.stringify(centers))
-          assert.equal(await trackingViews.getAttribute('data-stable-control'), 'tracking-toolbar')
-        }
+        await frame.getByRole('button', { name: '任务查询', exact: true }).click()
+        assert.equal(await frame.getByRole('button', { name: '查流程与异常', exact: true }).count(), 0)
+        const summarySwitch = frame.getByRole('button', { name: '按单据汇总', exact: true })
+        await summarySwitch.click()
+        await frame.getByRole('table', { name: '按单据汇总的任务列表', exact: true }).waitFor()
+        assert.equal(await summarySwitch.getAttribute('aria-pressed'), 'true')
+        await summarySwitch.click()
+        await frame.locator('.task-board-table').waitFor()
       },
     },
   ]

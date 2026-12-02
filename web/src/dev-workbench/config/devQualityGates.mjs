@@ -773,6 +773,7 @@ function normalizeServerEvidence(evidence) {
       'reports',
       'kind',
       'status',
+      ...(evidence?.topology === undefined ? [] : ['topology']),
     ],
     'quality server evidence'
   )
@@ -797,6 +798,29 @@ function normalizeServerEvidence(evidence) {
   const history = normalizeServerEvidenceHistory(evidence.history)
   const jobs = evidence.jobs.map(normalizeServerEvidenceJob)
   const jobGuides = evidence.jobGuides.map(normalizeServerEvidenceJobGuide)
+  if (evidence.topology !== undefined) {
+    const { topology } = evidence
+    assertExactKeys(topology, ['status', 'jobs', 'scope'], 'CI topology')
+    const configured = topology.scope === 'configuration'
+    if ((!configured && (topology.scope !== 'observed' || !pipeline)) ||
+      !['available', 'partial', 'unavailable'].includes(topology.status) || !Array.isArray(topology.jobs) || topology.jobs.length > 100) {
+      throw new Error('CI topology is invalid')
+    }
+    const names = new Set((configured ? topology.jobs : jobs).map(({ name }) => safeText(name, 'CI topology job name', { max: 120 })))
+    if (
+      (topology.status === 'unavailable' ? topology.jobs.length !== 0 : topology.jobs.length !== names.size) ||
+      new Set(topology.jobs.map(({ name }) => name)).size !== topology.jobs.length) {
+      throw new Error('CI topology is invalid')
+    }
+    for (const item of topology.jobs) {
+      assertExactKeys(item, ['name', 'known', 'needs'], 'CI job dependencies')
+      if (!names.has(item.name) || typeof item.known !== 'boolean' || !Array.isArray(item.needs) ||
+        (!item.known && item.needs.length > 0) || (topology.status === 'available' && !item.known) ||
+        new Set(item.needs).size !== item.needs.length || item.needs.some((name) => !names.has(name) || name === item.name)) {
+        throw new Error('CI job dependencies are invalid')
+      }
+    }
+  }
   if (
     (['passed', 'docs_passed', 'running', 'failed'].includes(evidence.status) &&
       !pipeline) ||
@@ -1384,6 +1408,7 @@ export function buildQualityGateCoverageMatrix(categories) {
 
 export function formatQualityGateDuration(durationMs) {
   if (!Number.isFinite(durationMs) || durationMs < 0) return '尚无可用耗时记录'
+  if (durationMs > 0 && durationMs < 1000) return `${durationMs} 毫秒`
   const totalSeconds = Math.floor(durationMs / 1000)
   const hours = Math.floor(totalSeconds / 3600)
   const minutes = Math.floor((totalSeconds % 3600) / 60)

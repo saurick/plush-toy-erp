@@ -15,41 +15,25 @@
   min-height: 46px;
 }
 
-.mobile-workspace-task-views,
-.mobile-workspace-tracking-views {
-  margin: 6px 12px 0;
-}
-.mobile-workspace-tracking-views {
-  margin-top: 4px;
-}
 .mobile-workspace-task-views {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 2px;
+  margin: 2px 12px 0;
 }
 .mobile-workspace-task-views .erp-sliding-tab-list {
   min-width: 0;
   flex: 1 1 0;
 }
-.mobile-workspace-task-actions {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-  gap: 6px;
+.mobile-workspace-task-search {
   margin-inline-start: auto;
 }
-.mobile-workspace-task-actions > .mobile-workspace-tracking-action.ant-btn {
+.mobile-workspace-source-back.ant-btn {
   flex: 0 0 auto;
   min-height: 44px;
   padding-inline: 4px;
 }
-.mobile-workspace-task-views[hidden],
-.mobile-workspace-tracking-views[hidden] {
-  display: none;
-}
-.mobile-workspace-task-views .erp-sliding-tab-list > [role='tab'],
-.mobile-workspace-tracking-views .erp-sliding-tab-list > [role='tab'] {
+.mobile-workspace-task-views .erp-sliding-tab-list > [role='tab'] {
   min-height: 44px;
   min-inline-size: max-content;
   display: flex;
@@ -61,24 +45,9 @@
 }
 
 @media (max-width: 350px) {
-  .mobile-workspace-task-views:has(.mobile-workspace-tracking-action) {
-    flex-wrap: wrap;
-    row-gap: 0;
-  }
-  .mobile-workspace-task-views:has(.mobile-workspace-tracking-action) .erp-sliding-tab-list {
-    flex-basis: min(184px, 100%);
-  }
   .mobile-workspace-task-views .erp-sliding-tab-list > [role='tab'] {
     padding-inline: 3px;
   }
-}
-
-.mobile-workspace-exceptions {
-  margin: 0 12px 12px;
-}
-
-.mobile-workspace-exceptions .workflow-exceptions {
-  gap: 8px;
 }
 
 .mobile-workspace-navigation {
@@ -90,18 +59,6 @@
 .mobile-workspace-navigation[hidden],
 .mobile-task-list-toolbar[hidden] {
   display: none;
-}
-
-.mobile-workspace-exceptions .workflow-exceptions__controls,
-.mobile-workspace-exceptions .workflow-exceptions__detail-header {
-  position: sticky;
-  top: 0;
-  z-index: 4;
-  background: var(--erp-page-bg);
-}
-
-.mobile-workspace-exceptions .workflow-exceptions__detail-header {
-  padding-block: 6px;
 }
 
 .mobile-task-source-summary__assignee {
@@ -1778,10 +1735,6 @@
 
 .mobile-role-tasks-page--detail .workflow-task-current:not(.workflow-task-current--numbered):not(.workflow-task-current--facts) {
   padding: 14px;
-}
-
-.mobile-role-tasks-page--detail .workflow-task-event-trail--compact {
-  border-top: 1px solid var(--erp-border);
 }
 
 .mobile-role-tasks-page--detail .mobile-role-action-bar {

@@ -39,6 +39,7 @@ export function buildVersionWorkspace({
   changeTablePage,
   clearOperationHistoryFilters,
   databaseRebuildPanel,
+  deploymentTopology,
   deliveryProviderName,
   filteredHistoryOperations,
   hasOperationHistoryFilters,
@@ -80,6 +81,7 @@ export function buildVersionWorkspace({
           aria-label="版本与部署"
         >
           {activeView === DEV_VERSION_CENTER_VIEW_VERSIONS ? notices : null}
+          {deploymentTopology}
           <Card
             title="版本与制品"
             className="erp-dev-version-table-card"

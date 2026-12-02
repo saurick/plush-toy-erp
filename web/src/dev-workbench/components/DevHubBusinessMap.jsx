@@ -41,7 +41,7 @@ export default function DevHubBusinessMap() {
       description="按业务领域进入链路，或展开当前链路的直接交接。"
       tools={(
         <DevReadingLink to={`${DEV_FLOW_EXPLORER_ROUTE}?library=all`} fromLabel="业务地图">
-          打开节点目录
+          查看节点输入与输出
         </DevReadingLink>
       )}
     >

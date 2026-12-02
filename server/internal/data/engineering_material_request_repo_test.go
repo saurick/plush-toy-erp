@@ -179,6 +179,11 @@ func TestEngineeringMaterialRequestApprovalAndPurchaseGeneration(t *testing.T) {
 	in.ActorID = 33
 	note := "用料已核对"
 	in.Note = &note
+	financeTask := materialWorkflowTask(t, ctx, client, biz.WorkflowMaterialFinanceReviewGroup, request.ID, "ready")
+	bossTask := materialWorkflowTask(t, ctx, client, biz.WorkflowMaterialBossReviewGroup, request.ID, "done")
+	in.WorkflowTaskID = financeTask.ID
+	in.ExpectedTaskVersion = financeTask.Version
+	beforeEvents := client.WorkflowTaskEvent.Query().Where(workflowtaskevent.TaskID(financeTask.ID)).CountX(ctx)
 	approved, err := f.uc.ReviewEngineeringMaterialRequest(ctx, in)
 	if err != nil {
 		t.Fatal(err)
@@ -193,10 +198,26 @@ func TestEngineeringMaterialRequestApprovalAndPurchaseGeneration(t *testing.T) {
 		t.Fatalf("approval replay duplicated orders: %v", err)
 	}
 	changedNote := "不同的审核意见"
-	changed := *in
-	changed.Note = &changedNote
-	if _, err := f.uc.ReviewEngineeringMaterialRequest(ctx, &changed); !errors.Is(err, biz.ErrMaterialRequestConflict) {
-		t.Fatalf("different approval intent replayed: %v", err)
+	for _, test := range []struct {
+		name   string
+		change func(*biz.EngineeringMaterialReview)
+	}{
+		{"changed note", func(in *biz.EngineeringMaterialReview) { in.Note = &changedNote }},
+		{"wrong source version", func(in *biz.EngineeringMaterialReview) { in.ExpectedVersion = approved.Version }},
+		{"wrong task", func(in *biz.EngineeringMaterialReview) { in.WorkflowTaskID = bossTask.ID }},
+		{"wrong task version", func(in *biz.EngineeringMaterialReview) { in.ExpectedTaskVersion++ }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			changed := *in
+			test.change(&changed)
+			if _, err := f.uc.ReviewEngineeringMaterialRequest(ctx, &changed); !errors.Is(err, biz.ErrMaterialRequestConflict) {
+				t.Fatalf("different approval intent replayed: %v", err)
+			}
+		})
+	}
+	if client.PurchaseOrder.Query().Where(purchaseorder.EngineeringMaterialRequestID(request.ID)).CountX(ctx) != 2 ||
+		client.WorkflowTaskEvent.Query().Where(workflowtaskevent.TaskID(financeTask.ID)).CountX(ctx) != beforeEvents+1 {
+		t.Fatal("approval replay duplicated the purchase result or completion event")
 	}
 
 	if client.InventoryTxn.Query().CountX(ctx) != 0 || client.PurchaseReceipt.Query().CountX(ctx) != 0 {

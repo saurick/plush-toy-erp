@@ -13,11 +13,6 @@ import {
 import { RpcTransport } from '../../common/consts/rpcMethods.generated.mjs'
 import { DEV_SYSTEM_ARCHITECTURE_KEY, DEV_SYSTEM_ARCHITECTURE_SUMMARY } from './devSystemArchitecture.mjs'
 
-export const DEV_DEVELOPMENT_RESOURCES_VIEWS = Object.freeze([
-  { value: 'tools', label: '工具清单' },
-  { value: 'relationships', label: '项目关系图' },
-])
-
 export const DEV_PROJECT_GRAPH_TOPIC_GROUPS = Object.freeze([
   { label: '项目与目录', examples: ['overview', DEV_SYSTEM_ARCHITECTURE_KEY, 'tree', 'forest'] },
   { label: '开发与交付', examples: ['ci', 'delivery', 'integration'] },

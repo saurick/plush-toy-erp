@@ -21,6 +21,10 @@ test("generated dictionary keeps physical string types distinct from application
     ).type,
     "numeric(20,6)",
   );
+  assert.equal(
+    fields.find(({ table, column }) => table === "bom_items" && column === "quantity").type,
+    "numeric",
+  );
 });
 
 test("PostgreSQL metadata comparison rejects missing, extra, duplicate, type and nullability drift", () => {
@@ -33,6 +37,7 @@ test("PostgreSQL metadata comparison rejects missing, extra, duplicate, type and
       type: "numeric(20,6)",
       nullable: false,
     },
+    { table: "sample", column: "quantity", type: "numeric", nullable: false },
   ];
   const actual = [
     {
@@ -57,9 +62,17 @@ test("PostgreSQL metadata comparison rejects missing, extra, duplicate, type and
       numeric_scale: 6,
       is_nullable: "NO",
     },
+    {
+      table_name: "sample",
+      column_name: "quantity",
+      data_type: "numeric",
+      numeric_precision: null,
+      numeric_scale: null,
+      is_nullable: "NO",
+    },
   ];
   assert.deepEqual(assertPostgresColumnMetadata(actual, expected), {
-    columns: 3,
+    columns: 4,
     columnNamesMatched: true,
     postgresTypesMatched: true,
     nullabilityMatched: true,
@@ -84,6 +97,11 @@ test("PostgreSQL metadata comparison rejects missing, extra, duplicate, type and
     const changed = structuredClone(actual);
     change(changed);
     assert.throws(() => assertPostgresColumnMetadata(changed, expected));
+  }
+  for (const field of ["numeric_precision", "numeric_scale"]) {
+    const partial = structuredClone(actual);
+    partial[3][field] = 6;
+    assert.throws(() => assertPostgresColumnMetadata(partial, expected), /incomplete PostgreSQL numeric metadata/);
   }
   assert.throws(() => assertPostgresColumnMetadata([], []));
 });

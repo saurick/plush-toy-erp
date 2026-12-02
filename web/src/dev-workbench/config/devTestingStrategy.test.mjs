@@ -95,3 +95,17 @@ test('测试方式章节不会混入证据分类或后续章节的表格', () =>
   assert.deepEqual(guide.methods.rows, [['逻辑', '状态', '单元', '内存']])
   assert.deepEqual(guide.evidence.rows, [['真机', '实际机型', '系统输入', '其他机型']])
 })
+
+test('测试方式从同章节的多个表块按正式表头定位', () => {
+  const source = `## 测试方式 / Test Methods
+
+| 想核对的结果 | 证据来源 |
+| --- | --- |
+| 页面变化 | 浏览器回执 |
+
+| 测试方式 | 适用场景 | 当前入口 | 结果边界 |
+| --- | --- | --- | --- |
+| 合同 | 接口 | 固定脚本 | 隔离证据 |
+`
+  assert.deepEqual(parseDevTestingStrategyGuide(source).methods.rows, [['合同', '接口', '固定脚本', '隔离证据']])
+})

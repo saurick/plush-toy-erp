@@ -107,7 +107,7 @@
   .erp-compact-field-table__fields {
     position: static;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: var(--erp-compact-field-columns, repeat(2, minmax(0, 1fr)));
     gap: 10px 12px;
     padding: 12px 0;
   }

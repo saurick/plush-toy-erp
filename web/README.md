@@ -85,7 +85,7 @@ pnpm install
 
 「业务梳理 → 岗位与任务 → 任务清单」（`/__dev/task-handling`）通过筛选、任务清单与同行详情核对岗位和两端支持范围，复用正式目录及共享分类；同权限下电脑覆盖手机办理能力。页面参数与清空合同见[任务办理](../docs/engineering/研发效能工作台设计.md#task-handling)。
 
-「业务梳理 → 规则与事实」（`/__dev/business-rules`）集中查看状态流转、流程定义、事实规则与财务口径，复用业务链的同一目录。「流程探索 → 履约与关系」包含订单全流程、异常处理与财务关联概览，实际记录在实例跟踪查看。从环节和异常详情可直接进入流程探索，在对应动作中查规则、验证证据及实测报告。关联入口携带当前对象与筛选进入规则；返回恢复原选择、滚动及焦点。红冲与核销展示不可变记录的引用关系，规则说明不提供改状态或业务写入。合同见[定义目录与状态规则](../docs/engineering/研发效能工作台设计.md#定义目录与状态规则)。
+「业务梳理 → 规则与事实」（`/__dev/business-rules`）集中查看状态流转、流程定义、事实规则与财务口径，复用业务链的同一目录。「流程探索 → 履约与关系」包含订单全流程、异常处理、财务关联概览和[输入输出端口](/__dev/status-flows?flow_tab=ports)。端口页按节点查阅直接关系，实际记录在实例跟踪查看。从环节和异常详情可直接进入流程探索，在对应动作中查规则、验证证据及实测报告。关联入口携带当前对象与筛选进入规则；返回恢复原选择、滚动及焦点。红冲与核销展示不可变记录的引用关系，规则说明不提供改状态或业务写入。合同见[定义目录与状态规则](../docs/engineering/研发效能工作台设计.md#定义目录与状态规则)。
 
 [流程探索](/__dev/flow-explorer)支持从全图选链路、按岗位或节点查看上下游、进入规则及审批路径。范围、布局和备注可恢复，跨链返回保留阅读位置。「更多」可导出当前范围的 PNG 或 SVG。节点、关系和保存规则见[流程探索设计](../docs/engineering/研发效能工作台设计.md#business-chain-design-draft)。
 
@@ -97,23 +97,29 @@ pnpm install
 
 主应用、独立工作台及控件局部预览的 Ant Design 基线统一由 [`src/common/theme/erpAntdTheme.mjs`](src/common/theme/erpAntdTheme.mjs) 提供，入口只选择设备和工作台规格；局部预览的 CSS 变量复用同一色板，浮层保留预览作用域，页面布局继续由所属模块维护。
 
+工作台正文、表格辅助信息、说明和代码至少 14px。紧凑页头先合并重复标题和留白，按实际宽度换行，保留主动作与失败信息。页签切换独立内容，分段切换表达方式，筛选缩小当前范围。[页面组合](../docs/product/ui-design/交互设计说明.md#workbench-patterns)
+
 工作台与 ERP 的节点图标、业务域分类及状态色按[可视化语义](../docs/engineering/可视化表达规范.md#visual-semantics)统一。[`DiagramNodeIcon`](src/common/components/diagram/DiagramNodeIcon.jsx) 和 [`diagramSemantics.mjs`](src/common/components/diagram/diagramSemantics.mjs) 复用本地 Ant Design 图标；Mermaid、流程探索和 ERP 状态标签使用同一套语义，编号步骤与统计数据点保持原有简洁表达。
 
 ### 研发资源与接口证据
 
-研发资源目录保留“工具清单 / 项目关系图”两个同级页签；`/__dev/development-resources?view=relationships` 默认按项目与目录、开发与交付、权限与业务选择主题，也可切换为按图模型浏览 DAG、有向有环图、无向关联和树／森林。点选节点查看关系；“接口契约与接入边界”示例共用生成的 RPC 入口标签，链接实际接口、授权和质量依据，外部接入明确标为待建设。
+研发工具从「工作总览 → 工具目录」查找。[项目关系图](/__dev/development-resources?view=relationships)可按主题或图模型查资料，打开[系统架构总览](/__dev/development-resources?view=relationships&example=architecture)后按分区查看节点、直接关系和原始依据。原 `/__dev/product-engineering?view=relationships` 地址继续保留查询和章节。
 
 图、分类和节点解释同源，模型、示例、节点及引用选项写入 URL；缩放、布局切换、全屏和正式依据入口继续复用现有能力。具体边界见[开发资源入口](../docs/engineering/研发效能工作台设计.md#development-resources)。
 
 「研发资源 → 文档与规范 → 项目 Skill」（`/__dev/project-skills`）按当前仓库 Skill 的适用任务检索，在同页选择执行专题，直接查看流程图及每一步的前置条件、具体操作、完成标准和失败处理。左侧使用工作台共用目录切换 Skill。节点依据进入项目文档查看器，刷新与返回保留专题和步骤。来源、健康检查和维护合同见[项目 Skill](../docs/engineering/研发效能工作台设计.md#project-skills)。
 
-「研发资源 → 接口与数据 → 接口与集成」（`/__dev/integration`）同时出现在默认工具清单。页面使用“接口清单 / 本轮变更 / 接入指引”三个同级页签，默认查看接口；接入指引直接读取正式规范并支持原文定位，边界图在指引页直接显示。页签选择写入 URL，切换保留筛选与分页。
+「研发资源 → 接口与数据」提供接口目录、架构与数据、接入核对、本轮变更。架构与数据提供采购入库请求时序、Ent 实体关系和采购、库存、应付的数据血缘。接入核对读取正式指引及验证情况。视图、筛选和分页可恢复。
 
 页面从公共契约生成物读取接口清单，支持业务域、中文名称及用途搜索、分页和方法详情；中文目录覆盖当前生成清单，方法抽屉在清单内展开并高亮对应行，保留上方筛选上下文；关联已有只读权限登记、正式 API 合同与回归来源；字段合同优先读取正式方法章节，其余方法展示同源生成的源码读取索引及明确的待核对边界，缺失和读取失败分别标注。筛选、分页、详情及辅助边界图的节点选择随 URL 恢复。
 
 质量门禁按需读取，整体结果不代表逐接口验证；不另维护接口或测试结果台账。范围见[接口与集成](../docs/engineering/研发效能工作台设计.md#接口与集成-__devintegration)。
 
-「业务梳理 → 能力与变更 → 需求变更」在专用 PostgreSQL 保存需求、确认决定和修改历史。本机在 `server/` 执行 `make workbench`，在同一个终端启动 `15202` 的独立工作台和专用库并查看日志。ERP 停机时仍可登记和查阅需求。[工作台启动与专用数据库](../server/deploy/workbench/README.md#workbench-change-database)
+<a id="local-workbench-start"></a>
+
+#### 启动独立工作台
+
+本机在 `server/` 执行 `make workbench`，在同一终端启动 `15202` 的工作台和专用 PostgreSQL 并查看日志。「能力与变更 → 需求变更」保存需求、决定和修改历史。ERP 停机时仍可登记和查阅需求。[启动与专用数据库](../server/deploy/workbench/README.md#workbench-change-database)
 
 ### 独立部署与登录
 
@@ -159,6 +165,8 @@ PLUSH_DEV_WORKBENCH_ACCESS=private-network
 ### 源码热更新、重启与验证副本
 
 所有开发入口直接加载当前工作区的 React / CSS 源文件并支持热更新，重启后不会用历史固定制品覆盖登录页或业务页。`pnpm start:restart` / `pnpm restart` 对应主端口 `5175`，使用 `15200` 客户入口时运行 `pnpm restart:yoyoosun`。在 `server/` 执行 `make workbench` 管理 `15202` 的独立工作台。
+
+ERP 的依赖预构建从电脑和手机共用的 `index.html` 扫描。独立工作台使用 `workbench.html`。
 
 人工启动、重启与复用已有服务均共用浏览器策略：macOS 有同服务页签时保留当前页面，没有时自动后台打开；跨平台边界及显式浏览器设置见[前端脚本](scripts/README.md#本地启动与进程范围)。停止前端使用 `pnpm stop` / `pnpm stop:yoyoosun`，后端仍独立管理。
 
@@ -251,7 +259,7 @@ STYLE_L1_SCENARIOS=business-menu-groups-desktop pnpm style:l1
 
 工作台「研发资源 → 接口与数据 → 接口与集成」的“读取场景运行证据”复用既有隔离数据库门禁报告，查看上下游模拟闭环及其他接入场景的实际结果、源码身份和清理结果；历史与当前证据分开显示，方法详情只说明所关联场景，不外推为全部接口覆盖。
 
-本机和独立工作台的「质量验证 → 验证总览」均打开只读总览。「CI 与门禁 → CI 与服务器」按当前提交读取 GitLab 的测试报告与覆盖率，「浏览器作业」查看同一流水线的作业。各目标的运行版本和回执从「交付实施 → 版本与环境 → 环境核验」进入。各专项及历史报告沿用已保存的源码身份和运行范围。入口和方法见[工作台报告入口](../docs/engineering/研发效能工作台设计.md#testing-workbench)及[测试策略](../docs/product/自动化测试策略.md#test-methods)。
+本机和独立工作台的「质量验证 → 验证总览」均打开只读总览。「工作总览」提供任务入口、工具目录和最近活动。「CI 与门禁 → 流水线」按当前提交读取 GitLab 的测试报告与覆盖率，「浏览器作业」查看同一流水线的作业。各目标的运行版本和回执从「交付实施 → 版本与环境 → 环境核验」进入。各专项及历史报告沿用已保存的源码身份和运行范围。入口和方法见[工作台报告入口](../docs/engineering/研发效能工作台设计.md#testing-workbench)及[测试策略](../docs/product/自动化测试策略.md#test-methods)。
 
 接口差异、检查结果、样例执行和暂存范围统一在“接口与集成 → 本轮变更”查看。当前结论按源码身份匹配后的回执判断，历史结果按需查看。
 
@@ -261,7 +269,7 @@ STYLE_L1_SCENARIOS=business-menu-groups-desktop pnpm style:l1
 
 报告保留候选版本与源码匹配状态；操作与读取合同见 [测试入口](../docs/engineering/研发效能工作台设计.md#pressure-workbench)，档位和维护方法见 [压力测试说明](../scripts/qa/README.md#pressure-testing)。
 
-版本发布页的“操作指引”在当前标签页进入 `/__dev/version-center/guide`。章节目录直接列出各小节，正文支持同页跳转。地址栏保留章节锚点，支持直接访问与刷新，长内容随整页滚动。阅读不依赖实时发布或目标状态，见[版本发布说明](../docs/engineering/研发效能工作台设计.md#版本发布与部署中心-__devversion-center)。
+[发布指引](/__dev/version-center/guide)支持章节直达、刷新与同页跳转。阅读独立于实时发布或目标状态。[发布与交付顺序](../docs/部署约定.md#固定版本交付路径--delivery-flow)
 
 效能工作台的状态、流程、业务关系、权限及文档图统一复用共享 Mermaid 查看器。业务目录通过 `BusinessFlowDiagram` 生成 flowchart，保留节点点选、规则详情、筛选与返回上下文；17 环节总链分三段展示，主数据启停、分类与事实规则使用同源图。首次显示即适应全图，视图切换及容器尺寸变化时继续自动适配；手动缩放、适配宽度和重置由用户控制。共享交互与打印边界见 [可视化表达规范](../docs/engineering/可视化表达规范.md#图形与交互--presentation)。
 

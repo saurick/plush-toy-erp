@@ -636,7 +636,8 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         sourceRefs: ['server/internal/data/production_material_return.go'],
       }),
       chainEdge('production_completion', 'finished_goods_lot', '入成品仓，尚未满足发货条件', 'posts_fact', {
-        action: 'InventoryUsecase.CreateInventoryTxn',
+        action: 'ProductionFactUsecase.PostProductionFact',
+        condition: '正式成品入库与成品批次、库存流水在同一生产过账事务中生效。',
         factBoundary: 'inventory_txn_and_lot',
         sourceRefs: ['server/internal/data/operational_fact_production_repo.go'],
       }),
@@ -646,13 +647,13 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         sourceRefs: ['server/internal/data/production_wip_quality_inspection_repo_test.go'],
       }),
       chainEdge('finished_quality', 'packaging_confirmation', '质量条件满足后确认包装用料', 'requires', {
-        action: 'ProductionOrderUsecase.ConfirmProductionWIPPackagingMaterial',
+        action: 'ProductionWIPUsecase.ConfirmProductionWIPPackagingMaterial',
         readingLabel: '检验合格',
         factBoundary: 'production_wip_and_packaging_confirmation',
         sourceRefs: ['server/internal/biz/production_wip.go'],
       }),
       chainEdge('packaging_confirmation', 'packaging_execution', '仓库完成查货与包装', 'posts_fact', {
-        action: 'ProductionOrderUsecase.StartProductionWIPOperation / CompleteProductionWIPOperation',
+        action: 'ProductionWIPUsecase.StartProductionWIPOperation / CompleteProductionWIPOperation',
         factBoundary: 'production_wip',
         sourceRefs: ['server/internal/data/production_finished_goods_readiness.go'],
       }),
@@ -769,7 +770,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         }
       ),
       chainEdge('outsourcing_order', 'outsourcing_stage', '工序回货与验收', 'posts_fact', {
-        action: 'ProductionOrderUsecase.ReceiveProductionWIPOutsourcingReturn / InventoryUsecase.PassQualityInspection',
+        action: 'ProductionWIPUsecase.ReceiveProductionWIPOutsourcingReturn / InventoryUsecase.PassQualityInspection',
         factBoundary: 'production_wip',
         sourceRefs: ['server/internal/data/production_wip_repo.go', 'server/internal/data/outsourcing_order_settlement.go'],
       }),
@@ -975,15 +976,16 @@ const BUSINESS_CHAIN_DEFINITIONS = [
     ],
     [
       chainEdge('payment_order', 'finance_payment_process', '财务登记订单首款并申请审批', 'starts_process', {
-        action: 'OperationalFactUsecase.CreateFinancePayment',
+        action: 'customer_config.start_finance_payment_approval_process',
+        condition: '先登记首款草稿，再用同一收付款单启动审批。重复操作沿已有草稿和流程回执恢复。',
         factBoundary: 'order_advance_cash_without_receivable_or_payable',
-        sourceRefs: ['server/internal/data/finance_payment_balance_repo.go'],
+        sourceRefs: ['server/internal/data/finance_payment_balance_repo.go', 'server/internal/service/jsonrpc_customer_config_exception_process.go'],
       }),
       chainEdge('finance_payment', 'finance_payment_process', '可退余额另建退款单并重新审批', 'starts_process', {
-        action: 'OperationalFactUsecase.CreateFinancePayment',
-        condition: '原款已过账，退回同一往来方与币种，金额不超过可用余额',
+        action: 'customer_config.start_finance_payment_approval_process',
+        condition: '原款已过账，退回同一往来方与币种，金额不超过可用余额。先登记独立退款草稿，再对该单启动审批。',
         factBoundary: 'separate_refund_cash_with_original_payment_reference',
-        sourceRefs: ['server/internal/data/finance_payment_balance_repo.go'],
+        sourceRefs: ['server/internal/data/finance_payment_balance_repo.go', 'server/internal/service/jsonrpc_customer_config_exception_process.go'],
       }),
       chainEdge('finance_allocation', 'finance_payment', '撤销抵扣恢复可用余额', 'reverses', {
         action: 'OperationalFactUsecase.ReverseFinanceAllocation',
@@ -996,9 +998,10 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         '创建收付款并审批',
         'starts_process',
         {
-          action: 'OperationalFactUsecase.CreateFinancePayment',
+          action: 'customer_config.start_finance_payment_approval_process',
+          condition: '先按真实应收或应付登记结算款草稿，再对该收付款单启动审批。',
           factBoundary: 'finance_payment_source_document',
-          sourceRefs: ['server/internal/biz/finance_payment.go'],
+          sourceRefs: ['server/internal/biz/finance_payment.go', 'server/internal/service/jsonrpc_customer_config_exception_process.go'],
         }
       ),
       chainEdge(
@@ -1214,7 +1217,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         '调拨确认过账',
         'posts_fact',
         {
-          action: 'InventoryUsecase.PostInventoryOperation',
+          action: 'InventoryOperationUsecase.PostInventoryOperation',
           condition:
             '仅调拨草稿，核对来源、目标仓及可用库存。',
           factBoundary: 'inventory_txn_and_lot',
@@ -1455,7 +1458,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         '满足后续工序与检验条件后，另行形成事实',
         'derives',
         {
-          action: 'ProductionOrderUsecase.ApplyProductionWIPAction',
+          action: 'ProductionWIPUsecase.ApplyProductionWIPAction',
           factBoundary: 'later_normal_production_fact_only',
           sourceRefs: [
             'server/internal/biz/production_wip.go',
@@ -1635,9 +1638,10 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         '同步库存隔离或扣减',
         'posts_fact',
         {
-          action: 'InventoryUsecase.CreateInventoryTxn',
+          action: 'OutsourcingFactUsecase.PostOutsourcingReturnDisposition',
+          condition: '库存调整随委外回货处置单在同一事务中过账。',
           factBoundary: 'inventory_txn_and_lot',
-          sourceRefs: ['server/internal/biz/inventory.go'],
+          sourceRefs: ['server/internal/biz/outsourcing_return_disposition.go', 'server/internal/data/outsourcing_return_disposition_repo.go'],
         }
       ),
     ]

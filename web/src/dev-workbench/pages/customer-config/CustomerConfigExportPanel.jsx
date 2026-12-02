@@ -5,7 +5,7 @@ import { WorkbenchSection, WorkbenchToolbar } from '../../components/WorkbenchPa
 import CustomerConfigDeclarationTable from './CustomerConfigDeclarationTable.jsx'
 import { buildCustomerConfigDeclarationExport } from './customerConfigDeclarationExport.mjs'
 import { buildCustomerConfigDeclarationPreview } from './customerConfigDeclarationPreview.mjs'
-import { downloadCustomerConfigFile } from './customerConfigDownload.mjs'
+import { downloadBlob } from '@/common/utils/downloadBlob.mjs'
 
 const { Text } = Typography
 const VIEWS = [
@@ -48,7 +48,7 @@ export default function CustomerConfigExportPanel({ overview, onBack, disabled }
 
   const download = () => {
     try {
-      downloadCustomerConfigFile(new Blob([json], { type: 'application/octet-stream' }), filename)
+      downloadBlob(new Blob([json], { type: 'application/octet-stream' }), filename)
       setStatus('ready')
     } catch {
       setStatus('error')

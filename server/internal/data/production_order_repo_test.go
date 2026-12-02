@@ -20,8 +20,17 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+type productionOrderTestUsecases struct {
+	*biz.ProductionOrderUsecase
+	*biz.ProductionWIPUsecase
+}
+
+func newProductionOrderTestUsecases(repo *productionOrderRepo) *productionOrderTestUsecases {
+	return &productionOrderTestUsecases{biz.NewProductionOrderUsecase(repo), biz.NewProductionWIPUsecase(repo)}
+}
+
 type productionOrderTestFixture struct {
-	uc          *biz.ProductionOrderUsecase
+	uc          *productionOrderTestUsecases
 	data        *Data
 	client      *ent.Client
 	actorID     int
@@ -81,7 +90,7 @@ func prepareProductionOrderRepoTest(t *testing.T, name string, data *Data, clien
 	createProductionWIPRouteProcesses(t, ctx, client)
 	repo := NewProductionOrderRepo(data, log.NewStdLogger(io.Discard))
 	return productionOrderTestFixture{
-		uc: biz.NewProductionOrderUsecase(repo), data: data, client: client, actorID: actor.ID,
+		uc: newProductionOrderTestUsecases(repo), data: data, client: client, actorID: actor.ID,
 		unitID: unitRow.ID, materialID: materialRow.ID, productID: productRow.ID, skuID: skuRow.ID, salesItemID: salesItem.ID, bomID: bom.ID,
 	}
 }

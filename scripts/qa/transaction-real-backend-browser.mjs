@@ -7,8 +7,8 @@ import { pathToFileURL } from "node:url";
 import {
   businessURL,
   flowKey,
-  openMobileTaskCard,
-  openMobileTaskList,
+  openMobileTaskDetail,
+  verifyMobileDesktopTask,
   openMobileSourceTask,
   openDesktopTaskRow,
   assertMobileLayout,
@@ -16,6 +16,9 @@ import {
   selectRow,
   pageAction,
   modal,
+  businessFormPage,
+  taskFormPage,
+  taskFormAction,
   navigate,
   settleRPCPage,
   closePage,
@@ -26,6 +29,7 @@ import {
   faultEvidence,
 } from "./transaction-browser-ui.mjs";
 import { resolveMobileActionLabel } from "../../web/src/erp/mobile/utils/mobileRoleTaskModel.mjs";
+import { financePaymentActionPresentation } from "../../web/src/erp/utils/businessFactActionPresentation.mjs";
 import { workflowTaskActionRequiresReason } from "../../web/src/erp/utils/workflowTaskActionContract.mjs";
 import { waitForFiniteAnimations } from "../../web/scripts/style-l1/browserReadiness.mjs";
 import { correctQualityThroughBrowser } from "./transaction-quality-correction-browser.mjs";
@@ -187,25 +191,6 @@ export function assertTransactionBrowserReport(report) {
   assertProductionShipmentEvidence(report);
 }
 
-async function verifyMobileDesktopTask(page, options, client, task) {
-  const role = task.owner_role_key;
-  assert.equal(task.task_status_key, 'ready');
-  await openMobileTaskList(page, options, role);
-  await page.getByLabel('任务状态', { exact: true }).getByText('待办', { exact: true }).click();
-  await page.getByRole('searchbox').fill(task.source_no);
-  await page.getByRole('searchbox').press('Enter');
-  await openMobileTaskCard(page, task.id);
-  await page.getByTestId('mobile-task-detail-screen').getByRole('button', { name: '查看办理资料', exact: true }).click();
-  const review = page.getByTestId('mobile-task-desktop-review');
-  await expect(review).toBeVisible();
-  await expect(review).toContainText('请在电脑办理');
-  await expect(review.getByRole('button', { name: /确认完成|过账|核销|确认实际收付/u })).toHaveCount(0);
-  const { task: current } = await client.rpc(role, 'workflow', 'get_task', { task_id: task.id });
-  assert.equal(current.version, task.version);
-  assert.equal(current.task_status_key, 'ready');
-  await page.screenshot({ path: path.join(options.outputDir, `mobile-desktop-required-${task.id}.png`), fullPage: true });
-}
-
 export async function completePaymentTask(
   browser,
   options,
@@ -225,7 +210,11 @@ export async function completePaymentTask(
   assert.ok(task, `${role} must have an active task for this payment`);
   if (options.mobile && role === 'finance') {
     const phone = await login(browser, options, role, report);
-    try { await verifyMobileDesktopTask(phone.page, options, client, task); }
+    try {
+      await verifyMobileDesktopTask(phone.page, options, client, task, [
+        '确认收付款执行交接', '确认收款入账', '确认付款入账', '选择应收 / 应付核销',
+      ]);
+    }
     finally { await closePage(phone.page, phone.context); }
     (report.mobileDesktopTasks ??= []).push({ taskID: task.id, paymentID: payment.id, role, unchanged: true });
   }
@@ -233,13 +222,7 @@ export async function completePaymentTask(
   const { page, context } = await login(browser, taskOptions, role, report);
   try {
     if (taskOptions.mobile) {
-      await navigate(page, `${options.baseURL}/m/${role}/tasks`);
-      const search = page.getByRole("searchbox");
-      await search.fill(payment.payment_no);
-      await search.press("Enter");
-      await openMobileTaskCard(page, task.id);
-      const detail = page.getByTestId("mobile-task-detail-screen");
-      await expect(detail).toBeVisible();
+      const detail = await openMobileTaskDetail(page, taskOptions, task);
       await expect(
         detail.getByTestId("mobile-task-attachment-action"),
       ).toBeVisible();
@@ -280,7 +263,7 @@ export async function completePaymentTask(
             button.bottom <= entryLayout.height,
         ),
       );
-      assert.equal(entryLayout.buttons[0].label, "添加附件");
+      assert.equal(entryLayout.buttons[0].label, "添加任务附件");
       assert.equal(entryLayout.buttons[1].label, "选择处理方式");
       const [attachmentButton, processButton] = entryLayout.buttons;
       assert.equal(attachmentButton.y, processButton.y, JSON.stringify(entryLayout));
@@ -361,7 +344,7 @@ export async function completePaymentTask(
       return;
     }
     await navigate(page, `${options.baseURL}/erp/task-board`);
-    const search = page.getByPlaceholder("订单 / 产品 / 物料 / 款号", {
+    const search = page.getByPlaceholder("搜单号、产品、物料", {
       exact: true,
     });
     await search.fill(payment.payment_no);
@@ -371,23 +354,22 @@ export async function completePaymentTask(
     await drawer
       .getByRole("button", { name: "任务办理", exact: true })
       .click();
+    let confirmation = drawer;
     if (role === "finance") {
       await expect(drawer.getByTestId("mobile-task-fact-form")).toBeVisible();
-      await pageAction(drawer, "任务协作");
+      await expect(drawer.getByRole("button", { name: /^(确认(?:收款|付款)入账|选择应收 \/ 应付核销)$/u })).toHaveCount(0);
+      await drawer.getByRole("button", { name: "确认收付款执行交接", exact: true }).click();
+      confirmation = await modal(page, "完成任务");
+    } else {
+      await drawer.getByRole("radio").filter({ hasText: "审批通过" }).click();
+      await drawer.getByRole("textbox", { name: "审批意见", exact: true }).fill("模拟核对收付款来源和金额");
     }
-    await drawer
-      .getByRole("radio")
-      .filter({ hasText: role === "boss" ? "审批通过" : "处理完成" })
-      .click();
-    if (role === "boss")
-      await drawer.locator("textarea").fill("模拟核对收付款来源和金额");
-    await drawer
+    await confirmation
       .getByRole("button", { name: "核对并确认", exact: true })
       .click();
     await clickRPC(page, "complete_task_action", () =>
-      drawer
-        .locator("button:visible")
-        .filter({ hasText: role === "boss" ? /^确认通过$/u : /^确认完成$/u })
+      confirmation
+        .getByRole("button", { name: role === "boss" ? "确认通过" : "确认完成", exact: true })
         .click(),
     );
     const { task: completed } = await client.rpc(role, "workflow", "get_task", {
@@ -416,17 +398,12 @@ async function openFinancePayment(page, options, client, paymentID) {
 async function verifyCompletedPaymentTask(browser, options, client, paymentID, report) {
   const { page, context } = await login(browser, options, 'finance', report);
   try {
-    const { tasks } = await client.rpc('finance', 'workflow', 'list_tasks', { source_type: 'finance_payment', source_id: paymentID, limit: 100 });
-    const own = tasks.filter(task => task.owner_role_key === 'finance');
-    assert.equal(own.length, 1);
-    assert.equal(own[0].task_status_key, 'done');
-    await openMobileTaskList(page, options, 'finance');
-    await page.getByLabel('任务状态', { exact: true }).getByText('已办', { exact: true }).click();
-    await page.getByRole('searchbox').fill(own[0].source_no);
-    await page.getByRole('searchbox').press('Enter');
-    await openMobileTaskCard(page, own[0].id);
-    await expect(page.getByTestId('mobile-task-detail-screen')).toBeVisible();
-    await expect(page.getByRole('button', { name: /^(确认实际收付|选择应收 \/ 应付核销|冲销收付款|登记实际退款)$/u })).toHaveCount(0);
+    const task = await openMobileSourceTask(page, options, client, 'finance', 'finance_payment', paymentID, ['finance_payment_execution']);
+    assert.equal(task.task_status_key, 'done');
+    const workspace = page.getByTestId('mobile-task-fact-form').filter({ visible: true });
+    await expect(workspace).toHaveAttribute('data-readonly', 'true');
+    const action = page.getByTestId('mobile-task-action-screen');
+    await expect(action.getByRole('button', { name: /^(确认收付款执行交接|确认(?:收款|付款)入账|选择应收 \/ 应付核销|冲销(?:收款|付款)入账|登记实际退款)$/u })).toHaveCount(0);
   } finally { await closePage(page, context); }
 }
 
@@ -509,7 +486,7 @@ export async function financeFlow(
     if (advance) {
       await selectOption(
         page,
-        dialog.getByLabel("关联单据", { exact: true }),
+        dialog.getByLabel("单据类型", { exact: true }),
         receipt ? "销售订单" : advanceSourceType === "outsourcing_order" ? "委外合同" : "采购订单",
       );
       await selectOption(
@@ -584,16 +561,18 @@ export async function financeFlow(
     );
     assert.equal(paymentRow(created.id).posted, false);
     await openFinancePayment(page, followupOptions, client, created.id);
+    const posting = financePaymentActionPresentation(created, "post", { cashOnly: advance });
+    let allocation;
     if (!advance) {
       await pageAction(page, "选择应收 / 应付核销");
-      const allocation = await modal(page, "选择核销记录");
+      allocation = await modal(page, "选择核销记录");
       const amount = allocation.locator(
         'input[inputmode="decimal"]:not([disabled])',
       );
       await expect(amount).toHaveCount(1);
       await amount.fill("36");
       await allocation
-        .getByRole("button", { name: "过账并核销", exact: true })
+        .getByRole("button", { name: posting.label, exact: true })
         .click();
       await expect(
         page.getByText(`${fact.fact_no}的本次核销金额超过未核销金额`, {
@@ -610,17 +589,13 @@ export async function financeFlow(
       "customer_config",
       "execute_finance_payment_post",
     );
-    if (advance) await pageAction(page, "确认实际收付");
+    if (advance) await pageAction(page, posting.label);
     else
-      await page
-        .getByRole("dialog")
-        .getByRole("button", { name: "过账并核销", exact: true })
+      await allocation
+        .getByRole("button", { name: posting.label, exact: true })
         .click();
     await expect(
-      page.getByText(
-        advance ? "已重新读取实际收付结果" : "已重新读取收付款过账与核销结果",
-        { exact: true },
-      ),
+      page.getByText(`已重新读取并确认：${posting.success}`, { exact: true }),
     ).toBeVisible();
     assert.equal(lost.state.backendCode, 0);
     await lost.remove();
@@ -700,11 +675,12 @@ export async function financeFlow(
       40304,
     );
     assert.deepEqual(paymentRow(created.id), beforeReverse);
-    await pageAction(page, "冲销收付款");
-    const reverse = await modal(page, "冲销收付款");
+    const reversal = financePaymentActionPresentation(created, "reverse");
+    await pageAction(page, reversal.label);
+    const reverse = await modal(page, reversal.label);
     await reverse.getByLabel("冲销原因", { exact: true }).fill(reason);
     await clickRPC(page, "reverse_finance_payment", () =>
-      reverse.getByRole("button", { name: "确认冲销", exact: true }).click(),
+      reverse.getByRole("button", { name: reversal.label, exact: true }).click(),
     );
     const reversed = paymentRow(created.id);
     assert.equal(reversed.status, "REVERSED");
@@ -897,9 +873,10 @@ async function refundFlow(
     "customer_config",
     "execute_finance_payment_post",
   );
-  await pageAction(postPage, "确认实际收付");
+  const posting = financePaymentActionPresentation(refund, "post", { cashOnly: true });
+  await pageAction(postPage, posting.label);
   await expect(
-    postPage.getByText("已重新读取实际收付结果", { exact: true }),
+    postPage.getByText(`已重新读取并确认：${posting.success}`, { exact: true }),
   ).toBeVisible();
   assert.equal(lost.state.backendCode, 0);
   await lost.remove();
@@ -962,13 +939,14 @@ async function refundFlow(
     40304,
   );
   assert.deepEqual(refundRows(), { rows: 1, posted: 1, amount });
-  await pageAction(page, "冲销收付款");
-  const reverse = await modal(page, "冲销收付款");
+  const reversal = financePaymentActionPresentation(refund, "reverse");
+  await pageAction(page, reversal.label);
+  const reverse = await modal(page, reversal.label);
   await reverse
     .getByLabel("冲销原因", { exact: true })
     .fill(reverseParams.reason);
   await clickRPC(page, "reverse_finance_payment", () =>
-    reverse.getByRole("button", { name: "确认冲销", exact: true }).click(),
+    reverse.getByRole("button", { name: reversal.label, exact: true }).click(),
   );
   const restored = await sourceReadback();
   assert.equal(Number(restored.available_amount), 20);
@@ -1036,10 +1014,16 @@ export async function qualityFlow(browser, options, client, fixture, report) {
   try {
     if (options.mobile) await openMobileSourceTask(page, options, client, 'quality', 'quality_inspection', id, ['handoff_receipt_quality']);
     else await navigate(page, businessURL(options, "quality", "production/quality-inspections"));
-    await assertMobileLayout(page, { ...options, mobile: false });
+    await assertMobileLayout(page, options);
     await selectRow(page, id);
-    await pageAction(page, "判定不合格");
-    const dialog = await modal(page, "判定不合格");
+    if (options.mobile) {
+      await taskFormPage(page, "办理本次质检");
+      await taskFormAction(page, "判定不合格").click();
+    } else await pageAction(page, "判定不合格");
+    const dialog = options.mobile ? await taskFormPage(page, "判定不合格") : await modal(page, "判定不合格");
+    const confirmRejection = options.mobile
+      ? taskFormAction(page, "确认不合格")
+      : dialog.getByRole("button", { name: "确认不合格", exact: true });
     await dialog.getByRole("textbox", { name: /检查项目 1$/u }).fill("尺寸");
     await selectOption(
       page,
@@ -1084,9 +1068,7 @@ export async function qualityFlow(browser, options, client, fixture, report) {
     const beforeInvalid = report.browserRPC.filter(
       (call) => call.method === "reject_quality_inspection",
     ).length;
-    await dialog
-      .getByRole("button", { name: "确认不合格", exact: true })
-      .click();
+    await confirmRejection.click();
     await expect(
       dialog.getByText("估算不良比例须在 0% 到 100% 之间", { exact: true }),
     ).toBeVisible();
@@ -1100,9 +1082,7 @@ export async function qualityFlow(browser, options, client, fixture, report) {
     await percentage.fill("12.50");
     await dialog.getByLabel("判定备注", { exact: true }).fill("模拟尺寸不合格");
     const rejected = (
-      await clickRPC(page, "reject_quality_inspection", () =>
-        dialog.getByRole("button", { name: "确认不合格", exact: true }).click(),
-      )
+      await clickRPC(page, "reject_quality_inspection", () => confirmRejection.click())
     ).quality_inspection;
     assert.equal(rejected.status, "REJECTED");
     assert.equal(Number(rejected.defect_rate_percent), 12.5);
@@ -1136,7 +1116,22 @@ export async function qualityFlow(browser, options, client, fixture, report) {
       rejectedLedger,
       "permission rejection must not change evidence",
     );
-    const correctionResult = await correctQualityThroughBrowser(page, options, report, { request: correction, readState: ledger, key: flowKey(options, "quality") });
+    const correctionEvidence = { request: correction, readState: ledger, key: flowKey(options, "quality") };
+    let correctionResult;
+    if (options.mobile) {
+      const completed = await openMobileSourceTask(page, options, client, "quality", "quality_inspection", id, ["handoff_receipt_quality"]);
+      assert.equal(completed.task_status_key, "done");
+      const workspace = page.getByTestId("mobile-task-fact-form").filter({ visible: true });
+      await expect(workspace).toHaveAttribute("data-readonly", "true");
+      await expect(workspace.locator('[data-business-action-key="quality-correction"], [data-business-action-key="pass"], [data-business-action-key="reject"]')).toHaveCount(0);
+      const correctionOptions = { ...options, mobile: false, fourK: true };
+      const desktop = await login(browser, correctionOptions, "quality", report);
+      try {
+        await navigate(desktop.page, businessURL(correctionOptions, "quality", `production/quality-inspections?quality_inspection_id=${id}`));
+        await selectRow(desktop.page, id);
+        correctionResult = await correctQualityThroughBrowser(desktop.page, correctionOptions, report, correctionEvidence);
+      } finally { await closePage(desktop.page, desktop.context); }
+    } else correctionResult = await correctQualityThroughBrowser(page, options, report, correctionEvidence);
     const recheck = correctionResult.inspection;
     assert.equal(recheck.status, "SUBMITTED");
     assert.equal(recheck.correction_of_inspection_id, id);
@@ -1164,8 +1159,11 @@ export async function qualityFlow(browser, options, client, fixture, report) {
     if (options.mobile) await openMobileSourceTask(page, options, client, 'quality', 'quality_inspection', recheck.id, ['handoff_receipt_quality']);
     else await navigate(page, page.url());
     await selectRow(page, recheck.id);
-    await pageAction(page, "判定合格");
-    const pass = await modal(page, "判定合格");
+    if (options.mobile) {
+      await taskFormPage(page, "办理本次质检");
+      await taskFormAction(page, "判定合格").click();
+    } else await pageAction(page, "判定合格");
+    const pass = options.mobile ? await taskFormPage(page, "判定合格") : await modal(page, "判定合格");
     await pass.getByRole("textbox", { name: /检查项目 1$/u }).fill("尺寸复检");
     for (const index of [0, 1, 2]) {
       await selectOption(
@@ -1190,11 +1188,11 @@ export async function qualityFlow(browser, options, client, fixture, report) {
     await pass
       .getByRole("radio", { name: "0%（未发现不良）", exact: true })
       .check();
-    const passed = (
-      await clickRPC(page, "pass_quality_inspection", () =>
-        pass.getByRole("button", { name: "确认合格", exact: true }).click(),
-      )
-    ).quality_inspection;
+    const confirmPass = options.mobile
+      ? taskFormAction(page, "确认合格")
+      : pass.getByRole("button", { name: "确认合格", exact: true });
+    const passed = (await clickRPC(page, "pass_quality_inspection", () => confirmPass.click())).quality_inspection;
+    await expect(pass).toBeHidden();
     assert.equal(passed.status, "PASSED");
     const ready = ledger();
     assert.equal(ready.lot, "ACTIVE");
@@ -1243,24 +1241,32 @@ export async function inventoryFlow(browser, options, client, fixture, report) {
     await assertMobileLayout(page, options);
     await selectRow(page, fixture.receipt.id);
     await pageAction(page, "确认材料入库");
+    const confirmation = page.locator(".ant-popover:visible");
+    const confirmPosting = confirmation.getByRole("button", { name: "确认材料入库", exact: true });
+    await expect(confirmation.getByRole("button", { name: "返回", exact: true })).toBeVisible();
     const posted = await clickRPC(page, "post_purchase_receipt", () =>
-      page
-        .locator(".ant-popover:visible")
-        .getByRole("button", { name: "确认", exact: true })
-        .click(),
+      confirmPosting.click(),
     );
     assert.equal(posted.purchase_receipt.status, "POSTED");
     assert.deepEqual(ledger(), { balance: 10, txns: 1, net: 10 });
     if (options.mobile) {
       await page.getByRole('button', { name: '核对已入库批次', exact: true }).click();
-      await expect(page.getByTestId('mobile-task-fact-form')).toHaveAttribute('data-handler-mode', 'inventory');
+      const workspace = page.getByTestId('mobile-task-fact-form').filter({ visible: true });
+      await expect(workspace).toHaveAttribute('data-handler-mode', 'inventory');
+      await expect(workspace).toHaveAttribute('data-readonly', 'true');
     } else await navigate(page, businessURL(options, "warehouse", "warehouse/inventory"));
     const balanceID = client.query(
       `SELECT to_json(id) FROM inventory_balances WHERE lot_id=${lotID}`,
     );
     if (options.mobile) {
-      await selectRow(page, balanceID);
-      await expect(page.getByRole("button", { name: /^盘\s*点$/u })).toHaveCount(0);
+      const workspace = page.getByTestId('mobile-task-fact-form').filter({ visible: true });
+      const stock = workspace.getByTestId('mobile-task-business-source');
+      await expect(stock).toBeVisible();
+      await expect(stock).toHaveAttribute('data-record-id', String(balanceID));
+      const quantity = stock.locator('.mobile-task-facts__field').filter({ has: page.locator('dt').getByText('账面数量', { exact: true }) });
+      await expect(quantity.locator('dd')).toHaveText('10');
+      await expect(workspace.getByRole("button", { name: /^盘\s*点$/u })).toHaveCount(0);
+      assert.deepEqual(ledger(), { balance: 10, txns: 1, net: 10 });
       // A completed inbound task only exposes its stock readback. Prepare the
       // new count on desktop; mobile can review the source and desktop-only boundary.
       preparationSession = await login(browser, { ...options, mobile: false }, "warehouse", report);
@@ -1272,8 +1278,8 @@ export async function inventoryFlow(browser, options, client, fixture, report) {
     await row.getByRole("checkbox").check();
     await expect(row.getByRole("checkbox")).toBeChecked();
     await page.getByRole("button", { name: /盘\s*点/u }).click();
-    const dialog = await modal(page, "登记库存盘点");
-    const submit = dialog.getByRole("button", {
+    const form = await businessFormPage(page, "登记库存盘点");
+    const submit = form.getByRole("button", {
       name: "提交盘点复核",
       exact: true,
     });
@@ -1284,22 +1290,22 @@ export async function inventoryFlow(browser, options, client, fixture, report) {
     const before = countWrites();
     await submit.click();
     await expect(
-      dialog.getByText("请填写作业单号", { exact: true }),
+      form.getByText("请填写作业单号", { exact: true }),
     ).toBeVisible();
     assert.equal(countWrites(), before);
-    await dialog
+    await form
       .getByLabel("作业单号", { exact: true })
       .fill(`${fixture.prefix}-COUNT`);
-    await dialog
+    await form
       .getByLabel("业务原因", { exact: true })
       .fill("模拟复核实盘差异");
-    await dialog.getByLabel("实盘数量", { exact: true }).fill("-1");
+    await form.getByLabel("实盘数量", { exact: true }).fill("-1");
     await submit.click();
     await expect(
-      dialog.getByText("实盘数量必须是非负数", { exact: true }),
+      form.getByText("实盘数量必须是非负数", { exact: true }),
     ).toBeVisible();
     assert.equal(countWrites(), before);
-    await dialog.getByLabel("实盘数量", { exact: true }).fill("8");
+    await form.getByLabel("实盘数量", { exact: true }).fill("8");
     const lost = await dropRealResponse(
       page,
       options,
@@ -1314,7 +1320,7 @@ export async function inventoryFlow(browser, options, client, fixture, report) {
     ).toBeVisible();
     assert.equal(lost.state.backendCode, 0);
     await lost.remove();
-    await expect(dialog.getByLabel("实盘数量", { exact: true })).toHaveValue(
+    await expect(form.getByLabel("实盘数量", { exact: true })).toHaveValue(
       "8",
     );
     const created = (
@@ -1323,36 +1329,36 @@ export async function inventoryFlow(browser, options, client, fixture, report) {
     assert.equal(created.status, "DRAFT");
     assert.equal(created.items.length, 1);
     assert.deepEqual(ledger(), { balance: 10, txns: 1, net: 10 });
-    let receipt = page.locator(".erp-inventory-operation-receipt");
+    const receipt = page.locator(".erp-inventory-operation-receipt");
+    const postingLabel = "确认盘点并更新库存";
+    const post = receipt.getByRole("button", { name: postingLabel, exact: true });
     await expect(receipt).toContainText("待审批");
-    await expect(receipt.getByRole("button", { name: /^过\s*账$/u })).toHaveCount(0);
+    await expect(post).toHaveCount(0);
     await postTransactionInventoryCount(client, created, fixture.prefix, {
       post: false,
       beforeExecution: options.mobile ? async (task) => {
-        await verifyMobileDesktopTask(entrySession.page, options, client, task);
+        await verifyMobileDesktopTask(entrySession.page, options, client, task, [postingLabel]);
         assert.deepEqual(ledger(), { balance: 10, txns: 1, net: 10 });
       } : undefined,
     });
     assert.deepEqual(ledger(), { balance: 10, txns: 1, net: 10 });
     await clickRPC(page, "get_inventory_operation", () => receipt.getByRole("button", { name: "重新读取", exact: true }).click());
-    await receipt.getByRole("button", { name: /^过\s*账$/u }).click();
+    await post.click();
+    const countConfirmation = page.locator(".ant-popover:visible");
+    await expect(countConfirmation.getByRole("button", { name: "返回", exact: true })).toBeVisible();
     const result = await clickRPC(page, "execute_inventory_adjustment_post", () =>
-      page
-        .locator(".ant-popover:visible")
-        .getByRole("button", { name: "确认过账", exact: true })
-        .click(),
+      countConfirmation.getByRole("button", { name: postingLabel, exact: true }).click(),
     );
     assert.equal(result.source_readback.status, "POSTED");
     assert.deepEqual(ledger(), { balance: 8, txns: 2, net: 8 });
-    await receipt
-      .getByRole("button", { name: "核对并取消", exact: true })
-      .click();
-    const cancel = await modal(page, "取消库存作业");
+    const reversalLabel = "撤销库存盘点";
+    await receipt.getByRole("button", { name: reversalLabel, exact: true }).click();
+    const cancel = await modal(page, reversalLabel);
     await cancel
-      .getByPlaceholder("请填写取消原因", { exact: true })
+      .getByPlaceholder("请填写业务原因", { exact: true })
       .fill("模拟盘点撤销，恢复原库存");
     const reversed = await clickRPC(page, "cancel_inventory_operation", () =>
-      cancel.getByRole("button", { name: "确认取消", exact: true }).click(),
+      cancel.getByRole("button", { name: reversalLabel, exact: true }).click(),
     );
     assert.equal(reversed.inventory_operation.status, "CANCELLED");
     assert.deepEqual(ledger(), { balance: 10, txns: 3, net: 10 });

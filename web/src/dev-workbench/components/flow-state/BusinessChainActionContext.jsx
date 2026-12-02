@@ -31,7 +31,11 @@ export default function BusinessChainActionContext({ catalog, chain, step, conte
                 {direct.map(({ step: item, status }) => (
                   <li key={item.key}>
                     {renderLink(item)}
-                    {status === 'scheduled' ? <p>已登记的协同交接，按当前流程条件推进。</p> : null}
+                    <p>
+                      {status === 'scheduled'
+                        ? '已登记的协同交接，按当前流程条件推进。'
+                        : '交接对象状态相符，办理前仍须核对其余前置条件。'}
+                    </p>
                     {item.condition ? <p>{item.condition}</p> : null}
                   </li>
                 ))}
@@ -44,7 +48,7 @@ export default function BusinessChainActionContext({ catalog, chain, step, conte
                   {references.map(({ step: item, status }) => (
                     <li key={item.key}>
                       {renderLink(item)}
-                      <p>{status === 'incompatible' ? '产出状态和前置状态无法直接衔接。' : '还需核对前置条件或中间动作。'}</p>
+                      <p>{status === 'incompatible' ? '交接状态和前置状态无法直接衔接。' : '依实际对象核对前置条件或中间动作。'}</p>
                     </li>
                   ))}
                 </ul>

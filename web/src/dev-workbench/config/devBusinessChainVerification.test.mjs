@@ -69,6 +69,25 @@ test('同一对象只有状态或登记调度成立才能直接衔接', () => {
   assert.equal(submit.downstream.find(({ step }) => step.toNodeKey === 'purchase_task').status, 'scheduled')
   const receivable = context('delivery_to_settlement', 'shipped:creates_fact_draft:receivable_draft')
   assert.equal(receivable.upstream.find(({ step }) => step.toNodeKey === 'shipped').status, 'compatible')
+  const purchasePayable = context('purchase_to_inventory', 'purchase_lot:creates_fact_draft:purchase_payable_draft')
+  assert.equal(purchasePayable.upstream.find(({ step }) => step.key === 'purchase_accepted:posts_fact:purchase_lot').status, 'compatible')
+})
+
+test('校验已有对象的三条状态相符关系只可引用，不能当成上游产出', () => {
+  const dependencies = [
+    ['sales_to_production', 'sales_acceptance:requires:effective_bom', 'effective_bom:calls_domain_command:material_request'],
+    ['sales_to_production', 'sales_acceptance:requires:effective_bom', 'effective_bom:creates_source:production_order'],
+    ['production_to_inventory', 'finished_quality:requires:packaging_confirmation', 'packaging_confirmation:posts_fact:packaging_execution'],
+  ]
+  for (const [chainKey, requirementKey, followerKey] of dependencies) {
+    const businessChain = catalog.businessChains.find(({ key }) => key === chainKey)
+    const requirement = businessChain.steps.find(({ key }) => key === requirementKey)
+    const follower = businessChain.steps.find(({ key }) => key === followerKey)
+    const outgoing = describeBusinessChainActionContext(catalog, businessChain, requirement).downstream
+    const incoming = describeBusinessChainActionContext(catalog, businessChain, follower).upstream
+    assert.equal(outgoing.find(({ step }) => step.key === followerKey).status, 'related', followerKey)
+    assert.equal(incoming.find(({ step }) => step.key === requirementKey).status, 'related', requirementKey)
+  }
 })
 
 test('采购审批只展示登记开发库已生效的同一客户政策', () => {

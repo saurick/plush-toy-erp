@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Card, Space, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Space, Tag, Typography } from 'antd'
 import Table from '@/common/components/table/AppTable'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
@@ -10,7 +10,7 @@ import {
 } from '../../../config/devRetention.mjs'
 
 const { Text } = Typography
-export default function BackupRetentionPanel({ retention, stale }) {
+export default function BackupRetentionPanel({ retention, stale, onOpenBackup }) {
   const [environment, setEnvironment] = useState('demo')
   const [page, setPage] = useState(1)
   const rows = retainedBackupRows(retention, environment)
@@ -78,6 +78,11 @@ export default function BackupRetentionPanel({ retention, stale }) {
               title: '生成时间',
               dataIndex: 'createdAt',
               render: (value) => <DevTimestamp value={value} action="生成于" />,
+            },
+            {
+              title: '恢复依据',
+              key: 'recovery',
+              render: (_, row) => <Button type="link" size="small" onClick={(event) => onOpenBackup(row, event.currentTarget)}>核对恢复演练</Button>,
             },
             {
               title: retentionUnverified && rows.length ? '上次记录的保留状态' : '保留状态',

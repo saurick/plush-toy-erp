@@ -13,6 +13,11 @@ import { yoyoosunFieldNumberingConfig } from '../../../../config/customers/yoyoo
 import { yoyoosunCustomerPackage } from '../../../../config/customers/yoyoosun/customerPackage.mjs'
 import { yoyoosunMenuConfig } from '../../../../config/customers/yoyoosun/menuConfig.mjs'
 import { customerPackageCatalog } from '../../../../config/catalog/customerPackageCatalog.mjs'
+import {
+  roleKeyForPool,
+  selectedProcessPoolDefinitions,
+  workPoolRoleOverrideIssues,
+} from '../../../../config/catalog/customerWorkPoolRoles.mjs'
 import { customerPackageSchema } from '../../../../config/schemas/customerPackageSchema.mjs'
 import { DEV_CUSTOMER_CONFIG_ROUTE } from './devCustomerConfigRoute.mjs'
 import {
@@ -28,6 +33,7 @@ import { getActiveERPBrand } from '../../common/consts/brand.js'
 import { readRuntimeCustomerConfig } from '../../common/consts/runtimeCustomerConfig.mjs'
 import { getSidebarNavigationSections } from '../../erp/config/customerMenuConfig.mjs'
 import { getNavigationSections } from '../../erp/config/seedData.mjs'
+import { buildRuntimeProcessSelection } from './devFlowStateCatalog.mjs'
 
 export { DEV_CUSTOMER_CONFIG_ROUTE }
 export const DEV_CUSTOMER_CONFIG_QUERY_KEY = DEV_CUSTOMER_QUERY_KEY
@@ -721,6 +727,35 @@ export function buildCustomerPackagePreviewSummary(
   const catalogCommandLabels = buildLabelMap(catalog.commands)
   const catalogWorkPoolKeys = buildKeySet(catalog.workPools)
   const catalogWorkPoolLabels = buildLabelMap(catalog.workPools)
+  const runtimeProcessSelections = (Array.isArray(config.runtimeProcessSelections) ? config.runtimeProcessSelections : []).map((item) => ({
+    processKey: item?.processKey,
+    processVersion: item?.processVersion,
+    variantKey: item?.variantKey,
+    businessRefType: item?.businessRefType,
+  }))
+  const selectedPools = selectedProcessPoolDefinitions(runtimeProcessSelections
+    .filter((item) => buildRuntimeProcessSelection(item, config.customerKey, sourcePath).canonicalProcessDefinition)
+    .map(({ processKey, variantKey }) => ({ process_key: processKey, variant_key: variantKey })))
+  const overrides = config.workPoolRoleOverrides || {}
+  const roleOverrideIssues = workPoolRoleOverrideIssues(overrides, catalog)
+  const roleAssignments = [
+    ...selectedPools,
+    ...catalog.workPools.map(({ key, label }) => ({ pool_key: key, display_name: label })),
+  ].map(({ pool_key: poolKey, source_pool_key: sourcePool = poolKey, display_name: label }) => {
+    const defaultRole = roleKeyForPool(sourcePool)
+    const candidateRole = roleKeyForPool(poolKey, overrides) || roleKeyForPool(sourcePool, overrides)
+    const declarationPool = Object.hasOwn(overrides, poolKey) ? poolKey : sourcePool
+    return {
+      poolKey,
+label,
+declarationPool,
+defaultRole,
+candidateRole,
+      defaultLabel: catalogWorkPoolLabels.get(defaultRole),
+      candidateLabel: catalogWorkPoolLabels.get(candidateRole),
+      overridden: Object.hasOwn(overrides, declarationPool),
+    }
+  })
   const workflows = Array.isArray(config.workflows) ? config.workflows : []
   const processPolicies = Array.isArray(config.processPolicies)
     ? config.processPolicies
@@ -816,12 +851,9 @@ export function buildCustomerPackagePreviewSummary(
     roleProfileNames: (Array.isArray(config.roleProfiles) ? config.roleProfiles : []).map((item) =>
       resolveRegistryCheckLabel(item?.displayName, '岗位名称待核对')
     ),
-    runtimeProcessSelections: (Array.isArray(config.runtimeProcessSelections) ? config.runtimeProcessSelections : []).map((item) => ({
-      processKey: item?.processKey,
-      processVersion: item?.processVersion,
-      variantKey: item?.variantKey,
-      businessRefType: item?.businessRefType,
-    })),
+    runtimeProcessSelections,
+    roleAssignments,
+    roleOverrideIssues,
     workflowCount: workflows.length,
     workflows: workflows.map((workflow) => ({
       key: workflow.key,
@@ -1912,6 +1944,15 @@ export function buildCustomerPackageConsoleSummary({
           missingWorkflowRoleCount > 0
             ? `${missingWorkflowRoleCount} 个流程节点责任池未登记，必须阻断客户配置发布。`
             : '流程节点责任池均来自登记目录；运行时清单还会映射为后端角色画像和授权。',
+      },
+      {
+        key: 'role-overrides',
+        label: '责任池岗位覆盖',
+        status: customerPackageSummary?.roleOverrideIssues?.length ? 'blocked' : 'passed',
+        level: '高',
+        note: customerPackageSummary?.roleOverrideIssues?.length
+          ? `${customerPackageSummary.roleOverrideIssues.map(({ poolKey }) => poolKey).join('、')}的责任池或岗位未登记。`
+          : '责任池与岗位代码均由编译目录核对。启用、授权和实例办理仍需查目标读回。',
       },
       {
         key: 'illegal-state-transition',

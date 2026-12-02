@@ -299,3 +299,29 @@ test("completed browser bodies use the same protocol request identity and cannot
   assert.equal(tracker.counts.completed, 1);
   assert.equal(tracker.counts.failed, 1);
 });
+
+test("protocol diagnostics retain script and stylesheet failures independently of RPC history", async () => {
+  const session = new EventEmitter();
+  session.send = async () => {};
+  const assetErrors = [];
+  const tracker = await trackBrowserRPCNetwork({ newCDPSession: async () => session }, {}, {
+    onAssetError: (error) => assetErrors.push(error),
+  });
+  const request = (id, file) => session.emit("Network.requestWillBeSent", {
+    requestId: id, request: { url: `http://127.0.0.1/${file}` },
+  });
+  request("module", "src/Entry.jsx");
+  session.emit("Network.responseReceived", { requestId: "module", type: "Script", response: { url: "http://127.0.0.1/src/Entry.jsx", status: 503 } });
+  session.emit("Network.loadingFinished", { requestId: "module" });
+  request("style", "styles.css");
+  request("style", "compiled.css");
+  session.emit("Network.loadingFailed", { requestId: "style", type: "Stylesheet", errorText: "net::ERR_CONNECTION_RESET" });
+  request("picture", "preview.png");
+  session.emit("Network.loadingFailed", { requestId: "picture", type: "Image", errorText: "net::ERR_FAILED" });
+  assert.deepEqual(assetErrors, [
+    { url: "http://127.0.0.1/src/Entry.jsx", status: 503 },
+    { url: "http://127.0.0.1/compiled.css", failure: "net::ERR_CONNECTION_RESET" },
+  ]);
+  assert.equal(tracker.counts.started, 0);
+  assert.deepEqual(tracker.history, []);
+});

@@ -309,10 +309,8 @@ export function createFilterConflictScenarios(deps) {
   ].map(({ base, phone }) => ({
     ...base,
     name: `${base.name}-filter-conflicts`,
+    path: phone ? base.path : '/erp/task-board?tracking=visible',
     verify: async (page) => {
-      const scope = page.locator(phone ? '.mobile-workspace-task-views' : '.erp-task-management-scope')
-      if (!phone) await scope.getByRole('tab', { name: '全部任务', exact: true }).click()
-      await scope.getByRole('button', { name: '查流程与异常', exact: true }).click()
       const panel = page.locator(phone ? '.mobile-workflow-tracking' : '.erp-workflow-tracking-panel')
       const toolbar = phone ? panel : page.locator('.erp-workflow-tracking-controls')
       const attention = toolbar.getByRole('group', { name: '关注事项', exact: true })

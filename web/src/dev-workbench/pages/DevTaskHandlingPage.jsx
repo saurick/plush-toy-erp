@@ -1,29 +1,21 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { Button, Typography } from 'antd'
-import { useSearchParams } from 'react-router-dom'
-import SlidingTabList from '@/common/components/navigation/SlidingTabList'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
+import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
 import {
   WorkbenchNotice,
   WorkbenchSection,
 } from '../components/WorkbenchPattern.jsx'
 import TaskHandlingMatrix, { TaskHandlingRules } from '../components/flow-state/TaskHandlingMatrix.jsx'
 import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
-import {
-  DEV_PAGE_TITLE_BY_ROUTE,
-  DEV_TASK_HANDLING_ROUTE,
-} from '../config/devRoutes.mjs'
 import { validateTaskHandlingSearch } from '../config/devTaskHandling.mjs'
 import '../components/flow-state/taskHandlingMatrix.css'
 
-const TASK_HANDLING_VIEWS = [
-  { value: 'list', label: '任务清单' },
-  { value: 'rules', label: '操作与填写规则' },
-]
-
 export default function DevTaskHandlingPage() {
   const [params, setParams] = useSearchParams()
+  const location = useLocation()
   const view = params.get('view') === 'rules' ? 'rules' : 'list'
   const listScrollTop = useRef(null)
   const error = validateTaskHandlingSearch(params, DEV_FLOW_STATE_CATALOG)
@@ -36,7 +28,7 @@ export default function DevTaskHandlingPage() {
       if (next === 'rules') search.set('view', next)
       else search.delete('view')
       return search
-    }, { preventScrollReset: true })
+    }, { state: location.state, preventScrollReset: true })
   }
 
   useLayoutEffect(() => {
@@ -60,27 +52,16 @@ export default function DevTaskHandlingPage() {
         className="erp-dev-task-handling__header"
         title={
           <Typography.Title level={1}>
-            {DEV_PAGE_TITLE_BY_ROUTE[DEV_TASK_HANDLING_ROUTE]}
+            岗位与任务
           </Typography.Title>
         }
-        navigation={!error && (
-          <SlidingTabList className="erp-navigation-tabs erp-navigation-tabs--options" aria-label="任务办理视图">
-            {TASK_HANDLING_VIEWS.map(({ value, label }) => (
-              <button
-                key={value}
-                id={`dev-task-handling-tab-${value}`}
-                type="button"
-                role="tab"
-                aria-selected={value === view}
-                aria-controls={`dev-task-handling-panel-${value}`}
-                onClick={() => changeView(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </SlidingTabList>
-        )}
-      />
+        onWorkspaceViewChange={({ search }, active) => {
+          if (!active) changeView(search ? 'rules' : 'list')
+          return true
+        }}
+      >
+        <DevReadingReturn />
+      </DevPageHeader>
       <main className="erp-dev-task-handling__content">
         {error ? (
           <WorkbenchNotice
@@ -90,10 +71,10 @@ export default function DevTaskHandlingPage() {
           />
         ) : (
           <WorkbenchSection>
-            <div id="dev-task-handling-panel-list" role="tabpanel" aria-labelledby="dev-task-handling-tab-list" hidden={!showList} tabIndex={0}>
+            <div id="dev-task-handling-panel-list" hidden={!showList}>
               <TaskHandlingMatrix businessCatalog={DEV_FLOW_STATE_CATALOG} />
             </div>
-            <div id="dev-task-handling-panel-rules" role="tabpanel" aria-labelledby="dev-task-handling-tab-rules" hidden={showList} tabIndex={0}>
+            <div id="dev-task-handling-panel-rules" hidden={showList}>
               {!showList && <TaskHandlingRules />}
             </div>
           </WorkbenchSection>

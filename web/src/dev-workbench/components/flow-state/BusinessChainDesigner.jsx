@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { Button, Popover, Tooltip, Typography } from 'antd'
 import { CloseOutlined } from '@ant-design/icons'
 import DevPageHeader from '../DevPageHeader.jsx'
+import { useDevWorkbenchJourneySnapshot } from '../DevWorkbenchJourney.jsx'
 import {
   WorkbenchSection,
   WorkbenchNotice,
@@ -35,23 +36,26 @@ import BusinessChainNodeLibrary from './BusinessChainNodeLibrary.jsx'
 import DiagramNodeIcon from '@/common/components/diagram/DiagramNodeIcon.jsx'
 import { diagramDomainStyle } from '@/common/components/diagram/diagramSemantics.mjs'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
+import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
+import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
 import Modal from '@/common/components/modal/AppModal.jsx'
+import { DevReadingLink } from '../DevReadingNavigation.jsx'
+import BusinessChainDesignDetails from './BusinessChainDesignDetails.jsx'
+import { ChainHandoffDetails } from './BusinessChainReadingDetails.jsx'
 import { applyDevFlowExplorerEntry } from '../../pages/devFlowExplorerNavigation.mjs'
-import { DEV_FLOW_EXPLORER_ROUTE, DEV_PAGE_TITLE_BY_ROUTE } from '../../config/devRoutes.mjs'
+import { DEV_FLOW_EXPLORER_ROUTE, DEV_PAGE_TITLE_BY_ROUTE, devFlowExplorerChainURL } from '../../config/devRoutes.mjs'
 import './businessChainDesigner.css'
-
-const modes = [
-  { key: 'browse', label: '浏览流程' },
-  { key: 'edit', label: '编辑视图' },
-]
 
 const initialFilters = (editing) => ({ view: editing ? 'steps' : 'all', search: '', domain: '', type: '', role: '', chain: '' })
 const workspaceKey = (mode, draftId) => mode === 'edit' ? `draft-${draftId}` : mode
 
 export default function BusinessChainDesigner({
   catalog, entry, onEntryApplied, initialRange, startBlank = false, startDesign = false, onWorkspaceModeChange,
-  onOpenVerification, returnToSource, restoredPurpose,
+  onOpenVerification, returnToSource, restoredPurpose, catalogView, onCatalogViewChange, catalogRestore,
+  catalogActive = true, requestedNodeId, onCloseCatalogNode,
 }) {
+  const catalogReading = Boolean(catalogView)
+  const nodeCatalog = catalogView === 'nodes'
   const legendId = useId()
   const { fullscreen, toggleFullscreen, workspaceRef, buttonRef } =
     useBusinessChainDesignFullscreen()
@@ -63,13 +67,19 @@ export default function BusinessChainDesigner({
   const { open: openDraft, openBlank, persisted, activeId, tabs } = draftModel
   const [mode, setMode] = useState(startBlank ? 'edit' : 'browse')
   const editingView = mode === 'edit'
-  const [readingDraft, setReadingDraft] = useBusinessChainReadingDraft(library, initialRange)
+  const [readingDraft, setReadingDraft] = useBusinessChainReadingDraft(library, initialRange, catalogReading ? 'plush-workbench:capability-map:reading' : undefined)
   const draft = editingView ? draftModel.draft : readingDraft
   const change = editingView ? draftModel.change : setReadingDraft
   const [connecting, setConnecting] = useState(null)
   const [selection, setSelection] = useState(() =>
-    library.chainDefinitions.has(restoredPurpose?.chainKey) ? restoredPurpose : null
+    library.chainDefinitions.has(catalogRestore?.chainKey) ? { chainKey: catalogRestore.chainKey }
+      : library.chainDefinitions.has(restoredPurpose?.chainKey) ? restoredPurpose : null
   )
+  useEffect(() => {
+    if (nodeCatalog && library.byId.has(requestedNodeId)) {
+      setSelection({ nodeId: requestedNodeId, detailsOnly: true })
+    }
+  }, [library, nodeCatalog, requestedNodeId])
   const [notice, setNotice] = useState('')
   const [libraryVisible, setLibraryVisible] = useState(false)
   const resultTriggerId = useRef(null)
@@ -80,8 +90,9 @@ export default function BusinessChainDesigner({
   const [history, setHistory] = useState([])
   const [camera] = useState(createBusinessChainViewport)
   const savedWorkspaces = useRef({})
-  const [modeRestore, setModeRestore] = useState(null)
+  const [modeRestore, setModeRestore] = useState(() => catalogRestore?.camera ? { view: catalogRestore.camera } : null)
   const [overviewNeighbors, setOverviewNeighbors] = useState(null)
+  const [overviewView, setOverviewView] = useState(() => catalogRestore?.overviewView === 'all' ? 'all' : 'main')
   const [overviewReturn, setOverviewReturn] = useState(null)
   const [legendOpen, setLegendOpen] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)
@@ -104,8 +115,11 @@ export default function BusinessChainDesigner({
   const { related } = handoffView
   const legendRelations = viewMode === 'overview' ? ['known'] : ['known', 'exception', 'correction', 'unknown']
   const projected = useMemo(
-    () => projectBusinessChainMap(draft, library, viewMode, { automaticLayout: !editingView }),
-    [draft, library, viewMode, editingView]
+    () => projectBusinessChainMap(draft, library, viewMode, {
+      automaticLayout: !editingView,
+      overviewView: catalogReading ? overviewView : undefined,
+    }),
+    [draft, library, viewMode, editingView, catalogReading, overviewView]
   )
   const visibleOverviewNeighbors = overviewNeighbors && projected.nodes.some((node) => node.summary && node.chainKey === overviewNeighbors.chainKey)
     ? overviewNeighbors
@@ -148,6 +162,18 @@ export default function BusinessChainDesigner({
       if (libraryList.current) libraryList.current.scrollTop = frame?.scrollTop ?? 0
     })
   }, [])
+  useDevWorkbenchJourneySnapshot(catalogReading ? 'capability-map' : 'flow-explorer', () => ({
+    ...captureContext(),
+    readingDraft,
+    history,
+    view: camera.getView(),
+    searchDraft: searchInput.current?.input?.value,
+  }), (frame) => {
+    setReadingDraft(frame.readingDraft)
+    restoreContext(frame, editingView)
+    setHistory(frame.history)
+    setModeRestore(frame)
+  })
   const switchWorkspace = useCallback((next, draftId, closing = false) => {
     const currentKey = workspaceKey(mode, activeId)
     const nextKey = workspaceKey(next, draftId)
@@ -180,7 +206,7 @@ export default function BusinessChainDesigner({
   }, [mode, startBlank, openDraft, readingDraft, activeId, switchWorkspace])
   const focusDraftTab = (id) => requestAnimationFrame(() => {
     const document = workspaceRef.current?.ownerDocument
-    const tab = document?.getElementById(`${legendId}-draft-${id}`) || document?.getElementById(`${legendId}-edit`)
+    const tab = document?.getElementById(`${legendId}-draft-${id}`) || workspaceRef.current?.querySelector('.erp-dev-workspace-tool-views [aria-current="page"]')
     tab?.focus({ preventScroll: true })
   })
   const addDraftTab = () => {
@@ -304,17 +330,123 @@ export default function BusinessChainDesigner({
     resetInteraction()
     setNotice(value === 'lanes' ? '已按业务领域划分泳道。' : '已按阶段排布。')
   }
-  const showLibrary = editingView || (libraryVisible && !selection?.detailsOnly)
+  const showLibrary = nodeCatalog || editingView || (libraryVisible && !selection?.detailsOnly)
   const showingOverview = map.chainKey === 'all' && map.scope === 'whole' && viewMode === 'overview'
+  const overviewTools = catalogReading && showingOverview ? (
+    <SlidingSegmented
+      aria-label="业务地图关系"
+      value={overviewView}
+      options={[
+          { value: 'main', label: '主业务流' },
+          { value: 'all', label: `全部跨链关系 · ${library.overview.relations.length}` },
+        ]}
+      onChange={setOverviewView}
+    />
+  ) : null
+  const openFromCatalog = (key, mode, opener, nodeKey) => {
+    navigateChain(key, mode, opener, nodeKey)
+    onCatalogViewChange('map')
+  }
+  const selectedCatalogNode = library.byId.get(selection?.nodeId || selection?.anchorId)
   const title = DEV_PAGE_TITLE_BY_ROUTE[DEV_FLOW_EXPLORER_ROUTE]
   const overviewShortcutLabel = '返回业务全流程地图'
+  const readingTools = (search) => (
+    <div className="erp-chain-design__file-actions">
+      {returnToSource}
+      {search}
+      {!editingView && !catalogReading ? (
+        <Button
+          aria-expanded={showLibrary}
+          onClick={() => {
+            setSelection(null)
+            setLibraryVisible((visible) => !visible)
+            setNodeScope('all')
+          }}
+        >
+          节点目录
+        </Button>
+      ) : null}
+      {!nodeCatalog ? <BusinessChainDesignDrafts
+        editingView={editingView}
+        onNew={addDraftTab}
+        onUndo={onUndo}
+        onRedo={onRedo}
+        exportDisabled={!scope.nodes.length}
+        onNotice={setNotice}
+        getGraph={() => {
+          const chain = library.chains.find(({ value }) => value === map.chainKey)?.label || '业务全流程地图'
+          return {
+            surface: workspaceRef.current.querySelector('.erp-chain-design__surface'),
+            scale: camera.getSnapshot().scale,
+            title: chain,
+            related,
+            context: [
+              `${map.scope === 'whole' ? '整体' : '局部'} · ${chain}`,
+              map.focusId ? library.byId.get(map.focusId)?.label : '',
+              CHAIN_DISPLAY_OPTIONS[viewMode].label,
+              viewMode === 'overview' ? '' : CHAIN_LAYOUT_OPTIONS[layout].label,
+              projected.salesAcceptance ? library.salesAcceptanceVariants.find(({ key }) => key === draft.presentation?.salesAcceptanceVariant)?.label || '合并共同步骤' : '',
+              selectedRoles.length ? `高亮岗位：${selectedRoles.map(({ label }) => label).join('、')}` : '',
+              layers.map((key) => CHAIN_READING_LAYERS.find((layer) => layer.value === key)?.label).join('、'),
+            ].filter(Boolean).join(' · '),
+          }
+        }}
+      /> : null}
+    </div>
+  )
+  const renderNodeCatalog = (search, resultsPanel) => (
+    <WorkbenchSection flat title="标准节点与输入输出合同" tools={search} className="erp-dev-product-node-catalog">
+      {resultsPanel}
+      <AppDrawer
+        title={selectedCatalogNode?.label || '标准节点'}
+        open={catalogActive && Boolean(selectedCatalogNode)}
+        width="min(660px, 100vw)"
+        destroyOnHidden
+        onClose={() => {
+          setSelection(null)
+          onCloseCatalogNode()
+        }}
+        afterOpenChange={(open) => {
+          if (!open && resultTriggerId.current) document.getElementById(resultTriggerId.current)?.focus({ preventScroll: true })
+        }}
+      >
+        {selectedCatalogNode ? (
+          selection?.overview ? (
+            <ChainHandoffDetails catalog={catalog} relation={selection.overview} originChainKey={selectedCatalogNode.chainKey} onNavigate={openFromCatalog} />
+          ) : (
+            <>
+              <Button onClick={() => {
+                const next = addBusinessChainMapNode(draft, library, selectedCatalogNode.id)
+                navigateReading(focusBusinessChainMap(next, library, selectedCatalogNode.id), { nodeId: selectedCatalogNode.id })
+                onCatalogViewChange('map')
+              }}
+              >
+                在业务链中定位
+              </Button>
+              <BusinessChainDesignDetails
+                key={selectedCatalogNode.id}
+                catalog={catalog}
+                library={library}
+                node={selectedCatalogNode}
+                draft={draft}
+                onInspect={(nodeId) => setSelection({ nodeId, detailsOnly: true })}
+                onRelation={(overview) => setSelection({ overview, anchorId: selectedCatalogNode.id })}
+              />
+            </>
+          )
+        ) : null}
+      </AppDrawer>
+    </WorkbenchSection>
+  )
   const renderWorkspace = (search, resultsPanel) => (
     <WorkbenchSection
       flat
       className="erp-chain-design"
-      aria-label="流程探索"
+      aria-label={catalogReading ? '业务地图' : '流程探索'}
+      title={catalogReading ? showingOverview ? 'ERP 业务全景' : undefined : undefined}
+      tools={catalogReading ? readingTools(search) : undefined}
     >
-      <DevPageHeader
+      {!catalogReading ? <DevPageHeader
         className="erp-chain-design__header"
         title={
           <Typography.Title level={1} aria-label={title}>
@@ -337,69 +469,11 @@ export default function BusinessChainDesigner({
             </Tooltip>
           </Typography.Title>
         }
-        navigation={
-          <SlidingTabList className="erp-navigation-tabs erp-navigation-tabs--options" aria-label="流程探索模式">
-            {modes.map(({ key, label }) => (
-              <button
-                key={key}
-                id={`${legendId}-${key}`}
-                type="button"
-                role="tab"
-                aria-selected={key === mode}
-                aria-controls={`${legendId}-workspace`}
-                onClick={() => {
-                  if (key !== mode) onWorkspaceModeChange(key)
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </SlidingTabList>
-        }
-        tools={
-          <div className="erp-chain-design__file-actions">
-            {returnToSource}
-            {search}
-            {!editingView ? (
-              <Button
-                aria-expanded={showLibrary}
-                onClick={() => {
-                  setSelection(null)
-                  setLibraryVisible((visible) => !visible)
-                  setNodeScope('all')
-                }}
-              >
-                节点目录
-              </Button>
-            ) : null}
-            <BusinessChainDesignDrafts
-              editingView={editingView}
-              onNew={addDraftTab}
-              onUndo={onUndo}
-              onRedo={onRedo}
-              exportDisabled={!scope.nodes.length}
-              onNotice={setNotice}
-              getGraph={() => {
-                const chain = library.chains.find(({ value }) => value === map.chainKey)?.label || '业务全流程地图'
-                return {
-                  surface: workspaceRef.current.querySelector('.erp-chain-design__surface'),
-                  scale: camera.getSnapshot().scale,
-                  title: chain,
-                  related,
-                  context: [
-                    `${map.scope === 'whole' ? '整体' : '局部'} · ${chain}`,
-                    map.focusId ? library.byId.get(map.focusId)?.label : '',
-                    CHAIN_DISPLAY_OPTIONS[viewMode].label,
-                    viewMode === 'overview' ? '' : CHAIN_LAYOUT_OPTIONS[layout].label,
-                    projected.salesAcceptance ? library.salesAcceptanceVariants.find(({ key }) => key === draft.presentation?.salesAcceptanceVariant)?.label || '合并共同步骤' : '',
-                    selectedRoles.length ? `高亮岗位：${selectedRoles.map(({ label }) => label).join('、')}` : '',
-                    layers.map((key) => CHAIN_READING_LAYERS.find((layer) => layer.value === key)?.label).join('、'),
-                  ].filter(Boolean).join(' · '),
-                }
-              }}
-            />
-          </div>
-        }
+        onWorkspaceViewChange={({ search }, active) => {
+          if (!active) onWorkspaceModeChange(search ? 'edit' : 'browse')
+          return true
+        }}
+        tools={readingTools(search)}
         context={editingView && tabs.length > 1 ? (
           <>
             <SlidingTabList className="erp-navigation-tabs erp-navigation-tabs--options erp-chain-design__draft-tabs" aria-label="草稿页签">
@@ -430,20 +504,31 @@ export default function BusinessChainDesigner({
             />
           </>
         ) : null}
-      />
+      /> : null}
       {confirmClose ? (
         <Modal title="关闭草稿页签？" open okText="关闭页签" cancelText="继续编辑" okButtonProps={{ danger: true }} onOk={closeDraftTab} onCancel={() => setConfirmClose(false)}>
           <p>关闭会移除这个页签及其编辑记录。浏览器保留最近成功保存的一份草稿。</p>
         </Modal>
       ) : null}
       {editingView && draftModel.issue ? <WorkbenchNotice tone="error" title={draftModel.issue} action={!draftModel.restoreFailed ? <Button onClick={draftModel.retryPersistence}>重试自动保留</Button> : null} /> : null}
-      <div id={`${legendId}-workspace`} role="tabpanel" aria-labelledby={`${legendId}-${editingView && tabs.length > 1 ? workspaceKey(mode, activeId) : mode}`} className="erp-chain-design__workspace" data-library-visible={showLibrary}>
+      <div id={`${legendId}-workspace`} role={editingView && tabs.length > 1 ? 'tabpanel' : 'region'} aria-label={editingView && tabs.length > 1 ? undefined : editingView ? '设计草稿' : '链路探索'} aria-labelledby={editingView && tabs.length > 1 ? `${legendId}-${workspaceKey(mode, activeId)}` : undefined} className="erp-chain-design__workspace" data-library-visible={showLibrary}>
         <BusinessChainDesignCanvas
           libraryVisible={showLibrary}
           scopeField={scopeField}
           setLayout={setLayout}
           returnAction={history.length > 0 ? <Button type="text" onClick={returnReading}>返回来处</Button> : null}
           resultTriggerId={resultTriggerId}
+          overviewTools={overviewTools}
+          onSelectOverviewChain={catalogReading ? (chainKey) => setSelection({ chainKey }) : undefined}
+          renderOverviewChainAction={catalogReading ? (chainKey) => (
+            <DevReadingLink
+              to={devFlowExplorerChainURL(chainKey)}
+              fromLabel="业务地图"
+              captureSourceContext={() => ({ chainKey, overviewView, camera: camera.getView() })}
+            >
+              进入流程探索
+            </DevReadingLink>
+          ) : undefined}
           fullscreen={fullscreen}
           toggleFullscreen={toggleFullscreen}
           fullscreenButtonRef={buttonRef}
@@ -482,6 +567,29 @@ export default function BusinessChainDesigner({
         />
         {resultsPanel}
       </div>
+      {catalogReading && showingOverview ? (
+        <details className="erp-dev-capability-handoff-table">
+          <summary>跨链关系精确清单 · {library.overview.relations.length}</summary>
+          <div className="erp-dev-tool-table-wrap">
+            <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="跨链关系精确清单">
+              <thead><tr><th scope="col">来源链路</th><th scope="col">关系与条件</th><th scope="col">目标链路</th></tr></thead>
+              <tbody>
+                {library.overview.relations.map((relation) => (
+                  <tr key={relation.key}>
+                    <th scope="row">
+                      <Button type="link" onClick={() => setSelection({ chainKey: relation.fromChainKey })}>{library.chainDefinitions.get(relation.fromChainKey).label}</Button>
+                    </th>
+                    <td>{relation.label}</td>
+                    <td>
+                      <Button type="link" onClick={() => setSelection({ chainKey: relation.toChainKey })}>{library.chainDefinitions.get(relation.toChainKey).label}</Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      ) : null}
       <footer className="erp-chain-design__footer">
         <span>{editingView ? '本地草稿 · ' : ''}{projected.wholeDetail || projected.salesAcceptance ? '已载入的原始流程' : '当前范围已载入'}：{scope.nodes.length} 个节点 · {scope.edges.length} 条关系</span>
         <Popover
@@ -643,12 +751,14 @@ export default function BusinessChainDesigner({
         connecting={connecting}
         onAdd={editingView ? addNode : undefined}
         onOpenChain={(key) => {
-          navigateChain(key)
+          if (nodeCatalog) openFromCatalog(key)
+          else navigateChain(key)
           setLibraryVisible(false)
           setFilters((previous) => ({ ...previous, search: '' }))
         }}
         onInspect={(nodeId, element) => { resultTriggerId.current = element.id; setConnecting(null); setSelection({ nodeId, detailsOnly: true }) }}
         onToggle={() => {
+          if (nodeCatalog) onCatalogViewChange('map')
           setLibraryVisible(false)
           searchInput.current?.focus({ preventScroll: true })
         }}
@@ -660,7 +770,7 @@ export default function BusinessChainDesigner({
         listRef={libraryList}
         onShowResults={() => { setLibraryVisible(true); setSelection(null) }}
       >
-        {renderWorkspace}
+        {nodeCatalog ? renderNodeCatalog : renderWorkspace}
       </BusinessChainNodeLibrary>
     </div>
   )

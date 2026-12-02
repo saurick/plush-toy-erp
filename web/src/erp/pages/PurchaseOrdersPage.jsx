@@ -1244,7 +1244,8 @@ export default function PurchaseOrdersPage() {
     order: singleSelectedOrder,
   })
   const taskArrivalOpened = useRef(null)
-  const arrivalTask = outletContext?.taskBusiness?.task
+  const taskBusiness = outletContext?.taskBusiness
+  const arrivalTask = taskBusiness?.task
   useEffect(() => {
     if (arrivalTask?.task_group !== 'handoff_purchase_arrival' || outletContext?.taskBusiness?.readOnly ||
         arrivalTask.source_id !== singleSelectedOrder?.id || taskArrivalOpened.current === arrivalTask.id ||
@@ -1620,6 +1621,7 @@ export default function PurchaseOrdersPage() {
         loading={inboundDraftPreviewLoading}
         loadError={inboundDraftPreviewError}
         submitting={generatingInboundDraft}
+        mobileTask={taskBusiness?.device === 'mobile' && arrivalTask?.task_group === 'handoff_purchase_arrival' && arrivalTask.source_id === singleSelectedOrder?.id}
         referenceDataReady={inboundReferenceDataReady}
         hasRemaining={hasInboundDraftRemaining}
         resolveSupplierName={resolveSupplierName}

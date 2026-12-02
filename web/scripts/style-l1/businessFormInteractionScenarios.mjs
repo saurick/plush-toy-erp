@@ -4,7 +4,7 @@ import { clickLineItemAction, revealLineItemDetails } from './lineEditorActions.
 import { openBusinessTableTool } from './businessTableTools.mjs'
 import { withDeadline } from './boundedWait.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
-import { verifyPurchaseArrivalRedesign, verifyPurchaseArrivalGroupHeaders } from './purchaseArrivalRedesignScenarios.mjs'
+import { verifyMobileTaskPurchaseArrival, verifyPurchaseArrivalRedesign, verifyPurchaseArrivalGroupHeaders } from './purchaseArrivalRedesignScenarios.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { createLineItemUnitAssertions } from './lineItemUnitAssertions.mjs'
 import { assertButtonSpacing } from './buttonSpacingAssertions.mjs'
@@ -1936,7 +1936,7 @@ export function createBusinessFormInteractionScenarios({
     },
   ]
   const arrival = scenarios.find((scenario) => scenario.name === 'purchase-order-inbound-draft-modal-controls-desktop')
-  scenarios.push({
+  const groupedArrival = {
     ...arrival,
     name: 'purchase-arrival-group-header-interaction',
     beforeNavigate: async (page) => {
@@ -1991,6 +1991,52 @@ export function createBusinessFormInteractionScenarios({
       })
     },
     verify: async (page) => verifyPurchaseArrivalGroupHeaders(page, { outputDir }),
+  }
+  const arrivalTask = {
+    id: 99141,
+    version: 1,
+    task_code: 'source-handoff-purchase-arrival-1',
+    task_name: '登记采购到货实点',
+    task_group: 'handoff_purchase_arrival',
+    task_status_key: 'ready',
+    owner_role_key: 'warehouse',
+    required_capability_key: 'purchase.receipt.create',
+    source_type: 'purchase_order',
+    source_id: 1,
+    source_no: 'PO-STYLE-L1',
+    created_at: 1790085600,
+    payload: {
+      source_task_contract: 'workflow.source-task/v1',
+      source_task_producer: 'fulfillment.source',
+      source_record_id: 1,
+      source_task_intent_hash: 'a'.repeat(64),
+      entry_path: '/erp/purchase/accessories?purchase_order_id=1',
+    },
+  }
+  scenarios.push(groupedArrival, {
+    ...groupedArrival,
+    name: 'mobile-task-purchase-arrival-single-column',
+    path: '/m/warehouse/tasks',
+    viewport: { width: 390, height: 844 },
+    workflowTaskFixtures: [arrivalTask],
+    beforeNavigate: async (page) => {
+      await groupedArrival.beforeNavigate(page)
+      await page.route('**/rpc/workflow', (route) => {
+        const { id, method, params } = route.request().postDataJSON()
+        if (method !== 'explain_action_access' || params?.task_id !== arrivalTask.id) return route.fallback()
+        const actions = ['complete', 'block', 'reject', 'resume', 'urge'].map((action_key) => ({
+          action_key,
+          allowed: action_key === 'complete',
+          owner_role_matched: true,
+        }))
+        const source_access = { applicable: true, resolved: true, allowed: true }
+        const access = params.action_key
+          ? { source_access, action: actions.find((action) => action.action_key === params.action_key) }
+          : { task_id: arrivalTask.id, source_access, actions }
+        return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(access) } })
+      })
+    },
+    verify: (page) => verifyMobileTaskPurchaseArrival(page, { task: arrivalTask, outputDir }),
   })
   return scenarios
 }

@@ -228,7 +228,7 @@ func (d *jsonrpcDispatcher) handleWorkflowTask(
 		if res := d.requireEffectiveWorkflowWorkbenchRead(ctx); res != nil {
 			return id, res, nil
 		}
-		if res := rejectUnknownWorkflowTaskParams(pm, method, "queue_key", "sort", "limit", "offset"); res != nil {
+		if res := rejectUnknownWorkflowTaskParams(pm, method, "queue_key", "keyword", "attention", "sort", "limit", "offset"); res != nil {
 			return id, res, nil
 		}
 		query, queryRes := getWorkflowWorkbenchQuery(pm)

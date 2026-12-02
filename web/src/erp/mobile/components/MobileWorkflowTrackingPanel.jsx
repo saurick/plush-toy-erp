@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
 import { Alert, Button, Spin } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import MobileListSearch from '@/common/components/navigation/MobileListSearch'
@@ -17,18 +16,16 @@ import {
   WorkflowTrackingDocument,
   WorkflowTrackingProgress,
 } from '../../components/workflow/WorkflowTrackingListItem.jsx'
-import { WorkflowTrackingAttentionFilter, WorkflowTrackingScopeFilter } from '../../components/workflow/WorkflowTrackingQuickFilters.jsx'
+import { WorkflowTrackingAttentionFilter } from '../../components/workflow/WorkflowTrackingQuickFilters.jsx'
 import {
   TRACKING_STATUS_OPTIONS,
   TRACKING_ROLE_OPTIONS,
-  TRACKING_SCOPE_OPTIONS,
   TRACKING_ATTENTION_OPTIONS,
 } from '../../utils/workflowTrackingFilters.mjs'
 import { WORKFLOW_TASKS_CHANGED } from '../../utils/workflowTaskChanges.mjs'
 import {
   MOBILE_TRACKING_PAGE_SIZE,
-  mobileTrackingHistoryKey,
-  readMobileTrackingSource,
+  MOBILE_TRACKING_HISTORY_KEY,
   readMobileTrackingState,
   normalizeMobileTrackingQuery,
   mergeMobileTrackingItems,
@@ -42,34 +39,14 @@ import '../mobileWorkflowTracking.css'
 
 const trackingItemKey = (entry) => `${entry.kind}:${entry.id}`
 
-export default function MobileWorkflowTrackingPanel({ accessScope, recordType = 'flow', ...props }) {
-  const location = useLocation()
-  const navigate = useNavigate()
-  const clearSource = () => {
-    const params = new URLSearchParams(location.search)
-    params.delete('track_source_type')
-    params.delete('track_source_id')
-    navigate(
-      {
-        pathname: location.pathname,
-        search: params.toString(),
-        hash: location.hash,
-      },
-      { replace: true }
-    )
-  }
-  const source = readMobileTrackingSource(location.search)
-  const scopeKey = source
-    ? `${accessScope}|source:${source.source_type}:${source.source_id}`
-    : accessScope
+export default function MobileWorkflowTrackingPanel({ accessScope, source, ...props }) {
+  const scopeKey = `${accessScope}|source:${source.source_type}:${source.source_id}`
   return (
     <MobileTrackingContent
-      key={`${scopeKey}:${recordType}`}
+      key={scopeKey}
       {...props}
       accessScope={scopeKey}
       source={source}
-      recordType={recordType}
-      onClearSource={clearSource}
     />
   )
 }
@@ -79,13 +56,11 @@ function MobileTrackingContent({
   scrollContainerRef,
   onOpenTask,
   source,
-  onClearSource,
-  recordType,
   searchTarget,
   coveredByDetail,
 }) {
   const [state, setState] = useState(() =>
-    readMobileTrackingState(window.history.state, accessScope, source, recordType)
+    readMobileTrackingState(window.history.state, accessScope)
   )
   const [result, setResult] = useState(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -102,46 +77,35 @@ function MobileTrackingContent({
     state.selection ? `${state.selection.kind}:${state.selection.id}` : ''
   )
   const focusAfterClose = useRef(false)
-  const positions = useRef(
-    Object.fromEntries(
-      Object.entries(state.scopes).map(([name, slot]) => [name, slot.scrollTop])
-    )
-  )
+  const position = useRef(state.scopes.visible.scrollTop)
   const begin = useLatestRequestCoordinator()
   stateRef.current = state
   resultRef.current = result
-  const { scope } = state
-  const { query } = state.scopes[scope]
-  const paramsKey = JSON.stringify({ scope, record_type: recordType, ...query, ...source })
+  const { query } = state.scopes.visible
+  const paramsKey = JSON.stringify({ scope: 'visible', record_type: 'flow', ...query, ...source })
   const key = JSON.stringify([accessScope, paramsKey, revision])
 
   const remember = useCallback((next = stateRef.current, push = false) => {
     const snapshot = {
       ...next,
-      scopes: Object.fromEntries(
-        Object.entries(next.scopes).map(([name, slot]) => [
-          name,
-          { ...slot, scrollTop: positions.current[name] || 0 },
-        ])
-      ),
+      scopes: { visible: { ...next.scopes.visible, scrollTop: position.current } },
     }
     window.history[push ? 'pushState' : 'replaceState'](
-      { ...window.history.state, [mobileTrackingHistoryKey(recordType)]: snapshot },
+      { ...window.history.state, [MOBILE_TRACKING_HISTORY_KEY]: snapshot },
       ''
     )
-  }, [recordType])
+  }, [])
 
   const updateQuery = (changes) => {
     restoreScroll.current = false
-    positions.current[scope] = 0
+    position.current = 0
     scrollContainerRef.current?.scrollTo({ top: 0 })
     setState((current) => ({
       ...current,
       scopes: {
-        ...current.scopes,
-        [scope]: {
+        visible: {
           query: normalizeMobileTrackingQuery({
-            ...current.scopes[scope].query,
+            ...current.scopes.visible.query,
             ...changes,
           }),
           scrollTop: 0,
@@ -168,7 +132,7 @@ function MobileTrackingContent({
         const params = JSON.parse(paramsKey)
         const target = append
           ? 0
-          : stateRef.current.scopes[params.scope].loadedCount
+          : stateRef.current.scopes.visible.loadedCount
         let items = append ? current.items : []
         let offset = append ? current.nextOffset : 0
         let total = current?.total || 0
@@ -200,9 +164,8 @@ function MobileTrackingContent({
         setState((value) => ({
           ...value,
           scopes: {
-            ...value.scopes,
-            [params.scope]: {
-              ...value.scopes[params.scope],
+            visible: {
+              ...value.scopes.visible,
               loadedCount: Math.max(MOBILE_TRACKING_PAGE_SIZE, offset),
             },
           },
@@ -244,25 +207,15 @@ function MobileTrackingContent({
   }, [remember, state])
   useEffect(() => {
     const restore = () => {
-      const next = readMobileTrackingState(
-        window.history.state,
-        accessScope,
-        source,
-        recordType
-      )
-      positions.current = Object.fromEntries(
-        Object.entries(next.scopes).map(([name, slot]) => [
-          name,
-          slot.scrollTop,
-        ])
-      )
+      const next = readMobileTrackingState(window.history.state, accessScope)
+      position.current = next.scopes.visible.scrollTop
       restoreScroll.current = true
       setFiltersOpen(false)
       setState(next)
     }
     window.addEventListener('popstate', restore)
     return () => window.removeEventListener('popstate', restore)
-  }, [accessScope, source, recordType])
+  }, [accessScope])
   useEffect(() => {
     const refresh = () => setRevision((value) => value + 1)
     window.addEventListener(WORKFLOW_TASKS_CHANGED, refresh)
@@ -272,7 +225,7 @@ function MobileTrackingContent({
     const scroll = scrollContainerRef.current
     const saveScroll = () => {
       if (restoreScroll.current) return
-      positions.current[stateRef.current.scope] = scroll?.scrollTop || 0
+      position.current = scroll?.scrollTop || 0
       remember()
     }
     scroll?.addEventListener('scroll', saveScroll, { passive: true })
@@ -303,9 +256,9 @@ function MobileTrackingContent({
   }, [current, restoreCardFocus])
   useEffect(() => {
     if (!current || current.error || !restoreScroll.current) return
-    scrollContainerRef.current?.scrollTo({ top: positions.current[scope] || 0 })
+    scrollContainerRef.current?.scrollTo({ top: position.current })
     restoreScroll.current = false
-  }, [current, scope, scrollContainerRef])
+  }, [current, scrollContainerRef])
   useEffect(() => {
     if (
       !current ||
@@ -342,19 +295,6 @@ function MobileTrackingContent({
     remember(next, Boolean(entry) && !stateRef.current.selection)
     setState(next)
   }
-  const changeScope = (nextScope) => {
-    if (nextScope === scope) return
-    setFiltersOpen(false)
-    restoreScroll.current = true
-    setState({
-      ...stateRef.current,
-      scope: nextScope,
-      selection: null,
-      detailEntry: false,
-      journeyStep: null,
-      detailReturnScroll: null,
-    })
-  }
   const role = query.owner_role_key && TRACKING_ROLE_OPTIONS.find(({ value }) => value === query.owner_role_key)
   const filterSummary = role ? [`当前岗位：${role.label}`] : []
   const completed = query.status === 'completed'
@@ -378,30 +318,28 @@ function MobileTrackingContent({
     <section className="mobile-workflow-tracking" aria-label="流程跟踪">
       <div className="mobile-workflow-tracking-controls">
         <MobileListSearch
-          key={scope}
           disabled={Boolean(state.selection)}
           triggerContainer={searchTarget}
           aria-label="搜索流转记录"
           placeholder="单号/任务"
           searchHint="可搜索：单号、任务、产品、款号"
           getItemKey={trackingItemKey}
-          browseFilters={{ ...query, scope }}
+          browseFilters={query}
           scope={(filters) => [
-            recordType === 'task' ? '跟进任务' : '流程进度',
-            source ? '当前单据' : TRACKING_SCOPE_OPTIONS.find(({ value }) => value === filters.scope)?.label,
+            '流程进度',
+            '当前单据',
             TRACKING_STATUS_OPTIONS.find(({ value }) => value && value === filters.status)?.label,
             TRACKING_ATTENTION_OPTIONS.find(({ value }) => value && value === filters.attention)?.label,
             TRACKING_ROLE_OPTIONS.find(({ value }) => value && value === filters.owner_role_key)?.label,
           ].filter(Boolean).join(' · ')}
           onOpen={() => {
-            positions.current[scope] = scrollContainerRef.current?.scrollTop ?? 0
+            position.current = scrollContainerRef.current?.scrollTop ?? 0
             remember()
             setFiltersOpen(false)
             setSearchFiltersOpen(false)
           }}
           renderShortcuts={(filters, onChange) => (
             <>
-              {!source && <WorkflowTrackingScopeFilter value={filters.scope} onChange={(scope) => onChange({ scope })} />}
               <WorkflowTrackingAttentionFilter
                 value={filters.attention}
                 disabled={filters.status === 'completed'}
@@ -445,8 +383,8 @@ function MobileTrackingContent({
           }}
           loadPage={async ({ keyword, filters, cursor = 0, signal }) => {
             const page = await listWorkflowTracking({
-              scope: filters.scope,
-              record_type: recordType,
+              scope: 'visible',
+              record_type: 'flow',
               ...normalizeMobileTrackingQuery({ ...filters, keyword }),
               ...source,
               limit: MOBILE_TRACKING_PAGE_SIZE,
@@ -464,16 +402,7 @@ function MobileTrackingContent({
           )}
         />
         <div className="mobile-workflow-tracking-query">
-          {source ? (
-            <div className="mobile-workflow-tracking-source">
-              <strong>当前单据的流转记录</strong>
-              <Button type="link" onClick={onClearSource}>清除单据范围</Button>
-            </div>
-          ) : (
-            <HorizontalScroll className="mobile-workflow-tracking-scope">
-              <WorkflowTrackingScopeFilter value={scope} onChange={changeScope} />
-            </HorizontalScroll>
-          )}
+          <strong>当前单据的流转记录</strong>
           <MobileFilterPopover
             compact
             contextLabel="流程"
@@ -552,13 +481,7 @@ function MobileTrackingContent({
               description={
                 Object.values(query).some(Boolean)
                   ? '当前筛选下没有匹配记录'
-                  : source
-                    ? '当前单据暂无可见流转记录'
-                    : scope === 'started'
-                      ? '暂无你发起的流程或跟进任务'
-                      : scope === 'participated'
-                        ? '暂无你处理过的流程或跟进任务'
-                        : '暂无可查看的流程或跟进任务'
+                  : '当前单据暂无可见流转记录'
               }
             />
           )}

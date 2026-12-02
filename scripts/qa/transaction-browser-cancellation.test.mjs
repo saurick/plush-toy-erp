@@ -38,6 +38,7 @@ test('purchase source reads require matched active cancellation evidence; relate
     ['inventory', 'list_inventory_lots'],
     ['masterdata', 'list_materials'],
     ['masterdata', 'list_products'],
+    ['masterdata', 'list_warehouses'],
     ['purchase', 'list_purchase_receipts'],
     ['purchase', 'get_purchase_receipt'],
     ['purchase_order', 'get_purchase_order'],
@@ -46,6 +47,8 @@ test('purchase source reads require matched active cancellation evidence; relate
     ['purchase', 'list_purchase_returns'],
     ['purchase', 'list_purchase_rejection_dispositions'],
     ['quality', 'list_quality_inspections'],
+    ['quality', 'get_quality_inspection'],
+    ['operational_fact', 'get_shipment'],
   ]) {
     const make = () => {
       const value = sample();
@@ -55,6 +58,7 @@ test('purchase source reads require matched active cancellation evidence; relate
       return value;
     };
     const positive = make();
+    positive.record.response = { status: 200 };
     assert.equal(classifyRPCCancellation(positive.record, positive.event, 'old').category, 'scope_superseded');
     positive.record.scopeRelease.scope = { owner: 'latest-request', cause: 'disposed', generation: 2 };
     assert.equal(classifyRPCCancellation(positive.record, positive.event, 'old').category, 'scope_disposed');
@@ -70,11 +74,20 @@ test('purchase source reads require matched active cancellation evidence; relate
       assert.equal(classifyRPCCancellation(value.record, value.event, 'old').outcome, 'failure', `${method}: ${mutate}`);
     }
   }
-  for (const method of ['create_purchase_return_from_receipt', 'create_purchase_receipt_adjustment_from_receipt', 'create_purchase_return_from_quality_inspection', 'create_purchase_rejection_disposition']) {
+  for (const [domain, method] of [
+    ['purchase', 'create_purchase_return_from_receipt'],
+    ['purchase', 'create_purchase_receipt_adjustment_from_receipt'],
+    ['purchase', 'create_purchase_return_from_quality_inspection'],
+    ['purchase', 'create_purchase_rejection_disposition'],
+    ['masterdata', 'update_warehouse'],
+    ['quality', 'pass_quality_inspection'],
+    ['operational_fact', 'ship_shipment'],
+    ['operational_fact', 'cancel_shipment'],
+  ]) {
     const { record, event } = sample();
-    record.domain = 'purchase';
+    record.domain = domain;
     record.postDataJSON = () => ({ id: 'rpc-1', method });
-    Object.assign(record.scopeRelease, { domain: 'purchase', method });
+    Object.assign(record.scopeRelease, { domain, method });
     assert.equal(classifyRPCCancellation(record, event, 'old').reason, 'write_or_unaudited_rpc');
   }
 });

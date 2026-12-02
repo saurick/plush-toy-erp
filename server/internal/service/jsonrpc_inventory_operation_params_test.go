@@ -18,8 +18,11 @@ func TestInventoryOperationJSONRPCRejectsInvalidIDsWithoutWrites(t *testing.T) {
 	ctx := context.Background()
 	data, client := openInventoryRepoTestData(t, "inventory_operation_strict_ids")
 	fixtures := createInventoryTestFixtures(t, ctx, client)
-	uc := biz.NewInventoryUsecase(datarepo.NewInventoryRepo(data, log.NewStdLogger(io.Discard)))
+	repo := datarepo.NewInventoryRepo(data, log.NewStdLogger(io.Discard))
+	uc := biz.NewInventoryUsecase(repo)
+	operationUC := biz.NewInventoryOperationUsecase(repo)
 	d := newInventoryJSONRPCTestData(data, workflowJSONRPCAdmin([]string{biz.WarehouseRoleKey}, biz.PermissionWarehouseAdjustmentCreate))
+	d.inventoryOperationUC = operationUC
 	d.customerConfigUC = biz.NewCustomerConfigUsecase(newServiceCustomerConfigRepo())
 	params := customerConfigPublishParamsForRevision(t, "strict-operation-ids")
 	params = customerConfigPublishParamsWithRevisionAndModuleState(t, params, "strict-operation-ids", "inventory", "enabled")
@@ -28,7 +31,7 @@ func TestInventoryOperationJSONRPCRejectsInvalidIDsWithoutWrites(t *testing.T) {
 	if _, err := uc.ApplyInventoryTxnAndUpdateBalance(ctx, &biz.InventoryTxnCreate{SubjectType: biz.InventorySubjectMaterial, SubjectID: fixtures.materialID, WarehouseID: fixtures.warehouseID, UnitID: fixtures.unitID, TxnType: biz.InventoryTxnIn, Direction: 1, Quantity: expected, SourceType: "TEST", IdempotencyKey: "strict-count-seed"}); err != nil {
 		t.Fatal(err)
 	}
-	op, err := uc.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{
+	op, err := operationUC.CreateInventoryOperation(ctx, &biz.InventoryOperationCreate{
 		OperationNo: "STRICT-IDS", OperationType: biz.InventoryOperationCycleCount, Reason: "参数验证", IdempotencyKey: "strict-ids", CreatedBy: 7,
 		Items: []biz.InventoryOperationItemCreate{{LineNo: "1", SubjectType: biz.InventorySubjectMaterial, SubjectID: fixtures.materialID,
 			FromWarehouseID: fixtures.warehouseID, UnitID: fixtures.unitID, ExpectedQuantity: &expected, CountedQuantity: &counted}},
@@ -81,7 +84,7 @@ func TestInventoryOperationJSONRPCRejectsInvalidIDsWithoutWrites(t *testing.T) {
 			})
 		}
 	}
-	current, err := uc.GetInventoryOperation(ctx, op.ID)
+	current, err := operationUC.GetInventoryOperation(ctx, op.ID)
 	if err != nil || current.Version != op.Version || current.Status != op.Status {
 		t.Fatalf("invalid requests changed operation: %#v error=%v", current, err)
 	}

@@ -3,11 +3,12 @@ import path from "node:path";
 import { RpcErrorCode as CODE } from "../../web/src/common/consts/errorCodes.generated.js";
 import { captureFlowFieldPage } from "./transaction-flow-fields-browser.mjs";
 import { createRequire } from "node:module";
-import { prepareTransactionProductionSource, prepareTransactionSourceTask, prepareTransactionProductOutsourcingContract } from "./transaction-real-backend-fixture.mjs";
+import { prepareTransactionProductionSource, prepareTransactionProductOutsourcingContract } from "./transaction-real-backend-fixture.mjs";
 import {
   businessURL,
   flowKey,
-  openMobileTaskCard,
+  openMobileTaskDetail,
+  verifyMobileDesktopTask,
   openMobileSourceTask,
   openDesktopTaskRow,
   assertMobileLayout,
@@ -15,6 +16,9 @@ import {
   selectRow,
   pageAction,
   modal,
+  businessFormPage,
+  taskFormPage,
+  taskFormAction,
   navigate,
   settleRPCPage,
   closePage,
@@ -25,6 +29,7 @@ import {
   faultEvidence,
 } from "./transaction-browser-ui.mjs";
 import { BUSINESS_ROUTE_PATHS } from "../../web/src/erp/utils/masterDataOrderView.mjs";
+import { getBusinessDocumentTitle } from "../../web/src/erp/config/businessModules.mjs";
 import {
   PRODUCTION_WIP_ROUTE_CODE,
   PRODUCTION_WIP_ACTION as WIP,
@@ -58,7 +63,7 @@ export const PRODUCTION_BROWSER_ACTIONS = Object.freeze([
   ["production", "HANDWORK", WIP.COMPLETE_OPERATION],
   ["warehouse", "HANDWORK", WIP.TRANSFER_TO_NEXT_OPERATION],
   ["sales", "PACKAGING", WIP.CONFIRM_PACKAGING_MATERIAL],
-  ["production", "PACKAGING", WIP.ASSIGN_EXECUTION],
+  ["warehouse", "PACKAGING", WIP.ASSIGN_EXECUTION],
   ["warehouse", "PACKAGING", WIP.START_OPERATION],
   ["warehouse", "PACKAGING", WIP.COMPLETE_OPERATION],
 ]);
@@ -97,6 +102,15 @@ export function assertProductionShipmentEvidence(report) {
       ]),
       PRODUCTION_BROWSER_ACTIONS,
     );
+    for (const { role, operation, action, surface, taskID } of processing) {
+      const mobile = prefix && mobileWipEntry(role, operation, action);
+      assert.equal(surface, mobile ? "mobile task" : "desktop browser");
+      if (mobile) assert.ok(Number.isSafeInteger(taskID) && taskID > 0);
+    }
+    if (prefix) {
+      assert.ok(Number.isSafeInteger(production.mobileAuthoringTaskID) && production.mobileAuthoringTaskID > 0);
+      assert.ok(Number.isSafeInteger(production.mobileCompletionTaskID) && production.mobileCompletionTaskID > 0);
+    }
     const quality = production.actions.filter(
       ({ action }) => action === "PASS_QUALITY",
     );
@@ -197,6 +211,32 @@ async function confirmPopup(page, method) {
   );
 }
 
+async function openOutsourcingHandling(page, order) {
+  await pageAction(page, "办理明细");
+  return businessFormPage(page, `办理明细 · ${order.outsourcing_order_no}`);
+}
+
+function mobileWipEntry(role, operation, action) {
+  if (action === WIP.CONFIRM_PACKAGING_MATERIAL) return ["handoff_production_packaging", "确认包材要求"];
+  if (action === WIP.RECEIVE_OUTSOURCING_RETURN) return ["handoff_production_return", "登记外发回仓"];
+  if (action === WIP.TRANSFER_TO_NEXT_OPERATION) {
+    return operation === "HANDWORK"
+      ? ["handoff_production_packaging_transfer", "安排查货包装"]
+      : ["handoff_production_transfer", "转入下道工序"];
+  }
+  if (role === "warehouse" && action === WIP.START_OPERATION) {
+    if (operation === "FABRIC_PROCESSING") return ["handoff_production_cutting_issue", "开始当前工序"];
+    if (operation === "PACKAGING") return ["handoff_production_packaging_execute", "查货完成，开始包装"];
+  }
+  if (role === "warehouse" && operation === "PACKAGING" && action === WIP.ASSIGN_EXECUTION) {
+    return ["handoff_production_packaging_execute", "安排查货包装"];
+  }
+  if (role === "warehouse" && operation === "PACKAGING" && action === WIP.COMPLETE_OPERATION) {
+    return ["handoff_production_packaging_execute", "确认包装完成"];
+  }
+  return null;
+}
+
 export async function searchReference(page, control, keyword, referenceType) {
   await settleRPCPage(page);
   await control.locator("xpath=ancestor::div[contains(@class,'ant-select-selector')][1]").click();
@@ -243,6 +283,13 @@ export async function productionShipmentFlow(
   for (const code of scenario.outsourcingOperations || []) outsourced.set(code, await prepareTransactionProductOutsourcingContract(client, source, code));
   const sessions = new Map();
   let activePage;
+  const closeSessions = async () => {
+    for (const [key, { page, context }] of sessions) {
+      await closePage(page, context);
+      sessions.delete(key);
+    }
+    activePage = null;
+  };
   const getPage = async (role, mobile = options.mobile) => {
     const key = `${role}:${Boolean(mobile)}`;
     if (!sessions.has(key))
@@ -268,12 +315,7 @@ export async function productionShipmentFlow(
         await openMobileSourceTask(page, options, client, role, type, id, groups);
         return page;
       };
-      if (url.pathname === BUSINESS_ROUTE_PATHS.processingContracts) {
-        const contractID = Number(url.searchParams.get('outsourcing_order_id')) || source.contract.id;
-        if (contractID === source.contract.id) return sourceTask('outsourcing_order', contractID, ['handoff_outsourcing_issue']);
-        await prepareTransactionSourceTask(client, role, 'outsourcing_order', contractID, source.prefix);
-        return sourceTask('outsourcing_order', contractID, ['business_followup']);
-      }
+      if (url.pathname === BUSINESS_ROUTE_PATHS.processingContracts) return sourceTask('outsourcing_order', source.contract.id, ['handoff_outsourcing_issue']);
       if (url.pathname === BUSINESS_ROUTE_PATHS.qualityInspections) return sourceTask('quality_inspection', Number(url.searchParams.get('quality_inspection_id')), ['handoff_production_quality']);
       if (url.pathname === BUSINESS_ROUTE_PATHS.productionProgress) return sourceTask('production_fact', receipt.id, ['handoff_production_inbound']);
       if (url.pathname === BUSINESS_ROUTE_PATHS.inventory) {
@@ -282,14 +324,10 @@ export async function productionShipmentFlow(
         await expect(page.getByTestId('mobile-task-fact-form')).toHaveAttribute('data-handler-mode', 'inventory');
         return page;
       }
-      if (url.pathname === BUSINESS_ROUTE_PATHS.shipments && shipment) {
-        if (shipment.finance_release_status === 'APPROVED') return sourceTask('shipment', shipment.id, ['handoff_shipment_execute']);
-        await prepareTransactionSourceTask(client, role, 'shipment', shipment.id, source.prefix);
-        return sourceTask('shipment', shipment.id, ['business_followup']);
+      if (url.pathname === BUSINESS_ROUTE_PATHS.shipments && shipment?.finance_release_status === 'APPROVED') {
+        return sourceTask('shipment', shipment.id, ['handoff_shipment_execute']);
       }
-      await prepareTransactionSourceTask(client, role, 'production_order', production.id, source.prefix);
-      await sourceTask('production_order', production.id, ['business_followup']);
-      return page;
+      throw new Error(`no mobile source task configured for ${role}: ${url.pathname}`);
     }
     await navigate(
       page,
@@ -347,15 +385,6 @@ export async function productionShipmentFlow(
   const initialMaterialTxns = materialTxnCount();
   assert.ok(initialMaterial >= source.quantity);
   try {
-    if (options.mobile) {
-      await prepareTransactionSourceTask(client, 'pmc', 'sales_order', source.salesOrder.id, source.prefix);
-      const phone = await getPage('pmc');
-      await openMobileSourceTask(phone, options, client, 'pmc', 'sales_order', source.salesOrder.id, ['business_followup']);
-      await expect(phone.getByRole('button', { name: '办理关联生产计划', exact: true })).toHaveCount(0);
-      await expect(phone.getByRole('button', { name: '新建生产订单', exact: true })).toHaveCount(0);
-      assert.equal(client.query(`SELECT to_json(count(*)) FROM production_orders WHERE order_no='${source.prefix}-MO'`), 0);
-      progress.mobilePlanWriteUnavailable = true;
-    }
     let page = await open("pmc", BUSINESS_ROUTE_PATHS.productionOrders);
     await pageAction(page, /^新建生产订单$/u);
     const form = page.getByRole("region", {
@@ -418,6 +447,16 @@ export async function productionShipmentFlow(
     assert.equal(production.status, "RELEASED");
     progress.productionOrderID = production.id;
     assert.deepEqual(inventory(), { quantity: 0, net: 0, txns: 0 });
+    if (options.mobile) {
+      const { tasks } = await client.rpc("pmc", "workflow", "list_tasks", {
+        source_type: "production-orders", source_id: production.id, task_group: "production_scheduling", limit: 100,
+      });
+      assert.equal(tasks.length, 1);
+      await verifyMobileDesktopTask(await getPage("pmc"), options, client, tasks[0], [
+        "办理关联生产计划", "新建生产订单", "确认生产安排",
+      ]);
+      progress.mobilePlanWriteUnavailable = true;
+    }
     const requirements = await client.rpc(
       "production",
       "operational_fact",
@@ -458,16 +497,16 @@ export async function productionShipmentFlow(
       await expect(page.getByRole("button", { name: "查看完整单据", exact: true })).toHaveCount(0);
       await actions.getByRole("button", { name: "委外发料", exact: true }).click();
     } else {
-      await pageAction(page, "查看详情");
-      const contractDetail = page.locator(".ant-modal:visible").filter({ hasText: source.contract.outsourcing_order_no });
-      await expect(contractDetail).toHaveCount(1);
-      await contractDetail.getByRole("button", { name: "委外发料", exact: true }).click();
+      const handling = await openOutsourcingHandling(page, source.contract);
+      const material = handling.locator(".erp-business-row-item-card").filter({
+        has: page.getByRole("button", { name: "委外发料", exact: true }),
+      });
+      await expect(material).toHaveCount(1);
+      await material.getByRole("button", { name: "委外发料", exact: true }).click();
     }
-    const issueDialog = page.getByRole("dialog", {
-      name: "委外发料",
-      exact: true,
-    });
-    await expect(issueDialog).toBeVisible();
+    const issueDialog = options.mobile
+      ? await taskFormPage(page, "委外发料")
+      : await businessFormPage(page, "委外发料");
     const warehouseProfile = await client.rpc("warehouse", "auth", "me");
     const { session: warehouseSession } = await client.rpc(
       "warehouse",
@@ -493,17 +532,6 @@ export async function productionShipmentFlow(
     assert.equal(progress.materialIssueAccess.capability, true);
     assert.equal(progress.materialIssueAccess.entitlement, true);
     assert.equal(progress.materialIssueAccess.pricePermission, false);
-    page.on("request", (request) => {
-      if (!request.url().includes("/rpc/operational_fact")) return;
-      const body = request.postDataJSON();
-      if (body.method !== "create_outsourcing_material_issue_from_order")
-        return;
-      progress.materialIssueRequest = {
-        customerKey: body.params.customer_key,
-        warehouseID: body.params.warehouse_id,
-        lotID: body.params.lot_id,
-      };
-    });
     await expect(
       issueDialog.getByLabel("发生时间", { exact: true }),
     ).not.toHaveValue("");
@@ -523,14 +551,19 @@ export async function productionShipmentFlow(
     await issueDialog
       .getByLabel("本次办理数量", { exact: true })
       .fill(String(source.quantity));
-    const issued = (
-      await clickRPC(
+    const issueMethod = "create_outsourcing_material_issue_from_order";
+    const [issueRequest, { outsourcing_fact: issued }] = await Promise.all([
+      page.waitForRequest((request) =>
+        request.url().includes("/rpc/operational_fact") &&
+        request.postDataJSON()?.method === issueMethod),
+      clickRPC(
         page,
-        "create_outsourcing_material_issue_from_order",
+        issueMethod,
         async () => {
-          await issueDialog
-            .getByRole("button", { name: "确认委外发料", exact: true })
-            .click();
+          const confirmIssue = options.mobile
+            ? taskFormAction(page, "确认委外发料")
+            : issueDialog.getByRole("button", { name: "确认委外发料", exact: true });
+          await confirmIssue.click();
           const rejected = page.locator(".ant-message-error");
           await Promise.race([
             expect(issueDialog).toBeHidden({ timeout: 30000 }),
@@ -544,7 +577,12 @@ export async function productionShipmentFlow(
           ]);
         },
       )
-    ).outsourcing_fact;
+    ]);
+    const { customer_key, warehouse_id, lot_id } = issueRequest.postDataJSON().params;
+    progress.materialIssueRequest = { customerKey: customer_key, warehouseID: warehouse_id, lotID: lot_id };
+    assert.deepEqual(progress.materialIssueRequest, {
+      customerKey: "yoyoosun", warehouseID: source.warehouse.id, lotID: fixture.receipt.items[0].lot_id,
+    });
     assert.equal(issued.status, "DRAFT");
     assert.equal(
       materialBalance(),
@@ -554,32 +592,36 @@ export async function productionShipmentFlow(
     await expect(issueDialog).toBeHidden();
     page = await open("warehouse", BUSINESS_ROUTE_PATHS.processingContracts);
     await selectRow(page, source.contract.id);
-    await pageAction(page, "委外记录");
-    const records = await modal(
-      page,
-      `委外记录 · ${source.contract.outsourcing_order_no}`,
-    );
-    await records
-      .locator(`tr[data-row-key="${issued.id}"]`)
-      .getByRole("radio")
-      .check();
+    await pageAction(page, getBusinessDocumentTitle("outsourcing_fact"));
+    const recordsTitle = `委外记录 · ${source.contract.outsourcing_order_no}`;
+    const records = options.mobile ? await taskFormPage(page, recordsTitle) : await modal(page, recordsTitle);
+    if (options.mobile) {
+      const issueRecord = records.getByRole("button", { name: issued.fact_no, exact: true });
+      await issueRecord.click();
+      await expect(issueRecord).toHaveAttribute("aria-pressed", "true");
+    } else await records.locator(`tr[data-row-key="${issued.id}"]`).getByRole("radio").check();
+    const recordAction = (name) => options.mobile ? taskFormAction(page, name) : records.getByRole("button", { name, exact: true });
     assert.equal(
       (
         await clickRPC(page, "post_outsourcing_fact", () =>
-          records.getByRole("button", { name: "过账", exact: true }).click(),
+          recordAction("确认委外发料").click(),
         )
       ).outsourcing_fact.status,
       "POSTED",
     );
     assert.equal(materialBalance(), initialMaterial - source.quantity);
     assert.equal(materialTxnCount(), initialMaterialTxns + 1);
-    await records.getByRole("button", { name: "关闭", exact: true }).click();
+    if (options.mobile) {
+      const task = page.getByTestId("mobile-task-action-screen");
+      await expect(task.getByRole("button", { name: "查看办理结果", exact: true })).toBeVisible();
+    } else await recordAction("关闭").click();
     await expect(records).toBeHidden();
 
-    const openWip = async (role, batchID) => {
+    const openDesktopWip = async (role, batchID) => {
       const p = await open(
         role,
         `${BUSINESS_ROUTE_PATHS.productionOrders}?production_order_id=${production.id}`,
+        true,
       );
       await selectRow(p, production.id);
       await pageAction(p, /^工序办理$/u);
@@ -589,15 +631,53 @@ export async function productionShipmentFlow(
       await expect(row.getByRole("radio")).toBeChecked();
       return { page: p, dialog };
     };
+    const openMobileWip = async (role, [group, title], state, batch) => {
+      const p = await getPage(role);
+      const packaging = group === "handoff_production_packaging";
+      let sourceID = batch.id;
+      if (packaging) {
+        const confirmations = state.packaging_confirmations.filter((item) => item.production_order_item_id === batch.production_order_item_id);
+        assert.equal(confirmations.length, 1);
+        sourceID = confirmations[0].id;
+      }
+      const task = await openMobileSourceTask(p, options, client, role,
+        packaging ? "production_packaging_confirmation" : "production_wip_batch", sourceID, [group]);
+      assert.equal(task.task_status_key, "ready");
+      const dialog = await taskFormPage(p, title);
+      if (packaging) {
+        const item = state.production_order_items.find(({ id }) => id === batch.production_order_item_id);
+        assert.ok(item?.product_name_snapshot && item.product_code_snapshot && Number.isSafeInteger(item.line_no) && item.line_no > 0);
+        const workspace = p.getByTestId("mobile-task-fact-form").filter({ visible: true });
+        const identity = workspace.locator(".erp-product-identity__text");
+        await expect(workspace.getByText(production.order_no, { exact: true })).toBeVisible();
+        await expect(identity).toBeVisible();
+        await expect.poll(() => identity.evaluate((node) => [...node.childNodes]
+          .filter((child) => child.nodeName !== "SMALL")
+          .map((child) => child.textContent).join("").trim())).toBe(item.product_name_snapshot);
+        await expect(identity.locator("small")).toHaveText(item.product_code_snapshot);
+        await expect(workspace.getByText(`第 ${item.line_no} 行`, { exact: true })).toBeVisible();
+        await expect(workspace.getByText("待业务确认", { exact: true })).toBeVisible();
+        for (const name of ["当前在制批次", "成品入库单", "当前批次工序"]) {
+          await expect(workspace.getByText(name, { exact: true })).toHaveCount(0);
+        }
+        await expect(workspace.getByRole("combobox", { name: "在制批次", exact: true })).toHaveCount(0);
+      } else await expect(dialog).toContainText(batch.batch_no);
+      return { page: p, dialog, task };
+    };
     const actWip = async (role, code, action, configure) => {
       const state = await readWip();
       const { batch } = batchFor(state, code);
-      const current = await openWip(role, batch.id);
+      const mobileEntry = options.mobile ? mobileWipEntry(role, code, action) : null;
+      const current = mobileEntry
+        ? await openMobileWip(role, mobileEntry, state, batch)
+        : await openDesktopWip(role, batch.id);
       let label = ACTION_LABEL[action];
       if (action === WIP.START_OPERATION && code === "FABRIC_PROCESSING")
         label = "确认外发裁片";
       if (action === WIP.START_OPERATION && code === "PACKAGING")
         label = "查货完成，开始包装";
+      if (action === WIP.ASSIGN_EXECUTION && code === "PACKAGING")
+        label = "安排查货包装";
       if (action === WIP.COMPLETE_OPERATION && code === "PACKAGING")
         label = "完成包装";
       if (action === WIP.TRANSFER_TO_NEXT_OPERATION && code === "HANDWORK")
@@ -613,10 +693,11 @@ export async function productionShipmentFlow(
           current.dialog.getByRole("button", { name: "安排加工", exact: true }),
         ).toHaveCount(0);
       }
-      await current.dialog
-        .getByRole("button", { name: label, exact: true })
-        .click();
-      await configure?.(current.page, current.dialog, state, batch);
+      if (!mobileEntry) await current.dialog.getByRole("button", { name: label, exact: true }).click();
+      const submit = mobileEntry
+        ? taskFormAction(current.page, "确认办理")
+        : current.dialog.getByRole("button", { name: "确认办理", exact: true });
+      await configure?.({ ...current, submit });
       let params;
       const observer = (request) => {
         if (
@@ -628,7 +709,6 @@ export async function productionShipmentFlow(
       current.page.on("request", observer);
       let next;
       try {
-        const submit = current.dialog.getByRole("button", { name: "确认办理", exact: true });
         if (scenario.dropReturnResponse && outsourced.has(code) && action === WIP.RECEIVE_OUTSOURCING_RETURN) {
           const lost = await dropRealResponse(current.page, options, "production_wip", "execute_production_wip_action");
           await submit.click();
@@ -653,6 +733,12 @@ export async function productionShipmentFlow(
           batch.production_order_item_id,
         );
         assert.equal(Object.hasOwn(params, "production_wip_batch_id"), false);
+        const before = state.packaging_confirmations.find((row) => row.production_order_item_id === batch.production_order_item_id);
+        const confirmed = next.packaging_confirmations.find((row) => row.id === before?.id);
+        assert.ok(confirmed);
+        assert.equal(confirmed.status, "CONFIRMED");
+        assert.equal(confirmed.packaging_version_snapshot, `${source.prefix}-PACK`);
+        if (mobileEntry) assert.equal(confirmed.id, current.task.source_id);
       } else assert.equal(params.production_wip_batch_id, batch.id);
       const beforeReplay = inventory();
       if (outsourced.has(code)) {
@@ -680,9 +766,11 @@ export async function productionShipmentFlow(
         operation: code,
         action,
         batchID: batch.id,
+        surface: mobileEntry ? "mobile task" : "desktop browser",
+        ...(mobileEntry ? { taskID: current.task.id } : {}),
         confirmed: true,
       });
-      await current.dialog.getByRole("button", { name: "关闭", exact: true }).click();
+      if (!mobileEntry) await current.dialog.getByRole("button", { name: "关闭", exact: true }).click();
       await expect(current.dialog).toBeHidden();
       return next;
     };
@@ -706,10 +794,10 @@ export async function productionShipmentFlow(
         `${BUSINESS_ROUTE_PATHS.qualityInspections}?quality_inspection_id=${inspection.id}`,
       );
       await selectRow(p, inspection.id);
-      const focused = options.mobile ? await modal(p, "办理本次质检") : null;
+      if (options.mobile) await taskFormPage(p, "办理本次质检");
       if (inspection.status === "DRAFT") {
         const submitted = options.mobile
-          ? await clickRPC(p, "submit_quality_inspection", () => focused.getByRole("button", { name: "提交质检", exact: true }).click())
+          ? await clickRPC(p, "submit_quality_inspection", () => taskFormAction(p, "提交质检").click())
           : (await pageAction(p, "提交质检"), await confirmPopup(p, "submit_quality_inspection"));
         assert.equal(
           submitted.quality_inspection.status,
@@ -717,18 +805,16 @@ export async function productionShipmentFlow(
         );
       }
       const before = inventory();
-      if (options.mobile) await focused.getByRole("button", { name: "判定合格", exact: true }).click();
+      if (options.mobile) await taskFormAction(p, "判定合格").click();
       else await pageAction(p, "判定合格");
-      const decision = await modal(p, "判定合格");
+      const decision = options.mobile ? await taskFormPage(p, "判定合格") : await modal(p, "判定合格");
       await expect(decision.getByLabel("检查结果", { exact: true })).toHaveCount(1);
       await selectOption(p, decision.getByLabel("检查结果", { exact: true }), "符合");
       await selectOption(p, decision.getByLabel("检查范围", { exact: true }), "全检");
       await decision.getByLabel("实际情况", { exact: true }).fill(`模拟 ${inspection.gate_code} 实检符合约定`);
-      await selectOption(
-        p,
-        decision.getByLabel("判定结果", { exact: true }),
-        "合格",
-      );
+      const qualified = decision.getByRole("group", { name: "判定结果", exact: true }).getByRole("button", { name: "合格", exact: true });
+      await qualified.click();
+      await expect(qualified).toHaveAttribute("aria-pressed", "true");
       const inspectionDate = new Date().toISOString().slice(0, 10);
       await decision.getByLabel("检验日期", { exact: true }).click();
       await p
@@ -739,12 +825,9 @@ export async function productionShipmentFlow(
       await decision
         .getByRole("radio", { name: "0%（未发现不良）", exact: true })
         .check();
+      const confirmDecision = options.mobile ? taskFormAction(p, "确认合格") : decision.getByRole("button", { name: "确认合格", exact: true });
       const passed = (
-        await clickRPC(p, "pass_quality_inspection", () =>
-          decision
-            .getByRole("button", { name: "确认合格", exact: true })
-            .click(),
-        )
+        await clickRPC(p, "pass_quality_inspection", () => confirmDecision.click())
       ).quality_inspection;
       assert.equal(passed.status, "PASSED");
       assert.equal(passed.result, "PASS");
@@ -770,11 +853,22 @@ export async function productionShipmentFlow(
     let state = await readWip();
     let current = batchFor(state, "FABRIC_PROCESSING");
     assert.equal(current.operation.inhouse_allowed, false);
+    if (options.mobile) {
+      const { tasks } = await client.rpc("production", "workflow", "list_tasks", {
+        source_type: "production_wip_batch", source_id: current.batch.id,
+        task_group: "handoff_production_execute", limit: 100,
+      });
+      assert.equal(tasks.length, 1);
+      await verifyMobileDesktopTask(await getPage("production"), options, client, tasks[0], [
+        "安排加工", "开始工序", "确认办理",
+      ]);
+      progress.mobileAuthoringTaskID = tasks[0].id;
+    }
     await actWip(
       "production",
       "FABRIC_PROCESSING",
       WIP.ASSIGN_EXECUTION,
-      async (p, dialog) => {
+      async ({ page: p, dialog }) => {
         await dialog
           .getByRole("radio", { name: "外发加工", exact: true })
           .check();
@@ -797,11 +891,7 @@ export async function productionShipmentFlow(
       "warehouse",
       "FABRIC_PROCESSING",
       WIP.RECEIVE_OUTSOURCING_RETURN,
-      async (p, dialog) => {
-        const submit = dialog.getByRole("button", {
-          name: "确认办理",
-          exact: true,
-        });
+      async ({ dialog, submit }) => {
         await submit.click();
         await expect(
           dialog.getByText("请填写仓库实点数量", { exact: true }),
@@ -825,7 +915,7 @@ export async function productionShipmentFlow(
           "production",
           code,
           WIP.ASSIGN_EXECUTION,
-          async (p, dialog) => {
+          async ({ page: p, dialog }) => {
             await dialog.getByRole("radio", { name: external ? "外发加工" : "本厂生产", exact: true }).check();
             if (external) await selectOption(p, dialog.getByLabel("关联加工合同明细", { exact: true }), new RegExp(external.contract.outsourcing_order_no, "u"));
           },
@@ -833,41 +923,32 @@ export async function productionShipmentFlow(
         await actWip("production", code, WIP.START_OPERATION);
         if (external) {
           const beforeReturn = await readWip();
-          assert.equal(batchFor(beforeReturn, code).batch.status, "OUTSOURCED");
-          if (["desktop_wip_outsourcing", "wip_outsourcing"].includes(scenario.key)) {
+          const expectedBatch = batchFor(beforeReturn, code).batch;
+          assert.equal(expectedBatch.status, "OUTSOURCED");
+          const checkEntry = ["desktop_wip_outsourcing", "wip_outsourcing"].includes(scenario.key);
+          if (checkEntry && !options.mobile) {
             const entryPage = await open("warehouse", `${BUSINESS_ROUTE_PATHS.processingContracts}?outsourcing_order_id=${external.contract.id}`);
             await selectRow(entryPage, external.contract.id);
-            if (!options.mobile) await pageAction(entryPage, "查看详情");
-            const details = options.mobile ? entryPage.getByTestId('mobile-outsourcing-task-actions') : entryPage.locator(".ant-modal:visible").filter({ hasText: external.contract.outsourcing_order_no });
-            await expect(details.getByRole("button", { name: "登记回货", exact: true })).toHaveCount(0);
-            await details.getByRole("button", { name: options.mobile ? "查看工序任务" : "办理工序回货", exact: true }).click();
-            if (options.mobile) {
-              const expectedBatch = batchFor(beforeReturn, code).batch;
-              const taskForm = entryPage.getByTestId('mobile-task-fact-form');
-              await expect(taskForm).toHaveAttribute('data-source-type', 'production_wip_batch');
-              await expect(taskForm).toHaveAttribute('data-source-id', String(expectedBatch.id));
-              await expect(entryPage.getByTestId('mobile-task-business-source')).toHaveAttribute('data-record-id', String(production.id));
-              const returnForm = await modal(entryPage, '登记外发回仓');
-              await expect(returnForm).toContainText(expectedBatch.batch_no);
-              await expect(returnForm.getByRole('button', { name: '确认办理', exact: true })).toBeVisible();
-              assert.match(new URL(entryPage.url()).pathname, /^\/m\/warehouse\/tasks/u);
-              await assertMobileLayout(entryPage, options);
-              await returnForm.getByRole('button', { name: '关闭', exact: true }).click();
-              await expect(returnForm).toBeHidden();
-            } else {
-              await expect.poll(() => new URL(entryPage.url()).searchParams.get("wip_batch_id")).toBe(String(batchFor(beforeReturn, code).batch.id));
-              await modal(entryPage, "生产工序办理");
-            }
-            (progress.outsourcingEntryChecks ??= []).push({ operation: code, batchID: batchFor(beforeReturn, code).batch.id, surface: options.mobile ? 'mobile' : 'desktop', passed: true });
+            const handling = await openOutsourcingHandling(entryPage, external.contract);
+            await expect(handling.getByRole("button", { name: "登记回货", exact: true })).toHaveCount(0);
+            await handling.getByRole("button", { name: "办理工序回货", exact: true }).click();
+            await expect.poll(() => new URL(entryPage.url()).searchParams.get("wip_batch_id")).toBe(String(expectedBatch.id));
+            const returnDialog = await modal(entryPage, "登记外发回仓");
+            await expect(returnDialog).toContainText(expectedBatch.batch_no);
           }
-          await actWip("warehouse", code, WIP.RECEIVE_OUTSOURCING_RETURN, async (p, dialog) => {
+          await actWip("warehouse", code, WIP.RECEIVE_OUTSOURCING_RETURN, async ({ page: p, dialog, submit }) => {
+            if (checkEntry && options.mobile) {
+              await expect(p.getByTestId("mobile-task-business-source")).toHaveAttribute("data-record-id", String(production.id));
+              await expect(p.getByRole("button", { name: "登记回货", exact: true })).toHaveCount(0);
+            }
             const beforeInvalid = await readWip();
             await dialog.getByLabel("仓库实点数量", { exact: true }).fill("1");
-            await dialog.getByRole("button", { name: "确认办理", exact: true }).click();
+            await submit.click();
             await expect(dialog.getByText("实点数量与本批次不一致，请先核对，暂不能整批送检", { exact: true })).toBeVisible();
             assert.deepEqual(await readWip(), beforeInvalid);
             await dialog.getByLabel("仓库实点数量", { exact: true }).fill(String(source.quantity));
           });
+          if (checkEntry) (progress.outsourcingEntryChecks ??= []).push({ operation: code, batchID: expectedBatch.id, surface: options.mobile ? "mobile" : "desktop", passed: true });
         } else await actWip("production", code, WIP.COMPLETE_OPERATION);
       }
       state = await readWip();
@@ -921,13 +1002,19 @@ export async function productionShipmentFlow(
     }
     fulfillment.push({ stage: "handwork_completed", stock: inventory() });
 
-    page = await open(
-      "warehouse",
-      `${BUSINESS_ROUTE_PATHS.productionOrders}?production_order_id=${production.id}`,
-    );
-    await selectRow(page, production.id);
-    await pageAction(page, "登记成品收仓");
-    const completion = await modal(page, "登记成品收仓");
+    if (options.mobile) {
+      page = await getPage("warehouse");
+      const handworkBatch = batchFor(await readWip(), "HANDWORK").batch;
+      const task = await openMobileSourceTask(page, options, client, "warehouse", "production_wip_batch", handworkBatch.id, ["handoff_production_completion"]);
+      assert.equal(task.task_status_key, "ready");
+      progress.mobileCompletionTaskID = task.id;
+    } else {
+      page = await open("warehouse", `${BUSINESS_ROUTE_PATHS.productionOrders}?production_order_id=${production.id}`);
+      await selectRow(page, production.id);
+      await pageAction(page, "登记成品收仓");
+    }
+    const completion = options.mobile ? await taskFormPage(page, "登记成品收仓") : await modal(page, "登记成品收仓");
+    const complete = options.mobile ? taskFormAction(page, "生成待入库草稿") : completion.getByRole("button", { name: "生成待入库草稿", exact: true });
     await expect(
       completion.getByLabel("完工时间", { exact: true }),
     ).not.toHaveValue("");
@@ -949,9 +1036,7 @@ export async function productionShipmentFlow(
     const beforeInvalidCompletion = client.query(
       `SELECT to_json(count(*)) FROM production_facts WHERE source_type='PRODUCTION_ORDER' AND source_id=${production.id} AND fact_type='FINISHED_GOODS_RECEIPT'`,
     );
-    await completion
-      .getByRole("button", { name: "生成待入库草稿", exact: true })
-      .click();
+    await complete.click();
     await expect(
       completion.getByText(
         "本次数量不能超过所选手工成品批次扣减已入库和待入库后的剩余数量",
@@ -975,9 +1060,7 @@ export async function productionShipmentFlow(
       "operational_fact",
       "create_production_completion_from_order",
     );
-    await completion
-      .getByRole("button", { name: "生成待入库草稿", exact: true })
-      .click();
+    await complete.click();
     await expect(completion).toBeHidden();
     await lostCompletion.remove();
     assert.equal(lostCompletion.state.backendCode, 0);
@@ -1027,17 +1110,14 @@ export async function productionShipmentFlow(
     );
     page = await open("warehouse", BUSINESS_ROUTE_PATHS.productionProgress);
     await selectRow(page, receipt.id);
-    const taskReview = options.mobile ? page.getByRole("dialog", { name: "核对本次生产记录", exact: true }) : null;
-    if (taskReview) {
-      await expect(taskReview).toBeVisible();
-      await expect(taskReview).toContainText(receipt.fact_no);
-      await expect(taskReview.getByRole("button", { name: "确认成品入库", exact: true })).toHaveCount(1);
-      receipt = (await clickRPC(page, "post_production_fact", () => taskReview.getByRole("button", { name: "确认成品入库", exact: true }).click())).production_fact;
-      await expect(taskReview).toBeHidden();
-    } else {
-      await pageAction(page, "确认成品入库");
-      receipt = (await confirmPopup(page, "post_production_fact")).production_fact;
-    }
+    if (!options.mobile) await pageAction(page, "确认成品入库");
+    const taskReview = options.mobile
+      ? await taskFormPage(page, "核对本次生产记录")
+      : page.getByRole("dialog", { name: "核对本次生产记录", exact: true });
+    await expect(taskReview).toContainText(receipt.fact_no);
+    const confirmInbound = options.mobile ? taskFormAction(page, "确认成品入库") : taskReview.getByRole("button", { name: "确认成品入库", exact: true });
+    receipt = (await clickRPC(page, "post_production_fact", () => confirmInbound.click())).production_fact;
+    await expect(taskReview).toBeHidden();
     assert.equal(receipt.status, "POSTED");
     assert.deepEqual(inventory(), {
       quantity: inboundQuantity,
@@ -1098,8 +1178,11 @@ export async function productionShipmentFlow(
         ['ready', '可发货数量', ready],
       ];
       if (options.mobile) {
-        const sourceCard = p.getByTestId('mobile-task-business-source');
+        const workspace = p.getByTestId('mobile-task-fact-form').filter({ visible: true });
+        await expect(workspace).toHaveAttribute('data-readonly', 'true');
+        const sourceCard = workspace.getByTestId('mobile-task-business-source');
         await expect(sourceCard).toHaveCount(1);
+        await expect(sourceCard).toBeVisible();
         await expect(sourceCard).toHaveAttribute('data-record-id', String(inventoryRecordID));
         await expect(sourceCard).toContainText(`${source.prefix}-FG`);
         for (const [key, label, expected] of quantities) {
@@ -1137,8 +1220,10 @@ export async function productionShipmentFlow(
       if (options.mobile)
         await p.screenshot({ path: screenshot, fullPage: false });
       fulfillment.push({ stage, stock: inventory(), readiness, visibleReadiness, inventoryRecordID, screenshot });
+      return p;
     };
     await recordFulfillment("finished_goods_inbound", source.quantity, 0, 0);
+    await closeSessions();
     const beforeQuality = await readWip();
     const handwork = batchFor(beforeQuality, "HANDWORK").batch;
     const packaging = beforeQuality.production_order_operations.find(
@@ -1188,7 +1273,7 @@ export async function productionShipmentFlow(
       "warehouse",
       "HANDWORK",
       WIP.TRANSFER_TO_NEXT_OPERATION,
-      async (p, dialog) => {
+      async ({ page: p, dialog }) => {
         await selectOption(
           p,
           dialog.getByLabel("成品入库单", { exact: true }),
@@ -1203,7 +1288,7 @@ export async function productionShipmentFlow(
       "sales",
       "PACKAGING",
       WIP.CONFIRM_PACKAGING_MATERIAL,
-      async (p, dialog) => {
+      async ({ dialog }) => {
         await dialog
           .getByLabel("包装版本", { exact: true })
           .fill(`${source.prefix}-PACK`);
@@ -1211,19 +1296,12 @@ export async function productionShipmentFlow(
     );
     const packingBeforeAssignment = await readWip();
     const packingBatch = batchFor(packingBeforeAssignment, "PACKAGING").batch;
-    const warehousePacking = await openWip("warehouse", packingBatch.id);
-    for (const label of ["安排加工", "拆分批次", "取消批次"]) {
-      await expect(
-        warehousePacking.dialog.getByRole("button", {
-          name: label,
-          exact: true,
-        }),
-      ).toHaveCount(0);
-    }
+    const productionPacking = await openDesktopWip("production", packingBatch.id);
+    await expect(productionPacking.dialog.getByRole("button", { name: "安排查货包装", exact: true })).toHaveCount(0);
     assert.equal(
       (
         await client.raw(
-          "warehouse",
+          "production",
           "production_wip",
           "execute_production_wip_action",
           {
@@ -1239,13 +1317,17 @@ export async function productionShipmentFlow(
       40304,
     );
     assert.deepEqual(await readWip(), packingBeforeAssignment);
-    await warehousePacking.dialog.getByRole("button", { name: "关闭", exact: true }).click();
-    await expect(warehousePacking.dialog).toBeHidden();
+    await productionPacking.dialog.getByRole("button", { name: "关闭", exact: true }).click();
+    await expect(productionPacking.dialog).toBeHidden();
     await actWip(
-      "production",
+      "warehouse",
       "PACKAGING",
       WIP.ASSIGN_EXECUTION,
-      async (p, dialog) => {
+      async ({ page: packingPage, dialog }) => {
+        const packing = options.mobile ? packingPage.getByTestId("mobile-task-action-screen") : dialog;
+        for (const name of ["拆分批次", "取消批次"]) {
+          await expect(packing.getByRole("button", { name, exact: true })).toHaveCount(0);
+        }
         await dialog
           .getByRole("radio", { name: "本厂生产", exact: true })
           .check();
@@ -1257,7 +1339,7 @@ export async function productionShipmentFlow(
       batchFor(await readWip(), "PACKAGING").batch.status,
       "ACCEPTED",
     );
-    await recordFulfillment("packaging_completed", 0, 0, source.quantity);
+    page = await recordFulfillment("packaging_completed", 0, 0, source.quantity);
     assert.deepEqual(
       inventory(),
       { quantity: source.quantity, net: source.quantity, txns: 1 },
@@ -1280,10 +1362,9 @@ export async function productionShipmentFlow(
         assert.equal(closed.outsourcing_order.lifecycle_status, "closed");
         page = await open("finance", `${BUSINESS_ROUTE_PATHS.processingContracts}?outsourcing_order_id=${contract.id}`);
         await selectRow(page, contract.id);
-        await pageAction(page, "查看详情");
-        const details = page.locator(".ant-modal:visible").filter({ hasText: contract.outsourcing_order_no });
-        await expect(details.getByRole("button", { name: "登记回货", exact: true })).toHaveCount(0);
-        await details.getByRole("button", { name: "生成合同应付", exact: true }).click();
+        const handling = await openOutsourcingHandling(page, contract);
+        await expect(handling.getByRole("button", { name: "登记回货", exact: true })).toHaveCount(0);
+        await handling.getByRole("button", { name: "生成合同应付", exact: true }).click();
         const payableDialog = await modal(page, "从工序委外合同生成应付");
         const result = await clickRPC(page, "create_payable_from_outsourcing_order", () => payableDialog.getByRole("button", { name: "生成应付草稿", exact: true }).click());
         const payable = result.finance_fact;
@@ -1308,6 +1389,8 @@ export async function productionShipmentFlow(
       receiptID: receipt.id,
       planningSurface: 'desktop',
       mobilePlanWriteUnavailable: options.mobile ? progress.mobilePlanWriteUnavailable : undefined,
+      mobileAuthoringTaskID: progress.mobileAuthoringTaskID,
+      mobileCompletionTaskID: progress.mobileCompletionTaskID,
       stock: inventory(),
       actions,
       fulfillment,
@@ -1323,14 +1406,8 @@ export async function productionShipmentFlow(
     });
 
     if (scenario.skipShipment) return { source, production, receipt, actions };
-    if (options.mobile) {
-      const phone = await getPage('sales');
-      await prepareTransactionSourceTask(client, 'sales', 'sales_order', source.salesOrder.id, source.prefix);
-      await openMobileSourceTask(phone, options, client, 'sales', 'sales_order', source.salesOrder.id, ['business_followup']);
-      await expect(phone.getByRole('button', { name: /^(办理关联出货|新建出货单|保存并提交审批)$/u })).toHaveCount(0);
-      assert.equal(client.query(`SELECT to_json(count(*)) FROM shipments WHERE sales_order_id=${source.salesOrder.id}`), 0);
-      progress.mobileShipmentDraftUnavailable = true;
-    }
+    await closeSessions();
+    assert.equal(client.query(`SELECT to_json(count(*)) FROM shipments WHERE sales_order_id=${source.salesOrder.id}`), 0);
     page = await open("sales", BUSINESS_ROUTE_PATHS.shipments, true);
     await pageAction(page, /^新建出货单$/u);
     const shipping = page.getByRole("region", {
@@ -1415,10 +1492,8 @@ export async function productionShipmentFlow(
     assert.equal(approval.task_status_key, "ready");
     const finance = await getPage("finance");
     if (options.mobile) {
-      await finance.getByTestId("mobile-role-nav-tasks").click();
-      await openMobileTaskCard(finance, approval.id);
-      await finance
-        .getByTestId("mobile-task-detail-screen")
+      const detail = await openMobileTaskDetail(finance, options, approval);
+      await detail
         .getByRole("button", { name: "选择处理方式", exact: true })
         .click();
       const action = finance.getByTestId("mobile-task-action-screen");
@@ -1438,7 +1513,7 @@ export async function productionShipmentFlow(
       ).toBeVisible();
     } else {
       await navigate(finance, `${options.baseURL}/erp/task-board`);
-      const search = finance.getByPlaceholder("订单 / 产品 / 物料 / 款号", {
+      const search = finance.getByPlaceholder("搜单号、产品、物料", {
         exact: true,
       });
       await search.fill(shipment.shipment_no);
@@ -1449,7 +1524,7 @@ export async function productionShipmentFlow(
         .getByRole("button", { name: "任务办理", exact: true })
         .click();
       await drawer.getByRole("radio").filter({ hasText: "审批通过" }).click();
-      await drawer.locator("textarea").fill("模拟核对出货来源、数量与收款条件");
+      await drawer.getByRole("textbox", { name: "审批意见（选填）", exact: true }).fill("模拟核对出货来源、数量与收款条件");
       await drawer
         .getByRole("button", { name: "核对并确认", exact: true })
         .click();
@@ -1496,6 +1571,10 @@ export async function productionShipmentFlow(
     );
     page = await open("sales", BUSINESS_ROUTE_PATHS.shipments);
     await selectRow(page, shipment.id);
+    if (options.mobile) {
+      await expect(page.getByRole("button", { name: /^(办理关联出货|新建出货单|保存并提交审批)$/u })).toHaveCount(0);
+      progress.mobileShipmentDraftUnavailable = true;
+    }
     const lostShipment = await dropRealResponse(
       page,
       options,
@@ -1526,7 +1605,8 @@ export async function productionShipmentFlow(
     await open("sales", BUSINESS_ROUTE_PATHS.shipments);
     await selectRow(page, shipment.id);
     if (options.mobile) {
-      await expect(page.getByRole('button', { name: '撤销已出货', exact: true })).toHaveCount(0);
+      const workspace = page.getByTestId('mobile-task-fact-form').filter({ visible: true });
+      await expect(workspace.locator('[data-business-action-key="shipment-cancel"], [data-business-action-key="shipment-ship"]')).toHaveCount(0);
       const reversal = await login(browser, { ...options, mobile: false, fourK: true }, 'sales', report);
       sessions.set('shipment-reversal', reversal);
       page = activePage = reversal.page;
@@ -1564,7 +1644,6 @@ export async function productionShipmentFlow(
     if (activePage) await captureFailure(activePage, options, report, error);
     throw error;
   } finally {
-    for (const { page, context } of sessions.values())
-      await closePage(page, context);
+    await closeSessions();
   }
 }

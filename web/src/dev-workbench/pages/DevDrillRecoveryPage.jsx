@@ -1,4 +1,5 @@
 import './delivery/delivery-workflow.css'
+import { useState } from 'react'
 import { ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import { Alert, Button, Space, Tag, Typography } from 'antd'
 import { useDrillRecovery } from './delivery/recovery/useDrillRecovery.jsx'
@@ -13,18 +14,21 @@ import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
 import DevVerificationEvidence from '../components/DevVerificationEvidence.jsx'
+import { useWorkbenchDrawerFocus } from '../components/WorkbenchPattern.jsx'
 import {
   shortGitSha,
 } from '../config/devDelivery.mjs'
 
 const { Text, Title } = Typography
+const RETENTION_ENVIRONMENTS = { 'demo-133': 'demo', 'customer-test-133': 'test', 'production-133': 'erp' }
 
 export default function DevDrillRecoveryPage() {
+  const [backup, setBackup] = useState(null)
+  const drawer = useWorkbenchDrawerFocus()
   const {
     activeView,
     customerReady,
     customerScope,
-    drillTriggerRef,
     loadError,
     loading,
     overview,
@@ -40,6 +44,17 @@ export default function DevDrillRecoveryPage() {
     statusText,
     summary,
   } = useDrillRecovery()
+  const receipt = summary?.recovery?.backupRestore
+  const backupMatched = backup && receipt && backup.name === receipt.backupId &&
+    backup.environment === RETENTION_ENVIRONMENTS[overview.target.key] &&
+    receipt.target === overview.target.key && receipt.customer === overview.target.customer &&
+    receipt.environment === overview.target.trialTarget &&
+    (receipt.coverage !== 'database-and-attachments' || backup.location === '数据库与附件')
+  const openDrill = (key, trigger, backupRow = null) => {
+    drawer.remember(trigger)
+    setBackup(backupRow)
+    setSelectedDrillKey(key)
+  }
   return (
     <div className="erp-dev-hub-page erp-dev-workspace-page erp-dev-tool-page erp-dev-recovery-page erp-dev-delivery-workspace">
       <DevPageNav />
@@ -55,13 +70,14 @@ export default function DevDrillRecoveryPage() {
             </Title>
           </div>
         }
+        primaryNavigation
         navigation={
           <DevTaskNav
             compact
             level="primary"
             className="erp-dev-delivery-taskbar"
             idPrefix="dev-recovery"
-            ariaLabel="安全与恢复任务"
+            ariaLabel="安全与恢复视图"
             items={RECOVERY_VIEWS}
             value={activeView}
             onChange={selectView}
@@ -107,7 +123,6 @@ export default function DevDrillRecoveryPage() {
       </DevPageHeader>
 
       <main className="erp-dev-hub-shell erp-dev-recovery-shell">
-        <DevVerificationEvidence compact />
         {loadError ? (
           <Alert
             type={summary ? 'warning' : 'error'}
@@ -131,7 +146,7 @@ export default function DevDrillRecoveryPage() {
           />
         ) : null}
 
-        {summary ? (
+        {summary && activeView === 'security' ? (
           <section
             className="erp-dev-recovery-status"
             aria-label={stale ? '上次读取的恢复准备度' : '当前恢复准备度'}
@@ -171,11 +186,11 @@ export default function DevDrillRecoveryPage() {
         ) : null}
 
         <SecurityPanel activeView={activeView} overview={overview} stale={stale} />
+        {activeView === 'security' ? <DevVerificationEvidence compact /> : null}
         <DrillsPanel
           activeView={activeView}
-          drillTriggerRef={drillTriggerRef}
           overview={overview}
-          setSelectedDrillKey={setSelectedDrillKey}
+          onOpenDrill={openDrill}
           stale={stale}
         />
         <section
@@ -184,7 +199,7 @@ export default function DevDrillRecoveryPage() {
           role="tabpanel"
           aria-labelledby="dev-recovery-tab-backups"
         >
-          <BackupRetentionPanel retention={summary?.retention} stale={stale} />
+          <BackupRetentionPanel retention={summary?.retention} stale={stale} onOpenBackup={(row, trigger) => openDrill('backup-restore-isolated', trigger, row)} />
         </section>
         <EmergencyPanel
           activeView={activeView}
@@ -192,13 +207,15 @@ export default function DevDrillRecoveryPage() {
       </main>
       <DrillDrawer
         customerReady={customerReady}
-        drillTriggerRef={drillTriggerRef}
         loading={loading}
         overview={overview}
         refresh={refresh}
         refreshing={refreshing}
         selectedDrillKey={selectedDrillKey}
-        setSelectedDrillKey={setSelectedDrillKey}
+        backup={backup}
+        backupMatched={backupMatched}
+        onClose={() => { drawer.close(); setSelectedDrillKey('') }}
+        onAfterOpen={drawer.afterOpenChange}
         stale={stale}
       />
     </div>

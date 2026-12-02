@@ -64,6 +64,10 @@ HTTP 路由：
 
 电脑端任务管理的“风险任务”以 `workflow.get_workbench(queue_key=risk)` 读取原责任与监督范围内未结束的风险事项，工作台汇总直接读取获准的销售订单或工程用料接口。
 
+风险响应的 `attention_counts` 按当前已提交关键词给出授权范围内逾期和受阻的独立总数。同一任务可同时计入两项。翻页、排序和切换快捷项时，两个总数继续按同一个关键词计算。已选快捷项的数量等于分页 `total`，`counts.risk` 对应授权内的全部风险任务。
+
+风险队列可用 `keyword` 搜索，匹配规则与任务列表 `workflow.get_task_board` 一致，最多 200 字。可同时传入 `attention=overdue` 或 `attention=blocked`。逾期表示未结束且截止时间早于查询快照，受阻表示任务当前受阻。省略条件时包含所有可见风险原因。筛选后再统计、排序和分页，`total` 为匹配数，`counts` 仍为各可见队列的完整数量。其他队列不接受非空的 `keyword` 或 `attention`。
+
 任务列表 `workflow.get_task_board` 接受成对的 `due_date_from`、`due_date_to`（YYYY-MM-DD）。两端相同表示单日，按上海业务日包含首尾两天。查询按任务截止时间过滤后统计和分页，缺少截止时间的任务不匹配。该范围与快捷到期条件互斥，已结束分类使用处理日期，日历使用自身的日期选择。
 
 `workflow.get_workbench/get_task_board` 将超上限的正整数截为 100；`workflow.list_tracking` 与 `business.list_progress` 拒绝超过 100 的请求。原有参数合法性、权限、筛选、总数与稳定排序规则继续生效。
@@ -408,7 +412,7 @@ HTTP 路由：
 | `get_task_link` | 查看任务来源关联 | 读取任务来源关联详情，供业务核对。 |
 | `get_task_process_context` | 查看任务流程上下文 | 读取任务流程上下文详情，供业务核对。 |
 | `get_tracking` | 查看业务追踪 | 读取业务追踪详情，供业务核对。 |
-| `get_workbench` | 查看工作台任务 | 读取工作台任务详情，供业务核对。 |
+| `get_workbench` | 查看工作台任务 | 查询当前权限内的工作台队列，支持风险关键词和关注事项筛选。 |
 | `list_business_states` | 查询业务状态 | 读取业务状态，供列表查询、引用和追溯。 |
 | `list_exceptions` | 查询任务异常 | 读取任务异常，供列表查询、引用和追溯。 |
 | `list_role_tasks` | 查询岗位任务 | 读取手机岗位任务列表和当前筛选的单据汇总。 |
@@ -63535,7 +63539,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `due` | string | 可选 | 解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, "due", 32)`。 依据：`server/internal/service/jsonrpc_workflow_task_board.go#getWorkflowTaskBoardQuery`。 |
 | `due_date_from` | string | 可选 | 解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, key, 10)`。 依据：`server/internal/service/jsonrpc_workflow_task_board.go#getWorkflowTaskBoardQuery`。 |
 | `due_date_to` | string | 可选 | 解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, key, 10)`。 依据：`server/internal/service/jsonrpc_workflow_task_board.go#getWorkflowTaskBoardQuery`。 |
-| `keyword` | string | 可选 | 解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, "keyword", 200)`。 依据：`server/internal/service/jsonrpc_workflow_task_board.go#getWorkflowTaskBoardQuery`。 |
+| `keyword` | string | 可选 | 解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, "keyword", workflowTaskBoardKeywordMaxRunes)`。 依据：`server/internal/service/jsonrpc_workflow_task_board.go#getWorkflowTaskBoardQuery`。 |
 
 **顶层字段（续）**
 
@@ -64995,6 +64999,8 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 字段 | 类型 | 必填条件 | 说明 |
 | --- | --- | --- | --- |
+| `attention` | string | 可选 | 解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, "attention", 32)`。 依据：`server/internal/service/jsonrpc_workflow_task_board.go#getWorkflowWorkbenchQuery`。 |
+| `keyword` | string | 可选 | 解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, "keyword", workflowTaskBoardKeywordMaxRunes)`。 依据：`server/internal/service/jsonrpc_workflow_task_board.go#getWorkflowWorkbenchQuery`。 |
 | `limit` | integer | 可选 | 解析器 `getOptionalWorkflowTaskBoardInteger`；调用 `getOptionalWorkflowTaskBoardInteger(pm, "limit", biz.WorkCenterDefaultLimit, 1)`。 依据：`server/internal/service/jsonrpc_workflow_task_board.go#getWorkflowWorkbenchQuery`。 |
 | `offset` | integer | 可选 | 解析器 `getOptionalWorkflowTaskBoardInteger`；调用 `getOptionalWorkflowTaskBoardInteger(pm, "offset", 0, 0)`。 依据：`server/internal/service/jsonrpc_workflow_task_board.go#getWorkflowWorkbenchQuery`。 |
 | `queue_key` | string | 可选 | 解析器 `getOptionalWorkflowTaskBoardString`；调用 `getOptionalWorkflowTaskBoardString(pm, "queue_key", 32)`。 依据：`server/internal/service/jsonrpc_workflow_task_board.go#getWorkflowWorkbenchQuery`。 |
@@ -65007,10 +65013,11 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
   "jsonrpc": "2.0",
   "method": "get_workbench",
   "params": {
-    "limit": 8,
+    "attention": "blocked",
+    "keyword": "SO-DEMO-001",
+    "limit": 20,
     "offset": 0,
-    "queue_key": "actionable",
-    "sort": "time_desc"
+    "queue_key": "risk"
   },
   "id": "rpc-demo-workflow.get_workbench"
 }
@@ -65023,6 +65030,19 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.code` | integer | 成功为 0；错误复用正式码表。 |
 | `result.message` | string | 业务结果提示。 |
 | `result.data` | object / null | 当前方法的返回内容。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.attention_counts` | object | 依据：`server/internal/service/jsonrpc_workflow_task_board.go#workflowWorkbenchToMap`。 |
+
+**`attention_counts`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.attention_counts.blocked` | integer | 依据：`server/internal/service/jsonrpc_workflow_task_board.go#workflowWorkbenchToMap`。 |
+| `result.data.attention_counts.overdue` | integer | 依据：`server/internal/service/jsonrpc_workflow_task_board.go#workflowWorkbenchToMap`。 |
 
 **顶层字段**
 
@@ -65158,62 +65178,27 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
     "code": 0,
     "message": "OK",
     "data": {
-      "counts": {
-        "actionable": 1,
-        "approval": 0,
-        "risk": 0
+      "attention_counts": {
+        "blocked": 0,
+        "overdue": 1
       },
-      "items": [
-        {
-          "assignee_id": null,
-          "blocked_reason": null,
-          "business_status_key": null,
-          "completed_at": null,
-          "config_revision": null,
-          "created_at": -62135596800,
-          "created_by": null,
-          "critical_path": false,
-          "discovery": null,
-          "display_context": null,
-          "due_at": null,
-          "escalate_target_role_key": null,
-          "escalated_at": null,
-          "id": 1,
-          "last_urged_at": null,
-          "last_urged_by": null,
-          "last_urged_by_role_key": null,
-          "owner_pool_key": null,
-          "owner_role_key": "",
-          "payload": {},
-          "priority": 0,
-          "process_instance_id": null,
-          "process_node_instance_id": null,
-          "required_capability_key": null,
-          "source_id": 0,
-          "source_no": null,
-          "source_type": "",
-          "task_code": "",
-          "task_group": "",
-          "task_name": "",
-          "task_no": "RW20261018-0029",
-          "task_status_key": "ready",
-          "updated_at": -62135596800,
-          "updated_by": null,
-          "urge_count": 0,
-          "version": 1
-        }
-      ],
-      "limit": 8,
+      "counts": {
+        "actionable": 0,
+        "approval": 0,
+        "risk": 3
+      },
+      "items": [],
+      "limit": 20,
       "offset": 0,
-      "queue_key": "actionable",
+      "queue_key": "risk",
       "snapshot_at": 1792394186,
-      "total": 1
+      "total": 0
     }
   }
 }
 ```
 
-样例依据：[TestWorkflowWorkbenchReturnsOneBoundedSnapshotForProjectedRoles](../internal/service/jsonrpc_workflow_workbench_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
+样例依据：[TestWorkflowWorkbenchFiltersOnlyVisibleRiskQueue](../internal/service/jsonrpc_workflow_workbench_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
 #### 查询业务状态 `workflow.list_business_states`
 

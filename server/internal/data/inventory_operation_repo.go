@@ -20,7 +20,6 @@ import (
 )
 
 var _ biz.InventoryOperationRepo = (*inventoryRepo)(nil)
-var _ biz.InventoryOperationDraftSaveRepo = (*inventoryRepo)(nil)
 
 func (r *inventoryRepo) CreateInventoryOperation(ctx context.Context, in *biz.InventoryOperationCreate, intentHash string) (*biz.InventoryOperation, error) {
 	if in == nil || intentHash == "" {

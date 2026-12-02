@@ -1,5 +1,6 @@
 import { WorkCenterPaginationPolicy } from '../../common/consts/policies.generated.mjs'
 import {
+  WorkflowTaskAttention,
   WorkflowTaskBoardSort,
   WorkflowTaskStatus,
 } from '../../common/consts/statuses.generated.mjs'
@@ -101,6 +102,8 @@ const WORKFLOW_WORKBENCH_QUEUE_KEYS = new Set([
 ])
 const WORKFLOW_WORKBENCH_QUERY_KEYS = new Set([
   'queue_key',
+  'keyword',
+  'attention',
   'sort',
   'limit',
   'offset',
@@ -119,6 +122,9 @@ const WORKFLOW_WORKBENCH_RESPONSE_KEYS = Object.freeze(
 const WORKFLOW_WORKBENCH_COUNT_KEYS = Object.freeze(
   ['actionable', 'approval', 'risk'].sort()
 )
+const WORKFLOW_WORKBENCH_RISK_RESPONSE_KEYS = Object.freeze([
+  'attention_counts', ...WORKFLOW_WORKBENCH_RESPONSE_KEYS,
+])
 
 function invalidResponse(message) {
   return Object.assign(new Error(message), { isInvalidResponse: true })
@@ -338,6 +344,11 @@ export function requireWorkflowWorkbenchQuery(params = {}) {
       (key) => !WORKFLOW_WORKBENCH_QUERY_KEYS.has(key)
     ) ||
     !WORKFLOW_WORKBENCH_QUEUE_KEYS.has(params.queue_key) ||
+    (params.keyword !== undefined &&
+      (typeof params.keyword !== 'string' || [...params.keyword.trim()].length > 200)) ||
+    (params.attention !== undefined && params.attention !== '' &&
+      !Object.values(WorkflowTaskAttention).includes(params.attention)) ||
+    (params.queue_key !== 'risk' && (params.keyword?.trim() || params.attention)) ||
     (params.sort !== undefined &&
       ![
         WorkflowTaskBoardSort.TIME_ASC,
@@ -351,8 +362,11 @@ export function requireWorkflowWorkbenchQuery(params = {}) {
   ) {
     throw new TypeError('工作台查询条件有误，请刷新后重试')
   }
+  const keyword = params.keyword?.trim()
   return {
     queue_key: params.queue_key,
+    ...(keyword ? { keyword } : {}),
+    ...(params.attention ? { attention: params.attention } : {}),
     ...(params.sort ? { sort: params.sort } : {}),
     limit: params.limit,
     offset: params.offset,
@@ -375,12 +389,15 @@ export function requireWorkflowWorkbenchResponse(result, query) {
     ? response.items.map((task) => task?.id)
     : []
   const queueTotal = response?.counts?.[query.queue_key]
-  const availableOnPage = Math.max(0, Number(queueTotal || 0) - query.offset)
+  const availableOnPage = Math.max(0, Number(response?.total || 0) - query.offset)
+  const filtered = Boolean(query.keyword || query.attention)
+  const isRisk = query.queue_key === 'risk'
+  const expectedKeys = isRisk ? WORKFLOW_WORKBENCH_RISK_RESPONSE_KEYS : WORKFLOW_WORKBENCH_RESPONSE_KEYS
+  const attentionCounts = response?.attention_counts
+  const attentionCountLimit = query.attention ? queueTotal : response?.total
   if (
-    responseKeys.length !== WORKFLOW_WORKBENCH_RESPONSE_KEYS.length ||
-    !responseKeys.every(
-      (key, index) => key === WORKFLOW_WORKBENCH_RESPONSE_KEYS[index]
-    ) ||
+    responseKeys.length !== expectedKeys.length ||
+    !responseKeys.every((key, index) => key === expectedKeys[index]) ||
     countKeys.length !== WORKFLOW_WORKBENCH_COUNT_KEYS.length ||
     !countKeys.every(
       (key, index) => key === WORKFLOW_WORKBENCH_COUNT_KEYS[index]
@@ -397,7 +414,16 @@ export function requireWorkflowWorkbenchResponse(result, query) {
     response.snapshot_at <= 0 ||
     !Number.isSafeInteger(response.total) ||
     response.total < 0 ||
-    response.total !== queueTotal ||
+    (filtered ? response.total > queueTotal : response.total !== queueTotal) ||
+    (isRisk && (
+      !attentionCounts || typeof attentionCounts !== 'object' || Array.isArray(attentionCounts) ||
+      Object.keys(attentionCounts).length !== Object.values(WorkflowTaskAttention).length ||
+      Object.values(WorkflowTaskAttention).some((key) =>
+        !Number.isSafeInteger(attentionCounts[key]) ||
+        attentionCounts[key] < 0 || attentionCounts[key] > attentionCountLimit
+      ) ||
+      (query.attention && response.total !== attentionCounts[query.attention])
+    )) ||
     !Array.isArray(response.items) ||
     response.items.length > query.limit ||
     response.items.length !== Math.min(query.limit, availableOnPage) ||
