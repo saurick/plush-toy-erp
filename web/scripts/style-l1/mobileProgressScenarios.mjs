@@ -1,4 +1,4 @@
-import { cancelMobileListSearch, chooseMobileTaskDisplay, mobileSearchPage, openMobileListSearch, submitMobileListSearch } from './mobileListSearchActions.mjs'
+import { cancelMobileListSearch, mobileSearchPage, openMobileListSearch, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import path from 'node:path'
 import { writeFile } from 'node:fs/promises'
@@ -478,9 +478,10 @@ data: {
         if (!allowed) {
           assert.equal(calls.length, 0)
           assert.equal(imageCalls.length, 0)
-          await chooseMobileTaskDisplay(page, '按单据汇总')
+          const summary = page.getByTestId('mobile-task-list-toolbar').getByRole('button', { name: '按单据汇总', exact: true })
+          await summary.click()
           await page.getByRole('region', { name: '按单据汇总的任务列表', exact: true }).waitFor()
-          await chooseMobileTaskDisplay(page, '按任务')
+          await summary.click()
           assert.equal(await page.getByRole('tab', { name: '经营统计', exact: true }).count(), 0)
           await page.getByTestId('mobile-role-nav-tasks').click()
           await page
@@ -1691,17 +1692,15 @@ owner_role_key: 'warehouse',
     verify: async (page) => {
       const panel = page.getByTestId('mobile-progress-panel')
       await page.getByTestId('mobile-role-nav-tasks').click()
-      await chooseMobileTaskDisplay(page, '按单据汇总')
+      await page.getByTestId('mobile-task-list-toolbar').getByRole('button', { name: '按单据汇总', exact: true }).click()
       const roleProgress = page.getByRole('region', { name: '按单据汇总的任务列表', exact: true })
       await roleProgress.getByText('确认面料交期', { exact: true }).waitFor()
       const warehouseItem = roleProgress.getByRole('button', { name: /核对成品入库异常/u })
       assert.equal(await warehouseItem.count(), 0, '岗位首屏使用老板岗位范围')
       await roleProgress.getByRole('button', { name: 'SO-0001 关联事项', exact: true }).click()
-      const related = page.getByRole('dialog', { name: '单据关联事项', exact: true }).getByRole('region', { name: '本单待处理', exact: true })
+      const related = roleProgress.getByRole('region', { name: '本单待处理', exact: true })
       await related.getByRole('button', { name: /确认面料交期/u }).waitFor()
       assert.equal(await warehouseItem.count(), 0, '展开沿用当前岗位范围')
-      await page.keyboard.press('Escape')
-      await related.waitFor({ state: 'hidden' })
       await page.getByTestId('mobile-role-nav-progress').click()
       await panel.getByRole('tab', { name: '经营统计', exact: true }).click()
       await panel.getByRole('group', { name: '交付状态筛选', exact: true }).waitFor()

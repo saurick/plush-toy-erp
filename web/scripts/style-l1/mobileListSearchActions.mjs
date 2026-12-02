@@ -27,20 +27,3 @@ export async function openDesignMobileSearch(scope, id) {
   const input = scope.locator(`#${id}`)
   if (!(await input.isVisible())) await scope.locator(`[data-mobile-search-target="${id}"]`).click()
 }
-
-export async function chooseMobileTaskDisplay(page, label, scope = page, history = false) {
-  const trigger = scope.getByTestId(history ? 'mobile-history-filter-trigger' : 'mobile-task-list-filter-trigger')
-  await trigger.click()
-  const panel = page.getByRole('dialog', { name: history ? '筛选已办' : '筛选任务', exact: true })
-  const display = panel.getByRole('group', { name: '显示方式', exact: true })
-  await display.getByRole('button', { name: label, exact: true }).click()
-  await display.getByRole('button', { name: label, exact: true, pressed: true }).waitFor()
-  await panel.getByRole('button', { name: '关闭筛选', exact: true }).click()
-  await panel.waitFor({ state: 'hidden' })
-}
-
-export async function scrollMobileTaskListToEnd(page) {
-  await page.getByTestId('mobile-role-scroll').evaluate((node) => {
-    node.scrollTop = node.scrollHeight
-  })
-}

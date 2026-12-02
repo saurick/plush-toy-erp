@@ -61,13 +61,15 @@
 }
 
 @media (max-width: 350px) {
-  .mobile-workspace-task-views .erp-sliding-tab-list > [role='tab'] {
-    min-inline-size: var(--erp-touch-target);
+  .mobile-workspace-task-views:has(.mobile-workspace-tracking-action) {
     flex-wrap: wrap;
-    align-content: center;
-    gap: 0 2px;
-    padding-inline: 1px;
-    line-height: 1.125;
+    row-gap: 0;
+  }
+  .mobile-workspace-task-views:has(.mobile-workspace-tracking-action) .erp-sliding-tab-list {
+    flex-basis: min(184px, 100%);
+  }
+  .mobile-workspace-task-views .erp-sliding-tab-list > [role='tab'] {
+    padding-inline: 3px;
   }
 }
 
@@ -1735,6 +1737,13 @@
 .mobile-task-results {
   margin: 8px 12px 0;
   padding-bottom: 12px;
+}
+
+.mobile-task-history-summary {
+  padding-top: 12px;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  text-align: center;
 }
 
 .mobile-role-tasks-page--detail:not(.mobile-role-tasks-page--task-info) .mobile-detail-content {

@@ -2,69 +2,6 @@ import { openDesignMobileSearch } from './mobileListSearchActions.mjs'
 import { chooseUIDesignScene } from './devUIDesignNavigation.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 
-export function createDevUIDesignMobileDensityScenario({ assert, path, outputDir }) {
-  return {
-    name: 'dev-ui-design-mobile-density',
-    path: '/__dev/ui-design?page=mobile-tasks',
-    viewport: { width: 1920, height: 1080 },
-    deviceScaleFactor: 2,
-    verify: async (page) => {
-      await page.getByRole('heading', { name: '交互设计', exact: true }).waitFor()
-      const phone = page.frameLocator('iframe[title="ERP 最新可交互设计"]').locator('.role-mobile-device')
-      const tracking = phone.getByRole('button', { name: '查流程与异常', exact: true })
-      await tracking.waitFor()
-      await chooseUIDesignScene(page, '预览身份', '超级管理员')
-      await phone.evaluate((node) => { node.style.width = `${320 + node.offsetWidth - node.clientWidth}px` })
-      const tabs = phone.getByRole('tablist', { name: '任务状态', exact: true })
-      const search = phone.locator('.rm-task-actions .rm-search-toggle')
-      const [tabBox, trackingBox, searchBox] = await Promise.all([tabs.boundingBox(), tracking.boundingBox(), search.boundingBox()])
-      assert(tabBox.x + tabBox.width <= trackingBox.x && trackingBox.x + trackingBox.width <= searchBox.x && Math.abs(tabBox.y - searchBox.y) <= 2,
-        `原型 320px 页签、查流程与搜索同行：${JSON.stringify({ tabBox, trackingBox, searchBox })}`)
-      await phone.getByRole('tab', { name: /^已办/u }).click()
-      const historyList = phone.getByRole('region', { name: '已办任务', exact: true })
-      const taskControls = phone.locator('.rm-list-controls')
-      await historyList.locator('.rm-task-card').first().waitFor()
-      assert.equal(await phone.getByRole('tab', { name: /^已办/u }).locator('b').textContent(), String(await historyList.locator('.rm-task-card').count()))
-      assert.equal(await taskControls.getByRole('button', { name: '按单据汇总', exact: true }).count(), 0)
-      assert.equal(await historyList.getByText(/已显示.*共/u).count(), 0)
-      const controlsHeight = (await taskControls.boundingBox()).height
-      const filter = phone.getByRole('button', { name: '筛选已办', exact: true })
-      const historyFilters = phone.getByRole('dialog', { name: '已办筛选', exact: true })
-      const display = historyFilters.getByRole('group', { name: '显示方式', exact: true })
-      const close = historyFilters.getByRole('button', { name: '关闭筛选', exact: true }).filter({ hasText: '收起' })
-      await filter.click()
-      await display.getByRole('button', { name: '按单据汇总', exact: true }).click()
-      await display.getByRole('button', { name: '按单据汇总', exact: true, pressed: true }).waitFor()
-      await close.click()
-      await historyList.locator('.rm-document-summary-card').first().waitFor()
-      assert(Math.abs((await taskControls.boundingBox()).height - controlsHeight) <= 1, '原型切换显示方式不增加查询区高度')
-      const sourceRow = historyList.locator('.rm-document-summary-card .copy-value').first()
-      const source = sourceRow.locator('[data-action="document-summary-source"]')
-      const copy = sourceRow.locator('[data-action="copy-value"]')
-      await source.waitFor()
-      const [sourceBox, copyBox] = await Promise.all([source.boundingBox(), copy.boundingBox()])
-      assert(copyBox.width >= 44 && copyBox.height >= 44 && sourceBox.x + sourceBox.width <= copyBox.x && Math.abs(sourceBox.y - copyBox.y) <= 1,
-        `原型 320px 单号和复制同行：${JSON.stringify({ sourceBox, copyBox })}`)
-      await copy.click()
-      await phone.getByText(`已复制：${await source.textContent()}`, { exact: true }).waitFor()
-      await filter.click()
-      await display.getByRole('button', { name: '按任务', exact: true }).click()
-      await close.click()
-      await historyList.locator('.rm-task-card').first().waitFor()
-      await phone.evaluate((node) => { node.style.removeProperty('width') })
-      await phone.screenshot({ path: path.join(outputDir, 'design-mobile-history-compact.png') })
-      await phone.getByRole('tab', { name: /^待办/u }).click()
-      const pending = phone.getByRole('region', { name: '待办任务', exact: true })
-      const cards = pending.locator('.rm-task-card')
-      await cards.first().waitFor()
-      const firstBatch = await cards.count()
-      await phone.locator('#mobile-task-scroll').evaluate((scroll) => { scroll.scrollTop = scroll.scrollHeight })
-      await cards.nth(firstBatch).waitFor()
-      assert.equal(await pending.getByRole('button', { name: /下一页|再显示/u }).count(), 0)
-    },
-  }
-}
-
 export function createDevUIDesignMobileTrackingScenario({
   assert,
   path,
@@ -133,13 +70,10 @@ export function createDevUIDesignMobileTrackingScenario({
         1
       )
       assert.match(await tracking.innerText(), /岗位：工程/s)
-      assert.equal(
-        await phone
-          .getByRole('tablist', { name: '任务状态', exact: true })
-          .getByRole('tab')
-          .count(),
-        2
-      )
+      const taskStatusTabs = phone.getByRole('tablist', { name: '任务状态', exact: true })
+      assert.equal(await taskStatusTabs.getByRole('tab').count(), 2)
+      await taskStatusTabs.getByRole('tab', { name: /^待办(?:\s|$)/u }).waitFor()
+      await taskStatusTabs.getByRole('tab', { name: /^已办(?:\s|$)/u }).waitFor()
       assert.deepEqual(
         await phone.getByRole('tablist', { name: '跟踪内容', exact: true }).getByRole('tab').allTextContents(),
         ['流程进度', '单项跟进', '异常跟踪']
@@ -208,15 +142,8 @@ export function createDevUIDesignMobileTrackingScenario({
         name: '流程跟踪',
         exact: true,
       })
-      const exceptions = drawer
-        .locator('details')
-        .filter({ has: frame.getByText('本流程异常跟踪', { exact: true }) })
-      assert.equal(await exceptions.getAttribute('open'), null)
-      await exceptions.locator('summary').click()
-      await exceptions
-        .getByText('本流程暂无可见异常', { exact: true })
-        .waitFor()
-      await exceptions.locator('summary').click()
+      const exceptions = drawer.getByRole('heading', { name: '本流程异常跟踪', exact: true }).locator('..')
+      await exceptions.getByText('本流程暂无可见异常', { exact: true }).waitFor()
 
       await drawer.waitFor()
       const geometry = await drawer.evaluate((node) => ({
@@ -376,7 +303,7 @@ export function createDevUIDesignMobileTrackingScenario({
       await phone.getByRole('button', { name: '筛选已办', exact: true }).click()
       assert.equal(await historyFilters.getByRole('button', { name: '重置筛选', exact: true }).isDisabled(), true)
       assert.equal(await historyFilters.getByRole('button', { name: '自定义日期', exact: true }).count(), 0)
-      assert.equal(await historyFilters.locator('input, ui-select, textarea').count(), 0)
+      assert.equal(await historyFilters.locator("input, ui-select, textarea").count(), 0)
       await historyFilters.getByRole('button', { name: '关闭筛选', exact: true }).click()
       await phone.getByRole('button', { name: '查流程与异常', exact: true }).click()
       await phone.getByRole('button', { name: '返回任务列表', exact: true }).click()

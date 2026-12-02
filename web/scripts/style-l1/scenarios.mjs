@@ -24,7 +24,7 @@ import { createUnifiedInteractionScenarios } from './unifiedInteractionScenarios
 import { createDevUIDesignDetailScenarios } from './devUIDesignDetailScenarios.mjs'
 import { createDevUIFeedbackScenarios } from './devUIFeedbackScenarios.mjs'
 import { createDevUIDesignWorkflowScenarios } from './devUIDesignWorkflowScenarios.mjs'
-import { createDevUIDesignMobileDensityScenario, createDevUIDesignMobileTrackingScenario } from './devUIDesignMobileTrackingScenario.mjs'
+import { createDevUIDesignMobileTrackingScenario } from './devUIDesignMobileTrackingScenario.mjs'
 import { createMobileEntryAuditScenarios } from './mobileEntryAuditScenarios.mjs'
 import { createMobileTaskBusinessScenarios } from './mobileTaskBusinessScenarios.mjs'
 import { createMobileTaskHandlingCoverageScenarios } from './mobileTaskHandlingCoverageScenarios.mjs'
@@ -530,7 +530,6 @@ export function createStyleL1Scenarios(deps) {
     ...createDevUIDesignDetailScenarios({ ...deps, customerRuntimeEffectiveSession }),
     ...createDevUIFeedbackScenarios(deps),
     ...createDevUIDesignWorkflowScenarios(deps),
-    createDevUIDesignMobileDensityScenario(deps),
     createDevUIDesignMobileTrackingScenario(deps),
     ...createDevQualityGateScenarios({
       assert,

@@ -28,10 +28,9 @@ import ERPThemeToggle from '@/common/components/theme/ERPThemeToggle'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll'
-import ScrollLoadMore from '@/common/components/scroll/ScrollLoadMore.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import LinkedDocumentTasks from '../../components/workflow/LinkedDocumentTasks.jsx'
-import DocumentTaskPanel from '../../components/workflow/DocumentTaskPanel.jsx'
+import DocumentTaskPanel, { DocumentSummaryToggle } from '../../components/workflow/DocumentTaskPanel.jsx'
 import MobileProgressPanel from './MobileProgressPanel'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
 import MobileWorkflowTrackingPanel from './MobileWorkflowTrackingPanel.jsx'
@@ -52,7 +51,6 @@ import { getWorkflowTaskIdentity } from '../../utils/workflowTaskIdentity.mjs'
 import MobileTaskListContent from './MobileTaskListContent.jsx'
 import MobileTaskListOptions from './MobileTaskListOptions.jsx'
 import MobileTaskHistoryOptions from './MobileTaskHistoryOptions.jsx'
-import MobileFilterChoices from './MobileFilterChoices.jsx'
 import useWorkflowTaskAssignees from '../../hooks/useWorkflowTaskAssignees'
 import {
   buildMobileRoleTaskQuery, mergeMobileRoleTaskPage, resolveMobileRoleTaskViewKey,
@@ -149,7 +147,6 @@ export default function MobileTaskListScreen({
   mobileRoleOptions,
   initialLoading,
   loadError,
-  loadErrorAfterAppend,
   loadTasks,
   loadMoreActiveView,
   loading,
@@ -194,13 +191,12 @@ export default function MobileTaskListScreen({
   const isExceptions = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.EXCEPTIONS
   const trackingActive = isTracking || isExceptions
   const isRisk = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MESSAGES
-  const tailError = !isRisk && loadErrorAfterAppend ? loadError : ''
   const [taskSearchTarget, setTaskSearchTarget] = useState(null)
   const [riskSearchTarget, setRiskSearchTarget] = useState(null)
   const listFeedback = usePageLoadFeedback({
     error: loadError,
     retry: loadTasks,
-    enabled: [MOBILE_MAIN_TAB_KEYS.TODO, MOBILE_MAIN_TAB_KEYS.DONE, MOBILE_MAIN_TAB_KEYS.MESSAGES].includes(activeMainTabKey) && !initialLoading && !tailError && !(activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO && calendarState.layout === 'calendar'),
+    enabled: [MOBILE_MAIN_TAB_KEYS.TODO, MOBILE_MAIN_TAB_KEYS.DONE, MOBILE_MAIN_TAB_KEYS.MESSAGES].includes(activeMainTabKey) && !initialLoading && !(activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO && calendarState.layout === 'calendar'),
   })
   const countFeedback = usePageLoadFeedback({
     error: navigationCounts.error,
@@ -220,13 +216,8 @@ export default function MobileTaskListScreen({
   const activeCalendar = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.TODO && calendarState.layout === 'calendar' ? calendarState : null
   const canToggleDocumentSummary = canGroupTasks && !activeCalendar &&
     [MOBILE_MAIN_TAB_KEYS.TODO, MOBILE_MAIN_TAB_KEYS.DONE].includes(activeMainTabKey)
-  const displayOptions = canToggleDocumentSummary ? (
-    <MobileFilterChoices
-      label="显示方式"
-      value={documentGrouped ? 'documents' : 'tasks'}
-      options={[{ value: 'tasks', label: '按任务' }, { value: 'documents', label: '按单据汇总' }]}
-      onChange={(value) => onDocumentChange({ grouped: value === 'documents' })}
-    />
+  const groupSwitch = canToggleDocumentSummary ? (
+    <DocumentSummaryToggle pressed={documentGrouped} onToggle={() => onDocumentChange({ grouped: !documentGrouped })} />
   ) : null
   const calendarQuery = (options, keyword) => ({
     view_key: 'todo',
@@ -338,26 +329,6 @@ export default function MobileTaskListScreen({
 
   const getVisibleListItems = (items, listKey) =>
     items.slice(0, getVisibleListLimit(items, listKey))
-
-  const renderTaskListTail = (items, listKey) => {
-    if (!activeViewHasMore && items.length <= getVisibleListLimit(items, listKey)) return null
-    if (tailError) {
-      return (
-        <div className="mobile-role-list-control" role="alert">
-          <span>{tailError}</span>
-          <button
-            type="button"
-            className="mobile-role-list-control__button"
-            onClick={loadErrorAfterAppend === 'refresh' ? loadTasks : loadMoreActiveView}
-          >
-            {loadErrorAfterAppend === 'refresh' ? '重新读取任务' : '重试加载更多'}
-          </button>
-        </div>
-      )
-    }
-    if (loadingMore) return <div className="mobile-role-list-control" role="status">正在加载更多任务</div>
-    return <ScrollLoadMore enabled={activeViewLoaded && !loading && !loadError && !coveredByDetail && !searchOpen} scrollContainerRef={scrollContainerRef} onLoadMore={() => setNextVisibleListBatch(items, listKey)} />
-  }
 
   const renderListLimitControl = (items, listKey, noun = '条') => {
     const batchSize = getListBatchSize(listKey)
@@ -569,12 +540,12 @@ export default function MobileTaskListScreen({
           {filteredTasks.length === 0 ? (
             <>
               {renderEmptyState('当前筛选下暂无任务')}
-              {renderTaskListTail(filteredTasks, activeTodoListKey)}
+              {renderListLimitControl(filteredTasks, activeTodoListKey, '条任务')}
             </>
           ) : (
             <div className="mobile-task-card-list">
               {getVisibleListItems(filteredTasks, activeTodoListKey).map(renderTaskRow)}
-              {renderTaskListTail(filteredTasks, activeTodoListKey)}
+              {renderListLimitControl(filteredTasks, activeTodoListKey, '条任务')}
             </div>
           )}
         </MobileTaskListContent>
@@ -595,18 +566,22 @@ export default function MobileTaskListScreen({
               : getVisibleListItems(doneTasks, MOBILE_LIST_KEYS.DONE).map(renderDoneTaskItem)}
           </div>
           {activeViewLoaded ? (
-            <span
-              className="sr-only"
-              data-testid="mobile-role-done-count"
-              role="status"
-              aria-label={authoritativeTaskCounts
-                ? `已办任务共 ${authoritativeTaskCounts.history} 条，当前已加载 ${doneTasks.length} 条`
-                : `已办任务总数暂不可用，当前已加载 ${doneTasks.length} 条`}
-            >
-              {authoritativeTaskCounts?.history ?? '—'}
-            </span>
+            <div className="mobile-task-history-summary" role="status">
+              已显示 {getVisibleListItems(doneTasks, MOBILE_LIST_KEYS.DONE).length} / 共{' '}
+              <span
+                data-testid="mobile-role-done-count"
+                aria-label={
+                  authoritativeTaskCounts
+                    ? `已办任务共 ${authoritativeTaskCounts.history} 条，当前已加载 ${doneTasks.length} 条`
+                    : `已办任务总数暂不可用，当前已加载 ${doneTasks.length} 条`
+                }
+              >
+                {authoritativeTaskCounts?.history ?? '—'}
+              </span>{' '}
+              条
+            </div>
           ) : null}
-          {renderTaskListTail(doneTasks, MOBILE_LIST_KEYS.DONE)}
+          {renderListLimitControl(doneTasks, MOBILE_LIST_KEYS.DONE, '条已办')}
         </MobileTaskListContent>
       </section>
     </>
@@ -987,7 +962,7 @@ export default function MobileTaskListScreen({
     '任务'
   const hasTaskSearch = canFilterTaskList || history
   const searchShortcuts = isRisk ? riskFilterItems : filterItems
-  const renderDocumentSummary = ({ keyword = '', filters = taskHistoryOptions, refreshKey = searchRefreshKey, searching = false, scrollRef = scrollContainerRef } = {}) => {
+  const renderDocumentSummary = ({ keyword = '', filters = taskHistoryOptions, refreshKey = searchRefreshKey, searching = false } = {}) => {
     const key = searching ? 'searchSummary' : 'summary'
     const query = buildMobileRoleTaskQuery({
       ...filters,
@@ -1000,14 +975,13 @@ export default function MobileTaskListScreen({
       <DocumentTaskPanel
         active
         mobile
-        scrollContainerRef={scrollRef}
-        coveredByDetail={coveredByDetail}
         params={query}
         scopeKey={accessScopeKey}
         state={documentState[key]}
         onStateChange={(summary) => onDocumentChange({ [key]: summary })}
         onOpenTask={(task, opener) => onOpenLinkedTask(task.id, opener)}
         onReady={searching ? undefined : onDocumentResultsReady}
+        coveredByDetail={coveredByDetail}
         refreshKey={refreshKey}
       />
     )
@@ -1074,8 +1048,8 @@ export default function MobileTaskListScreen({
             ...(!hasOverdueShortcut ? { due: '' } : {}),
           }),
         })
-        return history ? (
-          <MobileTaskHistoryOptions options={options} sourceTypes={taskFacets.sourceTypes} onChange={onChange} count={summary.length} summary={summary} onReset={onReset} displayOptions={displayOptions} />
+        const searchFilters = history ? (
+          <MobileTaskHistoryOptions options={options} sourceTypes={taskFacets.sourceTypes} onChange={onChange} count={summary.length} summary={summary} onReset={onReset} />
         ) : (
           <MobileTaskListOptions
             contextLabel={isRisk ? '风险' : '任务'}
@@ -1091,9 +1065,9 @@ export default function MobileTaskListScreen({
             count={summary.length}
             summary={summary}
             onReset={onReset}
-            displayOptions={displayOptions}
           />
         )
+        return groupSwitch ? <div className="erp-document-summary-search-tools">{searchFilters}{groupSwitch}</div> : searchFilters
       }}
       renderResults={documentGrouped ? (options) => renderDocumentSummary({ ...options, searching: true }) : undefined}
       loadPage={async ({ keyword, filters, cursor, previous, signal }) => {
@@ -1246,7 +1220,7 @@ export default function MobileTaskListScreen({
               )}
               {isRisk && renderRiskFilters()}
               {history ? (
-                <MobileTaskHistoryOptions counts={taskStatusCounts} loading={loading} options={taskHistoryOptions} onChange={onTaskListOptionsChange} sourceTypes={taskFacets.sourceTypes} count={filterCount} summary={filterSummary} onReset={resetTaskFilters} triggerRef={filterTriggerRef} displayOptions={displayOptions} />
+                <MobileTaskHistoryOptions counts={taskStatusCounts} loading={loading} options={taskHistoryOptions} onChange={onTaskListOptionsChange} sourceTypes={taskFacets.sourceTypes} count={filterCount} summary={filterSummary} onReset={resetTaskFilters} triggerRef={filterTriggerRef} />
               ) : (
                 <MobileTaskListOptions
                   showSort={!activeCalendar}
@@ -1264,13 +1238,13 @@ export default function MobileTaskListScreen({
                   summary={filterSummary}
                   onReset={resetTaskFilters}
                   triggerRef={filterTriggerRef}
-                  displayOptions={displayOptions}
                 />
               )}
               {layoutToggle}
               {isRisk && <div ref={setRiskSearchTarget} className="erp-mobile-list-search-slot" />}
             </div>
           )}
+          {groupSwitch && <div className="erp-document-summary-mobile-tools">{groupSwitch}</div>}
           {isRisk && taskSearch}
         </MobileTaskListToolbar>
         {renderActiveTabPanel()}

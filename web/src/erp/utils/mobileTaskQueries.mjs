@@ -302,7 +302,6 @@ export function settleMobileRoleTaskRequest(
     response,
     append = false,
     errorMessage,
-    restartAfterAppend = false,
   } = {}
 ) {
   if (
@@ -323,7 +322,6 @@ export function settleMobileRoleTaskRequest(
           loaded: currentSlot.loaded || currentSlot.items.length > 0,
           loading: false,
           error: errorMessage,
-          errorAfterAppend: append ? (restartAfterAppend ? 'refresh' : 'append') : '',
         }
   return {
     ...state,

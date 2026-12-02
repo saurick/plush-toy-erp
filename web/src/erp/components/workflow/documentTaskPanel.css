@@ -47,6 +47,7 @@
   overflow-wrap: anywhere;
 }
 
+.erp-document-summary--mobile .erp-document-summary-source > div,
 .erp-document-summary-record-line,
 .erp-document-summary-owner,
 .erp-document-summary-status {
@@ -153,14 +154,18 @@
   min-height: 44px;
 }
 
-.erp-document-summary-retry {
+.erp-document-summary-mobile-tools,
+.erp-document-summary-search-tools {
   display: flex;
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 4px;
-  padding-block: 8px;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
-.erp-document-summary-retry > .ant-btn {
+.erp-document-summary-mobile-tools {
+  margin-inline: 12px;
+}
+
+.erp-document-summary-mobile-tools > .erp-document-summary-toggle.ant-btn,
+.erp-document-summary-search-tools > .erp-document-summary-toggle.ant-btn {
   min-height: 44px;
 }

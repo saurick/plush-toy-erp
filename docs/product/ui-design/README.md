@@ -47,7 +47,7 @@
 | 任务管理 | `/__dev/ui-design?page=task-handling` | 在「全部任务」工具栏搜索、筛选和按单据汇总。「查流程与异常」进入跟踪，「办理样例」查看工程编制、审批退回和入库确认 |
 | 模板打印中心 | 桌面 ERP → 工具与查询 → 模板打印中心 | 五种模板、纸面三处编号与分区短说明；单击切换、双击或主按钮进入编辑，返回保留选择，见[打印交互合同](交互设计说明.md#print-template-center) |
 | 工作中心界面说明 | `/__dev/ui-design?view=specification&topic=task-cards` | 电脑与手机共用内容，按需切换；值的含义、条件差异与布局原因一次解释一处 |
-| 手机版 | `/__dev/ui-design?page=mobile-tasks` | 在待办或已办打开「筛选 → 显示方式」，切换「按单据汇总」后向下滚动。点单号查关联事项，或从「查流程与异常」核对流转详情 |
+| 手机版 | `/__dev/ui-design?page=mobile-tasks` | 在待办或已办的列表工具栏切换「按单据汇总」，在原行展开。点「查流程与异常」核对流转详情和任务办理 |
 | 效能工作台 | `/__dev/ui-design?page=workbench` | 桌面稿侧栏底部也可进入，核对总览、工具导航、证据详情与操作确认；开发资源样例可操作关系图目录、全图对照和逐点追踪 |
 | 登录页 | `/__dev/ui-design?page=login` | 身份、工作方式、验证与失败修正 |
 | 岗位帮助 | `/__dev/ui-design?page=help` | 办理概览、图解和参考手册；也可从稿内“系统与帮助 → 帮助中心”进入 |
@@ -83,7 +83,7 @@
 | 表格排序、选行与翻页 | “数据表格”操作 `AppTable`。“分页”核对表格内分页、独立分页与手机任务分批续取 |
 | 产品图片预览 | 在“弹窗与抽屉 → 图片预览”操作 `BusinessImagePreview`，核对左右翻图、选款、缩放及关闭后焦点。支持按中文名或组件名搜索，可[直达样例](/__dev/ui-design?page=controls&control=product-image-preview) |
 | 产品附件缩略图与图片占位 | 搜 `ProductAttachmentThumbnail` 打开[产品附件缩略图](/__dev/ui-design?page=controls&control=product-attachment-thumbnail)，点击缩略图查看大图。搜 `BusinessImagePlaceholder` 打开[图片占位](/__dev/ui-design?page=controls&control=business-image-placeholder)，核对四种图片状态 |
-| 按单据找人和跟进 | 电脑从工具栏打开「按单据汇总」，手机从「筛选 → 显示方式」切换。点单号核对事项、责任人和处理结果，返回后核对搜索、筛选和列表位置。正式入口用同一任务查询，电脑分页，手机滚动续载 |
+| 按单据找人和跟进 | 在任务列表工具栏打开「按单据汇总」，点单号核对行内事项、责任人和处理结果。退回列表后检查原搜索、筛选和展开位置。正式入口沿用任务搜索、快捷筛选及 `AppPagination` |
 | 在任务详情核对资料和进度 | 在“可交互设计”的任务管理或手机版打开任务。通过跟进任务查看原单据的只读资料，向下核对任务进度及处理记录。实际入口为[任务管理](/erp/task-board)和[手机岗位任务](/m/engineering/tasks) |
 | 目录定位与层级 | 在“导航与视图 → 目录导航”切换分级与一级目录，核对标题和跳转。在“设计说明 → 图解目录”核对分组开合，在[采购订单](/erp/purchase/accessories)详情核对一屏内容的目录 |
 | 按问题选图与读图 | 在[可视化规范](/__dev/visualization)搜“趋势”、打开折线图，比对数据点提示与四周明细。返回目录恢复原搜索，缩窄窗口后在图内滑动查看复杂图 |

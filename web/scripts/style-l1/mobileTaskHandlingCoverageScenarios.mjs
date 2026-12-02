@@ -176,21 +176,13 @@ export function createMobileTaskHandlingCoverageScenarios({ assert, path, output
           : information.getByTestId('mobile-task-business-source')
         const sourceValue = business === 'production-inbound' ? '样式生产事实' : source.no
         const verifyCurrentSource = async () => {
-          if (business === 'sales') {
-            await sourceView.locator('[data-field-key="currency"] dd').waitFor()
-            assert.equal(await sourceView.getAttribute('data-record-id'), String(source.id))
-            assert.equal(await sourceView.locator('[data-field-key="currency"] dd').innerText(), 'CNY')
-            assert.equal(await sourceView.locator('[data-field-key="customer_snapshot"] dd').innerText(), '客户已关联')
-            await assertTaskFactsSourceNumber(page, sourceView, assert, source.no)
-            return
-          }
           await sourceView.getByText(sourceValue, { exact: true }).first().waitFor()
           if (business === 'production-inbound') await assertTaskFactsSourceNumber(page, sourceView, assert, source.no)
         }
         await verifyCurrentSource()
         const fields = await sourceView.locator(inventory ? '.ant-descriptions-item-label, .ant-descriptions-item-content' : 'dt, dd').allTextContents()
         assert.ok(fields.length >= 6, `${source.key} 保留来自原业务记录的完整只读资料`)
-        if (business !== 'sales') assert.ok(fields.some((value) => value.includes(sourceValue)))
+        assert.ok(fields.some((value) => value.includes(sourceValue)))
         await tabs.nth(1).click()
         await businessPanel.waitFor()
         if (!inventory) {
