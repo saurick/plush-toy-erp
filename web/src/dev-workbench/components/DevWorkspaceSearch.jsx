@@ -1,8 +1,7 @@
 import React, { lazy, Suspense, useRef, useState } from 'react'
-import { SearchOutlined } from '@ant-design/icons'
 import { Button } from 'antd'
 import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
-import SearchInput from '@/common/components/SearchInput'
+import SearchInput, { SEARCH_ICON } from '@/common/components/SearchInput'
 
 const SearchResults = lazy(() => import('./DevWorkspaceSearchResults.jsx'))
 
@@ -20,7 +19,7 @@ export default function DevWorkspaceSearch({ compact }) {
   }
   return (
     <div className="erp-dev-workspace-search" data-compact={compact || undefined}>
-      <Button className="erp-dev-workspace-search__trigger" ref={buttonRef} aria-label="打开全局搜索" icon={<SearchOutlined aria-hidden="true" />} onClick={() => openSearch(buttonRef.current)} />
+      <Button className="erp-dev-workspace-search__trigger" ref={buttonRef} aria-label="打开全局搜索" icon={SEARCH_ICON} onClick={() => openSearch(buttonRef.current)} />
       <SearchInput
         className="erp-dev-workspace-search__field"
         ref={fieldRef}

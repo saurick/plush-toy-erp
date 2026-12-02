@@ -265,7 +265,7 @@ test('devDocs: 搜索空结果不保留越界选中项或阅读动作', () => {
   assert.doesNotMatch(devDocsPageSource, /<DevPageNav sourcePath=/u)
   assert.match(
     devDocsPageSource,
-    /\{selectedDoc \? \([\s\S]*?erp-dev-docs-reader__toolbar[\s\S]*?\) : null\}/u
+    /\{selectedDoc && !mapOpen \? \([\s\S]*?erp-dev-docs-reader__toolbar[\s\S]*?\) : null\}/u
   )
   assert.match(
     devDocsPageSource,

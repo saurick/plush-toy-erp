@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Alert, Button, Form, Input, InputNumber, Space } from 'antd'
+import { Alert, Button, Form, InputNumber, Space } from 'antd'
 import AppModal from '@/common/components/modal/AppModal.jsx'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
+import BusinessTextArea from '../../../erp/components/business-list/BusinessTextArea.jsx'
 import { workflowTaskActionInput } from '../../../erp/utils/workflowTaskActionContract.mjs'
 import { WorkbenchFacts } from '../WorkbenchPattern.jsx'
 
@@ -101,7 +102,7 @@ export default function TaskHandlingExample({ row, roleName, receipt, onSave, on
             label={rejection ? reason.label : example.reason ? '办理说明' : '办理说明（选填）'}
             rules={[{ required: rejection || Boolean(example.reason), whitespace: true, message: rejection ? '请填写退回原因' : '请填写办理说明' }]}
           >
-            <Input.TextArea rows={2} />
+            <BusinessTextArea />
           </Form.Item>
           {issue ? <Alert type="warning" showIcon message={issue} /> : null}
           <Button type="primary" htmlType="submit">{rejection ? '提交退回样例' : '提交办理样例'}</Button>

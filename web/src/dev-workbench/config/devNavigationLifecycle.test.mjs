@@ -72,9 +72,13 @@ test('dev navigation shows the latest route intent while a lazy route is pending
   assert.match(devPageNavSource, /aria-busy=\{routePending \|\| undefined\}/u)
   assert.equal(
     devPageNavSource.match(
-      /onClick=\{\(event\) => (?:workspace\.)?selectTool\(event,/gu
+      /onClick=\{\(event\) => selectTool\(event,/gu
     )?.length,
-    3
+    2
+  )
+  assert.match(
+    devPageNavSource,
+    /if \(isPlainRouteClick\(event\) && sameRoute && onViewChange\?\.\(view, active\)\) \{[\s\S]*?return[\s\S]*?workspace\.selectTool\(event,/u
   )
 })
 

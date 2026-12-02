@@ -15,7 +15,7 @@ function isComposing(event) {
   return event?.nativeEvent?.isComposing || event?.nativeEvent?.keyCode === 229
 }
 
-const searchPrefix = <SearchOutlined aria-hidden="true" />
+export const SEARCH_ICON = <SearchOutlined aria-hidden="true" />
 
 const SearchInput = forwardRef(
   (
@@ -135,7 +135,7 @@ const SearchInput = forwardRef(
             >
               <ArrowLeftOutlined aria-hidden="true" />
             </button>
-          ) : searchPrefix
+          ) : SEARCH_ICON
         }
         placeholder={placeholder}
         aria-label={accessibleLabel}

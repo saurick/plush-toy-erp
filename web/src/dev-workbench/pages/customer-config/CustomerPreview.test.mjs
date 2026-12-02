@@ -112,7 +112,7 @@ test('configuration boundary failures are visible with actual and required value
     customerPackageSummary: { ...overview.customerPackageSummary, boundaries: [boundary] },
   }
   const panel = (nextOverview, activeSection) => h(CustomerConfigReview, {
-    route: { overview: nextOverview, activeSection, activeDetail: '' },
+    route: { overview: nextOverview, activeSection, activeDetail: '', fieldQuery: '', fieldScope: '' },
     operations: { dryRunState: { status: 'idle' }, applyState: { status: 'idle' } },
   })
   await render(async ({ container, update }) => {
@@ -131,6 +131,7 @@ test('configuration boundary failures are visible with actual and required value
 
 test('configuration comparison shows paths, record selectors and falsy values from the selected customer', async () => {
   const { DiffPanel } = await import('./DiffPanel.jsx')
+  const { buildCustomerConfigFieldRows } = await import('./customerConfigFieldRows.mjs')
   const { buildCustomerConfigDevOverviewFromSearch } = await import('../../config/devCustomerConfig.mjs')
   const overview = buildCustomerConfigDevOverviewFromSearch('customer=yoyoosun')
   const base = overview.customerPackageSummary
@@ -145,8 +146,12 @@ test('configuration comparison shows paths, record selectors and falsy values fr
     ],
   }
 
+  const compare = (source, fieldScope = '') => h(DiffPanel, {
+    rows: buildCustomerConfigFieldRows(source),
+    route: { activeSection: 'fields', fieldQuery: '', fieldScope },
+  })
   await render(async ({ container, update }) => {
-    await update(h(DiffPanel, { overview: { ...overview, customerPackageSummary: changed } }))
+    await update(compare({ ...overview, customerPackageSummary: changed }))
     const table = () => container.querySelector('table[aria-label="配置字段及影响"]')
     const values = () => table().querySelector('tbody')
     const locationCodes = (row) => [...row.querySelectorAll('td[data-customer-value-label="配置文件位置"] code')]
@@ -156,7 +161,7 @@ test('configuration comparison shows paths, record selectors and falsy values fr
       '配置字段', '配置文件位置', '系统默认值', '客户包预览值', '用途与影响',
     ])
     const row = values().firstElementChild
-    assert.equal(row.querySelector('th').textContent, module.label)
+    assert.equal(row.querySelector('th').firstChild.textContent, module.label)
     assert.deepEqual(locationCodes(row), ['moduleStates[].state', 'moduleKey', module.moduleKey])
     assert.match(row.textContent, /启用enabled只读read_only.*样本原因/u)
     assert(!row.closest('details'))
@@ -165,14 +170,14 @@ test('configuration comparison shows paths, record selectors and falsy values fr
     assert.equal(declared.querySelector('td[data-customer-value-label="系统默认值"]').textContent, previewValue(declared))
 
     const reference = buildCustomerConfigDevOverviewFromSearch('customer=reference-customer')
-    await update(h(DiffPanel, { overview: reference }))
+    await update(compare(reference))
     assert.doesNotMatch(values().textContent, /样本原因/u)
     const override = [...values().querySelectorAll('tr')].find((item) => item.textContent.includes('supplier_type'))
     assert.deepEqual(locationCodes(override), [
       'fieldPolicyOverrides[].visible', 'surfaceKey', 'suppliers.default', 'fieldKey', 'supplier_type',
     ])
     assert.equal(previewValue(override), '隐藏false')
-    await update(h(DiffPanel, { overview: reference, onlyOverrides: false }))
+    await update(compare(reference, 'all'))
     const inherited = [...values().querySelectorAll('tr')].find((item) => item.textContent.includes('expected_ship_date'))
     assert.equal(previewValue(inherited), '沿用系统默认true')
   })

@@ -97,17 +97,17 @@ test('CI and target bookmarks select the matching tab under one sidebar entry', 
   }
 })
 
-test('local report directories omit uncollected rows with provenance and retain required gaps and measured results', () => {
+test('coverage keeps required gaps and uncollected acceptance results visible', () => {
   const placeholder = {
     status: 'not_collected',
-total: 2,
-executed: 0,
-passed: 0,
-failed: 0,
+    total: 2,
+    executed: 0,
+    passed: 0,
+    failed: 0,
     skipped: 0,
-blocked: 0,
-missing: 0,
-evidence: ['output/qa/coverage/baseline.json'],
+    blocked: 0,
+    missing: 0,
+    evidence: ['output/qa/coverage/baseline.json'],
   }
   const { report } = normalizeDevTestingCoverageEnvelope({
     status: 'current',
@@ -132,6 +132,12 @@ evidence: ['output/qa/coverage/baseline.json'],
   assert.equal(sections.business.items.length, 0)
   assert.deepEqual(sections.gates.items.map(({ key }) => key), ['T3', 'T5'])
   assert.equal(sections.gates.status, 'failed')
-  assert.equal(sections.acceptance.status, 'passed')
-  assert.deepEqual(sections.acceptance.items.map(({ key }) => key), ['postgres'])
+  assert.equal(sections.acceptance.status, 'partial')
+  assert.deepEqual(sections.acceptance.items.map(({ key, status }) => [key, status]), [
+    ['postgres', 'passed'],
+    ['browser', 'not_collected'],
+    ['readiness', 'not_collected'],
+    ['targetEnvironment', 'not_collected'],
+    ['uat', 'not_collected'],
+  ])
 })

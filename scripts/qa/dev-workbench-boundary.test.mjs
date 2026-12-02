@@ -415,7 +415,7 @@ const allowedERPImportsByFile = new Map([
   ])],
   ["web/src/dev-workbench/config/devTaskHandling.mjs", new Set(["utils/taskHandlingPolicy.mjs", "utils/roleKeys.mjs", "utils/workflowTaskActionPresentation.mjs"])],
   ["web/src/dev-workbench/config/devTaskHandlingResponsibilities.test.mjs", new Set(["utils/roleKeys.mjs"])],
-  ["web/src/dev-workbench/components/flow-state/TaskHandlingExample.jsx", new Set(["utils/workflowTaskActionContract.mjs"])],
+  ["web/src/dev-workbench/components/flow-state/TaskHandlingExample.jsx", new Set(["components/business-list/BusinessTextArea.jsx", "utils/workflowTaskActionContract.mjs"])],
   ["web/src/dev-workbench/components/flow-state/TaskHandlingMatrix.jsx", new Set(["utils/roleKeys.mjs", "utils/workflowTaskActionFlow.mjs", "utils/workflowTaskActionContract.mjs"])],
   ["web/src/dev-workbench/components/flow-state/TaskHandlingFilters.jsx", new Set(["components/business-list/BusinessFilterPopoverContent.jsx"])],
   ["web/src/dev-workbench/components/flow-state/BusinessRelationFilters.jsx", new Set([
