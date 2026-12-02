@@ -6,7 +6,7 @@ export async function expectDiagramControlTooltip(controls, text) {
   await expect(tooltip).toBeInViewport({ ratio: 0.98 })
 }
 
-export async function verifyDiagramControlTooltips(page, controls, layoutTooltip) {
+export async function verifyDiagramControlTooltips(page, controls, layoutTooltip, { exportSvg = false } = {}) {
   const actions = [
     ...(layoutTooltip ? [['data-diagram-layout-action', 'toggle', layoutTooltip]] : []),
     ['data-diagram-zoom-action', 'fit-all', '适应全图'],
@@ -14,6 +14,7 @@ export async function verifyDiagramControlTooltips(page, controls, layoutTooltip
     ['data-diagram-zoom-action', 'zoom-out', '缩小'],
     ['data-diagram-zoom-action', 'zoom-in', '放大'],
     ['data-diagram-zoom-action', 'reset', '重置 100%'],
+    ...(exportSvg ? [['data-diagram-export-action', 'svg', '导出 SVG']] : []),
     ['data-diagram-fullscreen-action', 'open', '进入全屏'],
   ]
   const buttons = controls.getByRole('button')

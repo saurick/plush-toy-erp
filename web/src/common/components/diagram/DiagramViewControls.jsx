@@ -2,6 +2,7 @@ import React from 'react'
 import {
   ArrowsAltOutlined,
   ColumnWidthOutlined,
+  DownloadOutlined,
   FullscreenOutlined,
   FullscreenExitOutlined,
   OneToOneOutlined,
@@ -47,6 +48,8 @@ export default function DiagramViewControls({
   onZoomOut,
   onZoomIn,
   onReset,
+  onExportSvg,
+  exportDisabled = false,
   fullscreen,
   onFullscreen,
   fullscreenButtonRef,
@@ -125,6 +128,17 @@ export default function DiagramViewControls({
       >
         <OneToOneOutlined aria-hidden="true" />
       </DiagramControlButton>
+      {onExportSvg ? (
+        <DiagramControlButton
+          tooltip="导出 SVG"
+          data-diagram-export-action="svg"
+          aria-label="导出 SVG"
+          disabled={disabled || exportDisabled}
+          onClick={onExportSvg}
+        >
+          <DownloadOutlined aria-hidden="true" />
+        </DiagramControlButton>
+      ) : null}
       <DiagramControlButton
         buttonRef={fullscreenButtonRef}
         tooltip={fullscreen ? '退出全屏' : '进入全屏'}

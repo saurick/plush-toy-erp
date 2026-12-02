@@ -24,6 +24,7 @@ import './mermaid.css'
 import { bindMermaidNodeActions } from './mermaidNodeActions.mjs'
 import { getMermaidTheme } from './mermaidTheme.mjs'
 import { prepareMermaidSource } from './mermaidSemantics.mjs'
+import { downloadMermaidSvg, parseMermaidSvg } from './mermaidSvg.mjs'
 
 let mermaidRenderSequence = 0
 let mermaidRenderQueue = Promise.resolve()
@@ -146,6 +147,10 @@ export function MermaidDiagram({
     svg: '',
     error: '',
   })
+  const [exportFailed, setExportFailed] = useState(false)
+  const canExport = renderState.status === 'rendered' &&
+    renderState.chart === chart && renderState.source === renderedChart &&
+    renderState.theme === theme && renderState.htmlLabels === useFlowchartHtmlLabels
   const showInspection = Boolean(
     fullscreenVisible && (!onNodeInspect || fullscreenOpen) &&
     inspection?.chart === chart && inspection.description && inspection.anchor
@@ -362,6 +367,7 @@ export function MermaidDiagram({
   useEffect(() => {
     const source = String(renderedChart || '').trim()
     let cancelled = false
+    setExportFailed(false)
 
     if (!source) {
       setRenderState({ status: 'empty', svg: '', error: '' })
@@ -399,10 +405,7 @@ export function MermaidDiagram({
           return mermaid.render(renderId, prepareMermaidSource(source, { mode: theme, htmlLabels: useFlowchartHtmlLabels }))
         })
         if (!cancelled) {
-          // Mermaid HTML labels contain HTML void tags such as <br>, not XML.
-          const svgElement = new DOMParser()
-            .parseFromString(svg, 'text/html')
-            .querySelector('svg')
+          const svgElement = parseMermaidSvg(svg)
           const viewBox = svgElement
             ?.getAttribute('viewBox')
             ?.trim()
@@ -412,6 +415,7 @@ export function MermaidDiagram({
           setRenderState({
             status: 'rendered',
             theme,
+            htmlLabels: useFlowchartHtmlLabels,
             chart,
             source: renderedChart,
             svg,
@@ -471,6 +475,17 @@ export function MermaidDiagram({
 
   if (renderState.status === 'empty') {
     return null
+  }
+
+  const exportSvg = () => {
+    if (!canExport || (!fixedTheme && getCurrentERPAppearance().mode !== theme)) return
+    try {
+      // Use the renderer's SVG before the viewer binds selection and inspection.
+      downloadMermaidSvg(renderState.svg, displayLabel, theme)
+      setExportFailed(false)
+    } catch {
+      setExportFailed(true)
+    }
   }
 
   const switchLayout = () => {
@@ -546,10 +561,15 @@ export function MermaidDiagram({
               onZoomOut={() => setNextZoom(zoom - MERMAID_ZOOM.step)}
               onZoomIn={() => setNextZoom(zoom + MERMAID_ZOOM.step)}
               onReset={() => setNextZoom(MERMAID_ZOOM.defaultValue, { mode: 'reset' })}
+              onExportSvg={printSize ? undefined : exportSvg}
+              exportDisabled={!canExport}
               fullscreen={fullscreenOpen}
               fullscreenButtonRef={fullscreenOpen ? fullscreenExitRef : fullscreenOpenRef}
               onFullscreen={fullscreenOpen ? closeFullscreen : openFullscreen}
             />
+            {canExport && exportFailed ? (
+              <div className="erp-markdown-mermaid__error" role="alert">SVG 导出失败，请重试。</div>
+            ) : null}
           </div>
           {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- 图内滚动区域需要键盘聚焦，方向键沿用浏览器原生滚动。 */}
           <div

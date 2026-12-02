@@ -1,0 +1,177 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { expect } from 'playwright/test'
+import { expectDiagramControlTooltip } from './diagramViewControlsAssertions.mjs'
+import { openERPAppearance } from './themeAssertions.mjs'
+
+function diagramContent(svg) {
+  const arrows = [...svg.querySelectorAll('[marker-end]')]
+  const label = svg.querySelector('.nodeLabel p')
+  const node = svg.querySelector('.node .label-container')
+  return {
+    viewBox: svg.getAttribute('viewBox'),
+    nodes: [...svg.querySelectorAll('.node')].map((item) => item.textContent.trim()),
+    labels: [...svg.querySelectorAll('.edgeLabels > .edgeLabel')].map((item) => item.textContent.trim()),
+    icons: svg.querySelectorAll('.label-icon path').length,
+    breaks: svg.querySelectorAll('foreignObject br').length,
+    foreground: getComputedStyle(label).color,
+    labelHeight: getComputedStyle(label).lineHeight,
+    border: getComputedStyle(node).stroke,
+    arrowStroke: getComputedStyle(arrows[0]).stroke,
+    markersResolve: arrows.every((edge) => {
+      const ref = edge.getAttribute('marker-end').match(/^url\(#(.+)\)$/u)?.[1]
+      return ref && svg.getElementById(ref)?.localName === 'marker'
+    }),
+  }
+}
+
+async function checkDuringRedraw(exportButton, change) {
+  const monitor = await exportButton.evaluateHandle((button) => {
+    const disabled = []
+    const observer = new MutationObserver((records) => {
+      disabled.push(...records.map(({ oldValue }) => oldValue === null))
+    })
+    // A fast render can finish before the loading indicator is painted.
+    observer.observe(button, { attributeFilter: ['disabled'], attributeOldValue: true })
+    return () => { observer.disconnect(); return disabled }
+  })
+  try {
+    await change()
+    return await monitor.evaluate((stop) => stop())
+  } finally {
+    await monitor.dispose()
+  }
+}
+
+export function createMermaidSvgExportScenario({ assert, assertNoHorizontalOverflow }) {
+  return {
+    name: 'dev-visualization-mermaid-svg-export',
+    path: '/__dev/visualization?type=flow&example=branch',
+    viewport: { width: 1166, height: 984 },
+    verify: async (page) => {
+      const title = '采购收货：规则允许怎么走？'
+      const example = page.getByRole('region', { name: '当前图例', exact: true })
+      const graph = example.locator('.erp-markdown-mermaid:visible')
+      const svg = graph.locator('.erp-markdown-mermaid__canvas > svg')
+      const controls = graph.getByRole('group', { name: /视图操作$/u })
+      const exportButton = controls.getByRole('button', { name: '导出 SVG', exact: true })
+      const fullscreen = controls.locator('[data-diagram-fullscreen-action="open"]')
+      const viewport = graph.locator('.erp-markdown-mermaid__viewport')
+      await expect(exportButton).toBeEnabled()
+      await expect(graph).toHaveAttribute('data-mermaid-direction', 'LR')
+      await exportButton.hover()
+      await expectDiagramControlTooltip(controls, '导出 SVG')
+      await page.mouse.move(1, 1)
+      const tabKey = process.platform === 'darwin' && page.context().browser().browserType().name() === 'webkit'
+        ? 'Alt+Tab'
+        : 'Tab'
+      await controls.locator('[data-diagram-zoom-action="reset"]').focus()
+      await page.keyboard.press(tabKey)
+      await expect(exportButton).toBeFocused()
+      await expectDiagramControlTooltip(controls, '导出 SVG')
+      await page.keyboard.press(tabKey)
+      await expect(fullscreen).toBeFocused()
+
+      await page.setViewportSize({ width: 390, height: 660 })
+      await assertNoHorizontalOverflow(page, 'SVG 导出工具栏 390')
+      await expect.poll(() => viewport.evaluate((node) => {
+        node.scrollLeft = node.scrollWidth
+        return node.scrollLeft
+      })).toBeGreaterThan(0)
+      const selected = graph.getByRole('button', { name: '仓库确认入库', exact: true })
+      await expect(selected).toHaveAttribute('aria-pressed', 'true')
+      const horizontal = await svg.evaluate(diagramContent)
+      assert.equal(horizontal.nodes.length, 6)
+      assert(horizontal.icons > 0 && horizontal.breaks > 0 && horizontal.markersResolve)
+      const folder = await mkdtemp(join(tmpdir(), 'plush-mermaid-export-'))
+      const detached = await page.context().newPage()
+      let fileIndex = 0
+      const openDownload = async (filename, action) => {
+        const [download] = await Promise.all([page.waitForEvent('download'), action()])
+        assert.equal(download.suggestedFilename(), filename)
+        const file = join(folder, `${++fileIndex}.svg`)
+        await download.saveAs(file)
+        await detached.goto(pathToFileURL(file).href)
+        assert.equal(await detached.evaluate(() => document.contentType), 'image/svg+xml')
+        await expect(detached.locator('parsererror')).toHaveCount(0)
+        const asset = detached.locator('svg:root')
+        await expect(asset).toBeVisible()
+        await expect(asset.locator('[aria-pressed], [data-mermaid-node-id], [data-diagram-export-action]')).toHaveCount(0)
+        return asset
+      }
+      try {
+        const light = await openDownload(`${title}.svg`, () => exportButton.press('Enter'))
+        assert.deepEqual(await light.evaluate(diagramContent), horizontal)
+        const width = await light.evaluate((asset) => Number(asset.getAttribute('width')))
+        assert(width > await viewport.evaluate((node) => node.clientWidth), '下载宽度应包含屏幕外的图形')
+        await expect(selected).toHaveAttribute('aria-pressed', 'true')
+
+        const directionLoad = await checkDuringRedraw(exportButton, async () => {
+          await controls.locator('[data-diagram-layout-action="toggle"]').press('Enter')
+          await expect(graph).toHaveAttribute('data-mermaid-direction', 'TB')
+          await expect(exportButton).toBeEnabled()
+        })
+        assert.deepEqual(directionLoad, [true, false], '切换布局期间暂时禁用导出')
+        const vertical = await svg.evaluate(diagramContent)
+        assert.notEqual(vertical.viewBox, horizontal.viewBox)
+        assert.deepEqual(vertical.nodes, horizontal.nodes)
+
+        await openERPAppearance(page)
+        const appearance = page.getByRole('dialog', { name: '外观与密度', exact: true })
+        const themeLoad = await checkDuringRedraw(exportButton, async () => {
+          const darkMode = appearance.getByRole('radio', { name: '暗色', exact: true })
+          await darkMode.locator('..').click()
+          await expect(darkMode).toBeChecked()
+          await expect(page.locator('html')).toHaveAttribute('data-erp-theme', 'dark')
+          await appearance.getByRole('button', { name: '关闭', exact: true }).click()
+          await expect(graph).toHaveAttribute('data-mermaid-theme', 'dark')
+          await expect(exportButton).toBeEnabled()
+        })
+        assert.deepEqual(themeLoad, [true, false], '切换主题期间暂时禁用导出')
+
+        await fullscreen.click()
+        const exit = controls.locator('[data-diagram-fullscreen-action="close"]')
+        await expect(exit).toBeFocused()
+        await exportButton.evaluate((button) => {
+          const create = URL.createObjectURL
+          URL.createObjectURL = () => { throw new Error('Simulated local download failure') }
+          try { button.click() } finally { URL.createObjectURL = create }
+        })
+        await expect(graph.getByRole('alert')).toHaveText('SVG 导出失败，请重试。')
+        const dark = await openDownload(`${title}.svg`, () => exportButton.click())
+        const darkOnPage = await svg.evaluate(diagramContent)
+        const darkExport = await dark.evaluate(diagramContent)
+        assert.deepEqual(darkExport, darkOnPage)
+        assert.equal(darkExport.viewBox, vertical.viewBox)
+        assert.notEqual(darkExport.foreground, vertical.foreground)
+        const darkFill = await dark.evaluate((asset) => {
+          const background = asset.firstElementChild
+          return background?.localName === 'rect' ? getComputedStyle(background).fill : null
+        })
+        assert.equal(darkFill, await graph.evaluate((root) => getComputedStyle(root).backgroundColor))
+        await expect(graph.getByRole('alert')).toHaveCount(0)
+        await exit.press('Escape')
+        await expect(fullscreen).toBeFocused()
+
+        const sequenceTitle = '重复确认入库的执行时序'
+        const sequenceLabel = '再次确认后读回'
+        await example.getByRole('tab', { name: '时序图', exact: true }).click()
+        await expect(svg.getByText(sequenceLabel, { exact: true })).toBeVisible()
+        const sequenceExport = example.getByRole('group', { name: `${sequenceTitle}视图操作`, exact: true })
+          .getByRole('button', { name: '导出 SVG', exact: true })
+        await expect(sequenceExport).toBeEnabled()
+        const sequence = await openDownload(`${sequenceTitle}.svg`, () => sequenceExport.press('Enter'))
+        await expect(sequence).toContainText(sequenceLabel)
+        await expect(sequence).not.toContainText('仓库确认入库')
+        await page.emulateMedia({ media: 'print' })
+        await expect(sequenceExport).toBeHidden()
+        await page.emulateMedia({ media: 'screen' })
+      } finally {
+        await detached.close()
+        await rm(folder, { force: true, recursive: true })
+      }
+    },
+  }
+}

@@ -1,4 +1,5 @@
 import { expect } from 'playwright/test'
+import { createMermaidSvgExportScenario } from './mermaidSvgExportScenario.mjs'
 
 export function createDevVisualizationScenarios({ assert, assertNoHorizontalOverflow }) {
   return [{
@@ -332,5 +333,5 @@ export function createDevVisualizationScenarios({ assert, assertNoHorizontalOver
       assert.equal(await page.evaluate(() => document.scrollingElement.scrollTop), scrollTop)
       await assertNoHorizontalOverflow(page, '可视化目录 390')
     },
-  }]
+  }, createMermaidSvgExportScenario({ assert, assertNoHorizontalOverflow })]
 }
