@@ -18,10 +18,22 @@ func submissionRouteFixture(t *testing.T, contract customerProcessContract) (*Cu
 		in.ModuleStates[index].State = "enabled"
 	}
 	in.ModuleStates = append(in.ModuleStates, DeploymentModuleStateInput{ModuleKey: "finance_payments", State: "enabled"})
-	in.WorkPools = append(in.WorkPools, WorkPoolInput{PoolKey: "boss", ModuleKey: "workflow_tasks", DisplayName: "审批"})
-	in.WorkPoolMemberships = append(in.WorkPoolMemberships, WorkPoolMembershipInput{PoolKey: "boss", RoleKey: BossRoleKey, Enabled: true})
-	for _, capability := range []string{PermissionFinancePaymentApprove, PermissionWarehouseAdjustmentApprove, PermissionProductionExceptionApprove} {
-		in.AccessEntitlements = append(in.AccessEntitlements, AccessEntitlementInput{RoleKey: BossRoleKey, CapabilityKey: capability, ScopeType: "customer", ScopeValue: in.CustomerKey, Enabled: true})
+	grantPoolCapabilities := func(role, module string, capabilities ...string) {
+		for _, capability := range capabilities {
+			addCustomerProcessTestPool(&in, role, module, role, capability)
+		}
+	}
+	switch selection.ProcessKey {
+	case ProcessKeyFinancePaymentApproval:
+		grantPoolCapabilities(BossRoleKey, "workflow_tasks", PermissionFinancePaymentApprove, PermissionFinancePaymentRead)
+		grantPoolCapabilities(FinanceRoleKey, "finance", PermissionWorkflowTaskComplete, PermissionFinancePaymentRead, PermissionFinancePaymentPost)
+	case ProcessKeyInventoryAdjustmentApproval:
+		grantPoolCapabilities(BossRoleKey, "workflow_tasks", PermissionWarehouseAdjustmentApprove, PermissionWarehouseInventoryRead)
+		grantPoolCapabilities(WarehouseRoleKey, "inventory", PermissionWorkflowTaskComplete, PermissionWarehouseInventoryRead, PermissionWarehouseAdjustmentCreate)
+	case ProcessKeyProductionExceptionApproval:
+		grantPoolCapabilities(BossRoleKey, "workflow_tasks", PermissionProductionExceptionApprove)
+		grantPoolCapabilities(ProductionRoleKey, "production", PermissionWorkflowTaskComplete, PermissionProductionFactRead, PermissionProductionExceptionExecute)
+		grantPoolCapabilities(WarehouseRoleKey, "inventory", PermissionWorkflowTaskComplete, PermissionProductionFactRead, PermissionProductionExceptionExecute)
 	}
 	if _, err := uc.PublishCustomerConfig(ctx, in, 1); err != nil {
 		t.Fatal(err)
