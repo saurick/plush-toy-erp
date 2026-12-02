@@ -405,11 +405,16 @@ export default function EngineeringMaterialSummarySheet({
           </Space>
         </div>
       </div>
-      {material ? (
-        <BusinessModal title={`${material.material_name} · 部位用量`} open onCancel={() => setSelectedMaterial(null)} footer={null} size="recordDetails" destroyOnHidden>
-          <MaterialParts parts={material.parts} />
-        </BusinessModal>
-      ) : null}
+      <BusinessModal
+        title={material ? `${material.material_name} · 部位用量` : undefined}
+        open={Boolean(material)}
+        onCancel={() => setSelectedMaterial(null)}
+        footer={null}
+        size="recordDetails"
+        destroyOnHidden
+      >
+        {material ? <MaterialParts parts={material.parts} /> : null}
+      </BusinessModal>
       <section className="erp-material-sheet__help">
         <h3>
           用料计算与采购生成依据

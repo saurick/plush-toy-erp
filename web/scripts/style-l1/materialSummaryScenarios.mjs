@@ -220,15 +220,11 @@ export function createMaterialSummaryScenarios({
         await page.screenshot({
           path: `${outputDir}/material-summary-${themeMode}.png`,
         })
-        const expand = dialog.getByRole('button', {
-          name: /^(查看|收起)米白短毛绒部位用量$/,
+        const openParts = dialog.getByRole('button', {
+          name: '查看米白短毛绒部位用量',
+          exact: true,
         })
-        await expand.press('Enter')
-        assert.equal(await expand.getAttribute('aria-expanded'), 'true')
-        assert.match(
-          await dialog.locator('.erp-material-parts').innerText(),
-          /127.26.*53.025/s
-        )
+        assert.equal(await openParts.getAttribute('aria-haspopup'), 'dialog')
         assert.equal(
           await dialog
             .locator('.erp-material-sheet__totals .ant-space-item')
@@ -236,12 +232,26 @@ export function createMaterialSummaryScenarios({
           2,
           '不同单位分别合计'
         )
-        await expand.press('Enter')
-        const note = dialog.locator('.erp-material-notes').first()
-        await note.locator('summary').click()
-        assert.match(await note.innerText(), /同一产品应使用同一染色批次/)
-        await note.locator('summary').click()
-        await dialog.locator('.erp-material-sheet__help summary').click()
+        await openParts.press('Enter')
+        const parts = page.getByRole('dialog', { name: '米白短毛绒 · 部位用量', exact: true })
+        await parts.waitFor()
+        assert.match(
+          await parts.locator('.erp-material-parts').innerText(),
+          /127.26.*53.025/s
+        )
+        const longNote = '同一产品应使用同一染色批次，按确认色样裁剪。'.repeat(6)
+        const partNotes = parts.getByText(longNote, { exact: true })
+        assert.equal(await partNotes.count(), 2)
+        for (const note of await partNotes.all()) await note.waitFor()
+        await parts.locator('.ant-modal-close').press('Escape')
+        await parts.waitFor({ state: 'hidden' })
+        assert(await dialog.isVisible(), '关闭部位用量后保留材料汇总')
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === '查看米白短毛绒部位用量',
+          null,
+          { timeout: 5000 }
+        )
+        await dialog.getByText(longNote, { exact: true }).waitFor()
         assert.match(
           await dialog.locator('.erp-material-sheet__help').innerText(),
           /库存仅作参考.*不自动抵扣采购数量/s

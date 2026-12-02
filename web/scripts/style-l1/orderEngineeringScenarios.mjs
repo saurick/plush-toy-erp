@@ -263,10 +263,11 @@ export function createOrderEngineeringScenarios(deps) {
         await modal
           .getByText('111.32', { exact: true })
           .waitFor({ state: 'visible' })
-        await modal.locator('.ant-table-row-expand-icon').first().click()
-        await modal
-          .getByText('身体', { exact: true })
-          .waitFor({ state: 'visible' })
+        await modal.getByRole('button', { name: '查看短绒部位用量', exact: true }).click()
+        const parts = page.getByRole('dialog', { name: '短绒 · 部位用量', exact: true })
+        await parts.getByText('身体', { exact: true }).waitFor({ state: 'visible' })
+        await parts.locator('.ant-modal-close').click()
+        await parts.waitFor({ state: 'hidden' })
         deps.assert.equal(await modal.getByRole('button', { name: '提交老板审核', exact: true }).count(), 0)
         await modal
           .getByRole('button', { name: '审核通过，交财务', exact: true })
