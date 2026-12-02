@@ -68,7 +68,7 @@ const router = createBrowserRouter([
 ReactDOM.createRoot(document.getElementById('root')).render(
   <HelmetProvider>
     <AppAlertProvider>
-      <RouterProvider router={router} future={{ v7_startTransition: true }} />
+      <RouterProvider router={router} />
     </AppAlertProvider>
   </HelmetProvider>
 )

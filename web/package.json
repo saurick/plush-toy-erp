@@ -26,8 +26,8 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-helmet-async": "^2.0.5",
-    "react-router": "^6.30.6",
-    "react-router-dom": "^6.30.6",
+    "react-router": "^7.18.7",
+    "react-router-dom": "^7.18.7",
     "remarkable": "^2.0.1",
     "remarkable-react": "^1.4.3"
   },

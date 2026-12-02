@@ -33,13 +33,12 @@ async function mountApplication() {
   const root = ReactDOM.createRoot(rootElement)
   const router = createBrowserRouter([{ path: '*', element: <App /> }], {
     basename: import.meta.env.BASE_URL,
-    future: { v7_relativeSplatPath: true },
   })
 
   const application = (
     <HelmetProvider>
       <AppAlertProvider>
-        <RouterProvider router={router} future={{ v7_startTransition: true }} />
+        <RouterProvider router={router} />
       </AppAlertProvider>
     </HelmetProvider>
   )
