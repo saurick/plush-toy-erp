@@ -369,9 +369,6 @@ export default function PurchaseFollowupPanel({
               }}
               emptyDescription="当前范围没有需要跟进的事项"
             />
-            <p className="erp-arrival-calendar__note">
-              同一明细可有多项跟进事项，按所列岗位办理。到货日历只计尚需到货的明细；待核对应付仍须核对结算条件。
-            </p>
           </div>
         )}
       </BusinessVisualizationFrame>

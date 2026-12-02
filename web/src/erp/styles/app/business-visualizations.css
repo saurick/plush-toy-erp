@@ -285,8 +285,7 @@
 
 .erp-arrival-calendar__day small,
 .erp-arrival-calendar__date small,
-.erp-arrival-calendar__detail-head span,
-.erp-arrival-calendar__note {
+.erp-arrival-calendar__detail-head span {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
   font-weight: 400;
@@ -365,11 +364,6 @@
   justify-content: center;
   gap: 8px;
   margin-top: 12px;
-}
-
-.erp-arrival-calendar__note {
-  margin: 0;
-  padding: 0 var(--erp-panel-padding-inline, 12px) 12px;
 }
 
 .erp-inventory-distribution-grid {
