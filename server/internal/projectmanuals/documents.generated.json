@@ -12,7 +12,7 @@
     "id": "handbook:work",
     "book": "business",
     "title": "工作台、任务与进度",
-    "source_hash": "13f6c4cef757651c46f6c086827a87b4cb528d95f1578c7ae6bed7577e342a89",
+    "source_hash": "072ba51f7433f9035c6d158f3b859a29cc4251eb50cc254eabe8ae91d07a3223",
     "path": "",
     "roles": [],
     "supplement": true
@@ -1416,7 +1416,7 @@
     "id": "guide:production-orders",
     "book": "business",
     "title": "查看生产订单",
-    "source_hash": "7b216ebc523fc85d9c0696478d931f449557757ee773ce820558420c65485c42",
+    "source_hash": "970498927ef37292975b7bae730bb529b39e7859af9dfcd8b6a7b24ec689fbfd",
     "path": "/erp/production/orders",
     "roles": [
       "production",

@@ -151,8 +151,8 @@ export async function generateRuntimeProjectManuals({ check = false } = {}) {
     ]),
     relations: DEV_FLOW_STATE_CATALOG.businessChainOverview.relations.map(({ fromChainKey, toChainKey, label }) => [fromChainKey, toChainKey, label]),
   };
-  const catalogExpected = replaceSnapshot(booksExpected, "devWorkspaceCapabilityMap", "devDesignAreas", catalogMap);
-  const startToolsExpected = replaceSnapshot(catalogExpected, "devWorkspaceStartTools", "devWorkspaceCapabilityMap", DEV_WORKSPACE_START_TOOLS.map(
+  const capabilityMapExpected = replaceSnapshot(booksExpected, "devWorkspaceCapabilityMap", "devDesignAreas", catalogMap);
+  const startToolsExpected = replaceSnapshot(capabilityMapExpected, "devWorkspaceStartTools", "devWorkspaceCapabilityMap", DEV_WORKSPACE_START_TOOLS.map(
     ({ label, route, search }) => [label, route + search],
   ));
   const journeysExpected = replaceSnapshot(startToolsExpected, "devWorkspaceJourneys", "devWorkspaceStartTools", DEV_WORKBENCH_JOURNEYS);
