@@ -31,6 +31,12 @@ const graphSource = readFileSync(
   ),
   'utf8'
 )
+const visualizationSource = readFileSync(
+  fileURLToPath(
+    new URL('../components/DevVisualizationMermaid.jsx', import.meta.url)
+  ),
+  'utf8'
+)
 const responsibilitySource = readFileSync(
   fileURLToPath(
     new URL('../components/DevRoleResponsibilityGraph.jsx', import.meta.url)
@@ -43,6 +49,7 @@ test('permission capability page and menu remain valid JSX', async () => {
     ['page', source],
     ['menu', menuSource],
     ['graph', graphSource],
+    ['visualization', visualizationSource],
     ['responsibilities', responsibilitySource],
   ]) {
     await transformWithEsbuild(code, `${name}.jsx`, {
@@ -72,13 +79,14 @@ test('permission lookup preserves the shared Mermaid view, capability checks and
   assert.match(source, /buildPermissionCapabilityGroups/u)
   assert.match(source, /搜索功能/u)
   assert.match(source, /DevPermissionRelationshipGraph/u)
-  assert.match(graphSource, /MermaidDiagram/u)
+  assert.match(graphSource, /DevVisualizationMermaid/u)
+  assert.match(visualizationSource, /MermaidDiagram/u)
   assert.match(graphSource, /chart=\{model\.chart\}/u)
-  assert.match(graphSource, /showSourceOnError=\{false\}/u)
+  assert.match(visualizationSource, /showSourceOnError=\{false\}/u)
   assert.match(graphSource, /请选择功能范围/u)
   assert.match(graphSource, /未授予/u)
   assert.match(source, /<Tabs/u)
-  for (const label of ['关系图', '实际菜单', '明细核对']) {
+  for (const label of ['关系图', '实际菜单', '责任矩阵']) {
     assert.match(source, new RegExp(`label: '${label}'`, 'u'))
   }
   assert.match(source, /tabKey === 'graph'/u)

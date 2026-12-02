@@ -77,7 +77,7 @@ const resultTag = (status) => (
 
 export default function DevPermissionRelationshipsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const { state } = useLocation()
+  const { pathname, state } = useLocation()
   const navigate = useNavigate()
   const [snapshot, setSnapshot] = useState(EMPTY)
   const [loading, setLoading] = useState(true)
@@ -278,7 +278,7 @@ export default function DevPermissionRelationshipsPage() {
   }, [load])
 
   useEffect(() => {
-    if (loading || error || !targetOptions.length || window.location.pathname !== DEV_PERMISSION_RELATIONSHIPS_ROUTE) return
+    if (loading || error || !targetOptions.length || pathname !== DEV_PERMISSION_RELATIONSHIPS_ROUTE) return
     const next = new URLSearchParams(searchParams)
     for (const key of ['view', 'focus']) next.delete(key)
     if (!requestedRoleMissing) next.set('target', targetKey)
@@ -291,6 +291,7 @@ export default function DevPermissionRelationshipsPage() {
   }, [
     loading,
     error,
+    pathname,
     targetOptions.length,
     searchParams,
     targetKey,

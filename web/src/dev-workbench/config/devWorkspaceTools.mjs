@@ -35,6 +35,11 @@ function tool(key, areaKey, label, description, views) {
   return { key, areaKey, label, description, route, search, views }
 }
 
+export const DEV_TASK_HANDLING_PANELS = {
+  list: { tabId: 'dev-task-handling-tab-list', panelId: 'dev-task-handling-panel-list' },
+  rules: { tabId: 'dev-task-handling-tab-rules', panelId: 'dev-task-handling-panel-rules' },
+}
+
 export const DEV_WORKSPACE_TOOLS = [
   tool('overview', areas.overview, '工作总览', '从当前任务开始，按用途查找工具', [
     view('overview', '任务入口'),
@@ -58,8 +63,8 @@ export const DEV_WORKSPACE_TOOLS = [
     view('business-rules', '财务口径', '?view=finance_rules'),
   ]),
   tool('task-handling', areas.productEngineering, '岗位与任务', '查谁负责、设备能做什么、实际可见菜单与权限', [
-    view('task-handling', '任务清单'),
-    view('task-handling', '办理规则', '?view=rules'),
+    { ...view('task-handling', '任务清单'), ...DEV_TASK_HANDLING_PANELS.list },
+    { ...view('task-handling', '办理规则', '?view=rules'), ...DEV_TASK_HANDLING_PANELS.rules },
     view('permission-relationships', '岗位职责'),
     view('permission-relationships', '菜单权限', '?tab=menu'),
   ]),

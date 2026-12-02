@@ -399,6 +399,7 @@ const allowedERPImportsByFile = new Map([
     "components/business-list/BusinessTextArea.jsx",
   ])],
   ["web/src/dev-workbench/components/flow-state/FinanceRelationshipsView.jsx", new Set(["utils/roleKeys.mjs"])],
+  ["web/src/dev-workbench/components/DevTaskResponsibilityMatrix.jsx", new Set(["utils/roleKeys.mjs", "utils/csvExport.mjs"])],
   ["web/src/dev-workbench/components/flow-state/FinanceTraceView.jsx", new Set(["components/finance/financePaymentPresentation.jsx"])],
   ["web/src/dev-workbench/config/devFulfillmentRelations.mjs", new Set(["utils/roleKeys.mjs"])],
   ["web/src/dev-workbench/config/devCustomerConfig.mjs", new Set([
@@ -414,6 +415,7 @@ const allowedERPImportsByFile = new Map([
   ])],
   ["web/src/dev-workbench/config/devTaskHandling.mjs", new Set(["utils/taskHandlingPolicy.mjs", "utils/roleKeys.mjs", "utils/workflowTaskActionPresentation.mjs"])],
   ["web/src/dev-workbench/config/devTaskHandlingResponsibilities.test.mjs", new Set(["utils/roleKeys.mjs"])],
+  ["web/src/dev-workbench/components/flow-state/TaskHandlingExample.jsx", new Set(["utils/workflowTaskActionContract.mjs"])],
   ["web/src/dev-workbench/components/flow-state/TaskHandlingMatrix.jsx", new Set(["utils/roleKeys.mjs", "utils/workflowTaskActionFlow.mjs", "utils/workflowTaskActionContract.mjs"])],
   ["web/src/dev-workbench/components/flow-state/TaskHandlingFilters.jsx", new Set(["components/business-list/BusinessFilterPopoverContent.jsx"])],
   ["web/src/dev-workbench/components/flow-state/BusinessRelationFilters.jsx", new Set([

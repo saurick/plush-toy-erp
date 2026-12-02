@@ -176,6 +176,8 @@ export function DevPageHeaderNavigation({ children, primaryNavigation, onViewCha
                 state={sameRoute ? workspace.location.state : undefined}
                 preventScrollReset={sameRoute}
                 role="tab"
+                id={sameRoute ? view.tabId : undefined}
+                aria-controls={sameRoute ? view.panelId : undefined}
                 aria-selected={active}
                 aria-current={active ? 'page' : undefined}
                 onPointerEnter={() => preloadDevRoute(view.route)}

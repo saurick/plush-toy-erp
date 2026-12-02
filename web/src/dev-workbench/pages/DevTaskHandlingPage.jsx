@@ -11,6 +11,7 @@ import {
 import TaskHandlingMatrix, { TaskHandlingRules } from '../components/flow-state/TaskHandlingMatrix.jsx'
 import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
 import { validateTaskHandlingSearch } from '../config/devTaskHandling.mjs'
+import { DEV_TASK_HANDLING_PANELS } from '../config/devWorkspaceTools.mjs'
 import '../components/flow-state/taskHandlingMatrix.css'
 
 export default function DevTaskHandlingPage() {
@@ -71,10 +72,10 @@ export default function DevTaskHandlingPage() {
           />
         ) : (
           <WorkbenchSection>
-            <div id="dev-task-handling-panel-list" hidden={!showList}>
+            <div id={DEV_TASK_HANDLING_PANELS.list.panelId} role="tabpanel" aria-labelledby={DEV_TASK_HANDLING_PANELS.list.tabId} hidden={!showList}>
               <TaskHandlingMatrix businessCatalog={DEV_FLOW_STATE_CATALOG} />
             </div>
-            <div id="dev-task-handling-panel-rules" hidden={showList}>
+            <div id={DEV_TASK_HANDLING_PANELS.rules.panelId} role="tabpanel" aria-labelledby={DEV_TASK_HANDLING_PANELS.rules.tabId} hidden={showList}>
               {!showList && <TaskHandlingRules />}
             </div>
           </WorkbenchSection>

@@ -25,7 +25,10 @@ const BusinessChainStepVerification = lazy(() => import('../components/flow-stat
 
 export default function DevFlowExplorerPage() {
   const [params, setParams] = useSearchParams()
-  const { state } = useLocation()
+  const location = useLocation()
+  const { state } = location
+  const currentLocation = useRef(location)
+  currentLocation.current = location
   const { entry, error, startBlank, startDesign, verification } = useMemo(
     () => resolveDevFlowExplorerEntry(params, DEV_FLOW_STATE_CATALOG),
     [params]
@@ -34,7 +37,7 @@ export default function DevFlowExplorerPage() {
   const options = { replace: true, state }
   const clearEntry = () => setParams(startBlank ? { view: 'design' } : {}, options)
   const consumeEntry = () => {
-    if (window.location.pathname === DEV_FLOW_EXPLORER_ROUTE && new URLSearchParams(window.location.search).toString() === params.toString()) {
+    if (currentLocation.current === location && location.pathname === DEV_FLOW_EXPLORER_ROUTE) {
       clearEntry()
     }
   }

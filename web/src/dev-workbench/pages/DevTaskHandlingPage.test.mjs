@@ -45,16 +45,16 @@ async function mount(t, url = '/__dev/task-handling') {
     await ui.flush()
   }
   const filters = () => ui.container.querySelector('[role="group"][aria-label="任务清单筛选"]')
-  const group = (label) => filters()?.querySelector(`[role="group"][aria-label="${label}"]`)
+  const selectedOption = (label) => ui.container
+    .querySelector(`[role="combobox"][aria-label="${label}"]`)
+    ?.closest('.ant-select')
+    .querySelector('.ant-select-selection-item, .ant-select-selection-placeholder')
+    ?.textContent.trim()
+  const tab = (text) => [...ui.container.querySelectorAll('[role="tab"]')]
+    .find((item) => item.textContent.trim() === text)
   const choose = async (label, option) => {
-    const field = group(label)
-    assert.ok(field, `缺少筛选组：${label}`)
-    const choice = [...field.querySelectorAll('button')].find(
-      (el) => el.textContent.trim() === option
-    )
-    assert.ok(choice, `缺少筛选项：${label} / ${option}`)
-    await click(choice)
-    assert.equal(choice.getAttribute('aria-pressed'), 'true')
+    await ui.selectOption(label, option)
+    assert.equal(selectedOption(label), option)
   }
   const clearSelect = async (label) => {
     const control = ui.container
@@ -81,7 +81,8 @@ async function mount(t, url = '/__dev/task-handling') {
     clearSelect,
     button,
     filters,
-    group,
+    selectedOption,
+    tab,
     go,
     params: () => new URLSearchParams(location.search),
   }
@@ -90,14 +91,14 @@ async function mount(t, url = '/__dev/task-handling') {
 test('任务清单直接显示三组筛选，组合筛选、清空和历史导航恢复时保留页头', async (t) => {
   const v = await mount(t)
   const header = v.container.querySelector('.erp-dev-task-handling__header')
-  const tabs = [...v.container.querySelectorAll('[role="tab"]')]
   const toolbar = header.querySelector('.erp-dev-page-header__navigation [role="tablist"]')
+  const tabs = [...toolbar.querySelectorAll('[role="tab"]')]
   const main = v.container.querySelector('main')
-  assert.equal(v.container.querySelectorAll('[aria-label="任务办理视图"][role="tablist"]').length, 1)
+  assert.equal(v.container.querySelectorAll('[aria-label="岗位与任务视图"][role="tablist"]').length, 1)
   assert.equal(main.querySelector('[role="tablist"]'), null)
-  assert.deepEqual(tabs.map((tab) => tab.textContent), ['任务清单', '操作与填写规则'])
-  assert.deepEqual(tabs.map((tab) => tab.getAttribute('aria-selected')), ['true', 'false'])
-  for (const tab of tabs) {
+  assert.deepEqual(tabs.map((tab) => tab.textContent), ['任务清单', '办理规则', '岗位职责', '菜单权限'])
+  assert.deepEqual(tabs.map((tab) => tab.getAttribute('aria-selected')), ['true', 'false', 'false', 'false'])
+  for (const tab of tabs.slice(0, 2)) {
     const panel = document.getElementById(tab.getAttribute('aria-controls'))
     assert.equal(toolbar.contains(tab), true)
     assert.equal(main.contains(panel), true)
@@ -108,7 +109,7 @@ test('任务清单直接显示三组筛选，组合筛选、清空和历史导�
   assert.doesNotMatch(v.container.textContent, /场景原型|演练任务|重置演练/u)
   const filters = v.filters()
   assert.deepEqual(
-    [...filters.querySelectorAll('[role="group"]')].map((group) => group.getAttribute('aria-label')),
+    [...filters.querySelectorAll('[role="combobox"]')].map((control) => control.getAttribute('aria-label')),
     ['办理岗位', '办理类型', '手机支持']
   )
   assert.equal(Boolean(v.button('筛选')), false)
@@ -122,20 +123,20 @@ test('任务清单直接显示三组筛选，组合筛选、清空和历史导�
   await v.choose('办理类型', '单据与明细编辑')
   await v.choose('手机支持', '仅查看')
   assert.deepEqual(
-    [...filters.querySelectorAll('button[aria-pressed="true"]')].map((button) => button.textContent.trim()),
+    ['办理岗位', '办理类型', '手机支持'].map(v.selectedOption),
     ['业务', '单据与明细编辑', '仅查看']
   )
   assert.equal(v.container.querySelector('[role="alert"]'), null)
-  await v.choose('手机支持', '不限')
+  await v.clearSelect('手机支持')
   assert.equal(v.params().has('mobile'), false)
   await v.go(-1)
   await v.flush()
   assert.equal(v.params().get('mobile'), 'desktop')
-  assert.equal(v.group('手机支持').querySelector('button[aria-pressed="true"]').textContent.trim(), '仅查看')
+  assert.equal(v.selectedOption('手机支持'), '仅查看')
   await v.go(1)
   await v.flush()
   assert.equal(v.params().has('mobile'), false)
-  assert.equal(v.group('手机支持').querySelector('button[aria-pressed="true"]').textContent.trim(), '不限')
+  assert.equal(v.selectedOption('手机支持'), '不限')
   assert.equal(
     v.container.querySelector('.erp-dev-task-handling__header') === header,
     true
@@ -149,7 +150,7 @@ test('任务清单直接显示三组筛选，组合筛选、清空和历史导�
   assert.equal(v.params().has('kind'), false)
   assert.equal(v.params().has('mobile'), false)
   assert.deepEqual(
-    [...filters.querySelectorAll('button[aria-pressed="true"]')].map((button) => button.textContent.trim()),
+    ['办理岗位', '办理类型', '手机支持'].map(v.selectedOption),
     ['不限', '不限', '不限']
   )
   assert.equal(
@@ -274,7 +275,7 @@ test('审核清单展示具体事项及办理岗位，岗位和类型组合筛�
     assert.equal(v.container.querySelector('[role="alert"]'), null)
     assert(v.button(label))
   }
-  await v.choose('办理岗位', '不限')
+  await v.clearSelect('办理岗位')
   assert.equal(v.params().has('role'), false)
   assert.equal(v.params().get('kind'), 'decision')
   assert(v.button('订单评审'))
@@ -415,7 +416,7 @@ test('已移除的演示参数可恢复任务清单，回退保留先前视图',
     '/__dev/task-handling?tab=preview&scene=bom&identity=handler&condition=ready'
   )
   assert(v.container.querySelector('[role="alert"]'))
-  assert.equal(v.container.querySelector('[aria-label="任务办理视图"][role="tablist"]'), null)
+  assert.equal(v.container.querySelectorAll('[aria-label="岗位与任务视图"][role="tablist"]').length, 1)
   assert.equal(v.container.querySelector('[role="tabpanel"]'), null)
   await v.click(v.button('重新选择'))
   assert.equal(v.params().toString(), '')
@@ -425,12 +426,12 @@ test('已移除的演示参数可恢复任务清单，回退保留先前视图',
     v.container.querySelectorAll('.erp-dev-task-catalog .ant-table-row').length,
     TASK_HANDLING_PAGE_SIZE
   )
-  await v.click(v.button('操作与填写规则'))
+  await v.click(v.tab('办理规则'))
   await v.go('/__dev/task-handling?kind=missing')
   await v.flush()
   assert(v.container.querySelector('[role="alert"]'))
   await v.go(-1)
   await v.flush()
   assert.equal(v.params().get('view'), 'rules')
-  assert.equal(v.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, '操作与填写规则')
+  assert.equal(v.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, '办理规则')
 })

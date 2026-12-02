@@ -157,21 +157,31 @@ export function createDevWorkbenchDesktopScenarios({
         const clear = filters.getByRole('button', { name: '清空筛选', exact: true })
         const table = list.locator('.erp-dev-task-catalog')
         const filterGroups = ['办理岗位', '办理类型', '手机支持']
-        const filterGroup = (name) => filters.getByRole('group', { name, exact: true })
-        const filterOption = (group, name) => filterGroup(group).getByRole('button', { name, exact: true })
-        const pressed = page.locator('[aria-pressed="true"]')
+        const filterInput = (name) => filters.getByRole('combobox', { name, exact: true })
+        const filterGroup = (name) => filters.locator('.app-select').filter({
+          has: page.getByRole('combobox', { name, exact: true }),
+        })
+        const filterValue = (group, value) => filterGroup(group)
+          .locator('.ant-select-selection-item, .ant-select-selection-placeholder')
+          .filter({ hasText: value })
+        const searchFilter = filters.locator('input[aria-label="搜索办理事项"]')
         const clearFilters = async () => {
           await clear.click()
-          for (const group of filterGroups) {
-            await filterOption(group, '不限').and(pressed).waitFor()
-          }
+          for (const group of filterGroups) await filterValue(group, '不限').waitFor()
           assert.equal(await clear.isEnabled(), false)
           assert(await filters.evaluate((element) => document.activeElement === element))
         }
         const chooseFilter = async (group, option) => {
-          const choice = filterOption(group, option)
-          await choice.click()
-          await choice.and(pressed).waitFor()
+          await filterInput(group).press('ArrowDown')
+          await page.locator('.ant-select-dropdown:visible .ant-select-item-option')
+            .getByText(option, { exact: true }).click()
+          await filterValue(group, option).waitFor()
+        }
+        const clearFilter = async (group) => {
+          const control = filterGroup(group)
+          await control.hover()
+          await control.locator('.ant-select-clear').click()
+          await filterValue(group, '不限').waitFor()
         }
         const verifyInlineFilters = async () => {
           const filterBox = await filters.boundingBox()
@@ -180,7 +190,7 @@ export function createDevWorkbenchDesktopScenarios({
           for (const name of filterGroups) {
             const group = filterGroup(name)
             assert(await group.isVisible(), `${name}应直接显示`)
-            assert(await group.evaluate((element) => element.scrollWidth <= element.clientWidth), `${name}选项应在组内换行`)
+            assert(await group.evaluate((element) => element.scrollWidth <= element.clientWidth), `${name}筛选控件应完整显示`)
           }
         }
         await verifyInlineFilters()
@@ -191,8 +201,8 @@ export function createDevWorkbenchDesktopScenarios({
         assert.equal(await clear.isEnabled(), false)
         const filterBefore = await filters.boundingBox()
         const clearBefore = await clear.boundingBox()
-        assert.deepEqual(await filters.getByRole('group').evaluateAll((groups) => groups.map((group) => group.getAttribute('aria-label'))), filterGroups)
-        assert.equal(await filters.locator('button[aria-pressed="true"] .anticon-check').count(), 3)
+        assert.deepEqual(await filters.getByRole('combobox').evaluateAll((controls) => controls.map((control) => control.getAttribute('aria-label'))), filterGroups)
+        for (const group of filterGroups) await filterValue(group, '不限').waitFor()
         assert.equal(await listTab.getAttribute('aria-selected'), 'true')
         assert.deepEqual(await table.getByRole('columnheader').allTextContents(),
           ['办理事项', '办理岗位', '办理类型', '本次办理', '审批与交接', '电脑', '手机'])
@@ -200,7 +210,7 @@ export function createDevWorkbenchDesktopScenarios({
         assert.equal(await dataRows.count(), TASK_HANDLING_PAGE_SIZE)
         await table.locator('.ant-pagination-next button').click()
         await page.waitForURL((url) => url.searchParams.get('page') === '2')
-        const secondPageEntry = dataRows.first().getByRole('button')
+        const secondPageEntry = dataRows.first().locator('button[data-task-entry]')
         await secondPageEntry.click()
         await page.locator('[data-task-detail]').waitFor()
         assert.equal(await table.count(), 0)
@@ -235,17 +245,15 @@ export function createDevWorkbenchDesktopScenarios({
         }
         await chooseFilter('办理岗位', '业务')
         await page.reload()
-        await expectHeading(page, '任务办理')
+        await expectHeading(page, '岗位与任务')
         assert.equal(new URL(page.url()).searchParams.get('role'), 'sales')
-        await filterOption('办理岗位', '业务').and(pressed).waitFor()
+        await filterValue('办理岗位', '业务').waitFor()
         assert.equal(await page.getByRole('alert').count(), 0)
         await clearFilters()
         assert.equal(new URL(page.url()).searchParams.has('role'), false)
         await filters.press('Tab')
-        assert(await filterOption('办理岗位', '不限').evaluate((button) => document.activeElement === button))
-        const decision = filterOption('办理类型', '审核决策')
-        await decision.press('Space')
-        await decision.and(pressed).waitFor()
+        assert(await searchFilter.evaluate((input) => document.activeElement === input))
+        await chooseFilter('办理类型', '审核决策')
         const rows = table.locator('.ant-table-row')
         for (const role of ['老板', 'PMC', '财务']) await rows.filter({ hasText: role }).first().waitFor()
         const approvalRow = page.locator('[data-row-key="process/sales_order_acceptance/order_approval"]')
@@ -254,13 +262,13 @@ export function createDevWorkbenchDesktopScenarios({
         await chooseFilter('手机支持', '仅查看')
         assert.equal(await rows.count(), 0)
         await verifyInlineFilters()
-        await chooseFilter('手机支持', '不限')
+        await clearFilter('手机支持')
         assert.equal(await rows.count(), 1)
         await page.reload()
         await page.getByRole('button', { name: '订单评审', exact: true }).waitFor()
         assert.equal(await rows.count(), 1)
-        await filterOption('办理岗位', 'PMC').and(pressed).waitFor()
-        await decision.and(pressed).waitFor()
+        await filterValue('办理岗位', 'PMC').waitFor()
+        await filterValue('办理类型', '审核决策').waitFor()
         assert.equal(await page.getByRole('alert').count(), 0)
         await clearFilters()
         for (const [locator, original] of [[header, before], [filters, filterBefore], [clear, clearBefore]]) {
@@ -273,13 +281,12 @@ export function createDevWorkbenchDesktopScenarios({
         const narrowMain = await main.boundingBox()
         assert(narrowTabs.y >= narrowTitle.y + narrowTitle.height, '空间不足时页签应在页头内换行')
         assert(narrowTabs.y + narrowTabs.height <= narrowMain.y, '窄窗口页签应完整位于正文前')
-        assert(await tabList.evaluate((element) => element.scrollWidth <= element.clientWidth), '320px 窗口应完整显示两个页签')
+        assert(await tabList.evaluate((element) => element.scrollWidth <= element.clientWidth), '320px 窗口应完整显示岗位与任务页签')
         await assertNoHorizontalOverflow(page)
 
         await page.setViewportSize({ width: 1024, height: 360 })
         await verifyInlineFilters()
-        const narrowPositions = await Promise.all(filterGroups.map(async (name) => (await filterGroup(name).boundingBox()).y))
-        assert(Math.max(...narrowPositions) - Math.min(...narrowPositions) > 1, '窄窗口中筛选组应随宽度换行')
+        assert(await filters.evaluate((element) => element.scrollWidth <= element.clientWidth), '窄窗口中筛选区应完整显示')
         await chooseFilter('手机支持', '仅查看')
         await clearFilters()
         await assertNoHorizontalOverflow(page)
@@ -324,9 +331,9 @@ export function createDevWorkbenchDesktopScenarios({
         assert.equal(new URL(page.url()).search, selectedSearch)
         assert.equal(await table.count(), 0)
         assert.equal(await actionDetail.getAttribute('data-relation-action'), action)
-        await filterOption('办理岗位', '生产经理').and(pressed).waitFor()
-        await filterOption('办理类型', '单据与明细编辑').and(pressed).waitFor()
-        await filterOption('手机支持', '仅查看').and(pressed).waitFor()
+        await filterValue('办理岗位', '生产经理').waitFor()
+        await filterValue('办理类型', '单据与明细编辑').waitFor()
+        await filterValue('手机支持', '仅查看').waitFor()
         await list.getByRole('button', { name: '返回任务清单', exact: true }).click()
         assert.equal(await tableScroll.evaluate((node) => node.scrollLeft), scrollLeft)
         assert(await detail.evaluate((button) => document.activeElement === button))

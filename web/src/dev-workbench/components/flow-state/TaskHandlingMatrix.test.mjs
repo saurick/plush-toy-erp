@@ -38,20 +38,13 @@ async function mount(t) {
       (el) => el.textContent.replace(/\s/gu, '') === label.replace(/\s/gu, '')
     )
   const filters = () => root.querySelector('[role="group"][aria-label="任务清单筛选"]')
-  const choose = async (label, text) => {
-    const group = filters().querySelector(`[aria-label="${label}"][role="group"]`)
-    assert(group, label)
-    const option = [...group.querySelectorAll('button')].find((el) => el.textContent === text)
-    assert(option, text)
-    await click(option)
-  }
   const clearFilters = () => click(button('清空筛选', filters()))
   return {
     ui,
     root,
     click,
     button,
-    choose,
+    choose: ui.selectOption,
     clearFilters,
     params: () => new URLSearchParams(location.search),
   }

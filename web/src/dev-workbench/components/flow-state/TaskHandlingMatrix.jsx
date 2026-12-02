@@ -230,8 +230,6 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
           mobile: null,
           q: null,
           examples: null,
-          stage: null,
-          action: null,
           page: null,
         })}
       />

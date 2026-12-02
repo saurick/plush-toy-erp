@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import { setImmediate as nextTask } from 'node:timers/promises'
 import { Window } from 'happy-dom'
@@ -192,12 +193,26 @@ export async function createReactTestHarness(t) {
     container.remove()
     dom.restore()
   })
+  const flush = () => act(async () => nextTask())
   return {
     container,
     runtimeWindow: dom.runtimeWindow,
     act,
+    async selectOption(label, optionLabel) {
+      const input = [...container.querySelectorAll('[role="combobox"]')]
+        .find((control) => control.getAttribute('aria-label') === label)
+      assert.ok(input, `缺少下拉筛选：${label}`)
+      const selector = input.closest('.ant-select').querySelector('.ant-select-selector')
+      await act(() => selector.dispatchEvent(new dom.runtimeWindow.MouseEvent('mousedown', { bubbles: true })))
+      await flush()
+      const option = [...document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option')]
+        .find((item) => item.textContent.trim() === optionLabel)
+      assert.ok(option, `缺少选项：${label} / ${optionLabel}`)
+      await act(() => option.click())
+      await flush()
+    },
     render: (element) => act(async () => root.render(element)),
-    flush: () => act(async () => nextTask()),
+    flush,
     unmount,
   }
 }
