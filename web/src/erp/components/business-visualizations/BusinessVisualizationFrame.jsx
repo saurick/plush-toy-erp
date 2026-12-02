@@ -6,7 +6,6 @@ import Empty from '@/common/components/empty/AppEmpty.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import AppPagination, { renderPaginationStatus } from '@/common/components/pagination/AppPagination'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
-import FilterChip from '@/common/components/navigation/FilterChip'
 import OverlayScopeProvider from '@/common/components/overlay/OverlayScopeProvider.jsx'
 import { useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
 
@@ -193,17 +192,12 @@ export function BusinessViewSurface({
 export function BusinessVisualizationFrame({
   switcher,
   title,
-  toolbar = null,
   metrics = [],
-  metricsLabel = '',
-  countUnit = '',
   loading = false,
   error = '',
   children,
   className = '',
 }) {
-  const formatCount = (value) =>
-    loading || error ? '—' : countUnit ? `${value} ${countUnit}` : value
   return (
     <section
       className={`erp-business-visual-frame ${className}`.trim()}
@@ -211,42 +205,18 @@ export function BusinessVisualizationFrame({
       aria-busy={loading || undefined}
     >
       {switcher}
-      {toolbar || metrics.length > 0 ? (
+      {metrics.length > 0 ? (
         <div className="erp-business-visual-frame__heading">
-          {toolbar ? (
-            <div className="erp-business-visual-frame__toolbar">{toolbar}</div>
-          ) : null}
-          {metricsLabel ? (
-            <span className="erp-business-visual-frame__metrics-label">
-              {metricsLabel}
-            </span>
-          ) : null}
-          <div
-            className="erp-business-visual-metrics"
-            aria-label={metricsLabel || '概览数字'}
-          >
-            {metrics.map((metric) =>
-              metric.onClick ? (
-                <FilterChip
-                  key={metric.key}
-                  selected={metric.selected}
-                  count={formatCount(metric.value)}
-                  disabled={loading || Boolean(error)}
-                  onClick={metric.onClick}
-                  className={`erp-business-visual-filter erp-business-visual-metric--${metric.tone || 'neutral'}`}
-                >
-                  {metric.label}
-                </FilterChip>
-              ) : (
-                <div
-                  key={metric.key}
-                  className={`erp-business-visual-metric erp-business-visual-metric--${metric.tone || 'neutral'}`}
-                >
-                  <span>{metric.label}</span>
-                  <strong>{formatCount(metric.value)}</strong>
-                </div>
-              )
-            )}
+          <div className="erp-business-visual-metrics" aria-label="概览数字">
+            {metrics.map((metric) => (
+              <div
+                key={metric.key}
+                className={`erp-business-visual-metric erp-business-visual-metric--${metric.tone || 'neutral'}`}
+              >
+                <span>{metric.label}</span>
+                <strong>{loading || error ? '—' : metric.value}</strong>
+              </div>
+            ))}
           </div>
         </div>
       ) : null}

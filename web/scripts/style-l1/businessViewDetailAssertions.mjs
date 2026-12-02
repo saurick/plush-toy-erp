@@ -208,7 +208,7 @@ export async function captureBusinessView(page, panel, name, width, outputDir) {
   const metrics = await panel.evaluate((element) => {
     const bounds = element.getBoundingClientRect()
     return [
-      ...element.querySelectorAll('.erp-business-visual-metrics button'),
+      ...element.querySelectorAll('.erp-arrival-calendar__followup-toolbar button'),
     ].map((button) => {
       const rect = button.getBoundingClientRect()
       return {
@@ -220,7 +220,7 @@ export async function captureBusinessView(page, panel, name, width, outputDir) {
   })
   assert.ok(
     metrics.every((metric) => metric.left >= 0 && metric.right >= 0),
-    `${name}-${width}: 筛选数字不能被视图边界裁掉: ${JSON.stringify(metrics)}`
+    `${name}-${width}: 跟进分类和操作不能被视图边界裁掉: ${JSON.stringify(metrics)}`
   )
   await page.screenshot({
     path: path.join(outputDir, `${name}-${width}.png`),

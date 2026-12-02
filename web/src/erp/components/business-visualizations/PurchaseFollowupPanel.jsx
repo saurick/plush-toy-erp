@@ -27,6 +27,7 @@ import {
   BusinessVisualizationFrame,
   VisualizationState,
 } from './BusinessVisualizationFrame.jsx'
+import FilterChip from '@/common/components/navigation/FilterChip.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
 
@@ -107,6 +108,9 @@ export default function PurchaseFollowupPanel({
   const endDate = moveBusinessDate(startDate, 13)
   const filter = viewState.filter || 'all'
   const confirmation = viewState.confirmation || 'all'
+  const resultScope =
+    filter === 'date' ? viewState.selectedDate : filter === 'period' ? '当前 14 天' : ''
+  const unavailable = loading || Boolean(error)
   const change = (patch) =>
     onViewStateChange?.(purchaseFollowupPageChange(viewState, patch))
   const counts = board?.counts || {}
@@ -126,6 +130,7 @@ export default function PurchaseFollowupPanel({
     recordLabel: '采购跟进事项',
   })
   const kinds = [
+    'all',
     'overdue',
     'due_soon',
     'unscheduled',
@@ -186,33 +191,42 @@ export default function PurchaseFollowupPanel({
         title="采购跟进"
         className="erp-arrival-calendar"
         loading={loading}
-        error={error}
-        metricsLabel="跟进事项"
-        toolbar={
-          <Button
-            aria-expanded={calendarOpen}
-            aria-controls={calendarID}
-            onClick={() => change({ calendarOpen: !calendarOpen })}
-          >
-            {calendarOpen ? '收起日历' : '到货日历'}
-          </Button>
-        }
-        countUnit="项"
-        metrics={[
-          { key: 'all', label: '全部', value: total },
-          ...kinds.map((key) => ({
-            key,
-            label: PURCHASE_FOLLOWUP_LABELS[key],
-            value: counts[key] || 0,
-            tone:
-              key === 'overdue' || key === 'rejected' ? 'danger' : 'neutral',
-          })),
-        ].map((metric) => ({
-          ...metric,
-          selected: filter === metric.key,
-          onClick: () => change({ filter: metric.key, selectedDate: '' }),
-        }))}
       >
+        <div className="erp-arrival-calendar__followup-toolbar">
+          <div className="erp-filter-chip-group" role="group" aria-label="跟进类别">
+            {kinds.map((key) => {
+              const count = key === 'all' ? total : counts[key] || 0
+              return (
+                <FilterChip
+                  key={key}
+                  selected={filter === key}
+                  count={unavailable ? '—' : `${count} 项`}
+                  disabled={unavailable}
+                  onClick={() => change({ filter: key, selectedDate: '' })}
+                >
+                  {key === 'all' ? '全部' : PURCHASE_FOLLOWUP_LABELS[key]}
+                </FilterChip>
+              )
+            })}
+          </div>
+          <div className="erp-arrival-calendar__followup-actions">
+            <Button
+              aria-expanded={calendarOpen}
+              aria-controls={calendarID}
+              onClick={() => change({ calendarOpen: !calendarOpen })}
+            >
+              {calendarOpen ? '收起日历' : '到货日历'}
+            </Button>
+            <Button
+              icon={<DownloadOutlined aria-hidden="true" />}
+              disabled={unavailable || !board?.total || exporting}
+              loading={exporting}
+              onClick={exportRows}
+            >
+              导出当前结果
+            </Button>
+          </div>
+        </div>
         <div id={calendarID} hidden={!calendarOpen}>
           {calendarOpen && (
             <>
@@ -271,9 +285,6 @@ export default function PurchaseFollowupPanel({
                     />
                   </div>
                   <FilterChipGroup
-                    allowClear
-                    emptyValue="all"
-                    label="交期来源"
                     aria-label="交期来源"
                     value={confirmation}
                     onChange={(value) => change({ confirmation: value })}
@@ -297,7 +308,7 @@ export default function PurchaseFollowupPanel({
                   </Button>
                 </div>
               </div>
-              {!loading && !error && (
+              {!unavailable && (
                 <div className="erp-arrival-calendar__calendar">
                   <div
                     className="erp-arrival-calendar__days"
@@ -337,24 +348,13 @@ export default function PurchaseFollowupPanel({
           )}
         </div>
         <VisualizationState loading={loading} error={error} onRetry={onRetry} />
-        {!loading && !error && (
+        {!unavailable && (
           <div className="erp-arrival-calendar__detail">
-            <div className="erp-arrival-calendar__detail-head">
-              <strong>
-                {filter === 'date'
-                  ? viewState.selectedDate
-                  : PURCHASE_FOLLOWUP_LABELS[filter] || '全部跟进事项'}{' '}
-                · {board?.total || 0} 项
-              </strong>
-              <Button
-                icon={<DownloadOutlined aria-hidden="true" />}
-                disabled={!board?.total || exporting}
-                loading={exporting}
-                onClick={exportRows}
-              >
-                导出当前结果
-              </Button>
-            </div>
+            {resultScope && (
+              <p className="erp-arrival-calendar__result-scope" role="status">
+                {resultScope} · {board?.total || 0} 项
+              </p>
+            )}
             <BusinessDataTable
               rowKey="key"
               columns={actionColumns}

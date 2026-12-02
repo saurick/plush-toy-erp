@@ -2865,14 +2865,19 @@
     .module-tabs-row > .data-note { display: none; }
     .delivery-progress-track { display: block; width: 100%; }
     .unknown-progress { color: var(--text-3); }
+    .arrival-plan-surface { container: purchase-followup / inline-size; }
+    .arrival-followup-toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:6px 12px; padding:8px 10px; }
+    .arrival-followup-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
+    @container purchase-followup (max-width:560px) {
+      .arrival-followup-toolbar { grid-template-columns:minmax(0,1fr); }
+    }
     .arrival-calendar-toolbar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid var(--line); }
     .period-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
     .period-controls strong { font-size:12px; }
     .arrival-calendar-toolbar label { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
     .arrival-calendar-toolbar input,.arrival-calendar-toolbar ui-select,.process-order-bar ui-select { min-height:32px; max-width:100%; padding:4px 7px; border:1px solid var(--line-strong); border-radius:6px; background:var(--surface); color:var(--text); }
     .arrival-plan-surface > .arrival-calendar { min-height:0; flex:none; padding:10px; overflow:auto; }
-    .arrival-results-head { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:12px; margin:0; }
-    .arrival-results-head > span { color:var(--text-3); font-size:12px; }
+    .arrival-result-scope { margin:0; padding:6px 10px; font-weight:600; }
     .arrival-plan-surface > .table-wrap { min-height:180px; overflow:auto; }
     .arrival-day-grid { min-width:0; grid-template-columns:repeat(7,minmax(66px,1fr)); gap:5px; }
     .arrival-day { min-height:78px; }
@@ -9121,12 +9126,27 @@ active = new Set()
     }
     function renderPurchaseFollowup(config) {
       const all=purchaseFollowupRows(config).filter(item=>state.arrivalFilter==='all'||(state.arrivalFilter==='confirmed'?item.confirmed:!item.confirmed));
-      const chips=[['all','全部'],...purchaseFollowupKinds].map(([value,label])=>visualChip('arrival-select',value,label,all.filter(item=>arrivalSelectionMatches(item,value)).length,state.arrivalSelected===value)).join('');
-      const operation=renderVisualToolbar(config,null,chips,'搜索采购单、供应商或物料');const empty=visibleDataState(operation,'采购跟进');if(empty)return empty;
+      const chips=[['all','全部'],...purchaseFollowupKinds].map(([value,label])=>{
+        const count=all.filter(item=>arrivalSelectionMatches(item,value)).length;
+        return visualChip('arrival-select',value,label,`${count} 项`,state.arrivalSelected===value);
+      }).join('');
+      const operation=renderVisualToolbar(config,null,'','搜索采购单、供应商或物料');const empty=visibleDataState(operation,'采购跟进');if(empty)return empty;
       const start=state.arrivalStart;const days=Array.from({length:14},(_,index)=>addDays(start,index));const selected=all.filter(item=>arrivalSelectionMatches(item,state.arrivalSelected));const p=visualPage(selected,config.key);
-      const label=purchaseFollowupKinds.find(([key])=>key===state.arrivalSelected)?.[1]||({all:'全部跟进事项',period:'当前 14 天'}[state.arrivalSelected]||displayDate(state.arrivalSelected));
+      const scope=state.arrivalSelected==='period'?'当前 14 天':/^\d{4}-/.test(state.arrivalSelected)?displayDate(state.arrivalSelected):'';
       const calendar=`<div class="arrival-calendar-toolbar"><div class="period-controls"><button class="btn" data-action="arrival-period" data-value="-14" aria-label="前 14 天">←</button><strong>${displayDate(start)} — ${displayDate(days[13])}</strong><button class="btn" data-action="arrival-period" data-value="14" aria-label="后 14 天">→</button><button class="btn" data-action="arrival-today">今天</button></div><div class="period-controls"><input id="arrival-date-jump" type="date" aria-label="定位到货日期" value="${/^\d{4}-/.test(state.arrivalSelected)?state.arrivalSelected:''}"/><ui-select id="arrival-confirmation" data-empty-value="all" aria-label="交期来源"><option value="all">全部交期来源</option><option value="confirmed" ${state.arrivalFilter==='confirmed'?'selected':''}>供应商确认交期</option><option value="unconfirmed" ${state.arrivalFilter==='unconfirmed'?'selected':''}>明细或整单预计</option></ui-select><button class="btn" data-action="arrival-reset">重置到货筛选</button></div></div><section class="arrival-calendar"><div class="arrival-day-grid">${days.map(day=>{const count=all.filter(item=>['overdue','week','scheduled'].includes(item.kind)&&item.date===day).length;return `<button class="arrival-day ${day===DEMO_TODAY?'today':''} ${state.arrivalSelected===day?'active':''}" aria-pressed="${state.arrivalSelected===day}" data-action="arrival-select" data-value="${day}"><span class="arrival-day-top"><strong>${day.slice(5)}</strong></span><span class="arrival-day-count">${count}<small>条</small></span></button>`;}).join('')}</div></section>`;
-      return `${operation}<section class="surface data-surface arrival-plan-surface" aria-label="采购跟进"><div class="arrival-calendar-toolbar"><button type="button" class="btn" data-action="arrival-calendar" aria-expanded="${state.arrivalCalendarOpen}" aria-controls="preview-purchase-followup-calendar">${state.arrivalCalendarOpen?'收起日历':'到货日历'}</button><strong>跟进事项</strong></div><div id="preview-purchase-followup-calendar"${state.arrivalCalendarOpen?'':' hidden'}>${state.arrivalCalendarOpen?calendar:''}</div><header class="arrival-results-head"><strong>${label} · ${selected.length} 项</strong></header><div class="table-wrap"><table data-table-lines="appearance"><thead><tr><th>来源单号</th><th>供应商</th><th>材料</th><th>数量</th><th>交期</th><th>跟进事项</th><th>岗位与下一步</th></tr></thead><tbody>${p.rows.map(item=>{const kind=purchaseFollowupKinds.find(([key])=>key===item.kind);return `<tr><td><button class="entity-link" data-action="arrival-open" data-id="${item.id}">${item.no}</button></td><td>${escapeHTML(item.supplier)}</td><td>${escapeHTML(item.material)}</td><td>${escapeHTML(item.quantity)}</td><td>${item.date?displayDate(item.date):'—'}</td><td>${kind[1]}</td><td>${kind[2]}</td></tr>`;}).join('')}</tbody></table>${selected.length?'':'<div class="empty">当前范围没有需要跟进的事项</div>'}</div>${selected.length?renderVisualPager(p,config.key):''}</section>`;
+      return `${operation}<section class="surface data-surface arrival-plan-surface" aria-label="采购跟进">
+        <div class="arrival-followup-toolbar">
+          <div class="visual-chips" role="group" aria-label="跟进类别">${chips}</div>
+          <div class="arrival-followup-actions">
+            <button type="button" class="btn" data-action="arrival-calendar" aria-expanded="${state.arrivalCalendarOpen}" aria-controls="preview-purchase-followup-calendar">${state.arrivalCalendarOpen?'收起日历':'到货日历'}</button>
+            <button type="button" class="btn" data-action="export"${selected.length?'':' disabled'}>${icon('export')}导出当前结果</button>
+          </div>
+        </div>
+        <div id="preview-purchase-followup-calendar"${state.arrivalCalendarOpen?'':' hidden'}>${state.arrivalCalendarOpen?calendar:''}</div>
+        ${scope?`<p class="arrival-result-scope" role="status">${scope} · ${selected.length} 项</p>`:''}
+        <div class="table-wrap"><table data-table-lines="appearance"><thead><tr><th>来源单号</th><th>供应商</th><th>材料</th><th>数量</th><th>交期</th><th>跟进事项</th><th>岗位与下一步</th></tr></thead><tbody>${p.rows.map(item=>{const kind=purchaseFollowupKinds.find(([key])=>key===item.kind);return `<tr><td><button class="entity-link" data-action="arrival-open" data-id="${item.id}">${item.no}</button></td><td>${escapeHTML(item.supplier)}</td><td>${escapeHTML(item.material)}</td><td>${escapeHTML(item.quantity)}</td><td>${item.date?displayDate(item.date):'—'}</td><td>${kind[1]}</td><td>${kind[2]}</td></tr>`;}).join('')}</tbody></table>${selected.length?'':'<div class="empty">当前范围没有需要跟进的事项</div>'}</div>
+        ${selected.length?renderVisualPager(p,config.key):''}
+      </section>`;
     }
     function renderListPage(config, hub = null) {
       config = listPreviewConfig(warehouseProductPreviewConfig(config));
@@ -24066,7 +24086,9 @@ ${isSales ? `<section class="form-section" id="contact"><h2 class="section-title
       const statusLabel=escapeHTML(config.statuses?.find(item=>item[0]===state.status)?.[1]||state.status);
       const statusScope=statusField&&state.status!=='all' ? `<button class="visual-chip active" data-action="visual-clear-status" aria-label="清除${statusField}：${statusLabel}">${statusField}：${statusLabel}${icon('close')}</button>` : '';
       const filterTrigger=isFinanceDueView(config)?renderFilterTrigger(activeFilterCount(),'open-filter','clear-filter'):`<button class="btn" data-action="open-filter">${icon('filter')}筛选${activeFilterCount()?` ${activeFilterCount()}`:''}</button>`;
-      return `${renderHubTabsRow(hub,config)}${inlineView?'':viewSwitch}<section class="surface operation-surface"><div class="visual-controls">${renderWarehouseViewNavigation(config)}${inlineView?viewSwitch:''}<div class="visual-chips"${config.key==='sales'?' role="group" aria-label="交付情况"':''}>${chips}</div>${statusScope}<div class="visual-query"><label class="search">${icon('search')}<input id="visual-search" aria-label="搜索当前业务" value="${escapeHTML(state.search)}" placeholder="${placeholder}"/></label>${filterTrigger}<button class="btn" data-action="export">${icon('export')}导出</button><button class="btn" data-action="visual-stress" aria-pressed="${!!state.visualLarge[config.key]}">${state.visualLarge[config.key]?'恢复常规样例':'500 条样例'}</button></div></div>${!statusField&&state.status!=='all'?`<div class="visual-scope">沿用列表状态：${escapeHTML(config.statuses.find(item=>item[0]===state.status)?.[1]||state.status)}<button class="text-btn" data-action="visual-clear-status">清除状态条件</button></div>`:''}</section>`;
+      const choices=chips?`<div class="visual-chips"${config.key==='sales'?' role="group" aria-label="交付情况"':''}>${chips}</div>`:'';
+      const exportAction=config.key==='purchase'?'':`<button class="btn" data-action="export">${icon('export')}导出</button>`;
+      return `${renderHubTabsRow(hub,config)}${inlineView?'':viewSwitch}<section class="surface operation-surface"><div class="visual-controls">${renderWarehouseViewNavigation(config)}${inlineView?viewSwitch:''}${choices}${statusScope}<div class="visual-query"><label class="search">${icon('search')}<input id="visual-search" aria-label="搜索当前业务" value="${escapeHTML(state.search)}" placeholder="${placeholder}"/></label>${filterTrigger}${exportAction}<button class="btn" data-action="visual-stress" aria-pressed="${!!state.visualLarge[config.key]}">${state.visualLarge[config.key]?'恢复常规样例':'500 条样例'}</button></div></div>${!statusField&&state.status!=='all'?`<div class="visual-scope">沿用列表状态：${escapeHTML(config.statuses.find(item=>item[0]===state.status)?.[1]||state.status)}<button class="text-btn" data-action="visual-clear-status">清除状态条件</button></div>`:''}</section>`;
     }
     function visibleDataState(operation,title) {return !['data','stress'].includes(state.previewState)?`${operation}${renderDataState({title})}`:null;}
     function arrivalSelectionMatches(item,selection) { if(selection==='all')return true;if(purchaseFollowupKinds.some(([key])=>key===selection))return item.kind===selection;if(!['overdue','week','scheduled'].includes(item.kind))return false;if(selection==='period')return item.date>=state.arrivalStart&&item.date<=addDays(state.arrivalStart,13);return item.date===selection; }

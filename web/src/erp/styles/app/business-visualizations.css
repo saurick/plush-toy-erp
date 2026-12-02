@@ -76,17 +76,6 @@
   padding: var(--erp-panel-padding-block, 8px) var(--erp-panel-padding-inline, 18px);
 }
 
-.erp-business-visual-frame__toolbar {
-  min-width: 0;
-  flex: 1 1 500px;
-}
-
-.erp-business-visual-frame__metrics-label {
-  margin-right: auto;
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
-}
-
 .erp-business-visual-metrics {
   display: flex;
   min-width: 0;
@@ -198,12 +187,29 @@
   margin: 6px auto;
 }
 
-.erp-purchase-arrival-visual .erp-business-visual-frame__heading {
-  justify-content: flex-start;
+.erp-arrival-calendar {
+  container: purchase-followup / inline-size;
 }
 
-.erp-purchase-arrival-visual .erp-business-visual-frame__metrics-label {
-  margin-right: 0;
+.erp-arrival-calendar__followup-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px 12px;
+  padding: var(--erp-panel-padding-block, 8px) var(--erp-panel-padding-inline, 12px);
+}
+
+.erp-arrival-calendar__followup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+@container purchase-followup (max-width: 560px) {
+  .erp-arrival-calendar__followup-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .erp-arrival-calendar__toolbar,
@@ -284,8 +290,7 @@
 }
 
 .erp-arrival-calendar__day small,
-.erp-arrival-calendar__date small,
-.erp-arrival-calendar__detail-head span {
+.erp-arrival-calendar__date small {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
   font-weight: 400;
@@ -328,20 +333,10 @@
   min-width: 0;
 }
 
-.erp-arrival-calendar__detail-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding: 12px var(--erp-panel-padding-inline, 12px);
-}
-
-.erp-arrival-calendar__detail-head > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 12px;
+.erp-arrival-calendar__result-scope {
+  margin: 0;
+  padding: 6px var(--erp-panel-padding-inline, 12px);
+  font-weight: 600;
 }
 
 .erp-arrival-calendar__detail > .erp-business-data-table-card {
@@ -1007,11 +1002,6 @@ button.erp-production-process__step {
     flex-direction: column;
   }
 
-  .erp-business-visual-frame__toolbar {
-    width: 100%;
-    flex: 0 1 auto;
-  }
-
   .erp-business-visual-metrics {
     width: 100%;
     justify-content: flex-start;
@@ -1081,11 +1071,6 @@ button.erp-production-process__step {
 
 .erp-business-visual-unknown {
   color: var(--erp-text-muted, #52627a);
-}
-
-.erp-business-visual-filter:focus-visible {
-  outline: 2px solid var(--erp-primary, #1677ff);
-  outline-offset: 2px;
 }
 
 button.erp-production-process__step {
