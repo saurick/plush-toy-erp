@@ -112,9 +112,9 @@ export function createTaskDetailVariantScenarios({ assert, path, outputDir, cust
         assert.equal(await records.getByRole('group', { name: '处理记录范围', exact: true }).count(), 0)
         await records.getByRole('button', { name: '查看任务已创建记录详情', exact: true }).waitFor()
         await records.screenshot({ path: path.resolve(outputDir, `task-detail-${kind}-${surface}-${themeMode}-records.png`) })
-                if (kind === 'rework') {
+        if (kind === 'rework') {
           await chain.getByRole('button', { name: '定位本任务', exact: true }).click()
-          assert.equal(await chain.locator('[data-progress-current="'+current.id+'"]').evaluate(node => node === node.ownerDocument.activeElement), true)
+          await page.waitForFunction((id) => Number(document.activeElement?.dataset.progressCurrent) === id, current.id)
           await chain.screenshot({ path: path.resolve(outputDir, `task-progress-nodes-${surface}-${themeMode}.png`) })
         }
         await waitForFiniteAnimations(page)
@@ -193,26 +193,39 @@ export function createTaskDetailVariantScenarios({ assert, path, outputDir, cust
           const detail = await openTaskDetail(page, task, mobile)
           const chain = detail.getByRole('region', { name: '任务进度', exact: true })
           await chain.getByRole('button', { name: '定位本任务', exact: true }).waitFor()
-          const follow = chain.locator('[data-group-key="followup"]')
+          const openStages = chain.locator('[data-group-key] > button[aria-expanded="true"]')
+          assert.equal(await openStages.count(), 1)
+          assert.deepEqual(await chain.locator('[data-task-row]').evaluateAll((rows) => rows.map((row) => Number(row.dataset.taskRow))), [task.id])
           if (followup) {
+            const follow = chain.locator('[data-group-key="followup"]')
             await follow.getByText('同单跟进', { exact: true }).waitFor()
+            const peers = follow.getByRole('button', { name: '其他任务 1 项 · 受阻 1 项', exact: true })
+            assert.equal(await peers.getAttribute('aria-expanded'), 'false')
+            await peers.click()
             assert.equal(await follow.locator('[data-task-row="8812"]').count(), 1)
-            const history=follow.locator('section').filter({hasText:'已处理任务'}).first()
-            await history.getByText('核对包装要求', {exact:true}).waitFor()
+            const history = follow.getByRole('button', { name: '已处理任务 1 项', exact: true })
+            assert.equal(await history.getAttribute('aria-expanded'), 'false')
+            await history.click()
+            await follow.getByText('核对包装要求', { exact: true }).waitFor()
             assert.equal(await chain.locator('[data-task-row="8813"]').count(), 1)
-            await chain.getByRole('button', {name:'定位本任务'}).click()
+            await chain.getByRole('button', { name: '定位本任务' }).click()
           } else {
-            await chain.locator('[data-group-key]:not([data-current])').first().waitFor()
-            assert.equal(await chain.locator('[data-group-key] > button[aria-expanded="true"]').count(),2)
+            const inbound = chain.locator('[data-group-key="inbound"]')
+            await inbound.locator('button').first().click()
+            await inbound.getByText('登记成品收仓', { exact: true }).waitFor()
+            assert.equal(await openStages.count(), 2)
           }
-          if (mobile) await page.setViewportSize({width:320,height:844})
-          const columns = chain.locator('.workflow-task-progress-tree__columns').first()
-          assert.equal(await columns.isVisible(), !mobile)
-          assert.equal(await chain.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true)
-          const ids=await chain.locator('[data-task-row]').evaluateAll(rows=>rows.map(row=>row.dataset.taskRow))
-          assert.equal(new Set(ids).size,ids.length)
-          await chain.screenshot({path:path.resolve(outputDir, `unified-progress-${name}.png`)})
-
+          if (mobile) await page.setViewportSize({ width: 320, height: 844 })
+          const layout = await chain.locator(`[data-progress-current="${task.id}"]`).evaluate((row) => {
+            const task = row.querySelector('.workflow-task-progress-tree__name').getBoundingClientRect()
+            const owner = row.querySelector('.workflow-task-progress-tree__owner').getBoundingClientRect()
+            return { centerDelta: Math.abs(task.top + task.height / 2 - owner.top - owner.height / 2), rowGap: owner.top - task.bottom }
+          })
+          assert.ok(mobile ? layout.rowGap >= 0 : layout.centerDelta <= 1, JSON.stringify(layout))
+          assert.equal(await chain.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true)
+          const ids = await chain.locator('[data-task-row]').evaluateAll((rows) => rows.map((row) => row.dataset.taskRow))
+          assert.equal(new Set(ids).size, ids.length)
+          await chain.screenshot({ path: path.resolve(outputDir, `unified-progress-${name}.png`) })
         },
       }
     }))

@@ -84,7 +84,7 @@
 | 产品图片预览 | 在“弹窗与抽屉 → 图片预览”操作 `BusinessImagePreview`，核对左右翻图、选款、缩放及关闭后焦点。支持按中文名或组件名搜索，可[直达样例](/__dev/ui-design?page=controls&control=product-image-preview) |
 | 产品附件缩略图与图片占位 | 搜 `ProductAttachmentThumbnail` 打开[产品附件缩略图](/__dev/ui-design?page=controls&control=product-attachment-thumbnail)，点击缩略图查看大图。搜 `BusinessImagePlaceholder` 打开[图片占位](/__dev/ui-design?page=controls&control=business-image-placeholder)，核对四种图片状态 |
 | 任务范围与单据汇总 | 在[任务管理](/erp/task-board)切换四个范围，核对快捷筛选的数量、清空和返回。在「任务查询」选「进行中」，打开「按单据汇总」并点单号。返回后核对原搜索、快捷条件和位置。正式入口复用内容页签、快捷筛选、任务搜索及 `AppPagination` |
-| 在任务详情核对资料和进度 | 在“可交互设计”的任务管理或手机版打开任务。通过跟进任务查看原单据的只读资料，向下核对任务进度及处理记录。实际入口为[任务管理](/erp/task-board)和[手机岗位任务](/m/engineering/tasks) |
+| 在任务详情核对资料和进度 | 在“可交互设计”的任务管理或手机版打开任务。查看任务进度默认展开的本任务，核对其他阶段的待办、受阻和已处理计数。展开明细、打开其他任务并返回，核对展开状态和位置。实际入口为[任务管理](/erp/task-board)和[手机岗位任务](/m/engineering/tasks) |
 | 目录定位与层级 | 在“导航与视图 → 目录导航”切换分级与一级目录，核对标题和跳转。在“设计说明 → 图解目录”核对分组开合，在[采购订单](/erp/purchase/accessories)详情核对一屏内容的目录 |
 | 按问题选图与读图 | 在[可视化规范](/__dev/visualization)搜“趋势”、打开折线图，比对数据点提示与四周明细。返回目录恢复原搜索，缩窄窗口后在图内滑动查看复杂图 |
 | 弹窗、抽屉与提示 | “业务编辑弹窗”“通用弹窗”“业务弹窗”“详情抽屉”“会话提示”各用正式组件。“抽屉内查看附件”核对逐层返回，“危险操作确认”核对动作前的后果、取消和确认，“操作反馈”核对动作后的消息和恢复 |

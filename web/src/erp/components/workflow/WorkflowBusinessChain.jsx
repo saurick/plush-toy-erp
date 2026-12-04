@@ -3,6 +3,7 @@ import { Button, Tag } from 'antd'
 import {
   AimOutlined,
   BranchesOutlined,
+  RightOutlined,
 } from '@ant-design/icons'
 import AppEmpty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect.jsx'
@@ -91,7 +92,7 @@ function ScopeStatus({ scope, label }) {
 
 function TaskRow({ item, anchor, onOpen, opening }) {
   const ended = !OPEN.has(item.task_status_key)
-  const scope = item.current ? '本任务' : item.related ? '关联任务' : '同单任务'
+  const scope = item.related ? '关联任务' : '同单任务'
   const taskInfo = item.current ? anchor : item
   const due = formatWorkflowTaskTime(taskInfo.due_at, { exact: true })
   const reason =
@@ -126,13 +127,15 @@ function TaskRow({ item, anchor, onOpen, opening }) {
       </div>
       <div className="workflow-task-progress-tree__detail">
         <dl>
-          <div>
-            <dt>任务范围</dt>
-            <dd>
-              {scope}
-              {item.related && item.inOrder ? ' · 同属所选单据' : ''}
-            </dd>
-          </div>
+          {item.current ? null : (
+            <div>
+              <dt>任务范围</dt>
+              <dd>
+                {scope}
+                {item.related && item.inOrder ? ' · 同属所选单据' : ''}
+              </dd>
+            </div>
+          )}
           {item.stageLabel ? (
             <div>
               <dt>环节</dt>
@@ -170,7 +173,7 @@ function TaskRow({ item, anchor, onOpen, opening }) {
             </div>
             ) : null}
           {reason ? (
-            <div>
+            <div className="workflow-task-progress-tree__reason">
               <dt>阻塞原因</dt>
               <dd>{reason}</dd>
             </div>
@@ -198,11 +201,34 @@ function TaskRow({ item, anchor, onOpen, opening }) {
   )
 }
 
-function Stage({ group, partial, taskRow }) {
+function StageDisclosure({ label, expanded, onToggle, children }) {
+  const id = React.useId()
+  return (
+    <div className="workflow-task-progress-tree__subgroup">
+      <button
+        type="button"
+        className="workflow-task-progress-tree__disclosure"
+        aria-expanded={expanded}
+        aria-controls={id}
+        onClick={onToggle}
+      >
+        <span>{label}</span>
+        <RightOutlined className="workflow-task-progress-tree__chevron" aria-hidden="true" />
+      </button>
+      <div id={id} hidden={!expanded}>
+        {expanded ? children : null}
+      </div>
+    </div>
+  )
+}
+
+function Stage({ group, partial, taskRow, expansion, onToggle }) {
+  const bodyId = React.useId()
+  const current = group.tasks.find((item) => item.current)
+  const expanded = expansion?.stage ?? group.current
   const pending = group.tasks.filter(
     (item) => !item.current && OPEN.has(item.task_status_key)
   )
-  const current = group.tasks.find((item) => item.current)
   const history = group.tasks
     .filter((item) => !item.current && !OPEN.has(item.task_status_key))
     .sort(
@@ -211,89 +237,81 @@ function Stage({ group, partial, taskRow }) {
   const blocked = group.tasks.filter(
     (item) => item.task_status_key === WorkflowTaskStatus.BLOCKED
   ).length
-  const counts = [
-    pending.length &&
-      `${pending.length} 项${pending.every((item) => item.related) ? '关联待办' : '待办'}`,
-    history.length && `${history.length} 项已处理`,
-  ].filter(Boolean)
-  const label =
-    [...counts, blocked && `${blocked} 项受阻`].filter(Boolean).join(' · ') ||
-    (current ? '本任务' : partial ? '明细待核对' : '暂无可见任务')
+  const ready = group.open - blocked
+  const processed = group.tasks.length - group.open
+  const otherBlocked = blocked - Number(current?.task_status_key === WorkflowTaskStatus.BLOCKED)
+  const otherTasksLabel = `其他任务 ${pending.length} 项${otherBlocked ? ` · 受阻 ${otherBlocked} 项` : ''}`
   return (
     <section
       className="workflow-task-progress-tree__group"
       data-group-key={group.key}
       data-current={group.current || undefined}
+      data-exception={group.exception || undefined}
     >
-      <header className="workflow-task-progress-tree__group-heading">
+      <button
+        type="button"
+        className="workflow-task-progress-tree__group-heading"
+        aria-expanded={expanded}
+        aria-controls={bodyId}
+        onClick={() => onToggle('stage', !expanded)}
+      >
         <WorkflowProgressMarker
           tone={blocked ? 'blocked' : group.open ? 'active' : 'neutral'}
         >
           {group.number || <BranchesOutlined />}
         </WorkflowProgressMarker>
         <span className="workflow-task-progress-tree__name">
-          <strong>
-            {group.label}
-            {group.exception ? ' · 异常分支' : ''}
-          </strong>
-          {group.current ? (
-            <Tag>本任务所在组</Tag>
-          ) : null}
+          <strong>{group.label}</strong>
+          {group.exception ? <Tag>异常分支</Tag> : null}
+          {group.current ? <Tag>本任务所在组</Tag> : null}
         </span>
-        <span className="workflow-task-progress-tree__counts">{label}</span>
-      </header>
-      <div className="workflow-task-progress-tree__group-body">
-        {group.tasks.length ? (
-          <div
-            className="workflow-task-progress-tree__columns"
-            aria-hidden="true"
-          >
-            <span>任务</span>
-            <span>负责岗位 · 办理人</span>
-            <span>状态</span>
-          </div>
-          ) : null}
-        {current || pending.length ? (
-          <ul className="workflow-task-progress-tree__rows">
-            {current ? taskRow(current) : null}
-            {pending.map(taskRow)}
-          </ul>
-          ) : null}
-        {history.length ? (
-          <section>
-            <h4 className="workflow-task-progress-tree__section-title">
-              已处理任务 {history.length} 项
-            </h4>
-            <ul className="workflow-task-progress-tree__rows">
-              {history.map(taskRow)}
-            </ul>
-          </section>
-          ) : null}
-        {!group.tasks.length ? (
-          <p className="workflow-business-chain__hint">
-            {partial
-                ? '已加载的任务中暂无本环节明细。'
-                : '当前账号暂无本环节可见任务。'}
-          </p>
-          ) : null}
-        {group.number && group.groups.length ? (
-          <section>
-            <h4 className="workflow-task-progress-tree__section-title">
-              本阶段环节与岗位
-            </h4>
-            <ul className="workflow-task-progress-tree__rules">
-              {group.groups.map((stage) => (
-                <li
-                  className="workflow-task-progress-tree__rule"
-                  key={stage.key}
-                >
-                  <strong>{stage.label}</strong> ·{' '}
-                  {stage.role || '以任务责任岗位为准'}
-                </li>
-                ))}
-            </ul>
-          </section>
-          ) : null}
+        <span className="workflow-task-progress-tree__counts">
+          {ready ? <span>待办 {ready}</span> : null}
+          {blocked ? <span className="workflow-task-progress-tree__blocked">受阻 {blocked}</span> : null}
+          {processed ? <span>已处理 {processed}</span> : null}
+          {!group.tasks.length ? (partial ? '明细待核对' : '暂无可见任务') : null}
+        </span>
+        <RightOutlined className="workflow-task-progress-tree__chevron" aria-hidden="true" />
+      </button>
+      <div id={bodyId} className="workflow-task-progress-tree__group-body" hidden={!expanded}>
+        {expanded ? (
+          <>
+            {current ? (
+              <ul className="workflow-task-progress-tree__rows">{taskRow(current)}</ul>
+            ) : null}
+            {pending.length ? (
+              current ? (
+                <StageDisclosure label={otherTasksLabel} expanded={Boolean(expansion?.others)} onToggle={() => onToggle('others', !expansion?.others)}>
+                  <ul className="workflow-task-progress-tree__rows">{pending.map(taskRow)}</ul>
+                </StageDisclosure>
+              ) : (
+                <ul className="workflow-task-progress-tree__rows">{pending.map(taskRow)}</ul>
+              )
+            ) : null}
+            {history.length ? (
+              <StageDisclosure label={`已处理任务 ${history.length} 项`} expanded={Boolean(expansion?.history)} onToggle={() => onToggle('history', !expansion?.history)}>
+                <ul className="workflow-task-progress-tree__rows">{history.map(taskRow)}</ul>
+              </StageDisclosure>
+            ) : null}
+            {!group.tasks.length ? (
+              <p className="workflow-business-chain__hint">
+                {partial ? '已加载的任务中暂无本环节明细。' : '当前账号暂无本环节可见任务。'}
+              </p>
+            ) : null}
+            {group.number && group.groups.length ? (
+              <StageDisclosure label="本阶段环节与岗位" expanded={Boolean(expansion?.roles)} onToggle={() => onToggle('roles', !expansion?.roles)}>
+                <ul className="workflow-task-progress-tree__rules">
+                  {group.groups.map((stage) => (
+                    <li className="workflow-task-progress-tree__rule" key={stage.key}>
+                      <strong>{stage.label}</strong> ·{' '}
+                      {stage.role || '以任务责任岗位为准'}
+                    </li>
+                  ))}
+                </ul>
+              </StageDisclosure>
+            ) : null}
+          </>
+        ) : null}
       </div>
     </section>
   )
@@ -312,6 +330,7 @@ function Progress({
     returnTo?.sourceKey || ''
   )
   const [restorePosition, setRestorePosition] = React.useState(returnTo)
+  const [expansion, setExpansion] = React.useState(() => returnTo?.expansion || {})
   const initialSource =
     Boolean(restorePosition) &&
     (!returnTo?.sourceKey || returnTo.sourceKey === sourceChoice)
@@ -373,6 +392,20 @@ function Progress({
       (!order.error && order.truncated && order.offset < returnTo.orderOffset)
     ) {
       return undefined
+    }
+    const group = model.groups.find(({ tasks }) => tasks.some((item) => item.id === returnTo.triggerTaskID))
+    const target = group?.tasks.find((item) => item.id === returnTo.triggerTaskID)
+    if (target) {
+      // A task can move to another stage or to history while its detail is open.
+      const state = expansion[group.key]
+      const subsection = OPEN.has(target.task_status_key) ? (group.current ? 'others' : null) : 'history'
+      if (!(state?.stage ?? group.current) || (subsection && !state?.[subsection])) {
+        setExpansion({
+          ...expansion,
+          [group.key]: { ...state, stage: true, ...(subsection ? { [subsection]: true } : {}) },
+        })
+        return undefined
+      }
     }
     const element = root.current
     const scroller = scrollerFor(element)
@@ -458,6 +491,8 @@ function Progress({
     order.error,
     order.truncated,
     order.offset,
+    model.groups,
+    expansion,
   ])
   const openTask =
     onOpenTask &&
@@ -470,6 +505,7 @@ function Progress({
         taskOffset: related.offset,
         orderOffset: order.offset,
         scrollTop: scrollerFor(trigger)?.scrollTop || 0,
+        expansion,
       }
       setOpening(true)
       setOpenError(false)
@@ -492,8 +528,15 @@ function Progress({
     />
   )
   const selectedGroup = model.groups.find((group) => group.current)
+  const toggleStage = (key, disclosure, expanded) => {
+    setExpansion((previous) => ({
+      ...previous,
+      [key]: { ...previous[key], [disclosure]: expanded },
+    }))
+  }
   const locate = () => {
     if (!selectedGroup) return
+    if (expansion[selectedGroup.key]?.stage === false) toggleStage(selectedGroup.key, 'stage', true)
     requestAnimationFrame(() => {
       const trigger = root.current?.querySelector(
         `[data-progress-current="${task.id}"]`
@@ -513,6 +556,7 @@ function Progress({
   const chooseSource = (value) => {
     setRestorePosition(null)
     setSourceChoice(value)
+    setExpansion({})
   }
   return (
     <section
@@ -549,7 +593,7 @@ function Progress({
         ) : null}
       </div>
       {openError ? <p role="alert">任务暂时无法打开，请重试。</p> : null}
-      {related.truncated || order.truncated ? (
+      {model.tasks.length && (related.truncated || order.truncated || related.error || order.error) ? (
         <p className="workflow-business-chain__hint">
           以下数量仅含已加载的任务。
         </p>
@@ -563,9 +607,14 @@ function Progress({
             group={group}
             partial={partial}
             taskRow={renderTask}
+            expansion={expansion[group.key]}
+            onToggle={(disclosure, expanded) => toggleStage(group.key, disclosure, expanded)}
           />
         ))}
       </div>
+      {!partial && model.tasks.length === 1 && model.tasks[0].current ? (
+        <p className="workflow-business-chain__hint">当前暂无其他关联任务。</p>
+      ) : null}
       {!model.tasks.length &&
       !related.busy &&
       !order.busy &&

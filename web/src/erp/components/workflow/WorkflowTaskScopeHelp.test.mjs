@@ -33,7 +33,7 @@ test('progress help explains each section while record help follows the selected
   await render({ kind: 'progress' })
   assert.equal(container.querySelector('button').getAttribute('aria-label'), '查看任务进度说明')
   await open()
-  assert.match(help('任务进度').textContent, /同一份清单.*各环节直接列出办理人/u)
+  assert.match(help('任务进度').textContent, /同一份清单.*默认展开本任务所在环节.*多个环节可以同时展开/u)
   assert.match(help('任务进度').textContent, /只显示当前账号有权查看的任务/u)
   await act(async () => help('任务进度').querySelector('button').click())
   assert.equal(document.activeElement === container.querySelector('button'), true)

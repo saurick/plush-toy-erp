@@ -108,7 +108,7 @@
 
 自定义说明通过 `renderContent(closeHelp)` 复用相同的 ⓘ、悬停、键盘和点按行为。关闭动作调用 `closeHelp` 并回到 ⓘ。任务详情的 [WorkflowTaskScopeHelp](workflow/WorkflowTaskScopeHelp.jsx) 分别说明本次流程、任务进度和处理记录的范围。整单说明用短文介绍阶段和可见范围，记录说明用范围图展示两档记录。进度区的 ⓘ 紧跟标题，流程和任务进度保持各自入口。
 
-[WorkflowTaskInformation](workflow/WorkflowTaskInformation.jsx) 在电脑抽屉和手机详情中从任务概况开始排布正文，已确认无关联的分区在标题旁显示对应状态。两端共用 [WorkflowTaskHandlingChain](workflow/WorkflowTaskHandlingChain.jsx)。[WorkflowBusinessChain](workflow/WorkflowBusinessChain.jsx) 将关联任务和所选单据的任务按 ID 合成一份清单，保留各自读取状态。不同环节、任务及已处理明细可以独立展开。组件样例从[整页任务场景](../../../../docs/product/ui-design/README.md#task-fulfillment)进入。
+[WorkflowTaskInformation](workflow/WorkflowTaskInformation.jsx) 在电脑抽屉和手机详情中从任务概况开始排布正文，已确认无关联的分区在标题旁显示对应状态。两端共用 [WorkflowTaskHandlingChain](workflow/WorkflowTaskHandlingChain.jsx)。[WorkflowBusinessChain](workflow/WorkflowBusinessChain.jsx) 将关联任务和所选单据的任务按 ID 合并，保留两路读取状态。默认展开本任务所在阶段，其他阶段保留状态数量。展开的阶段、其他任务、历史及岗位资料可在关联任务返回后继续查看。组件样例从[整页任务场景](../../../../docs/product/ui-design/README.md#task-fulfillment)进入。
 
 采购明细通过 `BusinessLineItemsSection.headerActions` 复用现有标题操作区；原手工添加、页脚统计和其他调用方的标题内容保持原合同。
 
