@@ -219,8 +219,8 @@ function createFlowExplorerProductionRoutingScenario({ assert, assertNoHorizonta
       const canvas = page.getByRole('region', { name: '流程探索画布', exact: true })
       const fit = editor.getByRole('button', { name: '适应画布全图', exact: true })
       const exception = editor.getByRole('checkbox', { name: '异常与回接', exact: true })
-      const forward = canvas.getByRole('button', { name: '查看连线：调整数量或换料 → 重新核对备料', exact: true })
-      const back = canvas.getByRole('button', { name: '查看连线：重新核对备料 → 调整数量或换料', exact: true })
+      const forward = canvas.getByRole('button', { name: '查看连线：调整数量或换料 → 复查物料齐套', exact: true })
+      const back = canvas.getByRole('button', { name: '查看连线：复查物料齐套 → 调整数量或换料', exact: true })
       const close = editor.getByRole('button', { name: '关闭画布说明', exact: true })
       const detail = editor.getByRole('dialog', { name: '接入条件', exact: true })
       const readEdge = (edge) => edge.evaluate((group) => {
@@ -283,7 +283,7 @@ function createFlowExplorerProductionRoutingScenario({ assert, assertNoHorizonta
       await fit.click()
       await expect(canvas.locator('[data-design-node]')).toHaveCount(25)
       await expect(canvas.locator('[data-design-edge]')).toHaveCount(27)
-      await expect(canvas.getByRole('button', { name: '查看连线：重新核对备料 → 备料核对结果', exact: true })).toHaveAttribute('data-design-edge', 'exception')
+      await expect(canvas.getByRole('button', { name: '查看连线：复查物料齐套 → 物料齐套结果', exact: true })).toHaveAttribute('data-design-edge', 'exception')
       const directScale = await canvas.locator('.erp-chain-design__surface').evaluate((element) =>
         new DOMMatrix(getComputedStyle(element).transform).a)
       assert(directScale > 0.30, `生产单链直达节点明细的适应比例 ${directScale}`)
@@ -294,7 +294,7 @@ function createFlowExplorerProductionRoutingScenario({ assert, assertNoHorizonta
       await fit.click()
       await expect(canvas.locator('[data-design-node]')).toHaveCount(13)
       const stage = await verifyLabels()
-      await expect(canvas.locator('[data-chain-stage-caption]')).toHaveText(['备料与计划调整', '生产执行与入库'])
+      await expect(canvas.locator('[data-chain-stage-caption]')).toHaveText(['物料齐套与计划调整', '生产执行与入库'])
       const auxiliary = await canvas.locator('[data-readable-label]').allTextContents()
       assert.deepEqual(auxiliary.sort(), ['仍需调整', '按新计划重查', '有余料', '检验合格'].sort())
       await expect(canvas.locator('[data-readable-label][data-label-placement="inline"]')).toHaveCount(4)
@@ -337,7 +337,7 @@ function createFlowExplorerProductionRoutingScenario({ assert, assertNoHorizonta
         assert(svg.includes(`d="${d}"`), '导出保留当前画布的同一路径')
         assert(svg.includes(`>${caption}</text>`), '导出保留对应方向的标签')
       }
-      assert(svg.includes('>备料与计划调整</text>') && svg.includes('>生产执行与入库</text>'))
+      assert(svg.includes('>物料齐套与计划调整</text>') && svg.includes('>生产执行与入库</text>'))
       assert(svg.includes('>有余料</text>') && svg.includes('>检验合格</text>'))
       const png = await exportImage('PNG')
       const dimensions = svg.match(/<svg[^>]+width="(\d+)" height="(\d+)"/u)

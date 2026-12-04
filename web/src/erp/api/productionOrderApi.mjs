@@ -74,7 +74,7 @@ export async function getProductionOrderPreparation(productionOrderID, options =
     options
   ))
   if (result?.production_order_id !== productionOrderID || !Array.isArray(result?.items)) {
-    throw new Error('备料核对结果不完整，请刷新后重试')
+    throw new Error('物料齐套结果不完整，请刷新后重试')
   }
   return result
 }

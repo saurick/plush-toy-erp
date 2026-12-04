@@ -523,7 +523,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
     'production_to_inventory',
     '生产执行、成品入库与包装',
     'primary',
-    '发布后可核对备料和缺口，未开工且无依赖的计划可以调整后重查。裁片、车缝、手工按工艺路线办理。手工全行完成后，余料退仓与成品入库各自办理，成品继续检验、查货与包装。',
+    '发布后可查看物料齐套结果，未开工且无依赖的计划可以调整后重查。裁片、车缝、手工按工艺路线办理。手工全行完成后，余料退仓与成品入库各自办理，成品继续检验、查货与包装。',
     [
       chainNode(
         'released_production_order',
@@ -534,12 +534,12 @@ const BUSINESS_CHAIN_DEFINITIONS = [
           sourceRefs: ['server/internal/biz/production_order.go'],
         }
       ),
-      chainNode('production_preparation', '备料核对结果', 'derived_result', {
-        summary: '按当前需求、普通领料和正常委外发料，合计可见仓库的合格批次与缺口。',
+      chainNode('production_preparation', '物料齐套结果', 'derived_result', {
+        summary: '按当前需求、普通领料和正常委外发料核对剩余用量，再按可见仓库的合格批次计算可领量和缺口。',
         sourceRefs: ['server/internal/data/production_order_preparation.go'],
       }),
       chainNode('production_plan_adjustment', '计划调整记录', 'source_document', {
-        summary: '保留原 BOM、原计划和采购关联；变更新版本后重新核对物料。',
+        summary: '保留原 BOM、原计划和采购关联。调整后按新计划重新检查物料是否齐套。',
         sourceRefs: ['server/internal/data/production_order_adjust.go'],
       }),
       chainNode('wip_batch', '生产在制批次', 'fact_ledger', {
@@ -590,7 +590,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         factBoundary: 'production_order_plan_receipt',
         sourceRefs: ['server/internal/data/production_order_adjust.go'],
       }),
-      chainEdge('production_plan_adjustment', 'production_preparation', '按新计划重新核对', 'returns', {
+      chainEdge('production_plan_adjustment', 'production_preparation', '按新计划复查物料齐套', 'returns', {
         action: 'ProductionOrderUsecase.GetProductionOrderPreparation',
         condition: '调整成功后按当前生产单版本重读有效材料与可见库存。',
         readingLabel: '按新计划重查',
@@ -658,7 +658,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         sourceRefs: ['server/internal/data/production_finished_goods_readiness.go'],
       }),
     ],
-    { readingStages: { side: '备料与计划调整', main: '生产执行与入库' } }
+    { readingStages: { side: '物料齐套与计划调整', main: '生产执行与入库' } }
   ),
   chain(
     'outsourcing_to_inventory',

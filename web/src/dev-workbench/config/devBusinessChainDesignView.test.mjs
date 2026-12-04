@@ -260,7 +260,7 @@ test('采购链路的步骤图在两种方向中都为连线避让节点，保�
   }
 })
 
-test('生产备料往返采用各自的登记动作，阶段排布主线直走且回接独立绕行', () => {
+test('物料齐套往返采用各自的登记动作，阶段排布主线直走且回接独立绕行', () => {
   const adjust = 'step:production_preparation:creates_source:production_plan_adjustment'
   const recheck = 'step:production_plan_adjustment:returns:production_preparation'
   for (const layout of ['flow', 'lanes']) {
@@ -290,8 +290,8 @@ test('生产备料往返采用各自的登记动作，阶段排布主线直走�
   }
 })
 
-test('生产明细沿登记的备料结果回接，保留两段方向和条件', () => {
-  const labels = ['重新核对备料', '备料核对结果', '调整数量或换料']
+test('生产明细沿物料齐套结果回接，保留两段方向和条件', () => {
+  const labels = ['复查物料齐套', '物料齐套结果', '调整数量或换料']
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'production_to_inventory')
   for (const layout of ['flow', 'lanes']) {
     const mode = 'all'

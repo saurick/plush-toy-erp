@@ -92,7 +92,7 @@ export const BUSINESS_RULES = Object.freeze([
     ],
   ),
   rule(
-    "production-material-preparation", "备料缺口与计划调整", "quantity", "fact-production",
+    "production-material-preparation", "物料齐套与计划调整", "quantity", "fact-production",
     "按当前有效用料、正式领料与正常委外发料核对剩余；可领和缺口受仓库范围约束。未开工的计划调整保留以前的用料、采购和领料记录。",
     [
       source("data/production_material_lifecycle_test.go", "TestProductionOrderPreparationGroupsDemandAndRespectsWarehouseScope", "server"),

@@ -271,7 +271,7 @@ export const DEV_FLOW_ACTION_RULES = {
   'source.production_order': [
     {
       key: 'check-material-preparation',
-label: '备料核对',
+label: '物料齐套',
 states: ['RELEASED'],
       authority: '有订单读取权限可看当前需求；可领库存和缺量受库存读取权限与仓库范围约束。',
       condition: '读取有效物料计划、已过账普通领料和正常委外发料。',
@@ -288,7 +288,7 @@ states: ['RELEASED'],
       condition: '所选生产行尚未分派、开工或承诺委外；新计划覆盖已经领用和待过账领料。',
       blocked: '已分派或已开工的行不能调整。已有领料、委外或异常依赖的需求不能换料。',
       effect: '更新当前计划，保留原发布快照、关联采购、历史领料与调整回执。',
-      recovery: '核对提示，选择允许调整的明细或处理现有依赖；按新计划重新核对备料。',
+      recovery: '根据提示选择允许调整的明细或处理现有依赖。保存后按新计划重新检查物料是否齐套。',
       sourceRefs: [`${DATA}production_order_adjust.go`],
     },
     {

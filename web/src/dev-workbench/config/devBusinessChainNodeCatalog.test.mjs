@@ -90,10 +90,10 @@ test('所有业务链来源逐项有分类和去向，节点有真实来源且�
   }
 })
 
-test('生产备料重查和仓库确认余料入库是可独立查看的业务步骤', () => {
+test('复查物料齐套和仓库确认余料入库是可独立查看的业务步骤', () => {
   const recheck = get('step:production_plan_adjustment:returns:production_preparation')
   const returnInbound = get('step:production_material_return:posts_fact:returned_material_stock')
-  assert.equal(recheck.label, '重新核对备料')
+  assert.equal(recheck.label, '复查物料齐套')
   assert.equal(recheck.representedBy, undefined)
   assert.deepEqual(returnInbound.roles, ['warehouse'])
   assert.equal(returnInbound.label, '确认余料入库')

@@ -621,7 +621,7 @@
     "id": "production-orders",
     "book": "business",
     "title": "生产订单怎么用",
-    "source_hash": "da7a01104814bd7a462460f738308ce0127b6d7ff2ac077d2c1737b41b5a420a",
+    "source_hash": "7a452d24173b6caaf1bc7976e272e0ca4b2872b74c26942689fcaa04a0004874",
     "path": "/erp/production/orders",
     "roles": [
       "production",
@@ -634,7 +634,7 @@
     "id": "production-orders:production-wip",
     "book": "business",
     "title": "什么是在制品（WIP）",
-    "source_hash": "63f34f18708b668887d4e70c8f0533ebd682950d19aedd73ba38c833261e2ab8",
+    "source_hash": "cace182afe88b6bab2d18ac3b12e82a80b0f6290538e337364241dddbe6f98a8",
     "path": "/erp/production/orders",
     "roles": [
       "production",
@@ -647,7 +647,7 @@
     "id": "production-orders:production-order-source",
     "book": "business",
     "title": "产品、物料需求和工序从哪里来",
-    "source_hash": "73ccaffe46226d3a5b2b78e4d000aecc8fbd46f216839620f48eb88194e252e3",
+    "source_hash": "266865150387f42fd133e83083bd29b75b3fdc82112b94b366f13835a720dca6",
     "path": "/erp/production/orders",
     "roles": [
       "production",
@@ -660,7 +660,7 @@
     "id": "production-orders:production-order-action-disabled",
     "book": "business",
     "title": "为什么不能发布或继续推进",
-    "source_hash": "686449c1b94a2a00c73d6592a962e8dfc558a9b614885a79255534ba4ea3a6a9",
+    "source_hash": "a7a557cae00c803e35f32089d4e261521b8b25c6f55cd609ac81a65d8ea5e633",
     "path": "/erp/production/orders",
     "roles": [
       "production",
@@ -1416,7 +1416,7 @@
     "id": "guide:production-orders",
     "book": "business",
     "title": "查看生产订单",
-    "source_hash": "970498927ef37292975b7bae730bb529b39e7859af9dfcd8b6a7b24ec689fbfd",
+    "source_hash": "4b6d610e316eda5ddc492ee564facc2792ef7e0693e7e3fc0417114ce207dd58",
     "path": "/erp/production/orders",
     "roles": [
       "production",

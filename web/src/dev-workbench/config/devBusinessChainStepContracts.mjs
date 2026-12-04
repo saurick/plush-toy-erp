@@ -94,7 +94,7 @@ const EXCEPTION_BROWSER_REF = 'scripts/qa/exception-flow-real-write-browser.mjs'
 
 const productionPreparationAccess = Object.freeze({
   action: 'production_order.get_production_order_preparation',
-  label: '备料核对',
+  label: '物料齐套',
   roles: ['pmc', 'production', 'warehouse'],
   anyOf: [PermissionCode.PMC_PLAN_READ, PermissionCode.PRODUCTION_WIP_READ],
   additionalRead: { permission: PermissionCode.WAREHOUSE_INVENTORY_READ, label: '仓库范围内的可领量与缺口' },

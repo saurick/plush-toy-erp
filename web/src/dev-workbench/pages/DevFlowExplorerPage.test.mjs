@@ -80,18 +80,18 @@ const previousDraft = {
 }
 const recent = JSON.stringify({ draft: previousDraft })
 
-test('生产备料在流程图内查看主步骤和调整回接，无独立查询入口', async (t) => {
+test('物料齐套在流程图内查看主步骤和调整回接，无独立查询入口', async (t) => {
   const app = await setup(t)
   const { container } = app.ui
   const hasPreparationButton = () => [...container.querySelectorAll('button')].some(
-    (button) => !button.closest('[data-design-node]') && button.textContent.trim() === '备料核对'
+    (button) => !button.closest('[data-design-node]') && button.textContent.trim() === '物料齐套'
   )
 
   await app.render()
   assert.equal(hasPreparationButton(), false)
 
   await app.render('/__dev/flow-explorer?chain=production_to_inventory')
-  assert.ok(container.querySelector('[data-design-node] [aria-label="查看节点：备料核对"]'))
+  assert.ok(container.querySelector('[data-design-node] [aria-label="查看节点：物料齐套"]'))
   assert.equal(hasPreparationButton(), false)
 
   const exception = container.querySelector('input[aria-label="异常与回接"]')
@@ -100,13 +100,13 @@ test('生产备料在流程图内查看主步骤和调整回接，无独立查�
   await app.ui.flush()
   assert.equal(exception.checked, true)
 
-  const recheck = container.querySelector('[aria-label="查看连线：调整数量或换料 → 重新核对备料"]')
+  const recheck = container.querySelector('[aria-label="查看连线：调整数量或换料 → 复查物料齐套"]')
   assert.ok(recheck)
-  assert.ok(container.querySelector('[aria-label="查看连线：重新核对备料 → 调整数量或换料"]'))
+  assert.ok(container.querySelector('[aria-label="查看连线：复查物料齐套 → 调整数量或换料"]'))
   await app.ui.act(async () => { Simulate.keyDown(recheck, { key: 'Enter' }) })
   await app.ui.flush()
   assert.match(container.textContent, /调整成功后按当前生产单版本重读有效材料与可见库存/u)
-  assert.equal(document.querySelector('[role="dialog"][aria-label="备料核对"]') === null, true)
+  assert.equal(document.querySelector('[role="dialog"][aria-label="物料齐套"]') === null, true)
 })
 
 test('独立菜单默认浏览，打开编辑恢复草稿，页面往返和刷新保留本页草稿', async (t) => {

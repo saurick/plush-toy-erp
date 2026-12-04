@@ -38,7 +38,7 @@ function preparationSummary(data) {
       message: data.unknown_reason === 'REQUIREMENTS_NEED_REVIEW'
         ? '当前用料需求或领料来源待复核' : '当前账号没有可核对的库存范围',
     }
-    default: return { type: 'warning', message: '当前备料状态待核对' }
+    default: return { type: 'warning', message: '暂无法判断物料是否齐套' }
   }
 }
 
@@ -56,7 +56,7 @@ export default function ProductionOrderPreparationModal({ order, onCancel }) {
         if (!controller.signal.aborted) setRequest({ key, data })
       },
       (error) => {
-        if (!controller.signal.aborted) setRequest({ key, error: getActionErrorMessage(error, '备料核对') })
+        if (!controller.signal.aborted) setRequest({ key, error: getActionErrorMessage(error, '查询物料齐套') })
       }
     )
     return () => controller.abort()
@@ -67,7 +67,7 @@ export default function ProductionOrderPreparationModal({ order, onCancel }) {
   return (
     <BusinessModal
       open={Boolean(order)}
-      title={`备料核对${order?.order_no ? ` · ${order.order_no}` : ''}`}
+      title={`物料齐套${order?.order_no ? ` · ${order.order_no}` : ''}`}
       width={960}
       onCancel={onCancel}
       footer={[

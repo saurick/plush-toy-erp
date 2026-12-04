@@ -1677,7 +1677,7 @@ export default function ProductionOrdersPage() {
         onRequestOverIssue={openProductionOverIssue}
         materialActions={aggregate?.order?.status === PRODUCTION_ORDER_STATUS.RELEASED ? (
           <Space wrap>
-            <Button disabled={mutationLoading} onClick={() => setPreparationOrderID(aggregate.order.id)}>备料核对</Button>
+            <Button disabled={mutationLoading} onClick={() => setPreparationOrderID(aggregate.order.id)}>物料齐套</Button>
             {canUpdate && !taskBusiness ? <Button disabled={mutationLoading} onClick={() => setAdjustOrderID(aggregate.order.id)}>调整生产计划</Button> : null}
           </Space>
         ) : null}

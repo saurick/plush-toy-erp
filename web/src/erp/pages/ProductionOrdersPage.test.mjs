@@ -15,6 +15,13 @@ const form = readFileSync(
   ),
   'utf8'
 )
+const preparationModal = readFileSync(
+  new URL(
+    '../components/production-orders/ProductionOrderPreparationModal.jsx',
+    import.meta.url
+  ),
+  'utf8'
+)
 const overIssueModal = readFileSync(
   new URL(
     '../components/production-orders/ProductionOverIssueRequestModal.jsx',
@@ -320,7 +327,7 @@ test('production help and completion form explain route order and warehouse inbo
   const steps = guide.flowSteps.join(' ')
   assert.match(page, /helpKey="production-orders"/u)
   assert.match(steps, /布料加工、车缝、手工、包装/u)
-  assert.match(steps, /打开备料核对，查看还需领、可领库存和缺口/u)
+  assert.match(steps, /打开「物料齐套」查看还需领、可领库存和缺口/u)
   assert.match(steps, /仓库从原领料办理余料退仓，并按成品记录办理成品入库/u)
   assert.match(steps, /成品完成检验、查货与包装后再发货/u)
   assert.match(completionModal, /仓库按已完成手工的批次登记收仓/u)
@@ -357,6 +364,8 @@ test('production completion submits exactly one inbound lot intent', () => {
 
 test('released production order detail renders frozen requirements and fails closed on review', () => {
   assert.match(form, /物料需求与领料/u)
+  assert.match(page, /setPreparationOrderID\(aggregate\.order\.id\)\}>物料齐套<\/Button>/u)
+  assert.ok(preparationModal.includes('title={`物料齐套${order?.order_no'))
   assert.match(form, /计划需求/u)
   assert.match(form, /已批准超领/u)
   assert.match(form, /当前可领上限/u)

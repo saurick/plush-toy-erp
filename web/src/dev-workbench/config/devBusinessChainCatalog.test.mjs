@@ -617,9 +617,10 @@ test('business chain steps bind formal responsibility, state, action, process, F
   }
 })
 
-test('备料、委外工序回货及交付结算按具体动作解释授权', () => {
+test('物料齐套、委外工序回货及交付结算按具体动作解释授权', () => {
   const actions = (key) => DEV_FLOW_STATE_CATALOG.businessChains.flatMap(({ steps }) => steps).find((step) => step.key === key).actionAccess
   for (const key of ['released_production_order:derives:production_preparation', 'production_plan_adjustment:returns:production_preparation']) {
+    assert.equal(actions(key)[0].label, '物料齐套')
     assert.deepEqual(actions(key)[0].anyOf, ['pmc.plan.read', 'production.wip.read'])
     assert.equal(actions(key)[0].additionalRead.permission, 'warehouse.inventory.read')
   }

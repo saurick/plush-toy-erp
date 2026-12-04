@@ -572,7 +572,7 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	)
 	for _, permission := range []string{PermissionPMCPlanRead, PermissionProductionWIPRead, PermissionWarehouseInventoryRead} {
 		usage := out[permission]
-		usage.Surfaces = append(usage.Surfaces, menuPermissionSurface("production-orders", "production-order-actions", "物料需求与领料", "check-production-materials", "备料核对", permissionControlButton, "读取订单用料；可领库存另受仓库权限约束", permissionMethods("production_order", "get_production_order_preparation"), businessUsageConditions))
+		usage.Surfaces = append(usage.Surfaces, menuPermissionSurface("production-orders", "production-order-actions", "物料需求与领料", "check-production-materials", "物料齐套", permissionControlButton, "读取订单用料；可领库存另受仓库权限约束", permissionMethods("production_order", "get_production_order_preparation"), businessUsageConditions))
 		out[permission] = usage
 	}
 	addMenu(PermissionProductionWIPAssign, "production-orders", "production-wip", "工序办理", "assign-production-wip", "拆分、取消批次并安排本厂或外发", permissionControlButton, "显示并允许安排", permissionMethods("production_wip", "execute_production_wip_action", "prepare_production_outsourcing_order"), businessUsageConditions)
@@ -623,8 +623,8 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 		PermissionPurchaseReceiptRead, PermissionWarehouseInboundRead, PermissionQualityInspectionRead, PermissionWarehouseInventoryRead} {
 		usage := out[permission]
 		usage.Surfaces = append(usage.Surfaces, PermissionUsageSurface{
-			ControlKey: "material-preparation-check", ControlLabel: "备料核对", ControlType: permissionControlBackend,
-			Effect:         "按原业务权限读取对应备料来源",
+			ControlKey: "material-preparation-check", ControlLabel: "物料齐套", ControlType: permissionControlBackend,
+			Effect:         "按来源权限查看需求、采购、来料和可领量",
 			BackendMethods: permissionMethods("purchase_order", "get_material_preparation_check"),
 			Conditions:     []string{"按批准用料申请查询，收货与质检量要求全仓读取范围，可领量按可见仓库统计"},
 		})

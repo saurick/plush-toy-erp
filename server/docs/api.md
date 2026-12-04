@@ -1686,7 +1686,7 @@ approval 完成后自动执行 `sales_order.activate_after_approval`，在同一
 | `complete_purchase_order_terms` | 补齐采购订单条款 | 补齐采购订单条款，用于采购订单的对应办理或核对。 |
 | `get_purchase_order` | 查看采购订单 | 读取采购订单详情，供业务核对。 |
 | `get_purchase_order_receipt_progress` | 查看采购订单收货进度 | 读取采购订单收货进度详情，供业务核对。 |
-| `get_material_preparation_check` | 查看备料核对 | 按已批准工程用料申请读取本单应需、采购履行及可见仓库可领量。 |
+| `get_material_preparation_check` | 查询物料齐套 | 按已批准的工程用料申请查看冻结需求、采购与来料进度，参考可见仓库的可领量。 |
 | `list_purchase_order_items` | 查询采购订单明细 | 读取采购订单明细，供列表查询、引用和追溯。 |
 | `list_purchase_orders` | 查询采购订单 | 读取采购订单，供列表查询、引用和追溯。 |
 | `save_purchase_order_with_items` | 保存采购订单与明细 | 保存采购订单与明细的当前编辑内容，由正式入口检查业务约束。 |
@@ -1784,7 +1784,7 @@ start、submit command 和审批对账都是可重试的持久步骤；任一步
 | `close_production_order` | 关闭生产订单 | 按完工、在制和下游事实规则关闭生产订单。 |
 | `create_production_order` | 新建生产订单 | 创建尚未发布的生产订单及其明细。 |
 | `get_production_order` | 查看生产订单 | 核对生产订单、明细、材料需求与当前版本。 |
-| `get_production_order_preparation` | 核对生产订单备料 | 查询当前计划需求、已发、剩余、可见库存及缺口。 |
+| `get_production_order_preparation` | 查询物料齐套 | 查询已发布生产单的当前计划需求、已发、还需领、可见仓库的可领量及缺口。 |
 | `list_production_order_reference_options` | 查询生产订单引用选项 | 查询生产计划可使用的产品、单位、销售来源与 BOM 引用。 |
 | `list_production_orders` | 查询生产订单列表 | 按过滤条件读取生产订单及状态计数。 |
 | `release_production_order` | 发布生产订单 | 按来源和领域规则发布生产订单，并建立相应生产办理入口。 |
@@ -1792,7 +1792,7 @@ start、submit command 和审批对账都是可重试的持久步骤；任一步
 
 `get_production_order_preparation` 要求 `pmc.plan.read` 或 `production.wip.read`，仅对已发布订单读同一时点的计划、已过账领料与正常在制委外发料。每条需求先扣除已发量，正的剩余量再按材料和单位汇总。可领及缺口只统计有 `warehouse.inventory.read` 时可见的启用仓库和可用批次；无库存范围、来源待核对时返回未知。已领齐可按领料事实确认。核对不预留库存，实际领料按批次再次检查。
 
-`adjust_production_order_plan` 要求 `pmc.plan.update`、生产订单模块可写；换料还要求 `material.read` 和物料模块可读。传入生产单和明细、当前版本、业务原因和幂等键，并提交新的计划数量，或提交成对的需求 ID 与替换材料 ID。只允许尚未分派、未开工、未生成有效委外安排的初始生产行。改量复核销售来源额度和已出库、待过账领料；换料仅适用于未发生领料、委外及异常依赖的原需求，须选择同单位和同库存分类的启用材料。保留原 BOM 快照、关联采购、旧领料和审计历史。成功返回更新后的生产订单，前端按新版本重新核对。
+`adjust_production_order_plan` 要求 `pmc.plan.update`、生产订单模块可写；换料还要求 `material.read` 和物料模块可读。传入生产单和明细、当前版本、业务原因和幂等键，并提交新的计划数量，或提交成对的需求 ID 与替换材料 ID。只允许尚未分派、未开工、未生成有效委外安排的初始生产行。改量复核销售来源额度和已出库、待过账领料；换料仅适用于未发生领料、委外及异常依赖的原需求，须选择同单位和同库存分类的启用材料。保留原 BOM 快照、关联采购、旧领料和审计历史。成功返回更新后的生产订单，前端按新版本复查物料齐套。
 
 `production_order` 新建和保存要求每行显式提供 `route_code=PLUSH_SEW_HAND_V1`；`customer_inspection_required` 可选，省略为 `false`。
 
@@ -50194,7 +50194,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。
 
-#### 核对生产订单备料 `production_order.get_production_order_preparation`
+#### 查询物料齐套 `production_order.get_production_order_preparation`
 
 ##### 请求参数
 
@@ -55706,7 +55706,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 样例依据：[TestPurchaseOrderTermsRPCRequiresReadUpdateAndCommercialPermissions](../internal/service/jsonrpc_purchase_order_terms_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
-#### 查看备料核对 `purchase_order.get_material_preparation_check`
+#### 查询物料齐套 `purchase_order.get_material_preparation_check`
 
 ##### 请求参数
 

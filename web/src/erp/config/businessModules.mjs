@@ -311,12 +311,12 @@ export const businessModuleDefinitions = Object.freeze([
     shortLabel: '生产订单',
     pageKind: 'formal',
     description:
-      '生产订单维护生产计划与固定工序路线。发布后可核对备料，按需调整未开工的计划，并安排裁片、车缝、手工及后续收仓与包装。',
+      '生产订单维护生产计划与固定工序路线。发布后可查看物料齐套结果，按需调整未开工的计划，并安排裁片、车缝、手工及后续收仓与包装。',
     primaryEntity: 'production_orders / production_order_items',
     factSource:
       'production_orders, production_order_items, production_order_material_requirements, production_order_operations, production_wip_batches, production_wip_outsourcing_allocations, outsourcing_orders, outsourcing_order_items, production_packaging_confirmations, quality_inspections, production_facts',
     boundary:
-      '计划、备料核对和工序状态用于安排生产。领料、余料退仓与成品入库均在生产记录确认过账后变动库存。',
+      '计划、物料齐套和工序状态用于安排生产。领料、余料退仓与成品入库均在生产记录确认过账后变动库存。',
     sourceRefs: [
       'production_orders',
       'production_order_items',
@@ -340,7 +340,7 @@ export const businessModuleDefinitions = Object.freeze([
       '发布、关闭和取消等状态操作',
       '发布时原子生成 PMC 排产确认待办',
       '销售来源与当前生效 BOM 可读选择',
-      '查看当前需领量、可见库存和备料缺口',
+      '通过物料齐套查看需领量、可领库存和缺口',
       '按权限调整未开工明细的计划数量或材料',
       '固定路线：布料加工 → 车缝 → 手工 → 包装',
       '按在制批次办理拆分、内外发安排与车间移交',

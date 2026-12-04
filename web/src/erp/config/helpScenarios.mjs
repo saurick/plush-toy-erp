@@ -85,7 +85,7 @@ const businessScenarios = {
   '/erp/production/orders': pageScenario('production-orders', [
     ['核对生产来源', '生产', ['production']],
     ['发布并交 PMC 排程', '生产 / PMC', ['production', 'pmc']],
-    ['核对备料与缺口', 'PMC / 生产 / 仓库', ['pmc', 'production', 'warehouse']],
+    ['查看物料齐套与缺口', 'PMC / 生产 / 仓库', ['pmc', 'production', 'warehouse']],
     ['推进工序与检验', '生产 / 品质', ['production', 'quality']],
     ['完工后办理余料退仓和成品入库', '生产 / 仓库', ['production', 'warehouse']],
   ]),

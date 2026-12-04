@@ -50,7 +50,7 @@ export const FULFILLMENT_CATALOG_CASES = {
     reverseReturn: 'purchase_return_correction:reverses:posted_purchase_receipt',
     reverseAdjustment: 'purchase_adjustment_correction:reverses:posted_purchase_receipt',
   }),
-  production_preparation: caseOf('生产备料、改量与重新核对', 'production_to_inventory', {
+  production_preparation: caseOf('生产物料齐套、改量与复查', 'production_to_inventory', {
     read: 'released_production_order:derives:production_preparation',
     adjust: 'production_preparation:creates_source:production_plan_adjustment',
     readAdjusted: 'production_plan_adjustment:returns:production_preparation',
