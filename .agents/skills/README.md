@@ -8,7 +8,7 @@
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `$plush-capability-evidence-audit`        | 只读审计“做到哪、还缺什么、能否发布/交付”，分开代码、本地 QA、运行态、目标发布、恢复和客户验收                                         |
 | `$plush-code-review-governance`           | review diff/commit/worktree；按触达面路由到领域、页面、打印和测试检查                                                                  |
-| `$plush-chat-collaboration`              | 与指定 Chat 讨论本地改动，保留用户原话，按授权提供本轮差异、实测结果与建议 |
+| `$plush-chat-collaboration`              | 与指定的已有网页 Chat 或项目内新开的 Chat 讨论本地改动，保留用户原话，按授权提供本轮差异、实测结果与建议 |
 | `$plush-docs-governance`                  | 当前真源、文档清单、中文文件名、读者路径和 `progress.md`                                                                               |
 | `$plush-domain-boundary-governance`       | Workflow / Fact、Product Core、客户差异、schema/migration 设计与生成、usecase/API/RBAC、字段真源和数据增长与容量设计                      |
 | `$plush-git-conflict-coordination`        | 由当前提交会话核清混合改动、归属与依赖，验证后串行提交 |

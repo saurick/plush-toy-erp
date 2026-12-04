@@ -1,6 +1,6 @@
 ---
 name: plush-chat-collaboration
-description: 项目跨会话协作（plush-toy-erp）。为指定 ChatGPT 会话准备本地开发材料，或在获授权后请它协助判断。Use for ChatGPT handoff during local development.
+description: 项目跨会话协作（plush-toy-erp）。为指定的已有网页 Chat 或项目内新开的 Chat 准备本地开发材料，或在获授权后请它协助判断。Use for ChatGPT handoff during local development.
 ---
 
 # Plush Chat 协作 / Chat Collaboration
@@ -22,6 +22,14 @@ description: 项目跨会话协作（plush-toy-erp）。为指定 ChatGPT 会话
 
 沟通直接从当前工作区取材，全程使用项目约定的只读 Git 查询。暂存、提交、推送和建分支各自按 Git 授权另行处理。
 
+<a id="chat-target"></a>
+
+## 确定目标会话 / Chat Target
+
+用户要求**新开网页 Chat**时，按 `$desktop-control` 在官方 ChatGPT 网页的独立标签页操作。核对获准的账号或工作区，找到名称精确匹配 `plush-toy-erp` 的现有 ChatGPT 项目，使用该项目的新建会话入口。发送前从界面读回项目名称和项目内的空白会话入口。首条消息发出后，读回新会话链接与项目归属。无法可靠核验目标项目或项目内入口时，保留本地待发材料，说明具体缺口，暂停新建或发送。
+
+用户指定**已有网页 Chat**时，核对并直接续接原会话，适用于项目内外的会话。只有用户明确要求移动时，才核对目标项目、移动会话并读回归属。
+
 <a id="chat-sources"></a>
 
 ## 读取来源 / Source Access
@@ -30,11 +38,13 @@ description: 项目跨会话协作（plush-toy-erp）。为指定 ChatGPT 会话
 - **已镜像代码**在有必要补查时才在目标 Chat 用 `@GitHub`，说明仓库、路径和所需版本。沿用同一 Chat 已读的材料时直接讨论。工作区差异更新后，引用更新后的 MCP 材料版本。
 - **MCP 暂不可用或只获准读合成文本**时，先整理本地材料，标明 Chat 当前无法读取哪些差异。只有获准的真实项目读取通道就绪后，才把项目差异提供给该通道。
 
+新开和续接均在目标 Chat 核对读取来源。
+
 <a id="chat-delivery"></a>
 
 ## 发送与核对 / Delivery
 
-准备材料时将正文留作待发。用户明确授权发给指定 Chat 后，核对目标会话、允许发送的内容，并按 AGENTS 的约定核对实际模型和档位，再发送。
+准备材料时将正文留作待发。用户明确授权发给指定 Chat 或本轮新建的网页 Chat 后，核对目标会话、允许发送的内容，并按 AGENTS 的约定核对实际模型和档位，再发送。
 
 发送前逐字对照「用户原话」。发送后按宿主能力读回正文与材料引用，分别确认消息已到达、Chat 已读取哪些证据。Chat 的答复按当前仓库真源核对后再作为后续输入。
 
@@ -47,10 +57,12 @@ description: 项目跨会话协作（plush-toy-erp）。为指定 ChatGPT 会话
 ```mermaid
 flowchart LR
   prepare["整理本轮材料"]
+  target["确定目标会话"]
   sources["核对读取来源"]
   send["发送与核对"]
 
-  prepare --> sources
+  prepare --> target
+  target --> sources
   sources -->|已授权发送| send
 ```
 
@@ -59,13 +71,18 @@ flowchart LR
   - 具体操作：先保留用户原话，再整理本轮差异、实测和 Codex 建议。
   - 完成标准：本轮材料可追溯到当前工作区和对应验证结果。
   - 失败处理：归属不明的改动留在本地，说明本轮材料缺口。
+- `target` [确定目标会话](#chat-target)
+  - 前置条件：用户已要求续接指定 Chat 或新开网页 Chat。
+  - 具体操作：续接使用原会话。新开进入获准账号或工作区的现有 `plush-toy-erp` 项目。
+  - 完成标准：读回指定会话或项目内的新会话入口，并核对实际模型与档位。
+  - 失败处理：保留本地材料，说明缺口，暂停依赖目标的网页操作。
 - `sources` [核对读取来源](#chat-sources)
-  - 前置条件：本轮材料和允许外发的范围明确。
+  - 前置条件：本轮材料、目标 Chat 和允许外发的范围明确。
   - 具体操作：未提交差异用只读 MCP，已镜像代码按需用 `@GitHub` 补查。
   - 完成标准：列出的材料位于目标 Chat 可用且获准的来源。
   - 失败处理：保留本地材料并指出无法读取的内容。
 - `send` [发送与核对](#chat-delivery)
-  - 前置条件：用户已明确授权发送到指定 Chat。
+  - 前置条件：目标按用户要求确定，发送已明确获准。
   - 具体操作：核对正文和材料版本后发送，按可用工具读回。
-  - 完成标准：用户原话逐字一致，送达状态和证据读取结果各有依据。
+  - 完成标准：用户原话逐字一致，新 Chat 的项目归属已读回，送达状态和证据读取结果各有依据。
   - 失败处理：结果未知时先核对目标会话，保留仍待确认的状态。
