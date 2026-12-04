@@ -45,6 +45,16 @@
   margin-bottom: 10px;
 }
 
+.erp-markdown-mermaid__inline-inspection {
+  flex: none;
+  block-size: 2lh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--erp-text-muted, #334155);
+  font-size: var(--erp-font-small);
+  line-height: 1.5;
+}
+
 .erp-markdown-mermaid--fullscreen .erp-markdown-mermaid__toolbar {
   flex: 0 0 auto;
   margin-bottom: 14px;
@@ -63,7 +73,8 @@
   cursor: grab;
 }
 
-.erp-markdown-mermaid__viewport:focus-visible {
+.erp-markdown-mermaid__viewport:focus-visible,
+.erp-markdown-mermaid__inline-inspection:focus-visible {
   outline: 2px solid var(--erp-primary, #2b8a3e);
   outline-offset: -2px;
 }
@@ -114,7 +125,8 @@
 }
 
 @media print {
-  .erp-markdown-mermaid__toolbar {
+  .erp-markdown-mermaid__toolbar,
+  .erp-markdown-mermaid__inline-inspection {
     display: none;
   }
 
@@ -177,11 +189,5 @@
   }
 }
 
-.erp-markdown-mermaid__inspection { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; width: min(340px, calc(100vw - 64px)); max-height: 180px; overflow: auto; color: var(--erp-text); font-size: var(--erp-font-small); }
-.erp-markdown-mermaid__inspection > span { grid-column: 1 / -1; grid-row: 2; overflow-wrap: anywhere; }
-.erp-markdown-mermaid__inspection > button { grid-column: 2; grid-row: 1; }
-.erp-markdown-mermaid__inspection-anchor { position: absolute; pointer-events: none; }
 .erp-markdown-mermaid__canvas [role="button"] { cursor: pointer; }
 .erp-markdown-mermaid__canvas [role="button"]:focus-visible { outline: 2px solid var(--erp-primary); outline-offset: 3px; }
-[data-flow-print-current] .erp-markdown-mermaid__inspection { display: none; }
-@media print { .erp-markdown-mermaid__inspection { display: none; } }

@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useRef, useState } from 'react'
 import { CloseOutlined } from '@ant-design/icons'
-import { Button, Popover } from 'antd'
+import { Button } from 'antd'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import { getRoleDisplayName } from '@/erp/utils/roleKeys.mjs'
@@ -58,8 +58,10 @@ function FinanceSteps({
   legend,
 }) {
   const root = useRef(null)
-  const [anchor, setAnchor] = useState(null)
-  const active = nodes.find((node) => node.key === preview.active)
+  const printing = useContext(FlowDiagramPrintContext)
+  const { active: activeKey, setActive, onExpand } = preview
+  const active = nodes.find((node) => node.key === activeKey)
+  const noteId = active ? `finance-note-${active.key}` : undefined
   const graph = {
     direction: 'LR',
     groups,
@@ -71,8 +73,9 @@ function FinanceSteps({
         node.roles?.length ? `关联岗位：${node.roles.join('、')}` : '',
       ]
         .filter(Boolean)
-        .join('；'),
-      expanded: preview.active === node.key,
+        .join(' '),
+      expanded: active === node,
+      controls: active === node ? noteId : undefined,
       data: {
         'finance-node': node.key,
         'finance-lane': node.lane,
@@ -90,56 +93,49 @@ function FinanceSteps({
   }
   const findStep = (key) =>
     root.current?.querySelector(`[data-finance-node="${key}"]`)
-  const inspect = (key) => {
-    const trigger = findStep(key)
-    if (trigger) {
-      const target = trigger.getBoundingClientRect()
-      const chart = root.current.getBoundingClientRect()
-      setAnchor({
-        left: target.left - chart.left,
-        top: target.top - chart.top,
-        width: target.width,
-        height: target.height,
-      })
-    }
-    preview.setActive(key)
-  }
   const close = () => {
     findStep(active?.key)?.focus({ preventScroll: true })
-    preview.setActive(null)
+    setActive(null)
   }
   const dismissOnEscape = (event) => {
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' && active) {
+      event.preventDefault()
       event.stopPropagation()
       close()
     }
   }
   const dismissWhenLeaving = (event) => {
-    if (!active) return
-    const explanation = document.getElementById(`finance-note-${active.key}`)
-    if (
-      !root.current?.contains(event.relatedTarget) &&
-      !explanation?.contains(event.relatedTarget)
-    ) {
-      preview.setActive((current) => (current === active.key ? null : current))
+    const { currentTarget, relatedTarget } = event
+    const staysInside = relatedTarget instanceof currentTarget.ownerDocument.defaultView.Node &&
+      currentTarget.contains(relatedTarget)
+    if (active && !staysInside) {
+      setActive((current) => current === activeKey ? null : current)
     }
   }
+  useEffect(() => {
+    if (!noteId || printing) return undefined
+    const surface = root.current
+    const outsidePress = (event) => {
+      if (!surface.contains(event.target)) {
+        setActive((current) => current === activeKey ? null : current)
+      }
+    }
+    surface.ownerDocument.addEventListener('pointerdown', outsidePress, true)
+    return () => surface.ownerDocument.removeEventListener('pointerdown', outsidePress, true)
+  }, [activeKey, noteId, printing, setActive])
   return (
     <div
       ref={root}
-      className="erp-dev-finance__step-diagram"
       onBlur={dismissWhenLeaving}
       onMouseLeave={dismissWhenLeaving}
-      onKeyDownCapture={(event) => {
-        if (event.key === 'Escape' && active) close()
-      }}
+      onKeyDownCapture={dismissOnEscape}
     >
       <BusinessFlowDiagram
         relationships
         flow={graph}
         label={label}
-        selectedKey={onSelect ? (nodes[selected]?.key ?? null) : preview.active}
-        onInspect={inspect}
+        selectedKey={onSelect ? (nodes[selected]?.key ?? null) : activeKey}
+        onInspect={setActive}
         onSelect={(key) => {
           const index = nodes.findIndex((node) => node.key === key)
           if (onSelect) onSelect(index)
@@ -148,53 +144,37 @@ function FinanceSteps({
           legend ?? '按登记的办理顺序阅读。首款、审批与事实过账分别判断。'
         }
       />
-      <Popover
-        open={Boolean(active && anchor)}
-        trigger={[]}
-        placement="bottom"
-        content={
-          active ? (
-            <div
-              role="dialog"
-              tabIndex={-1}
-              id={`finance-note-${active.key}`}
-              className="erp-dev-finance__node-note"
-              aria-label={`${active.label}说明`}
-              onBlur={dismissWhenLeaving}
-              onMouseLeave={dismissWhenLeaving}
-            >
-              <div className="erp-dev-finance__note-heading">
-                <strong>{active.label}</strong>
+      {!printing ? (
+        <section
+          id={noteId}
+          className="erp-dev-finance__node-note"
+          aria-label={active ? `${active.label}说明` : undefined}
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 说明过长时允许用键盘滚动。
+          tabIndex={active ? 0 : undefined}
+        >
+          {active ? (
+            <>
+              <div className="erp-dev-finance__note-copy" role="status">
+                <p><strong>{active.label}</strong> · {active.description || active.summary}</p>
+                {active.roles?.length ? <p>关联岗位：{active.roles.join('、')}</p> : null}
+              </div>
+              <div className="erp-dev-finance__note-actions">
+                {onExpand ? (
+                  <Button onClick={() => onExpand(active, findStep(active.key))}>
+                    展开说明与规则
+                  </Button>
+                ) : null}
                 <Button
                   type="text"
                   aria-label="关闭步骤说明"
                   icon={<CloseOutlined aria-hidden="true" />}
                   onClick={close}
-                  onKeyDown={dismissOnEscape}
                 />
               </div>
-              <p>{active.description || active.summary}</p>
-              {active.roles?.length ? (
-                <p>关联岗位：{active.roles.join('、')}</p>
-              ) : null}
-              {preview.onExpand ? (
-                <Button
-                  onClick={() => preview.onExpand(active, findStep(active.key))}
-                  onKeyDown={dismissOnEscape}
-                >
-                  展开说明与规则
-                </Button>
-              ) : null}
-            </div>
-          ) : null
-        }
-      >
-        <span
-          aria-hidden="true"
-          className="erp-dev-finance__note-anchor"
-          style={anchor || undefined}
-        />
-      </Popover>
+            </>
+          ) : null}
+        </section>
+      ) : null}
     </div>
   )
 }

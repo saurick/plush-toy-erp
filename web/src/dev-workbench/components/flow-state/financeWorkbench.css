@@ -145,26 +145,34 @@
   display: none;
 }
 
-.erp-dev-finance__step-diagram {
-  position: relative;
-}
-.erp-dev-finance__note-anchor {
-  position: absolute;
-  pointer-events: none;
-}
 .erp-dev-finance__node-note {
-  width: min(360px, calc(100vw - 56px));
-  font-size: var(--erp-font-body);
-}
-.erp-dev-finance__note-heading {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: flex-start;
+  gap: 4px 12px;
+  block-size: 3lh;
+  margin-top: 6px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: var(--erp-font-small);
+  line-height: 1.5;
 }
-.erp-dev-finance__node-note p {
-  margin: 8px 0 12px;
-  line-height: 1.65;
+.erp-dev-finance__note-copy {
+  flex: 1 1 min(100%, 22rem);
+}
+.erp-dev-finance__note-copy p {
+  margin: 0;
+}
+.erp-dev-finance__note-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+@media print {
+  .erp-dev-finance__node-note {
+    display: none;
+  }
 }
 .erp-dev-finance__detail .erp-dev-finance__table td {
   overflow-wrap: anywhere;

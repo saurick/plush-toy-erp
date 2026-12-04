@@ -108,11 +108,22 @@ export function createDevFinanceWorkbenchScenarios({
         assert.equal(page.url(), initialURL, '回到总览后恢复原查询条件')
 
         const fullscreen = diagramTools.getByRole('button', { name: '全屏查看跨模块财务关系图', exact: true })
+        const inspection = overviewGraph.getByRole('status', { name: '图形说明' })
+        const sales = overview.locator('[data-finance-node="sales-order"]')
+        await expect(inspection).toHaveCount(0)
         await fullscreen.press('Enter')
         await expect(overviewGraph.locator('[data-mermaid-fullscreen="true"]')).toBeVisible()
         await expect(diagramTools.getByRole('button', { name: '退出跨模块财务关系图全屏', exact: true })).toBeFocused()
+        await waitForFiniteAnimations(page, { selector: '.erp-markdown-mermaid--fullscreen' })
+        await sales.focus()
+        await expect(inspection).toContainText('销售订单')
+        await expect(page.locator('#finance-note-sales-order')).toHaveCount(0)
+        await page.keyboard.press('Escape')
+        await expect(sales).toBeFocused()
+        await expect(inspection).toHaveText('')
         await page.keyboard.press('Escape')
         await expect(fullscreen).toBeFocused()
+        await expect(inspection).toHaveCount(0)
         await expect(diagramTools).toBeVisible()
 
         for (const width of [1920, 1024]) {
@@ -122,19 +133,29 @@ export function createDevFinanceWorkbenchScenarios({
         }
         await page.setViewportSize({ width: 1280, height: 720 })
         const overviewHeight = await overview.evaluate((node) => node.offsetHeight)
+        const viewer = overviewGraph.locator('.erp-markdown-mermaid')
+        const viewport = viewer.locator('.erp-markdown-mermaid__viewport')
+        const canvasLayout = () => viewport.evaluate((element) =>
+          [element.offsetLeft, element.offsetTop, element.offsetWidth, element.offsetHeight]
+        )
+        const initialLayout = await canvasLayout()
         for (const key of await overview
           .locator('[data-finance-node]')
           .evaluateAll((nodes) => nodes.map((node) => node.dataset.financeNode))) {
           const node = overview.locator(`[data-finance-node="${key}"]`)
           await node.click()
-          await expect(page.locator(`#finance-note-${key}`)).toBeVisible()
+          const note = overview.locator(`#finance-note-${key}`)
+          await expect(note).toBeVisible()
+          await expect(page.locator(`.ant-popover #finance-note-${key}`)).toHaveCount(0)
+          const [noteBox, viewBox] = await Promise.all([note.boundingBox(), viewport.boundingBox()])
+          assert(noteBox.y >= viewBox.y + viewBox.height - 1, '财务说明在画布下方')
+          assert.deepEqual(await canvasLayout(), initialLayout)
           assert.equal(page.url(), initialURL, '短说明不改变 URL')
           assert.equal(await overview.evaluate((node) => node.offsetHeight), overviewHeight, '短说明不挤动总览')
           await node.press('Escape')
           await expect(node).toHaveAttribute('aria-expanded', 'false')
           await expect(node).toBeFocused()
         }
-        const sales = overview.locator('[data-finance-node="sales-order"]')
         await sales.click()
         await page.locator('#finance-note-sales-order')
           .getByRole('button', { name: '展开说明与规则', exact: true }).click()

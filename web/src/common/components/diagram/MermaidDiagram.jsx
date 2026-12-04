@@ -6,8 +6,6 @@ import React, {
   useRef,
   useState,
 } from 'react'
-import { CloseOutlined } from '@ant-design/icons'
-import { Popover } from 'antd'
 import DiagramViewControls from './DiagramViewControls.jsx'
 import useDiagramPan from './useDiagramPan.js'
 import { canRestoreOverlayFocus, useOverlayScope } from '../overlay/OverlayScopeContext.mjs'
@@ -29,6 +27,7 @@ import { downloadMermaidSvg, parseMermaidSvg } from './mermaidSvg.mjs'
 let mermaidRenderSequence = 0
 let mermaidRenderQueue = Promise.resolve()
 const INSPECTION_LEAVE_DELAY = 160
+const hasDescription = ({ description }) => Boolean(description?.trim())
 
 function enqueueMermaidRender(render) {
   const queuedRender = mermaidRenderQueue.then(render, render)
@@ -96,21 +95,7 @@ export function MermaidDiagram({
   const overlayRef = useRef(overlay)
   overlayRef.current = overlay
   const fullscreenVisible = overlay?.visible !== false
-  const inspectionTrigger = useRef(null)
   const inspectionContent = useRef(null)
-  const inspect = useCallback((item, trigger, input) => {
-    if (trigger) inspectionTrigger.current = trigger
-    onNodeInspect?.(item?.id || null, trigger)
-    const target = trigger?.getBoundingClientRect()
-    const root = trigger?.closest('.erp-markdown-mermaid')?.getBoundingClientRect()
-    const anchor = target && root ? { left: target.left - root.left, top: target.top - root.top, width: target.width, height: target.height } : null
-    setInspection((current) => item ? {
-      ...item,
-      chart,
-      anchor,
-      input: input === 'hover' && current?.input === 'focus' && current.id === item.id ? 'focus' : input,
-    } : null)
-  }, [chart, onNodeInspect])
   const appearance = useCurrentERPAppearance()
   const fixedTheme = themeMode === 'light' || themeMode === 'dark'
   const theme = fixedTheme ? themeMode : appearance.mode
@@ -134,9 +119,6 @@ export function MermaidDiagram({
   const diagramRef = useRef(null)
   const { panning, resetPan, pointerHandlers } = useDiagramPan()
 
-  useEffect(() => {
-    if (!fullscreenVisible) setInspection(null)
-  }, [fullscreenVisible])
   const fullscreenOpenRef = useRef(null)
   const fullscreenExitRef = useRef(null)
   const fullscreenReturnFocusRef = useRef(null)
@@ -151,45 +133,87 @@ export function MermaidDiagram({
   const canExport = renderState.status === 'rendered' &&
     renderState.chart === chart && renderState.source === renderedChart &&
     renderState.theme === theme && renderState.htmlLabels === useFlowchartHtmlLabels
-  const showInspection = Boolean(
-    fullscreenVisible && (!onNodeInspect || fullscreenOpen) &&
-    inspection?.chart === chart && inspection.description && inspection.anchor
+  const hasInspection = !printSize && (!onNodeInspect || fullscreenOpen) && (
+    inspectSequenceMessages ||
+    (typeof onNodeSelect === 'function' && interactiveNodes?.length > 0 &&
+      (interactiveNodes.some(hasDescription) || interactiveEdges?.some(hasDescription)))
   )
+  const isCurrentDescription = ({ id, key, label, description }) => (
+    id === inspection.item.id && key === inspection.item.key &&
+    label === inspection.item.label && description === inspection.item.description
+  )
+  const activeInspection = hasInspection && fullscreenVisible && canExport &&
+    inspection?.renderState === renderState &&
+    (inspectSequenceMessages || interactiveNodes?.some(isCurrentDescription) || interactiveEdges?.some(isCurrentDescription))
+    ? inspection
+    : null
+  const activeInspectionRef = useRef(null)
+  activeInspectionRef.current = activeInspection
+  const inspectedItem = activeInspection?.item
+  const inspect = useCallback((item, trigger, input) => {
+    if (onNodeInspect && !fullscreenOpen) {
+      onNodeInspect(item?.id || null, trigger)
+      return
+    }
+    setInspection((current) => hasInspection && item && hasDescription(item) ? {
+      item,
+      trigger,
+      renderState,
+      input: input === 'hover' && current?.input === 'focus' && current.item.id === item.id ? 'focus' : input,
+    } : null)
+  }, [fullscreenOpen, hasInspection, onNodeInspect, renderState])
+  const dismissInspection = useCallback(() => {
+    const { current } = activeInspectionRef
+    if (!current) return false
+    const { trigger } = current
+    if (inspectionContent.current?.contains(trigger.ownerDocument.activeElement)) {
+      trigger.focus({ preventScroll: true })
+    }
+    setInspection(null)
+    return true
+  }, [])
   useEffect(() => {
-    if (!showInspection) return undefined
-    const trigger = inspectionTrigger.current
+    if (inspection && !activeInspection) {
+      setInspection((current) => current === inspection ? null : current)
+    }
+  }, [activeInspection, inspection])
+  useLayoutEffect(() => {
+    if (inspectionContent.current) inspectionContent.current.scrollTop = 0
+  }, [inspectedItem?.id, inspectedItem?.description])
+  useEffect(() => {
+    if (!activeInspection) return undefined
+    const { trigger, input } = activeInspection
     const owner = trigger.ownerDocument
-    const popup = () => inspectionContent.current?.closest('.ant-popover')
     const contains = (element, target) => target instanceof owner.defaultView.Node && element?.contains(target)
-    const inside = (target) => contains(trigger, target) || contains(popup(), target)
-    const dismiss = () => setInspection((current) => current === inspection ? null : current)
-    const isReading = () => trigger.matches(':hover') || popup()?.matches(':hover') ||
-      contains(popup(), owner.activeElement) ||
-      (inspection.input === 'focus' && contains(trigger, owner.activeElement))
+    const inside = (target) => contains(trigger, target) || contains(inspectionContent.current, target)
+    const dismiss = () => setInspection((current) => current === activeInspection ? null : current)
+    const isReading = () => trigger.matches(':hover') || inspectionContent.current?.matches(':hover') ||
+      contains(inspectionContent.current, owner.activeElement) ||
+      (input === 'focus' && contains(trigger, owner.activeElement))
     let closeTimer
     const closeAfterGap = () => {
       window.clearTimeout(closeTimer)
-      // Allow the pointer to cross the gap from the mark into the popover.
+      // Allow the pointer to reach the inspection text from the mark.
       closeTimer = window.setTimeout(() => { if (!isReading()) dismiss() }, INSPECTION_LEAVE_DELAY)
     }
     const exit = (event) => {
       if (inside(event.target) && !inside(event.relatedTarget)) closeAfterGap()
     }
     const pointerOut = (event) => {
-      if (inspection.input !== 'touch' && event.pointerType !== 'touch') exit(event)
+      if (input !== 'touch' && event.pointerType !== 'touch') exit(event)
     }
     const outsidePress = (event) => { if (!inside(event.target)) dismiss() }
     const escape = (event) => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
         event.preventDefault()
-        dismiss()
+        dismissInspection()
       }
     }
     owner.addEventListener('pointerout', pointerOut, true)
     owner.addEventListener('focusout', exit, true)
     owner.addEventListener('pointerdown', outsidePress, true)
     owner.addEventListener('keydown', escape)
-    if (inspection.input !== 'touch' && !isReading()) closeAfterGap()
+    if (input !== 'touch' && !isReading()) closeAfterGap()
     return () => {
       window.clearTimeout(closeTimer)
       owner.removeEventListener('pointerout', pointerOut, true)
@@ -197,7 +221,7 @@ export function MermaidDiagram({
       owner.removeEventListener('pointerdown', outsidePress, true)
       owner.removeEventListener('keydown', escape)
     }
-  }, [inspection, showInspection])
+  }, [activeInspection, dismissInspection])
 
   const restoreFullscreenFocus = useCallback((returnFocusElement) => {
     window.setTimeout(() => {
@@ -216,6 +240,7 @@ export function MermaidDiagram({
     setZoom(normalizeMermaidZoom(nextZoom))
   }, [])
   const closeFullscreen = useCallback(() => {
+    setInspection(null)
     setZoomMode('fit-all')
     setFullscreenOpen(false)
   }, [])
@@ -340,14 +365,7 @@ export function MermaidDiagram({
       if (event.key === 'Escape' && (!overlay?.enabled || root.contains(event.target))) {
         event.preventDefault()
         event.stopPropagation()
-        if (inspectionContent.current) {
-          if (inspectionContent.current.contains(event.target)) {
-            inspectionTrigger.current?.focus({ preventScroll: true })
-          }
-          setInspection(null)
-        } else {
-          closeFullscreen()
-        }
+        if (!dismissInspection()) closeFullscreen()
       }
     }
     document.addEventListener('keydown', closeOnEscape, true)
@@ -362,7 +380,7 @@ export function MermaidDiagram({
       document.removeEventListener('keydown', closeOnEscape, true)
       restoreFullscreenFocus(returnFocusElement)
     }
-  }, [fullscreenOpen, fullscreenVisible, overlay, restoreFullscreenFocus, closeFullscreen])
+  }, [fullscreenOpen, fullscreenVisible, overlay, restoreFullscreenFocus, closeFullscreen, dismissInspection])
 
   useEffect(() => {
     const source = String(renderedChart || '').trim()
@@ -502,6 +520,8 @@ export function MermaidDiagram({
     fullscreenReturnFocusRef.current =
       typeof document === 'undefined' ? null : document.activeElement
     setZoomMode('fit-all')
+    onNodeInspect?.(null)
+    setInspection(null)
     const root = diagramRef.current
     setFullscreenPlaceholder({
       height: root.getBoundingClientRect().height,
@@ -571,7 +591,23 @@ export function MermaidDiagram({
               <div className="erp-markdown-mermaid__error" role="alert">SVG 导出失败，请重试。</div>
             ) : null}
           </div>
-          {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- 图内滚动区域需要键盘聚焦，方向键沿用浏览器原生滚动。 */}
+          {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- 说明区内的长文字需要键盘滚动。 */}
+          {hasInspection ? (
+            <div
+              ref={inspectionContent}
+              className="erp-markdown-mermaid__inline-inspection"
+              role="status"
+              aria-label="图形说明"
+              tabIndex={inspectedItem ? 0 : undefined}
+            >
+              {inspectedItem ? (
+                <>
+                  <strong>{inspectedItem.label}</strong>
+                  {inspectedItem.description !== inspectedItem.label ? <> · {inspectedItem.description}</> : null}
+                </>
+              ) : null}
+            </div>
+          ) : null}
           <div
             ref={viewportRef}
             className="erp-markdown-mermaid__viewport"
@@ -605,34 +641,6 @@ export function MermaidDiagram({
             />
           </div>
           {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
-          {showInspection ? (
-            <Popover
-              open
-              trigger={[]}
-              placement="top"
-              getPopupContainer={fullscreenOpen ? () => diagramRef.current : undefined}
-              content={(
-                <div ref={inspectionContent} className="erp-markdown-mermaid__inspection" role="status" aria-live="polite">
-                  <strong>{inspection.label}</strong>
-                  {inspection.description !== inspection.label ? <span>{inspection.description}</span> : null}
-                  <button
-                    type="button"
-                    className="erp-diagram-view-controls__button"
-                    aria-label="关闭图形说明"
-                    onKeyDown={(event) => { if (event.key === 'Escape') { inspectionTrigger.current?.focus({ preventScroll: true }); setInspection(null) } }}
-                    onClick={() => {
-                const current = [...(canvasRef.current?.querySelectorAll('[data-mermaid-node-id], [data-id][role="button"]') || [])].find((element) => element.getAttribute('data-mermaid-node-id') === inspection.id || element.getAttribute('data-id') === inspection.id)
-                ;(current || inspectionTrigger.current)?.focus({ preventScroll: true })
-                setInspection(null)
-              }}
-                  ><CloseOutlined />
-                  </button>
-                </div>
-            )}
-            >
-              <span aria-hidden="true" className="erp-markdown-mermaid__inspection-anchor" style={inspection.anchor} />
-            </Popover>
-          ) : null}
         </>
       ) : null}
       {renderState.status === 'error' ? (
