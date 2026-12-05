@@ -56,9 +56,12 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
       beforeNavigate: (page) => page.addInitScript(() => { window.__flowPrintCount = 0; window.print = () => { window.__flowPrintCount += 1 } }),
       verify: async (page) => {
         await page.locator('[data-fulfillment-chain] [data-chain-stage]').first().waitFor()
-        await page.getByRole('button', { name: '导出', exact: true }).hover()
+        const tools = page.locator('.erp-dev-flow-header').getByRole('group', { name: '流程探索工具', exact: true })
+        const exportButton = tools.getByRole('button', { name: '导出', exact: true })
+        await exportButton.hover()
         await page.getByRole('menuitem', { name: '当前视图 · 打印 / 保存 PDF' }).click()
         await page.waitForFunction(() => window.__flowPrintCount === 1)
+        await expect(tools).toBeHidden()
         await page.emulateMedia({ media: 'print' })
         await writeFile(path.join(outputDir, 'print-geometry.json'), JSON.stringify(await page.locator('[data-fulfillment-chain]').evaluate((root) => ({
           svg: root.querySelector('svg').getBoundingClientRect().toJSON(),
@@ -71,6 +74,17 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         await page.emulateMedia({ media: 'screen' })
         await expect(page.locator('[data-flow-print-part]')).toHaveCount(0)
         await expect(page.locator('[data-chain-stage]')).toHaveCount(17)
+        await expect(tools).toBeVisible()
+
+        await exportButton.hover()
+        await page.getByRole('menuitem', { name: '客户校对稿…', exact: true }).click()
+        const review = page.getByRole('dialog', { name: '客户校对稿', exact: true })
+        await review.getByRole('button', { name: '打印 / 保存 PDF', exact: true }).click()
+        await page.waitForFunction(() => window.__flowPrintCount === 2)
+        await expect(page.locator('[data-customer-review-print-root]')).toHaveCount(1)
+        await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
+        await expect(page.locator('[data-customer-review-print-root]')).toHaveCount(0)
+        await expect(tools).toBeVisible()
       },
     },
     {

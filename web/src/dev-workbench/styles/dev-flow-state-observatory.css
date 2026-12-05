@@ -63,6 +63,16 @@
   min-width: 0;
 }
 
+.erp-dev-flow-header__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin-block: 4px;
+  padding-inline-end: 4px;
+  border-inline-end: 1px solid var(--erp-border);
+}
+
 .erp-dev-flow-header h1.ant-typography {
   color: var(--erp-text);
 }
@@ -2184,11 +2194,6 @@
   gap: 6px 8px;
 }
 
-.erp-dev-flow-header-actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
 .erp-dev-flow-instance-heading,
 .erp-dev-flow-instance-stage > header {
   display: flex;
@@ -2323,7 +2328,11 @@ body:has([data-flow-print-current]) {
   background: white;
 }
 
-[data-flow-print-current] :is(nav, button, .ant-select, .erp-dev-flow-header a, .erp-dev-flow-definition-selector, .erp-dev-flow-header-actions, .erp-dev-flow-workspace-nav, .erp-dev-flow-task-finder, .erp-dev-flow-chain-heading__actions, .erp-dev-flow-guidance, .erp-dev-flow-developer-details, .erp-dev-flow-evidence, .erp-dev-flow-node-technical, .erp-dev-flow-overview-relations) {
+[data-flow-print-current] :is(nav, button, .ant-select, .erp-dev-flow-header a, .erp-dev-flow-definition-selector, .erp-dev-flow-workspace-nav, .erp-dev-flow-task-finder, .erp-dev-flow-chain-heading__actions, .erp-dev-flow-guidance, .erp-dev-flow-developer-details, .erp-dev-flow-evidence, .erp-dev-flow-node-technical, .erp-dev-flow-overview-relations) {
+  display: none;
+}
+
+[data-flow-print-current] .erp-dev-flow-header > .erp-dev-page-header__tools {
   display: none;
 }
 

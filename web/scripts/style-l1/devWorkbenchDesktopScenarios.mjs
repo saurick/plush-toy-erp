@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises'
+import { expect } from 'playwright/test'
+import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 import { installIntegrationWorkspaceMock, verifyIntegrationWorkspace, verifyProjectGraphDirectory } from './devProjectGraphAssertions.mjs'
 import { DEV_WORKSPACE_TOOLS, getDevWorkspaceAreaTools } from '../../src/dev-workbench/config/devWorkspaceTools.mjs'
 import { DEV_WORKBENCH_JOURNEYS } from '../../src/dev-workbench/config/devWorkbenchJourneys.mjs'
@@ -37,7 +40,6 @@ import { openTestingDetails, closeTestingDetails } from './devTestingDetailsActi
 import { chooseSelectOption } from './selectControlActions.mjs'
 import { verifyProductCoreLayout, verifyProductCoreRelations } from './devProductCoreAssertions.mjs'
 import { createProductChangeDraftScenario } from './devProductCoreDraftScenarios.mjs'
-import { readFile } from 'node:fs/promises'
 
 const SPECIALIZED_ROUTES = new Set([
   DEV_BUSINESS_USABILITY_ROUTE,
@@ -1059,6 +1061,17 @@ export function createDevWorkbenchDesktopScenarios({
       beforeNavigate: async (page) => {
         await installPermissionRelationshipMock(page)
         await installTestingCiFixtures(page)
+        await page.route('**/rpc/operational_fact', async (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (method !== 'list_finance_facts') return route.fallback()
+          await route.fulfill({
+            json: {
+              jsonrpc: '2.0',
+              id,
+              result: styleRpcResult(stylePaginatedRpcData([], 'finance_facts', params)),
+            },
+          })
+        })
       },
       verify: async (page) => {
         const sidebar = page.getByRole('navigation', { name: '开发页面导航', exact: true })
@@ -1070,9 +1083,108 @@ export function createDevWorkbenchDesktopScenarios({
         await page.getByRole('tab', { name: '设计草稿', selected: true }).waitFor()
         await flow.getByRole('tab', { name: '履约与关系', exact: true }).click()
         await page.waitForURL((url) => url.pathname === DEV_STATUS_FLOWS_ROUTE)
+        await page.goto(new URL(`${DEV_STATUS_FLOWS_ROUTE}?view=chain&chain=all`, page.url()).href)
+        const fulfillmentTab = flow.getByRole('tab', { name: '履约与关系', exact: true })
+        await expect(fulfillmentTab).toHaveAttribute('aria-selected', 'true')
+        const observatoryHeader = page.locator('.erp-dev-flow-header')
+        const viewTools = observatoryHeader.getByRole('group', { name: '流程探索工具', exact: true })
+        const definitions = viewTools.getByRole('button', { name: '搜索定义', exact: true })
+        const exportButton = viewTools.getByRole('button', { name: '导出', exact: true })
+        const globalSearch = observatoryHeader.locator('.erp-dev-workspace-search')
+        const actionButtons = await Promise.all([definitions, exportButton].map((locator) => locator.elementHandle()))
+        await expect(exportButton).toBeEnabled()
+        for (const name of ['搜索定义', '导出']) {
+          await expect(page.getByRole('button', { name, exact: true, includeHidden: true })).toHaveCount(1)
+        }
+        const verifyActionLayout = async (width, viewName) => {
+          await page.setViewportSize({ width, height: 900 })
+          const [headerBox, tabsBox, definitionsBox, exportBox, searchBox] = await Promise.all(
+            [observatoryHeader, flow, definitions, exportButton, globalSearch].map((locator) => locator.boundingBox())
+          )
+          assert(Math.abs(definitionsBox.y - exportBox.y) <= 1 && definitionsBox.x < exportBox.x, `${width}px 两个操作始终同行`)
+          assert.equal(definitionsBox.y >= tabsBox.y + tabsBox.height, width === 640, `${width}px 操作组按空间换行`)
+          assert(searchBox.x - exportBox.x - exportBox.width >= 12 && searchBox.x + searchBox.width < headerBox.x + headerBox.width, `${width}px 页内操作与右侧全局搜索分隔`)
+          await assertNoHorizontalOverflow(page, `${width}px ${viewName}`)
+        }
+        for (const width of [1440, 1280, 640]) await verifyActionLayout(width, '履约与关系')
+        await definitions.click()
+        const definitionsDrawer = page.getByRole('dialog', { name: '搜索定义', exact: true })
+        await expect(definitionsDrawer.getByRole('textbox')).toBeVisible()
+        await definitionsDrawer.getByRole('button', { name: '关闭', exact: true }).click()
+        await expect(definitionsDrawer).toBeHidden()
+        await exportButton.hover()
+        const exportOptions = page.getByRole('menuitem')
+        await expect(exportOptions).toHaveText(['当前视图 · 打印 / 保存 PDF', '客户校对稿…'])
+        await page.mouse.move(0, 0)
+        await expect(exportOptions).toHaveCount(0)
+        await page.setViewportSize({ width: 1440, height: 900 })
         await flow.getByRole('tab', { name: '实例跟踪', exact: true }).click()
         await page.waitForURL((url) => url.searchParams.get('view') === 'tracking')
-        await page.getByRole('tab', { name: '实例跟踪', exact: true, selected: true }).waitFor()
+        await expect(flow.getByRole('tab', { name: '实例跟踪', exact: true })).toHaveAttribute('aria-selected', 'true')
+        const trackingTabs = page.getByRole('tablist', { name: '关联信息类型', exact: true })
+        const relatedTasks = trackingTabs.getByRole('tab', { name: '关联任务', exact: true })
+        const taskLookup = page.locator('#dev-flow-task-search')
+        await expect(relatedTasks).toHaveAttribute('aria-selected', 'true')
+        await expect(taskLookup).toBeVisible()
+        for (const width of [1440, 640]) await verifyActionLayout(width, '实例跟踪')
+        const globalSearchTrigger = globalSearch.getByRole('button', { name: '打开全局搜索', exact: true })
+        await globalSearchTrigger.click()
+        const globalSearchDrawer = page.getByRole('dialog', { name: '全局搜索', exact: true })
+        await expect(globalSearchDrawer).toBeVisible()
+        await globalSearchDrawer.getByRole('button', { name: '关闭', exact: true }).click()
+        await expect(globalSearchDrawer).toBeHidden()
+        const trackingStrip = await trackingTabs.elementHandle()
+        const trackingStripBox = await trackingTabs.boundingBox()
+        const actionBox = await viewTools.boundingBox()
+        assert(actionBox.y + actionBox.height < trackingStripBox.y, '二级页签在页头操作组下方')
+        for (const [label, view] of [
+          ['协同记录', 'workflow'], ['流程轨迹', 'runtime'], ['财务记录', 'finance_records'], ['关联任务', 'tracking'],
+        ]) {
+          const tab = trackingTabs.getByRole('tab', { name: label, exact: true })
+          await tab.click()
+          await expect(tab).toHaveAttribute('aria-selected', 'true')
+          assert.equal(new URL(page.url()).searchParams.get('view'), view)
+          await expect(taskLookup).toHaveCount(view === 'finance_records' ? 0 : 1)
+          for (const name of ['搜索定义', '导出']) {
+            await expect(page.getByRole('button', { name, exact: true, includeHidden: true })).toHaveCount(1)
+          }
+          const nextStripBox = await trackingTabs.boundingBox()
+          const nextActionBox = await viewTools.boundingBox()
+          assert(Math.abs(nextStripBox.y - trackingStripBox.y) <= 1 && Math.abs(nextStripBox.width - trackingStripBox.width) <= 1, '二级页签切换保持导航位置与宽度')
+          assert(Math.abs(nextActionBox.x - actionBox.x) <= 1 && Math.abs(nextActionBox.y - actionBox.y) <= 1, '二级页签切换保持页头操作位置')
+        }
+        assert(await trackingStrip.evaluate((node) => node.isConnected), '二级页签持续挂载')
+        for (const button of actionButtons) assert(await button.evaluate((node) => node.isConnected), '视图与尺寸切换保留同一按钮')
+        await page.setViewportSize({ width: 1440, height: 900 })
+        const trackingURL = page.url()
+        await definitions.click()
+        const definitionInput = definitionsDrawer.getByRole('textbox')
+        await definitionInput.fill('销售订单')
+        await definitionInput.press('Enter')
+        await definitionsDrawer.getByRole('button', { name: /source\.sales_order$/u }).click()
+        await expect(page.locator('[data-selected-flow="source.sales_order"]')).toBeVisible()
+        await page.getByRole('button', { name: '返回 实例跟踪', exact: true }).click()
+        await expect(page).toHaveURL(trackingURL)
+        await expect(relatedTasks).toHaveAttribute('aria-selected', 'true')
+        await expect(taskLookup).toBeVisible()
+        await fulfillmentTab.click()
+        await expect(fulfillmentTab).toHaveAttribute('aria-selected', 'true')
+        await expect(definitions).toBeVisible()
+        await expect(exportButton).toBeVisible()
+        await sidebar.getByRole('link', { name: '规则与事实', exact: true }).click()
+        const rulesHeader = page.locator('.erp-dev-flow-header')
+        const ruleViews = rulesHeader.getByRole('tablist', { name: '规则与事实视图', exact: true })
+        const ruleTools = rulesHeader.getByRole('group', { name: '规则视图工具', exact: true })
+        const ruleDefinitions = ruleTools.getByRole('button', { name: '搜索定义', exact: true })
+        const ruleExport = ruleTools.getByRole('button', { name: '导出', exact: true })
+        for (const name of ['审批流程', '业务事实', '财务口径', '状态流转']) {
+          const tab = ruleViews.getByRole('tab', { name, exact: true })
+          await tab.click()
+          await expect(tab).toHaveAttribute('aria-selected', 'true')
+          await expect(ruleDefinitions).toBeVisible()
+          await expect(ruleExport).toBeVisible()
+        }
+        await expect(ruleTools).toHaveCSS('border-inline-end-width', '1px')
         await sidebar.getByRole('link', { name: '岗位与任务', exact: true }).click()
         const roles = page.getByRole('tablist', { name: '岗位与任务视图', exact: true })
         await roles.getByRole('tab', { name: '办理规则', exact: true }).click()

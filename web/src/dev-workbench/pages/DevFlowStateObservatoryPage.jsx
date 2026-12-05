@@ -1385,8 +1385,12 @@ export default function DevFlowStateObservatoryPage() {
           else openPrimaryView(targetView || 'chain')
           return true
         }}
-        tools={
-          <Space className="erp-dev-flow-header-actions">
+        tools={(
+          <div
+            className="erp-dev-flow-header__actions"
+            role="group"
+            aria-label={rulesPage ? '规则视图工具' : '流程探索工具'}
+          >
             <Button onClick={() => setDefinitionSearchOpen(true)}>搜索定义</Button>
             <Dropdown
               disabled={!valid || !catalog || printingCustomer}
@@ -1401,16 +1405,12 @@ export default function DevFlowStateObservatoryPage() {
                     : setCustomerExportOpen(true),
               }}
             >
-              <Button
-                aria-label="导出"
-                icon={<ExportOutlined />}
-                loading={printingCustomer}
-              >
+              <Button aria-label="导出" icon={<ExportOutlined />} loading={printingCustomer}>
                 导出 <DownOutlined />
               </Button>
             </Dropdown>
-          </Space>
-        }
+          </div>
+        )}
       />
 
       {valid &&
