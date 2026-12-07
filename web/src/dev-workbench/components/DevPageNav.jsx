@@ -222,8 +222,13 @@ export default function DevPageNav({ navRef = null, id, compactAction, onActiveR
     const routes = routesRef.current
     const { current: currentRoute } = currentRouteRef
     if (!routes?.clientHeight || !currentRoute) return
-    if (isVisibleDesktopSidebar(routes)) revealChildInScrollContainer(routes, currentRoute)
-    else currentRoute.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (isVisibleDesktopSidebar(routes)) {
+      revealChildInScrollContainer(routes, currentRoute)
+      return
+    }
+    const strip = currentRoute.closest('.erp-dev-workspace-nav__primary, .erp-dev-workspace-nav__secondary')
+    if (strip && strip.scrollWidth > strip.clientWidth) revealChildInScrollContainer(strip, currentRoute, 'inline')
+    if (routes.scrollWidth > routes.clientWidth) revealChildInScrollContainer(routes, currentRoute, 'inline')
   }, [currentPathname, currentTool])
 
   return (
