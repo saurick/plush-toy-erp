@@ -15,6 +15,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 
 const server = fileURLToPath(new URL("./server.mjs", import.meta.url));
 const snapshotProgram = fileURLToPath(new URL("./snapshot.mjs", import.meta.url));
+const viewProgram = fileURLToPath(new URL("./visualization/export.mjs", import.meta.url));
 
 function git(repo, ...args) {
   return execFileSync("git", [
@@ -51,6 +52,28 @@ function fixture(context) {
 function runSnapshot(...args) {
   return JSON.parse(execFileSync(process.execPath, [snapshotProgram, ...args], { encoding: "utf8" }));
 }
+
+test("exports the active snapshot with numbers from the existing review index", async (t) => {
+  const { temp, repo, state, write } = fixture(t);
+  write("README.md", "A baseline without private material.\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "Add baseline");
+  write("README.md", "INTERNAL-FIXTURE-SOURCE-CONTENT\n");
+  const captured = runSnapshot("refresh", repo, state);
+  const output = path.join(temp, "snapshot.html");
+  execFileSync(process.execPath, [viewProgram, "--active", path.join(state, "active"), output]);
+  const html = readFileSync(output, "utf8");
+  const parsed = JSON.parse(html.match(/<script id="snapshot-data" type="application\/json">([\s\S]*?)<\/script>/u)[1]);
+  const { call } = await connect(t, "--active", path.join(state, "active"));
+  const review = await call("review_change_index", { snapshotId: captured.snapshotId });
+  assert.equal(parsed.snapshotId, review.snapshotId);
+  assert.equal(parsed.head, review.head);
+  assert.deepEqual(parsed.review.totals, review.totals);
+  assert.equal(parsed.review.pageCount, review.pageCount);
+  assert.equal(parsed.files[0].working, "modified");
+  assert.equal(html.includes("INTERNAL-FIXTURE-SOURCE-CONTENT"), false);
+  assert.equal(lstatSync(output).mode & 0o077, 0);
+});
 
 function withTestScanner(temp, scanBody) {
   const actual = execFileSync("/usr/bin/which", ["gitleaks"], { encoding: "utf8" }).trim();

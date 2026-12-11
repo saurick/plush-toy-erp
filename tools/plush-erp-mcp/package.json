@@ -10,6 +10,7 @@
     "snapshot": "node snapshot.mjs capture",
     "refresh": "node snapshot.mjs refresh",
     "activate": "node snapshot.mjs activate",
+    "visualize": "node visualization/export.mjs",
     "test": "node --test"
   },
   "dependencies": {

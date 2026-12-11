@@ -8,10 +8,10 @@ import { gitSha } from "./git-objects.mjs";
 import { loadGitLab, registerGitLab } from "./gitlab.mjs";
 import { loadHistory } from "./history.mjs";
 import {
-  directory, frozenFileStat, layers, loadSnapshot, MAX_FILE_BYTES, MAX_PATCH_BYTES, pathWithin,
+  frozenFileStat, layers, MAX_FILE_BYTES, MAX_PATCH_BYTES, pathWithin,
   readFrozen, relativePath, SNAPSHOT_ID, textFile,
 } from "./policy.mjs";
-import { readActive, readReviewIds } from "./snapshot-pointers.mjs";
+import { snapshotSelector } from "./snapshot-selection.mjs";
 
 const maxRangeLines = 200;
 const maxRangeBytes = 5500;
@@ -30,37 +30,6 @@ const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint
 
 function reply(payload, isError = false) {
   return { content: [{ type: "text", text: JSON.stringify(payload) }], ...(isError ? { isError } : {}) };
-}
-
-function selection(args) {
-  if (args.length === 1) {
-    const snapshot = loadSnapshot(path.resolve(args[0]));
-    return () => snapshot;
-  }
-  if (args.length !== 2 || args[0] !== "--active") throw new Error("Select a snapshot directory or --active pointer.");
-  const pointer = path.resolve(args[1]);
-  const state = path.dirname(pointer);
-  if (path.basename(pointer) !== "active") throw new Error("Invalid active pointer.");
-  directory(state);
-  const snapshots = path.join(state, "snapshots");
-  const load = (snapshotId) => {
-    directory(snapshots);
-    return loadSnapshot(path.join(snapshots, snapshotId));
-  };
-  let current;
-  let review;
-  return (requestedId) => {
-    const activeId = readActive(state)?.snapshotId;
-    if (!activeId) throw new Error("Active snapshot unavailable.");
-    if (requestedId && requestedId !== activeId) {
-      if (readReviewIds(state, activeId).has(requestedId)) {
-        if (review?.snapshotId !== requestedId) review = load(requestedId);
-        return review;
-      }
-    }
-    if (current?.snapshotId !== activeId) current = load(activeId);
-    return current;
-  };
 }
 
 function clip(text, budget) {
@@ -244,7 +213,7 @@ function summarize(snapshot, { view = "changes", pathPrefix, changeOffset, sourc
 
 try {
   const args = process.argv.slice(2);
-  const active = selection(args);
+  const active = snapshotSelector(args);
   let gitLab;
   let history;
   const snapshotParent = path.dirname(path.resolve(args[0]));

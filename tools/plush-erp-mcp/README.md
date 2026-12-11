@@ -7,6 +7,7 @@
 | 要做什么 | 从哪里开始 |
 | --- | --- |
 | 接入本机服务 | 按 checkout 路径安装依赖，生成并核对快照。[安装与刷新](#安装与刷新) |
+| 在浏览器查阅快照 | 按目录和差异层筛选文件，查看评审索引并复制查询参数。[快照查看器](#snapshot-viewer) |
 | Mac 登录后启动隧道 | 将现有隧道交给用户级 LaunchAgent，从登录钥匙串读取原密钥。[Mac 登录启动](#macos-login-agent) |
 | 查本地提交 | 固定本轮快照，用完整 SHA 读取提交补丁和原文。[查询已提交的本地历史](#查询已提交的本地历史) |
 | 查 GitLab 记录 | 使用本机只读配置查询合并请求、流水线和作业。[查询 GitLab](#查询-gitlab) |
@@ -87,6 +88,24 @@ LaunchAgent 及隧道配置只保存路径和密钥引用。登录服务通过 `
 ## 查询方式
 
 核对当前实现时，先用 `repo_snapshot` 的 `source` 视图浏览相关目录，或用 `search_source` 定位关键字，再按需读取相关文件。查少量本地改动时，可用默认的 `changes` 视图定位，再查看对应层补丁。
+
+<a id="snapshot-viewer"></a>
+
+### 在浏览器查看快照
+
+在 `tools/plush-erp-mcp/` 导出本机已启用的快照并用浏览器打开 HTML。需要固定版本时，把 `--active "$state/active"` 换成具体快照目录。
+
+```sh
+npm run visualize -- --active "$state/active" ./snapshot-view.html
+```
+
+查看器显示带时区的采集时间、快照 ID、基线提交和变更构成。构成条形按仅暂存、两层均有、仅工作区三个互斥分组计数。可展开目录，按文件路径和差异层筛选后复制同一快照的 `read_source` 或 `read_diff` 请求。评审索引沿用 `review_change_index` 的目录组和补丁块计数，可复制概览或指定页的查询参数。实际覆盖由 `verify_change_coverage` 回执确认。
+
+HTML 可以离线打开。它只包含获准相对路径、状态、校验信息及索引汇总。导出使用当前用户可读写的权限，并要求使用新文件名。分享前按项目的取证授权核对范围。
+
+查看器模板、浏览器脚本和导出器由独立的 Codex Collaboration MCP 维护，Plush ERP 保留同版文件以随仓库运行。修改共用界面时按字节同步 `snapshot-view.html`、`snapshot-view.js` 和 `snapshot-view.mjs`。本项目的快照入口和评审索引数据在本目录独立维护。
+
+### 核对本地变更
 
 总结整份本地改动时，按同一个快照 ID 完成以下步骤。
 
