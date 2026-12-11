@@ -7,6 +7,7 @@
 | 要做什么 | 从哪里开始 |
 | --- | --- |
 | 接入本机服务 | 按 checkout 路径安装依赖，生成并核对快照。[安装与刷新](#安装与刷新) |
+| Mac 登录后启动隧道 | 将现有隧道交给用户级 LaunchAgent，从登录钥匙串读取原密钥。[Mac 登录启动](#macos-login-agent) |
 | 查本地提交 | 固定本轮快照，用完整 SHA 读取提交补丁和原文。[查询已提交的本地历史](#查询已提交的本地历史) |
 | 查 GitLab 记录 | 使用本机只读配置查询合并请求、流水线和作业。[查询 GitLab](#查询-gitlab) |
 
@@ -53,6 +54,35 @@ node "$checkout/tools/plush-erp-mcp/server.mjs" "$state/snapshots/<snapshotId>"
 ```
 
 网页 Chat 通过获准的 Secure MCP Tunnel 访问本机服务。将第一条命令的实际绝对路径配置到隧道的 stdio 通道，连接后用 `repo_snapshot` 核对快照 ID 和 HEAD。[Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels#connect-from-chatgpt)
+
+<a id="macos-login-agent"></a>
+
+## Mac 登录启动
+
+Mac 的图形登录会话可用用户级 LaunchAgent 启动现有 `plush-erp` 隧道。安装入口沿用已绑定的隧道 ID、MCP 启动命令和本机快照。需要现有的托管隧道配置、Node.js 和 macOS Swift 命令行工具。
+
+1. 如果旧托管进程还在运行，等正在处理的 MCP 请求结束，再用原配置目录和状态目录执行 `tunnel-client runtimes stop plush-erp`。切换后用 `launchctl` 管理这一条隧道。
+2. 使用现有 `plush-erp` 隧道的 OpenAI Platform **Secure MCP Tunnel 运行密钥（Runtime API Key）**。密钥所属身份在隧道关联的 Platform 组织中须有 `Tunnels Read + Use` 权限。首次安装从 Bitwarden 取用原密钥，在仓库根目录经标准输入交给安装入口。[OpenAI 隧道权限说明](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels#permissions-and-access)
+
+   ```sh
+   pbpaste | node tools/plush-erp-mcp/macos/install-login-agent.mjs
+   ```
+
+3. 确认任务运行、健康检查就绪、`control-plane` 有成功轮询，再通过原插件调用 `repo_snapshot`，核对快照 ID 和 HEAD。
+
+   ```sh
+   runtime="$HOME/.local/state/plush-erp-mcp/runtime"
+   launchctl print "gui/$(id -u)/local.plush-erp-mcp.tunnel"
+   health_url="$(cat "$runtime/tunnel-state/health/plush-erp.url")"
+   curl --fail --silent --show-error "$health_url/readyz"
+   curl --fail --silent --show-error "$health_url/health?details=true"
+   ```
+
+安装入口将密钥存入 macOS 登录钥匙串，条目服务名为 `plush-erp-mcp.openai-tunnel`，账户名为 `plush-erp`。日常启动从已解锁的钥匙串读取此条目，经匿名管道交给 `tunnel-client`。再次运行安装入口会复用已有的可读条目。
+
+LaunchAgent 及隧道配置只保存路径和密钥引用。登录服务通过 `RunAtLoad` 启动，进程异常退出后由 macOS 按间隔重启。启动诊断写入 `$HOME/.local/state/plush-erp-mcp/runtime/tunnel-state/logs/plush-erp.launchd.log`。
+
+可用 `launchctl bootout "gui/$(id -u)/local.plush-erp-mcp.tunnel"` 暂停本次登录的隧道，再运行安装入口即可重新加载。首次登录的钥匙串解锁情况由启动日志和实际插件回读核对。
 
 ## 查询方式
 
@@ -147,7 +177,7 @@ GitLab 凭据使用该项目的 Reporter 角色和 `read_api` 范围。持久保
 
 刷新在启用锁内校验固定 ID，并以原子替换的 `active` 决定准备记录是否生效。回执 `reviewBinding: recorded` 表示已并入清单，`pending` 表示启用已完成，绑定由已生效的准备记录保全，下次启用前先归并。启用冲突或前置失败保留原启用版本与固定清单。操作中断时用 `repo_snapshot` 核对实际结果。
 
-托管隧道的本机别名为 `plush-erp`。当前已安装的客户端提供 `runtimes status plush-erp --json` 和 `runtimes stop plush-erp`，在同一套本机 runtime 状态和 profile 配置下执行。刷新只需更新上述快照指针。
+刷新只需更新上述快照指针。Mac 登录服务的启动与排查见 [Mac 登录启动](#macos-login-agent)。
 
 <a id="acceptance-receipt"></a>
 
