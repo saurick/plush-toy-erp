@@ -81,7 +81,7 @@ export function ERPAppearanceHelpContent({ kind }) {
   )
 }
 
-export default function ERPAppearanceHelp({ kind, open, onOpenChange }) {
+export default function ERPAppearanceHelp({ kind, open, onOpenChange, triggerGroupRef }) {
   const { label } = helpText[kind]
   return (
     <SupplementalHelp
@@ -91,6 +91,7 @@ export default function ERPAppearanceHelp({ kind, open, onOpenChange }) {
       open={open}
       onOpenChange={onOpenChange}
       placement="rightTop"
+      triggerGroupRef={triggerGroupRef}
       className="erp-appearance-help-trigger"
       popoverClassName="erp-appearance-help-popover"
       contentClassName="erp-appearance-help-content"

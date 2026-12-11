@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { openERPAppearance } from './themeAssertions.mjs'
-import { ERP_ACCENTS, WORKBENCH_APPEARANCE_STORAGE_KEY } from '../../src/common/theme/erpAppearance.mjs'
+import { ERP_ACCENTS, normalizeERPAppearance, WORKBENCH_APPEARANCE_STORAGE_KEY } from '../../src/common/theme/erpAppearance.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertBusinessModalViewport } from './modalAssertions.mjs'
 import { assertReadableOnBackground } from './colorAssertions.mjs'
@@ -413,6 +413,98 @@ export function createAccountAppearanceScenarios({
     })),
     {
       ...desktop,
+      name: 'account-appearance-responsive-dialog',
+      path: '/erp/finance/receivables',
+      viewport: { width: 1366, height: 900 },
+      adminProfile: {
+        erp_preferences: {
+          appearance: normalizeERPAppearance({
+            theme_mode: 'light',
+            accent: 'mauve',
+            density: 'compact',
+            tableLines: 'grid',
+            formDisplay: 'section',
+            listOperationLayout: 'top',
+          }),
+        },
+      },
+      verify: async (page) => {
+        const account = await openERPAppearance(page)
+        const dialog = page.getByRole('dialog', { name: '外观与密度', exact: true })
+        const body = dialog.locator('.ant-modal-body')
+        const panel = dialog.locator('.ant-modal-content')
+        const close = dialog.getByRole('button', { name: '关闭', exact: true })
+        const hasListLayout = Object.hasOwn(normalizeERPAppearance({}), 'listOperationLayout')
+        const lastGroup = dialog.locator(hasListLayout ? '[aria-label="列表操作区"]' : '[aria-label="编辑页显示"]')
+        const lastOption = lastGroup.getByRole('radio', { name: hasListLayout ? '侧栏操作区' : '目录', exact: true })
+        const wideViewport = page.viewportSize()
+        const evidence = []
+        for (const viewport of [
+          wideViewport,
+          { width: 1280, height: 600 },
+          { width: 620, height: 600 },
+          { width: 619, height: 600 },
+          { width: 600, height: 600 },
+        ]) {
+          await page.setViewportSize(viewport)
+          const singleColumn = viewport.width < 620
+          const modalMetrics = await assertBusinessModalViewport(page, dialog, {
+            label: `外观与密度 ${viewport.width}×${viewport.height}`,
+            maxWidth: singleColumn ? 470 : 656,
+            scrollable: singleColumn,
+          })
+          const { fields, overflow } = await readAppearanceGeometry(dialog)
+          assert.equal(fields.length, hasListLayout ? 6 : 5)
+          const [accent, mode, density, lines, form, operation] = fields
+          assert.equal(mode.width, accent.width, '主题色和明暗模式通栏对齐')
+          assert.ok(overflow <= 1, '选项没有横向溢出')
+          if (singleColumn) {
+            assert.equal(modalMetrics.dialog.width, 470)
+            assert.ok(fields.every((field) => field.x === accent.x && field.width === accent.width), '窄窗各组按阅读顺序单列')
+          } else {
+            if (viewport.width >= 1280) {
+              assert.equal(modalMetrics.dialog.width, 656)
+              assert.ok(modalMetrics.body.scrollHeight <= modalMetrics.body.clientHeight + 1, '短桌面的设置能同屏查完')
+            }
+            assert.ok(lines.x > density.x && lines.y === density.y, '表格密度和线条同行')
+            if (hasListLayout) {
+              assert.ok(operation.x === lines.x && operation.y === form.y, '编辑页显示和列表操作区同行')
+            } else {
+              assert.equal(form.width, accent.width, '最后一个设置通栏')
+            }
+            assert.ok(density.width < accent.width, '主题色和明暗模式各占满一行')
+          }
+          evidence.push({ ...modalMetrics, fields })
+          if (viewport.width === 1280 || viewport.width === 600) {
+            await panel.screenshot({ path: `${outputDir}/appearance-dialog-${viewport.width}.png` })
+          }
+        }
+
+        await body.hover()
+        await page.mouse.wheel(0, 700)
+        await page.waitForFunction(() => document.querySelector('.erp-appearance-dialog .ant-modal-body').scrollTop > 0)
+        const [choiceBox, bodyBox] = await Promise.all([lastGroup.boundingBox(), body.boundingBox()])
+        assert.ok(choiceBox && bodyBox && choiceBox.y >= bodyBox.y && choiceBox.y + choiceBox.height <= bodyBox.y + bodyBox.height + 1, '滚动后可完整点击最后一组')
+        await panel.screenshot({ path: `${outputDir}/appearance-dialog-600-scrolled.png` })
+        await lastOption.locator('..').click()
+        await waitForSavedAppearance(page, hasListLayout ? { listOperationLayout: 'side' } : { formDisplay: 'all' })
+
+        await page.setViewportSize(wideViewport)
+        await assertBusinessModalViewport(page, dialog, { label: '恢复宽窗', maxWidth: 656 })
+        assert.equal((await readAppearanceGeometry(dialog)).surface.width, 656)
+        assert.equal(await lastOption.isChecked(), true)
+        await close.click()
+        await dialog.waitFor({ state: 'hidden' })
+        await waitForFiniteAnimations(page)
+        assert.equal(await account.evaluate((node) => document.activeElement === node), true, '关闭后焦点回到账号入口')
+        await openERPAppearance(page)
+        assert.equal(await lastOption.isChecked(), true, '重新打开保留选择')
+        await writeFile(`${outputDir}/appearance-dialog-viewport-metrics.json`, JSON.stringify(evidence, null, 2))
+        await close.click()
+      },
+    },
+    {
+      ...desktop,
       name: 'account-appearance-save-layout',
       adminProfile: {
         erp_preferences: {
@@ -435,7 +527,7 @@ export function createAccountAppearanceScenarios({
           })
           await assertBusinessModalViewport(page, dialog, {
             label: '外观与密度',
-            maxWidth: 470,
+            maxWidth: 656,
           })
           await verifyAppearanceSaveGeometry({
             page,

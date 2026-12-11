@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { DesktopOutlined, MoonOutlined, SunOutlined } from '@ant-design/icons'
 import { Alert, Button } from 'antd'
 import Modal from '@/common/components/modal/AppModal'
@@ -39,7 +39,7 @@ const themeOptions = [
 
 // 明暗切换只改变颜色，弹窗各区域保持相同间距。
 const appearanceModalStyles = {
-  content: { padding: '20px 24px', border: 0 },
+  content: { padding: 'var(--erp-appearance-dialog-padding, 20px 24px)', border: 0 },
   header: { padding: 0, margin: '0 0 8px', borderBottom: 0 },
   body: { padding: 0 },
   footer: { padding: 0, margin: '12px 0 0', borderTop: 0 },
@@ -93,6 +93,8 @@ export default function ERPThemeToggle({
   const appearanceOpen = controlledOpen ?? internalOpen
   const setAppearanceOpen = onOpenChange ?? setInternalOpen
   const appearanceTitle = showDensity ? '外观与密度' : '外观设置'
+  const fullAppearanceDialog = variant === 'dialog' && showDensity
+  const helpGroupRef = useRef(null)
   useEffect(() => {
     if (!appearanceOpen) setActiveHelp(null)
   }, [appearanceOpen])
@@ -101,6 +103,7 @@ export default function ERPThemeToggle({
       kind={kind}
       open={appearanceOpen && activeHelp === kind}
       onOpenChange={(nextOpen) => setActiveHelp((current) => nextOpen ? kind : current === kind ? null : current)}
+      triggerGroupRef={fullAppearanceDialog ? helpGroupRef : undefined}
     />
   )
   const closeAppearance = () => {
@@ -117,7 +120,7 @@ export default function ERPThemeToggle({
     </span>
   )
   const modeControl = (
-    <fieldset>
+    <fieldset className="erp-appearance-settings__full-row">
       <legend>明暗模式</legend>
       <Segmented
         block
@@ -131,10 +134,11 @@ export default function ERPThemeToggle({
   )
   const settings = (
     <div
+      ref={fullAppearanceDialog ? helpGroupRef : undefined}
       className={`erp-appearance-settings${variant === 'settings' ? ' erp-appearance-settings--mobile' : showDensity ? ' erp-appearance-settings--with-help' : ''}`}
     >
       {variant === 'settings' ? modeControl : null}
-      <fieldset>
+      <fieldset className="erp-appearance-settings__full-row">
         <legend>主题色</legend>
         <div className="erp-appearance-swatches">
           {Object.entries(ERP_ACCENTS).map(([key, item]) => (
@@ -196,6 +200,7 @@ export default function ERPThemeToggle({
       {variant === 'settings' ? saveStatus : null}
       {appearanceSaveError ? (
         <Alert
+          className="erp-appearance-settings__full-row"
           type="error"
           message={appearanceSaveError}
           action={
@@ -211,7 +216,8 @@ export default function ERPThemeToggle({
     <Modal
       open={appearanceOpen}
       title={appearanceTitle}
-      width={470}
+      rootClassName={fullAppearanceDialog ? 'erp-appearance-dialog' : undefined}
+      width={fullAppearanceDialog ? 'var(--erp-appearance-dialog-width)' : 470}
       styles={appearanceModalStyles}
       onCancel={closeAppearance}
       afterClose={() => {
