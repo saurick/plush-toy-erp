@@ -15,7 +15,10 @@ description: 项目页面治理（plush-toy-erp）。Use to assess or change ERP
 
 - 每个受影响元素都应支持岗位判断、动作或反馈。先按[信息密度与减法](references/page-semantics.md#density-and-subtraction)检查删除、合并和按需查看，保留已有好用布局与交互，再按[页面正文与记录查阅](../../../docs/engineering/前端实现与交互约定.md#content-visibility)选择内容组织方式。
 - 工作台和 ERP 的图、表、步骤和短说明先读[选择表达](../../../docs/engineering/可视化表达规范.md#visualization-choices)，按读者任务和可用证据选用；展示与返回按[页内理解与上下文](../../../docs/engineering/可视化表达规范.md#页内理解与上下文--in-context-reading)核对。
-- 生成或调整 Mermaid 时按[布局方向](../../../docs/engineering/可视化表达规范.md#diagram-direction)在源码或模型中显式选向，并核对实际容器；保留订单阶段导航、手机帮助与打印各自的阅读合同。
+- 新增或修改 Mermaid 与交互关系图时，按[布局方向](../../../docs/engineering/可视化表达规范.md#diagram-direction)核对首屏取景和标签可读性。
+  - 宽屏中的业务流程优先横向（`LR`），在源码或图模型中显式声明方向。纵向更便于阅读主线和分支时采用纵向。
+  - 数据血缘与 ERD 按[画布适配规则](../../../docs/engineering/可视化表达规范.md#工作台画布与工具栏)，用实际可用画布的宽高比较两种布局并选择初始方向。
+  - 支持两向布局的交互图通过共享工具栏保留横竖切换，核对切换后取景和标签可读性。订单阶段导航、手机帮助与打印沿用各自的阅读约定。
 - 涉及可视化时按[图形关键信息](../../../docs/engineering/可视化表达规范.md#chart-inspection)落实 hover、键盘 focus 与手机点按的同等提示；核验数值／单位／口径、权限边界、关闭和原有下钻，避免只给桌面悬停。
 - 页面不能补造业务事实、掩盖后端或权限缺口，也不能以局部字段映射替代共享真源。
 - 新增或改动 ERP 页面及字段时，按[复制与身份展示](../../../docs/engineering/前端实现与交互约定.md#business-field-copy)核对岗位怎样复用这些值。常用单项就近复制，经常一起使用的资料整组复制，批量使用导出。检查当前页面已有入口及本次新增项，并在实际入口验收复制内容、按钮位置和缺值行为。
