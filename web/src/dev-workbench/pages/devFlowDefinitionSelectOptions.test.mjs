@@ -88,7 +88,7 @@ test('state definition select keeps scope boundaries and splits the long Fact gr
   assert.deepEqual(
     options.map((group) => group.label),
     [
-      '源单生命周期 · 8',
+      '源单生命周期 · 9',
       'MasterData 生命周期 · 2',
       'Workflow 协同任务 · 1',
       '业务进度投影 · 1',
@@ -122,12 +122,16 @@ test('definition select grouping fails closed when Fact group metadata is missin
 
 test('分组候选按名称和技术键即时取交集，恢复原组及数量', () => {
   const states = buildStateDefinitionSelectOptions(DEV_FLOW_STATE_CATALOG)
-  assert.equal(flattenOptions(states).length, 34)
+  assert.equal(flattenOptions(states).length, DEV_FLOW_STATE_CATALOG.flows.length)
   assert.equal(states.length, 10)
   assert.deepEqual(filterDefinitionSelectOptions(states, '', ''), states)
   assert.deepEqual(
     flattenOptions(filterDefinitionSelectOptions(states, 'SOURCE.SALES_ORDER', 'source_document')).map(({ value }) => value),
-    ['source.sales_order']
+    ['source.sales_order', 'source.sales_order_delivery_change']
+  )
+  assert.deepEqual(
+    flattenOptions(filterDefinitionSelectOptions(states, '余量改期', 'source_document')).map(({ value }) => value),
+    ['source.sales_order_delivery_change']
   )
   assert.deepEqual(filterDefinitionSelectOptions(states, '销售订单', 'fact_ledger'), [])
   assert.deepEqual(
