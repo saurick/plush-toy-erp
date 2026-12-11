@@ -127,7 +127,6 @@ export default function BusinessFormModal({
   title,
   size = 'localAction',
   width,
-  centered = true,
   maskClosable = true,
   children,
   open,
@@ -155,7 +154,6 @@ export default function BusinessFormModal({
       cancelText: '继续编辑',
       okButtonProps: { danger: true },
       autoFocusButton: 'cancel',
-      centered: true,
       onOk: () => onCancel?.(event),
       afterClose: () => { discardRef.current = null },
     })
@@ -219,7 +217,6 @@ export default function BusinessFormModal({
       size={size}
       width={width}
       title={modalTitle}
-      centered={centered}
       maskClosable={maskClosable}
     >
       {children}

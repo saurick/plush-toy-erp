@@ -1,20 +1,10 @@
 .erp-business-modal.ant-modal {
   --erp-modal-viewport-gap: 64px;
   max-width: calc(var(--erp-overlay-width, 100vw) - 32px);
-  top: 0;
-  padding-bottom: 0;
 }
 
 .erp-business-modal .ant-modal-content {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(var(--erp-overlay-height, 100dvh) - var(--erp-modal-viewport-gap));
   overflow: hidden;
-}
-
-.erp-business-modal .ant-modal-header,
-.erp-business-modal .ant-modal-footer {
-  flex-shrink: 0;
 }
 
 .erp-business-modal .ant-modal-header {
@@ -24,9 +14,7 @@
 .erp-business-modal .ant-modal-body {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 0;
   overflow-x: hidden;
-  overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }

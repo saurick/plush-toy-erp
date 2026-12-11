@@ -38,7 +38,6 @@ export default function EngineeringMaterialRequestModal(props) {
           }
           size="lineItems"
           width={mobile ? '100%' : undefined}
-          centered={!mobile}
           closable={!saving}
           maskClosable={!saving}
           open={Boolean(orderID)}

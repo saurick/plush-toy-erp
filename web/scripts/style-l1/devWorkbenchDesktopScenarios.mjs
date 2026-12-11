@@ -34,6 +34,7 @@ import {
 } from '../../src/dev-workbench/config/devRoutes.mjs'
 import { verifyMobileNavigationMotion as verifySlidingMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { assertAntdModalCentered } from './modalAssertions.mjs'
 import { assertDevDocsDirectorySpace, createDevDocsReadingFixture, verifyDevDocsReadingNavigation, verifyDevDocsScopeHelp } from './devDocsLayoutAssertions.mjs'
 import { installTestingCiFixtures, openTestingGuide, testingCategory, testingMenu, testingPageTabs, testingTree, verifyTestingCiResults, verifyTestingOverview } from './devTestingOverviewAssertions.mjs'
 import { openTestingDetails, closeTestingDetails } from './devTestingDetailsActions.mjs'
@@ -415,6 +416,7 @@ export function createDevWorkbenchDesktopScenarios({
         await page.goto(new URL('/__dev/customer-config?customer=yoyoosun&view=preflight&section=flow', page.url()).href)
         await page.getByRole('button', { name: '生成流程候选', exact: true }).click()
         const dialog = page.getByRole('dialog', { name: '生成流程候选', exact: true })
+        await assertAntdModalCentered(page, dialog, '客户包流程候选弹窗')
         await dialog.getByRole('button', { name: '校验候选', exact: true }).click()
         const downloadButton = dialog.getByRole('button', { name: '下载流程候选', exact: true })
         const [download] = await Promise.all([page.waitForEvent('download'), downloadButton.click()])

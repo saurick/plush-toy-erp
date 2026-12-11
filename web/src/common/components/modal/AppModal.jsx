@@ -3,8 +3,9 @@ import { Modal } from 'antd'
 import SurfacePanel from '@/common/components/layout/SurfacePanel'
 import ScopedOverlayDialog, { useOverlayContainer } from '../overlay/ScopedOverlayDialog.jsx'
 import { canRestoreOverlayFocus, OverlayDialogOpenContext, useOverlayScope } from '../overlay/OverlayScopeContext.mjs'
+import './app-modal.css'
 
-function ScopedModal({ getContainer, modalRender, afterOpenChange, focusTriggerAfterClose = true, ...props }) {
+function ScopedModal({ getContainer, rootClassName, modalRender, afterOpenChange, focusTriggerAfterClose = true, ...props }) {
   const scoped = useOverlayContainer(props.open, getContainer)
   const trigger = React.useRef(null)
   const previous = React.useRef(false)
@@ -14,6 +15,8 @@ function ScopedModal({ getContainer, modalRender, afterOpenChange, focusTriggerA
     <OverlayDialogOpenContext.Provider value={props.open}>
       <Modal
         {...props}
+        centered
+        rootClassName={['app-modal-viewport', rootClassName].filter(Boolean).join(' ')}
         getContainer={scoped.getContainer}
         focusTriggerAfterClose={scoped.scope ? false : focusTriggerAfterClose}
         afterOpenChange={(open) => {
@@ -155,13 +158,12 @@ function PanelModal({
       width="min(640px, calc(100vw - 32px))"
       footer={null}
       closable={false}
-      centered
       keyboard={!busy}
       maskClosable={!busy}
       focusTriggerAfterClose
       destroyOnHidden
       styles={{
-        body: { padding: 0, minHeight: 0, maxHeight: 'calc(var(--erp-overlay-height, 100dvh) - 32px)', overflowY: 'auto' },
+        body: { padding: 0 },
         content: {
           padding: 0,
           overflow: 'visible',

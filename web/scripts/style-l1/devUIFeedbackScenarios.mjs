@@ -1,4 +1,6 @@
 import { writeFile } from 'node:fs/promises'
+import { expect } from 'playwright/test'
+import { assertAntdModalCentered } from './modalAssertions.mjs'
 
 export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflow, outputDir }) {
   const editor = (page) => page.locator('.erp-business-action-modal--form:visible')
@@ -31,6 +33,27 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
   const save = (dialog) => dialog.getByRole('button', { name: '保存说明', exact: true })
 
   return [
+    {
+      name: 'dev-customer-config-modal-centering',
+      path: '/__dev/customer-config?customer=yoyoosun&view=import',
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => {
+        const createDraft = page.getByRole('button', { name: '从模板新建草稿', exact: true })
+        await createDraft.click()
+        const draft = page.getByRole('dialog', { name: '从模板新建草稿', exact: true })
+        await assertAntdModalCentered(page, draft, '模板草稿弹窗')
+        await expect(draft.getByRole('textbox', { name: '客户标识' })).toBeFocused()
+        await page.setViewportSize({ width: 430, height: 420 })
+        await draft.getByText('选择登记流程', { exact: true }).click()
+        await assertAntdModalCentered(page, draft, '窄矮窗口展开模板草稿弹窗')
+        const body = draft.locator('.ant-modal-body')
+        assert(await body.evaluate((node) => node.scrollHeight > node.clientHeight), '长表单在正文内滚动')
+        await expect(draft.getByRole('button', { name: '创建并检查', exact: true })).toBeInViewport()
+        await page.keyboard.press('Escape')
+        await expect(draft).toBeHidden()
+        await expect(createDraft).toBeFocused()
+      },
+    },
     {
       name: 'dev-ui-feedback',
       path: '/__dev/ui-design?view=specification&topic=dialogs',

@@ -504,6 +504,9 @@ async function assertAntdModalCenteredImpl(page, modalLocator, scenarioName) {
       viewport: { width: window.innerWidth, height: window.innerHeight },
       wrap: wrapRect
         ? {
+            left: wrapRect.left,
+            top: wrapRect.top,
+            bottom: wrapRect.bottom,
             width: wrapRect.width,
             height: wrapRect.height,
           }
@@ -530,7 +533,7 @@ async function assertAntdModalCenteredImpl(page, modalLocator, scenarioName) {
   })
 
   assert(
-    metrics.modal,
+    metrics.modal && metrics.wrap,
     `${scenarioName} 缺少可验证的 Ant Design 弹窗: ${JSON.stringify(metrics)}`
   )
   assert(
@@ -538,20 +541,20 @@ async function assertAntdModalCenteredImpl(page, modalLocator, scenarioName) {
     `${scenarioName} Ant Design 弹窗未启用 centered: ${JSON.stringify(metrics)}`
   )
   const horizontalCenterTolerance =
-    metrics.modal.width >= metrics.viewport.width * 0.85 ? 20 : 3
+    metrics.modal.width >= metrics.wrap.width * 0.85 ? 20 : 3
   assert(
-    Math.abs(metrics.modal.centerX - metrics.viewport.width / 2) <=
+    Math.abs(metrics.modal.centerX - (metrics.wrap.left + metrics.wrap.width / 2)) <=
       horizontalCenterTolerance,
     `${scenarioName} 弹窗未水平居中: ${JSON.stringify(metrics)}`
   )
   assert(
-    Math.abs(metrics.modal.centerY - metrics.viewport.height / 2) <= 8,
+    Math.abs(metrics.modal.centerY - (metrics.wrap.top + metrics.wrap.height / 2)) <= 8,
     `${scenarioName} 弹窗未垂直居中: ${JSON.stringify(metrics)}`
   )
   assert(
-    metrics.modal.top >= -1 &&
-      metrics.modal.bottom <= metrics.viewport.height + 1,
-    `${scenarioName} 弹窗垂直居中后溢出视口: ${JSON.stringify(metrics)}`
+    metrics.modal.top >= metrics.wrap.top - 1 &&
+      metrics.modal.bottom <= metrics.wrap.bottom + 1,
+    `${scenarioName} 弹窗垂直居中后溢出可用区: ${JSON.stringify(metrics)}`
   )
 }
 

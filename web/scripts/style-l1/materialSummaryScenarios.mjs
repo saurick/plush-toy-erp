@@ -1,6 +1,7 @@
 import { exerciseTableScrollControls } from './tableScrollControlAssertions.mjs'
 import { styleRpcResult } from './rpcMockResult.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { assertAntdModalCentered } from './modalAssertions.mjs'
 
 export function summaryFixture(inventoryStatus = 'AVAILABLE', empty = false) {
   const items = Array.from({ length: 16 }, (_, index) => ({
@@ -71,18 +72,22 @@ export function createMaterialSummaryScenarios({
   outputDir,
   customerRuntimeEffectiveSession,
 }) {
-  return ['light', 'dark'].map((themeMode) => {
+  return [
+    { themeMode: 'light', mobile: false },
+    { themeMode: 'dark', mobile: false },
+    { themeMode: 'light', mobile: true },
+  ].map(({ themeMode, mobile }) => {
     let inventoryStatus = 'AVAILABLE'
     let empty = false
     let reads = 0
     const readRequests = []
     const writes = []
     return {
-      name: `material-summary-task-${themeMode}`,
-      path: '/erp/task-board',
+      name: mobile ? 'mobile-material-summary-dialog' : `material-summary-task-${themeMode}`,
+      path: mobile ? '/m/boss/tasks' : '/erp/task-board',
       auth: 'admin',
       themeMode,
-      viewport: { width: 1600, height: 1000 },
+      viewport: mobile ? { width: 390, height: 844 } : { width: 1600, height: 1000 },
       effectiveSession: {
         ...customerRuntimeEffectiveSession,
         actions: [
@@ -92,6 +97,7 @@ export function createMaterialSummaryScenarios({
           'sales_order.read',
           'engineering.material.read',
           'product.read',
+          ...(mobile ? ['mobile.boss.access'] : []),
         ],
         workflow_visible_owner_role_keys_by_capability: {
           'workflow.task.read': ['boss'],
@@ -157,6 +163,25 @@ export function createMaterialSummaryScenarios({
             exact: true,
           })
           .click()
+        if (mobile) {
+          const detail = page.getByTestId('mobile-task-detail-screen')
+          const trigger = detail.getByRole('button', { name: '查看材料汇总', exact: true })
+          await trigger.click()
+          const summary = page.locator('.erp-material-summary-modal')
+          await summary.getByRole('heading', { name: /米白短毛绒$/u }).waitFor()
+          await assertAntdModalCentered(page, summary, '手机材料汇总')
+          const box = await summary.boundingBox()
+          const { width, height } = page.viewportSize()
+          assert(Math.abs(box.width - width) <= 1 && Math.abs(box.height - height) <= 1, '手机材料汇总占满可用区域')
+          await page.screenshot({ path: `${outputDir}/mobile-material-summary-visible.png` })
+          await summary.locator('.ant-modal-close').focus()
+          await page.keyboard.press('Escape')
+          await summary.waitFor({ state: 'hidden' })
+          await waitForFiniteAnimations(page)
+          assert.equal(await trigger.evaluate((el) => el === document.activeElement), true, '关闭汇总后焦点回到底栏')
+          assert.deepEqual(writes, [])
+          return
+        }
         const drawer = page.locator('.erp-task-action-drawer')
         const trigger = drawer.getByRole('button', {
           name: '查看材料汇总',

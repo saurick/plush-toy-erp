@@ -1,0 +1,14 @@
+.app-modal-viewport :where(.ant-modal-content) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--erp-overlay-height, 100dvh) - var(--erp-modal-viewport-gap, 32px));
+}
+
+.app-modal-viewport :where(.ant-modal-header, .ant-modal-footer) {
+  flex-shrink: 0;
+}
+
+.app-modal-viewport :where(.ant-modal-body) {
+  min-height: 0;
+  overflow-y: auto;
+}

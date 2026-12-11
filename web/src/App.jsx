@@ -118,9 +118,6 @@ function ThemedApp() {
       locale={zhCN}
       empty={{ className: 'erp-empty', image: Empty.PRESENTED_IMAGE_SIMPLE }}
       button={{ autoInsertSpace: false }}
-      modal={{
-        centered: true,
-      }}
       theme={createERPAntdTheme({
         isDark,
         accent,

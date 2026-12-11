@@ -3,6 +3,7 @@ import { businessSplitLayoutButton, collapseBusinessSplit } from './businessSpli
 import { installBOMMaterialMatchingMocks } from './bomMaterialMatchingScenarios.mjs'
 import { installAuditRoute } from './auditLogScenarios.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { assertAntdModalCentered } from './modalAssertions.mjs'
 import { createBusinessSplitRecoveryScenarios } from './businessSplitRecoveryScenarios.mjs'
 
 function outsideCollapseButton(page) {
@@ -60,7 +61,7 @@ export function createBusinessSplitOverlayScenarios({ assert, customerRuntimeEff
         await page.getByRole('button', { name: /^账号菜单：/u }).click()
         await page.getByRole('menuitem', { name: /退出登录$/u }).click()
         const globalConfirm = page.getByRole('dialog').filter({ hasText: '放弃未保存的修改？' })
-        await globalConfirm.waitFor()
+        await assertAntdModalCentered(page, globalConfirm, '全局离开确认')
         assert.equal(await globalConfirm.evaluate((node) => node.closest('.app-overlay-scope') === null), true, '退出工作区使用全局确认')
         const globalMask = page.locator('.ant-modal-root').filter({ has: globalConfirm }).locator('.ant-modal-mask')
         assert.ok((await globalMask.boundingBox()).width >= 1918)
@@ -80,6 +81,7 @@ export function createBusinessSplitOverlayScenarios({ assert, customerRuntimeEff
         await modal.waitFor()
         await drawer.getByRole('heading', { name: '字段变化' }).waitFor()
         await waitForFiniteAnimations(page)
+        await assertAntdModalCentered(page, modal, '左栏离开确认在可用区域居中')
         const modalRoot = page.locator('.ant-modal-root').filter({ has: modal })
         await within(left, modalRoot.locator('.ant-modal-mask'), '左栏弹窗遮罩')
         await within(left, modal, '左栏离开确认')
@@ -108,6 +110,7 @@ export function createBusinessSplitOverlayScenarios({ assert, customerRuntimeEff
 
         await page.setViewportSize({ width: 1920, height: 640 })
         await waitForFiniteAnimations(page)
+        await assertAntdModalCentered(page, modal, '低窗口左栏离开确认在可用区域居中')
         await within(left, modalRoot.locator('.ant-modal-mask'), '低窗口弹窗遮罩')
         await modal.locator('.ant-modal-body').evaluate((node) => { node.scrollTop = node.scrollHeight })
         await expect(modal.getByRole('button', { name: '继续编辑', exact: true })).toBeInViewport()

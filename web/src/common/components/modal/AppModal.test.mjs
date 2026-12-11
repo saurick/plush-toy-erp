@@ -35,7 +35,6 @@ test('standard AppModal preserves caller layout, accessible title, callbacks and
     width: 560,
     panelRef: (node) => { panel = node },
     className: 'contract-standard-modal',
-    centered: true,
     okText: '执行检查',
     onOk: () => { confirmed += 1 },
     onCancel: () => { cancelled += 1 },
@@ -50,6 +49,7 @@ test('standard AppModal preserves caller layout, accessible title, callbacks and
   }
   await render()
   const dialog = document.querySelector('.contract-standard-modal')
+  assert(dialog.closest('.app-modal-viewport .ant-modal-wrap.ant-modal-centered'))
   assert.equal(dialog.style.width, '560px')
   assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, '共享标准弹窗')
   assert.equal(dialog.querySelector('.ant-modal-body').style.padding, '17px')

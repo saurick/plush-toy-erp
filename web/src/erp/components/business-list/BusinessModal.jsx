@@ -12,7 +12,6 @@ export default function BusinessModal({
   size = 'localAction',
   width,
   className,
-  centered = true,
   maskClosable = true,
   keyboard = true,
   closable = true,
@@ -118,7 +117,6 @@ export default function BusinessModal({
   return (
     <Modal
       {...props}
-      centered={centered}
       maskClosable={!busy && maskClosable}
       keyboard={!busy && keyboard}
       closable={!busy && closable}
