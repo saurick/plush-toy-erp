@@ -222,7 +222,7 @@ export function openTaskTableRow(event, task, onOpenTask) {
 
 export function TaskLane({ lane, keyword = '', loading = false, sort, onSort, onOpenTask, emptyText, snapshotAt }) {
   const tableRef = React.useRef(null)
-  const sticky = useBusinessListStickyHeader(tableRef, true)
+  const { sticky, railToggle } = useBusinessListStickyHeader(tableRef, true)
   const nowMs = snapshotAt ? snapshotAt * 1000 : undefined
   return (
     <section
@@ -231,6 +231,7 @@ export function TaskLane({ lane, keyword = '', loading = false, sort, onSort, on
       aria-label={lane.title}
       aria-busy={loading}
     >
+      {railToggle}
       <Table
         className="erp-work-center-table"
         sticky={sticky}

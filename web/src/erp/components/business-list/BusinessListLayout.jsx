@@ -1520,7 +1520,7 @@ export function BusinessDataTable({
   const toolbar = React.useContext(BusinessToolbarContext)
   const { taskBusiness } = useBusinessPageContext() || {}
   const tableCardRef = React.useRef(null)
-  const sticky = useBusinessListStickyHeader(tableCardRef, !taskBusiness && !scroll?.y, toolbar?.toolbarRef)
+  const { sticky, railToggle } = useBusinessListStickyHeader(tableCardRef, !taskBusiness && !scroll?.y, toolbar?.toolbarRef)
   const selectionContext = React.useContext(BusinessSelectionAvailabilityContext)
   const setSelectionAvailability = selectionContext?.setSelectionAvailability
   const selectionOwner = React.useId()
@@ -1604,12 +1604,15 @@ export function BusinessDataTable({
   }
 
   return (
-    <Card ref={tableCardRef} className={joinClassNames('erp-business-data-table-card erp-business-module-table-card', sticky && 'erp-business-data-table-card--sticky')} onClickCapture={captureRowClick} onDoubleClickCapture={captureRowClick}>
-      {tableHeader ? (
-        <div className="erp-business-data-table-card__header">{tableHeader}</div>
-      ) : null}
-      {renderedTable}
-    </Card>
+    <>
+      {railToggle}
+      <Card ref={tableCardRef} className={joinClassNames('erp-business-data-table-card erp-business-module-table-card', sticky && 'erp-business-data-table-card--sticky')} onClickCapture={captureRowClick} onDoubleClickCapture={captureRowClick}>
+        {tableHeader ? (
+          <div className="erp-business-data-table-card__header">{tableHeader}</div>
+        ) : null}
+        {renderedTable}
+      </Card>
+    </>
   )
 }
 

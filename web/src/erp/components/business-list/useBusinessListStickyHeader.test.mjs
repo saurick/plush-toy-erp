@@ -38,7 +38,8 @@ test('桌面首次挂载保留表体，测量只更新吸顶偏移且不重复�
     return h('span', { 'data-body': true }, '业务记录')
   }
   function Fixture() {
-    sticky = useBusinessListStickyHeader(cardRef, true)
+    const result = useBusinessListStickyHeader(cardRef, true)
+    sticky = result.sticky
     return h(sticky ? 'section' : 'div', null, h(Body))
   }
   const render = (visible) => ui.render(h(OverlayScopeContext.Provider, { value: { visible } }, h(Fixture)))

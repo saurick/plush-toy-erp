@@ -114,7 +114,7 @@ export default function ApprovalResponsibilityPanel({
   const [loadError, setLoadError] = useState('')
   const [settings, setSettings] = useState(null)
   const tableCardRef = useRef(null)
-  const sticky = useBusinessListStickyHeader(
+  const { sticky, railToggle } = useBusinessListStickyHeader(
     tableCardRef,
     active && Boolean(settings)
   )
@@ -543,6 +543,7 @@ export default function ApprovalResponsibilityPanel({
       loading={loading}
       aria-busy={saving}
     >
+      {railToggle}
       {loadError ? (
         <Alert
           type="error"

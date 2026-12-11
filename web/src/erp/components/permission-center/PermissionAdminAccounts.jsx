@@ -103,7 +103,7 @@ export default function PermissionAdminAccounts({
   const modal = useModal()
   const outletContext = useOutletContext()
   const tableCardRef = useRef(null)
-  const sticky = useBusinessListStickyHeader(tableCardRef, active)
+  const { sticky, railToggle } = useBusinessListStickyHeader(tableCardRef, active)
 
   const [creating, setCreating] = useState(false)
   const passwordResetPendingRef = useRef(false)
@@ -980,6 +980,7 @@ export default function PermissionAdminAccounts({
       className={`erp-permission-section erp-permission-section--admins${sticky ? ' erp-business-data-table-card--sticky' : ''}`}
       variant="borderless"
     >
+      {railToggle}
       {toolbarContainer
         ? active
           ? createPortal(accountToolbar, toolbarContainer)

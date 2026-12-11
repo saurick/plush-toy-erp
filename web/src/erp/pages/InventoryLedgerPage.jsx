@@ -206,7 +206,7 @@ export default function InventoryLedgerPage() {
   const outletContext = useBusinessPageContext()
   const InventoryTable = outletContext?.taskBusiness ? BusinessDataTable : Table
   const tableCardRef = useRef(null)
-  const sticky = useBusinessListStickyHeader(tableCardRef, !outletContext?.taskBusiness)
+  const { sticky, railToggle } = useBusinessListStickyHeader(tableCardRef, !outletContext?.taskBusiness)
   const taskStock = outletContext?.taskCommand?.kind === 'inventory' ? outletContext.taskCommand.selected : null
   const navigate = useBusinessNavigate()
   const [searchParams, setSearchParams] = useBusinessSearchParams()
@@ -1796,6 +1796,7 @@ export default function InventoryLedgerPage() {
             </SelectionActionBar>
           </BusinessOperationPanel>
 
+          {railToggle}
           <BusinessSwitchContent pending={viewSwitchPending}>
             <Card ref={tableCardRef} className={`erp-business-data-table-card erp-business-module-table-card${sticky ? ' erp-business-data-table-card--sticky' : ''}`} onClickCapture={inventoryRecordOpen.onClickCapture} onDoubleClickCapture={inventoryRecordOpen.onDoubleClickCapture}>
               <BusinessViewPanels activeView={activeView === VIEW_BALANCES && balanceDisplay === 'distribution' ? 'distribution' : activeView} views={outletContext?.taskBusiness ? [] : [VIEW_BALANCES, VIEW_LOTS, VIEW_TXNS, 'distribution']}>

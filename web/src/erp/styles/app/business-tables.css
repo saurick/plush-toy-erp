@@ -1696,6 +1696,10 @@
   display: flow-root;
 }
 
+[data-erp-list-operation-layout='side'][data-erp-list-operation-collapsed] {
+  --erp-list-rail-width: 40px;
+}
+
 [data-erp-list-operation-layout='side'] > [data-erp-list-operation-rail] {
   position: sticky;
   z-index: 5;
@@ -1706,6 +1710,28 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
+}
+
+.erp-list-operation-rail__control {
+  display: none;
+}
+
+[data-erp-list-operation-rail] > .erp-list-operation-rail__control {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding-inline: 3px;
+  background: var(--erp-surface-bg);
+}
+
+[data-erp-list-operation-collapsed] > [data-erp-list-operation-rail] > .erp-list-operation-rail__control {
+  justify-content: center;
+}
+
+[data-erp-list-operation-collapsed] > [data-erp-list-operation-rail] > :not(.erp-list-operation-rail__control) {
+  display: none;
 }
 
 [data-erp-list-operation-layout='side'] > :not(:first-child) {

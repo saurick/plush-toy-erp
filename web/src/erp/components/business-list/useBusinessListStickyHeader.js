@@ -1,4 +1,7 @@
-import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react'
+import { createElement, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { MenuFoldOutlined, MenuUnfoldOutlined } from '@ant-design/icons'
+import { Button } from 'antd'
 import { useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import { ERPThemeContext } from '@/common/theme/erpThemeContext.jsx'
 import { useBusinessSplit } from './BusinessSplitContext.jsx'
@@ -52,12 +55,16 @@ function restoreReadingPosition(position, card, container) {
 // horizontal header/body synchronization. Dialog and bounded tables stay local.
 export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef) {
   const visible = useOverlayScope()?.visible !== false
-  const splitOpen = useBusinessSplit()?.open === true
+  const split = useBusinessSplit()
+  const splitOpen = split?.open === true
+  const registerBeforeCollapse = splitOpen && split.side === 'left' ? split.registerBeforeCollapse : undefined
   const preferSide = useContext(ERPThemeContext)?.appearance?.listOperationLayout === 'side'
   const preferSideRef = useRef(preferSide)
   const scheduleRef = useRef(null)
   const restoreAfterCommit = useRef(null)
   const lastReadingPosition = useRef(null)
+  const [railCollapsed, setRailCollapsed] = useState(false)
+  const [railControl, setRailControl] = useState(null)
   const getContainer = useCallback(
     () => cardRef.current?.closest(splitOpen ? '.erp-split-pane' : '.erp-admin-content') || window,
     [cardRef, splitOpen]
@@ -100,6 +107,7 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
     let restoreFrame = 0
     let readingFrame = 0
     let side = false
+    let mountedControl = null
     const previousReading = lastReadingPosition.current
     let changedContainer = previousReading?.card === card && previousReading.container !== container
     let readingPosition = changedContainer ? previousReading.position : null
@@ -131,6 +139,17 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
         restorePosition()
       })
     }
+    const syncRailCollapsed = (collapsed) => {
+      if (mountedControl.host.parentElement !== operationRail.rail ||
+        operationRail.scope.hasAttribute('data-erp-list-operation-collapsed') === collapsed) return
+      if (side && !changedContainer) readingPosition ??= captureReadingPosition(card, container)
+      operationRail.scope.toggleAttribute('data-erp-list-operation-collapsed', collapsed)
+      if (side && readingPosition && !restoreAfterCommit.current) {
+        cancelAnimationFrame(restoreFrame)
+        restoreFrame = 0
+        restorePosition()
+      }
+    }
     const measure = () => {
       frame = 0
       const paneHeight = container.clientHeight
@@ -156,6 +175,13 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
         if (side) {
           operationRail.scope.dataset.erpListOperationLayout = 'side'
           operationRail.rail.dataset.erpListOperationRail = ''
+          if (!mountedControl) {
+            const host = document.createElement('div')
+            host.className = 'erp-list-operation-rail__control'
+            operationRail.rail.prepend(host)
+            mountedControl = { host, syncRailCollapsed }
+            setRailControl(mountedControl)
+          }
         } else {
           delete operationRail.scope.dataset.erpListOperationLayout
           delete operationRail.rail.dataset.erpListOperationRail
@@ -202,6 +228,7 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
     observer.observe(container)
     if (operationRail) observer.observe(operationRail.scope)
     container.addEventListener('scroll', rememberReadingPosition, { passive: true })
+    const unregisterBeforeCollapse = registerBeforeCollapse?.(saveReadingPosition)
     desktop.addEventListener('change', schedule)
     scheduleRef.current = schedule
     measure()
@@ -211,9 +238,15 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
       cancelAnimationFrame(restoreFrame)
       cancelAnimationFrame(readingFrame)
       container.removeEventListener('scroll', rememberReadingPosition)
+      unregisterBeforeCollapse?.()
       desktop.removeEventListener('change', schedule)
       scheduleRef.current = null
       restoreAfterCommit.current = null
+      if (mountedControl) {
+        mountedControl.host.remove()
+        operationRail.scope.removeAttribute('data-erp-list-operation-collapsed')
+        setRailControl((current) => current === mountedControl ? null : current)
+      }
       if (side) {
         delete operationRail.scope.dataset.erpListOperationLayout
         delete operationRail.rail.dataset.erpListOperationRail
@@ -221,7 +254,20 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
       }
       page.style.removeProperty('--erp-list-scroll-padding')
     }
-  }, [cardRef, enabled, toolbarRef, getContainer, visible])
+  }, [cardRef, enabled, toolbarRef, getContainer, registerBeforeCollapse, visible])
 
-  return sticky
+  useLayoutEffect(() => {
+    railControl?.syncRailCollapsed(railCollapsed)
+  }, [railControl, railCollapsed])
+
+  const label = railCollapsed ? '展开操作区' : '收起操作区'
+  const railToggle = railControl ? createPortal(createElement(Button, {
+    type: 'text',
+    icon: createElement(railCollapsed ? MenuUnfoldOutlined : MenuFoldOutlined, { 'aria-hidden': true }),
+    'aria-label': label,
+    'aria-expanded': !railCollapsed,
+    title: label,
+    onClick: () => setRailCollapsed((current) => !current),
+  }), railControl.host) : null
+  return { sticky, railToggle }
 }

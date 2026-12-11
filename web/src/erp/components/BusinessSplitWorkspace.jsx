@@ -65,6 +65,12 @@ function BusinessSplitWorkspace({
   const workspaceID = useId()
   const leftPaneRef = useRef(null)
   const rightPaneRef = useRef(null)
+  const beforeCollapse = useRef(new Set())
+  const registerBeforeCollapse = useCallback((handler) => {
+    const handlers = beforeCollapse.current
+    handlers.add(handler)
+    return () => { handlers.delete(handler) }
+  }, [])
   const emptyTitleFocusPending = useRef(false)
   useEffect(() => {
     const clearDropTargets = () => {
@@ -370,7 +376,7 @@ rightAllowed: rightAccess?.allowed,
       input.focus({ preventScroll: true })
     }
   }, [open, activeSide, rightLocation, rightVisible, rightOverlayGuard])
-  const paneContext = useMemo(() => ({ handlingNavigation: true, open, visible: leftVisible, active: activeSide === 'left', side: 'left', scope: `${workspaceID.replace(/:/gu, '')}-left`, openRelatedCreate: (request) => openRelatedCreate('left', request), relatedCreate: relatedCreates.left, completeRelatedCreate: (id, record) => completeRelatedCreate('left', id, record), cancelRelatedCreate: (id) => cancelRelatedCreate('left', id) }), [open, workspaceID, leftVisible, activeSide, openRelatedCreate, relatedCreates.left, completeRelatedCreate, cancelRelatedCreate])
+  const paneContext = useMemo(() => ({ handlingNavigation: true, open, visible: leftVisible, active: activeSide === 'left', side: 'left', scope: `${workspaceID.replace(/:/gu, '')}-left`, registerBeforeCollapse, openRelatedCreate: (request) => openRelatedCreate('left', request), relatedCreate: relatedCreates.left, completeRelatedCreate: (id, record) => completeRelatedCreate('left', id, record), cancelRelatedCreate: (id) => cancelRelatedCreate('left', id) }), [open, workspaceID, leftVisible, activeSide, registerBeforeCollapse, openRelatedCreate, relatedCreates.left, completeRelatedCreate, cancelRelatedCreate])
   const rightPaneContext = useMemo(() => ({ ...paneContext, visible: rightVisible, active: activeSide === 'right', side: 'right', scope: `${workspaceID.replace(/:/gu, '')}-right`, openRelatedCreate: (request) => openRelatedCreate('right', request), relatedCreate: relatedCreates.right, completeRelatedCreate: (id, record) => completeRelatedCreate('right', id, record), cancelRelatedCreate: (id) => cancelRelatedCreate('right', id) }), [paneContext, rightVisible, activeSide, workspaceID, openRelatedCreate, relatedCreates.right, completeRelatedCreate, cancelRelatedCreate])
   const rightActions = useMemo(() => ({
     ...inheritedActions,
@@ -406,7 +412,11 @@ rightAllowed: rightAccess?.allowed,
   const changeLeftWidth = useCallback((value) => {
     if (typeof value === 'number' && value >= 32 && value <= 68) setSizes(swapped ? [100 - value, value] : [value, 100 - value])
   }, [swapped])
-  const collapseSplit = useCallback(() => { onOpenChange(false); focusPane('left') }, [onOpenChange, focusPane])
+  const collapseSplit = useCallback(() => {
+    for (const capture of beforeCollapse.current) capture()
+    onOpenChange(false)
+    focusPane('left')
+  }, [onOpenChange, focusPane])
   const sharedHeader = useMemo(() => ({ open, width: Math.round(sizes[swapped ? 1 : 0]), defaultWidth: DEFAULT_LEFT_WIDTH, isDefaultWidth: Math.abs(sizes[swapped ? 1 : 0] - DEFAULT_LEFT_WIDTH) < 0.001, onWidthChange: changeLeftWidth, canSwap: Boolean(rightLocation && rightAccess?.allowed), onSwap: swapPanes }), [open, sizes, swapped, changeLeftWidth, rightLocation, rightAccess?.allowed, swapPanes])
   const leftHeader = useMemo(() => ({ ...sharedHeader, label: paneLabel('left'), visible: leftVisible, path: leftAccess.entry?.path || location.pathname, options: choices, onNavigate: selectLeftPage, onClose: narrow ? collapseSplit : null, showLayout: true }), [sharedHeader, paneLabel, leftVisible, leftAccess, location.pathname, choices, selectLeftPage, narrow, collapseSplit])
   const rightHeader = useMemo(() => ({ ...sharedHeader, label: paneLabel('right'), visible: rightVisible, path: rightLocation ? rightAccess?.allowed ? rightAccess.entry.path : rightLocation.pathname : undefined, options: availableChoices, onNavigate: selectRightPage, onClear: rightLocation ? clearRightPage : null, onClose: collapseSplit, showLayout: narrow || !leftAccess.allowed || Boolean(leftAccess.guarded) }), [sharedHeader, paneLabel, rightVisible, rightLocation, rightAccess, availableChoices, selectRightPage, clearRightPage, collapseSplit, narrow, leftAccess])
