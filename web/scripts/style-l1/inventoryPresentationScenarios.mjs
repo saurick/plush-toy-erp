@@ -1,4 +1,6 @@
 import { writeFile } from 'node:fs/promises'
+import { expect } from 'playwright/test'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { createWarehouseEntryStabilityScenarios } from './warehouseEntryStabilityScenarios.mjs'
 import { createBusinessToolbarCompositionScenarios } from './businessToolbarCompositionScenarios.mjs'
 import { selectWarehouseView } from './warehouseNavigationActions.mjs'
@@ -96,7 +98,7 @@ export function createInventoryPresentationScenarios(deps) {
         const selector = '.erp-business-module-view-tabs'
         const navigation = page.locator(selector)
         await navigation.getByRole('tab', { name: '出货单', exact: true, selected: true }).waitFor()
-        assert.deepEqual(await navigation.getByRole('tab').allTextContents(), ['销售出货', '生产领料', '委外发料', '库存预留'])
+        assert.deepEqual(await navigation.getByRole('tab').allTextContents(), ['出货单', '生产领料', '委外发料', '库存预留'])
         const style = await navigation.evaluate((root) => {
           const tab = getComputedStyle(root.querySelector('[aria-selected="true"]'))
           return { border: tab.borderTopWidth, background: tab.backgroundColor, marker: getComputedStyle(root, '::before').boxShadow }
@@ -115,7 +117,7 @@ export function createInventoryPresentationScenarios(deps) {
         await navigation.getByRole('tab', { name: '生产领料', selected: true }).waitFor()
         assert.equal(await navigation.getByRole('tab', { selected: true }).getAttribute('tabindex'), '0')
         assert.equal(await navigation.locator('[role="tab"][tabindex="0"]').count(), 1)
-        await selectWarehouseView(page, '销售出货')
+        await selectWarehouseView(page, '出货单')
         await page.waitForFunction((selector) => {
           const root = document.querySelector(selector)
           const selected = root.querySelector('[aria-selected="true"]')
@@ -146,6 +148,92 @@ export function createInventoryPresentationScenarios(deps) {
         assert.ok(narrow.selectedVisible, `键盘切到最后分类时应自动滚入可视区: ${JSON.stringify(narrow)}`)
         await assertNoHorizontalOverflow(page, 'warehouse-category-tabs-narrow')
         await writeFile(path.join(outputDir, 'warehouse-category-tabs.json'), JSON.stringify({ motion, narrow }, null, 2))
+      },
+    },
+    {
+      name: 'warehouse-category-horizontal-scroll',
+      path: '/erp/warehouse/inventory?view=lots',
+      auth: 'admin',
+      effectiveSession: customerRuntimeEffectiveSession,
+      adminProfile: { erp_preferences: { appearance: { listOperationLayout: 'side' } } },
+      viewport: { width: 1920, height: 900 },
+      deviceScaleFactor: 2,
+      verify: async (page) => {
+        const tabs = page.getByRole('tablist', { name: '库存查询分类', exact: true })
+        const tab = (name) => tabs.getByRole('tab', { name, exact: true })
+        const rail = page.locator('[data-erp-list-operation-rail]')
+        const position = () => tabs.evaluate((node) => node.scrollLeft)
+        const track = () => tabs.evaluate((node) => {
+          const style = getComputedStyle(node)
+          return { width: node.clientWidth, content: node.scrollWidth, overflow: style.overflowX, scrollbar: style.scrollbarWidth }
+        })
+        const assertHiddenTrack = async (overflowRequired) => {
+          const metrics = await track()
+          assert.equal(metrics.overflow, 'auto')
+          assert.equal(metrics.scrollbar, 'none')
+          if (overflowRequired) assert(metrics.content > metrics.width + 1, `场景必须真的可横向滚动：${JSON.stringify(metrics)}`)
+          return metrics
+        }
+
+        await rail.waitFor()
+        await expect(tab('库存批次')).toHaveAttribute('aria-selected', 'true')
+        await waitForFiniteAnimations(page)
+        const side = await assertHiddenTrack(true)
+        await tabs.screenshot({ path: path.join(outputDir, 'warehouse-category-scroll-side.png') })
+        const box = await tabs.boundingBox()
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.wheel(220, 0)
+        await expect.poll(position).toBeGreaterThan(1)
+        await page.mouse.wheel(-220, 0)
+        await expect.poll(position).toBe(0)
+        assert.equal(await tabs.evaluate((node) => node.dispatchEvent(
+          new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true })
+        )), true, '普通纵向滚轮继续交给页面')
+        await page.keyboard.down('Shift')
+        try {
+          await page.mouse.wheel(0, 220)
+          await expect.poll(position).toBeGreaterThan(1)
+          await page.mouse.wheel(0, -220)
+          await expect.poll(position).toBe(0)
+        } finally {
+          await page.keyboard.up('Shift')
+        }
+
+        const first = await tab('库存余额').boundingBox()
+        const start = first.x + first.width * 0.75
+        const y = first.y + first.height / 2
+        await page.mouse.move(start, y)
+        await page.mouse.down()
+        await page.mouse.move(start - 65, y, { steps: 6 })
+        await expect(tabs).toHaveAttribute('data-scroll-dragging', 'true')
+        await page.mouse.up()
+        await expect.poll(position).toBeGreaterThan(1)
+        await expect(tabs).not.toHaveAttribute('data-scroll-dragging', 'true')
+        await expect(tab('库存批次')).toHaveAttribute('aria-selected', 'true')
+        await tab('库存余额').click()
+        await expect(tab('库存余额')).toHaveAttribute('aria-selected', 'true')
+
+        await page.setViewportSize({ width: 320, height: 900 })
+        await rail.waitFor({ state: 'detached' })
+        const narrow = await assertHiddenTrack(true)
+        await tab('库存余额').press('End')
+        await expect(tab('库存变动记录')).toHaveAttribute('aria-selected', 'true')
+        await expect.poll(position).toBeGreaterThan(1)
+        await waitForFiniteAnimations(page)
+        const last = await tab('库存变动记录').boundingBox()
+        const narrowBox = await tabs.boundingBox()
+        assert(last.x >= narrowBox.x - 1 && last.x + last.width <= narrowBox.x + narrowBox.width + 1, '键盘选中项完整滚入可视区')
+        await tabs.screenshot({ path: path.join(outputDir, 'warehouse-category-scroll-narrow.png') })
+
+        await page.setViewportSize({ width: 1920, height: 900 })
+        await page.getByRole('button', { name: '分栏', exact: true }).click()
+        await page.locator('.erp-split-pane--left').getByRole('tablist', { name: '库存查询分类', exact: true }).waitFor()
+        await rail.waitFor({ state: 'detached' })
+        const split = await assertHiddenTrack(false)
+        await page.getByRole('button', { name: '收起分栏', exact: true }).click()
+        await rail.waitFor()
+        await expect(tab('库存变动记录')).toHaveAttribute('aria-selected', 'true')
+        await writeFile(path.join(outputDir, 'warehouse-category-scroll.json'), JSON.stringify({ side, narrow, split }, null, 2))
       },
     },
     {

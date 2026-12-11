@@ -32,6 +32,7 @@ export function BusinessModuleViewTabs({ navigation, onPendingChange }) {
   }
   return (
     <TabList
+      horizontalScroll
       className="erp-business-module-view-tabs"
       aria-label={navigation.label}
       value={viewSwitch.selected}

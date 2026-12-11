@@ -7,3 +7,9 @@
 .erp-horizontal-scroll::-webkit-scrollbar {
   display: none;
 }
+
+.erp-horizontal-scroll[data-scroll-dragging],
+.erp-horizontal-scroll[data-scroll-dragging] > [role='tab'] {
+  cursor: grabbing;
+  user-select: none;
+}

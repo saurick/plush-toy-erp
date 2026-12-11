@@ -1,4 +1,5 @@
 import React from 'react'
+import useHorizontalScrollInput from '../scroll/useHorizontalScrollInput.js'
 import useSlidingIndicator from './useSlidingIndicator'
 
 export default function SlidingTabList({
@@ -11,6 +12,7 @@ export default function SlidingTabList({
   onReselect,
   block = false,
   boxed = false,
+  horizontalScroll = false,
   disabled = false,
   ...props
 }) {
@@ -19,6 +21,7 @@ export default function SlidingTabList({
     selectedSelector: ':scope > [role="tab"][aria-selected="true"]',
     revealSelected: Boolean(options),
   })
+  useHorizontalScrollInput(ref, horizontalScroll)
   const content = options ? options.map((option) => (
     <button
       key={option.value}
@@ -44,7 +47,7 @@ export default function SlidingTabList({
       ref={ref}
       role="tablist"
       tabIndex={-1}
-      className={`erp-sliding-tab-list ${options ? (boxed ? 'erp-navigation-tabs--boxed erp-navigation-tabs--options' : 'erp-navigation-tabs erp-navigation-tabs--options') : ''} ${block ? 'erp-navigation-tabs--block' : ''} ${className}`}
+      className={`erp-sliding-tab-list ${options ? (boxed ? 'erp-navigation-tabs--boxed erp-navigation-tabs--options' : 'erp-navigation-tabs erp-navigation-tabs--options') : ''} ${block ? 'erp-navigation-tabs--block' : ''} ${horizontalScroll ? 'erp-horizontal-scroll' : ''} ${className}`}
       onKeyDown={(event) => {
         onKeyDown?.(event)
         if (event.defaultPrevented) return

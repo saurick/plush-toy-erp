@@ -193,9 +193,12 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
 
 .erp-navigation-tabs--options {
   display: inline-flex;
+  vertical-align: top;
+}
+
+.erp-navigation-tabs--options:not(.erp-horizontal-scroll) {
   overflow-x: auto;
   scrollbar-width: thin;
-  vertical-align: top;
 }
 
 .erp-navigation-tabs--options.erp-navigation-tabs--block {
