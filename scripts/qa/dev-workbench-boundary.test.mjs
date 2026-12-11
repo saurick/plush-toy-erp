@@ -339,6 +339,8 @@ const commonSamplePresentationDependencies = [
   "web/src/common/components/navigation/SlidingSegmented.jsx",
   "web/src/common/components/navigation/SlidingTabList.jsx",
   "web/src/common/components/navigation/useSlidingIndicator.js",
+  "web/src/common/components/scroll/useHorizontalScrollInput.js",
+  "web/src/common/components/scroll/horizontalScroll.css",
   "web/src/common/components/select/AppSelect.jsx",
   "web/src/common/components/select/app-select.css",
   "web/src/common/components/empty/AppEmpty.jsx",
@@ -360,8 +362,28 @@ const commonSamplePresentationDependencies = [
   "server/internal/unitpolicy/units.json",
 ];
 const allowedERPImportsByFile = new Map([
+  ["web/src/dev-workbench/config/devERPDesignPreview.mjs", new Set(["config/appRegistry.mjs"])],
+  ["web/src/dev-workbench/erp-preview/entry.jsx", new Set(["styles/app.css"])],
+  ["web/src/dev-workbench/erp-preview/previewAccounts.mjs", new Set(["config/appRegistry.mjs", "config/seedData.mjs"])],
+  ["web/src/dev-workbench/erp-preview/previewBusinessFixtures.mjs", new Set([
+    "utils/masterDataOrderView.mjs",
+    "utils/lifecycleScope.mjs",
+    "utils/numeric20Scale6.mjs",
+  ])],
+  ["web/src/dev-workbench/erp-preview/previewUnits.mjs", new Set([
+    "utils/masterDataOrderView.mjs",
+    "utils/lifecycleScope.mjs",
+    "utils/referencePagination.mjs",
+    "utils/unitQuantity.mjs",
+  ])],
+  ["web/src/dev-workbench/pages/DevIntegrationPage.jsx", new Set(["utils/csvExport.mjs"])],
+  ["web/src/dev-workbench/pages/DevPermissionRelationshipsPage.jsx", new Set(["utils/roleKeys.mjs"])],
+  ["web/src/dev-workbench/components/DevUIDesignTaskFilterDemo.jsx", new Set([
+    "utils/workflowTaskCalendar.mjs",
+  ])],
   ["web/src/dev-workbench/components/DevSupplementalHelpExample.jsx", new Set([
     "components/help/BusinessContextHelp",
+    "components/production-orders/ProductionRouteHelp.jsx",
     "components/business-list/BusinessTextArea.jsx",
   ])],
   ["web/src/dev-workbench/components/DevProductImagePreviewExample.jsx", new Set([
@@ -420,7 +442,7 @@ const allowedERPImportsByFile = new Map([
   ])],
   ["web/src/dev-workbench/config/devFlowActionRules.mjs", new Set(["utils/workflowTaskActionFlow.mjs"])],
   ["web/src/dev-workbench/config/devPermissionRelationshipGraph.mjs", new Set(["utils/rolePermissionPolicy.mjs"])],
-  ["web/src/dev-workbench/config/devRoleResponsibilities.mjs", new Set(["utils/rolePermissionPolicy.mjs"])],
+  ["web/src/dev-workbench/config/devRoleResponsibilities.mjs", new Set(["utils/rolePermissionPolicy.mjs", "utils/roleKeys.mjs"])],
   [
     "web/src/dev-workbench/components/DevUIBusinessExamples.jsx",
     businessSamplePresentationImports,
@@ -479,6 +501,9 @@ const allowedERPImportsByFile = new Map([
     "web/src/dev-workbench/components/DevControlStandards.jsx",
     new Set([
       "components/business-list/BusinessListLayout.jsx",
+      "components/workflow/WorkflowTaskStepNavigation.jsx",
+      "utils/workflowTaskActionFlow.mjs",
+      "utils/workflowTaskReceipt.mjs",
       "utils/businessProgress.mjs",
       "mobile/components/MobileFilterPopover.jsx",
       "mobile/components/MobileFilterChoices.jsx",
@@ -557,7 +582,7 @@ const allowedERPImportsByFile = new Map([
   ],
   [
     "web/src/dev-workbench/components/flow-state/FinanceRulesView.jsx",
-    new Set(["components/business-list/BusinessDateInputs.jsx"]),
+    new Set(["components/business-list/BusinessDateInputs.jsx", "utils/numeric20Scale6.mjs"]),
   ],
   [
     "web/src/dev-workbench/config/devUIDesign.test.mjs",
@@ -574,7 +599,7 @@ const allowedERPImportsByFile = new Map([
   ],
   [
     "web/src/dev-workbench/config/devPermissionNavigation.test.mjs",
-    new Set(["config/seedData.mjs"]),
+    new Set(["config/seedData.mjs", "utils/mobileRolePermissions.mjs"]),
   ],
   [
     "web/src/dev-workbench/config/devPermissionNavigation.mjs",
@@ -584,6 +609,7 @@ const allowedERPImportsByFile = new Map([
       "config/customerMenuConfig.mjs",
       "utils/businessModuleGroups.mjs",
       "utils/historyRecordCatalog.mjs",
+      "utils/mobileRolePermissions.mjs",
     ]),
   ],
   [
@@ -746,15 +772,14 @@ test("dev workbench boundary: ERP imports stay on explicit adapters and presenta
     .filter((file) => /\.(?:js|jsx|mjs)$/u.test(file))
     .map((file) => ({ file, source: read(file) }));
 
+  const unapproved = [];
   for (const { file, source } of workbenchSources) {
     for (const specifier of listERPImports(source)) {
       assert.doesNotMatch(specifier, /(?:^|\/)erp\/api\//u, `${file} must use shared API clients`);
-      assert(
-        isAllowedERPImport(file, specifier),
-        `${file} imports non-approved ERP internals: ${specifier}`,
-      );
+      if (!isAllowedERPImport(file, specifier)) unapproved.push(`${file}: ${specifier}`);
     }
   }
+  assert.deepEqual(unapproved, [], "Workbench imports must use approved ERP adapters and presentation samples");
 });
 
 test("shared API clients are independent of both application directories", () => {

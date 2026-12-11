@@ -45,6 +45,7 @@ const observatoryPageSource = readFileSync(
 const EXPECTED_FLOW_KEYS = [
   'source.engineering_material_request',
   'source.sales_order',
+  'source.sales_order_delivery_change',
   'source.purchase_order',
   'source.outsourcing_order',
   'source.production_order',
@@ -440,7 +441,7 @@ test('devFlowStateCatalog: 覆盖清单固定为 34 个当前对象', () => {
     DEV_FLOW_STATE_CATALOG.flows.map((flow) => flow.key),
     EXPECTED_FLOW_KEYS
   )
-  assert.equal(new Set(EXPECTED_FLOW_KEYS).size, 34)
+  assert.equal(new Set(EXPECTED_FLOW_KEYS).size, 35)
 
   for (const flow of DEV_FLOW_STATE_CATALOG.flows) {
     assert.equal(flow.runtimeAuthority, 'backend_domain_contract')
@@ -1103,7 +1104,7 @@ test('devFlowStateCatalog: 搜索和筛选返回新对象且不改原目录', ()
     )?.scopeKey,
     'source_document'
   )
-  assert.equal(DEV_FLOW_STATE_CATALOG.flows.length, 34)
+  assert.equal(DEV_FLOW_STATE_CATALOG.flows.length, 35)
 })
 
 test('devFlowStateCatalog: 生产异常决策与执行状态属于同一来源单据且分流执行路径明确', () => {

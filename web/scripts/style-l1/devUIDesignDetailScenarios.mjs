@@ -51,7 +51,7 @@ export function createDevUIDesignDetailScenarios({
         await clear.click()
         await filters.waitFor({ state: 'hidden' })
         assert(await focused(clearExample.getByRole('button', { name: '筛选', exact: true })))
-        assert.equal(await clearExample.getByRole('textbox', { name: '示例搜索词' }).inputValue(), '毛绒')
+        assert.equal(await clearExample.getByRole('searchbox', { name: '示例搜索词' }).inputValue(), '毛绒')
         assert.equal(await clearExample.getByRole('button', { name: '风险', exact: true }).getAttribute('aria-pressed'), 'true')
         await clearExample.getByRole('button', { name: '筛选', exact: true }).click()
         await filters.getByRole('button', { name: '采购订单', exact: true }).click()

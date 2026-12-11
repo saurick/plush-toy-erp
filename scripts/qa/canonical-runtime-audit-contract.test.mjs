@@ -38,7 +38,7 @@ test("experimental audit reports broad hits without blocking", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "plush-canonical-audit-"));
   try {
     await mkdir(path.join(root, "server/internal/biz"), { recursive: true });
-    await mkdir(path.join(root, "docs/architecture"), { recursive: true });
+    await mkdir(path.join(root, "docs/business"), { recursive: true });
     await writeFile(
       path.join(root, "server/internal/biz/example.go"),
       "package biz\nconst LegacyStatus = \"old\"\n",

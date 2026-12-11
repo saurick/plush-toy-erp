@@ -889,9 +889,12 @@ export const BUSINESS_RULE_DIAGRAMS = Object.freeze({
   admission --> snapshot["同一只读快照核对集合与预算"]
   snapshot --> limit{"行数与数据体积在预算内"}
   limit -->|是| complete["读取完整结果与派生数量"]
-  limit -->|否| reject["整次拒绝，不返回部分结果"]
+  limit budgetExceeded@-.->|"否"| reject["整次拒绝，不返回部分结果"]
   complete --> release["关闭事务并释放名额"]
-  reject --> release`,
+  reject --> release
+
+  class reject diagramBranch
+  class budgetExceeded diagramWarningWire`,
   },
   boundary: {
     label: '协同办理与事实过账边界',
@@ -902,7 +905,9 @@ export const BUSINESS_RULE_DIAGRAMS = Object.freeze({
   event --> done["协同完成"]
   type -->|领域命令| domain["校验业务权限、来源与状态"]
   domain --> transaction["领域事务写入事实与审计"]
-  transaction --> posted["事实过账"]`,
+  transaction --> posted["事实过账"]
+
+  class domain,transaction,posted diagramFocus`,
   },
   transaction: {
     label: '原子写入与失败恢复',
@@ -911,22 +916,28 @@ export const BUSINESS_RULE_DIAGRAMS = Object.freeze({
   tx --> write["写入约定事实与审计"]
   write --> result{"全部成功"}
   result -->|是| commit["提交事务"]
-  result -->|否| rollback["完整回滚"]
+  result writeFailed@-.->|"否"| rollback["完整回滚"]
   commit --> response["返回固定结果"]
   rollback --> retry["核对原因后用同一意图重试"]
-  retry --> request`,
+  retry --> request
+
+  class rollback,retry diagramBranch
+  class writeFailed diagramWarningWire`,
   },
   quantity: {
     label: '数量真源与最终对账',
     chart: `flowchart LR
   input["来源数量与单位精度"] --> rule["按正式业务口径计算"]
   rule --> check{"精度与累计上限有效"}
-  check -->|否| reject["拒绝并保持原事实"]
+  check invalidQuantity@-.->|"否"| reject(["拒绝并保持原事实"])
   check -->|是| lock["事务内锁定并重读来源"]
   lock --> validate{"重算后仍满足约束"}
-  validate -->|否| reject
+  validate invalidAfterLock@-.->|"否"| reject
   validate -->|是| post["写入事实与数量快照"]
-  post --> reconcile["读回余额、流水与累计量"]`,
+  post --> reconcile["读回余额、流水与累计量"]
+
+  class reject diagramBranchTerminal
+  class invalidQuantity,invalidAfterLock diagramWarningWire`,
   },
   concurrency: {
     label: '并发、版本冲突与幂等重放',
@@ -934,10 +945,15 @@ export const BUSINESS_RULE_DIAGRAMS = Object.freeze({
   intent["请求身份与业务意图"] --> guard["锁、版本及唯一约束"]
   guard --> replay{"已有同键结果"}
   replay -->|同意图| original["返回原结果"]
-  replay -->|不同意图| conflict["拒绝冲突"]
+  replay intentConflict@-.->|"不同意图"| conflict(["拒绝冲突"])
   replay -->|无结果| validate["重读状态、权限与数量"]
   validate --> write["原子写入并记录重放结果"]
   write --> commit["提交后返回"]
-  write -->|失败| rollback["回滚后允许显式重试"]`,
+  write writeFailed@-.->|"失败"| rollback["回滚后允许显式重试"]
+
+  class rollback diagramBranch
+  class conflict diagramBranchTerminal
+  class original diagramFocus
+  class intentConflict,writeFailed diagramWarningWire`,
   },
 })

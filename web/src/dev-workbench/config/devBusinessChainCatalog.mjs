@@ -158,6 +158,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         machineKeys: [
           'source.sales_order',
           'source.order_item',
+          'source.sales_order_delivery_change',
         ],
         sourceRefs: ['server/internal/biz/sales_order.go'],
       }),

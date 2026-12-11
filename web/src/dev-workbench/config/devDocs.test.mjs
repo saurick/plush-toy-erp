@@ -473,15 +473,15 @@ test('devDocs: 支持在全部与仅标题范围之间筛选', () => {
 })
 
 test('devDocs: 搜索方式和目录范围各有可见名称', () => {
-  assert.match(devDocsPageSource, /label="搜索方式"\s+aria-label="项目文档搜索方式"/u)
-  assert.match(devDocsPageSource, /label="目录范围"\s+aria-label="项目文档目录范围"/u)
+  assert.match(devDocsPageSource, /label="方式"\s+aria-label="项目文档搜索方式"/u)
+  assert.match(devDocsPageSource, /label="范围"\s+aria-label="项目文档目录范围"/u)
   assert.match(
     devDocsPageSource,
-    /\{ label: '全文搜索', value: DEV_DOCS_SEARCH_SCOPE_ALL \}/u
+    /\{ label: compactFilterLabel\('全文', '全文搜索'\), value: DEV_DOCS_SEARCH_SCOPE_ALL \}/u
   )
   assert.match(
     devDocsPageSource,
-    /\{ label: '仅标题', value: DEV_DOCS_SEARCH_SCOPE_TITLE \}/u
+    /\{ label: compactFilterLabel\('标题', '仅标题'\), value: DEV_DOCS_SEARCH_SCOPE_TITLE \}/u
   )
   assert.match(
     devDocsPageSource,

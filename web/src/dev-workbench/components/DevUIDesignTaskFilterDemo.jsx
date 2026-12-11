@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { CloseOutlined, LeftOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons'
-import { Button, Input } from 'antd'
+import { CloseOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons'
+import { Button } from 'antd'
+import SearchInput from '@/common/components/SearchInput'
 import FilterChip from '@/common/components/navigation/FilterChip.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import { FilterPopoverLabel } from '@/common/components/overlay/AnchoredControlPopover.jsx'
@@ -138,7 +139,7 @@ export default function DevUIDesignTaskFilterDemo({ question }) {
           </div>
         ) : (
           <>
-            <Input aria-label="示例搜索词" prefix={<SearchOutlined aria-hidden="true" />} value={keyword} onChange={(event) => setKeyword(event.target.value)} />
+            <SearchInput aria-label="示例搜索词" value={keyword} onFilter={setKeyword} />
             <FilterChip selected={risk} removable onClick={() => setRisk((current) => !current)}>风险</FilterChip>
           </>
         )}

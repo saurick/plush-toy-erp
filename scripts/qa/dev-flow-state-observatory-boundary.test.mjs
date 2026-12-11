@@ -123,7 +123,6 @@ test("dev flow state observatory: the complete role flow is primary and technica
   const explorer = DEV_WORKSPACE_TOOLS.find(({ key }) => key === "flow-explorer");
   assert.deepEqual(explorer.views.map(({ route, search }) => route + search), [
     "/__dev/flow-explorer",
-    "/__dev/status-flows",
     "/__dev/status-flows?view=tracking",
     "/__dev/flow-explorer?view=design",
   ]);

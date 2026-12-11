@@ -28,10 +28,10 @@ test('business page presentation projects only canonical titles and paths', () =
     })
     assert(Object.isFrozen(presentation), `${entry.key} presentation is read-only`)
   }
-  for (const key of ['', 'unregistered-page', '/erp/task-board', 'constructor', '__proto__', null]) {
+  for (const key of ['', 'unregistered-page', 'help-center', '/erp/task-board', 'constructor', '__proto__', null]) {
     assert.equal(getBusinessPagePresentation(key), null)
   }
-  for (const key of ['history-records', 'help-center', 'system-audit-logs']) {
+  for (const key of ['history-records', 'system-audit-logs']) {
     const entry = navigationItemRegistry[key]
     const presentation = getBusinessPagePresentation(key)
     assert.deepEqual(presentation, { title: entry.label, path: entry.path })

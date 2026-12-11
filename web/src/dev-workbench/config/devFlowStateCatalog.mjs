@@ -59,6 +59,10 @@ export const DEV_FLOW_STATUS_CONTRACT_REFS = Object.freeze({
     'sales_orders_lifecycle_status_allowed',
     'lifecycle_status'
   ),
+  'source.sales_order_delivery_change': entCheckContract(
+    'server/internal/data/model/schema/sales_order_delivery_change.go',
+    'sales_delivery_changes_status'
+  ),
   'source.purchase_order': entCheckContract(
     'server/internal/data/model/schema/purchase_order.go',
     'purchase_orders_lifecycle_status_allowed',
@@ -1048,6 +1052,42 @@ const FLOW_DEFINITIONS = [
         'server/internal/core/status/sales_order.go',
         '销售订单状态集合与合法转换 helper。'
       ),
+    ],
+  },
+  {
+    key: 'source.sales_order_delivery_change',
+    scopeKey: 'source_document',
+    kind: 'state_machine',
+    label: '销售订单余量改期',
+    summary: '同一订单明细可保留多次余量改期申请，确认后按当时实际尚待交付的数量调整交期承诺。',
+    states: [
+      state('pending', '待确认', '保留当前承诺，等待有权限的其他经办人核对待交数量。'),
+      state('confirmed', '已生效', '新日期适用于确认当时的待交余量。'),
+      state('no_remainder', '已交齐', '明细已无待交数量，结束这次申请。'),
+      state('source_closed', '来源已结束', '订单或明细已结束，记录这次申请的结案依据。'),
+      state('quantity_reopened', '待交范围扩大', '待交数量增加或发生出货冲正，按最新范围重新申请。'),
+    ],
+    initialStates: ['pending'],
+    terminalStates: ['confirmed', 'no_remainder', 'source_closed', 'quantity_reopened'],
+    transitions: [
+      ['confirmed', '来源可继续办理、仍有待交数量，且待交范围保持在申请范围内。'],
+      ['no_remainder', '来源可继续办理，且确认时已交齐。'],
+      ['source_closed', '销售订单已不处于生效状态，或订单明细已结束。'],
+      ['quantity_reopened', '来源仍有待交数量，但余量超过申请数量或存在申请后的出货冲正。'],
+    ].map(([outcome, guard]) => transition('pending', outcome, {
+      guard,
+      action: 'confirm_delivery_change',
+      permission: [PermissionCode.SALES_ORDER_DELIVERY_CHANGE_CONFIRM],
+      factBoundary: 'source_document_only',
+    })),
+    guard: '由申请人之外的确认岗位核对最新结果及待交数量。',
+    factBoundary: 'source_document_only',
+    sourceRefs: [
+      'server/internal/biz/sales_order_delivery_change.go',
+      'server/internal/data/sales_order_delivery_change.go',
+    ],
+    evidence: [
+      evidence('code', 'server/internal/data/sales_order_delivery_change.go', '锁内按来源、实际待交量和出货冲正计算确认结论。'),
     ],
   },
   {

@@ -86,7 +86,7 @@ test('complete system architecture keeps valid sections, evidence and separate w
   for (const [key, source] of Object.entries(DEV_SYSTEM_ARCHITECTURE_SOURCES)) {
     assert(usedSources.has(key), key)
     if (source.path) assert(existsSync(new URL(`../../../../${source.path}`, import.meta.url)), source.path)
-    if (source.route) assert(routes.has(source.route), source.route)
+    if (source.route) assert(routes.has(source.route.split(/[?#]/u, 1)[0]), source.route)
   }
   const { edges } = DEV_SYSTEM_ARCHITECTURE_FULL
   assert(edges.every(({ from, to }) => fullIds.has(from) && fullIds.has(to)))

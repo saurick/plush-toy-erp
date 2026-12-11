@@ -132,9 +132,10 @@ test("dev entry boundary: dev routes stay under /__dev and disabled outside DEV"
   );
   assert.match(productCoreItem?.title || "", /产品能力/);
   assert.equal(productCoreItem?.source, DEV_PRODUCT_CORE_SOURCE_PATH);
+  assert.match(devProductCorePageSource, /<DevProductCoreRelations\b/u);
   assertIncludes(
-    devProductCorePageSource,
-    "进入 Product Core 不等于已发布或已验收",
+    read("web/src/dev-workbench/components/DevProductCoreRelations.jsx"),
+    "关联入口不证明已发布或客户已验收",
     "Product Core evidence boundary",
   );
   assert.match(
@@ -463,7 +464,7 @@ test("dev entry boundary: customer config console stays preview or gated apply o
     "node scripts/deploy/customer-config-release-execute.mjs --customer ${checked.customerKey} --deployment-target ${checked.deploymentTarget} --manifest ${checked.manifestPath} --evidence-dir ${checked.evidenceDir} --out ${planOutputPath}",
     "formal release handoff must copy the checked manifest's plan command",
   );
-  assert.match(releasePanel, /\{plan\s*\?\s*\(\s*<Button[\s\S]*?onClick=\{\(\) => copyText\(plan\)\}/u);
+  assert.match(releasePanel, /action:\s*plan\s*\?\s*\(\s*<Button[\s\S]*?onClick=\{\(\) => copyText\(plan\)\}/u);
   assertIncludes(
     consoleSource,
     "releaseBatch",
