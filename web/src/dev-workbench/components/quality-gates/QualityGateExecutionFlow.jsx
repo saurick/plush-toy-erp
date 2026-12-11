@@ -186,21 +186,21 @@ export function StageDurationComposition({ stages }) {
         <Tag>{formatQualityGateDuration(composition.totalDurationMs)} 合计</Tag>
       </div>
       <div className="erp-dev-quality-duration__bar" aria-hidden="true">
-        {composition.items.map((item, index) => (
+        {composition.items.map((item) => (
           <span
             className="erp-dev-quality-duration__segment"
-            data-tone={index % 5}
+            data-highlight={item.longest || undefined}
             key={item.id}
             style={{ '--quality-duration-share': `${item.sharePercent}%` }}
           />
         ))}
       </div>
       <ol className="erp-dev-quality-duration__legend">
-        {composition.items.map((item, index) => (
+        {composition.items.map((item) => (
           <li key={item.id}>
             <span
               className="erp-dev-quality-duration__swatch"
-              data-tone={index % 5}
+              data-highlight={item.longest || undefined}
               aria-hidden="true"
             />
             <span>{item.label}</span>
@@ -209,7 +209,7 @@ export function StageDurationComposition({ stages }) {
               className="erp-dev-quality-duration__legend-copy"
             >
               {formatQualityGateDuration(item.durationMs)} · {item.sharePercent}
-              %{item.parallel ? ' · 可并行' : ''}
+              %{item.longest ? ' · 本组最长' : ''}{item.parallel ? ' · 可并行' : ''}
             </Text>
           </li>
         ))}
@@ -242,6 +242,7 @@ export function ManagedDatabaseLifecycleGuide({ description }) {
         <MermaidDiagram
           chart={MANAGED_DATABASE_FLOW}
           label="本机托管数据库生命周期图"
+          detailed
           showSourceOnError={false}
           flowchartHtmlLabels={false}
         />

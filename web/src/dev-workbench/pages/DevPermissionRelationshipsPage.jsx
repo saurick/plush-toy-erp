@@ -1,10 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import {
-  ReloadOutlined,
-  SafetyCertificateOutlined,
-} from '@ant-design/icons'
-import { Alert, Button, Drawer, Tag, Typography } from 'antd'
+import { ReloadOutlined } from '@ant-design/icons'
+import { Alert, Button, Tag, Typography } from 'antd'
+import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
 import Table from '@/common/components/table/AppTable'
@@ -16,16 +14,17 @@ import { Loading } from '@/common/components/loading'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
-import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
+import { DevReadingLink, DevReadingReturn } from '../components/DevReadingNavigation.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
-import DevPermissionNavigationOverview from '../components/DevPermissionNavigationOverview.jsx'
+import DevPermissionNavigationOverview, { DevPermissionMobileOverview } from '../components/DevPermissionNavigationOverview.jsx'
 import DevPermissionRelationshipGraph from '../components/DevPermissionRelationshipGraph.jsx'
-import DevTaskResponsibilityMatrix from '../components/DevTaskResponsibilityMatrix.jsx'
+import DevTaskResponsibilityMatrix, { exportTaskResponsibilityMatrix } from '../components/DevTaskResponsibilityMatrix.jsx'
 import DevRoleResponsibilityGraph from '../components/DevRoleResponsibilityGraph.jsx'
-import { buildRoleResponsibilityModel } from '../config/devRoleResponsibilities.mjs'
-import { WorkbenchEmpty } from '../components/WorkbenchPattern.jsx'
+import { buildRoleResponsibilityModel, buildTaskResponsibilityView, getTaskResponsibilityRoleOptions } from '../config/devRoleResponsibilities.mjs'
+import { getRoleDisplayName } from '../../erp/utils/roleKeys.mjs'
+import { WorkbenchEmpty, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
 import { readPermissionRelationshipSnapshot } from '../config/devPermissionRelationshipApi.mjs'
-import { buildPermissionRelationshipNavigationModel } from '../config/devPermissionNavigation.mjs'
+import { buildPermissionMobileEntries, buildPermissionRelationshipNavigationModel } from '../config/devPermissionNavigation.mjs'
 import {
   PERMISSION_RELATIONSHIP_ALL_MODULES,
   PERMISSION_RELATIONSHIP_DETAIL_SCOPE,
@@ -37,12 +36,15 @@ import {
   buildPermissionRelationshipModuleOptions,
   buildPermissionRelationshipTargetOptions,
   getPermissionRelationshipContext,
+  resolvePermissionRelationshipTarget,
 } from '../config/devPermissionRelationshipGraph.mjs'
 import { DEV_PAGINATION } from '../config/devPagination.mjs'
 import { DEV_FLOW_STATE_QUERY_KEYS } from './devFlowStateQuery.mjs'
 import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
-import { DEV_CUSTOMER_CONFIG_ROUTE, DEV_PERMISSION_RELATIONSHIPS_ROUTE } from '../config/devRoutes.mjs'
+import { DEV_PERMISSION_RELATIONSHIPS_ROUTE } from '../config/devRoutes.mjs'
 import { buildFulfillmentRelations } from '../config/devFulfillmentRelations.mjs'
+import { DEV_PERMISSION_ACCESS_VIEWS } from '../config/devWorkspaceTools.mjs'
+import DevTaskDutyDetail from '../components/DevTaskDutyDetail.jsx'
 import '../styles/dev-permission-relationships.css'
 
 const { Text, Title } = Typography
@@ -86,6 +88,10 @@ export default function DevPermissionRelationshipsPage() {
   const abortRef = useRef(null)
   const evidenceRef = useRef(null)
   const responsibilityRef = useRef(null)
+  const detailOpener = useRef(null)
+  const dutySearch = useRef(null)
+  const matrix = useRef(null)
+  const matrixScroll = useRef(null)
   const lastDrawerRef = useRef('')
   const viewMode =
     searchParams.get('mode') === PERMISSION_RELATIONSHIP_VIEW_MODE.ACCOUNT
@@ -93,14 +99,17 @@ export default function DevPermissionRelationshipsPage() {
       : ROLE
   const keyword = searchParams.get('q') || ''
   const restrictedOnly = searchParams.get('status') === 'restricted'
-  const tabKey = ['menu', 'details'].includes(searchParams.get('tab'))
-    ? searchParams.get('tab')
-    : 'graph'
-  const panel = ['evidence', 'responsibilities'].includes(
-    searchParams.get('panel')
-  )
-    ? searchParams.get('panel')
-    : ''
+  const requestedTab = searchParams.get('tab')
+  const showDuties = !DEV_PERMISSION_ACCESS_VIEWS.includes(requestedTab)
+  const tabKey = showDuties ? 'details' : requestedTab === 'mobile' ? 'menu' : requestedTab
+  const mobileDevice = requestedTab === 'mobile' || searchParams.get('device') === 'mobile'
+  const panelKey = searchParams.get('panel')
+  const graphDuties = searchParams.get('dutyView') === 'graph'
+  const dutyQuery = (searchParams.get('dutyQuery') || '').trim()
+  const dutyGroup = searchParams.get('matrixGroup')
+  const selectedDutyRole = searchParams.get('matrixRole')
+  const selectedDutyAction = searchParams.get('matrixAction')
+  const panel = ['evidence', 'responsibilities'].includes(panelKey) || (showDuties && panelKey === 'duty') ? panelKey : ''
   const evidenceOpen = panel === 'evidence'
   const requestedModule = searchParams.has('module')
     ? searchParams.get('module')
@@ -115,16 +124,12 @@ export default function DevPermissionRelationshipsPage() {
     [viewMode, snapshot.roles, snapshot.accounts]
   )
   const requestedTarget = searchParams.get('target')
-  const requestedReadingRole = state?.flowReturnFrames?.at(-1)?.pathname === DEV_CUSTOMER_CONFIG_ROUTE
-  const requestedRoleMissing = requestedReadingRole && requestedTarget && !targetOptions.some((option) => option.value === requestedTarget)
-  const targetKey =
-    requestedTarget === '' || requestedRoleMissing
-      ? ''
-      : targetOptions.some((option) => option.value === requestedTarget)
-        ? requestedTarget
-        : targetOptions[0]?.value || ''
-  const targetLabel =
-    targetOptions.find((option) => option.value === targetKey)?.label || ''
+  const savedDutyRole = searchParams.get('dutyRole')
+  const { key: targetKey, label: targetLabel, missing: missingTarget } = resolvePermissionRelationshipTarget(
+    targetOptions, requestedTarget, viewMode === ROLE ? savedDutyRole : null,
+  )
+  const targetType = viewMode === ROLE ? '岗位' : '员工'
+  const readingTarget = !loading && !error && Boolean(targetKey) && !missingTarget
   const contextInput = useMemo(
     () => ({
       viewMode,
@@ -140,13 +145,23 @@ export default function DevPermissionRelationshipsPage() {
     () => getPermissionRelationshipContext(contextInput),
     [contextInput]
   )
+  const dutyRoleOptions = useMemo(() => [
+    { value: 'all', label: '全部岗位' },
+    ...getTaskResponsibilityRoleOptions(snapshot.roles),
+  ], [snapshot.roles])
+  const wantedDutyRole = savedDutyRole ?? (viewMode === ROLE ? requestedTarget : context.roleKeys[0])
+  const dutyRole = wantedDutyRole ?? (dutyRoleOptions.find(({ value }) => value === 'sales')?.value || dutyRoleOptions[1]?.value || '')
+  const missingDutyRole = Boolean(dutyRole && !dutyRoleOptions.some(({ value }) => value === dutyRole))
+  const roleLabel = useCallback((key) => dutyRoleOptions.find(({ value }) => value === key)?.label || getRoleDisplayName(key), [dutyRoleOptions])
+  const dutyView = useMemo(() => buildTaskResponsibilityView(dutyRole, dutyGroup, dutyQuery), [dutyRole, dutyGroup, dutyQuery])
+  const selectedDuty = dutyView.rows.find(({ key, roleKeys }) => key === selectedDutyAction && roleKeys.includes(selectedDutyRole))
   const allRows = useMemo(
     () =>
-      buildPermissionRelationshipDetailRows({
+      tabKey === 'access' || evidenceOpen ? buildPermissionRelationshipDetailRows({
         ...contextInput,
         detailScope: PERMISSION_RELATIONSHIP_DETAIL_SCOPE.ALL,
-      }),
-    [contextInput]
+      }) : [],
+    [tabKey, evidenceOpen, contextInput]
   )
   const groups = useMemo(
     () => buildPermissionCapabilityGroups(allRows, { keyword, restrictedOnly }),
@@ -165,10 +180,14 @@ export default function DevPermissionRelationshipsPage() {
     '所选业务能力'
   const navigationModel = useMemo(
     () =>
-      tabKey === 'menu'
+      tabKey === 'menu' && !mobileDevice
         ? buildPermissionRelationshipNavigationModel(contextInput)
         : null,
-    [tabKey, contextInput]
+    [tabKey, mobileDevice, contextInput]
+  )
+  const mobileEntries = useMemo(
+    () => tabKey === 'menu' && mobileDevice ? buildPermissionMobileEntries(contextInput) : [],
+    [tabKey, mobileDevice, contextInput],
   )
   const evidence = useMemo(
     () =>
@@ -199,13 +218,13 @@ export default function DevPermissionRelationshipsPage() {
 
   const globalModel = useMemo(
     () =>
-      buildPermissionRelationshipModel({
+      tabKey === 'graph' || evidenceOpen ? buildPermissionRelationshipModel({
         ...contextInput,
         moduleKey: ALL,
         warehouseOptions: snapshot.warehouse_options,
         approvalSettings: snapshot.approval_settings,
-      }),
-    [contextInput, snapshot]
+      }) : null,
+    [tabKey, evidenceOpen, contextInput, snapshot]
   )
   const graphModel = useMemo(
     () =>
@@ -221,14 +240,14 @@ export default function DevPermissionRelationshipsPage() {
   )
   const responsibilityModel = useMemo(
     () =>
-      panel === 'responsibilities'
+      panel === 'responsibilities' && readingTarget && context.roles.length
         ? buildRoleResponsibilityModel({
             ...contextInput,
             permissions: snapshot.permissions,
             moduleKey: ALL,
           })
         : null,
-    [panel, contextInput, snapshot.permissions]
+    [panel, readingTarget, context.roles.length, contextInput, snapshot.permissions]
   )
 
   const updateSearch = useCallback(
@@ -238,7 +257,7 @@ export default function DevPermissionRelationshipsPage() {
         if (key === 'module') {
           if (value === ALL || value == null) next.delete(key)
           else next.set(key, value)
-        } else if (key === 'target' || value) next.set(key, value)
+        } else if (value || (value === '' && ['target', 'dutyRole'].includes(key))) next.set(key, value)
         else next.delete(key)
       })
       setSearchParams(next, { replace, state })
@@ -278,28 +297,32 @@ export default function DevPermissionRelationshipsPage() {
   }, [load])
 
   useEffect(() => {
-    if (loading || error || !targetOptions.length || pathname !== DEV_PERMISSION_RELATIONSHIPS_ROUTE) return
+    if (showDuties || loading || error || !targetOptions.length || pathname !== DEV_PERMISSION_RELATIONSHIPS_ROUTE) return
     const next = new URLSearchParams(searchParams)
     for (const key of ['view', 'focus']) next.delete(key)
-    if (!requestedRoleMissing) next.set('target', targetKey)
+    if (requestedTarget == null && targetKey) {
+      if (savedDutyRole == null) next.set('dutyRole', dutyRole)
+      next.set('target', targetKey)
+    }
     if (viewMode === ROLE) next.delete('mode')
     if (requestedModule === ALL) next.delete('module')
-    if (tabKey === 'graph') next.delete('tab')
     if (next.toString() !== searchParams.toString()) {
       setSearchParams(next, { replace: true, state })
     }
   }, [
     loading,
     error,
+    showDuties,
     pathname,
     targetOptions.length,
     searchParams,
+    requestedTarget,
+    savedDutyRole,
     targetKey,
+    dutyRole,
     viewMode,
     requestedModule,
-    requestedRoleMissing,
     state,
-    tabKey,
     setSearchParams,
   ])
 
@@ -307,8 +330,12 @@ export default function DevPermissionRelationshipsPage() {
     if (panel) lastDrawerRef.current = panel
   }, [panel])
 
+  const updateMenuSearch = (patch) => updateSearch({
+    ...(savedDutyRole == null ? { dutyRole } : {}),
+    ...patch,
+  })
   const changeTarget = (mode, target) =>
-    updateSearch({
+    updateMenuSearch({
       mode: mode === ROLE ? '' : mode,
       target,
       module: ALL,
@@ -318,17 +345,39 @@ export default function DevPermissionRelationshipsPage() {
       duty: '',
       activity: '',
       scope: '',
-      matrixRole: '',
-      matrixAction: '',
     })
-  const closePanel = () => updateSearch({ panel: '' })
+  useLayoutEffect(() => {
+    const position = state?.flowRestoreFrame?.sourceContext?.dutyMatrixScroll || matrixScroll.current
+    if (showDuties && !graphDuties && position) matrix.current?.scrollTo(position)
+  }, [showDuties, graphDuties, state?.flowRestoreFrame?.sourceContext?.dutyMatrixScroll])
+
+  const closePanel = () => updateSearch({ panel: '', dutyPanel: '' })
   const changeTab = (tab) =>
-    updateSearch({ tab: tab === 'graph' ? '' : tab, panel: '' })
+    updateSearch({ tab, device: mobileDevice ? 'mobile' : '', panel: '' })
+  const changeDutyFilter = (patch) => updateSearch({ ...patch, panel: '', matrixRole: '', matrixAction: '' })
+  const changeDutyRole = (role) => changeDutyFilter({
+    dutyRole: role,
+    matrixGroup: '',
+    dutyQuery: '',
+  })
+  const openDuty = (role, row, opener) => {
+    detailOpener.current = opener
+    updateSearch({ matrixRole: role, matrixAction: row.key, panel: 'duty', dutyPanel: '' })
+  }
+  const captureDutyContext = () => ({ dutyMatrixScroll: matrixScroll.current })
+  const restoreDutyFocus = () => {
+    const cell = [...document.querySelectorAll('[data-duty-action][data-duty-role]')].find((element) =>
+      element.dataset.dutyAction === selectedDutyAction && element.dataset.dutyRole === selectedDutyRole,
+    )
+    const source = detailOpener.current?.isConnected ? detailOpener.current : cell
+    if (source) source.focus({ preventScroll: true })
+    else dutySearch.current?.focus({ preventScroll: true })
+  }
   const openRoleSettings = (roleKey) =>
     navigate(
       `/erp/system/permissions?tab=roles&role=${encodeURIComponent(roleKey)}`
     )
-  const openChain = (item) => {
+  const chainURL = (item) => {
     const params = new URLSearchParams({
       view: 'chain',
       chain: 'all',
@@ -341,7 +390,7 @@ export default function DevPermissionRelationshipsPage() {
           ? context.roleKeys[0]
           : ''
     if (roleKey) params.set(DEV_FLOW_STATE_QUERY_KEYS.role, roleKey)
-    navigate(`/__dev/status-flows?${params}`)
+    return `/__dev/status-flows?${params}`
   }
   const openDutyChain = (duty, selectedAction) => {
     const action =
@@ -391,7 +440,7 @@ export default function DevPermissionRelationshipsPage() {
       ),
     },
     {
-      title: '职责',
+      title: '授权类别',
       key: 'responsibility',
       width: 100,
       render: (_, item) =>
@@ -401,12 +450,11 @@ export default function DevPermissionRelationshipsPage() {
       title: '关联',
       key: 'flow',
       width: 96,
-      render: (_, item) =>
-        linkedPermissions.has(item.key) ? (
-          <Button type="link" onClick={() => openChain(item)}>
-            业务链路
-          </Button>
-        ) : null,
+      render: (_, item) => {
+        if (!linkedPermissions.has(item.key)) return null
+        const to = chainURL(item)
+        return <DevReadingLink to={to} fromLabel="授权明细" directoryDestination={(href) => href === to}>业务链路</DevReadingLink>
+      },
     },
   ]
   const evidenceColumns = [
@@ -418,82 +466,61 @@ export default function DevPermissionRelationshipsPage() {
   ]
 
   const detailsView = (
-    <>
-      <div className="erp-dev-permission-search">
-        <SearchInput
-          aria-label="搜索功能"
-          placeholder="搜索功能"
-          allowClear
-          value={keyword}
-          onSearch={(q) => updateSearch({ q: q.trim(), module: ALL })}
-        />
-        <FilterChip
-          selected={restrictedOnly}
-          onClick={() =>
-            updateSearch({
-              status: restrictedOnly ? '' : 'restricted',
-              module: ALL,
-            })
-          }
-        >
-          只看受限
-        </FilterChip>
-      </div>
-      <div
-        className="erp-dev-permission-capabilities"
-        aria-label="岗位与业务能力"
+    <div
+      className="erp-dev-permission-capabilities"
+      aria-label="岗位与业务能力"
+    >
+      <Directory
+        className="erp-dev-permission-capabilities__groups"
+        aria-label="业务能力"
+        title={<strong>业务能力目录</strong>}
       >
-        <Directory
-          className="erp-dev-permission-capabilities__groups"
-          aria-label="业务能力"
-          title={<strong>业务能力目录</strong>}
-        >
-          <div className="erp-directory-list">
-            {groups.map((group) => (
-              <DirectoryItem
-                key={group.key}
-                className="erp-directory-item--stacked"
-                aria-pressed={selectedGroup?.key === group.key}
-                onClick={() => updateSearch({ module: group.key })}
-              >
-                <span>{group.label}</span>
-                <small>
-                  {group.available ? `${group.available} 项可用` : ''}
-                  {group.available && group.restricted ? ' · ' : ''}
-                  {group.restricted
+        <div className="erp-directory-list">
+          {groups.map((group) => (
+            <DirectoryItem
+              key={group.key}
+              className="erp-directory-item--stacked"
+              aria-pressed={selectedGroup?.key === group.key}
+              onClick={() => updateSearch({ module: group.key })}
+            >
+              <span>{group.label}</span>
+              <small>
+                {group.available ? `${group.available} 项可用` : ''}
+                {group.available && group.restricted ? ' · ' : ''}
+                {group.restricted
                     ? `${group.restricted} 项${group.items.every((item) => item.status === '未授予') ? '未授予' : '受限'}`
                     : ''}
-                </small>
-              </DirectoryItem>
+              </small>
+            </DirectoryItem>
             ))}
-          </div>
-        </Directory>
-        <section
-          className="erp-dev-permission-capabilities__results"
-          aria-label="功能与可用结果"
-        >
-          {selectedGroup ? (
-            <>
-              <div className="erp-permission-relationship__section-head">
-                <Text strong>
-                  {targetLabel} <span aria-hidden="true">→</span>{' '}
-                  {selectedGroup.label}
-                </Text>
-              </div>
-              <Table
-                key={`${viewMode}/${targetKey}/${selectedGroup.key}/${keyword}/${restrictedOnly}`}
-                rowKey="key"
-                size="small"
-                columns={capabilityColumns}
-                dataSource={selectedGroup.items}
-                scroll={{ x: 680 }}
-                pagination={{
+        </div>
+      </Directory>
+      <section
+        className="erp-dev-permission-capabilities__results"
+        aria-label="功能与可用结果"
+      >
+        {selectedGroup ? (
+          <>
+            <div className="erp-permission-relationship__section-head">
+              <Text strong>
+                {targetLabel} <span aria-hidden="true">→</span>{' '}
+                {selectedGroup.label}
+              </Text>
+            </div>
+            <Table
+              key={`${viewMode}/${targetKey}/${selectedGroup.key}/${keyword}/${restrictedOnly}`}
+              rowKey="key"
+              size="small"
+              columns={capabilityColumns}
+              dataSource={selectedGroup.items}
+              scroll={{ x: 680 }}
+              pagination={{
                   ...DEV_PAGINATION,
                   pageSize: 10,
                   hideOnSinglePage: true,
                 }}
-              />
-            </>
+            />
+          </>
           ) : (
             <WorkbenchEmpty
               title={
@@ -516,9 +543,8 @@ export default function DevPermissionRelationshipsPage() {
               }
             />
           )}
-        </section>
-      </div>
-    </>
+      </section>
+    </div>
   )
   const summaryItems = [
     ['accounts', '关联账号'],
@@ -531,7 +557,8 @@ export default function DevPermissionRelationshipsPage() {
     ['pages', '可进入页面'],
     ['approvals', '审批责任'],
   ]
-  const renderPanel = (content) => {
+  const permissionFeedback = () => {
+    if (loading) return <Loading title="正在读取权限结果" description={null} />
     if (error) {
       return (
         <Alert
@@ -543,9 +570,12 @@ export default function DevPermissionRelationshipsPage() {
         />
       )
     }
-    if (loading) return <Loading title="正在读取权限结果" description={null} />
-    if (!targetKey) return <WorkbenchEmpty title="请选择要查看的岗位或员工" />
-    if (context.blocked || context.special || !context.ready) {
+    if (missingTarget) return <WorkbenchEmpty title={`登记开发库未读到所选${targetType}`} />
+    return targetKey ? null : <WorkbenchEmpty title="请选择要查看的岗位或员工" />
+  }
+  const renderPanel = (content, allowUnverified = false) => {
+    if (!readingTarget) return permissionFeedback()
+    if (!allowUnverified && (context.blocked || context.special || !context.ready)) {
       return notice ? null : (
         <Empty description="当前对象没有可核对的岗位结果" />
       )
@@ -558,157 +588,217 @@ export default function DevPermissionRelationshipsPage() {
   return (
     <div className="erp-dev-permission-relationships-page erp-dev-workspace-page erp-dev-tool-page">
       <DevPageNav />
-      <DevPageHeader
-        className="erp-dev-permission-relationships-header"
-        title={
-          <div className="erp-dev-permission-relationships-header__copy">
-            <span
-              className="erp-dev-permission-relationships-header__icon"
-              aria-hidden="true"
-            >
-              <SafetyCertificateOutlined />
-            </span>
-            <Title level={1}>岗位与任务</Title>
-          </div>
-        }
-        tools={
-          <Button
-            className="erp-dev-workbench-tools"
-            icon={<ReloadOutlined aria-hidden="true" />}
-            loading={loading}
-            onClick={load}
-          >
-            刷新结果
-          </Button>
-        }
-      >
-        <DevReadingReturn ready={!loading} />
+      <DevPageHeader title={<Title level={1}>岗位与任务</Title>}>
+        <DevReadingReturn ready={showDuties || !loading} />
       </DevPageHeader>
       <main className="erp-dev-permission-relationships-shell">
-        <Text type="secondary">登记开发库 · 只读查询</Text>
-        {!loading && !error && requestedRoleMissing ? <Alert type="warning" showIcon message={`登记开发库未读到岗位 ${requestedTarget}`} /> : null}
-        <section className="erp-permission-relationship">
-          <div
-            className="erp-permission-relationship__toolbar"
-            aria-label="选择查看对象"
-          >
-            <Segmented
-              aria-label="选择按岗位或按员工查看"
-              value={viewMode}
-              options={[
+        {showDuties ? (
+          <>
+            <WorkbenchToolbar
+              role="group"
+              aria-label="岗位职责工具"
+              tools={!graphDuties ? (
+                <Button disabled={!dutyView.rows.length} onClick={() => exportTaskResponsibilityMatrix(dutyView, roleLabel)}>
+                  导出矩阵
+                </Button>
+              ) : null}
+            >
+              <Segmented
+                aria-label="岗位职责视图"
+                options={[{ label: '责任矩阵', value: 'matrix' }, { label: '职责图', value: 'graph' }]}
+                value={graphDuties ? 'graph' : 'matrix'}
+                onChange={(value) => updateSearch({ dutyView: value === 'graph' ? value : '', panel: '' })}
+              />
+              <Select
+                showSearch
+                allowClear
+                className="erp-dev-permission-matrix__role-filter"
+                aria-label="选择要查看的岗位"
+                placeholder="选择岗位"
+                value={dutyRole || undefined}
+                options={missingDutyRole ? [{ value: dutyRole, label: '未读到所选岗位' }, ...dutyRoleOptions] : dutyRoleOptions}
+                optionFilterProp="label"
+                onChange={(role) => changeDutyRole(role || '')}
+              />
+              <Select
+                aria-label="办理事项范围"
+                className="erp-dev-permission-matrix__scope-filter"
+                value={dutyView.scope}
+                options={[{ value: 'all', label: '全部业务范围' }, ...dutyView.groups.map((value) => ({ value, label: value }))]}
+                onChange={(scope) => changeDutyFilter({ matrixGroup: scope === 'all' ? '' : scope })}
+              />
+              <SearchInput
+                aria-label="搜索岗位职责"
+                ref={dutySearch}
+                className="erp-dev-permission-matrix__search"
+                placeholder="搜索动作、输入或交接"
+                allowClear
+                submitOnClear
+                value={dutyQuery}
+                onSearch={(q) => changeDutyFilter({ dutyQuery: q.trim() })}
+              />
+            </WorkbenchToolbar>
+            <DevTaskResponsibilityMatrix
+              view={dutyView}
+              graphView={graphDuties}
+              missingRole={missingDutyRole}
+              roleLabel={roleLabel}
+              selectedRole={selectedDutyRole}
+              selectedAction={selectedDutyAction}
+              onCell={openDuty}
+              onClear={() => changeDutyFilter({ matrixGroup: '', dutyQuery: '' })}
+              tableRef={matrix}
+              onTableScroll={({ currentTarget }) => { matrixScroll.current = { left: currentTarget.scrollLeft, top: currentTarget.scrollTop } }}
+            />
+          </>
+        ) : (
+          <>
+            <WorkbenchToolbar
+              role="group"
+              className="erp-permission-relationship__toolbar"
+              aria-label="选择查看对象"
+              tools={(
+                <Button icon={<ReloadOutlined aria-hidden="true" />} loading={loading} onClick={load}>
+                  刷新结果
+                </Button>
+          )}
+            >
+              <Segmented
+                aria-label="选择按岗位或按员工查看"
+                value={viewMode}
+                options={[
                 { label: '按岗位', value: ROLE },
                 {
                   label: '按员工',
                   value: PERMISSION_RELATIONSHIP_VIEW_MODE.ACCOUNT,
                 },
               ]}
-              onChange={(mode) => {
+                onChange={(mode) => {
                 const options = buildPermissionRelationshipTargetOptions({
                   viewMode: mode,
                   roles: snapshot.roles,
                   accounts: snapshot.accounts,
                 })
-                changeTarget(mode, options[0]?.value || '')
+                changeTarget(mode, options[0]?.value ?? null)
               }}
-            />
-            <Select
-              showSearch
-              aria-label={
-                viewMode === ROLE ? '选择要查看的岗位' : '选择要查看的员工'
-              }
-              value={targetKey || undefined}
-              options={targetOptions}
-              optionFilterProp="label"
-              placeholder={viewMode === ROLE ? '选择岗位' : '选择员工'}
-              onChange={(target) => changeTarget(viewMode, target || '')}
-            />
-            <div className="erp-dev-permission-lookups">
-              <Button
-                ref={responsibilityRef}
-                disabled={!targetKey || !context.roles.length}
-                onClick={() => updateSearch({ panel: 'responsibilities' })}
-              >
-                岗位职责
-              </Button>
-              <Button
-                ref={evidenceRef}
-                disabled={!targetKey}
-                onClick={() => updateSearch({ panel: 'evidence' })}
-              >
-                查看依据
-              </Button>
-            </div>
-          </div>
-          {notice && !loading ? (
-            <Alert type="warning" showIcon message={notice} />
+              />
+              <Select
+                showSearch
+                aria-label={`选择要查看的${targetType}`}
+                value={targetKey || undefined}
+                options={missingTarget ? [
+                  { value: targetKey, label: `所选${targetType}（${targetKey}）`, disabled: true },
+                  ...targetOptions,
+                ] : targetOptions}
+                optionFilterProp="label"
+                placeholder={viewMode === ROLE ? '选择岗位' : '选择员工'}
+                onChange={(target) => changeTarget(viewMode, target || '')}
+              />
+              <div className="erp-dev-permission-lookups">
+                <Button
+                  ref={responsibilityRef}
+                  disabled={!targetKey || missingTarget || !context.roles.length}
+                  onClick={() => updateSearch({ panel: 'responsibilities' })}
+                >
+                  核对岗位配置
+                </Button>
+                <Button
+                  ref={evidenceRef}
+                  disabled={!targetKey || missingTarget}
+                  onClick={() => updateSearch({ panel: 'evidence' })}
+                >
+                  查看依据
+                </Button>
+              </div>
+              {tabKey === 'access' ? (
+                <div className="erp-dev-permission-search">
+                  <SearchInput
+                    aria-label="搜索功能"
+                    placeholder="搜索功能"
+                    allowClear
+                    value={keyword}
+                    onSearch={(q) => updateSearch({ q: q.trim(), module: ALL })}
+                  />
+                  <FilterChip
+                    selected={restrictedOnly}
+                    onClick={() => updateSearch({ status: restrictedOnly ? '' : 'restricted', module: ALL })}
+                  >
+                    只看受限
+                  </FilterChip>
+                </div>
+            ) : null}
+            </WorkbenchToolbar>
+            <Text type="secondary">登记开发库 · 只读查询</Text>
+            <section className="erp-permission-relationship">
+              {notice && readingTarget ? (
+                <Alert type="warning" showIcon message={notice} />
           ) : null}
-          <Tabs
-            className="erp-permission-relationship__tabs"
-            aria-label="权限核对视图"
-            activeKey={tabKey}
-            onChange={changeTab}
-            destroyOnHidden
-            renderTabBar={tabKey === 'menu' ? () => null : undefined}
-            items={[
+              <Tabs
+                className="erp-permission-relationship__tabs"
+                aria-label="有效权限视图"
+                activeKey={tabKey}
+                onChange={changeTab}
+                destroyOnHidden
+                items={[
+              {
+                key: 'menu',
+                label: '可见菜单',
+                children: (
+                  <>
+                    <WorkbenchToolbar aria-label="可见菜单设备">
+                      <Segmented
+                        aria-label="可见菜单设备"
+                        options={[{ value: 'desktop', label: '电脑' }, { value: 'mobile', label: '手机' }]}
+                        value={mobileDevice ? 'mobile' : 'desktop'}
+                        onChange={(device) => updateSearch({ tab: 'menu', device: device === 'mobile' ? device : '', panel: '' })}
+                      />
+                    </WorkbenchToolbar>
+                    {mobileDevice ? renderPanel(
+                      <DevPermissionMobileOverview entries={mobileEntries} projectionOnly={context.projectionOnly} />,
+                      true,
+                    ) : renderPanel(navigationModel ? <DevPermissionNavigationOverview model={navigationModel} /> : null)}
+                  </>
+                ),
+              },
+              {
+                key: 'access',
+                label: '授权明细',
+                children: renderPanel(detailsView),
+              },
               {
                 key: 'graph',
-                label: '关系图',
-                children: renderPanel(
+                label: '权限关系图',
+                children: renderPanel(graphModel ? (
                   <DevPermissionRelationshipGraph
                     model={graphModel}
                     moduleKey={requestedModule}
                     moduleOptions={moduleOptions}
                     targetLabel={targetLabel}
                     onChangeModule={(module) => updateSearch({ module })}
-                    onOpenMatrix={() => changeTab('details')}
+                    onOpenDetails={() => changeTab('access')}
                     onOpenEvidence={() => updateSearch({ panel: 'evidence' })}
                   />
-                ),
+                ) : null),
               },
-              {
-                key: 'menu',
-                label: '实际菜单',
-                children: renderPanel(
-                  navigationModel ? (
-                    <DevPermissionNavigationOverview
-                      model={navigationModel}
-                      loading={loading}
-                    />
-                  ) : null
-                ),
-              },
-              {
-                key: 'details',
-                label: '责任矩阵',
-                children: renderPanel(
-                  <>
-                    <DevTaskResponsibilityMatrix
-                      role={viewMode === ROLE ? targetKey : context.roleKeys[0]}
-                      selectedRole={searchParams.get('matrixRole')}
-                      group={searchParams.get('matrixGroup')}
-                      actionKey={searchParams.get('matrixAction')}
-                      roleOptions={buildPermissionRelationshipTargetOptions({ roles: snapshot.roles })}
-                      onGroup={(matrixGroup) => updateSearch({ matrixGroup, matrixRole: '', matrixAction: '' })}
-                      onCell={(matrixGroup, matrixRole, matrixAction) => updateSearch({ matrixGroup, matrixRole, matrixAction })}
-                      onEvidence={() => updateSearch({
-                        mode: '', target: searchParams.get('matrixRole'), module: ALL, q: '', status: '', panel: 'evidence',
-                      })}
-                    />
-                    {detailsView}
-                  </>
-                ),
-              },
-            ].filter(({ key }) => tabKey === 'menu' ? key === 'menu' : key !== 'menu')}
-          />
-        </section>
+            ]}
+              />
+            </section>
+          </>
+        )}
       </main>
       <Drawer
-        title={`${targetLabel || '当前对象'} · ${panel === 'responsibilities' ? '岗位职责' : '权限依据'}`}
+        title={panel === 'duty'
+          ? `${roleLabel(selectedDutyRole) || '岗位'} · ${selectedDuty?.label || '办理事项'}`
+          : `${targetLabel || '当前对象'} · ${panel === 'responsibilities' ? '岗位配置核对' : '权限依据'}`}
         open={Boolean(panel)}
         onClose={closePanel}
-        width="min(1080px, 100vw)"
+        width={panel === 'duty' || (!panel && lastDrawerRef.current === 'duty') ? 'min(640px, 100vw)' : 'min(1080px, 100vw)'}
         afterOpenChange={(open) => {
           if (!open) {
+            if (lastDrawerRef.current === 'duty') {
+              restoreDutyFocus()
+              return
+            }
             const trigger =
               lastDrawerRef.current === 'responsibilities'
                 ? responsibilityRef
@@ -717,18 +807,23 @@ export default function DevPermissionRelationshipsPage() {
           }
         }}
       >
-        {error ? (
-          <Alert
-            type="error"
-            showIcon
-            message="权限结果读取失败"
-            description={error}
+        {panel === 'duty' ? selectedDuty ? (
+          <DevTaskDutyDetail
+            row={selectedDuty}
+            role={selectedDutyRole}
+            roleLabel={roleLabel(selectedDutyRole)}
+            view={searchParams.get('dutyPanel') === 'access' ? 'access' : 'handling'}
+            onView={(view) => updateSearch({ dutyPanel: view === 'access' ? view : '' })}
+            permissionInput={contextInput}
+            snapshot={snapshot}
+            loading={loading}
+            error={error}
+            refresh={load}
+            captureSourceContext={captureDutyContext}
           />
-        ) : null}
-        {evidenceOpen && loading ? (
-          <Loading title="正在读取权限依据" description={null} />
-        ) : null}
-        {evidenceOpen && evidence && !loading && !error ? (
+        ) : <WorkbenchEmpty title="当前筛选中没有这项职责" /> : null}
+        {panel && panel !== 'duty' && !readingTarget ? permissionFeedback() : null}
+        {evidenceOpen && evidence && readingTarget ? (
           <div className="erp-dev-permission-evidence">
             {targetKey && context.ready ? (
               <div
@@ -813,7 +908,7 @@ export default function DevPermissionRelationshipsPage() {
             </Text>
           </div>
         ) : null}
-        {panel === 'responsibilities' && responsibilityModel && !error ? (
+        {panel === 'responsibilities' && responsibilityModel ? (
           <DevRoleResponsibilityGraph
             model={responsibilityModel}
             selectedKey={searchParams.get('duty') || ''}
@@ -823,10 +918,10 @@ export default function DevPermissionRelationshipsPage() {
             onOpenRole={openRoleSettings}
             onOpenChain={openDutyChain}
             onViewRole={(role) =>
-              updateSearch({
+              updateMenuSearch({
                 mode: '',
                 target: role,
-                tab: 'details',
+                tab: 'access',
                 panel: '',
                 module: ALL,
                 q: '',
@@ -834,6 +929,8 @@ export default function DevPermissionRelationshipsPage() {
               })
             }
           />
+        ) : panel === 'responsibilities' && readingTarget ? (
+          <WorkbenchEmpty title="当前对象没有可核对的岗位配置" />
         ) : null}
       </Drawer>
     </div>

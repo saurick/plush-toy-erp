@@ -298,16 +298,9 @@ test('menuPermissions: 旧入口不保留路由重定向', () => {
   }
 })
 
-test('menuPermissions: 岗位帮助恢复为单一已登录路由且不恢复旧文档路由', () => {
+test('menuPermissions: 保留历史记录，旧帮助与项目文档路由退出 ERP', () => {
   const routerSource = readRepoFile('web/src/erp/router.jsx')
-  assert.match(
-    routerSource,
-    /const HelpCenterPage = lazyRoute\(\(\) =>[\s\S]*HelpCenterPage\.jsx/u
-  )
-  assert.match(
-    routerSource,
-    /<Route path="help-center" element=\{<HelpCenterPage \/>\} \/>/u
-  )
+  assert.doesNotMatch(routerSource, /HelpCenterPage|path="help-center"/u)
   assert.match(
     routerSource,
     /<Route path="history" element=\{<HistoryRecordsPage \/>\} \/>/u

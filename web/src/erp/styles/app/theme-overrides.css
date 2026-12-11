@@ -364,9 +364,6 @@
   background: var(--erp-surface-bg-muted);
 }
 
-[data-erp-theme='dark'] .ant-pagination .ant-pagination-item,
-[data-erp-theme='dark'] .ant-pagination .ant-pagination-prev button,
-[data-erp-theme='dark'] .ant-pagination .ant-pagination-next button,
 [data-erp-theme='dark']
   .ant-pagination
   .ant-pagination-options-quick-jumper
@@ -374,11 +371,6 @@
   border-color: var(--erp-border);
   background: var(--erp-surface-bg);
   color: var(--erp-text);
-}
-
-[data-erp-theme='dark'] .ant-pagination .ant-pagination-item-active {
-  border-color: var(--erp-interactive-border-focus);
-  background: var(--erp-interactive-bg-active);
 }
 
 [data-erp-theme='dark'] .ant-modal-root .ant-modal-mask {

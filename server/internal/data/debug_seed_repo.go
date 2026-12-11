@@ -84,6 +84,7 @@ var debugBusinessDataClearTables = []string{
 	"source_order_lifecycle_events",
 	"stock_reservations",
 	"inventory_lots",
+	"sales_order_delivery_changes",
 	"sales_order_items",
 	"bom_headers",
 	"product_skus",

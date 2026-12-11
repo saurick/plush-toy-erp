@@ -23,7 +23,7 @@ const SCENARIOS = [
   { value: 'offline', label: '连接暂时失败', error: '模拟连接失败，已保留填写内容。可切换正常办理后重试。' },
 ]
 
-export default function TaskHandlingExample({ row, roleName, receipt, onSave, onClose }) {
+export default function TaskHandlingExample({ row, roleName, receipt, onSave, onClose, inline = false }) {
   const example = TASK_HANDLING_EXAMPLES[row.key]
   const [scenario, setScenario] = useState('ok')
   const [decision, setDecision] = useState('complete')
@@ -45,8 +45,8 @@ export default function TaskHandlingExample({ row, roleName, receipt, onSave, on
       result: input.result,
     }) }
   }
-  return (
-    <AppModal title="任务办理示例" open onCancel={onClose} footer={null} destroyOnHidden>
+  const content = (
+    <>
       <WorkbenchFacts items={[
         { label: '办理事项', value: row.label },
         { label: '样例来源', value: example.source },
@@ -108,6 +108,7 @@ export default function TaskHandlingExample({ row, roleName, receipt, onSave, on
           <Button type="primary" htmlType="submit">{rejection ? '提交退回样例' : '提交办理样例'}</Button>
         </Form>
       )}
-    </AppModal>
+    </>
   )
+  return inline ? content : <AppModal title="任务办理示例" open onCancel={onClose} footer={null} destroyOnHidden>{content}</AppModal>
 }

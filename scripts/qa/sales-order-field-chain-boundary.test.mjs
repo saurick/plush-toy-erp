@@ -39,7 +39,7 @@ test("sales order field policy controls both visible columns and CSV export", ()
   const columns = read(
     "web/src/erp/components/sales-orders/salesOrderColumns.jsx",
   );
-  const printDoc = read("docs/打印模板字段与编辑行为清单.md");
+  const printDoc = read("docs/design/打印模板字段与编辑行为清单.md");
 
   assertIncludes(
     salesOrderPage,
@@ -357,8 +357,8 @@ test("sales order line source switching clears stale SKU snapshots", () => {
 });
 
 test("FL_sales_order_order_no__print_is_not_applicable_without_template sales order print boundary stays explicit until a mapper is implemented", () => {
-  const printBehaviorDoc = read("docs/打印模板字段与编辑行为清单.md");
-  const printImplementationDoc = read("docs/打印模板实现原理.md");
+  const printBehaviorDoc = read("docs/design/打印模板字段与编辑行为清单.md");
+  const printImplementationDoc = read("docs/design/打印模板实现原理.md");
   const printTemplates = read("web/src/erp/config/printTemplates.mjs");
   const printPreviewPage = read(
     "web/src/erp/pages/PrintTemplatePreviewPage.jsx",
@@ -413,7 +413,7 @@ test("FL_sales_order_order_no__print_is_not_applicable_without_template sales or
 
 test("sales order item field policy remains unpublished until detail and print chain are complete", () => {
   const customerConfigBiz = read("server/internal/biz/customer_config.go");
-  const printDoc = read("docs/打印模板字段与编辑行为清单.md");
+  const printDoc = read("docs/design/打印模板字段与编辑行为清单.md");
 
   assertIncludes(
     customerConfigBiz,

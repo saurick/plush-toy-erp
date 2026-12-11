@@ -77,6 +77,7 @@ import (
 	"server/internal/data/model/ent/runtimeauditevent"
 	"server/internal/data/model/ent/runtimemarker"
 	"server/internal/data/model/ent/salesorder"
+	"server/internal/data/model/ent/salesorderdeliverychange"
 	"server/internal/data/model/ent/salesorderitem"
 	"server/internal/data/model/ent/shipment"
 	"server/internal/data/model/ent/shipmentitem"
@@ -237,6 +238,8 @@ type Client struct {
 	RuntimeMarker *RuntimeMarkerClient
 	// SalesOrder is the client for interacting with the SalesOrder builders.
 	SalesOrder *SalesOrderClient
+	// SalesOrderDeliveryChange is the client for interacting with the SalesOrderDeliveryChange builders.
+	SalesOrderDeliveryChange *SalesOrderDeliveryChangeClient
 	// SalesOrderItem is the client for interacting with the SalesOrderItem builders.
 	SalesOrderItem *SalesOrderItemClient
 	// Shipment is the client for interacting with the Shipment builders.
@@ -342,6 +345,7 @@ func (c *Client) init() {
 	c.RuntimeAuditEvent = NewRuntimeAuditEventClient(c.config)
 	c.RuntimeMarker = NewRuntimeMarkerClient(c.config)
 	c.SalesOrder = NewSalesOrderClient(c.config)
+	c.SalesOrderDeliveryChange = NewSalesOrderDeliveryChangeClient(c.config)
 	c.SalesOrderItem = NewSalesOrderItemClient(c.config)
 	c.Shipment = NewShipmentClient(c.config)
 	c.ShipmentItem = NewShipmentItemClient(c.config)
@@ -514,6 +518,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		RuntimeAuditEvent:                  NewRuntimeAuditEventClient(cfg),
 		RuntimeMarker:                      NewRuntimeMarkerClient(cfg),
 		SalesOrder:                         NewSalesOrderClient(cfg),
+		SalesOrderDeliveryChange:           NewSalesOrderDeliveryChangeClient(cfg),
 		SalesOrderItem:                     NewSalesOrderItemClient(cfg),
 		Shipment:                           NewShipmentClient(cfg),
 		ShipmentItem:                       NewShipmentItemClient(cfg),
@@ -613,6 +618,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		RuntimeAuditEvent:                  NewRuntimeAuditEventClient(cfg),
 		RuntimeMarker:                      NewRuntimeMarkerClient(cfg),
 		SalesOrder:                         NewSalesOrderClient(cfg),
+		SalesOrderDeliveryChange:           NewSalesOrderDeliveryChangeClient(cfg),
 		SalesOrderItem:                     NewSalesOrderItemClient(cfg),
 		Shipment:                           NewShipmentClient(cfg),
 		ShipmentItem:                       NewShipmentItemClient(cfg),
@@ -676,11 +682,11 @@ func (c *Client) Use(hooks ...Hook) {
 		c.PurchaseReceiptAdjustmentItem, c.PurchaseReceiptItem,
 		c.PurchaseRejectionDisposition, c.PurchaseReturn, c.PurchaseReturnItem,
 		c.QualityInspection, c.Role, c.RoleDataScope, c.RolePermission, c.RoleProfile,
-		c.RuntimeAuditEvent, c.RuntimeMarker, c.SalesOrder, c.SalesOrderItem,
-		c.Shipment, c.ShipmentItem, c.SourceOrderLifecycleEvent, c.StockReservation,
-		c.Supplier, c.Unit, c.Warehouse, c.WorkPool, c.WorkPoolMembership,
-		c.WorkflowBusinessState, c.WorkflowTask, c.WorkflowTaskEvent,
-		c.WorkflowTaskNumberCounter,
+		c.RuntimeAuditEvent, c.RuntimeMarker, c.SalesOrder, c.SalesOrderDeliveryChange,
+		c.SalesOrderItem, c.Shipment, c.ShipmentItem, c.SourceOrderLifecycleEvent,
+		c.StockReservation, c.Supplier, c.Unit, c.Warehouse, c.WorkPool,
+		c.WorkPoolMembership, c.WorkflowBusinessState, c.WorkflowTask,
+		c.WorkflowTaskEvent, c.WorkflowTaskNumberCounter,
 	} {
 		n.Use(hooks...)
 	}
@@ -710,11 +716,11 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.PurchaseReceiptAdjustmentItem, c.PurchaseReceiptItem,
 		c.PurchaseRejectionDisposition, c.PurchaseReturn, c.PurchaseReturnItem,
 		c.QualityInspection, c.Role, c.RoleDataScope, c.RolePermission, c.RoleProfile,
-		c.RuntimeAuditEvent, c.RuntimeMarker, c.SalesOrder, c.SalesOrderItem,
-		c.Shipment, c.ShipmentItem, c.SourceOrderLifecycleEvent, c.StockReservation,
-		c.Supplier, c.Unit, c.Warehouse, c.WorkPool, c.WorkPoolMembership,
-		c.WorkflowBusinessState, c.WorkflowTask, c.WorkflowTaskEvent,
-		c.WorkflowTaskNumberCounter,
+		c.RuntimeAuditEvent, c.RuntimeMarker, c.SalesOrder, c.SalesOrderDeliveryChange,
+		c.SalesOrderItem, c.Shipment, c.ShipmentItem, c.SourceOrderLifecycleEvent,
+		c.StockReservation, c.Supplier, c.Unit, c.Warehouse, c.WorkPool,
+		c.WorkPoolMembership, c.WorkflowBusinessState, c.WorkflowTask,
+		c.WorkflowTaskEvent, c.WorkflowTaskNumberCounter,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -855,6 +861,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.RuntimeMarker.mutate(ctx, m)
 	case *SalesOrderMutation:
 		return c.SalesOrder.mutate(ctx, m)
+	case *SalesOrderDeliveryChangeMutation:
+		return c.SalesOrderDeliveryChange.mutate(ctx, m)
 	case *SalesOrderItemMutation:
 		return c.SalesOrderItem.mutate(ctx, m)
 	case *ShipmentMutation:
@@ -13345,6 +13353,155 @@ func (c *SalesOrderClient) mutate(ctx context.Context, m *SalesOrderMutation) (V
 	}
 }
 
+// SalesOrderDeliveryChangeClient is a client for the SalesOrderDeliveryChange schema.
+type SalesOrderDeliveryChangeClient struct {
+	config
+}
+
+// NewSalesOrderDeliveryChangeClient returns a client for the SalesOrderDeliveryChange from the given config.
+func NewSalesOrderDeliveryChangeClient(c config) *SalesOrderDeliveryChangeClient {
+	return &SalesOrderDeliveryChangeClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `salesorderdeliverychange.Hooks(f(g(h())))`.
+func (c *SalesOrderDeliveryChangeClient) Use(hooks ...Hook) {
+	c.hooks.SalesOrderDeliveryChange = append(c.hooks.SalesOrderDeliveryChange, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `salesorderdeliverychange.Intercept(f(g(h())))`.
+func (c *SalesOrderDeliveryChangeClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SalesOrderDeliveryChange = append(c.inters.SalesOrderDeliveryChange, interceptors...)
+}
+
+// Create returns a builder for creating a SalesOrderDeliveryChange entity.
+func (c *SalesOrderDeliveryChangeClient) Create() *SalesOrderDeliveryChangeCreate {
+	mutation := newSalesOrderDeliveryChangeMutation(c.config, OpCreate)
+	return &SalesOrderDeliveryChangeCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SalesOrderDeliveryChange entities.
+func (c *SalesOrderDeliveryChangeClient) CreateBulk(builders ...*SalesOrderDeliveryChangeCreate) *SalesOrderDeliveryChangeCreateBulk {
+	return &SalesOrderDeliveryChangeCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SalesOrderDeliveryChangeClient) MapCreateBulk(slice any, setFunc func(*SalesOrderDeliveryChangeCreate, int)) *SalesOrderDeliveryChangeCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SalesOrderDeliveryChangeCreateBulk{err: fmt.Errorf("calling to SalesOrderDeliveryChangeClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SalesOrderDeliveryChangeCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SalesOrderDeliveryChangeCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SalesOrderDeliveryChange.
+func (c *SalesOrderDeliveryChangeClient) Update() *SalesOrderDeliveryChangeUpdate {
+	mutation := newSalesOrderDeliveryChangeMutation(c.config, OpUpdate)
+	return &SalesOrderDeliveryChangeUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SalesOrderDeliveryChangeClient) UpdateOne(_m *SalesOrderDeliveryChange) *SalesOrderDeliveryChangeUpdateOne {
+	mutation := newSalesOrderDeliveryChangeMutation(c.config, OpUpdateOne, withSalesOrderDeliveryChange(_m))
+	return &SalesOrderDeliveryChangeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SalesOrderDeliveryChangeClient) UpdateOneID(id int) *SalesOrderDeliveryChangeUpdateOne {
+	mutation := newSalesOrderDeliveryChangeMutation(c.config, OpUpdateOne, withSalesOrderDeliveryChangeID(id))
+	return &SalesOrderDeliveryChangeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SalesOrderDeliveryChange.
+func (c *SalesOrderDeliveryChangeClient) Delete() *SalesOrderDeliveryChangeDelete {
+	mutation := newSalesOrderDeliveryChangeMutation(c.config, OpDelete)
+	return &SalesOrderDeliveryChangeDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SalesOrderDeliveryChangeClient) DeleteOne(_m *SalesOrderDeliveryChange) *SalesOrderDeliveryChangeDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SalesOrderDeliveryChangeClient) DeleteOneID(id int) *SalesOrderDeliveryChangeDeleteOne {
+	builder := c.Delete().Where(salesorderdeliverychange.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SalesOrderDeliveryChangeDeleteOne{builder}
+}
+
+// Query returns a query builder for SalesOrderDeliveryChange.
+func (c *SalesOrderDeliveryChangeClient) Query() *SalesOrderDeliveryChangeQuery {
+	return &SalesOrderDeliveryChangeQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSalesOrderDeliveryChange},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SalesOrderDeliveryChange entity by its id.
+func (c *SalesOrderDeliveryChangeClient) Get(ctx context.Context, id int) (*SalesOrderDeliveryChange, error) {
+	return c.Query().Where(salesorderdeliverychange.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SalesOrderDeliveryChangeClient) GetX(ctx context.Context, id int) *SalesOrderDeliveryChange {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QuerySalesOrderItem queries the sales_order_item edge of a SalesOrderDeliveryChange.
+func (c *SalesOrderDeliveryChangeClient) QuerySalesOrderItem(_m *SalesOrderDeliveryChange) *SalesOrderItemQuery {
+	query := (&SalesOrderItemClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(salesorderdeliverychange.Table, salesorderdeliverychange.FieldID, id),
+			sqlgraph.To(salesorderitem.Table, salesorderitem.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, salesorderdeliverychange.SalesOrderItemTable, salesorderdeliverychange.SalesOrderItemColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *SalesOrderDeliveryChangeClient) Hooks() []Hook {
+	return c.hooks.SalesOrderDeliveryChange
+}
+
+// Interceptors returns the client interceptors.
+func (c *SalesOrderDeliveryChangeClient) Interceptors() []Interceptor {
+	return c.inters.SalesOrderDeliveryChange
+}
+
+func (c *SalesOrderDeliveryChangeClient) mutate(ctx context.Context, m *SalesOrderDeliveryChangeMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SalesOrderDeliveryChangeCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SalesOrderDeliveryChangeUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SalesOrderDeliveryChangeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SalesOrderDeliveryChangeDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SalesOrderDeliveryChange mutation op: %q", m.Op())
+	}
+}
+
 // SalesOrderItemClient is a client for the SalesOrderItem schema.
 type SalesOrderItemClient struct {
 	config
@@ -16161,10 +16318,11 @@ type (
 		PurchaseReceiptAdjustmentItem, PurchaseReceiptItem,
 		PurchaseRejectionDisposition, PurchaseReturn, PurchaseReturnItem,
 		QualityInspection, Role, RoleDataScope, RolePermission, RoleProfile,
-		RuntimeAuditEvent, RuntimeMarker, SalesOrder, SalesOrderItem, Shipment,
-		ShipmentItem, SourceOrderLifecycleEvent, StockReservation, Supplier, Unit,
-		Warehouse, WorkPool, WorkPoolMembership, WorkflowBusinessState, WorkflowTask,
-		WorkflowTaskEvent, WorkflowTaskNumberCounter []ent.Hook
+		RuntimeAuditEvent, RuntimeMarker, SalesOrder, SalesOrderDeliveryChange,
+		SalesOrderItem, Shipment, ShipmentItem, SourceOrderLifecycleEvent,
+		StockReservation, Supplier, Unit, Warehouse, WorkPool, WorkPoolMembership,
+		WorkflowBusinessState, WorkflowTask, WorkflowTaskEvent,
+		WorkflowTaskNumberCounter []ent.Hook
 	}
 	inters struct {
 		AccessEntitlement, AdminSession, AdminUser, AdminUserRole, BOMHeader, BOMItem,
@@ -16185,10 +16343,11 @@ type (
 		PurchaseReceiptAdjustmentItem, PurchaseReceiptItem,
 		PurchaseRejectionDisposition, PurchaseReturn, PurchaseReturnItem,
 		QualityInspection, Role, RoleDataScope, RolePermission, RoleProfile,
-		RuntimeAuditEvent, RuntimeMarker, SalesOrder, SalesOrderItem, Shipment,
-		ShipmentItem, SourceOrderLifecycleEvent, StockReservation, Supplier, Unit,
-		Warehouse, WorkPool, WorkPoolMembership, WorkflowBusinessState, WorkflowTask,
-		WorkflowTaskEvent, WorkflowTaskNumberCounter []ent.Interceptor
+		RuntimeAuditEvent, RuntimeMarker, SalesOrder, SalesOrderDeliveryChange,
+		SalesOrderItem, Shipment, ShipmentItem, SourceOrderLifecycleEvent,
+		StockReservation, Supplier, Unit, Warehouse, WorkPool, WorkPoolMembership,
+		WorkflowBusinessState, WorkflowTask, WorkflowTaskEvent,
+		WorkflowTaskNumberCounter []ent.Interceptor
 	}
 )
 

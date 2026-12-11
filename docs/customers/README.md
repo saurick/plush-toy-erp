@@ -4,27 +4,29 @@
 
 ## 先读哪几份 / Reader Paths
 
+<!-- dev-docs:overview -->
+
 | 任务 | 先读 | 再核对 |
 | --- | --- | --- |
-| 判断某客户资料范围 | `<customer-key>/README.md` | `docs/当前真源与交接顺序.md`、客户目录内客户交付矩阵 |
+| 判断某客户资料范围 | 从[当前客户](#当前客户--current-customers)打开对应资料入口 | [当前真源与交接顺序](../当前真源与交接顺序.md)、客户目录内客户交付矩阵 |
 | 记录和追溯永绅甲方意见与需求变更 | [客户输入与变更](yoyoosun/README.md#客户输入与变更) | 按规则与模板更新对应记录，正式决定和交付结果分别查决策日志与客户交付矩阵 |
 | 与现有甲方确认多岗位职责、审批和跨岗流程 | `<customer-key>/甲方角色职责与业务流转确认表.md`（若该客户已建立） | 客户决策日志 / 问题待办、角色技术手册、当前系统流程矩阵 |
 | 做客户导入 dry-run | `<customer-key>/导入策略.md` | 客户私有仓库中的 manifest、导入工具说明、脚本测试 |
-| 判断客户差异是否产品化 | `<customer-key>/客户交付矩阵.md` 的客户差异与决策 | `docs/product/配置与权限策略.md`、Product Core 评审 |
+| 判断客户差异是否产品化 | `<customer-key>/客户交付矩阵.md` 的客户差异与决策 | [配置与权限策略](../architecture/配置与权限策略.md)、Product Core 评审 |
 | 做客户私有化资料包 | `<customer-key>/README.md` | `config/customers/<customer-key>/README.md`、`deployments/<customer-key>/README.md` |
-| 实施新增私有化甲方 | `../product/新增甲方客户实施流程.md` | `reference-customer/README.md`、`../../config/private-deployment-template/README.md`、目标客户受控交付资料 |
+| 实施新增私有化甲方 | [新增甲方客户实施流程](../engineering/新增甲方客户实施流程.md) | [工程参考](reference-customer/README.md)、[私有部署模板](../../config/private-deployment-template/README.md)、目标客户受控交付资料 |
 
 ## 当前客户 / Current Customers
 
 | 客户 key | 入口 | 当前用途 |
 | --- | --- | --- |
-| `yoyoosun` | `yoyoosun/README.md` | 永绅甲方面谈确认表、脱敏客户资料、导入准备、客户差异、试用说明和历史 evidence 索引；原件、签字版与私密 manifest 真源在客户专属 Private 仓库 |
+| `yoyoosun` | [当前客户资料](yoyoosun/README.md) | 永绅甲方面谈确认表、脱敏客户资料、导入准备、客户差异、试用说明和历史 evidence 索引；原件、签字版与私密 manifest 真源在客户专属 Private 仓库 |
 
 ## 工程参考 / Engineering Reference
 
 | key | 入口 | 当前用途 |
 | --- | --- | --- |
-| `reference-customer` | `reference-customer/README.md` | 中性 draft/preview 工程参考；不是当前客户、生产实例或签收证据 |
+| `reference-customer` | [标准样例客户](reference-customer/README.md) | 中性 draft/preview 工程参考；不是当前客户、生产实例或签收证据 |
 
 ## 真源边界 / Source Boundary
 
@@ -32,7 +34,7 @@
 
 ## 新增客户路径 / New Customer Path
 
-新增客户先按 `docs/product/新增甲方客户实施流程.md` 确认 customer key、资料授权、差异归类和验收责任，再复用私有化客户包模板，并保持产品仓三处投影与客户私密资料边界一致：
+新增客户先按 `docs/engineering/新增甲方客户实施流程.md` 确认 customer key、资料授权、差异归类和验收责任，再复用私有化客户包模板，并保持产品仓三处投影与客户私密资料边界一致：
 
 ```text
 docs/customers/<customer-key>/

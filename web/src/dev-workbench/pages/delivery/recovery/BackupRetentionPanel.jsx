@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Alert, Button, Card, Space, Tag, Typography } from 'antd'
+import { Alert, Button, Space, Tag, Typography } from 'antd'
 import Table from '@/common/components/table/AppTable'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
+import { WorkbenchSection, WorkbenchToolbar } from '../../../components/WorkbenchPattern.jsx'
 import { formatDeliveryBytes } from '../../../config/devDelivery.mjs'
 import {
   RETENTION_STATES,
@@ -17,11 +18,11 @@ export default function BackupRetentionPanel({ retention, stale, onOpenBackup })
   const retentionUnverified = stale || retention?.status !== 'passed' ||
     Date.now() - Date.parse(retention.generatedAt) > 3 * 3600_000
   return (
-    <Card
+    <WorkbenchSection
       title="备份保留记录"
-      extra={<Text type="secondary">最近 7 份 · 恢复点额外保护</Text>}
+      description="各环境与备份来源分别保留最近 7 份，受保护的恢复点额外保留。"
     >
-      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+      <WorkbenchToolbar tools={retention ? <DevTimestamp value={retention.generatedAt} action="轮换核对于" /> : undefined}>
         <Segmented
           aria-label="备份环境"
           options={[
@@ -36,33 +37,35 @@ export default function BackupRetentionPanel({ retention, stale, onOpenBackup })
             setPage(1)
           }}
         />
-        {retentionUnverified ? (
-          <Alert
-            type="warning"
-            showIcon
-            message="最新轮换状态暂未确认，以下为已有记录"
-          />
+      </WorkbenchToolbar>
+      {retentionUnverified ? (
+        <Alert
+          type="warning"
+          showIcon
+          message="最新轮换状态暂未确认，以下为已有记录"
+        />
         ) : null}
-        <Table
-          rowKey="id"
-          dataSource={rows}
-          pagination={{
+      <Table
+        rowKey="id"
+        dataSource={rows}
+        pagination={{
             current: page,
             pageSize: 7,
             hideOnSinglePage: true,
             onChange: setPage,
           }}
-          scroll={{ x: 760 }}
-          columns={[
+        scroll={{ x: 760 }}
+        columns={[
             {
               title: '备份',
               key: 'backup',
               render: (_, row) => (
                 <div>
-                  <Text>{row.location}</Text>
-                  <section className="erp-dev-reading-section erp-dev-delivery-inline-details">
-                    <h3>备份详情</h3>
-                    <Text code>{row.name}</Text>
+                  <Space wrap size={6}>
+                    <Text code>{row.name}</Text><Text>{row.location}</Text>
+                  </Space>
+                  <details className="erp-dev-delivery-inline-details">
+                    <summary>备份详情</summary>
                     <Text>{formatDeliveryBytes(row.sizeBytes)}</Text>
                     {row.reasons.map((reason) => (
                       <Text key={reason}>{reason}</Text>
@@ -70,7 +73,7 @@ export default function BackupRetentionPanel({ retention, stale, onOpenBackup })
                     {row.cleanedAt ? (
                       <DevTimestamp value={row.cleanedAt} action="清理于" />
                     ) : null}
-                  </section>
+                  </details>
                 </div>
               ),
             },
@@ -102,16 +105,12 @@ export default function BackupRetentionPanel({ retention, stale, onOpenBackup })
               ),
             },
           ]}
-          locale={{
+        locale={{
             emptyText: retention
               ? '此环境尚无已登记备份记录'
               : '等待保留记录读取',
           }}
-        />
-        {retention ? (
-          <DevTimestamp value={retention.generatedAt} action="轮换核对于" />
-        ) : null}
-      </Space>
-    </Card>
+      />
+    </WorkbenchSection>
   )
 }

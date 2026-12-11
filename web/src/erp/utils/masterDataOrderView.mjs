@@ -17,30 +17,7 @@ import { effectiveSessionAllowsAction } from './adminProfileSync.mjs'
 import { BUSINESS_CURRENCY_OPTIONS } from '../../common/consts/businessCurrency.mjs'
 import { unixSecondsToBusinessDate } from './businessDate.mjs'
 
-export const BUSINESS_ROUTE_PATHS = Object.freeze({
-  businessDashboard: '/erp/business-dashboard',
-  customers: '/erp/master/partners/customers',
-  suppliers: '/erp/master/partners/suppliers',
-  materials: '/erp/master/materials',
-  processes: '/erp/engineering/processes',
-  salesOrders: '/erp/sales/project-orders/sales-orders',
-  purchaseOrders: '/erp/purchase/accessories',
-  purchaseReceipts: '/erp/warehouse/inbound',
-  qualityInspections: '/erp/production/quality-inspections',
-  productionOrders: '/erp/production/orders',
-  productionScheduling: '/erp/production/scheduling',
-  inventory: '/erp/warehouse/inventory',
-  processingContracts: '/erp/purchase/processing-contracts',
-  productionProgress: '/erp/production/progress',
-  productionExceptions: '/erp/production/exceptions',
-  outbound: '/erp/warehouse/outbound',
-  shipments: '/erp/warehouse/shipments',
-  receivables: '/erp/finance/receivables',
-  payables: '/erp/finance/payables',
-  invoices: '/erp/finance/invoices',
-  reconciliation: '/erp/finance/reconciliation',
-  financePayments: '/erp/finance/payments',
-})
+export { BUSINESS_ROUTE_PATHS } from '../../common/consts/businessRoutePaths.mjs'
 
 export const SALES_ORDER_STATUS_LABELS = Object.freeze({
   [SalesOrderStatus.DRAFT]: '草稿',

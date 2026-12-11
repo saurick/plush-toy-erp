@@ -150,7 +150,7 @@ export function createDevPurchaseChainVerificationScenarios({
         await expect(detail).toContainText('检验')
         const workflowLink = detail.getByRole('link', { name: '查看本链业务流程与岗位规则', exact: true })
         const workflowURL = new URL(await workflowLink.getAttribute('href'), page.url())
-        assert.equal(workflowURL.searchParams.get('path'), 'docs/workflow/业务与协同流程地图.md')
+        assert.equal(workflowURL.searchParams.get('path'), 'docs/business/workflow/业务与协同流程地图.md')
         assert.equal(decodeURIComponent(workflowURL.hash), '#采购到货质检与入库')
         await expect(detail.getByText(/server\/internal\//u)).toHaveCount(0)
         await page.reload()
@@ -205,6 +205,73 @@ export function createDevPurchaseChainVerificationScenarios({
         }
         await page.setViewportSize(originalViewport)
         assert.deepEqual(writes.get(page), [], '查看流程和核验报告保持只读')
+      },
+    },
+    {
+      name: 'dev-purchase-receipt-readback',
+      path: '/__dev/flow-explorer?chain=purchase_to_inventory&node=purchase_lot',
+      viewport: { width: 1280, height: 900 },
+      auth: 'admin',
+      beforeNavigate: async (page) => {
+        const receipt = { id: 61, receipt_no: 'PR-READBACK', posted_lines: 1, pending_inbound_lines: 1, items: [{ id: 71, receipt_id: 61 }, { id: 72, receipt_id: 61 }] }
+        const mock = (domain, respond) => page.route(`**/rpc/${domain}`, async (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          const result = respond(method, params)
+          return result ? route.fulfill({ json: { jsonrpc: '2.0', id, result } }) : route.fallback()
+        })
+        const pageOf = (key, records, limit) => ({ code: 0, data: { [key]: records, total: records.length, limit, offset: 0 } })
+        await mock('purchase', (method, params) => method === 'get_purchase_receipt'
+          ? { code: 0, data: { purchase_receipt: params.id === 61 ? receipt : { ...receipt, id: 62 } } }
+          : null)
+        await mock('workflow', (method, params) => {
+          if (method === 'list_tasks') {
+            assert.equal(params.source_id, 61)
+            assert.equal(params.source_type, 'purchase_receipt')
+            const row = params.task_group === 'handoff_receipt_inbound'
+              ? [{ id: 81, task_name: '确认材料入库', task_status_key: 'blocked', source_type: 'purchase_receipt', source_id: 61, task_group: params.task_group }]
+              : [{ id: 82, task_name: '别单的应付待办', source_type: 'purchase_receipt', source_id: 62, task_group: params.task_group }]
+            return pageOf('tasks', row, params.limit)
+          }
+          if (method !== 'list_task_events') return null
+          return {
+            code: 0,
+            data: {
+              items: [
+                { id: 91, task_id: 81, event_type: 'status_changed', to_status_key: 'ready' },
+                { id: 90, task_id: 81, event_type: 'created', to_status_key: 'blocked' },
+              ],
+              truncated: false,
+            },
+          }
+        })
+        await mock('inventory', (method, params) => method === 'list_inventory_txns' ? pageOf('inventory_txns', [{ id: 101, source_type: 'PURCHASE_RECEIPT', source_id: 61, source_line_id: 71, txn_type: 'IN', quantity: '4' }], params.limit) : null)
+        await mock('operational_fact', (method, params) => method === 'list_finance_facts' ? pageOf('finance_facts', [], params.limit) : null)
+      },
+      verify: async (page) => {
+        const card = page.getByRole('dialog', { name: '已入库的合格批次', exact: true })
+        await card.getByRole('tab', { name: '接入规则', exact: true }).click()
+        await expect(card.getByRole('region', { name: '节点办理契约', exact: true })).toContainText('inventory.post_inbound')
+        const open = card.getByRole('button', { name: '核对同一张收货单', exact: true })
+        await open.click()
+        const dialog = page.getByRole('dialog', { name: '核对同一张收货单', exact: true })
+        const input = dialog.getByLabel('采购收货单号或 ID')
+        const read = dialog.getByRole('button', { name: '读取记录', exact: true })
+        await input.fill('61')
+        await read.click()
+        await expect(dialog.getByRole('heading', { name: 'PR-READBACK', exact: true })).toBeVisible()
+        await expect(dialog.getByRole('link', { name: '确认材料入库', exact: true })).toHaveAttribute('href', '/task-link/81')
+        await expect(dialog).toContainText('已读到创建记录 · 已读到进入可办的记录')
+        await expect(dialog.getByRole('link', { name: '打开库存变动记录', exact: true })).toHaveAttribute('href', '/erp/warehouse/inventory?view=txns&source_type=PURCHASE_RECEIPT&source_id=61')
+        await expect(dialog).toContainText('收货行 #71 · 入库数量 4')
+        await expect(dialog.getByRole('link', { name: '别单的应付待办' })).toHaveCount(0)
+        await input.fill('62')
+        await expect(dialog.getByRole('link')).toHaveCount(0)
+        await read.click()
+        await expect(dialog.getByRole('alert')).toBeVisible()
+        await expect(dialog.getByRole('link')).toHaveCount(0)
+        await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+        await expect(open).toBeFocused()
+        await assertNoHorizontalOverflow(page)
       },
     },
     {

@@ -1,5 +1,5 @@
 export const DEV_DRILL_RECOVERY_SOURCE_PATH =
-  'docs/security/运维安全与勒索恢复.md'
+  'docs/engineering/security/运维安全与勒索恢复.md'
 
 const SECURITY_CHECKS = Object.freeze([
   Object.freeze({
@@ -8,7 +8,7 @@ const SECURITY_CHECKS = Object.freeze([
     evidence: '本页尚未接入与当前运行版本绑定的安全审计回执。',
     actionLabel: '核对审计与依赖',
     next: '核对应用审计、秘密检查和依赖检查的范围及未完成项。',
-    guidePath: 'docs/security/应用安全与验证边界.md',
+    guidePath: 'docs/engineering/security/应用安全与验证边界.md',
     guideAnchor: '',
   }),
   Object.freeze({

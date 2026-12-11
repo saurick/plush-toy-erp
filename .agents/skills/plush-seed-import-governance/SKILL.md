@@ -7,6 +7,14 @@ description: 数据准备、模拟场景与导入（plush-toy-erp）；验收目
 
 用这个 skill 处理 `plush-toy-erp` seed data、fixtures、demo data、import dry-runs、manual-test data 和 cleanup，保证数据可查、可回收、可增量复用且不冒充产品真源。
 
+<!-- dev-docs:overview -->
+
+| 准备什么 | 得到什么 |
+| --- | --- |
+| 单模块样例或 fixture | 调用现有领域入口生成可重建数据和可查结果 |
+| 岗位或整链验收数据 | 复用登记的模拟数据目录、批次身份及退出方式 |
+| 客户资料导入准备 | 保留来源和匹配候选，按获准范围 dry-run 并读回复核 |
+
 <a id="seed-sources"></a>
 
 ## Truth Routing / 真源路由
@@ -63,7 +71,7 @@ flowchart LR
 ```
 
 - `scope` [定义数据用途](#seed-workflow)
-  - 前置条件：用户目标涉及 fixture、模块 seed、导入演练或清理。
+  - 前置条件：本轮只涉及普通 fixture 或单模块 seed。整批、导入及独立清理走各自专题。
   - 具体操作：确定用途、对象、正常与边界场景、允许写入和退出路径；纯内存 fixture 不要求运行环境凭据。
   - 完成标准：数据范围与验证目的明确，模拟与真实数据区分。
   - 失败处理：需要人工验收目录或目标试用时转对应治理，不把数据准备当验收或发布完成。
@@ -90,16 +98,25 @@ flowchart LR
 ```mermaid
 flowchart LR
   identity["核对批次<br/>身份"]
-  decision["判断变化<br/>范围"]
-  plan["审查运行<br/>计划"]
-  run["执行适用<br/>动作"]
+  decision{"判断变化<br/>范围"}
+  reuse["核对可<br/>复用批次"]
+  reverify["同批数据<br/>重验"]
+  plan["审查刷新<br/>计划"]
+  run["刷新变化<br/>与依赖"]
+  blocked(["保存计划<br/>或阻断"])
   receipt["核对结果<br/>与回收"]
 
   identity --> decision
-  decision --> plan
-  plan --> run
-  run --> receipt
-  run -->|需修正计划| plan
+  decision -->|数据和验证合同均未变化| reuse
+  decision -->|只有验证合同变化| reverify
+  decision -->|数据合同或造数逻辑变化| plan
+  decision -->|身份或影响未核清| blocked
+  reuse --> receipt
+  reverify --> receipt
+  plan -->|范围明确且写入已授权| run
+  plan -->|仅计划或缺执行条件| blocked
+  run -->|结果已读回| receipt
+  run -->|未完成且结果待核| blocked
 ```
 
 - `identity` [核对批次身份](#seed-workflow)
@@ -112,14 +129,25 @@ flowchart LR
   - 具体操作：仅 UI/文案/性能/发布 SHA 变化不重造；验证变化只重验；数据或造数逻辑变化按直接模块和登记依赖闭包刷新。
   - 完成标准：每个模块明确复用、重验或刷新及原因。
   - 失败处理：无法证明局部影响时补查依赖，必要时扩大到完整业务阶段，不随意新建阶段版本。
+
+- `reuse` [核对可复用批次](#seed-workflow)
+  - 前置条件：既有批次身份可信，数据与验证合同保持一致。
+  - 具体操作：保持同一批数据，实时核对 target、core 和 readiness。
+  - 完成标准：复用依据、批次与当前验证结果可回查。
+  - 失败处理：readiness 或身份不一致时先核对原因，继续保留已有数据现场。
+- `reverify` [同批数据重验](#seed-workflow)
+  - 前置条件：只有验证合同变化，数据合同、造数逻辑和批次仍一致。
+  - 具体操作：保留同批数据，重跑受影响的合同、readiness、浏览器检查并读取回执。
+  - 完成标准：验证结果绑定原批次和当前验证合同。
+  - 失败处理：验证失败时核对根因；发现数据合同变化后回到影响判断。
 - `plan` [审查运行计划](#seed-workflow)
-  - 前置条件：已确定本批复用或刷新范围。
+  - 前置条件：已确定本批需要刷新的直接变化与登记依赖范围。
   - 具体操作：使用现有 runner 生成计划，检查阶段逻辑文件指纹登记、依赖、稳定批次前缀和清理边界；共享写入按授权核对。
   - 完成标准：计划只含必要范围，可在执行前明确检查。
   - 失败处理：依赖缺失、计划不支持或授权不足时保留计划并暂停相应写入。
-- `run` [执行适用动作](#seed-workflow)
+- `run` [刷新变化与依赖](#seed-workflow)
   - 前置条件：计划有效且动作在授权内。
-  - 具体操作：reuse 核对 target/core/readiness；reverify 保持同批数据重跑相关检查；reseed 仅刷新变化模块及依赖并读回。
+  - 具体操作：执行 reseed，仅刷新直接变化模块与登记依赖闭包，然后用同批身份读回。
   - 完成标准：复用与刷新阶段及业务结果有回执，正常、异常、纠正和图片覆盖满足当前承诺范围。
   - 失败处理：部分失败先按回执定位已完成与未完成阶段，修复后按幂等合同恢复，不重复写入未知结果。
 - `receipt` [核对结果与回收](#seed-workflow)
@@ -127,6 +155,12 @@ flowchart LR
   - 具体操作：核对数量、状态、关系、权限与图片实际显示，保存 reusedStages、logicChangedStages、dependencyRefreshedStages、refreshedStages 及退出路径。
   - 完成标准：同一批次证据完整，模拟 Fact 不被描述为客户真实业务。
   - 失败处理：缺少前后对账或退出证据时报告缺口，不以一个子链绿色宣称整批就绪。
+
+- `blocked` [保存刷新计划或阻断](#seed-workflow)
+  - 前置条件：只做计划、条件不齐，或执行后尚无法判定哪些阶段已写入。
+  - 具体操作：保留计划、实际批次和待核查项。写入结果未知时先读回已完成与未完成的阶段。
+  - 完成标准：现有数据受到保护，下一步对应具体证据或授权。
+  - 失败处理：证据仍不足时保留本批现场，暂停依赖的重跑或清理。
 
 ### 客户来源到模拟场景 / source
 
@@ -173,14 +207,16 @@ flowchart LR
 ```mermaid
 flowchart LR
   boundary["核对目标<br/>与边界"]
-  dryrun["先执行计<br/>划检查"]
+  dryrun{"计划检查<br/>结果"}
+  planonly(["交付计划<br/>或阻断"])
   execute["执行授权<br/>动作"]
   readback["读回<br/>并交接"]
 
   boundary --> dryrun
   dryrun -->|计划支持且已授权| execute
+  dryrun -->|仅演练、入口不支持或未授权| planonly
   execute --> readback
-  readback -->|需要修正计划| dryrun
+  readback -->|证实未执行且需要改计划| dryrun
 ```
 
 - `boundary` [核对目标与边界](#seed-workflow)
@@ -193,6 +229,12 @@ flowchart LR
   - 具体操作：先 dry-run/plan，核对将写入或退出的对象、引用和事实生命周期；标明不支持或退休入口。
   - 完成标准：计划具体可审，未包含其他批次、已过账事实物理删除或长期运行依赖。
   - 失败处理：计划越界或脚本仅支持计划时保留结果，不转用直接 SQL 或通用 RPC 绕过。
+
+- `planonly` [交付演练计划或阻断](#seed-workflow)
+  - 前置条件：本次只要求 dry-run，或正式入口、范围及授权未满足写入条件。
+  - 具体操作：交付拟处理对象、引用关系、拒绝项和必要授权的范围。
+  - 完成标准：受影响批次与风险可核对，计划与实际写入回执分开。
+  - 失败处理：无法定位对象或计划不完整时报告对应缺口。
 - `execute` [执行授权动作](#seed-workflow)
   - 前置条件：计划与授权仍一致，正式入口支持该动作。
   - 具体操作：经受控入口执行适用的模拟写入或取消、归档、停用；沿用幂等和批次身份。

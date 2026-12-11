@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 
-export async function measureEmptyEditorHints(editors) {
-  return editors.evaluateAll((nodes) => {
+export async function measureEmptyEditorHints(editors, blurControl = null) {
+  return editors.evaluateAll(async (nodes, control) => {
     const cacheName = '__plushStyleL1EmptyHintMetricCache'
     const metricCache =
       globalThis[cacheName] instanceof Map ? globalThis[cacheName] : new Map()
     globalThis[cacheName] = metricCache
 
-    return nodes.map((node) => {
+    const measure = (node) => {
       const style = getComputedStyle(node)
       const hint = getComputedStyle(node, '::before')
       const fieldBox = node.getBoundingClientRect()
@@ -123,8 +123,19 @@ export async function measureEmptyEditorHints(editors) {
             metrics.textWidth <= width + 0.1 &&
             height <= node.clientHeight + 1),
       }
-    })
-  })
+    }
+    const focused = nodes.map(measure)
+    if (!control) return focused
+
+    if (nodes.length !== 1) throw new Error('空字段焦点测量必须定位到一个编辑器')
+    control.focus({ preventScroll: true })
+    if (control.ownerDocument.activeElement !== control) {
+      throw new Error('显示比例控件必须承接真实焦点')
+    }
+    // Let the blur handler commit the date field's display before measuring it.
+    await Promise.resolve()
+    return [...focused, measure(nodes[0])]
+  }, blurControl)
 }
 
 export async function assertEmptyEditorCaret(page, editor, label) {

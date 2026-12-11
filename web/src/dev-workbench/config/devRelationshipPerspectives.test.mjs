@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import test from 'node:test'
-import { fitNativeDiagramZoom } from '../../common/components/diagram/mermaidViewport.mjs'
-import { projectGraphPreviewHeight } from './devProjectGraphLayout.mjs'
 import {
   DEV_PROJECT_GRAPH_EXAMPLES,
   DEV_PROJECT_GRAPH_GROUPS,
@@ -94,36 +92,4 @@ test('complete system architecture keeps valid sections, evidence and separate w
   assert(edges.every(({ from, to }) => fullIds.has(from) && fullIds.has(to)))
   assert.deepEqual(edges.filter(({ from }) => from === 'workflow').map(({ to }) => to), ['reporting'])
   assert(!DEV_PROJECT_GRAPH_EXAMPLES.architecture.edges.some(({ from, to }) => from === 'workbench' || to === 'workbench'))
-})
-
-test('project graph design preview uses the same catalogue, examples and registered node identities', () => {
-  const source = readFileSync(new URL('../../../../docs/product/ui-design/index.html', import.meta.url), 'utf8')
-  const snapshot = (name) => {
-    const match = source.match(new RegExp(`const ${name} = ([^\\n]+);\\n`, 'u'))
-    assert(match, `设计稿缺少 ${name}`)
-    return JSON.parse(match[1])
-  }
-  assert.deepEqual(snapshot('devProjectGraphModels'), DEV_PROJECT_GRAPH_MODELS)
-  assert.deepEqual(snapshot('devProjectGraphExamples'), DEV_PROJECT_GRAPH_EXAMPLES)
-  assert.deepEqual(snapshot('devProjectGraphReading'), DEV_PROJECT_GRAPH_READING)
-  assert.deepEqual(snapshot('devProjectGraphGroups'), DEV_PROJECT_GRAPH_GROUPS)
-  assert.deepEqual(snapshot('devProjectGraphTopicGroups'), DEV_PROJECT_GRAPH_TOPIC_GROUPS)
-  assert.deepEqual(snapshot('devSystemArchitectureSections'), DEV_SYSTEM_ARCHITECTURE_SECTIONS)
-  assert.deepEqual(snapshot('devSystemArchitectureFull'), DEV_SYSTEM_ARCHITECTURE_FULL)
-  assert.deepEqual(snapshot('devSystemArchitectureSources'), DEV_SYSTEM_ARCHITECTURE_SOURCES)
-  const positions = snapshot('devProjectGraphPositions')
-  for (const [key, example] of Object.entries(DEV_PROJECT_GRAPH_EXAMPLES)) {
-    assert.deepEqual(Object.keys(positions[key]).toSorted(), example.nodes.map(({ id }) => id).toSorted())
-    assert(Object.values(positions[key]).every((point) => point.length === 4 && point.every((coordinate) => coordinate >= 0 && coordinate <= 1)))
-  }
-  assert.match(source, /项目关系主题/u)
-  assert.match(source, /data-dev-project-example/u)
-  assert.match(source, /data-action="dev-project-graph-node"/u)
-  assert.match(source, /data-action="dev-project-reading"/u)
-  assert.match(source, /data-dev-project-search/u)
-  for (const helper of [projectGraphPreviewHeight, fitNativeDiagramZoom]) {
-    const snapshot = helper.toString().split('\n').map((line) => `    ${line}`).join('\n')
-    assert(source.includes(snapshot), `独立交互稿应同步正式画布计算 ${helper.name}`)
-  }
-  assert.match(source, /\.dev-project-models \{ display:grid; grid-template-columns:200px minmax\(0,1fr\)/u)
 })

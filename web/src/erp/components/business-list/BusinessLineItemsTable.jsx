@@ -76,6 +76,7 @@ export function BusinessLineItemRow({
   rowRef,
   status,
   detailsLabel = '补充信息',
+  detailsLayout,
   showDetailsHeading = false,
   detailsIdentity,
   evidence,
@@ -102,7 +103,7 @@ export function BusinessLineItemRow({
       <div className="erp-task-line-card__fields">
         {hiddenFields}
         {cells.map((cell, cellIndex) => <div className="erp-task-line-card__field" key={cellIndex}><div className="erp-task-line-card__label">{cardColumns[cellIndex]?.label}{cardColumns[cellIndex]?.required ? <span aria-label="必填"> *</span> : null}</div>{cell}</div>)}
-        {children ? <section className="erp-line-item-details" aria-label={detailsLabel}><div className="erp-line-item-details__heading">{detailsLabel}</div><div className="erp-line-item-details__fields">{children}</div></section> : null}
+        {children ? <section className="erp-line-item-details" aria-label={detailsLabel}><div className="erp-line-item-details__heading">{detailsLabel}</div><div className="erp-line-item-details__fields" data-field-layout={detailsLayout}>{children}</div></section> : null}
         {evidence}
         {actions ? <div className="erp-task-line-card__actions">{actions}</div> : null}
       </div>
@@ -152,7 +153,7 @@ export function BusinessLineItemRow({
                     ) : null}
                   </div>
                 ) : null}
-                <div className="erp-line-item-details__fields">{children}</div>
+                <div className="erp-line-item-details__fields" data-field-layout={detailsLayout}>{children}</div>
               </section>
               {evidence}
             </div>

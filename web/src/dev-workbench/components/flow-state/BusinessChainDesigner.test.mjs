@@ -6,14 +6,17 @@ import { Simulate } from 'react-dom/test-utils'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 import { registerMermaidTestRenderer } from '../../../../scripts/test/mermaidRuntime.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../../config/devFlowStateCatalog.mjs'
+import { buildBusinessChainDesignLibrary } from '../../config/devBusinessChainDesign.mjs'
 import { CHAIN_DESIGN_WORKING_KEY as workingKey } from './useBusinessChainDraft.mjs'
 
 registerMermaidTestRenderer()
+const designLibrary = buildBusinessChainDesignLibrary(catalog)
 
 function DesignerWorkspace({ Designer, ...props }) {
   const [params, setParams] = useSearchParams()
   return h(Designer, {
     ...props,
+    library: designLibrary,
     startBlank: params.get('new') === 'blank',
     startDesign: params.get('view') === 'design',
     onEntryApplied: () => setParams({ view: 'design' }, { replace: true }),
@@ -108,16 +111,17 @@ test('部分载入的视图切换颗粒度只改显示，保留关系、手动�
   assert.equal(saved.presentation.mode, 'mainline')
 })
 
-for (const layout of ['lanes', 'flow']) {
-  test(`概览卡片直接进入业务步骤并遵循布局 ${layout}，往返保留节点位置`, async (t) => {
+for (const savedLayout of [undefined, 'lanes', 'flow']) {
+  test(`概览卡片直接进入业务步骤并遵循布局 ${savedLayout ?? '默认泳道'}，往返保留节点位置`, async (t) => {
     const harness = await createReactTestHarness(t)
     const { default: Designer } = await import('./BusinessChainDesigner.jsx')
     const { buildBusinessChainDesignLibrary, emptyBusinessChainDraft } = await import('../../config/devBusinessChainDesign.mjs')
     const { showBusinessChainWhole, arrangeBusinessChainMap } = await import('../../config/devBusinessChainMap.mjs')
     const library = buildBusinessChainDesignLibrary(catalog)
     const chain = library.chains.find((item) => item.label === '销售受理到生产准备')
+    const layout = savedLayout ?? 'lanes'
     const draft = arrangeBusinessChainMap(showBusinessChainWhole(emptyBusinessChainDraft(), library, chain.value), library, 'mainline', layout)
-    draft.presentation = { mode: 'overview', highlightedRoles: [], layout }
+    draft.presentation = { mode: 'overview', highlightedRoles: [], layout: savedLayout }
     window.localStorage.setItem(workingKey, JSON.stringify({ draft }))
     await renderDesigner(harness, { Designer, catalog })
     await openEditor(harness)

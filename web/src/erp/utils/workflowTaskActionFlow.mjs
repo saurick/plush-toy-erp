@@ -1,8 +1,10 @@
-export const WORKFLOW_TASK_ACTION_STEP_KEYS = Object.freeze([
-  'context',
-  'action',
-  'confirm',
-])
+export const WORKFLOW_TASK_ACTION_STEPS = Object.freeze({
+  context: '任务信息',
+  action: '任务办理',
+  confirm: '结果回执',
+})
+
+const WORKFLOW_TASK_ACTION_STEP_KEYS = Object.keys(WORKFLOW_TASK_ACTION_STEPS)
 
 export const WORKFLOW_TASK_COLLABORATION_ACTIONS = Object.freeze({
   block: { label: '标记任务受阻', condition: '任务尚未结束，当前责任人有受阻操作权限时显示；点选原因即可标记，补充说明选填。' },
@@ -67,8 +69,8 @@ export function isWorkflowTaskActionReady({
 }
 
 // A receipt needs an actual handling outcome; viewing never grants mutation permission.
-export function getWorkflowTaskActionStepAvailability({ hasReceipt = false, isTerminal = false } = {}) {
-  return Object.freeze({ context: true, action: true, confirm: hasReceipt || isTerminal })
+export function getWorkflowTaskActionStepAvailability({ receiptOutcome = null } = {}) {
+  return { context: true, action: true, confirm: receiptOutcome !== null }
 }
 
 export function resolveWorkflowTaskActionStep({
@@ -92,21 +94,4 @@ export function resolveWorkflowTaskActionStep({
   return (
     WORKFLOW_TASK_ACTION_STEP_KEYS.find((key) => availability[key]) || 'context'
   )
-}
-
-export function moveWorkflowTaskActionStep({
-  currentStep = 'context',
-  direction = 1,
-  availability = {},
-} = {}) {
-  const availableSteps = WORKFLOW_TASK_ACTION_STEP_KEYS.filter(
-    (stepKey) => availability[stepKey]
-  )
-  if (availableSteps.length === 0) return 'context'
-  const currentIndex = availableSteps.indexOf(currentStep)
-  const normalizedIndex = currentIndex >= 0 ? currentIndex : 0
-  const offset = direction < 0 ? -1 : 1
-  return availableSteps[
-    (normalizedIndex + offset + availableSteps.length) % availableSteps.length
-  ]
 }

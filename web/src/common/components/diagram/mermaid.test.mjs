@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import {
   fitMermaidZoom,
   fitNativeDiagramZoom,
   getMermaidDirection,
+  stepDiagramZoom,
   toggleMermaidDirection,
   withMermaidDirection,
 } from './mermaidViewport.mjs'
@@ -15,6 +18,28 @@ const componentSource = readFileSync(
 )
 const css = readFileSync(new URL('./mermaid.css', import.meta.url), 'utf8')
 const controlsCss = readFileSync(new URL('./diagramViewControls.css', import.meta.url), 'utf8')
+
+test('frontend diagrams load Mermaid only from the shared renderer', () => {
+  const root = fileURLToPath(new URL('../../../', import.meta.url))
+  const importsMermaid = /(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*)['"]mermaid(?:\/[^'"]*)?['"]/u
+  const renderers = readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.[cm]?[jt]sx?$/u.test(entry.name) && !/\.(test|spec)\./u.test(entry.name))
+    .map((entry) => resolve(entry.parentPath, entry.name))
+    .filter((filename) => importsMermaid.test(readFileSync(filename, 'utf8')))
+    .map((filename) => relative(root, filename))
+  assert.deepEqual(renderers, ['common/components/diagram/MermaidDiagram.jsx'])
+})
+
+test('shared toolbar zoom uses one step for the current canvas scale', () => {
+  const limits = { min: 0.05, max: 2 }
+  assert.equal(stepDiagramZoom(1, 1, limits), 1.2)
+  assert.equal(stepDiagramZoom(1, -1, limits), 0.8)
+  assert.equal(stepDiagramZoom(1.95, 1, limits), 2)
+  assert.equal(stepDiagramZoom(0.1, -1, limits), 0.05)
+  const proportional = { ...limits, proportional: true }
+  assert.equal(stepDiagramZoom(0.2, 1, proportional), 0.24)
+  assert.equal(stepDiagramZoom(0.24, -1, proportional), 0.2)
+})
 
 test('Mermaid viewer reuses shared controls and owns its viewport styles', () => {
   assert.match(componentSource, /import '\.\/mermaid\.css'/u)

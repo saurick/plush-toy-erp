@@ -76,7 +76,7 @@ export default function FulfillmentExceptionDetails({
           label={`${guide.label}流程图`}
           selectedKey={selected?.key ?? 'source'}
           onSelect={selectNode}
-          legend={plan ? undefined : '点选方案查看办理路径。'}
+          legend={plan ? '橙色标出异常入口和异常结束，回接按箭头文字办理。' : '点选方案查看办理路径。'}
         />
       </div>
       {selected ? (

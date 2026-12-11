@@ -8,6 +8,8 @@
 
 ## 存储与隔离结论
 
+<!-- dev-docs:overview -->
+
 | 资源 | 放置 | 原因 | 恢复边界 |
 | --- | --- | --- | --- |
 | GitLab config、PostgreSQL、repositories | GitLab 宿主登记存储：`/srv/gitlab` | 实际设备以宿主挂载预检为准 | 由 GitLab backup + config archive 恢复 |
@@ -275,7 +277,7 @@ GitLab 的完整备份由 r740xd 每日生成，Mac 经 SSH 拉取加密包到 P
 
 5. 失败时保留最近成功备份和回执，查看 Mac 状态与服务器 journal / 恢复回执中的阶段，再修复并实际重跑；不以刷新状态、删除失败记录或切换内盘伪装恢复。旧 Linux `gitlab-offsite-backup-verify.sh` 只支持独立 Linux 挂载上的归档级解密检查，不是 Mac 主路径，也不能替代完整恢复。
 
-每次 GitLab 升级前都必须新建匹配当前版本的完整备份，复制到 PD-SSD 并强制执行 `verify`；升级后新建并同步新版本备份，再强制 `verify`，同时检查定时配置和备份工具内容身份。不能沿用旧版本恢复回执或等待 30 天周期。普通 ERP / 工作台发布按[部署备份约定](../../../docs/部署约定.md#部署后的备份闭环--deployment-backup)核对对应数据与回执，不为无关版本切换重复执行全量 GitLab 恢复。
+每次 GitLab 升级前都必须新建匹配当前版本的完整备份，复制到 PD-SSD 并强制执行 `verify`；升级后新建并同步新版本备份，再强制 `verify`，同时检查定时配置和备份工具内容身份。不能沿用旧版本恢复回执或等待 30 天周期。普通 ERP / 工作台发布按[部署备份约定](../../../docs/engineering/部署约定.md#部署后的备份闭环--deployment-backup)核对对应数据与回执，不为无关版本切换重复执行全量 GitLab 恢复。
 
 升级前先固定当前 compose digest、GitLab 版本、最新已验证备份和回滚窗口；按 GitLab 支持的逐版本升级路径修改 digest。不得使用浮动 `latest`，不得在失败时删除 `/srv/gitlab` 或 RAID5 备份。
 
@@ -331,3 +333,17 @@ GitLab 宿主的 UFW bridge 规则和 canonical TLS proxy 属于宿主机前置�
 遇到以下任一条件立即停止：目标身份/挂载漂移、活动 writer/部署、端口重叠、备份不可验证、本次恢复所需独立副本未就绪、secret 可能落盘/输出、Runner 需要越过 VM、出现未评审的 GitHub 发布写路径、release SHA 与 main 不一致、目标结果 `not_proven`、或需要数据库/域名破坏性动作但没有独立授权。
 
 GitLab 原生 `backup_keep_time` 固定为 `0`，避免按天数删除绕过当前 / 升级恢复点保护；文件数量由统一轮换器管理。新安装前先按 [轮换部署步骤](../../../scripts/deploy/README.md#制品与备份自动轮换) 安装固定运行时，定时备份完成后调用同一套校验和轮换。
+
+<a id="gitlab-maintenance-receipts"></a>
+
+## 既有维护与恢复回执
+
+| 日期 | 查阅入口与证明范围 |
+| --- | --- |
+| 2026-10-16 至 23 | 完整仓库中的 Git 快照保留升级、外盘副本、隔离恢复和后台首跑的原记录。10 月 17 日的初次恢复覆盖数据库与空附件清单，非空附件另查备份与恢复日志。 |
+| 2026-11-11 | GitLab 升级摘要留在原执行端的受控 `output/ops/gitlab-upgrade-20261111.xZ8Y6H/upgrade-summary.md`。跨机器核对时须从原执行端或正式维护回执读取。 |
+
+```bash
+git show ceda561cc4349208665c8fd07f646e7045bb1e64:docs/archive/progress-2026-10-23-external-backup-history.md
+git show ceda561cc4349208665c8fd07f646e7045bb1e64:progress.md
+```

@@ -13,30 +13,32 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
       })
     },
     verify: async (page) => {
-      const directory = page.getByRole('tablist', { name: '测试指引视图', exact: true })
+      const directory = page.getByRole('tablist', { name: '测试指引内容', exact: true })
       const header = page.locator('header.erp-dev-testing-header')
-      const docs = header.getByRole('button', { name: '范围与命令', exact: true })
-      const menu = page.getByRole('menu')
       const body = page.getByRole('main')
+      const toolbar = body.locator('.erp-dev-testing-report-toolbar')
+      const docs = toolbar.getByRole('button', { name: '范围与命令', exact: true })
+      const menu = page.getByRole('menu')
+      const project = body.getByRole('tabpanel', { name: '全项目测试流程', exact: true })
       const flow = page.getByRole('region', { name: '全项目测试流程', exact: true })
       const search = flow.getByRole('textbox', { name: '搜索项目测试流程', exact: true })
       await directory.waitFor()
       assert.deepEqual(await directory.getByRole('tab').allTextContents(), ['全项目测试流程', '链路覆盖与待复验', '测试方式', '工具与框架', '真机回归', '增长验证'])
-      assert.equal(await body.getByRole('tablist').count(), 0)
+      assert.equal(await body.getByRole('tablist').count(), 1)
+      assert.equal(await header.getByRole('link', { name: '返回验证总览', exact: true }).getAttribute('href'), '/__dev/quality')
       await search.waitFor()
       await flow.and(page.locator('[aria-busy="false"]')).waitFor()
       assert.equal(await directory.getByRole('tab', { name: '全项目测试流程' }).getAttribute('aria-selected'), 'true')
       assert.equal(await flow.getByRole('heading', { name: '全项目测试流程', exact: true }).count(), 0)
       for (const width of [1280, 1024]) {
         await page.setViewportSize({ width, height: 720 })
-        const [headerBox, titleBox, docsBox, bodyBox, searchBox] = await Promise.all([
-          header.boundingBox(), header.getByRole('heading', { name: '测试指引', exact: true }).boundingBox(),
-          docs.boundingBox(), body.boundingBox(), search.boundingBox(),
+        const [headerBox, toolbarBox, docsBox, projectBox, searchBox] = await Promise.all([
+          header.boundingBox(), toolbar.boundingBox(), docs.boundingBox(), project.boundingBox(), search.boundingBox(),
         ])
-        if (width === 1280) assert(Math.abs(titleBox.y + titleBox.height / 2 - docsBox.y - docsBox.height / 2) <= 1, '宽屏资料入口与页头标题同排')
-        assert(docsBox.y + docsBox.height <= headerBox.y + headerBox.height, `${width}px 下资料入口留在共享页头内`)
-        assert(bodyBox.y - headerBox.y - headerBox.height <= 12, `${width}px 下正文紧跟共享页头`)
-        assert(searchBox.y - bodyBox.y <= 16, `${width}px 下流程搜索直接出现在内容面顶部`)
+        assert(docsBox.y >= toolbarBox.y && docsBox.y + docsBox.height <= toolbarBox.y + toolbarBox.height,
+          `${width}px 下资料入口与指引目录共用工具栏`)
+        assert(toolbarBox.y - headerBox.y - headerBox.height <= 24, `${width}px 下指引工具栏紧跟共享页头`)
+        assert(searchBox.y - projectBox.y <= 16, `${width}px 下流程搜索直接出现在内容面顶部`)
         await assertNoHorizontalOverflow(page, `测试指引首屏 ${width}px`)
       }
       await directory.getByRole('tab', { name: '测试方式', exact: true }).click()
@@ -65,8 +67,8 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
       await menu.waitFor()
       assert.equal(await docs.getAttribute('aria-expanded'), 'true')
       const destinations = [
-        ['验证范围', 'docs/product/自动化测试策略.md', '验证层级-t0-t8'],
-        ['常用命令', 'docs/product/自动化测试策略.md', '日常入口'],
+        ['验证范围', 'docs/engineering/testing/自动化测试策略.md', '验证层级-t0-t8'],
+        ['常用命令', 'docs/engineering/testing/自动化测试策略.md', '日常入口'],
         ['专项命令', 'scripts/qa/README.md', '常用入口'],
       ]
       for (const [label, path, heading] of destinations) {
@@ -111,7 +113,8 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
 
       const retiredURL = new URL('/__dev/testing?view=test-sources&kind=go&q=TestPurchaseReceipt&sourcePage=2', page.url())
       await page.goto(retiredURL.href)
-      await page.getByRole('tablist', { name: '测试总览视图', exact: true }).waitFor()
+      await page.getByRole('heading', { name: '验证总览', exact: true, level: 1 }).waitFor()
+      await page.getByRole('table', { name: '最近验证结果', exact: true }).waitFor()
       assert.equal(await page.getByRole('region', { name: '全项目测试源码', exact: true }).count(), 0)
       await assertNoHorizontalOverflow(page, '旧测试源码地址回到测试总览')
       assert.deepEqual(writes.get(page), [], '查看、返回、恢复和复制不能运行检查')

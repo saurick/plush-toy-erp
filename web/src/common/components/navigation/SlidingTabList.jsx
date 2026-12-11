@@ -10,6 +10,7 @@ export default function SlidingTabList({
   onChange,
   onReselect,
   block = false,
+  boxed = false,
   disabled = false,
   ...props
 }) {
@@ -43,7 +44,7 @@ export default function SlidingTabList({
       ref={ref}
       role="tablist"
       tabIndex={-1}
-      className={`erp-sliding-tab-list ${options ? 'erp-navigation-tabs erp-navigation-tabs--options' : ''} ${block ? 'erp-navigation-tabs--block' : ''} ${className}`}
+      className={`erp-sliding-tab-list ${options ? (boxed ? 'erp-navigation-tabs--boxed erp-navigation-tabs--options' : 'erp-navigation-tabs erp-navigation-tabs--options') : ''} ${block ? 'erp-navigation-tabs--block' : ''} ${className}`}
       onKeyDown={(event) => {
         onKeyDown?.(event)
         if (event.defaultPrevented) return

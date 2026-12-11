@@ -14,7 +14,7 @@ export const DEV_WORKBENCH_GUIDE = Object.freeze(
       label: '明确改动',
       completion: '目标、范围、依据和完成标准明确。',
       action: '查阅改动规则',
-      route: `${DEV_DOCS_ROUTE}?path=${encodeURIComponent('docs/项目治理地图.md')}`,
+      route: `${DEV_DOCS_ROUTE}?path=${encodeURIComponent('docs/engineering/项目治理地图.md')}`,
     },
     {
       value: '2',

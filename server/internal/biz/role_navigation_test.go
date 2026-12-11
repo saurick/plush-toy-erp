@@ -56,7 +56,7 @@ func TestNormalizeRoleNavigationSettingsRejectsUnsafeOrAmbiguousInput(t *testing
 		{name: "duplicate secondary", mode: RoleNavigationModeCustom, primary: []string{"/erp/finance/payables"}, secondary: []string{"/erp/finance/reconciliation", "/erp/finance/reconciliation"}},
 		{name: "cross list duplicate", mode: RoleNavigationModeCustom, primary: []string{"/erp/finance/payables"}, secondary: []string{"/erp/finance/payables"}},
 		{name: "dashboard is fixed", mode: RoleNavigationModeCustom, primary: []string{"/erp/dashboard"}},
-		{name: "help is fixed", mode: RoleNavigationModeCustom, primary: []string{"/erp/help-center"}},
+		{name: "retired help page is rejected", mode: RoleNavigationModeCustom, primary: []string{"/erp/help-center"}},
 		{name: "query is rejected", mode: RoleNavigationModeCustom, primary: []string{"/erp/finance/payables?tab=1"}},
 		{name: "unknown page is rejected", mode: RoleNavigationModeCustom, primary: []string{"/erp/not-registered"}},
 		{
@@ -93,7 +93,6 @@ func TestValidateRoleNavigationPartitionRequiresEveryEffectivePageExactlyOnce(t 
 		"/erp/finance/receivables",
 		"/erp/finance/payables",
 		"/erp/finance/reconciliation",
-		"/erp/help-center",
 	}
 	if err := ValidateRoleNavigationPartition(valid, effective); err != nil {
 		t.Fatalf("ValidateRoleNavigationPartition() error = %v", err)

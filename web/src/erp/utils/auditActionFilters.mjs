@@ -1,3 +1,7 @@
+export const APPROVAL_SETTINGS_APPLY_AUDIT_ACTION =
+  'customer_config.approval_settings.apply'
+export const PROCESS_INITIATION_AUDIT_EVENT_TYPE = 'process_instance_created'
+
 export const auditSources = {
   admin_manage: {
     label: '系统管理',
@@ -79,6 +83,12 @@ export const auditSources = {
         intent: '确认哪版客户业务设置开始生效',
         next: '核对操作人和生效时间，并确认员工看到的页面和功能符合预期。',
       },
+      [APPROVAL_SETTINGS_APPLY_AUDIT_ACTION]: {
+        label: '审批责任保存并生效',
+        risk: 'high',
+        intent: '确认审批责任设置启用了哪个版本',
+        next: '核对前一版、生效版和操作时间。需要查看具体规则时，回查对应配置版本。',
+      },
       'customer_config.rollback': {
         label: '恢复上一版客户业务设置',
         risk: 'high',
@@ -107,7 +117,11 @@ export const auditSources = {
   workflow: {
     label: '流程与任务',
     actions: {
-      process_instance_created: { label: '发起流程', byEventType: true },
+      [PROCESS_INITIATION_AUDIT_EVENT_TYPE]: {
+        label: '发起流程',
+        byEventType: true,
+        next: '核对发起人、发起时岗位和流程实例编号。',
+      },
       'workflow_task.reassign': { label: '协同任务转交' },
       'workflow_task.break_glass': {
         label: '紧急代办授权',

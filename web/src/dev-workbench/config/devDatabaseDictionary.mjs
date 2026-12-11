@@ -10,11 +10,29 @@ export function databaseDictionaryTable(name) {
   return { ...table, document: `server/docs/database/${file}`, anchor: `table-${name.replaceAll('_', '-')}` }
 }
 
-export function readDocumentedForeignKeys(source, table) {
+function documentedTableSection(source, table) {
   const marker = `<a id="${table.anchor}"></a>`
   const index = source.indexOf(marker)
-  if (index < 0) return null
-  const section = source.slice(index + marker.length).split('\n<a id="table-', 1)[0]
+  return index < 0 ? '' : source.slice(index + marker.length).split('\n<a id="table-', 1)[0]
+}
+
+export function readDocumentedTableFields(source, table) {
+  const section = documentedTableSection(source, table)
+  const columns = section.split('\n### 字段\n')[1]?.split('\n### ', 1)[0] || ''
+  const fields = [...columns.matchAll(/^\| `([a-z_]+)` \| `([^`]+)` \| `([^`]+)` \| (非空|可空) \| (.*?) \| (.*?) \|$/gmu)]
+    .map(([, name, postgresType, entType, state, attributes, description]) => ({
+      name,
+postgresType,
+entType,
+nullable: state === '可空',
+primary: attributes.includes('主键'),
+      description: description === '—' ? '' : description.replaceAll('`', ''),
+    }))
+  return fields.length ? fields : null
+}
+
+export function readDocumentedForeignKeys(source, table) {
+  const section = documentedTableSection(source, table)
   const [columns, afterColumns] = section.split('\n### 外键\n')
   if (afterColumns === undefined) return null
   const keys = afterColumns.split('\n### ', 1)[0]
@@ -27,18 +45,4 @@ export function readDocumentedForeignKeys(source, table) {
     .map(([, column, parent]) => ({ column, parent, nullable: nullable.get(column), unique: unique.has(column) }))
   if ((foreignKeys.length === 0 && !keys.includes('无外键')) || foreignKeys.some((key) => key.nullable === undefined)) return null
   return foreignKeys
-}
-
-export function documentedRelationshipGraph(tables, sourceByDocument) {
-  const selected = new Set(tables.map(({ name }) => name))
-  const references = tables.map((table) => readDocumentedForeignKeys(sourceByDocument[table.document] ?? '', table))
-  if (references.some((keys) => keys === null)) return ''
-  return [
-    'erDiagram',
-    '  direction LR',
-    ...tables.map(({ name, title }) => `  ${name}["${title}"]`),
-    ...references.flatMap((keys, index) => keys.filter(({ parent }) => selected.has(parent)).map(({ column, parent, nullable, unique }) =>
-      `  ${parent} ${nullable ? '|o' : '||'}..${unique ? 'o|' : 'o{'} ${tables[index].name} : ${column}`
-    )),
-  ].join('\n')
 }

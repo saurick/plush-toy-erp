@@ -3,12 +3,6 @@ package biz
 import "strings"
 
 const (
-	PermissionHelpBusinessEdit           = "help.business.edit"
-	PermissionHelpBusinessPublish        = "help.business.publish"
-	PermissionHelpAdministrationEdit     = "help.administration.edit"
-	PermissionHelpAdministrationPublish  = "help.administration.publish"
-	PermissionHelpOperationsEdit         = "help.operations.edit"
-	PermissionHelpOperationsPublish      = "help.operations.publish"
 	PermissionSystemUserRead             = "system.user.read"
 	PermissionSystemUserCreate           = "system.user.create"
 	PermissionSystemUserUpdate           = "system.user.update"
@@ -73,6 +67,7 @@ const (
 	PermissionSalesOrderRead                    = "sales_order.read"
 	PermissionSalesOrderCreate                  = "sales_order.create"
 	PermissionSalesOrderUpdate                  = "sales_order.update"
+	PermissionSalesDeliveryChangeConfirm        = "sales_order.delivery_change.confirm"
 	PermissionSalesOrderSubmit                  = "sales_order.submit"
 	PermissionSalesOrderActivate                = "sales_order.activate"
 	PermissionSalesOrderClose                   = "sales_order.close"
@@ -204,7 +199,6 @@ const (
 )
 
 var builtinPermissionModuleNames = map[string]string{
-	"help":            "帮助与企业补充",
 	"system":          "系统管理",
 	"customer_config": "客户配置",
 	"process_runtime": "异常流程恢复",
@@ -300,12 +294,6 @@ type AdminMenu struct {
 }
 
 var builtinPermissions = withBuiltinPermissionMetadata([]PermissionDefinition{
-	{Key: PermissionHelpBusinessEdit, Name: "编辑业务手册企业补充", Module: "help", Action: "edit", Resource: "business", Builtin: true},
-	{Key: PermissionHelpBusinessPublish, Name: "发布业务手册企业补充", Module: "help", Action: "publish", Resource: "business", Builtin: true},
-	{Key: PermissionHelpAdministrationEdit, Name: "编辑管理实施企业补充", Module: "help", Action: "edit", Resource: "administration", Builtin: true},
-	{Key: PermissionHelpAdministrationPublish, Name: "发布管理实施企业补充", Module: "help", Action: "publish", Resource: "administration", Builtin: true},
-	{Key: PermissionHelpOperationsEdit, Name: "编辑技术运维企业补充", Module: "help", Action: "edit", Resource: "operations", Builtin: true},
-	{Key: PermissionHelpOperationsPublish, Name: "发布技术运维企业补充", Module: "help", Action: "publish", Resource: "operations", Builtin: true},
 	{Key: PermissionSystemUserRead, Name: "查看管理员", Module: "system", Action: "read", Resource: "admin_user", Builtin: true},
 	{Key: PermissionSystemUserCreate, Name: "创建管理员", Module: "system", Action: "create", Resource: "admin_user", Builtin: true},
 	{Key: PermissionSystemUserUpdate, Name: "更新管理员", Module: "system", Action: "update", Resource: "admin_user", Builtin: true},
@@ -367,6 +355,7 @@ var builtinPermissions = withBuiltinPermissionMetadata([]PermissionDefinition{
 	{Key: PermissionSalesOrderRead, Name: "查看销售订单", Module: "sales_order", Action: "read", Resource: "order", Builtin: true},
 	{Key: PermissionSalesOrderCreate, Name: "创建销售订单", Module: "sales_order", Action: "create", Resource: "order", Builtin: true},
 	{Key: PermissionSalesOrderUpdate, Name: "更新销售订单", Module: "sales_order", Action: "update", Resource: "order", Builtin: true},
+	{Key: PermissionSalesDeliveryChangeConfirm, Name: "确认销售订单余量改期", Module: "sales_order", Action: "confirm", Resource: "delivery_change", Builtin: true},
 	{Key: PermissionSalesOrderSubmit, Name: "提交销售订单", Module: "sales_order", Action: "submit", Resource: "order", Builtin: true},
 	{Key: PermissionSalesOrderActivate, Name: "生效销售订单", Module: "sales_order", Action: "activate", Resource: "order", Builtin: true},
 	{Key: PermissionSalesOrderClose, Name: "关闭销售订单", Module: "sales_order", Action: "close", Resource: "order", Builtin: true},
@@ -773,6 +762,8 @@ func BuiltinRoles() []RoleDefinition {
 	}
 	for index := range roles {
 		switch roles[index].Key {
+		case BossRoleKey:
+			roles[index].Permissions = append(roles[index].Permissions, PermissionSalesDeliveryChangeConfirm)
 		case SalesRoleKey, PurchaseRoleKey, WarehouseRoleKey, QualityRoleKey, FinanceRoleKey, PMCRoleKey, ProductionRoleKey, EngineeringRoleKey:
 			roles[index].Permissions = append(roles[index].Permissions, PermissionWorkflowTaskApprove)
 		}

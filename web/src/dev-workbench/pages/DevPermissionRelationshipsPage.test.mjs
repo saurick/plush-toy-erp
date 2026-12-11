@@ -43,6 +43,14 @@ const responsibilitySource = readFileSync(
   ),
   'utf8'
 )
+const matrixSource = readFileSync(
+  new URL('../components/DevTaskResponsibilityMatrix.jsx', import.meta.url),
+  'utf8'
+)
+const dutyDetailSource = readFileSync(
+  new URL('../components/DevTaskDutyDetail.jsx', import.meta.url),
+  'utf8'
+)
 
 test('permission capability page and menu remain valid JSX', async () => {
   for (const [name, code] of [
@@ -51,6 +59,8 @@ test('permission capability page and menu remain valid JSX', async () => {
     ['graph', graphSource],
     ['visualization', visualizationSource],
     ['responsibilities', responsibilitySource],
+    ['matrix', matrixSource],
+    ['duty-detail', dutyDetailSource],
   ]) {
     await transformWithEsbuild(code, `${name}.jsx`, {
       loader: 'jsx',
@@ -65,7 +75,7 @@ test('permission lookup reads the controlled snapshot without business writes or
   assert.match(source, /AbortController/u)
   assert.match(source, /request === requestRef\.current/u)
   assert.doesNotMatch(
-    source + navigationSource + menuSource,
+    source + navigationSource + menuSource + dutyDetailSource,
     /adminRpc|JsonRpc|AUTH_SCOPE|admin-login|set_roles|set_role_settings|publishApprovalSettings|applyApprovalSettings/u
   )
   assert.match(source, /getPermissionRelationshipContext/u)
@@ -86,10 +96,14 @@ test('permission lookup preserves the shared Mermaid view, capability checks and
   assert.match(graphSource, /请选择功能范围/u)
   assert.match(graphSource, /未授予/u)
   assert.match(source, /<Tabs/u)
-  for (const label of ['关系图', '实际菜单', '责任矩阵']) {
+  for (const label of ['权限关系图', '电脑', '手机', '授权明细', '责任矩阵']) {
     assert.match(source, new RegExp(`label: '${label}'`, 'u'))
   }
   assert.match(source, /tabKey === 'graph'/u)
+  assert.match(source, /showDuties \? \(/u)
+  assert.match(source, /buildTaskResponsibilityView/u)
+  assert.match(matrixSource, /buildBusinessFlowMermaid/u)
+  assert.match(dutyDetailSource, /taskHandlingPermissionKeys/u)
   assert.match(source, /DevRoleResponsibilityGraph/u)
   assert.match(responsibilitySource, /BusinessActionRelations/u)
   assert.match(responsibilitySource, /预设功能/u)
@@ -113,6 +127,10 @@ test('context is carried through flow/configuration navigation and one-step auxi
     'panel',
     'duty',
     'activity',
+    'dutyRole',
+    'dutyPanel',
+    'matrixRole',
+    'matrixAction',
   ]) {
     assert.match(source, new RegExp(`['"]${key}['"]`, 'u'))
   }

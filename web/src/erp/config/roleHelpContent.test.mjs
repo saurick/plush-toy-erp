@@ -6,8 +6,6 @@ import { getNavigationSections } from './seedData.mjs'
 import {
   GENERIC_HELP_GUIDE,
   ROLE_HELP_GUIDES,
-  filterRoleHelpPriorities,
-  getDesktopHelpRoleOrder,
   getRoleHelpGuide,
   getRoleHelpGuidesForProfile,
 } from './roleHelpContent.mjs'
@@ -18,7 +16,6 @@ const requiredRoleKeys = [
 ]
 
 test('roleHelpContent: 覆盖九个业务岗位和系统管理员且正文各不相同', () => {
-  assert.deepEqual(getDesktopHelpRoleOrder(), requiredRoleKeys)
   assert.deepEqual(
     ROLE_HELP_GUIDES.map((guide) => guide.key),
     requiredRoleKeys
@@ -123,30 +120,6 @@ test('roleHelpContent: 超级管理员可审阅全部岗位帮助', () => {
       (guide) => guide.key
     ),
     requiredRoleKeys
-  )
-})
-
-test('roleHelpContent: 快捷入口按当前账号可用页面收口', () => {
-  const salesGuide = getRoleHelpGuide('sales')
-  const priorities = filterRoleHelpPriorities(salesGuide, {
-    allowedMenuPaths: [
-      '/erp/master/partners/customers',
-      '/erp/sales/project-orders/sales-orders',
-    ],
-  })
-
-  assert.deepEqual(
-    priorities.map((priority) => [priority.path, priority.available]),
-    [
-      ['/erp/master/partners/customers', true],
-      ['/erp/sales/project-orders/sales-orders', true],
-      ['/erp/warehouse/shipments', false],
-    ]
-  )
-  assert(
-    filterRoleHelpPriorities(salesGuide, { isSuperAdmin: true }).every(
-      (priority) => priority.available
-    )
   )
 })
 

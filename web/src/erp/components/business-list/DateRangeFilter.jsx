@@ -8,6 +8,7 @@ import FilterDateRangePicker, { DateRangePanel, DateRangeTrigger } from './Filte
 export default function DateRangeFilter({
   options = [], value, startValue = '', endValue = '', onRangeChange, shortcutFilter,
   required = false, allowManual = true, allowPartial = !required,
+  today, labelPlacement = 'stacked',
 }) {
   const panel = useContext(BusinessFilterPanelContext)
   const id = useId()
@@ -19,7 +20,7 @@ export default function DateRangeFilter({
   const exclusive = Boolean(shortcutFilter?.exclusive)
   const shortcuts = shortcutFilter?.options || []
   const shortcut = shortcuts.find((option) => option.value === shortcutFilter?.value)
-  const periods = exclusive ? [] : dateFilterPresets(options.some(({ upcoming }) => upcoming))
+  const periods = exclusive ? [] : dateFilterPresets(options.some(({ upcoming }) => upcoming), today)
     .filter(({ value: period }) => !required || period)
     .map((preset) => ({ ...preset, label: preset.value ? preset.label : '不限', upcoming: preset.value === 'next7d' }))
   const appliedPreset = shortcut || periods.find((preset) => (
@@ -37,6 +38,7 @@ export default function DateRangeFilter({
     field,
     fields: options,
     range,
+    today,
     title: options.length > 1 ? '日期范围' : label,
     presets: [...shortcuts, ...periods],
     selectedPreset: appliedPreset?.value,
@@ -63,6 +65,8 @@ export default function DateRangeFilter({
     },
   }
   const editing = panel?.detail?.key === id
+  const picker = <FilterDateRangePicker label={label} caption={caption} active={active} clearAction={clearAction} dialogLabel={dialogLabel} editor={editor} />
+  if (!panel && labelPlacement === 'inline') return picker
   return (
     <FilterField label={panel && dateType ? `日期范围 · ${label}` : '日期范围'} className="erp-business-filter-control erp-business-date-range-filter">
       {panel ? (
@@ -77,9 +81,7 @@ export default function DateRangeFilter({
           aria-controls={editing ? panel.panelRef.current.id : undefined}
           onClick={() => panel.openDetail(id, dialogLabel, triggerRef.current)}
         />
-      ) : (
-        <FilterDateRangePicker label={label} caption={caption} active={active} clearAction={clearAction} dialogLabel={dialogLabel} editor={editor} />
-      )}
+      ) : picker}
       {editing && createPortal(
         <DateRangePanel
           {...editor}

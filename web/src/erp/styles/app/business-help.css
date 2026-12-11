@@ -40,10 +40,6 @@
   min-width: 0;
 }
 
-.erp-business-page-help .erp-help-view-body {
-  min-height: 0;
-}
-
 .erp-business-page-help section > .ant-typography-secondary {
   display: block;
   margin-bottom: 4px;
@@ -51,7 +47,6 @@
   font-weight: 600;
 }
 
-.erp-business-page-help h4.ant-typography,
 .erp-business-page-help h5.ant-typography {
   margin: 0;
   color: var(--erp-text, #1f2937);
@@ -192,6 +187,33 @@
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.erp-business-help-formula {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--erp-primary-softer);
+  color: var(--erp-text);
+  overflow-wrap: anywhere;
+}
+
+.erp-business-help-formula > p {
+  font-weight: 600;
+}
+
+.erp-business-help-explanation--formula dd {
+  color: var(--erp-text);
+}
+
+@media (max-width: 480px) {
+  .erp-business-help-explanation--formula dl {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+
+  .erp-business-help-explanation--formula dt:not(:first-child) {
+    margin-top: 6px;
+  }
 }
 
 .erp-business-help-label {

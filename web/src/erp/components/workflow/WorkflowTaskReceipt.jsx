@@ -1,6 +1,6 @@
 import React from 'react'
 import { Alert, Button, Spin, Tag } from 'antd'
-import { workflowTaskRecordedResult } from '../../utils/workflowTaskReceipt.mjs'
+import { WORKFLOW_TASK_RECEIPT_OUTCOMES, workflowTaskRecordedResult } from '../../utils/workflowTaskReceipt.mjs'
 import { getWorkflowTaskStatusMeta } from '../../utils/workflowTaskBoard.mjs'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
 import './workflowTaskReceipt.css'
@@ -22,6 +22,10 @@ export default function WorkflowTaskReceipt({ task: sourceTask, events = [], sta
   const reason = String(receipt?.reason || result?.reason || '').trim()
   const additionalReason = String(receipt?.additionalReason || '').trim()
   const taskReadPending = receipt?.taskReadState && receipt.taskReadState !== 'ready'
+  const unknown = receipt?.status === WORKFLOW_TASK_RECEIPT_OUTCOMES.UNKNOWN
+  const failed = receipt?.status === WORKFLOW_TASK_RECEIPT_OUTCOMES.FAILED
+  const applicationStatus = receipt?.statusLabel || status.label
+  const outcomeStatus = unknown || failed ? `已知状态：${applicationStatus}` : applicationStatus
   const actorLabel = receipt?.actorLabel || result?.actorLabel
   const timeLabel = receipt?.timeLabel || result?.timeLabel
   const fields = Array.isArray(receipt?.fields) ? receipt.fields : []
@@ -31,11 +35,12 @@ export default function WorkflowTaskReceipt({ task: sourceTask, events = [], sta
       <header className="workflow-task-receipt__header">
         <div className="workflow-task-receipt__heading">
           <h2>{title || (state === 'loading' ? '正在读取办理结果' : '尚无办理结果')}</h2>
-          <Tag color={taskReadPending ? 'default' : status.color}>{taskReadPending ? '任务状态待确认' : receipt?.statusLabel || status.label}</Tag>
+          <Tag color={failed ? 'red' : unknown ? 'orange' : taskReadPending ? 'default' : status.color}>{taskReadPending ? '任务状态待确认' : outcomeStatus}</Tag>
         </div>
         <p className="workflow-task-receipt__source">{getWorkflowTaskDisplayName(task)}</p>
       </header>
       {state === 'loading' && !receipt ? <Spin size="small" /> : state === 'error' && !receipt ? <Alert type="warning" message="办理结果暂时无法读取" /> : null}
+      {receipt?.outcomeMessage ? <Alert type={failed ? 'error' : 'warning'} message={receipt.outcomeMessage} /> : null}
       {(receipt || result) ? (
         <dl>
           {actorLabel ? <div><dt>办理人</dt><dd>{actorLabel}</dd></div> : null}

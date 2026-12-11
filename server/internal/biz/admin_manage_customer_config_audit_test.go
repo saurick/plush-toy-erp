@@ -16,6 +16,12 @@ func TestEnrichRuntimeAuditEventCustomerConfigSummary(t *testing.T) {
 			summary:     "99 激活了客户配置 yoyoosun/rev-1",
 		},
 		{
+			name:        "apply approval settings",
+			eventKey:    ApprovalSettingsApplyAuditAction,
+			actionLabel: "审批责任保存并生效",
+			summary:     "99 保存并生效了审批责任配置 yoyoosun/rev-1",
+		},
+		{
 			name:        "rollback",
 			eventKey:    "customer_config.rollback",
 			actionLabel: "客户配置回滚",

@@ -312,6 +312,7 @@ export const BUSINESS_RULES = Object.freeze([
       source("data/purchase_receipt_partial_inbound_test.go", "TestPurchaseReceiptPendingLineCanPassAndPostAfterPartialInbound", "server"),
       source("data/purchase_receipt_handoff_guards_postgres_test.go", "TestPurchaseReceiptPostgresInboundCommandCompletesWithDisposedRejection"),
       source("data/purchase_flow_repair_postgres_test.go", "TestPurchaseReceiptPostgresPartialInboundKeepsExactSourceQuantities"),
+      source("data/purchase_receipt_partial_inbound_test.go", "TestPurchaseReceiptPostgresSingleReceiptHandoff"),
       source("service/jsonrpc_purchase_receipt_access_test.go", "TestPurchaseReceiptJSONRPCWarehouseScopeAndIdempotentReadback", "server"),
       web("purchaseInboundFlow.test.mjs", "purchaseInboundFlow: recognizes server tasks without exposing client task builders"),
     ],
@@ -321,6 +322,7 @@ export const BUSINESS_RULES = Object.freeze([
     "所有收货行完成入库或拒收处置后，财务按实际入库行及有效退货、数量调整计价，拒收数量不计应付。另核对冻结结算快照与价格依据，财务独立过账。",
     [
       source("data/purchase_receipt_partial_inbound_test.go", "TestPurchaseReceiptMixedQualityPostsOnlyPassedLinesAndSettlesIndependently", "server"),
+      source("data/purchase_receipt_partial_inbound_test.go", "TestPurchaseReceiptPostgresSingleReceiptHandoff"),
       source("data/operational_fact_finance_business_source_test.go", "TestPurchaseReceiptPayableRejectsMissingOrMixedOrderSnapshot", "server"),
       source("data/operational_fact_finance_business_source_test.go", "TestFinanceBusinessSourcesSQLite", "server"),
       source("data/operational_fact_finance_business_source_test.go", "TestFinanceBusinessSourcesPostgres"),

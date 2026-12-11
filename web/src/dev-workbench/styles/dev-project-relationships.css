@@ -323,8 +323,6 @@
   min-width: 100%;
   min-height: 100%;
   padding: 6px 8px;
-  background-image: radial-gradient(var(--erp-border) .8px, transparent .9px);
-  background-size: 16px 16px;
 }
 
 .erp-dev-relations-plot__content {

@@ -19,9 +19,17 @@
 .erp-dev-business-rules__standard,
 .erp-dev-business-rules__count {
   display: block;
-  margin: 6px 0 0;
+  margin: 1px 0 0;
   color: var(--erp-text-muted);
-  font-size: 13px;
+  font-size: var(--erp-font-caption);
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-business-rules__open.ant-btn {
+  height: auto;
+  padding-inline: 0;
+  text-align: start;
+  white-space: normal;
 }
 
 .erp-dev-business-rules__detail,

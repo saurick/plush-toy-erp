@@ -513,7 +513,7 @@ export async function waitForView(page, view) {
   await page.waitForURL((url) => url.searchParams.get('view') === view, {
     timeout: 10_000,
   })
-  const label = { versions: '版本与部署', overview: '发布核验', pipeline: '发布与部署耗时', history: '操作记录' }[view]
+  const label = { versions: '版本与部署', overview: '版本与部署', pipeline: '发布与部署耗时', history: '操作记录' }[view]
   await page.locator('[role="tab"][aria-selected="true"]').filter({ hasText: label }).waitFor({ state: 'visible', timeout: 10_000 })
 }
 
@@ -803,7 +803,27 @@ export function createDevVersionCenterScenarios({
       mockAdminRpc: true,
       beforeNavigate: async (page) => {
         const summary = await installSummaryRoute(page)
-        if (state === 'empty') summary.timings.runs = []
+        if (state === 'empty') {
+          summary.timings.runs = []
+          return
+        }
+        const run = summary.timings.runs[0]
+        const [qualityJob, publishJob] = run.jobs
+        publishJob.durationMs = null
+        const startedAt = Date.parse(qualityJob.startedAt)
+        run.jobs.push(...Array.from({ length: 8 }, (_, index) => {
+          const id = 9_200 + index
+          const durationMs = 40_000 + 10_000 * index
+          return {
+            ...qualityJob,
+            id,
+            name: `${index === 7 ? 'Post ' : ''}quality_runner_probe_${index + 1}`,
+            url: `https://gitlab.saurick.me/saurick/plush-toy-erp/-/jobs/${id}`,
+            finishedAt: new Date(startedAt + durationMs).toISOString(),
+            durationMs,
+            steps: [],
+          }
+        }))
       },
       verify: async (page) => {
         await waitForView(page, 'pipeline')
@@ -818,9 +838,18 @@ export function createDevVersionCenterScenarios({
           assert.equal(await link.getAttribute('target'), '_blank')
           assert.match(await link.getAttribute('rel'), /noopener/u)
           assert.equal(await page.getByRole('link', { name: '查看 GitLab 发布记录', exact: true }).getAttribute('href'), await link.getAttribute('href'))
+          await panel.getByText('流水线等待 10.0 秒', { exact: true }).waitFor()
+          const timing = panel.getByRole('region', { name: 'GitLab 作业耗时', exact: true })
+          await timing.getByText('共 10 个作业，9 个有耗时记录，显示耗时最长的 8 个', { exact: true }).waitFor()
+          await timing.getByText('Exact-SHA 严格质量检查', { exact: true }).waitFor()
+          await timing.getByText('Post quality_runner_probe_8', { exact: true }).waitFor()
+          await timing.getByText('quality_runner_probe_7', { exact: true }).waitFor()
+          const durations = await timing.getByRole('progressbar').evaluateAll((bars) => bars.map((bar) => Number(bar.getAttribute('aria-valuenow'))))
+          assert.deepEqual(durations, [180_000, 110_000, 100_000, 90_000, 80_000, 70_000, 60_000, 50_000])
         } else {
           await panel.getByText('尚无 GitLab 流水线记录', { exact: true }).waitFor()
           assert.equal(await panel.getByRole('link').count(), 0)
+          assert.equal(await panel.getByRole('progressbar').count(), 0)
         }
         await assertNoHorizontalOverflow(page, `dev-version-center-${state}-pipeline-desktop`)
       },

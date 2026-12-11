@@ -30,15 +30,41 @@ export function createDevDrillRecoveryScenarios({
   assertNoHorizontalOverflow,
   expectHeading,
 }) {
+  let initialRead
   return [
     {
       name: 'dev-drill-recovery-desktop-light',
       path: '/__dev/drill-recovery',
       viewport: { width: 1440, height: 900 },
-      beforeNavigate: installDrillRecoveryRoutes,
+      beforeNavigate: async (page) => {
+        await installDrillRecoveryRoutes(page)
+        initialRead = Promise.withResolvers()
+        await page.route('**/__dev/api/delivery/summary', async (route) => {
+          await initialRead.promise
+          return route.fallback()
+        })
+      },
       expectedConsoleErrorPatterns: [/Failed to load resource:.*409/u],
       verify: async (page) => {
-        await expectHeading(page, '安全与恢复')
+        const paths = page.getByRole('table', { name: '恢复路径与适用范围' })
+        const recoveryEvidence = page.getByRole('region', { name: '恢复证据核对', exact: true })
+        const rollbackLink = paths.getByRole('link', { name: '核对可回滚版本', exact: true })
+        const identityLink = recoveryEvidence.getByRole('link', { name: /^查看目标身份/u })
+        const targetLinks = [
+          { link: rollbackLink, pathname: '/__dev/version-center' },
+          { link: identityLink, pathname: '/__dev/testing' },
+        ]
+        try {
+          await expectHeading(page, '安全与恢复')
+          await recoveryEvidence.getByRole('link', { name: '查看目标身份 · 运行版本尚未读回', exact: true }).waitFor()
+          for (const { link, pathname } of targetLinks) {
+            const url = new URL(await link.getAttribute('href'), page.url())
+            assert.equal(url.pathname, pathname)
+            assert.equal(url.searchParams.has('target'), false, '首读时只链接到原模块')
+          }
+        } finally {
+          initialRead.resolve()
+        }
         assert.equal(
           await page
             .getByRole('link', { name: '安全与恢复', exact: true })
@@ -46,9 +72,9 @@ export function createDevDrillRecoveryScenarios({
           'page',
           '交付运维菜单必须明确标记当前安全与恢复入口'
         )
-        await page.getByText('项目方演练造数环境', { exact: true }).waitFor()
-        const taskNav = page.getByRole('tablist', { name: '安全与恢复任务', exact: true })
-        assert.deepEqual(await taskNav.getByRole('tab').allTextContents(), ['安全核验', '恢复演练', '备份记录', '应急指引'])
+        await page.getByRole('region', { name: '当前恢复准备度', exact: true }).getByText('项目方演练造数环境', { exact: true }).waitFor()
+        const taskNav = page.getByRole('tablist', { name: '安全与恢复视图', exact: true })
+        assert.deepEqual(await taskNav.getByRole('tab').allTextContents(), ['安全核验', '恢复演练', '备份记录'])
         const serverEvidence = page.getByRole('region', { name: '服务器测试与交付证据', exact: true })
         const serverResults = serverEvidence.getByRole('table', { name: '目标服务器验证结果', exact: true })
         await serverResults.waitFor()
@@ -59,7 +85,28 @@ export function createDevDrillRecoveryScenarios({
         }
         const security = page.getByRole('table', { name: '安全检查' })
         assert.equal(await security.locator('tbody tr').count(), 4)
-        assert.equal(await security.getByRole('columnheader').count(), 3)
+        assert.deepEqual(await security.getByRole('columnheader').allTextContents(), ['核验对象', '核验要求', '现有证明', '下一步'])
+        assert.deepEqual(await paths.getByRole('columnheader').allTextContents(), ['恢复路径', '适用范围', '不自动恢复的内容', '查看入口'])
+        assert.equal(await paths.getByRole('rowheader').count(), 3)
+        for (const [index, boundary] of [/数据库结构.*已过账/u, /冻结的在途流程/u, /恢复点之后新增的业务事实/u].entries()) {
+          assert.match(await paths.locator('tbody tr').nth(index).getByRole('cell').nth(1).innerText(), boundary)
+        }
+        assert.deepEqual(await recoveryEvidence.locator('dt').allTextContents(), ['目标身份', '制品完整性', '备份可恢复', '业务对账', '入口隔离', '演练记录'])
+        assert.equal(await recoveryEvidence.getByRole('link', { name: '查看备份可恢复 · 未核验', exact: true }).count(), 1)
+        assert.equal(await recoveryEvidence.getByRole('link', { name: '查业务对账依据', exact: true }).count(), 1)
+        await recoveryEvidence.getByRole('link', { name: /^查看目标身份 · 项目方演练造数环境 · [a-f0-9]{12}$/u }).waitFor()
+        for (const { link, pathname } of targetLinks) {
+          const url = new URL(await link.getAttribute('href'), page.url())
+          assert.equal(url.pathname, pathname)
+          assert.equal(url.searchParams.get('target'), 'demo-133', '读回登记目标后保留有效深链')
+        }
+        const viewport = page.viewportSize()
+        await page.setViewportSize({ width: 1920, height: 818 })
+        const [pathsBox, evidenceBox] = await Promise.all([paths.boundingBox(), recoveryEvidence.boundingBox()])
+        assert(pathsBox && evidenceBox && pathsBox.y >= 0 && pathsBox.y + pathsBox.height <= 818, '三条恢复边界在桌面首屏可读')
+        assert(pathsBox.y + pathsBox.height <= evidenceBox.y, '恢复边界先于补充证据入口')
+        console.info(`[style:l1] recovery paths y=${Math.round(pathsBox.y)}–${Math.round(pathsBox.y + pathsBox.height)} evidence y=${Math.round(evidenceBox.y)} at 1920×818`)
+        await page.setViewportSize(viewport)
         const firstCheck = security.locator('tbody tr').first()
         const evidence = firstCheck.getByText('本页尚未接入与当前运行版本绑定的安全审计回执。', { exact: true })
         assert.equal(await evidence.isVisible(), true)
@@ -136,15 +183,13 @@ export function createDevDrillRecoveryScenarios({
         await page.reload()
         await backups.waitFor({ state: 'visible' })
         assert.equal(await taskNav.getByRole('tab', { name: '备份记录', exact: true }).getAttribute('aria-selected'), 'true', '刷新恢复备份记录页签')
-        await verifySlidingMotion(page, assert, '.erp-dev-recovery-page .erp-dev-delivery-taskbar', 3, true)
+        await page.getByRole('button', { name: '应急指引', exact: true }).click()
         await page.getByRole('heading', { name: '疑似入侵或勒索时的处置', exact: true }).waitFor()
         assert.equal(await page.locator('#dev-recovery-panel-emergency details').count(), 0)
         assert.equal(await page.getByRole('region', { name: '安全事件处置顺序' }).getByRole('listitem').count(), 4)
         assert.equal(await page.getByRole('link', { name: '阅读事件处置与恢复边界', exact: true }).count(), 0)
         await page.reload()
-        await page.getByRole('tab', { name: '应急指引', exact: true }).waitFor()
-        assert.equal(await page.getByRole('tab', { name: '应急指引', exact: true }).getAttribute('aria-selected'), 'true')
-        await page.getByRole('tab', { name: '安全核验', exact: true }).click()
+        await page.getByRole('button', { name: '返回安全核验', exact: true }).click()
         await security.waitFor({ state: 'visible' })
         assert.equal(await security.getByText('未核验', { exact: true }).count(), 4)
         await page.setViewportSize({ width: 1100, height: 900 })
@@ -183,9 +228,10 @@ export function createDevDrillRecoveryScenarios({
         await assertNoHorizontalOverflow(page, 'dev-recovery-read-failure')
         await page.unroute(summaryEndpoint, failRead)
         await refresh.click()
+        await backups.getByRole('columnheader', { name: '保留状态', exact: true }).waitFor()
+        await taskNav.getByRole('tab', { name: '安全核验', exact: true }).click()
         await currentReadiness.getByText('验证通过', { exact: true }).waitFor()
         assert.equal(await previousReadiness.count(), 0, '成功重读后恢复当前判定')
-        await backups.getByRole('columnheader', { name: '保留状态', exact: true }).waitFor()
       },
     },
   ]

@@ -1,4 +1,4 @@
-import React, { useCallback, useImperativeHandle, useMemo, useRef } from 'react'
+import React, { createContext, useCallback, useContext, useImperativeHandle, useMemo, useRef } from 'react'
 import { Table } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { normalizeTableColumns, resolveTableColumnSizing } from './tableColumns.mjs'
@@ -7,11 +7,24 @@ import { useAppPagination } from '../pagination/AppPagination'
 import './app-table.css'
 
 export const TABLE_SELECTION_COLUMN_WIDTH = 52
+const DeclaredColumnWidthsContext = createContext(false)
 
-function MeasuredHeaderTable({ style, ...props }) {
-  // Ant measures the body columns. Keep those widths when content grows beyond
-  // scroll.x instead of letting the separate header redistribute them.
-  return <table data-table-lines="fixed" {...props} style={{ ...style, tableLayout: 'fixed' }} />
+function MeasuredHeaderTable({ style, children, ...props }) {
+  const useDeclaredWidths = useContext(DeclaredColumnWidthsContext)
+  const header = useDeclaredWidths ? React.Children.map(children, (child) => {
+    if (!React.isValidElement(child)) return child
+    const { columns, colWidths } = child.props
+    if (!Array.isArray(colWidths) || !Array.isArray(columns)) return child
+    // Fixed-layout bodies with a width budget already define their columns.
+    // The header uses the same declarations, including the flexible column.
+    return React.cloneElement(child, {
+      colWidths: colWidths.map((measured, index) => {
+        const column = columns[index]
+        return column && !column.scrollbar ? column.width : measured
+      }),
+    })
+  }) : children
+  return <table data-table-lines="fixed" {...props} style={{ ...style, tableLayout: 'fixed' }}>{header}</table>
 }
 
 const AppTable = React.forwardRef(
@@ -39,6 +52,7 @@ const AppTable = React.forwardRef(
       () => normalizeTableColumns(columns, { hasRowSelection, sizing }),
       [columns, hasRowSelection, sizing]
     )
+    const useDeclaredWidths = Boolean(sizing) && props.tableLayout !== 'auto' && typeof components?.body !== 'function'
     // 固定布局不采用列 minWidth，横向滚动至少保留完整列宽预算。
     const scroll = useMemo(
       () => sizing ? { ...props.scroll, x: sizing.scrollX } : props.scroll,
@@ -71,7 +85,7 @@ const AppTable = React.forwardRef(
       ]
     )
     return (
-      <>
+      <DeclaredColumnWidthsContext.Provider value={useDeclaredWidths}>
         <Table
           {...props}
           onRow={onRow && getRowProps}
@@ -98,7 +112,7 @@ const AppTable = React.forwardRef(
           useToolbar={scrollToolbar}
           allowEmpty={scrollControlsOnEmpty}
         />
-      </>
+      </DeclaredColumnWidthsContext.Provider>
     )
   }
 )

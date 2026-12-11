@@ -1,92 +1,82 @@
-.erp-dev-product-core-toolbar {
-  flex: 1 1 auto;
-}
-
-.erp-dev-product-core-toolbar:not([hidden]),
-.erp-dev-product-core-filters {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  min-width: 0;
-  gap: 8px 12px;
-}
-
 .erp-dev-product-core-shell:not([hidden]) {
   display: grid;
   gap: 12px;
   min-width: 0;
 }
 
-.erp-dev-product-core-page .erp-chain-design__workspace {
-  flex-basis: clamp(520px, calc(100vh - 190px), 640px);
-}
-
-.erp-dev-product-core-toolbar__actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 5ch auto;
-  align-items: center;
-  gap: 12px;
-  width: min(440px, 100%);
-  flex: 0 0 auto;
-  margin-inline-start: auto;
-}
-
-.erp-dev-product-core-toolbar__actions .erp-search-input {
-  width: 100%;
+.erp-dev-product-core-toolbar .erp-search-input {
+  flex: 0 1 320px;
+  max-width: 100%;
   min-width: 0;
 }
 
+.erp-dev-product-core-toolbar .ant-select {
+  width: min(156px, 100%);
+}
+
 .erp-dev-product-core-result-count {
+  min-inline-size: 10ch;
   font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;
 }
 
+.erp-dev-product-core-list {
+  container-type: inline-size;
+}
+
+.erp-dev-product-core-list:not([hidden]),
 .erp-dev-product-core-inventory {
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--erp-border);
-  border-radius: 8px;
-  background: var(--erp-surface-bg);
-}
-
-.erp-dev-product-core-group > .erp-directory-branch {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  column-gap: 16px;
-}
-
-.erp-dev-product-core-detail {
   display: grid;
+  gap: 12px;
   min-width: 0;
-  gap: 16px;
-  justify-items: start;
+}
+
+.erp-dev-product-core-inventory {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.erp-dev-product-core-inventory:has(> .erp-dev-product-core-detail) > .erp-dev-product-core-results {
+  grid-row: 2;
+}
+
+.erp-dev-product-core-table .ant-table-cell {
+  vertical-align: top;
   overflow-wrap: anywhere;
 }
 
-.erp-dev-product-core-inventory > .erp-workbench-reading__body {
-  position: sticky;
-  top: 12px;
+.erp-dev-product-core-table [data-capability-selected] > td {
+  background: var(--erp-primary-softer);
 }
 
-.erp-dev-product-core-detail__heading {
-  display: flex;
+.erp-dev-product-core-capability-button {
+  max-width: 100%;
+  height: auto;
+  padding-inline: 0;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-product-core-detail {
+  grid-row: 1;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-product-core-detail > .erp-workbench-section__heading {
+  flex-wrap: nowrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  width: 100%;
 }
 
-.erp-dev-product-core-detail__heading .ant-btn {
+.erp-dev-product-core-detail .erp-workbench-section__actions {
   flex: none;
 }
 
-.erp-dev-product-core-detail h2.ant-typography {
-  margin: 0;
-  font-size: 18px;
-}
-
 .erp-dev-product-core-detail h3.ant-typography {
-  margin: 0 0 10px;
+  margin: 0 0 6px;
   font-size: var(--erp-font-body);
 }
 
@@ -103,39 +93,21 @@
   line-height: 1.75;
 }
 
-.erp-dev-product-core-detail__boundary {
-  border-top: 1px solid var(--erp-border);
-  padding-top: 18px;
+.erp-dev-product-core-detail > a {
+  justify-self: start;
 }
 
-.erp-dev-product-core-empty {
-  padding: 28px 16px;
-}
-
-@media (max-width: 1399px) {
-  .erp-dev-product-core-group > .erp-directory-branch {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@container (min-width: 1050px) {
+  .erp-dev-product-core-inventory:has(.erp-dev-product-core-detail) {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, min(35%, 560px));
   }
-}
 
-@media (max-width: 900px) {
-  .erp-dev-product-core-group > .erp-directory-branch {
-    grid-template-columns: minmax(0, 1fr);
+  .erp-dev-product-core-inventory:has(> .erp-dev-product-core-detail) > .erp-dev-product-core-results {
+    grid-row: 1;
   }
-}
 
-.erp-dev-product-node-catalog {
-  display: grid;
-  grid-template-rows: auto clamp(320px, 62vh, 620px);
-  min-width: 0;
-}
-
-.erp-dev-product-node-catalog > .erp-chain-design__library {
-  border-inline-start: 0;
-}
-
-.erp-dev-product-node-catalog .erp-chain-design__library-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
-  align-content: start;
+  .erp-dev-product-core-detail {
+    position: sticky;
+    inset-block-start: 12px;
+  }
 }

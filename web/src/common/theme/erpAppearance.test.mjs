@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   ERP_ACCENTS,
   ERP_FORM_DISPLAY_OPTIONS,
+  ERP_LIST_OPERATION_LAYOUT_OPTIONS,
   normalizeERPAppearance,
   readERPAppearance,
 } from './erpAppearance.mjs'
@@ -22,6 +23,14 @@ test('long form display uses the shared allowed values and defaults to all', () 
   assert.equal(normalizeERPAppearance({ formDisplay: 'section' }).formDisplay, 'section')
 })
 
+test('list operations use the shared layout options and default old accounts to the top', () => {
+  assert.deepEqual(ERP_LIST_OPERATION_LAYOUT_OPTIONS.map(({ value }) => value), appearanceContract.list_operation_layouts)
+  for (const listOperationLayout of [undefined, null, '', 'left', ' side ']) {
+    assert.equal(normalizeERPAppearance({ listOperationLayout }).listOperationLayout, 'top')
+  }
+  assert.equal(normalizeERPAppearance({ listOperationLayout: 'side' }).listOperationLayout, 'side')
+})
+
 test('appearance recovers from stale or unavailable storage without losing valid preferences', () => {
   for (const value of [
     null,
@@ -34,6 +43,7 @@ test('appearance recovers from stale or unavailable storage without losing valid
       density: 'compact',
       tableLines: 'grid',
       formDisplay: 'all',
+      listOperationLayout: 'top',
     })
   }
   for (const storage of [
@@ -50,31 +60,32 @@ test('appearance recovers from stale or unavailable storage without losing valid
       density: 'compact',
       tableLines: 'grid',
       formDisplay: 'all',
+      listOperationLayout: 'top',
     })
   }
   assert.deepEqual(
     readERPAppearance({
       getItem: () => '{"accent":"purple","density":"compact"}',
     }),
-    { accent: 'purple', density: 'compact', tableLines: 'grid', formDisplay: 'all' }
+    { accent: 'purple', density: 'compact', tableLines: 'grid', formDisplay: 'all', listOperationLayout: 'top' }
   )
   assert.deepEqual(
     readERPAppearance({
       getItem: () =>
         '{"accent":"pink","density":"compact","tableLines":"grid"}',
     }),
-    { accent: 'pink', density: 'compact', tableLines: 'grid', formDisplay: 'all' }
+    { accent: 'pink', density: 'compact', tableLines: 'grid', formDisplay: 'all', listOperationLayout: 'top' }
   )
   assert.deepEqual(
     normalizeERPAppearance({ accent: 'green', tableLines: false }),
-    { accent: 'green', density: 'compact', tableLines: 'grid', formDisplay: 'all' }
+    { accent: 'green', density: 'compact', tableLines: 'grid', formDisplay: 'all', listOperationLayout: 'top' }
   )
 })
 
 test('appearance keeps saved density and line choices when product defaults change', () => {
   for (const density of ['standard', 'compact']) {
     for (const tableLines of ['simple', 'grid']) {
-      const saved = { accent: 'purple', density, tableLines, formDisplay: 'all' }
+      const saved = { accent: 'purple', density, tableLines, formDisplay: 'all', listOperationLayout: 'top' }
       assert.deepEqual(normalizeERPAppearance(saved), saved)
       assert.deepEqual(
         readERPAppearance({ getItem: () => JSON.stringify(saved) }),
@@ -87,6 +98,7 @@ test('appearance keeps saved density and line choices when product defaults chan
     density: 'standard',
     tableLines: 'grid',
     formDisplay: 'all',
+    listOperationLayout: 'top',
   })
 })
 

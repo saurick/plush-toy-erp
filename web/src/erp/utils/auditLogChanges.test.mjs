@@ -1,6 +1,57 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getAuditChanges, summarizeChange } from './auditLogChanges.mjs'
+import {
+  getApprovalSettingsVersionEvidence,
+  getAuditChanges,
+  getProcessInitiationEvidence,
+  summarizeChange,
+} from './auditLogChanges.mjs'
+
+test('process initiation uses the recorded actor, role and process instance', () => {
+  assert.deepEqual(getProcessInitiationEvidence({
+    actor: { id: 42, display_name: '业务员工', role_key: 'sales' },
+    target: { id: 1048, type: 'process_instance' },
+  }), {
+    actor: '业务员工（账号 #42）',
+    role: '业务',
+    processID: 1048,
+    instance: '流程实例 #1048',
+  })
+  assert.deepEqual(getProcessInitiationEvidence({
+    actor: { id: 12, role_key: '' },
+    target: { id: 24, type: 'workflow_task' },
+    after: { role_keys: ['warehouse'] },
+  }), {
+    actor: '账号 #12',
+    role: '未记录',
+    processID: 0,
+    instance: '未记录',
+  })
+  assert.equal(getProcessInitiationEvidence().actor, '未记录')
+  assert.equal(getProcessInitiationEvidence({ actor: { role_key: 'admin' } }).role, '管理员')
+})
+
+test('approval settings audit uses the recorded prior and activated revisions', () => {
+  const payload = {
+    target: {
+      type: 'customer_config_revision',
+      key: 'demo/approval-new',
+    },
+    after: {
+      previous_active_revision: 'approval-old',
+      expected_active_revision: 'request-value',
+      config_hash: 'opaque-hash',
+    },
+  }
+  assert.deepEqual(getApprovalSettingsVersionEvidence(payload), {
+    before: 'approval-old',
+    after: 'approval-new',
+  })
+  assert.deepEqual(getApprovalSettingsVersionEvidence({
+    target: { type: 'customer_config_revision', key: 'demo/' },
+    after: { expected_active_revision: 'request-value' },
+  }), { before: '未记录', after: '未记录' })
+})
 
 test('audit changes: detail and export retain every changed business field', () => {
   const payload = {

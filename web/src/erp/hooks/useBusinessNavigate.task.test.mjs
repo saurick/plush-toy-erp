@@ -37,7 +37,7 @@ test('task-contained related navigation preserves list state and ignores the lat
     assert.equal(params.source_type, 'quality_inspection')
     return new Promise((resolve) => pending.set(params.source_id, resolve))
   }
-  const originalState = { mobileRoleTasksReturn: { adminID: 12, returnListState: { mobileRoleTasksKeyword: '模拟回货单', mobileRoleTasksMainTab: 'todo' } } }
+  const originalState = { workflowTaskReturn: { taskID: 31, adminID: 12, returnListState: { mobileRoleTasksKeyword: '模拟回货单', mobileRoleTasksMainTab: 'todo' } } }
   let openedTask
   let observed
   const context = { taskFactHandling: {

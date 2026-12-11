@@ -39,7 +39,6 @@ test("shared diagram semantics select workbench and ERP consumer verification", 
       "dev-page-docs-desktop-light",
       "dev-flow-explorer-overview-lanes-desktop",
       "dev-business-chain-design-viewport-desktop",
-      "help-center-mermaid-mobile",
       "dev-business-chain-customer-review-print",
       "finance-visual-status-semantics",
     ]) assert.ok(followUp.text.includes(scenario), `${file}: ${scenario}`);
@@ -144,7 +143,7 @@ test("grouped select changes retain hierarchy and actual consumer browser checks
   ]) {
     const plan = buildAffectedPlan([file], { root: ROOT });
     const text = plan.followUps.find((item) => item.id === "browser-regression")?.text || "";
-    for (const scenario of ["shared-grouped-select-light-desktop", "shared-grouped-select-dark-desktop", "shared-grouped-select-light-mobile", "shared-grouped-select-dark-mobile", "grouped-select-business-rules", "grouped-select-design-html", "history-records-source-switch"]) assert(text.includes(scenario), `${file}: ${scenario}`);
+    for (const scenario of ["shared-grouped-select-light-desktop", "shared-grouped-select-dark-desktop", "shared-grouped-select-light-mobile", "shared-grouped-select-dark-mobile", "grouped-select-business-rules", "history-records-source-switch"]) assert(text.includes(scenario), `${file}: ${scenario}`);
     assert(!ids(plan).includes("full"), file);
   }
 });
@@ -267,23 +266,23 @@ test("workbench shared patterns retain task acceptance in their consumers", () =
   assert.doesNotMatch(unrelated.followUps.find(({ id }) => id === "browser-regression")?.text || "", /dev-quality-gates-layout-desktop-light/u);
 });
 
-test("design viewer changes select component samples, reading and full workbench preview", () => {
+test("design viewer changes select component samples, reading and ERP preview", () => {
   for (const file of [
     "web/src/dev-workbench/pages/DevUIDesignPage.jsx",
     "web/src/dev-workbench/styles/dev-ui-design.css",
   ]) {
     const plan = buildAffectedPlan([file], { root: ROOT });
     const text = plan.followUps.find(({ id }) => id === "browser-regression")?.text || "";
-    for (const scenario of ["dev-control-standards", "dev-ui-design-lazy-views", "dev-ui-design-workbench-navigation-sync", "dev-ui-design-preview-modes"]) assert(text.includes(scenario), file);
+    for (const scenario of ["dev-control-standards", "dev-ui-design-lazy-views", "dev-erp-design-preview-desktop", "dev-erp-design-preview-links"]) assert(text.includes(scenario), file);
     assert(!ids(plan).includes("full"), file);
   }
 });
 
-test("mobile design toolbar selects device, simulation and role checks", () => {
-  const file = "web/src/dev-workbench/components/DevUIDesignPreviewToolbar.jsx";
+test("ERP preview changes select desktop, mobile, login and entry links", () => {
+  const file = "web/src/dev-workbench/components/DevERPDesignPreview.jsx";
   const plan = buildAffectedPlan([file], { root: ROOT });
   const text = plan.followUps.find(({ id }) => id === "browser-regression")?.text || "";
-  for (const scenario of ["dev-ui-design-preview-modes", "dev-ui-design-state-select", "dev-ui-design-admin-mobile-review"]) assert(text.includes(scenario), file);
+  for (const scenario of ["dev-erp-design-preview-desktop", "dev-erp-design-preview-mobile", "dev-erp-design-preview-login", "dev-erp-design-preview-links"]) assert(text.includes(scenario), file);
 });
 
 test("workbench header changes retain all-route geometry and view lifecycle checks", () => {
@@ -294,7 +293,7 @@ test("workbench header changes retain all-route geometry and view lifecycle chec
   ]) {
     const plan = buildAffectedPlan([file], { root: ROOT });
     const text = plan.followUps.find(({ id }) => id === "browser-regression")?.text || "";
-    for (const scenario of ["dev-workbench-action-placement-desktop-light", "dev-workbench-density-desktop-light", "dev-ui-design-workbench-navigation-sync", "dev-version-center-tabs-pagination-desktop", "dev-version-center-plan-lifecycle-desktop"]) assert(text.includes(scenario), file);
+    for (const scenario of ["dev-workbench-action-placement-desktop-light", "dev-workbench-density-desktop-light", "dev-workbench-all-page-menus", "dev-version-center-tabs-pagination-desktop", "dev-version-center-plan-lifecycle-desktop"]) assert(text.includes(scenario), file);
     assert(selectedTests(plan).includes("web/src/dev-workbench/components/DevPageHeader.test.mjs"), file);
     assert(!ids(plan).includes("full"), file);
   }
@@ -335,7 +334,7 @@ test("work-center sample and shared adapter changes retain isolation checks and 
 
 test("growth guidance and evidence changes select their real consumers and browser scenario", () => {
   const files = [
-    "docs/product/自动化测试策略.md",
+    "docs/engineering/testing/自动化测试策略.md",
     "scripts/qa/lib/business-rule-catalog.mjs",
     "web/dev-server/devIntegrationEvidence.mjs",
     "web/src/dev-workbench/pages/DevTestingPage.jsx",
@@ -384,7 +383,6 @@ test("affected: backend public declarations select readonly generation and consu
     "server/internal/biz/sales_order_lifecycle.go",
     "server/internal/core/qualitycheck/inspection.go",
     "server/internal/buildinfo/buildinfo.go",
-    "server/internal/projectmanuals/manuals.go",
     "server/cmd/public-contracts/testdata/rpc_examples.json",
     "server/docs/api.md",
     "server/api/jsonrpc/v1/jsonrpc.proto",
@@ -572,7 +570,6 @@ test("affected: documentation without executable consumers stays at T1", () => {
     "node",
     "--test",
     "scripts/qa/docs-inventory.test.mjs",
-    "scripts/qa/yoyoosun-role-flow-handbook.test.mjs",
   ]);
   assert.equal(plan.maxAffectedScope, "T1");
   assert.equal(plan.localGate, "focused");
@@ -642,8 +639,8 @@ test("affected: selected Skill CLI rejects document drift and accepts unrelated 
 test("affected: phase-label gate scans only this change set", () => {
   const plan = buildAffectedPlan(
     [
-      "docs/product/ui-design/index.html",
-      "docs/product/自动化测试策略.md",
+      "docs/design/ui-design/README.md",
+      "docs/engineering/testing/自动化测试策略.md",
       "web/src/App.jsx",
     ],
     { root: ROOT },
@@ -654,8 +651,8 @@ test("affected: phase-label gate scans only this change set", () => {
 
   assert.deepEqual(phaseLabels?.args, [
     "scripts/qa/phase-label-boundaries.mjs",
-    "docs/product/ui-design/index.html",
-    "docs/product/自动化测试策略.md",
+    "docs/design/ui-design/README.md",
+    "docs/engineering/testing/自动化测试策略.md",
     "web/src/App.jsx",
   ]);
   assert.equal(
@@ -1215,7 +1212,20 @@ test("affected: shared DEV navigation expands only to the canonical desktop scen
   assert.match(browser.text, /dev-business-rules-navigation-desktop/u);
   assert.match(browser.text, /dev-business-rules-context-return-desktop/u);
   assert.match(browser.text, /dev-business-rules-selection-recovery-desktop/u);
+  assert.match(browser.text, /dev-quality-menu-navigation-desktop-light/u);
   assert.doesNotMatch(browser.text, /mobile|dark/u);
+});
+
+test("affected: 工作台阅读改动选择相应的原位返回场景", () => {
+  for (const [file, scenarios] of [
+    ["components/DevDocumentFigure.jsx", ["dev-document-reading-roundtrip"]],
+    ["components/DevIntegrationDiagram.jsx", ["dev-workbench-contextual-reading-desktop"]],
+    ["components/DevReadingNavigation.jsx", ["dev-document-reading-roundtrip", "dev-workbench-contextual-reading-desktop"]],
+  ]) {
+    const plan = buildAffectedPlan([`web/src/dev-workbench/${file}`], { root: ROOT });
+    const browser = plan.followUps.find((item) => item.id === "browser-regression");
+    for (const scenario of scenarios) assert.match(browser?.text ?? "", new RegExp(scenario, "u"), file);
+  }
 });
 
 test("affected: DEV server ordinary plugins stay focused while privileged bridges retain stronger follow-up", () => {
@@ -1742,20 +1752,22 @@ test("affected: explicit full can only escalate a focused plan", () => {
 });
 
 test('workbench consumers select task regressions directly and independent builds retain artifact acceptance', () => {
-  for (const [file, scenario] of [
+  for (const [file, ...scenarios] of [
     ['components/DevVerificationEvidence.jsx', 'dev-server-verification-layout-desktop-light'],
     ['components/quality-gates/QualityGateRunView.jsx', 'dev-quality-gates-local-diagnostics-desktop-light'],
     ['components/quality-gates/QualityGateContextStrip.jsx', 'dev-quality-gates-local-diagnostics-desktop-light'],
     ['components/quality-gates/QualityGateExecutionFlow.jsx', 'dev-quality-gates-local-diagnostics-desktop-light'],
     ['styles/dev-quality-gates.css', 'dev-quality-gates-local-diagnostics-desktop-light'],
-    ['pages/DevQualityGatesPage.jsx', 'dev-quality-gates-local-diagnostics-desktop-light'],
+    ['pages/DevQualityGatesPage.jsx', 'dev-quality-gates-local-diagnostics-desktop-light', 'dev-quality-menu-navigation-desktop-light'],
+    ['pages/DevTestingPage.jsx', 'dev-pressure-desktop', 'dev-quality-menu-navigation-desktop-light'],
     ['components/quality-gates/QualityGateGovernanceViews.jsx', 'dev-quality-gates-layout-desktop-light'],
     ['pages/DevDataPreparationPage.jsx', 'dev-data-preparation-workflow-desktop'],
     ['components/flow-state/RuntimeView.jsx', 'dev-flow-state-details-desktop-light'],
     ['pages/DevProjectSkillsPage.jsx', 'dev-project-skills-guidance-desktop-light'],
   ]) {
     const plan = buildAffectedPlan([`web/src/dev-workbench/${file}`], { root: ROOT });
-    assert(plan.followUps.find(({ id }) => id === 'browser-regression')?.text.includes(scenario), file);
+    const browser = plan.followUps.find(({ id }) => id === 'browser-regression')?.text;
+    for (const scenario of scenarios) assert(browser?.includes(scenario), `${file}: ${scenario}`);
   }
   for (const file of ['web/vite.workbench.config.mjs', 'web/src/dev-workbench/pages/DevQualityGatesPage.jsx', 'web/scripts/standaloneWorkbenchSmoke.mjs']) {
     assert(buildAffectedPlan([file], { root: ROOT }).followUps.some(({ id }) => id === 'workbench-artifact-browser'), file);

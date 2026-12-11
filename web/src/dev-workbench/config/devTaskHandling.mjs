@@ -132,11 +132,13 @@ export const TASK_HANDLING_FILTERS = [
   {
     key: 'role',
     label: '办理岗位',
+    placeholder: '全部岗位',
     options: roleKeys.map((value) => ({ value, label: getRoleDisplayName(value) })),
   },
   {
     key: 'kind',
     label: '办理类型',
+    placeholder: '全部类型',
     options: Object.entries(TASK_HANDLING_KINDS)
       .filter(([key]) => key !== 'automatic')
       .map(([value, item]) => ({ value, label: item.label })),
@@ -144,6 +146,7 @@ export const TASK_HANDLING_FILTERS = [
   {
     key: 'mobile',
     label: '手机支持',
+    placeholder: '全部手机范围',
     options: Object.entries(MOBILE_HANDLING_LABELS)
       .filter(([key]) => key !== 'observe')
       .map(([value, label]) => ({ value, label })),
@@ -200,6 +203,16 @@ export function taskHandlingActions(catalog, stageKey) {
           )
       )
   return [...new Map(linked.map((action) => [action.key, action])).values()]
+}
+
+export function taskHandlingPermissionKeys(catalog, row, role) {
+  const matchesRole = (value) => roleForPool(value) === role
+  const permissions = row.processRefs
+    ? row.processRefs.filter(({ node }) => matchesRole(node.ownerPool)).flatMap(({ node }) => node.permission)
+    : taskHandlingActions(catalog, row.key)
+      .filter(({ roleKeys }) => roleKeys.some(matchesRole))
+      .flatMap(({ permissionKeys }) => permissionKeys)
+  return [...new Set(permissions)]
 }
 
 export function validateTaskHandlingSearch(params, catalog) {

@@ -1,4 +1,5 @@
 import { RpcDomain, RpcMethod } from '../../common/consts/rpcMethods.generated.mjs'
+import { getPurchaseReceipt, listPurchaseReceipts } from '../../common/api/purchaseReceiptReadApi.mjs'
 import { AUTH_SCOPE } from '@/common/auth/auth'
 import { ADMIN_BASE_PATH } from '@/common/utils/adminRpc'
 import { JsonRpc, requireRpcData as dataOf } from '@/common/utils/jsonRpc'
@@ -9,20 +10,13 @@ import {
 } from '../utils/purchaseReceiptMutation.mjs'
 import { listAllPaginatedRecords } from '../utils/referencePagination.mjs'
 
+export { getPurchaseReceipt, listPurchaseReceipts }
+
 const purchaseRpc = new JsonRpc({
   url: RpcDomain.PURCHASE,
   basePath: ADMIN_BASE_PATH,
   authScope: AUTH_SCOPE.ADMIN,
 })
-
-export async function listPurchaseReceipts(params = {}, options = {}) {
-  const result = await purchaseRpc.call(
-    RpcMethod.purchase.LIST_PURCHASE_RECEIPTS,
-    params,
-    options
-  )
-  return dataOf(result)
-}
 
 export async function listAllPurchaseReceipts(params = {}, options = {}) {
   return listAllPaginatedRecords(
@@ -56,11 +50,6 @@ export async function addPurchaseReceiptItem(params = {}) {
     warehouseID: Number(params.warehouse_id || 0),
     unitID: Number(params.unit_id || 0),
   })
-}
-
-export async function getPurchaseReceipt(params = {}, options = {}) {
-  const result = await purchaseRpc.call(RpcMethod.purchase.GET_PURCHASE_RECEIPT, params, options)
-  return dataOf(result)?.purchase_receipt || null
 }
 
 export async function postPurchaseReceipt(params = {}) {

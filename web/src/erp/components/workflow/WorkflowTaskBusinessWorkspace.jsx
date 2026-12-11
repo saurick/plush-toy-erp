@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Alert, Button, Spin } from 'antd'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import AppEmpty from '@/common/components/empty/AppEmpty.jsx'
 import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
 import useBusinessPageContext, { BusinessPageContext, TaskBusinessInformationContext } from '../../hooks/useBusinessPageContext.js'
@@ -19,9 +19,8 @@ import { resolveMenuPermissionKey } from '../../config/menuPermissions.mjs'
 import { filterNavigationSectionsByAdminProfile } from '../../utils/adminProfileSync.mjs'
 import { productionTaskHandling } from '../../utils/productionTaskHandling.mjs'
 import { workflowTaskSourceForEntryPath } from '../../utils/dashboardTaskDisplay.mjs'
-import { workflowTaskBusinessReceipt, workflowTaskEntryNavigation } from '../../utils/workflowTaskNavigation.mjs'
+import { workflowTaskBusinessReceipt } from '../../utils/workflowTaskNavigation.mjs'
 import { notifyWorkflowTasksChanged } from '../../utils/workflowTaskChanges.mjs'
-import { mobileBusinessPath } from '../../utils/businessTaskRoute.mjs'
 import { isSourceActionPermissionDenied } from '../../utils/sourceActionAccess.mjs'
 import { canReadTaskBusinessSource, mobileTaskRelatedCommands, resolveMobileTaskBusinessEntry, selectMobileRelatedBusinessTask, taskScopedSearchParams } from '../../mobile/utils/mobileTaskBusiness.mjs'
 import { loadMobileTaskRelatedSource } from '../../mobile/utils/mobileTaskRelatedSource.mjs'
@@ -36,7 +35,6 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
   const overlay = useOverlayScope()
   const overlayOwner = useRef(Symbol('task-business-workspace'))
   const information = React.useContext(TaskBusinessInformationContext)
-  const routeNavigate = useNavigate()
   const location = useLocation()
   const { device = 'mobile', task: expected, profile, roleKey, sourceOnly = false, render, onReceipt, onOpenTask, onTaskRead, onBack } = controls
   const taskCenterPath = device === 'mobile' ? `/m/${roleKey}/tasks` : `${location.pathname}${location.search}`
@@ -216,11 +214,6 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
     if (typeof target === 'number' || /^\/m\/[a-z_]+\/tasks(?:[?#]|$)/u.test(String(target))) { onBack(); return }
     if (!(await confirmLeave())) return
     const path = typeof target === 'string' ? target : `${target.pathname || ''}${target.search || ''}`
-    if (/^\/erp\/help-center(?:[?#]|$)/u.test(path)) {
-      const helpPath = device === 'mobile' ? mobileBusinessPath(path, roleKey) : path
-      routeNavigate(helpPath, workflowTaskEntryNavigation(actual, helpPath, taskCenterPath, profile.id))
-      return
-    }
     const source = workflowTaskSourceForEntryPath(path)
     if (!source) { message.warning('请在任务管理中选择对应的办理任务。'); return }
     if (source.source_type === actual.source_type && source.source_id === actual.source_id) { setMode('source'); return }
@@ -235,7 +228,7 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
       if (!next) { message.warning('请在任务管理中选择对应的办理任务。'); return }
       onOpenTask(next)
     } catch (error) { if (!controller.signal.aborted && scopeRef.current === current) message.error(getActionErrorMessage(error, '读取相关办理任务')) }
-  }, [sourceOnly, actual, confirmLeave, device, onBack, onOpenTask, profile.id, roleKey, routeNavigate, taskCenterPath])
+  }, [sourceOnly, actual, confirmLeave, onBack, onOpenTask, roleKey])
   const allowedMenuPaths = useMemo(() => filterNavigationSectionsByAdminProfile({ navigationSections: getNavigationSections(), adminProfile: profile, allowedMenuPaths: (profile.menus || []).map((menu) => resolveMenuPermissionKey(typeof menu === 'string' ? menu : menu.path)).filter(Boolean), isSuperAdmin: profile.is_super_admin === true }).flatMap((section) => section.items.map((item) => item.path)), [profile])
   const openResult = useCallback(() => {
     if (currentResult) onReceipt(currentResult)

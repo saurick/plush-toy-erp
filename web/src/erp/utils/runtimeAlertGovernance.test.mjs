@@ -45,7 +45,6 @@ test('routine task and help guidance use compact content instead of alerts', () 
     'web/src/erp/components/workflow/WorkflowTaskHandlingChain.jsx'
   )
   const dashboard = read('web/src/erp/pages/DashboardPage.jsx')
-  const helpCenter = read('web/src/erp/pages/HelpCenterPage.jsx')
   const pageHelp = read('web/src/erp/components/help/BusinessContextHelp.jsx')
   const taskDisplay = read('web/src/erp/utils/dashboardTaskDisplay.mjs')
 
@@ -54,7 +53,6 @@ test('routine task and help guidance use compact content instead of alerts', () 
     dashboard.indexOf('\nexport default function DashboardPage')
   )
   assert.doesNotMatch(processingHint, /<Alert|showIcon/u)
-  assert.doesNotMatch(helpCenter, /<Alert|showIcon/u)
   assert.match(
     pageHelp,
     /<section className="erp-business-page-help__boundary">/u

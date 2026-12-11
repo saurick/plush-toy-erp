@@ -342,6 +342,36 @@ test('订单评审的两条同侧进线分开接入，箭头前的路径不交�
   }
 })
 
+test('财务全量关系的泳道把长平行线拉开并保留独立出口', () => {
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'finance_payment_and_reversal')
+  const projected = projectBusinessChainMap(arrangeBusinessChainMap(draft, library, 'all', 'lanes'), library, 'all')
+  const graph = projectBusinessChainReading(projected, library, {
+    scope: 'whole', mode: 'all', layout: 'lanes', layers: ['mainline', 'exception', 'correction'],
+  })
+  for (const direction of ['LR', 'TB']) {
+    const routes = routeBusinessChainEdges(graph, direction)
+    assert.equal(routes.length, 30)
+    const outlets = routes.filter((edge) => edge.from === 'node:finance_credit_note')
+    assert.equal(outlets.length, 3)
+    assert.equal(new Set(outlets.map(({ segments }) => JSON.stringify(segments[0].start))).size, 3)
+    for (const [index, route] of routes.entries()) {
+      for (const other of routes.slice(index + 1)) {
+        for (const a of route.segments) { for (const b of other.segments) {
+          if (a.horizontal !== b.horizontal) continue
+          const along = a.horizontal ? 'x' : 'y'
+          const across = a.horizontal ? 'y' : 'x'
+          const unit = (axis) => direction === 'LR' ? 1 : axis === 'x' ? 2 : 0.5
+          const low = Math.max(Math.min(a.start[along], a.end[along]), Math.min(b.start[along], b.end[along]))
+          const high = Math.min(Math.max(a.start[along], a.end[along]), Math.max(b.start[along], b.end[along]))
+          if (high - low >= 24 * unit(along)) {
+            assert(Math.abs(a.start[across] - b.start[across]) >= 16 * unit(across), `${direction} ${route.key} 与 ${other.key}`)
+          }
+        } }
+      }
+    }
+  }
+})
+
 test('交叉只断一侧，按关系与长度保留优先线，接近箭头时换边', () => {
   const short = ['short', [[0, 60], [100, 60]]]
   const long = ['long', [[50, 0], [50, 140]]]

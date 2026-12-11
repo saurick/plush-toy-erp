@@ -31,7 +31,6 @@ const BUSINESS_ROUTES = [
   'system/permissions',
   'system/audit-logs',
   'history',
-  'help-center',
   'print-center',
 ]
 

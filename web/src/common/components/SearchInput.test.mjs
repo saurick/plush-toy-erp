@@ -90,11 +90,13 @@ test('standalone search uses the shared submit handler or an explicit local filt
     if (node.type === 'JSXOpeningElement' && ['SearchInput', 'MobileSearchInput', 'MobileListSearch', 'SearchControl'].includes(node.name.name)) {
       const attributes = node.attributes.map((item) => item.name?.name)
       const local = node.name.name === 'SearchInput' && attributes.includes('onFilter')
+      const submitted = attributes.includes('onSearch') ||
+        (node.name.name === 'SearchInput' && attributes.includes('onSubmitted'))
       const entry = node.name.name === 'MobileListSearch'
         ? ['loadPage', 'renderResults'].some((name) => attributes.includes(name))
-        : attributes.includes('onSearch') || local
+        : submitted || local
       const hasSearch = entry || node.attributes.some((item) => item.type === 'JSXSpreadAttribute')
-      if (!hasSearch || (attributes.includes('onFilter') && (!local || attributes.includes('onSearch'))) || attributes.some((name) => ['onChange', 'onPressEnter'].includes(name))) {
+      if (!hasSearch || (attributes.includes('onFilter') && (!local || submitted)) || attributes.some((name) => ['onChange', 'onPressEnter'].includes(name))) {
         violations.push(`${relative(srcRoot, filePath)}:${node.loc.start.line}`)
       }
     }

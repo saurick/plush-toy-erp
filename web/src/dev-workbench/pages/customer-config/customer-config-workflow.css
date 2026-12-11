@@ -14,26 +14,6 @@
   line-height: 1.5;
 }
 
-.erp-dev-customer-operation-line {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.erp-dev-customer-operation-line > li {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.erp-dev-customer-operation-line > li:not(:last-child)::after {
-  margin-inline-start: 12px;
-  content: '→';
-  color: var(--erp-text-muted);
-}
-
 .erp-dev-customer-release-input {
   display: flex;
   align-items: center;
@@ -47,26 +27,8 @@
   max-width: 520px;
 }
 
-.erp-dev-customer-handoff-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  gap: 8px;
-}
-
-.erp-dev-customer-handoff-grid > div {
-  display: grid;
-  justify-items: start;
-  align-content: start;
-  min-width: 0;
-  gap: 4px;
-  padding: 8px 12px;
-  border: 1px solid var(--erp-border);
-  border-radius: 6px;
-}
-
-.erp-dev-customer-handoff-grid p {
-  color: var(--erp-text-muted);
-  margin: 0;
+.erp-dev-customer-release-checklist td:last-child {
+  overflow-wrap: anywhere;
 }
 
 .erp-dev-customer-result-details {
@@ -145,6 +107,17 @@
   background: var(--erp-surface-bg-soft);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.erp-dev-customer-task {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: var(--dev-workbench-panel-padding);
+}
+
+.erp-dev-customer-task details > summary {
+  cursor: pointer;
 }
 
 .erp-dev-customer-package-detail {

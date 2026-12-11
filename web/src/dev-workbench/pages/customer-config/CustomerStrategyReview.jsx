@@ -11,6 +11,8 @@ import { CustomerConfigTrace } from './CustomerConfigTrace.jsx'
 import CustomerDraftFlowSelection, { draftRuntimeSelections } from './CustomerDraftFlowSelection.jsx'
 import { customerDraftFailureMessage } from './presentation.jsx'
 import CustomerFlowCandidateReceipt from './CustomerFlowCandidateReceipt.jsx'
+import CustomerChainReview from './CustomerChainReview.jsx'
+import { RELEASE_TASK } from './navigation.mjs'
 
 const { Text } = Typography
 
@@ -42,10 +44,11 @@ function PolicyDeclarationDiagram({ policy }) {
 }
 
 export default function CustomerStrategyReview({
-  summary, onOpenReference, onUpdateDraftProcesses, onPrepareProcessCandidate, disabled = false,
+  route, summary, onOpenReference, onUpdateDraftProcesses, onPrepareProcessCandidate, disabled = false,
 }) {
   const [selectedKey, select] = useState('')
   const [draftSelection, setDraftSelection] = useState(null)
+  const [initialProcessKey, setInitialProcessKey] = useState('')
   const [draftError, setDraftError] = useState('')
   const [candidate, setCandidate] = useState(null)
   const [checked, setChecked] = useState(null)
@@ -76,7 +79,9 @@ export default function CustomerStrategyReview({
   const canEditDraft = Boolean(onUpdateDraftProcesses && summary.status === 'draft' &&
     summary.sourcePath.endsWith('/customerPackage.json') &&
     flows.every(({ selection }) => selection.canonicalProcessDefinition))
-  const openDraftEditor = () => {
+  const canPrepareCandidate = Boolean(onPrepareProcessCandidate && flows.every(({ selection }) => selection.canonicalProcessDefinition))
+  const openDraftEditor = (processKey = '') => {
+    setInitialProcessKey(processKey)
     setDraftError('')
     setCandidate(null)
     setChecked(null)
@@ -110,14 +115,23 @@ export default function CustomerStrategyReview({
       description={`${summary.runtimeProcessSelections.length} 项流程选择 · ${summary.processPolicies.length} 条策略草案`}
       tools={(
         <Space wrap>
-          {canEditDraft ? <Button disabled={disabled} onClick={openDraftEditor}>编辑草稿流程</Button> : null}
-          {!canEditDraft && onPrepareProcessCandidate && flows.every(({ selection }) => selection.canonicalProcessDefinition) ? (
-            <Button disabled={disabled} onClick={openDraftEditor}>生成流程候选</Button>
+          {canEditDraft ? <Button disabled={disabled} onClick={() => openDraftEditor()}>编辑客户包草稿流程</Button> : null}
+          {!canEditDraft && canPrepareCandidate ? (
+            <Button disabled={disabled} onClick={() => openDraftEditor()}>生成客户包流程候选</Button>
           ) : null}
           {onOpenReference ? <Button disabled={disabled} onClick={onOpenReference}>其他草案与通用审批规则</Button> : null}
         </Space>
       )}
     >
+      {route ? <CustomerChainReview
+        route={route}
+        summary={summary}
+        candidate={candidate}
+        checked={checked}
+        disabled={disabled}
+        onOpenCandidate={canEditDraft || canPrepareCandidate ? openDraftEditor : null}
+        onRelease={() => route.navigate(RELEASE_TASK)}
+      /> : null}
       <WorkbenchSection flat headingLevel={3} title="发布候选流程" description="发布候选 · 未核验目标">
         {flows.length ? (
           <div className="erp-dev-tool-table-wrap">
@@ -176,7 +190,7 @@ export default function CustomerStrategyReview({
         ) : <Text type="secondary">暂无流程策略草案</Text>}
       </WorkbenchSection>
       <AppModal
-        title={canEditDraft ? '编辑草稿流程' : '生成流程候选'}
+        title={canEditDraft ? '编辑客户包草稿流程' : '生成客户包流程候选'}
         open={draftSelection !== null}
         width={640}
         okText={canEditDraft ? '校验并保存' : '校验候选'}
@@ -192,6 +206,7 @@ export default function CustomerStrategyReview({
         {draftSelection ? (
           <CustomerDraftFlowSelection
             editing
+            initialProcessKey={initialProcessKey}
             disabled={disabled}
             overrides={draftSelection}
             templateSelections={summary.runtimeProcessSelections}
@@ -230,7 +245,7 @@ export default function CustomerStrategyReview({
               <PolicyDeclarationDiagram key={current.value} policy={current.policy} />
             ) : current.selection.canonicalProcessDefinition ? (
               <>
-                <Text type="secondary">图为产品基准走法。生成流程候选可核对本包的审批路线，目标环境以生效读回为准。</Text>
+                <Text type="secondary">图为产品基准走法。生成客户包流程候选可核对本包的审批路线，目标环境以生效读回为准。</Text>
                 <ProcessDefinitionCard key={current.value} definition={current.selection.canonicalProcessDefinition} />
               </>
             ) : <WorkbenchNotice tone="warning" title="此流程选择未匹配登记定义" description="请在工作区配置中核对流程、变体、版本和业务来源。" />}

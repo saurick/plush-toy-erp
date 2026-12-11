@@ -35,8 +35,6 @@ import (
 var ProviderSet = wire.NewSet(
 	NewPartnerReadRepo,
 	NewData,
-	NewHelpContentRepo,
-	wire.Bind(new(biz.HelpContentRepo), new(*helpContentRepo)),
 	attachmentstore.NewFromEnv,
 
 	// admin auth / manage

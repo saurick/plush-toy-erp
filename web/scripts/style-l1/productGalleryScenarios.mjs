@@ -8,7 +8,6 @@ import { progressFixtureData } from './businessProgressFixtures.mjs'
 import { ERP_ACCENTS } from '../../src/common/theme/erpAppearance.mjs'
 import { assertReadableOnBackground, parseRgb } from './colorAssertions.mjs'
 import { openBusinessTableTool } from './businessTableTools.mjs'
-import { openUIDesignMobileTasks, visibleUIDesignFrame } from './devUIDesignNavigation.mjs'
 
 const photograph = readFileSync(new URL('../../src/erp/data/bom-example-images/product.jpg', import.meta.url)).toString('base64')
 const names = ['模拟蓝熊', '模拟粉熊', '模拟无图兔']
@@ -505,54 +504,6 @@ export function createProductGalleryScenarios({ outputDir, customerRuntimeEffect
         await page.getByText('该产品暂无图片', { exact: true }).waitFor()
         assert.equal(await page.locator(`${stage} img`).count(), 0, 'a late original cannot replace the current empty product')
         await closeAndRestore(page, trigger)
-      },
-    },
-    {
-      name: 'product-gallery-design', path: '/__dev/ui-design', viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2,
-      verify: async (page) => {
-        const frame = page.frameLocator(visibleUIDesignFrame)
-        await frame.locator('.app').waitFor({ state: 'visible' })
-        await frame.getByRole('button', { name: '销售管理', exact: true }).click()
-        const trigger = frame.locator('[data-action="product-gallery-preview"][data-count="3"]').first()
-        await trigger.click()
-        const preview = frame.locator('.product-image-preview')
-        await preview.waitFor({ state: 'visible' })
-        assert.equal(await preview.locator('[data-action="product-gallery-product"]').count(), 3)
-        assert.equal(await preview.locator('[data-action="product-gallery-product"][aria-pressed="true"]').count(), 1)
-        await page.keyboard.press('ArrowRight')
-        await preview.getByText('辅图 · 2 / 2 张', { exact: true }).waitFor()
-        await page.keyboard.press('ArrowLeft')
-        await preview.getByText('主图 · 1 / 2 张', { exact: true }).waitFor()
-        await preview.locator('[data-action="product-gallery-product"]').nth(2).click()
-        await preview.getByText('该产品暂无图片', { exact: true }).waitFor()
-        await page.screenshot({ path: path.join(outputDir, 'product-gallery-design.png') })
-        await preview.getByRole('button', { name: '关闭图片预览', exact: true }).click()
-        await preview.waitFor({ state: 'detached' })
-        await frame.getByRole('button', { name: '仓储管理', exact: true }).click()
-        await frame.getByRole('tab', { name: '入库办理', exact: true }).click()
-        await frame.getByRole('tab', { name: '成品入库', exact: true }).click()
-        await frame.locator('tr[data-row]').first().getByRole('button', { name: '查看浅棕小熊大图', exact: true }).waitFor()
-        await frame.locator('tr[data-row]').first().getByRole('button', { name: 'FG-20260925-001', exact: true }).click()
-        const identity = frame.locator('.detail-section').filter({ has: frame.getByRole('heading', { name: '核对产品与规格', exact: true }) })
-        const detailThumbnail = identity.getByRole('button', { name: '查看浅棕小熊大图', exact: true })
-        await detailThumbnail.click()
-        await preview.locator('.product-image-preview-stage .product-art').waitFor()
-        await preview.getByRole('button', { name: '关闭图片预览', exact: true }).click()
-        await detailThumbnail.waitFor({ state: 'visible' })
-        await frame.locator('.business-detail-modal').getByRole('button', { name: '关闭', exact: true }).click()
-        await frame.getByRole('button', { name: '进度看板', exact: true }).click()
-        const stackedProgress = frame.getByRole('button', { name: '查看SO-20260918-015的 3 款产品图片', exact: true })
-        assert.match(await stackedProgress.getAttribute('class'), /product-thumb--stack/u)
-        await stackedProgress.click()
-        await preview.getByRole('button', { name: '查看冬日长耳兔图片', exact: true }).click()
-        await preview.getByText(/产品 2 \/ 3/u).waitFor()
-        await preview.getByRole('button', { name: '关闭图片预览', exact: true }).click()
-        await openUIDesignMobileTasks(frame)
-        const stackedTask = frame.getByRole('button', { name: '查看SR-20260925-006的 3 款产品图片', exact: true })
-        await stackedTask.click()
-        await preview.getByRole('button', { name: '查看冬日小狐狸图片', exact: true }).click()
-        await preview.getByText('该产品暂无图片', { exact: true }).waitFor()
-        await preview.getByRole('button', { name: '关闭图片预览', exact: true }).click()
       },
     },
   ]

@@ -731,6 +731,7 @@ id: body.id,
         const editor = page.getByRole('region', { name: '新建出货单', exact: true })
         await editor.getByRole('button', { name: '从销售订单导入', exact: true }).click()
         const picker = page.getByRole('dialog').filter({ hasText: '从销售订单导入出货明细' })
+        await picker.getByText('请选择同一张销售订单的明细，导入后回到编辑页核对仓库和批次。', { exact: true }).waitFor()
         const header = picker.getByRole('checkbox', { name: '全选本页', exact: true })
         const count = picker.locator('.erp-source-import-picker__selection-items > .ant-typography')
         const confirm = picker.getByRole('button', { name: '导入', exact: true })
@@ -788,58 +789,6 @@ id: body.id,
         await confirm.click()
         assert.equal(await editor.locator('.erp-sales-order-lines-form__row').count(), 205)
         assert.equal(await editor.getByRole('combobox', { name: '销售订单', exact: true }).isDisabled(), true, 'the imported source order is locked in the editor')
-      },
-    },
-    {
-      name: 'shipment-import-undo-design',
-      path: '/__dev/ui-design',
-      viewport: { width: 1920, height: 1080 },
-      verify: async (page) => {
-        await page.getByRole('heading', { name: '交互设计', exact: true }).waitFor()
-        await page.getByRole('button', { name: /全屏预览/u }).click()
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        await frame.locator('.nav-item[data-page="shipping-hub"]').click()
-        await frame.locator('[data-action="new-record"]').click()
-        const form = frame.locator('.form-view')
-        const note = form.locator('[data-form-field="remark"]')
-        const weight = form.getByLabel('实际总净重', { exact: true })
-        const weightUnit = form.locator('[data-shipment-demo-net-weight-unit]')
-        const help = form.locator('[data-shipment-demo-weight-help]')
-        const rows = () => form.locator('.line-items tbody[data-form-row], .line-items tbody:not([data-form-row]):not(.document-line-product-heading) > tr').count()
-        if (await rows() === 0) {
-          assert.equal(await weight.count(), 0, '设计样例的空明细不显示人工重量补录')
-          await form.getByRole('button', { name: '添加出货明细', exact: true }).click()
-        }
-        const originalRows = await rows()
-        const summary = await form.locator('.line-add-continuation .shipment-weight-summary').boundingBox()
-        const input = await weight.boundingBox()
-        assert(summary && input && Math.abs(summary.x - input.x) <= 1 && input.y > summary.y + summary.height, '设计样例应把计算原因归明细页脚，补录区另起')
-        assert.equal(await help.isVisible(), false, '空净重不显示清空预告')
-        assert.equal(await weightUnit.evaluate((select) => select.value), 'kg')
-        await weight.fill('1.5')
-        assert.equal(await help.innerText(), '修改出货明细会清空已填净重。')
-        await chooseSelectOption(weightUnit, 'g')
-        assert.equal(await weight.inputValue(), '1500')
-        await form.locator('[data-action="shipment-import"]').click()
-        await frame.locator('[data-action="confirm-import"]').click()
-        assert.ok(await rows() > originalRows)
-        assert.equal(await weight.inputValue(), '')
-        assert.equal(await help.innerText(), '出货明细已变更，原净重已清空，可按需重填。')
-        await chooseSelectOption(weightUnit, 'kg')
-        await note.fill('导入后保留的备注')
-        await form.getByRole('button', { name: '撤销本次导入', exact: true }).click()
-        assert.equal(await rows(), originalRows)
-        assert.equal(await note.inputValue(), '导入后保留的备注')
-        assert.equal(await weight.inputValue(), '1.5')
-        assert.equal(await help.innerText(), '修改出货明细会清空已填净重。')
-        await form.locator('[data-action="shipment-import"]').click()
-        await frame.locator('[data-action="confirm-import"]').click()
-        await weight.fill('1.8')
-        assert.equal(await form.getByRole('button', { name: '撤销本次导入', exact: true }).isDisabled(), true)
-        assert.equal(await form.locator('[data-form-import-undo-hint="shipment"]').count(), 0)
-        await form.locator('[data-form-field="qty-0"]').fill('3')
-        assert.equal(await weight.inputValue(), '')
-        assert.equal(await help.innerText(), '出货明细已变更，原净重已清空，可按需重填。')
       },
     },
     {

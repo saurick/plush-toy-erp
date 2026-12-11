@@ -484,286 +484,6 @@ export const RpcInspection = Object.freeze({
         type: '待核对',
       })]),
     }),
-    help_chapter: Object.freeze({
-      emptyData: false,
-      emptyParameters: false,
-      entry: Object.freeze({
-        path: 'server/internal/service/jsonrpc_dispatch_admin.go',
-        symbol: 'jsonrpcDispatcher.handleAdmin',
-      }),
-      parameters: Object.freeze([Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "document_id")`。',
-        expression: 'helpString(pm, "document_id")',
-        name: 'document_id',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      })]),
-      response: Object.freeze([]),
-    }),
-    help_content: Object.freeze({
-      emptyData: false,
-      emptyParameters: false,
-      entry: Object.freeze({
-        path: 'server/internal/service/jsonrpc_dispatch_admin.go',
-        symbol: 'jsonrpcDispatcher.handleAdmin',
-      }),
-      parameters: Object.freeze([]),
-      response: Object.freeze([]),
-    }),
-    help_feedback_create: Object.freeze({
-      emptyData: false,
-      emptyParameters: false,
-      entry: Object.freeze({
-        path: 'server/internal/service/jsonrpc_dispatch_admin.go',
-        symbol: 'jsonrpcDispatcher.handleAdmin',
-      }),
-      parameters: Object.freeze([Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "document_id")`。',
-        expression: 'helpString(pm, "document_id")',
-        name: 'document_id',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      }), Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "message")`。',
-        expression: 'helpString(pm, "message")',
-        name: 'message',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      }), Object.freeze({
-        description: '解析器 `helpInteger`；调用 `helpInteger(pm, "published_version")`。',
-        expression: 'helpInteger(pm, "published_version")',
-        name: 'published_version',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'integer',
-      }), Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "quote")`。',
-        expression: 'helpString(pm, "quote")',
-        name: 'quote',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      }), Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "request_key")`。',
-        expression: 'helpString(pm, "request_key")',
-        name: 'request_key',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      }), Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "source_hash")`。',
-        expression: 'helpString(pm, "source_hash")',
-        name: 'source_hash',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      })]),
-      response: Object.freeze([]),
-    }),
-    help_feedback_respond: Object.freeze({
-      emptyData: false,
-      emptyParameters: false,
-      entry: Object.freeze({
-        path: 'server/internal/service/jsonrpc_dispatch_admin.go',
-        symbol: 'jsonrpcDispatcher.handleAdmin',
-      }),
-      parameters: Object.freeze([Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "document_id")`。',
-        expression: 'helpString(pm, "document_id")',
-        name: 'document_id',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      }), Object.freeze({
-        description: '解析器 `helpInteger`；调用 `helpInteger(pm, "feedback_id")`。',
-        expression: 'helpInteger(pm, "feedback_id")',
-        name: 'feedback_id',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'integer',
-      }), Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "response")`。',
-        expression: 'helpString(pm, "response")',
-        name: 'response',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      })]),
-      response: Object.freeze([]),
-    }),
-    help_supplement_publish: Object.freeze({
-      emptyData: false,
-      emptyParameters: false,
-      entry: Object.freeze({
-        path: 'server/internal/service/jsonrpc_dispatch_admin.go',
-        symbol: 'jsonrpcDispatcher.handleAdmin',
-      }),
-      parameters: Object.freeze([Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "document_id")`。',
-        expression: 'helpString(pm, "document_id")',
-        name: 'document_id',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      }), Object.freeze({
-        description: '解析器 `helpInteger`；调用 `helpInteger(pm, "expected_version")`。',
-        expression: 'helpInteger(pm, "expected_version")',
-        name: 'expected_version',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'integer',
-      }), Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "summary")`。',
-        expression: 'helpString(pm, "summary")',
-        name: 'summary',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      })]),
-      response: Object.freeze([]),
-    }),
-    help_supplement_restore: Object.freeze({
-      emptyData: false,
-      emptyParameters: false,
-      entry: Object.freeze({
-        path: 'server/internal/service/jsonrpc_dispatch_admin.go',
-        symbol: 'jsonrpcDispatcher.handleAdmin',
-      }),
-      parameters: Object.freeze([Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "document_id")`。',
-        expression: 'helpString(pm, "document_id")',
-        name: 'document_id',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      }), Object.freeze({
-        description: '解析器 `helpInteger`；调用 `helpInteger(pm, "expected_version")`。',
-        expression: 'helpInteger(pm, "expected_version")',
-        name: 'expected_version',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'integer',
-      }), Object.freeze({
-        description: '解析器 `helpInteger`；调用 `helpInteger(pm, "restore_version")`。',
-        expression: 'helpInteger(pm, "restore_version")',
-        name: 'restore_version',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'integer',
-      }), Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "summary")`。',
-        expression: 'helpString(pm, "summary")',
-        name: 'summary',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      })]),
-      response: Object.freeze([]),
-    }),
-    help_supplement_save: Object.freeze({
-      emptyData: false,
-      emptyParameters: false,
-      entry: Object.freeze({
-        path: 'server/internal/service/jsonrpc_dispatch_admin.go',
-        symbol: 'jsonrpcDispatcher.handleAdmin',
-      }),
-      parameters: Object.freeze([Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "document_id")`。',
-        expression: 'helpString(pm, "document_id")',
-        name: 'document_id',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      }), Object.freeze({
-        description: '解析器 `helpInteger`；调用 `helpInteger(pm, "expected_version")`。',
-        expression: 'helpInteger(pm, "expected_version")',
-        name: 'expected_version',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'integer',
-      }), Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "markdown")`。',
-        expression: 'helpString(pm, "markdown")',
-        name: 'markdown',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      }), Object.freeze({
-        description: '解析器 `helpString`；调用 `helpString(pm, "summary")`。',
-        expression: 'helpString(pm, "summary")',
-        name: 'summary',
-        required: '按业务条件',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_help_content.go',
-          symbol: 'jsonrpcDispatcher.helpContentResult',
-        }),
-        type: 'string',
-      })]),
-      response: Object.freeze([]),
-    }),
     legal_notice_status: Object.freeze({
       emptyData: false,
       emptyParameters: false,
@@ -873,24 +593,6 @@ export const RpcInspection = Object.freeze({
       }),
       parameters: Object.freeze([]),
       response: Object.freeze([]),
-    }),
-    project_manuals: Object.freeze({
-      emptyData: false,
-      emptyParameters: true,
-      entry: Object.freeze({
-        path: 'server/internal/service/jsonrpc_dispatch_admin.go',
-        symbol: 'jsonrpcDispatcher.handleAdmin',
-      }),
-      parameters: Object.freeze([]),
-      response: Object.freeze([Object.freeze({
-        expression: '"manuals": items',
-        name: 'result.data.manuals',
-        source: Object.freeze({
-          path: 'server/internal/service/jsonrpc_project_manuals.go',
-          symbol: 'jsonrpcDispatcher.projectManualsResult',
-        }),
-        type: '待核对',
-      })]),
     }),
     rbac_options: Object.freeze({
       emptyData: false,
@@ -1131,6 +833,20 @@ export const RpcInspection = Object.freeze({
         required: '条件必填（formDisplay 有值）',
         requiredWhen: Object.freeze([Object.freeze({
           field: 'formDisplay',
+          presence: 'present',
+        })]),
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_dispatch_admin.go',
+          symbol: 'jsonrpcDispatcher.handleAdmin',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: ' 拒绝条件：“!ok”。',
+        expression: 'raw.(string)',
+        name: 'listOperationLayout',
+        required: '条件必填（listOperationLayout 有值）',
+        requiredWhen: Object.freeze([Object.freeze({
+          field: 'listOperationLayout',
           presence: 'present',
         })]),
         source: Object.freeze({
@@ -27553,6 +27269,66 @@ export const RpcInspection = Object.freeze({
         type: '待核对',
       })]),
     }),
+    confirm_delivery_change: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_sales_order.go',
+        symbol: 'jsonrpcDispatcher.handleSalesOrder',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "change_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!idOK || !expectedOK || !outcomeOK”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "change_id")',
+        name: 'change_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: ' 拒绝条件：“!idOK || !expectedOK || !outcomeOK”。',
+        expression: 'pm["expected_outcome"].(string)',
+        name: 'expected_outcome',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCNumeric20Scale6`；调用 `getRequiredJSONRPCNumeric20Scale6(pm, "expected_remaining_quantity")`。 十进制字符串，保留精度；不以 JSON 浮点数代替。 拒绝条件：“!idOK || !expectedOK || !outcomeOK”。',
+        expression: 'getRequiredJSONRPCNumeric20Scale6(pm, "expected_remaining_quantity")',
+        name: 'expected_remaining_quantity',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "sales_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK || !lineOK”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "sales_order_id")',
+        name: 'sales_order_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "sales_order_item_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK || !lineOK”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "sales_order_item_id")',
+        name: 'sales_order_item_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
+    }),
     export_sales_orders: Object.freeze({
       emptyData: false,
       emptyParameters: false,
@@ -27916,6 +27692,56 @@ export const RpcInspection = Object.freeze({
         }),
         type: '待核对',
       })]),
+    }),
+    list_delivery_changes: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_sales_order.go',
+        symbol: 'jsonrpcDispatcher.handleSalesOrder',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getOptionalWorkflowTaskBoardInteger`；调用 `getOptionalWorkflowTaskBoardInteger(pm, "limit", 10, 1)`。',
+        expression: 'getOptionalWorkflowTaskBoardInteger(pm, "limit", 10, 1)',
+        name: 'limit',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getOptionalWorkflowTaskBoardInteger`；调用 `getOptionalWorkflowTaskBoardInteger(pm, "offset", 0, 0)`。',
+        expression: 'getOptionalWorkflowTaskBoardInteger(pm, "offset", 0, 0)',
+        name: 'offset',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "sales_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK || !lineOK”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "sales_order_id")',
+        name: 'sales_order_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "sales_order_item_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK || !lineOK”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "sales_order_item_id")',
+        name: 'sales_order_item_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
     }),
     list_engineering_material_requests: Object.freeze({
       emptyData: false,
@@ -28547,6 +28373,96 @@ export const RpcInspection = Object.freeze({
           symbol: 'salesOrderListFilterFromParams',
         }),
         type: 'string',
+      })]),
+      response: Object.freeze([]),
+    }),
+    request_delivery_change: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_sales_order.go',
+        symbol: 'jsonrpcDispatcher.handleSalesOrder',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: ' 拒绝条件：“!expectedOK || !currentOK || !dateOK || !reasonOK || !evidenceOK || !keyOK”。',
+        expression: 'pm["customer_evidence"].(string)',
+        name: 'customer_evidence',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: ' 拒绝条件：“!expectedOK || !currentOK || !dateOK || !reasonOK || !evidenceOK || !keyOK”。',
+        expression: 'pm["expected_current_date"].(string)',
+        name: 'expected_current_date',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCNumeric20Scale6`；调用 `getRequiredJSONRPCNumeric20Scale6(pm, "expected_remaining_quantity")`。 十进制字符串，保留精度；不以 JSON 浮点数代替。 拒绝条件：“!expectedOK || !currentOK || !dateOK || !reasonOK || !evidenceOK || !keyOK”。',
+        expression: 'getRequiredJSONRPCNumeric20Scale6(pm, "expected_remaining_quantity")',
+        name: 'expected_remaining_quantity',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: ' 拒绝条件：“!expectedOK || !currentOK || !dateOK || !reasonOK || !evidenceOK || !keyOK”。',
+        expression: 'pm["new_delivery_date"].(string)',
+        name: 'new_delivery_date',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: ' 拒绝条件：“!expectedOK || !currentOK || !dateOK || !reasonOK || !evidenceOK || !keyOK”。',
+        expression: 'pm["reason"].(string)',
+        name: 'reason',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: ' 拒绝条件：“!expectedOK || !currentOK || !dateOK || !reasonOK || !evidenceOK || !keyOK”。',
+        expression: 'pm["request_key"].(string)',
+        name: 'request_key',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "sales_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK || !lineOK”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "sales_order_id")',
+        name: 'sales_order_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "sales_order_item_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK || !lineOK”。',
+        expression: 'getRequiredJSONRPCPositiveInt(pm, "sales_order_item_id")',
+        name: 'sales_order_item_id',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_sales_order_delivery_change.go',
+          symbol: 'jsonrpcDispatcher.handleSalesOrderDeliveryChange',
+        }),
+        type: 'integer',
       })]),
       response: Object.freeze([]),
     }),

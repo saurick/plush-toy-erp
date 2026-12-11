@@ -4,7 +4,7 @@ const searchText = (value) => String(value ?? '')
 const submittedText = (value) => searchText(value).trim()
 
 // Acknowledging a submitted query must not overwrite newer, unsubmitted typing.
-export default function useSubmittedSearch({ value = '', initialDraft, onSearch, onFilter, resetKey }) {
+export default function useSubmittedSearch({ value = '', initialDraft, onSearch, onFilter, resetKey, submitOnClear = false }) {
   const normalize = onFilter ? searchText : submittedText
   const [draft, setDraft] = useState(() => String(initialDraft ?? value ?? ''))
   const composing = useRef(false)
@@ -48,6 +48,14 @@ export default function useSubmittedSearch({ value = '', initialDraft, onSearch,
     }
   }
 
+  const updateDraft = (next, isComposing) => {
+    if (!isComposing && (onFilter || (submitOnClear && !submittedText(next)))) {
+      commit(next)
+    } else {
+      setDraft(next)
+    }
+  }
+
   return {
     value: draft,
     composing,
@@ -55,22 +63,14 @@ export default function useSubmittedSearch({ value = '', initialDraft, onSearch,
       // Native search cancellation can omit compositionend; the next ordinary input ends it.
       if (event.nativeEvent?.isComposing === false) composing.current = false
       const next = event.currentTarget.value
-      if (onFilter && !composing.current && !event.nativeEvent?.isComposing) {
-        commit(next)
-      } else {
-        setDraft(next)
-      }
+      updateDraft(next, composing.current || event.nativeEvent?.isComposing)
     },
     onCompositionStart: () => {
       composing.current = true
     },
     onCompositionEnd: (event) => {
       composing.current = false
-      if (onFilter) {
-        commit(event.currentTarget.value)
-      } else {
-        setDraft(event.currentTarget.value)
-      }
+      updateDraft(event.currentTarget.value, false)
     },
     cancel: () => {
       const changed = draft !== submitted.current

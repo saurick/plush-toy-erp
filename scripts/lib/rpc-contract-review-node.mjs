@@ -9,7 +9,10 @@ import { compareRPCContracts, inspectRPCDocumentation, normalizeRPCCatalog, requ
 import { evaluateTestGate } from '../qa/run-test-gate.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const SNAPSHOT_PATHS = ['server/internal/biz', 'server/internal/service', 'server/internal/core', 'server/internal/buildinfo', 'server/internal/projectmanuals', 'server/internal/server', 'server/api/jsonrpc', 'server/cmd/public-contracts/testdata', 'server/docs/api.md', 'docs/product/ui-design/index.html', 'web/src/common/consts', 'web/src/dev-workbench/config/rpcInspection.generated.mjs']
+const BASELINE_CATALOG_PATHS = [
+  'server/internal',
+  'server/api/jsonrpc', 'server/cmd/public-contracts/testdata', 'server/docs/api.md',
+]
 const EXAMPLE_RECEIPT = 'output/dev-workbench/contracts/examples.json'
 const OPERATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
 const PREVIOUS_EXAMPLES = 'pre-workbench'
@@ -137,7 +140,7 @@ function git(root, args, { buffer = false, allowChanges = false } = {}) {
 function snapshot(root, destination, base) {
   fs.mkdirSync(destination, { recursive: true })
   if (base) {
-    const archive = git(root, ['archive', '--format=tar', base, '--', ...SNAPSHOT_PATHS], { buffer: true })
+    const archive = git(root, ['archive', '--format=tar', base, '--', ...BASELINE_CATALOG_PATHS], { buffer: true })
     execFileSync('tar', ['-xf', '-', '-C', destination], { input: archive, timeout: 30_000 })
   } else git(root, ['checkout-index', '--all', `--prefix=${destination}${path.sep}`])
 }
@@ -150,8 +153,7 @@ function check(label, action) {
 function generatedCheck(root, catalog, generators) {
   const directory = inspectRPCDocumentation(catalog.rpc, fs.readFileSync(path.join(root, 'server/docs/api.md'), 'utf8'))
   if (directory.issues.length || catalog.rpcIssues?.length) throw new Error('接口目录或样例不完整；先修正来源，再生成并检查')
-  generators.syncOutputs(generators.renderCatalog(catalog), { repositoryRoot: root, check: true })
-  generators.syncTaskDesignCatalog(catalog, { repositoryRoot: root, check: true })
+  generators.syncOutputs(generators.renderRPCOutputs(catalog), { repositoryRoot: root, check: true })
   generators.syncRPCDocumentation(catalog, { repositoryRoot: root, check: true })
 }
 

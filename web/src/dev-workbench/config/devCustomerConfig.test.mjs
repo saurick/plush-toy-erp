@@ -1086,7 +1086,7 @@ test('devCustomerConfig: 主操作各有唯一入口并保留写入保护', asyn
   assert.match(source, /disabled=\{disabled \|\| !importSummary\.canApplyTestConfig\}/u)
   assert.match(source, /所选批次有历史检查记录，请重新检查当前工作区/u)
   assert.match(source, /const plan = passed && checked\?\.manifestPath && checked\.deploymentTarget === deploymentTarget/u)
-  assert.match(source, /\{plan \? \([^]*disabled=\{disabled\}[^]*复制已检查清单的计划命令/u)
+  assert.match(source, /action: plan \? \([^]*disabled=\{disabled\}[^]*复制已检查清单的计划命令/u)
   assert.match(source, /重新运行样本试跑/u)
   assert.match(source, /重新应用本地配置/u)
   assert.match(source, /重新检查发布条件/u)
@@ -1113,7 +1113,7 @@ test('devCustomerConfig: 打印模板字段只读进入客户配置控制台', (
   assert.equal(summary.runtimeStatus, 'source_grounded')
   assert.equal(summary.sourcePath, 'web/src/erp/config/printTemplates.mjs')
   assert.equal(summary.sourceLabel, '打印模板字段配置')
-  assert.equal(summary.behaviorDocPath, 'docs/打印模板字段与编辑行为清单.md')
+  assert.equal(summary.behaviorDocPath, 'docs/design/打印模板字段与编辑行为清单.md')
   assert.equal(summary.behaviorDocLabel, '打印模板字段清单')
   assert.match(summary.boundary, /销售订单受理未接打印模板/)
   assert.deepEqual(

@@ -4,7 +4,7 @@ import { captureBusinessView } from './businessViewDetailAssertions.mjs'
 export function createDevPaginationScenarios({ assert, assertNoHorizontalOverflow, outputDir }) {
   return [{
     name: 'dev-ui-shared-pagination',
-    path: '/__dev/ui-design?page=controls&control=components',
+    path: '/__dev/ui-design?page=controls&control=pagination',
     viewport: { width: 1920, height: 1080 },
     deviceScaleFactor: 2,
     verify: async (page) => {
@@ -12,15 +12,28 @@ export function createDevPaginationScenarios({ assert, assertNoHorizontalOverflo
       page.on('request', (request) => {
         if (new URL(request.url()).pathname.startsWith('/rpc/')) businessRequests.push(request.url())
       })
-      const guide = page.getByRole('region', { name: '组件使用指南', exact: true })
-      await guide.locator('summary').getByText('操作样例与真实页面', { exact: true }).click()
-      await guide.getByRole('link', { name: '操作分页示例', exact: true }).click()
-      await page.waitForURL((url) => url.searchParams.get('control') === 'pagination')
       const stage = page.locator('.erp-control-library-stage')
       const pager = stage.locator('.app-pagination')
       const rows = stage.locator('tbody tr.ant-table-row')
       const result = stage.getByLabel('分页示例结果', { exact: true })
       const selectState = async (name) => stage.getByRole('radio', { name, exact: true }).locator('..').click()
+      const expectSharedFooter = async () => {
+        const footer = await pager.evaluate((node) => {
+          const item = node.querySelector('.ant-pagination-item:not(.ant-pagination-item-active)')
+          const active = node.querySelector('.ant-pagination-item-active')
+          const style = getComputedStyle(node)
+          return {
+            margin: style.margin,
+            gap: item.getBoundingClientRect().left - active.getBoundingClientRect().right,
+            itemBackground: getComputedStyle(item).backgroundColor,
+            activeBackground: getComputedStyle(active).backgroundColor,
+          }
+        })
+        assert.equal(footer.margin, '0px')
+        assert.equal(footer.gap, 4)
+        assert.equal(footer.itemBackground, 'rgba(0, 0, 0, 0)')
+        assert.notEqual(footer.activeBackground, footer.itemBackground)
+      }
       const expectRange = async (text, rowCount, first) => {
         await pager.getByText(text, { exact: true }).waitFor()
         assert.equal(await rows.count(), rowCount)
@@ -57,8 +70,10 @@ export function createDevPaginationScenarios({ assert, assertNoHorizontalOverflo
       }
 
       await expectRange('第 1-10 条 / 共 123 条', 10, '001')
+      await expectSharedFooter()
       await checkJumpControls('table')
       await selectState('独立分页')
+      await expectSharedFooter()
       await checkJumpControls('standalone')
       await selectState('表格内分页')
       await pager.locator('.ant-pagination-item-2').focus()
@@ -97,10 +112,32 @@ export function createDevPaginationScenarios({ assert, assertNoHorizontalOverflo
       await stage.getByText('没有符合条件的记录', { exact: true }).waitFor()
       await stage.getByRole('button', { name: '恢复初始内容', exact: true }).click()
       await expectRange('第 1-10 条 / 共 123 条', 10, '001')
+      await selectState('仅上下页')
+      const adjacent = stage.getByRole('group', { name: '示例上下页', exact: true })
+      await expect(adjacent.getByRole('status')).toHaveText('本页 10 项')
+      await expect(adjacent.getByRole('button', { name: '上一页', exact: true })).toBeDisabled()
+      await expect(adjacent.getByRole('button')).toHaveCount(2)
+      await adjacent.getByRole('button', { name: '下一页', exact: true }).press('Enter')
+      await expect(result).toHaveText('当前页首项：演示记录 011')
+      await selectState('单页')
+      await expect(adjacent.getByRole('status')).toHaveText('本页 7 项')
+      await expect(adjacent.getByRole('button')).toHaveCount(0)
       await page.reload()
       await expectRange('第 1-10 条 / 共 123 条', 10, '001')
       assert.deepEqual(businessRequests, [], '分页示例不读取或写入业务数据')
       await assertNoHorizontalOverflow(page)
+
+      await page.getByRole('link', { name: '岗位与任务', exact: true }).click()
+      const taskPager = page.locator('.erp-dev-task-catalog .app-pagination')
+      await expect(taskPager.getByText(/^第 1-12 条 \/ 共 \d+ 条$/u)).toBeVisible()
+      await expect(taskPager.getByRole('combobox')).toHaveCount(0)
+      await captureBusinessView(page, taskPager, 'pagination-task-list', 1920, outputDir)
+
+      await page.setViewportSize({ width: 390, height: 844 })
+      await expect(taskPager.locator('.ant-pagination-simple-pager')).toBeVisible()
+      assert(await taskPager.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
+      await taskPager.getByRole('button', { name: '下一页', exact: true }).click()
+      await expect(taskPager.getByText(/^第 13-24 条 \/ 共 \d+ 条$/u)).toBeVisible()
     },
   }]
 }

@@ -2,6 +2,14 @@
 
 本文档说明服务端当前的默认启动方式、对外端口和运行时约定。
 
+<!-- dev-docs:overview -->
+
+| 核对 | 实际入口 |
+| --- | --- |
+| 启动本地服务 | 在 `server/` 使用 `make run`，指定配置时按下方示例 |
+| 判断就绪 | 从 [后端入口](../README.md#如何判断启动成功)依次查进程、健康和业务准备 |
+| 调用接口 | 业务命令走 `POST /rpc/{url}`，当前端口、超时及限制按运行合同核对 |
+
 ## 启动方式
 
 最常用的本地启动命令：
@@ -101,7 +109,7 @@ prepare 成功不表示数据库已经升级。133 上演示、验收和生产�
 
 `data.NewData(...)` 初始化 PostgreSQL 时对瞬时连接失败做有界重试，不能代替目标数据库迁移或就绪检查。HTTP 健康路由有定向回归；PDF 异步预热完成前 `/readyz` 保持未就绪。
 
-Compose 保留 PostgreSQL healthcheck，业务发布分别读回 health / ready 和业务 smoke。Jaeger 只绑定 loopback，远程查看通过 SSH tunnel；它不承担长期审计或业务事实存储。日志、Trace、控制面审计和已知盲区统一见 [服务端观测接入](../../docs/observability/服务端观测接入.md)。
+Compose 保留 PostgreSQL healthcheck，业务发布分别读回 health / ready 和业务 smoke。Jaeger 只绑定 loopback，远程查看通过 SSH tunnel；它不承担长期审计或业务事实存储。日志、Trace、控制面审计和已知盲区统一见 [服务端观测接入](../../docs/engineering/observability/服务端观测接入.md)。
 
 
 ## 任务搜索与汇总查询边界

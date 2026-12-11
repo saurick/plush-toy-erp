@@ -448,65 +448,8 @@ function MobileWorkflowTaskActionScreen({
         ) : null}
         {task?.source_type === 'inventory_operation' ? <InventoryOperationTaskReview task={task} onReady={setReviewedInventoryID} /> : null}
 
-        {accessCopy ? (
-          <section
-            className={`rounded-2xl border px-4 py-4 text-sm leading-6 [overflow-wrap:anywhere] ${
-              accessState === MOBILE_TASK_ACTION_ACCESS_STATES.FAILED
-                ? 'border-red-200 bg-red-50 text-red-700'
-                : accessState === MOBILE_TASK_ACTION_ACCESS_STATES.CHECKING
-                  ? 'border-blue-200 bg-blue-50 text-blue-700'
-                  : 'border-amber-200 bg-amber-50 text-amber-900'
-            }`}
-            role={
-              accessState === MOBILE_TASK_ACTION_ACCESS_STATES.FAILED
-                ? 'alert'
-                : 'status'
-            }
-          >
-            <div className="flex items-start gap-3">
-              {accessState === MOBILE_TASK_ACTION_ACCESS_STATES.CHECKING ? (
-                <LoadingOutlined className="mt-1 shrink-0" spin />
-              ) : (
-                <ExclamationCircleFilled className="mt-1 shrink-0" />
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold">{accessCopy}</div>
-              </div>
-            </div>
-          </section>
-        ) : null}
-
         {accessAllowsSubmit && visibleActions.length > 0 ? (
           <>
-            {processDecisionRequired && processContextState !== 'ready' ? (
-              <section
-                className={`rounded-2xl border px-4 py-4 text-sm leading-6 ${
-                  processContextState === 'error'
-                    ? 'border-red-200 bg-red-50 text-red-700'
-                    : 'border-blue-200 bg-blue-50 text-blue-700'
-                }`}
-                role={processContextState === 'error' ? 'alert' : 'status'}
-              >
-                <div className="font-semibold">
-                  {processContextState === 'error'
-                    ? '审批表单暂时无法从流程真源确认'
-                    : '正在读取审批表单'}
-                </div>
-                <div className="mt-1">
-                  请重新读取后再办理，未确认前不能提交。
-                </div>
-                {processContextState === 'error' ? (
-                  <button
-                    type="button"
-                    className="mt-3 min-h-[44px] rounded-xl border border-red-300 bg-white px-4 py-2 font-semibold text-red-700"
-                    disabled={busy}
-                    onClick={() => setProcessContextRetry((value) => value + 1)}
-                  >
-                    重新读取流程表单
-                  </button>
-                ) : null}
-              </section>
-            ) : null}
             {onOpenTaskForm ? (
               <section className="erp-mobile-card mobile-detail-section">
                 <button type="button" className="mobile-detail-secondary min-h-11 w-full rounded-xl px-4 py-3 text-base font-semibold" disabled={busy} onClick={onOpenTaskForm}>
@@ -672,10 +615,57 @@ function MobileWorkflowTaskActionScreen({
         <MobileBackToTop />
       </main>
 
-      {task?.id || accessAllowsSubmit || showFooterRetry || showDisabledSubmit ? (
+      {task?.id || accessCopy || accessAllowsSubmit || showFooterRetry || showDisabledSubmit ? (
         <div className="mobile-role-action-bar mobile-task-action-footer">
           <MobileTaskAttachments task={task} canManage={canManageAttachments} busy={busy} />
           {!settled ? <WorkflowTaskSecondaryActions actions={collaborationActions} disabled={busy} /> : null}
+          {accessCopy ? (
+            <section
+              className={`w-full rounded-xl border px-3 py-2 text-sm leading-6 [overflow-wrap:anywhere] ${
+                accessState === MOBILE_TASK_ACTION_ACCESS_STATES.FAILED
+                  ? 'border-red-200 bg-red-50 text-red-700'
+                  : accessState === MOBILE_TASK_ACTION_ACCESS_STATES.CHECKING
+                    ? 'border-blue-200 bg-blue-50 text-blue-700'
+                    : 'border-amber-200 bg-amber-50 text-amber-900'
+              }`}
+              role={
+                accessState === MOBILE_TASK_ACTION_ACCESS_STATES.FAILED
+                  ? 'alert'
+                  : 'status'
+              }
+            >
+              <div className="flex items-start gap-3">
+                {accessState === MOBILE_TASK_ACTION_ACCESS_STATES.CHECKING ? (
+                  <LoadingOutlined className="mt-1 shrink-0" spin />
+                ) : (
+                  <ExclamationCircleFilled className="mt-1 shrink-0" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold">{accessCopy}</div>
+                </div>
+              </div>
+            </section>
+          ) : null}
+          {accessAllowsSubmit && !processDecisionReady ? (
+            <section
+              className="w-full rounded-xl border border-amber-300 px-3 py-2 text-sm leading-6"
+              role={processContextState === 'error' || processContextState === 'ready' ? 'alert' : 'status'}
+            >
+              {processContextState === 'error' || processContextState === 'ready' ? (
+                <>
+                  <p>审批表单读取或核对失败，请重新读取后提交。</p>
+                  <button
+                    type="button"
+                    className="mobile-detail-secondary min-h-[44px] px-3"
+                    disabled={busy}
+                    onClick={() => setProcessContextRetry((value) => value + 1)}
+                  >
+                    重新读取流程表单
+                  </button>
+                </>
+              ) : <p>正在读取审批表单，读取完成后可继续提交。</p>}
+            </section>
+          ) : null}
           <WorkflowTaskActionGroup label={approvalTask ? '审批办理' : task?.task_group === 'order_review' ? '评审办理' : '任务办理'} className="erp-task-operation-group--primary">
             {settled && canViewReceipt ? <button type="button" className="mobile-detail-primary" onClick={onViewReceipt}>查看结果回执</button> : null}
             {accessAllowsSubmit && visibleActions.length > 0 ? (
@@ -720,16 +710,16 @@ export default function MobileTaskActionScreen(props) {
   if (taskNeedsDesktop(task) && selectedAction !== 'urge' && !taskBusinessForm && !renderSourceAction) {
     return (
       <div className="mobile-role-tasks-page mobile-role-tasks-page--detail mobile-task-screen" data-testid="mobile-task-desktop-review">
-        <MobileTaskFlowHeader title="任务办理" currentStep="process" onBack={onBack} onOpenDetail={onBack} canOpenReceipt={canViewTaskReceipt} onOpenReceipt={onViewTaskReceipt} backLabel="返回任务详情" trailing={<WorkflowTaskCopySummary task={task} assigneeLabel={getWorkflowTaskAssigneeLabel(task)} compact disabled={busy} />} />
+        <MobileTaskFlowHeader title="任务办理" currentStep="process" busy={busy} onBack={onBack} onOpenDetail={onBack} canOpenReceipt={canViewTaskReceipt} onOpenReceipt={onViewTaskReceipt} backLabel="返回任务详情" trailing={<WorkflowTaskCopySummary task={task} assigneeLabel={getWorkflowTaskAssigneeLabel(task)} compact disabled={busy} />} />
         <main className="mobile-role-tasks-page__detail-main mobile-detail-content">
           <MobileTaskContextCard task={task} />
           <p>{taskDeviceNotice(task) || '本次办理已结束，可回看任务资料和结果。'}</p>
           <MobileTaskHandlingRequirement task={task} />
         </main>
         <div className="mobile-role-action-bar">
-          <MobileTaskAttachments task={task} canManage={canManageAttachments} />
+          <MobileTaskAttachments task={task} canManage={canManageAttachments} busy={busy} />
           <WorkflowTaskSecondaryActions actions={collaborationActions} disabled={busy} />
-          {canViewTaskReceipt ? <button type="button" className="mobile-detail-primary" onClick={onViewTaskReceipt}>查看结果回执</button> : <button type="button" onClick={onBack}>返回任务信息</button>}
+          {canViewTaskReceipt ? <button type="button" className="mobile-detail-primary" disabled={busy} onClick={onViewTaskReceipt}>查看结果回执</button> : <button type="button" disabled={busy} onClick={onBack}>返回任务信息</button>}
         </div>
       </div>
     )
@@ -740,11 +730,11 @@ export default function MobileTaskActionScreen(props) {
   return renderSourceAction(({ content, footer, saving, canViewReceipt, onViewReceipt, taskForm, readOnly: sourceReadOnly, actionHostRef }) => (
     <div
       className={`mobile-role-tasks-page mobile-role-tasks-page--detail mobile-role-tasks-page--task-info mobile-task-screen md:rounded-[28px] md:border md:border-slate-200 md:shadow-xl${taskForm ? ' mobile-task-business' : ''}`}
-      aria-busy={saving}
+      aria-busy={busy || saving}
       data-testid="mobile-task-action-screen"
       data-business-result-ready={taskForm && footer ? 'true' : undefined}
       onKeyDown={(event) => {
-        if (saving || event.defaultPrevented || !event.currentTarget.contains(event.target) || hasOpenTaskOverlay()) return
+        if (busy || saving || event.defaultPrevented || !event.currentTarget.contains(event.target) || hasOpenTaskOverlay()) return
         if (event.key === 'Escape') onBack?.()
         if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
           event.preventDefault()
@@ -754,14 +744,14 @@ export default function MobileTaskActionScreen(props) {
     >
       <MobileTaskFlowHeader
         backLabel="返回任务详情"
-        busy={saving}
+        busy={busy || saving}
         currentStep="process"
         canOpenReceipt={canViewReceipt || canViewTaskReceipt}
         onOpenReceipt={canViewReceipt ? onViewReceipt : onViewTaskReceipt}
         onBack={onBack}
         onOpenDetail={onBack}
         title="任务办理"
-        trailing={<WorkflowTaskCopySummary task={task} assigneeLabel={getWorkflowTaskAssigneeLabel(task)} compact disabled={saving} />}
+        trailing={<WorkflowTaskCopySummary task={task} assigneeLabel={getWorkflowTaskAssigneeLabel(task)} compact disabled={busy || saving} />}
       />
       <main className="mobile-role-tasks-page__detail-main mobile-detail-content">
         {!taskForm ? <MobileTaskContextCard task={task} /> : null}
@@ -779,7 +769,7 @@ export default function MobileTaskActionScreen(props) {
             <span>{readOnlyNotice}，<strong>请在电脑端编辑。</strong></span>
           </div>
         ) : null}
-        <MobileTaskAttachments task={task} canManage={canManageAttachments} busy={saving} />
+        <MobileTaskAttachments task={task} canManage={canManageAttachments} busy={busy || saving} />
         <WorkflowTaskSecondaryActions actions={collaborationActions} disabled={busy || saving} />
         <WorkflowTaskActionGroup label="业务办理" className="erp-task-operation-group--primary">
           <div className="mobile-task-business-action-host" ref={actionHostRef} />

@@ -541,7 +541,7 @@ const masterObjects = [
     {
       documents: [{
         label: 'BOM 物料选择与关联',
-        path: 'docs/product/ui-design/交互设计说明.md',
+        path: 'docs/design/ui-design/交互设计说明.md',
         headingId: 'bom-material-selection',
       }],
       verificationRuleIds: ['bom-material-selection'],

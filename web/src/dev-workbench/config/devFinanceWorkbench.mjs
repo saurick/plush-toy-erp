@@ -112,6 +112,7 @@ export const FINANCE_RULES = Object.freeze([
         '真实退款',
         '关联原款，保持同一往来方和币种，重新审批，执行时重核可退余额。',
       ],
+      ['未入账款单', '流程依赖允许时可取消，保留原款单、取消原因和操作者。'],
       [
         '结清后重开',
         '核销或调整被冲回、或采购来源调增后，由后端重算未结余额。',
@@ -359,7 +360,7 @@ export const FINANCE_TOPIC_STEPS = Object.freeze({
     [
       '质检与入库',
       '以已入库行为来源',
-      '检验通过只确认品质；仓库另行入账，财务仅按已入库行生成应付来源。',
+      '仓库须将采购收货单逐行办结（已入库或已完成拒收处置），且至少一行实际入库，才能形成应付来源。',
     ],
     [
       '采购应付',
@@ -526,7 +527,7 @@ export const PURCHASE_FINANCE_CHANGES = [
 ]
 
 // A step's optional third item labels the condition for moving to the next step.
-export function purchaseFinanceScenario(stage, change) {
+export function purchaseFinanceScenario(stage, change, { balanceSufficient } = {}) {
   const stageOption = PURCHASE_FINANCE_STAGES.find(
     (option) => option.value === stage
   )
@@ -629,26 +630,31 @@ export function purchaseFinanceScenario(stage, change) {
           ['采购待调整', '已过账的退货进入原应付的待确认来源。'],
           [
             '核对核销依赖',
-            '调减金额超过未核销余额时，先撤销足额核销记录。',
-            '未核销余额足够',
+            balanceSufficient === true
+              ? '当前未核销余额足够，财务可以确认调减。'
+              : '调减金额超过未核销余额时，先撤销足额核销记录。',
+            balanceSufficient === false ? '未核销余额不足' : '未核销余额足够',
           ],
-          [
-            '财务确认调减',
-            '财务对原应付追加调减记录。真实资金退回另建退款单。',
-          ],
+          balanceSufficient === false
+            ? ['先撤销足额核销', '撤销相应核销，恢复本次调减所需的余额，再由财务确认调减。']
+            : ['财务确认调减', '财务对原应付追加调减记录。真实资金退回另建退款单。'],
         ],
         responsibility: '仓库过账采购退货，财务确认账款差额。',
-        impact: '追加调减记录。发生资金退回时单独登记退款。',
+        impact: balanceSufficient === false
+          ? '余额不足时暂缓财务确认调减。'
+          : '追加调减记录。发生资金退回时单独登记退款。',
       }
 }
 
 // Date-only illustration of the documented China-calendar rule. Actual due_at
 // is read from the backend and is never calculated or overwritten by this view.
 export function illustrateChinaMonthEnd(date, days) {
+  const dayCount = typeof days === 'string' && /^\d+$/.test(days) ? Number(days) : days
   if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(String(date)) ||
-    !Number.isSafeInteger(Number(days)) ||
-    Number(days) <= 0
+    typeof date !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    !Number.isSafeInteger(dayCount) ||
+    dayCount < 0
   ) {
     return null
   }
@@ -666,9 +672,10 @@ export function illustrateChinaMonthEnd(date, days) {
   ) {
     return null
   }
+  if (dayCount === 0) return { monthEnd: null, dueDate: date }
   const due = new Date(monthEnd)
-  due.setUTCDate(due.getUTCDate() + Number(days))
-  if (!Number.isFinite(due.getTime())) return null
+  due.setUTCDate(due.getUTCDate() + dayCount)
+  if (!Number.isFinite(due.getTime()) || due.getUTCFullYear() > 9999) return null
   return {
     monthEnd: monthEnd.toISOString().slice(0, 10),
     dueDate: due.toISOString().slice(0, 10),

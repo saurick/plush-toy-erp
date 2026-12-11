@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ERP_ACCENTS } from '../../theme/erpAppearance.mjs'
 import { ERP_DARK_PALETTE, ERP_LIGHT_PALETTE } from '../../theme/erpThemePalette.mjs'
-import { getMermaidTheme } from './mermaidTheme.mjs'
+import { getMermaidTheme, usesDetailedMermaidStyle } from './mermaidTheme.mjs'
 import { getContrastRatio, parseRgb } from '../../../../scripts/style-l1/colorAssertions.mjs'
 
 function assertEdgeLabelReadable(variables) {
@@ -36,4 +36,14 @@ test('fixed presentation is independent of the screen accent in either mode', ()
   const paper = getMermaidTheme({ mode: 'light', fixed: true })
   assert.equal(paper.themeVariables.lineColor, ERP_LIGHT_PALETTE.textMuted)
   assert.equal(paper.themeVariables.tertiaryColor, '#ffffff')
+})
+
+test('the viewer chooses detailed styling for interactive flowcharts and preserves compact and paper figures', () => {
+  const flowchart = { direction: 'LR' }
+  assert.equal(usesDetailedMermaidStyle({ ...flowchart, interactive: true }), true)
+  assert.equal(usesDetailedMermaidStyle({ ...flowchart, detailed: true }), true)
+  assert.equal(usesDetailedMermaidStyle(flowchart), false)
+  assert.equal(usesDetailedMermaidStyle({ ...flowchart, interactive: true, detailed: false }), false)
+  assert.equal(usesDetailedMermaidStyle({ ...flowchart, detailed: true, printSize: true }), false)
+  assert.equal(usesDetailedMermaidStyle({ direction: '', interactive: true }), false)
 })

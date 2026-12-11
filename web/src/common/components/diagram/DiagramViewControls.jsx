@@ -11,6 +11,8 @@ import {
   ZoomOutOutlined,
 } from '@ant-design/icons'
 import { Tooltip } from 'antd'
+import { stepDiagramZoom } from './mermaidViewport.mjs'
+import './diagramCanvas.css'
 import './diagramViewControls.css'
 
 function DiagramControlButton({ tooltip, buttonRef, children, ...buttonProps }) {
@@ -45,11 +47,10 @@ export default function DiagramViewControls({
   onFit,
   nextLayoutDirection,
   onSwitchLayout,
-  onZoomOut,
-  onZoomIn,
+  onZoom,
+  proportionalZoom = false,
   onReset,
-  onExportSvg,
-  exportDisabled = false,
+  exportAction,
   fullscreen,
   onFullscreen,
   fullscreenButtonRef,
@@ -59,6 +60,12 @@ export default function DiagramViewControls({
   fitDisabled = false,
 }) {
   const nextLayout = ['LR', 'RL'].includes(nextLayoutDirection) ? '横向' : '纵向'
+  const changeZoom = (direction) => onZoom(stepDiagramZoom(zoom, direction, {
+    min: minZoom,
+    max: maxZoom,
+    proportional: proportionalZoom,
+  }))
+  const exportLabel = exportAction?.label || '导出 SVG'
   return (
     <div
       className="erp-diagram-view-controls"
@@ -102,7 +109,7 @@ export default function DiagramViewControls({
         data-diagram-zoom-action="zoom-out"
         aria-label={`缩小${label}`}
         disabled={disabled || zoom <= minZoom}
-        onClick={onZoomOut}
+        onClick={() => changeZoom(-1)}
       >
         <ZoomOutOutlined aria-hidden="true" />
       </DiagramControlButton>
@@ -114,7 +121,7 @@ export default function DiagramViewControls({
         data-diagram-zoom-action="zoom-in"
         aria-label={`放大${label}`}
         disabled={disabled || zoom >= maxZoom}
-        onClick={onZoomIn}
+        onClick={() => changeZoom(1)}
       >
         <ZoomInOutlined aria-hidden="true" />
       </DiagramControlButton>
@@ -128,13 +135,15 @@ export default function DiagramViewControls({
       >
         <OneToOneOutlined aria-hidden="true" />
       </DiagramControlButton>
-      {onExportSvg ? (
+      {exportAction ? (
         <DiagramControlButton
-          tooltip="导出 SVG"
-          data-diagram-export-action="svg"
-          aria-label="导出 SVG"
-          disabled={disabled || exportDisabled}
-          onClick={onExportSvg}
+          tooltip={exportLabel}
+          buttonRef={exportAction.buttonRef}
+          data-diagram-export-action={exportAction.opensDialog ? 'options' : 'svg'}
+          aria-label={exportLabel}
+          aria-haspopup={exportAction.opensDialog ? 'dialog' : undefined}
+          disabled={disabled || exportAction.disabled}
+          onClick={exportAction.onClick}
         >
           <DownloadOutlined aria-hidden="true" />
         </DiagramControlButton>

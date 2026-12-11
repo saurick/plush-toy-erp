@@ -1,16 +1,20 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MobileTaskFlowHeaderView, MobileTaskHeaderContext } from './MobileTaskFlowHeader.jsx'
 import { TaskBusinessInformationContext, TaskBusinessStepVisibleContext } from '../../hooks/useBusinessPageContext.js'
 import useTaskBusinessInformation from '../../hooks/useTaskBusinessInformation.js'
+import { workflowTaskStepPanelId } from '../../components/workflow/WorkflowTaskStepNavigation.jsx'
+
+const STEP_PANELS = { detail: 'context', action: 'action', receipt: 'confirm' }
 
 function VisitedTaskSteps({ activeStep, version, children, panels, overlay }) {
   const visited = useRef({})
   const cachedVersion = useRef(version)
   const elements = useRef({})
   const positions = useRef(new Map())
+  const panelPrefix = useId()
   const [header, setHeader] = useState(null)
   const information = useTaskBusinessInformation(version)
-  const headerOwner = useMemo(() => ({ step: { detail: 'detail', action: 'process', receipt: 'result' }[activeStep], register: setHeader }), [activeStep])
+  const headerOwner = useMemo(() => ({ step: STEP_PANELS[activeStep], register: setHeader }), [activeStep])
   if (cachedVersion.current !== version) {
     visited.current = {}
     positions.current.clear()
@@ -20,7 +24,6 @@ function VisitedTaskSteps({ activeStep, version, children, panels, overlay }) {
   useLayoutEffect(() => {
     const pane = elements.current[activeStep]
     const scroller = pane?.querySelector('.mobile-role-tasks-page__detail-main')
-    pane?.querySelector('h1')?.focus({ preventScroll: true })
     if (!scroller) return undefined
     scroller.scrollTop = positions.current.get(activeStep) || 0
     const save = () => { if (!pane.hidden) positions.current.set(activeStep, scroller.scrollTop) }
@@ -31,22 +34,26 @@ function VisitedTaskSteps({ activeStep, version, children, panels, overlay }) {
     <TaskBusinessInformationContext.Provider value={information}>
       <MobileTaskHeaderContext.Provider value={headerOwner}>
         <div className="mobile-task-step-panels">
-          {header ? <MobileTaskFlowHeaderView {...header} /> : null}
-          {['detail', 'action', 'receipt'].map((step) => (
-            <div
-              key={step}
-              ref={(element) => {
-            elements.current[step] = element
-          }}
-              data-task-panel={step}
-              hidden={step !== activeStep}
-              style={{ display: step === activeStep ? 'contents' : 'none' }}
-            >
-              <TaskBusinessStepVisibleContext.Provider value={step === activeStep}>
-                {visited.current[step] || null}
-              </TaskBusinessStepVisibleContext.Provider>
-            </div>
-      ))}
+          {header ? <MobileTaskFlowHeaderView {...header} panelPrefix={panelPrefix} /> : null}
+          {Object.entries(STEP_PANELS).map(([screen, step]) => {
+            const panelId = workflowTaskStepPanelId(panelPrefix, step)
+            return (
+              <div
+                key={screen}
+                ref={(element) => { elements.current[screen] = element }}
+                id={panelId}
+                role="tabpanel"
+                aria-labelledby={`${panelId}-tab`}
+                data-task-panel={screen}
+                hidden={screen !== activeStep}
+                style={{ display: screen === activeStep ? 'contents' : 'none' }}
+              >
+                <TaskBusinessStepVisibleContext.Provider value={screen === activeStep}>
+                  {visited.current[screen] || null}
+                </TaskBusinessStepVisibleContext.Provider>
+              </div>
+            )
+          })}
         </div>
         {overlay}
       </MobileTaskHeaderContext.Provider>

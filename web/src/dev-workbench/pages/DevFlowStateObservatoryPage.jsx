@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  PartitionOutlined,
   DownOutlined,
   ExportOutlined,
   LeftOutlined,
@@ -8,13 +7,13 @@ import {
 import {
   Alert,
   Button,
-  Drawer,
   Dropdown,
   Space,
   Spin,
   Tag,
 } from 'antd'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { message } from '@/common/utils/antdApp'
@@ -59,6 +58,7 @@ import { isRpcAbortError } from '@/common/utils/jsonRpc'
 import DevCustomerScopeSelector from '../components/DevCustomerScopeSelector.jsx'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
+import BusinessMapViewSwitch from '../components/flow-state/BusinessMapViewSwitch.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
 import { restoreDevReadingPosition } from '../components/DevReadingNavigation.jsx'
 import {
@@ -69,7 +69,7 @@ import {
   resolveDevFlowViewContext,
   restoreDevFlowPrimaryContext,
 } from './devFlowViewContext.mjs'
-import { buildFulfillmentRelations, buildChainActionRelations, projectFulfillmentRelations, projectChainRelations, projectAllActionRelations } from '../config/devFulfillmentRelations.mjs'
+import { buildFulfillmentRelations, buildChainActionRelations, projectFulfillmentRelations, projectChainRelations, projectAllActionRelations, relationFiltersActive } from '../config/devFulfillmentRelations.mjs'
 import { buildDevBusinessChainProjection } from '../config/devBusinessChainProjection.mjs'
 import { buildDevBusinessChainCustomerReview } from '../config/devBusinessChainCustomerReview.mjs'
 import { DEV_CUSTOMER_QUERY_KEY } from '../config/devCustomerScope.mjs'
@@ -80,6 +80,7 @@ import {
   buildDevFlowDefinitionSearchGroups,
   normalizeDevFlowDefinitionSearchText,
 } from './devFlowDefinitionSearch.mjs'
+import { findDevFlowApprovalState } from './devFlowStateRulePresentation.mjs'
 
 import {
   DEV_FLOW_STATE_DEFAULT_VIEW as DEFAULT_VIEW,
@@ -463,7 +464,9 @@ function invalidQueryMessages(searchParams, catalog, defaultView = DEFAULT_VIEW)
   const nodeKey = cleanText(searchParams.get(QUERY_KEYS.node))
   const flowKey = cleanText(searchParams.get(QUERY_KEYS.flow))
   const stateKey = cleanText(searchParams.get(QUERY_KEYS.state))
+  const transitionKey = cleanText(searchParams.get(QUERY_KEYS.transition))
   const processKey = cleanText(searchParams.get(QUERY_KEYS.process))
+  const processNodeKey = cleanText(searchParams.get(QUERY_KEYS.processNode))
   const factKey = cleanText(searchParams.get(QUERY_KEYS.fact))
   const taskId = cleanText(searchParams.get(QUERY_KEYS.taskId))
   for (const [key, values] of [
@@ -533,6 +536,9 @@ function invalidQueryMessages(searchParams, catalog, defaultView = DEFAULT_VIEW)
   if (stateKey && flow && !flow.states.some((item) => item.key === stateKey)) {
     messages.push(`状态对象中不存在状态：${stateKey}`)
   }
+  if (transitionKey && (!flow?.transitions.some((item) => item.key === transitionKey) || stateKey)) {
+    messages.push('转换动作不属于当前对象，或已同时选择状态')
+  }
   const actionKey = searchParams.get(QUERY_KEYS.ruleAction)
   if (actionKey && (!flow || ![
     ...flow.actionRules.filter((rule) => !stateKey || rule.states.includes(stateKey)),
@@ -540,11 +546,12 @@ function invalidQueryMessages(searchParams, catalog, defaultView = DEFAULT_VIEW)
   ].some((rule) => rule.key === actionKey))) {
     messages.push('办理动作不属于当前对象或选中状态')
   }
-  if (
-    processKey &&
-    !catalog.processDefinitions.some((item) => item.key === processKey)
-  ) {
+  const process = catalog.processDefinitions.find((item) => item.key === processKey)
+  if (processKey && !process) {
     messages.push(`未知流程 variant：${processKey}`)
+  }
+  if (processNodeKey && !process?.nodes.some((item) => item.key === processNodeKey)) {
+    messages.push('节点不属于当前流程定义')
   }
   if (
     processKey &&
@@ -625,6 +632,7 @@ export default function DevFlowStateObservatoryPage() {
   const [sessionRevision, setSessionRevision] = useState(0)
   const primaryViewsRef = useRef({})
   const readingRestoreRef = useRef(location.state?.flowRestoreFrame || null)
+  const ruleGraphViewportRef = useRef(null)
   const pageRef = useRef(null)
   const chainReturnRef = useRef({
     [QUERY_KEYS.chain]: requestedChainKey || ALL_BUSINESS_CHAINS_KEY,
@@ -771,12 +779,19 @@ export default function DevFlowStateObservatoryPage() {
   const stageRelation = !taskScoped && (!requestedChainKey || overviewSelected) && !activeSearchParams.get(QUERY_KEYS.exception) && !activeSearchParams.get(QUERY_KEYS.roleTab)
     ? fulfillmentRelations.find((item) => item.stage.stage === activeSearchParams.get(QUERY_KEYS.roleStage))
     : null
+  const relationFilters = useMemo(() => readDevFlowRelationFilters(activeSearchParams), [activeSearchParams])
   const chainProjection = useMemo(
-    () => stageRelation ? projectFulfillmentRelations(catalog, stageRelation, readDevFlowRelationFilters(activeSearchParams), activeSearchParams.get(QUERY_KEYS.relationAction))
-      : catalog && readingContext ? projectChainRelations(catalog, readingContext.chainKey, readingContext.nodeKey, taskScoped ? {} : readDevFlowRelationFilters(activeSearchParams), taskScoped ? null : activeSearchParams.get(QUERY_KEYS.relationAction))
-        : catalog && !taskScoped ? projectAllActionRelations(catalog, allRelationActions, readDevFlowRelationFilters(activeSearchParams)) : null,
-    [catalog, readingContext, stageRelation, activeSearchParams, taskScoped, allRelationActions]
+    () => stageRelation ? projectFulfillmentRelations(catalog, stageRelation, relationFilters, activeSearchParams.get(QUERY_KEYS.relationAction))
+      : catalog && readingContext ? projectChainRelations(catalog, readingContext.chainKey, readingContext.nodeKey, taskScoped ? {} : relationFilters, taskScoped ? null : activeSearchParams.get(QUERY_KEYS.relationAction))
+        : catalog && !taskScoped ? projectAllActionRelations(catalog, allRelationActions, relationFilters) : null,
+    [catalog, readingContext, stageRelation, activeSearchParams, taskScoped, allRelationActions, relationFilters]
   )
+  const keepRuleSelection = catalog && rulesPage && !taskScoped && !activeSearchParams.get(QUERY_KEYS.relationAction) && relationFiltersActive(relationFilters)
+  const ruleScope = useMemo(() => {
+    if (!keepRuleSelection) return chainProjection || catalog
+    if (stageRelation) return projectFulfillmentRelations(catalog, stageRelation, {}, null)
+    return readingContext ? buildDevBusinessChainProjection({ catalog, ...readingContext }) : catalog
+  }, [keepRuleSelection, chainProjection, catalog, stageRelation, readingContext])
   const availableFlows = chainProjection?.flows || catalog?.flows || []
   const availableProcessDefinitions =
     chainProjection?.processDefinitions || catalog?.processDefinitions || []
@@ -785,29 +800,33 @@ export default function DevFlowStateObservatoryPage() {
   const flow =
     activeSearchParams.get(QUERY_KEYS.flow) === ''
       ? null
-      : availableFlows.find((item) => item.key === requestedFlowKey) ||
+      : ruleScope?.flows.find((item) => item.key === requestedFlowKey) ||
         availableFlows[0] ||
         null
   const state =
     flow && requestedStateKey
       ? flow.states.find((item) => item.key === requestedStateKey)
       : null
+  const transition = flow?.transitions.find((item) => item.key === activeSearchParams.get(QUERY_KEYS.transition))
   const definition =
     activeSearchParams.get(QUERY_KEYS.process) === ''
       ? null
-      : availableProcessDefinitions.find(
+      : ruleScope?.processDefinitions.find(
           (item) => item.key === requestedProcessKey
         ) ||
         availableProcessDefinitions[0] ||
         null
   const fact =
-    activeSearchParams.get(QUERY_KEYS.fact) === ''
+    !requestedFactKey
       ? null
-      : availableFactDefinitions.find(
+      : (ruleScope?.factDefinitions || availableFactDefinitions).find(
           (item) => item.factKey === requestedFactKey
         ) ||
-        availableFactDefinitions[0] ||
         null
+  const approvalState = view === 'processes' && definition && findDevFlowApprovalState(ruleScope.flows, definition)
+  const relatedApprovals = view === 'states' && flow
+    ? ruleScope.processDefinitions.filter((item) => findDevFlowApprovalState(ruleScope.flows, item)?.key === flow.key)
+    : []
   const customerOverlay = useMemo(() => {
     if (!catalog || !customerReady) return null
     return (
@@ -872,6 +891,8 @@ export default function DevFlowStateObservatoryPage() {
     if (view === 'states' && requestedFlowKey !== flow?.key && flow) {
       patch[QUERY_KEYS.flow] = flow.key
       patch[QUERY_KEYS.state] = null
+      patch[QUERY_KEYS.transition] = null
+      patch[QUERY_KEYS.ruleAction] = null
     }
     if (
       ['runtime', 'processes'].includes(view) &&
@@ -879,9 +900,11 @@ export default function DevFlowStateObservatoryPage() {
       definition
     ) {
       patch[QUERY_KEYS.process] = definition.key
+      patch[QUERY_KEYS.processNode] = null
     }
     if (['runtime', 'processes'].includes(view) && requestedProcessKey && !definition) {
       patch[QUERY_KEYS.process] = null
+      patch[QUERY_KEYS.processNode] = null
     }
     if (view === 'facts' && requestedFactKey !== fact?.factKey && fact) {
       patch[QUERY_KEYS.fact] = fact.factKey
@@ -929,10 +952,16 @@ export default function DevFlowStateObservatoryPage() {
     updateParams({ [QUERY_KEYS.taskId]: null })
   }
   const returnFrames = location.state?.flowReturnFrames || []
+  const restoreFrame = readingRestoreRef.current || location.state?.flowRestoreFrame
   useLayoutEffect(() => {
     const frame = readingRestoreRef.current || location.state?.flowRestoreFrame
     if (!frame || catalogState.status !== 'ready') return undefined
     readingRestoreRef.current = null
+    if (frame.ruleDisclosures) {
+      for (const details of pageRef.current.querySelectorAll('[data-rule-disclosure]')) {
+        details.open = frame.ruleDisclosures.includes(details.dataset.ruleDisclosure)
+      }
+    }
     // Async task reads and diagrams can grow after navigation has rendered.
     const observer = new ResizeObserver(restore)
     const contentObserver = new MutationObserver(restore)
@@ -955,16 +984,20 @@ export default function DevFlowStateObservatoryPage() {
     restore()
     return stop
   }, [location.key, location.state?.flowRestoreFrame, catalogState.status])
-  const captureReadingFrame = () => {
+  const captureReadingFrame = (returnFocusLabel) => {
     const active = document.activeElement
     return {
       pathname: location.pathname,
       search: activeSearchParams.toString(),
       label: VIEW_META[view]?.label || '上一层',
       scroll: window.scrollY,
-      focus: (active?.getAttribute('aria-label') || active?.textContent || '').trim(),
+      focus: returnFocusLabel || (active?.getAttribute('aria-label') || active?.textContent || '').trim(),
       taskScoped,
       draft: taskDraft,
+      ...(rulesPage ? {
+        ruleDisclosures: [...pageRef.current.querySelectorAll('[data-rule-disclosure][open]')].map((details) => details.dataset.ruleDisclosure),
+        graphViewport: ruleGraphViewportRef.current?.read(),
+      } : {}),
     }
   }
   const backToReading = () => {
@@ -1009,7 +1042,7 @@ export default function DevFlowStateObservatoryPage() {
         nextPatch[key] = null
       })
     }
-    const frame = captureReadingFrame()
+    const frame = captureReadingFrame(options.returnFocusLabel)
     if (primaryViewKey(nextView) !== primaryViewKey(view)) {
       primaryViewsRef.current[primaryViewKey(view)] = {
         ...frame,
@@ -1045,8 +1078,8 @@ export default function DevFlowStateObservatoryPage() {
       return
     }
     const nextPathname = resolveDevFlowViewRoute(nextView)
-    if (nextPathname !== location.pathname) {
-      navigate({ pathname: location.pathname, search: location.search }, {
+    if (nextPathname !== location.pathname || options.returnFocusLabel) {
+      navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, {
         replace: true,
         state: { ...location.state, flowRestoreFrame: frame },
       })
@@ -1200,17 +1233,24 @@ export default function DevFlowStateObservatoryPage() {
   const ruleScopeLabel = chainProjection
     ? [chainProjection.contextLabel || chainProjection.chain?.label, chainProjection.node?.label].filter(Boolean).join(' · ')
     : ''
+  const ruleRelationActions = useMemo(() => {
+    if (stageRelation) return stageRelation.actions
+    if (!chainProjection?.chain) return allRelationActions
+    return buildChainActionRelations(catalog, chainProjection.chain).filter((action) =>
+      !chainProjection.node || action.nodeKeys.includes(chainProjection.node.key)
+    )
+  }, [catalog, chainProjection?.chain, chainProjection?.node, stageRelation, allRelationActions])
   const ruleTools = catalog ? (
     <section className="erp-dev-flow-rule-tools" aria-label="当前规则范围">
       {!taskScoped ? <BusinessRelationFilters
         catalog={catalog}
-        actions={stageRelation?.actions || (chainProjection?.chain ? buildChainActionRelations(catalog, chainProjection.chain) : allRelationActions)}
-        filters={readDevFlowRelationFilters(activeSearchParams)}
+        actions={ruleRelationActions}
+        filters={relationFilters}
         onChange={(patch) => setSearchParams((previous) => patchDevFlowRelationFilters(previous, patch), { state: location.state })}
       /> : null}
       {ruleScopeLabel ? <span data-chain-projection-context={chainProjection.chain?.key || 'all'}>{ruleScopeLabel}</span> : null}
       {chainProjection ? <Button type="text" onClick={clearChainContext}>查看全部定义</Button> : null}
-      {activeSearchParams.has(QUERY_KEYS.relationAction) ? <Button type="text" onClick={() => updateParams({ [QUERY_KEYS.relationAction]: null, [QUERY_KEYS.flow]: null, [QUERY_KEYS.state]: null })}>查看本环节全部动作</Button> : null}
+      {activeSearchParams.has(QUERY_KEYS.relationAction) ? <Button type="text" onClick={() => updateParams({ [QUERY_KEYS.relationAction]: null, [QUERY_KEYS.flow]: null, [QUERY_KEYS.state]: null, [QUERY_KEYS.transition]: null })}>查看本环节全部动作</Button> : null}
     </section>
   ) : null
 
@@ -1312,8 +1352,13 @@ export default function DevFlowStateObservatoryPage() {
           taskId={view === 'processes' ? '' : taskId}
           selectedTask={view === 'processes' ? null : selectedTask}
           onSelectDefinition={(key) =>
-            updateParams({ [QUERY_KEYS.process]: key ?? '' })
+            updateParams({ [QUERY_KEYS.process]: key ?? '', [QUERY_KEYS.processNode]: null })
           }
+          selectedNodeKey={activeSearchParams.get(QUERY_KEYS.processNode)}
+          onSelectNode={view === 'processes' ? (key) => updateParams({ [QUERY_KEYS.processNode]: key }) : undefined}
+          onOpenState={approvalState ? () => openView('states', { [QUERY_KEYS.flow]: approvalState.key }, { returnFocusLabel: '查看状态规则' }) : undefined}
+          initialGraphViewport={restoreFrame?.graphViewport}
+          graphViewportRef={ruleGraphViewportRef}
           onBackToChain={undefined}
           onClearChainContext={clearChainContext}
           onBrowseDefinitions={() => openGlobalDefinitionView('processes')}
@@ -1332,7 +1377,7 @@ export default function DevFlowStateObservatoryPage() {
             openView('states', {
               [QUERY_KEYS.flow]: key,
               [QUERY_KEYS.state]: null,
-            })
+            }, { returnFocusLabel: '查看状态规则' })
           }
           ruleTools={ruleTools}
         />
@@ -1344,17 +1389,23 @@ export default function DevFlowStateObservatoryPage() {
         projection={chainProjection}
         flow={flow}
         state={state}
+        transition={transition}
         onSelectFlow={(key) =>
           updateParams({
             [QUERY_KEYS.flow]: key ?? '',
             [QUERY_KEYS.state]: null,
+            [QUERY_KEYS.transition]: null,
             [QUERY_KEYS.ruleAction]: null,
           })
         }
-        onSelectState={(key) => updateParams({ [QUERY_KEYS.state]: key, [QUERY_KEYS.ruleAction]: null })}
+        onSelectState={(key) => updateParams({ [QUERY_KEYS.state]: key, [QUERY_KEYS.transition]: null, [QUERY_KEYS.ruleAction]: null })}
+        onSelectTransition={(key) => updateParams({ [QUERY_KEYS.transition]: key, [QUERY_KEYS.state]: null, [QUERY_KEYS.ruleAction]: null })}
         ruleAction={activeSearchParams.get(QUERY_KEYS.ruleAction)}
         onSelectRuleAction={(key) => updateParams({ [QUERY_KEYS.ruleAction]: key })}
         onOpenView={openView}
+        relatedApprovals={relatedApprovals}
+        initialGraphViewport={restoreFrame?.graphViewport}
+        graphViewportRef={ruleGraphViewportRef}
         ruleTools={ruleTools}
       />
     )
@@ -1372,19 +1423,7 @@ export default function DevFlowStateObservatoryPage() {
       <DevPageNav />
       <DevPageHeader
         className="erp-dev-flow-header"
-        title={
-          <Space align="center">
-            <PartitionOutlined className="erp-dev-flow-header__icon" />
-            <Title level={1}>{rulesPage ? '规则与事实' : '流程探索'}</Title>
-          </Space>
-        }
-        onWorkspaceViewChange={({ search, label }, active) => {
-          if (active || catalogState.status === 'loading') return true
-          const targetView = new URLSearchParams(search).get('view')
-          if (rulesPage) openView(targetView || 'states', {}, { replaceTool: true, focusLabel: label })
-          else openPrimaryView(targetView || 'chain')
-          return true
-        }}
+        title={<Title level={1}>{rulesPage ? '规则与事实' : '流程探索'}</Title>}
         tools={(
           <div
             className="erp-dev-flow-header__actions"
@@ -1411,7 +1450,20 @@ export default function DevFlowStateObservatoryPage() {
             </Dropdown>
           </div>
         )}
+        onWorkspaceViewChange={({ search, label }, active) => {
+          if (active || catalogState.status === 'loading') return true
+          const targetView = new URLSearchParams(search).get('view')
+          if (rulesPage) openView(targetView || 'states', {}, { replaceTool: true, focusLabel: label })
+          else openPrimaryView(targetView || 'chain')
+          return true
+        }}
       />
+
+      {!rulesPage && primaryView === 'chain' ? (
+        <section className="erp-dev-flow-reading-nav" aria-label="业务地图阅读方式">
+          <BusinessMapViewSwitch value="fulfillment" />
+        </section>
+      ) : null}
 
       {valid &&
       catalog &&

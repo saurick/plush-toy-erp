@@ -34,6 +34,7 @@ const SearchInput = forwardRef(
       showCancel = false,
       requireKeyword = false,
       resetKey,
+      submitOnClear = false,
       ...restProps
     },
     ref
@@ -44,6 +45,7 @@ const SearchInput = forwardRef(
       onSearch,
       onFilter,
       resetKey,
+      submitOnClear,
     })
     const accessibleLabel = restProps['aria-label'] || searchHint || placeholder
     const title = restProps.title || undefined

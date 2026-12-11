@@ -12,6 +12,10 @@
   flex: 0 0 auto;
 }
 
+.erp-diagram-view-controls__trigger .ant-tooltip {
+  pointer-events: none;
+}
+
 .erp-diagram-view-controls__trigger:has(> .erp-diagram-view-controls__button:disabled) {
   cursor: not-allowed;
 }

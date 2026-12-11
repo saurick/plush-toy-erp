@@ -194,7 +194,6 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
         ['/erp/production/progress', '.erp-business-module-header', ['生产订单', '生产执行', '生产记录', '异常处理']],
         ['/erp/finance/payments', '.erp-business-page-header-card', ['应收', '应付', '收付款', '对账', '发票']],
         ['/erp/system/permissions', '.erp-business-page-header-card', ['岗位设置', '员工账号', '岗位导航']],
-        ['/erp/help-center', '.erp-help-navigation-header', ['操作图解', '业务使用手册']],
       ]) {
         await page.goto(new URL(route, page.url()).href)
         if (route === '/erp/dashboard') {

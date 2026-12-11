@@ -264,7 +264,7 @@ export function createTableDensityScenarios(deps) {
           'density-audit-changes',
           {
             open: () =>
-              page.getByRole('button', { name: '查看变化' }).first().click(),
+              page.getByRole('button', { name: '查看详情' }).first().click(),
             close: () =>
               page
                 .locator('.erp-audit-detail-drawer .ant-drawer-close')
@@ -324,7 +324,7 @@ export function createTableDensityScenarios(deps) {
     },
     {
       name: 'table-density-dev-product-core',
-      path: '/__dev/product-core',
+      path: '/__dev/product-core?catalog=list',
       viewport: { width: 1440, height: 1000 },
       verify: async (page) => {
         await roundTrip(

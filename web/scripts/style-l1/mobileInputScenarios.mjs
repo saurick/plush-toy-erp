@@ -40,10 +40,17 @@ export function createMobileInputScenarios() {
           body: fixtureHTML,
         })
       )
+      let contextReads = 0
       await page.route('**/rpc/workflow', (route) => {
         const body = route.request().postDataJSON()
         assert.equal(body.method, 'get_task_process_context')
         assert.equal(body.params.task_id, 98001)
+        contextReads += 1
+        if (contextReads === 1) {
+          return route.fulfill({
+            json: { jsonrpc: '2.0', id: body.id, result: { code: 1, message: '读取失败' } },
+          })
+        }
         return route.fulfill({
           contentType: 'application/json',
           body: JSON.stringify({
@@ -99,7 +106,17 @@ export function createMobileInputScenarios() {
         exact: true,
       })
       const output = page.getByTestId('input-submission')
+      const footer = page.locator('.mobile-task-action-footer')
+      const blocked = footer.getByRole('alert').filter({ hasText: '审批表单读取或核对失败' })
+      await blocked.waitFor()
+      assert.equal(await submit.isEnabled(), false)
+      const draft = '等待审批表单时填写的意见'
+      await reason.fill(draft)
+      await blocked.getByRole('button', { name: '重新读取流程表单', exact: true }).click()
+      await blocked.waitFor({ state: 'hidden' })
       await quantity.waitFor()
+      assert.equal(await reason.inputValue(), draft)
+      await reason.fill('')
       const quantityHint = page.getByText('留空时按申请数量批准。', { exact: true })
       await quantityHint.waitFor({ state: 'visible' })
       assert.equal(await quantity.getAttribute('placeholder'), '选填')

@@ -13,7 +13,7 @@ async function boundaryMessages(source, filePath = fixture) {
   const [result] = await lint.lintText(source, { filePath })
   assert.equal(result.fatalErrorCount, 0)
   return result.messages.filter(({ ruleId }) =>
-    ['no-restricted-imports', 'no-restricted-syntax'].includes(ruleId)
+    ['no-restricted-imports', 'no-restricted-syntax', 'shared-controls/syntax'].includes(ruleId)
   )
 }
 
@@ -24,6 +24,11 @@ test('shared controls reject named aliases, namespace imports and deep Ant Desig
     "import { Table as Grid } from 'antd'",
     "import { Pagination as Pager } from 'antd'",
     "import { Modal as Popup } from 'antd'",
+    "import { Drawer as Review } from 'antd'",
+    "import { Empty as NoResults } from 'antd'",
+    "import { DatePicker as CalendarInput } from 'antd'",
+    "import Range from 'antd/es/date-picker/RangePicker'",
+    "import CalendarInput from 'antd/lib/date-picker'",
     "import { Tabs, Segmented } from 'antd'",
     "import { message, notification } from 'antd'",
     "import * as Controls from 'antd'",
@@ -47,6 +52,9 @@ test('only each exact implementation can import its own protected primitive', as
     ['Table', 'src/common/components/table/AppTable.jsx'],
     ['Pagination', 'src/common/components/pagination/AppPagination.jsx'],
     ['Modal', 'src/common/components/modal/AppModal.jsx'],
+    ['Drawer', 'src/common/components/drawer/AppDrawer.jsx'],
+    ['Empty', 'src/common/components/empty/AppEmpty.jsx'],
+    ['DatePicker', 'src/erp/components/business-list/BusinessDateInputs.jsx'],
     ['Tabs', 'src/common/components/navigation/SlidingTabs.jsx'],
     ['Segmented', 'src/common/components/navigation/SlidingSegmented.jsx'],
   ]) {
@@ -64,7 +72,13 @@ test('approved entries and unwrapped basic Ant Design controls remain available'
     import Modal from '@/common/components/modal/AppModal'
     import Tabs from '@/common/components/navigation/SlidingTabs'
     import Select from '@/common/components/select/AppSelect'
-    import { Button, Input, Drawer, Popover } from 'antd'
+    import Drawer from '@/common/components/drawer/AppDrawer'
+    import Empty from '@/common/components/empty/AppEmpty'
+    import { DateInput, DateRangeFilter, DateTimeInput } from '@/erp/components/business-list/BusinessDateInputs.jsx'
+    import { Button, Calendar, Input, Popover } from 'antd'
+    const control = <Input type="text" />
+    const dateMetadata = { type: 'date' }
+    const badge = <FieldTypeBadge type="date" />
     import { Button as BasicButton } from 'antd/es/index.js'
     import { message, modal, notification } from '@/common/utils/antdApp'
   `), [])
@@ -75,8 +89,39 @@ test('approved entries and unwrapped basic Ant Design controls remain available'
   ]) assert((await boundaryMessages(source, 'src/erp/pages/Fixture.jsx')).length > 0, source)
   assert.deepEqual(await boundaryMessages("import Modal from '@/common/components/modal/AppModal'", 'src/erp/components/business-list/BusinessModal.jsx'), [])
   assert.deepEqual(await boundaryMessages("import { Modal } from 'antd/es/index.js'", 'src/common/components/modal/AppModal.jsx'), [])
+  assert.deepEqual(await boundaryMessages("import { Empty } from 'antd'; const appConfig = { image: Empty.PRESENTED_IMAGE_SIMPLE }", 'src/App.jsx'), [])
   assert((await boundaryMessages("import { Modal } from 'antd'", 'src/erp/components/business-list/BusinessModal.jsx')).length > 0)
   assert((await boundaryMessages("import Modal from '@/common/components/modal/AppModal'", 'src/erp/components/business-list/BusinessModalCopy.jsx')).length > 0)
+})
+
+test('ERP and workbench reject dates through native inputs, AntD aliases and statically supplied props', async () => {
+  for (const filePath of ['src/erp/pages/SharedControlFixture.jsx', 'src/dev-workbench/pages/SharedControlFixture.jsx']) {
+    for (const source of [
+      '<input type="date" />',
+      'import { Input } from "antd"; <Input type={"datetime-local"} />',
+      "import { Input as Field } from 'antd'; const kind = 'date'; const type = kind; <Field type={type} />",
+      "import { Input as Field } from 'antd'; const calendar = { type: 'date' }; const props = { ...calendar }; <Field {...props} />",
+      "const props = { type: 'datetime-local' }; React.createElement('input', props)",
+      'const control = <input type={visible ? `date` : "text"} />',
+    ]) {
+      const messages = await boundaryMessages(source, filePath)
+      assert(messages.some(({ messageId }) => messageId === 'nativeDate'), `${filePath}: ${source}`)
+    }
+    for (const source of ["import { Drawer, Empty, DatePicker } from 'antd'", "import Picker from 'antd/es/date-picker'", "import Drawer from 'antd/lib/drawer'", "import Empty from 'antd/es/empty'"]) {
+      assert((await boundaryMessages(source, filePath)).length > 0, `${filePath}: ${source}`)
+    }
+  }
+})
+
+test('keyword search uses the shared search entry even when Ant Design Input is aliased', async () => {
+  for (const source of [
+    "import { Input as Field } from 'antd'; <Field.Search />",
+    "import Field from 'antd/es/input'; const Alias = Field; const Search = Alias['Search']",
+    "import { Input } from 'antd'; const { Search: KeywordSearch } = Input",
+    "import KeywordSearch from 'antd/lib/input/Search.js'",
+  ]) assert((await boundaryMessages(source)).length > 0, source)
+  assert.deepEqual(await boundaryMessages("import { Input } from 'antd'; <Input.TextArea />"), [])
+  assert.deepEqual(await boundaryMessages("import SearchInput from '@/common/components/SearchInput'; <SearchInput />"), [])
 })
 
 test('native controls cannot bypass shared selection and overlay behavior', async () => {

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildRoleResponsibilityModel } from './devRoleResponsibilities.mjs'
+import { buildRoleResponsibilityModel, buildTaskResponsibilityView } from './devRoleResponsibilities.mjs'
+import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
+import { TASK_HANDLING_ROWS, taskHandlingPermissionKeys } from './devTaskHandling.mjs'
 
 const fixture = () => {
   const roles = ['warehouse', 'quality'].map((key) => ({
@@ -54,6 +56,21 @@ const fixture = () => {
     ),
   }
 }
+
+test('finance responsibilities keep the full directory and reuse the same inputs for filtering and evidence', () => {
+  const expected = TASK_HANDLING_ROWS.filter(({ roleKeys }) => roleKeys.includes('finance'))
+  const view = buildTaskResponsibilityView('finance')
+  assert.deepEqual(view.rows, expected)
+  assert.equal(new Set(view.rows.map(({ key }) => key)).size, expected.length)
+  assert.equal(view.scope, 'all')
+  assert.deepEqual(view.roles, ['finance'])
+  const review = buildTaskResponsibilityView('finance', '工程用料', '汇总的用料').rows
+  assert.deepEqual(review.map(({ key }) => key), ['source/sales_order/finance_review'])
+  assert.deepEqual(taskHandlingPermissionKeys(DEV_FLOW_STATE_CATALOG, review[0], 'finance'), ['engineering.material.finance_approve'])
+  assert.deepEqual(taskHandlingPermissionKeys(DEV_FLOW_STATE_CATALOG, review[0], 'warehouse'), [])
+  assert.ok(buildTaskResponsibilityView('all').rows.length > expected.length)
+  assert.deepEqual(buildTaskResponsibilityView('unregistered').rows, [])
+})
 
 test('responsibilities resolve canonical conditions and expose staffing gaps', () => {
   const model = buildRoleResponsibilityModel(fixture())

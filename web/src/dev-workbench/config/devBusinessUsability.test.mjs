@@ -18,6 +18,10 @@ import {
   getBusinessUsabilityRoleLabels,
   parseDevBusinessUsabilitySearch,
 } from './devBusinessUsability.mjs'
+import {
+  buildBusinessUsabilityReview,
+  parseBusinessUsabilityReview,
+} from './devBusinessUsabilityReview.mjs'
 
 test('devBusinessUsability: 只读摘要来自共享业务易用性目录', () => {
   const summary = buildBusinessUsabilitySummary()
@@ -125,7 +129,7 @@ test('devBusinessUsability: URL 筛选只接受单值已登记条件并恢复规
   )
 })
 
-test('devBusinessUsability: 页面明确只读且不复制权限与岗位责任真源', () => {
+test('devBusinessUsability: 覆盖目录不复制权限与岗位责任真源', () => {
   const pageSource = readFileSync(
     new URL('../pages/DevBusinessUsabilityPage.jsx', import.meta.url),
     'utf8'
@@ -146,4 +150,23 @@ test('devBusinessUsability: 页面明确只读且不复制权限与岗位责任�
     pageSource,
     /JsonRpc|fetch\(|axios|effective_role_access/u
   )
+})
+
+test('devBusinessUsabilityReview: 只计算清单内的勾选，损坏记录恢复为待核对', () => {
+  const updatedAt = '2026-12-04T02:00:00.000Z'
+  const saved = parseBusinessUsabilityReview(JSON.stringify({
+    checkedKeys: ['page-goal', 'unknown-item', 'page-goal'],
+    updatedAt,
+  }))
+  const report = buildBusinessUsabilityReview(saved, '本地工作台清单')
+  assert.equal(report.updatedAt, updatedAt)
+  assert.equal(report.baseline, '本地工作台清单')
+  assert.deepEqual(report.summary, { total: 8, checked: 1, pending: 7 })
+  assert.deepEqual(report.items.filter((item) => item.checked).map((item) => item.key), ['page-goal'])
+
+  for (const raw of [null, '{broken', '{"checkedKeys":["page-goal"]}']) {
+    const empty = buildBusinessUsabilityReview(parseBusinessUsabilityReview(raw), '本地工作台清单')
+    assert.equal(empty.updatedAt, null)
+    assert.deepEqual(empty.summary, { total: 8, checked: 0, pending: 8 })
+  }
 })

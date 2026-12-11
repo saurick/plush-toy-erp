@@ -10,8 +10,18 @@ import {
   buildPermissionRelationshipModuleOptions,
   buildPermissionRelationshipTargetOptions,
   getPermissionRelationshipRoleKeys,
+  resolvePermissionRelationshipTarget,
 } from './devPermissionRelationshipGraph.mjs'
 import { groupPermissionModuleSelectOptions } from './devCatalogSelectOptions.mjs'
+
+test('permission target defaults only when the query has no target', () => {
+  const options = [{ value: 'finance', label: '财务' }, { value: 'warehouse', label: '仓库' }]
+  assert.deepEqual(resolvePermissionRelationshipTarget(options, null), { key: 'finance', label: '财务', missing: false })
+  assert.deepEqual(resolvePermissionRelationshipTarget(options, null, 'warehouse'), { key: 'warehouse', label: '仓库', missing: false })
+  assert.deepEqual(resolvePermissionRelationshipTarget(options, ''), { key: '', label: '', missing: false })
+  assert.deepEqual(resolvePermissionRelationshipTarget([], 'warehouse'), { key: 'warehouse', label: '', missing: true })
+  assert.deepEqual(resolvePermissionRelationshipTarget([{ value: '2', label: '员工甲' }], '21'), { key: '21', label: '', missing: true })
+})
 
 const accounts = [
   {
@@ -221,8 +231,9 @@ test('role view connects accounts, role, final permissions, pages, scope and app
     pages: 1,
     approvals: 1,
   })
+  const labels = model.nodes.map(({ label }) => label).join('\n')
   assert.match(
-    model.chart,
+    labels,
     /关联账号（3）：小林（sales01）、小周（sales02）、小吴（warehouse01）｜可用 1/u
   )
   assert.match(model.chart, /岗位：业务员/u)
@@ -231,11 +242,14 @@ test('role view connects accounts, role, final permissions, pages, scope and app
   }
   assert.match(model.chart, /diagramSuccess/u)
   assert.match(model.chart, /diagramWarning/u)
-  assert.match(model.chart, /功能：查看销售订单｜最终可用/u)
-  assert.match(model.chart, /功能：确认报价 ”A” ＜内部＞｜｜当前受限/u)
-  assert.match(model.chart, /页面：销售订单｜可进入/u)
+  assert.match(model.chart, /class N\d+ diagramSource/u)
+  assert.match(model.chart, /class N\d+ diagramProcess/u)
+  assert.match(model.chart, /查看销售订单<br\/><span class='erp-mermaid-node-caption'>最终可用<\/span>"\]:::diagramSuccess\n\s*class N\d+ diagramResult/u)
+  assert.match(model.chart, /功能：确认报价 ”A” ＜内部＞｜<br\/><span class='erp-mermaid-node-caption'>当前受限<\/span>/u)
+  assert.match(labels, /功能：查看销售订单｜最终可用/u)
+  assert.match(labels, /页面：销售订单｜可进入/u)
   assert.match(model.chart, /数据范围：指定仓库：成品仓/u)
-  assert.match(model.chart, /审批责任：销售订单审批｜已配置/u)
+  assert.match(labels, /审批责任：销售订单审批｜已配置/u)
   assert.ok(
     model.rows.some(
       (row) =>
@@ -382,11 +396,12 @@ test('account view preserves multiple role paths and marks an inactive account a
   assert.equal(model.summary.roles, 2)
   assert.equal(model.summary.effectivePermissions, 0)
   assert.equal(model.summary.blockedPermissions, 3)
-  assert.match(model.chart, /账号：小吴（warehouse01）｜临时停用/u)
+  const labels = model.nodes.map(({ label }) => label).join('\n')
+  assert.match(labels, /账号：小吴（warehouse01）｜临时停用/u)
   assert.match(model.chart, /岗位：业务员/u)
   assert.match(model.chart, /岗位：仓管员/u)
-  assert.match(model.chart, /功能汇总：1 个模块｜可用 0 \/ 已选 2/u)
-  assert.match(model.chart, /功能汇总：1 个模块｜可用 0 \/ 已选 1/u)
+  assert.match(labels, /功能汇总：1 个模块｜可用 0 \/ 已选 2/u)
+  assert.match(labels, /功能汇总：1 个模块｜可用 0 \/ 已选 1/u)
   assert.ok(
     model.rows.some((row) => row.target === '销售管理') &&
       model.rows.some((row) => row.target === '仓储')
@@ -436,7 +451,7 @@ test('account view does not inherit another employee named approval responsibili
   })
 
   assert.equal(assigned.summary.approvals, 1)
-  assert.match(assigned.chart, /审批责任：销售订单审批｜已配置/u)
+  assert(assigned.nodes.some(({ label }) => label === '审批责任：销售订单审批｜已配置'))
   assert.equal(unassigned.summary.approvals, 0)
   assert.doesNotMatch(unassigned.chart, /审批责任：销售订单审批/u)
 })
@@ -453,8 +468,8 @@ test('super administrator is rendered as a protected system path, not a fabricat
 
   assert.equal(model.summary.accounts, 1)
   assert.equal(model.summary.roles, 0)
-  assert.match(model.chart, /账号：系统管理员（root-admin）｜始终启用/u)
-  assert.match(model.chart, /系统保留：全部权限｜不由岗位汇总/u)
+  assert(model.nodes.some(({ label }) => label === '账号：系统管理员（root-admin）｜始终启用'))
+  assert(model.nodes.some(({ label }) => label === '系统保留：全部权限｜不由岗位汇总'))
   assert.doesNotMatch(model.chart, /岗位：超级管理员/u)
   assert.ok(model.warnings.some((warning) => warning.includes('系统保留账号')))
 })

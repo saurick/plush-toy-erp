@@ -2,13 +2,21 @@
 
 `yoyoosun` 是永绅的稳定客户 key。本目录维护客户配置草案及已接入的品牌和菜单。部署为单客户实例，无 runtime tenant 或 `tenant_id`。后端 RBAC、Workflow / Fact、Ent schema、迁移和真实导入各按正式合同处理。
 
+<!-- dev-docs:overview -->
+
+| 要找什么 | 实际入口与边界 |
+| --- | --- |
+| 已接入的品牌、菜单与资源 | [公开资源和品牌](#品牌菜单与公开资源)逐项核对授权目录与实际启动配置 |
+| 字段、编号和导入设计 | [字段与导入草案](#字段与导入草案)供评审，正式状态另按发布合同核对 |
+| 生成正式客户配置 | [正式发布输入](#正式发布输入)从编译产物核对客户身份和配置版本 |
+
 客户工程指导图保存在客户专属 Private 仓库。dev server 和生产 overlay 只发布 `public-assets/` 中经审查的品牌资源。
 
 ## 品牌、菜单与公开资源
 
 - `menuConfig.mjs`：永绅前端品牌和桌面菜单配置源。部署时把经过审查的 `customer-config.example.js` 发布为静态根路径 `customer-config.js`，并只复制 `public-assets/` 到 `/customer-assets/yoyoosun/`。菜单隐藏不是安全边界，后端仍以 RBAC、active revision、模块状态和业务 usecase 校验为准。
 
-  当前桌面采用 `sectioned`，按工作中心、业务模块、工具与查询、系统与帮助展示，不生成“常用工作”分组。权限关系的菜单预览复用同一展示配置、侧栏过滤和模块合并；已保存的岗位推荐或自定义排列不会在此模式下改变侧栏。
+  当前桌面采用 `sectioned`，按工作中心、业务模块、工具与查询、系统管理展示，不生成“常用工作”分组。权限关系的菜单预览复用同一展示配置、侧栏过滤和模块合并；已保存的岗位推荐或自定义排列不会在此模式下改变侧栏。
 
 - `customer-config.example.js`：永绅 yoyoosun 前端部署注入示例。默认产品 Web 包只带中性的 `web/public/customer-config.js` 占位，不能把本示例复制进 Product Core 默认产物。
 

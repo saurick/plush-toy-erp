@@ -90,7 +90,7 @@ export function createGroupedSelectScenarios({ assert, assertNoHorizontalOverflo
       mockAdminRpc: true,
       verify: async (page) => {
         const evidence = {}
-        for (const [tab, label] of [['状态流转', '选择状态对象'], ['流程定义', '选择流程定义'], ['事实规则', '选择事实定义']]) {
+        for (const [tab, label] of [['状态流转', '选择状态对象'], ['审批流程', '选择流程定义'], ['业务事实', '选择事实定义']]) {
           await page.getByRole('tab', { name: tab, exact: true }).click()
           const input = page.getByRole('combobox', { name: label, exact: true })
           await page.locator('.ant-select').filter({ has: input }).locator('.ant-select-selector').click()
@@ -218,7 +218,7 @@ export function createGroupedSelectScenarios({ assert, assertNoHorizontalOverflo
         await expect(control(domain).locator('.ant-select-selection-placeholder')).toHaveText('全部业务域')
         await assertNoHorizontalOverflow(page, '接口清单业务域')
 
-        await page.goto(new URL('/__dev/permission-relationships?target=sales', page.url()).href)
+        await page.goto(new URL('/__dev/permission-relationships?target=sales&tab=graph', page.url()).href)
         const module = page.getByRole('combobox', { name: '选择关系图功能范围', exact: true })
         const graph = page.getByRole('region', { name: '权限生效关系图', exact: true })
         await expect(graph.locator('svg').first()).toBeVisible()
@@ -239,64 +239,6 @@ export function createGroupedSelectScenarios({ assert, assertNoHorizontalOverflo
         await page.waitForURL((url) => (url.searchParams.get('module') || 'all') === 'all')
         await expect(graph.locator('svg').first()).toBeVisible()
         await assertNoHorizontalOverflow(page, '权限关系功能范围')
-      },
-    },
-    {
-      name: 'grouped-select-design-html',
-      path: '/__dev/ui-design',
-      viewport: { width: 1920, height: 1080 },
-      deviceScaleFactor: 2,
-      verify: async (page) => {
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        await frame.getByRole('button', { name: '历史记录中心', exact: true }).click()
-        const picker = frame.locator('ui-select[aria-label="历史记录类型"]')
-        const initial = await picker.getAttribute('data-value')
-        await picker.click()
-        const menu = frame.locator('.design-select-menu:popover-open')
-        await menu.waitFor()
-        const metrics = await menu.locator('[role="group"]').evaluateAll((groups) => groups.map((group) => {
-          const heading = group.querySelector('.design-select-group')
-          const option = group.querySelector('.design-select-option')
-          const style = getComputedStyle(heading)
-          return {
-            title: heading.textContent,
-            indent: option.getBoundingClientRect().left + parseFloat(getComputedStyle(option).paddingLeft) - heading.getBoundingClientRect().left - parseFloat(style.paddingLeft),
-            background: style.backgroundColor,
-            weight: style.fontWeight,
-            cursor: style.cursor,
-          }
-        }))
-        assert.equal(metrics.length, 2)
-        assert(metrics.every((item) => item.indent === 18 && item.weight === '500' && item.cursor === 'default' && item.background !== 'rgba(0, 0, 0, 0)'), '独立 HTML 与共享控件保持同样的分类层级')
-        await menu.locator('.design-select-group').first().click()
-        assert.equal(await picker.getAttribute('data-value'), initial, 'HTML 分类标题不可选择')
-        await menu.getByRole('option', { name: '采购订单', exact: true }).click()
-        assert.equal(await picker.getAttribute('data-value'), '采购订单')
-        await picker.click()
-        assert(await menu.locator('[aria-selected="true"] .design-select-check').isVisible(), 'HTML 选中项保留勾选')
-        await page.screenshot({ path: `${outputDir}/grouped-select-design-html-4k.png` })
-        await picker.press('Escape')
-        await menu.waitFor({ state: 'hidden' })
-        await assertNoHorizontalOverflow(page, '分组下拉独立 HTML')
-
-        await page.goto(new URL('/__dev/ui-design?page=workbench&workbenchMode=preview', page.url()).href)
-        await frame.locator('#sidebar').getByRole('button', { name: '接口与集成', exact: true }).click()
-        const domain = frame.getByRole('combobox', { name: '筛选业务域', exact: true })
-        const domainMenu = domain.locator('.design-select-menu:popover-open')
-        const rows = frame.getByRole('table', { name: '接口清单样例', exact: true }).locator('tbody tr')
-        await domain.click()
-        await expect(domainMenu.getByRole('group')).toHaveCount(2)
-        await expect(domain.getByRole('textbox')).toHaveCount(0)
-        await domainMenu.getByRole('option', { name: '销售订单', exact: true }).click()
-        await expect(domain).toHaveAttribute('data-value', 'sales_order')
-        await expect(rows).toHaveCount(2)
-        await domain.click()
-        await domain.press('Escape')
-        await expect(domainMenu).toHaveCount(0)
-        await expect(domain).toHaveAttribute('data-value', 'sales_order')
-        await domain.getByRole('button', { name: '清空筛选业务域', exact: true }).click()
-        await expect(domain).toHaveAttribute('data-value', '')
-        await expect(rows).toHaveCount(3)
       },
     },
   ]

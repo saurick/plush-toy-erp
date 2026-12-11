@@ -93,15 +93,6 @@ const navItemRegistry = {
     description: '只读查询有权查看的已关闭、已取消、已归档和已停用记录。',
     access: 'history',
   },
-  'help-center': {
-    key: 'help-center',
-    sidebarArea: 'system',
-    label: '帮助中心',
-    path: '/erp/help-center',
-    shortLabel: '帮助',
-    description: '根据当前账号的岗位查看常用入口、办理顺序和异常处理。',
-    access: 'authenticated',
-  },
 }
 
 export const navigationItemRegistry = navItemRegistry
@@ -160,11 +151,6 @@ export function getUtilityNavigationSections() {
       key: 'history',
       title: '历史查询',
       items: [navItemRegistry['history-records']],
-    },
-    {
-      key: 'help',
-      title: '使用帮助',
-      items: [navItemRegistry['help-center']],
     },
   ]
 }

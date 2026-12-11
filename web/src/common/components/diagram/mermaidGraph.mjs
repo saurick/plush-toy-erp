@@ -1,4 +1,4 @@
-import { DIAGRAM_NODE_TYPES, DIAGRAM_DOMAINS, diagramIconLabel, diagramNodeType } from './diagramSemantics.mjs'
+import { DIAGRAM_NODE_TYPES, DIAGRAM_DOMAINS, diagramIconLabel, diagramNodeFillClass, diagramNodeType } from './diagramSemantics.mjs'
 
 export function mermaidFlowNode(id, content, shape) {
   if (shape === 'cylinder') return `${id}[("${content}")]`
@@ -28,7 +28,7 @@ export const escapeBusinessGraphLabel = (value) =>
 const labelSegments = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' })
 
 // Wrap before escaping so entities and grapheme clusters remain intact.
-export function formatBusinessGraphLabel(value) {
+export function formatBusinessGraphLabel(value, maxLineWidth = 10) {
   const lines = String(value ?? '').split('\n').flatMap((line) => {
     const segments = [...labelSegments.segment(line)].map(({ segment }) => ({
       segment,
@@ -36,7 +36,7 @@ export function formatBusinessGraphLabel(value) {
     }))
     const total = segments.reduce((width, item) => width + item.advance, 0)
     let remaining = total
-    let lineWidth = Math.ceil(remaining / Math.max(1, Math.ceil(remaining / 10)))
+    let lineWidth = Math.ceil(remaining / Math.max(1, Math.ceil(remaining / maxLineWidth)))
     const wrapped = []
     let text = ''
     let width = 0
@@ -44,7 +44,7 @@ export function formatBusinessGraphLabel(value) {
       if (text && width + advance > lineWidth) {
         wrapped.push(text)
         remaining -= width
-        lineWidth = Math.ceil(remaining / Math.max(1, Math.ceil(remaining / 10)))
+        lineWidth = Math.ceil(remaining / Math.max(1, Math.ceil(remaining / maxLineWidth)))
         text = ''
         width = 0
       }
@@ -74,6 +74,16 @@ export function businessFlowEdges(flow) {
     throw new Error('Unknown business graph endpoint')
   }
   return edges
+}
+
+export function warningDestinationKeys(edges, initialKeys = []) {
+  const ordinary = new Set(initialKeys)
+  const warning = new Set()
+  for (const edge of edges) {
+    if (edge.warning) warning.add(edge.to)
+    else ordinary.add(edge.to)
+  }
+  return new Set([...warning].filter((key) => !ordinary.has(key)))
 }
 
 // Paper-sized subsets retain every relationship; repeated endpoints join the parts.
@@ -123,7 +133,7 @@ export function splitBusinessFlowForPrint(flow, maxEdges = 3) {
 
 export function buildBusinessFlowMermaid(
   flow,
-  { role = 'all', matchingKeys, runtimeKey } = {}
+  { role = 'all', matchingKeys, runtimeKey, nodeLabelWidth, detailed = false } = {}
 ) {
   const edges = businessFlowEdges(flow)
   const ids = new Map(flow.nodes.map((node, index) => [node.key, `N${index}`]))
@@ -133,13 +143,16 @@ export function buildBusinessFlowMermaid(
   const vertical = flow.direction === 'TB' || flow.direction === 'TD' || (!flow.direction && edges.length === 0)
   const curve = flow.curve === 'basis' ? 'basis' : 'step'
   const nodeSpacing = Number.isFinite(flow.nodeSpacing) ? flow.nodeSpacing : 28
+  const rankSpacing = Number.isFinite(flow.rankSpacing) ? flow.rankSpacing : 24
+  const labelWidth = nodeLabelWidth ?? (detailed ? 20 : undefined)
+  const edgeLabelWidth = flow.edgeLabelWidth ?? (detailed ? 20 : undefined)
   const groups = flow.groups || []
   const lines = [
     '---',
     'config:',
     '  flowchart:',
     `    nodeSpacing: ${nodeSpacing}`,
-    '    rankSpacing: 24',
+    `    rankSpacing: ${rankSpacing}`,
     '    padding: 12',
     `    curve: ${curve}`,
     ...(groups.length ? ['    subGraphTitleMargin:', '      bottom: 12'] : []),
@@ -167,10 +180,12 @@ export function buildBusinessFlowMermaid(
           (node.terminal || node.kind === 'terminal') && !String(node.label || '').trim().endsWith('结束') ? '结束' : '',
         ].filter(Boolean)
       ),
-    ].join('\n')
-    const label = formatBusinessGraphLabel(
-      [node.label || node.key, subtitle].filter(Boolean).join('\n')
-    )
+    ].join(detailed ? ' · ' : '\n')
+    const title = node.label || node.key
+    const plainLabel = [title, subtitle].filter(Boolean).join('\n')
+    const label = detailed && subtitle
+      ? `${formatBusinessGraphLabel(title, labelWidth)}<br/><span class='erp-mermaid-node-caption'>${formatBusinessGraphLabel(subtitle, labelWidth)}</span>`
+      : formatBusinessGraphLabel(plainLabel, labelWidth)
     const content = diagramIconLabel(label, type)
     return `  ${mermaidFlowNode(ids.get(node.key), content, node.terminal || node.kind === 'terminal' ? 'terminal' : node.shape)}`
   }
@@ -196,6 +211,7 @@ export function buildBusinessFlowMermaid(
   )
   const interactiveEdges = edges.map((edge, index) => {
     const branch = Boolean(
+      edge.warning ||
       edge.branch ||
       edge.dasharray ||
       ['return', 'returns', 'reworks', 'reverses', 'terminates', 'branches_to'].includes(
@@ -205,8 +221,9 @@ export function buildBusinessFlowMermaid(
     const id = `E${index}`
     const edgeLabel = edge.label || (edge.condition ? '办理条件' : '')
     lines.push(
-      `  ${ids.get(edge.from)} ${id}@${branch ? '-.->' : '-->'}${edgeLabel ? `|"${formatBusinessGraphLabel(edgeLabel)}"|` : ''} ${ids.get(edge.to)}`
+      `  ${ids.get(edge.from)} ${id}@${branch ? '-.->' : '-->'}${edgeLabel ? `|"${formatBusinessGraphLabel(edgeLabel, edgeLabelWidth)}"|` : ''} ${ids.get(edge.to)}`
     )
+    if (edge.warning) lines.push(`  class ${id} diagramWarningWire`)
     return {
       id,
       label: `查看条件：${edge.label || `${labelByKey.get(edge.from)} → ${labelByKey.get(edge.to)}`}`,
@@ -231,15 +248,16 @@ export function buildBusinessFlowMermaid(
         ? matchingKeys.has(node.key)
         : role !== 'all' && node.role_keys?.includes(role))
     )
-    const classes = [
-      node.risk || node.exception_guide ? 'diagramBranch' :
-        DIAGRAM_DOMAINS[node.domain] ? `diagramDomain_${node.domain}` : '',
-    ].filter(
-      Boolean
-    )
-    if (classes.length) {
-      lines.push(`  class ${ids.get(node.key)} ${classes.join(',')}`)
+    const emphasis = node.diagramEmphasis === 'focus' ? 'diagramFocus' :
+      node.diagramEmphasis === 'muted' ? 'diagramMuted' : undefined
+    const warningClass = node.terminal || node.kind === 'terminal' ? 'diagramBranchTerminal' : 'diagramBranch'
+    const visualClass = node.risk || node.exception_guide ? warningClass :
+      DIAGRAM_DOMAINS[node.domain] ? `diagramDomain_${node.domain}` : emphasis
+    if (visualClass) {
+      lines.push(`  class ${ids.get(node.key)} ${visualClass}`)
     }
+    const fillClass = diagramNodeFillClass(diagramNodeType(node), node.diagramFillRole)
+    if (fillClass) lines.push(`  class ${ids.get(node.key)} ${fillClass}`)
     return {
       ...node,
       id: ids.get(node.key),

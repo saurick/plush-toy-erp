@@ -2,6 +2,14 @@
 
 本文统一维护 JSON-RPC 的协议、方法、领域约束和来源动作合同。查运行启动与端口见 [服务运行](runtime.md)，模型生成和目标迁移见 [Ent + Atlas](ent.md)；具体方法注册仍以 `internal/service` 为准。
 
+<!-- dev-docs:overview -->
+
+| 接口层 | 应查的内容 |
+| --- | --- |
+| 发起请求 | [统一入口](#统一入口)使用 `POST /rpc/{url}` 定位业务域，用 `method` 指定动作。 |
+| 核对权限与结果 | [鉴权规则](#鉴权规则)和各业务域约束共同决定动作是否可办。[默认返回结构](#默认返回结构)区分成功、拒绝和结果未知。 |
+| 查方法字段 | 在工作台按名称或方法查找，或到[全量接口字段合同](#全量接口字段合同--rpc-field-contracts)查完整请求和返回。业务真相从对应领域记录读回。 |
+
 采购明细新增只读 `material_spec_snapshot / supplier_item_no_snapshot / unit_name_snapshot`，由受控保存路径写入；客户端不能覆盖。出货新增只读 `receivable_amount_snapshot / quoted_freight_amount_snapshot / tax_amount_snapshot / tax_mode_snapshot`，确认出货时冻结，金额字段遵循销售商务字段权限；应收与发票以冻结应收总额为准，历史缺失不补零。
 
 ## 统一入口
@@ -23,7 +31,7 @@ HTTP 路由：
 
 `submit_production_exception` 按 `decision_type` 区分权限：`OVER_ISSUE` 使用 `production.over_issue.submit`，质量处置类型使用 `production.exception.submit`。撤回及发起审批按服务端已存决策类型再次鉴权，不能通过请求换类型。审批、额度和库存执行仍独立。
 
-生产领料 `MATERIAL_ISSUE` 的 `post_production_fact / cancel_production_fact` 要求 `warehouse.outbound.confirm`；成品入库确认仍要求 `warehouse.inbound.confirm`，返工仍使用生产事实权限。事实类型由服务端读取。质检详情与变更按实际来源追加读取权限；质检、生产事实、委外事实和回货处置统一执行仓库范围，包含列表计数与重复请求。纯 WIP 检验没有仓库归属，按生产来源读取权处理。完整岗位分工见[角色权限矩阵](../../docs/roles/角色权限矩阵.md#业务链路岗位边界)。
+生产领料 `MATERIAL_ISSUE` 的 `post_production_fact / cancel_production_fact` 要求 `warehouse.outbound.confirm`；成品入库确认仍要求 `warehouse.inbound.confirm`，返工仍使用生产事实权限。事实类型由服务端读取。质检详情与变更按实际来源追加读取权限；质检、生产事实、委外事实和回货处置统一执行仓库范围，包含列表计数与重复请求。纯 WIP 检验没有仓库归属，按生产来源读取权处理。完整岗位分工见[角色权限矩阵](../../docs/business/roles/角色权限矩阵.md#业务链路岗位边界)。
 
 ## 普通业务表格分页
 
@@ -159,9 +167,9 @@ HTTP 路由：
 | --- | --- | --- | --- | --- |
 | `purchase / create_purchase_receipt_from_purchase_order` | `purchase_order_id, receipt_no, idempotency_key, received_at, items`；逐行 `purchase_order_item_id, warehouse_id, quantity`，可带 `declared_quantity, lot_no`；逐行仓库与整单分配不能混用 | 到货创建与来源读取权限、模块门禁、仓库数据范围；返回 `purchase_receipt` 及其明细、自动生成的来料质检单 | 相同意图重放复用原单及质检单；同键改意图冲突，超量整体拒绝；供应商申报与仓库实收分别保存 | [上游闭环](../internal/data/source_document_integration_consumers_postgres_test.go) |
 | `purchase / get_purchase_receipt` | 仅 `id` 及可选 `customer_key`；ID 为 JSON 正整数，拒绝隐式转换与未知字段 | 到货读取或入库读取权限、当前仓库范围；返回 `purchase_receipt` | 只读回查原单及质检关联；不从工作流状态推断已入库 | [上游闭环](../internal/data/source_document_integration_consumers_postgres_test.go) |
-| `purchase / post_purchase_receipt` | 仅 `id` 及可选 `customer_key`；ID 为 JSON 正整数 | 入库确认能力、模块门禁、仓库数据范围；质检结果必须允许入库，返回 `purchase_receipt` | 同一对象重复过账只入库一次；未知结果读取原到货单；库存只采用实收数量 | [上游闭环](../internal/data/source_document_integration_consumers_postgres_test.go) |
+| [`purchase / post_purchase_receipt`](#过账采购收货-purchasepost_purchase_receipt) | 仅 `id` 及可选 `customer_key`；ID 为 JSON 正整数 | 入库确认能力、模块门禁、仓库数据范围。按逐行质检结果选择可入库行，返回 `purchase_receipt` | 已入库行重复确认不重复过账。结果未知时读取原到货单，库存采用实际收货数量 | [上游闭环](../internal/data/source_document_integration_consumers_postgres_test.go) |
 
-库存查询的 `available_quantity` 表示未预留数量，新增 `issuable_quantity`（材料可领用）、`restricted_quantity`（受限批次账面量）、`lot_status`；与 `ready_to_ship_quantity` 的区别见[仓储数量口径](../../docs/warehouse/仓库与品质业务.md#仓储入口与库存口径)。流水新增 `source_no / source_document_type / source_document_id`，按当前页已授权流水批量解析；直接业务来源或异常对应的父单据由后端确定，未知来源不伪造编号和跳转。
+库存查询的 `available_quantity` 表示未预留数量，新增 `issuable_quantity`（材料可领用）、`restricted_quantity`（受限批次账面量）、`lot_status`；与 `ready_to_ship_quantity` 的区别见[仓储数量口径](../../docs/business/warehouse/仓库与品质业务.md#仓储入口与库存口径)。流水新增 `source_no / source_document_type / source_document_id`，按当前页已授权流水批量解析；直接业务来源或异常对应的父单据由后端确定，未知来源不伪造编号和跳转。
 
 `create_inventory_operation` 的盘点支持 1–200 行已有库存粒度，同一粒度不重复；服务端核对账面数和单位精度。`get_inventory_operation` 明细返回 `subject_name / sku_code / warehouse_name / to_warehouse_name / lot_no / unit_name`，用于复核。盘点与人工调整均通过既有 `inventory_adjustment_approval` 流程提交、由他人批准后执行过账；直接 `post_inventory_operation` 仅供调拨。零差异盘点保留 POSTED 作业但不生成流水；非零差异逐行入账，期间账面数变化则整单拒绝。读取、重放、取消继续遵循仓库范围、CAS 和事实审计规则。
 
@@ -309,45 +317,10 @@ HTTP 路由：
 | --- | --- | --- |
 | `effective_role_access` | 预览岗位有效权限 | 解释已保存或待保存权限最终允许进入的业务页面。 |
 | `rbac_options` | 查询角色权限选项 | 读取岗位设置所需的角色、权限和仓库范围选项。 |
-| `set_erp_appearance` | 保存本人界面偏好 | 保存当前账号的主题、强调色、表格密度、线条与长编辑页显示方式。 |
+| `set_erp_appearance` | 保存本人界面偏好 | 保存当前账号的主题、强调色、表格密度、线条、长编辑页显示与电脑版列表操作区。 |
 | `set_erp_column_order` | 保存本人表格列设置 | 保存当前账号在指定模块的列顺序与隐藏列。 |
 | `set_role_settings` | 保存岗位设置 | 原子保存岗位权限、仓库范围与导航布局，并检查角色版本。 |
 | `set_roles` | 分配员工角色 | 为指定员工保存经授权的角色组合。 |
-
-**帮助与项目手册**
-
-| 方法 | 中文名称 | 用途 |
-| --- | --- | --- |
-| `help_chapter` | 查看帮助章节 | 读取当前账号可见的章节与相应补充内容。 |
-| `help_content` | 查询帮助目录 | 读取当前账号可见的帮助章节和维护能力。 |
-| `help_feedback_create` | 提交帮助纠错 | 记录本人对帮助内容的引用和纠错建议。 |
-| `help_feedback_respond` | 回复帮助纠错 | 由有维护权限的人员处理章节纠错。 |
-| `help_supplement_publish` | 发布帮助补充 | 发布指定版本的已保存补充内容。 |
-| `help_supplement_restore` | 恢复帮助补充版本 | 从历史修订创建新草稿，供核对后发布。 |
-| `help_supplement_save` | 保存帮助补充草稿 | 按读取版本保存章节补充与修改说明。 |
-| `project_manuals` | 查看项目手册 | 按当前账号权限读取管理实施册和技术运维册。 |
-
-帮助维护接口使用当前有效账号，不接受调用方指定的账号、岗位或路径：
-
-| 方法 | 精确参数 | 返回与权限 |
-| --- | --- | --- |
-| `help_content` | 空参数 | 当前可读章节目录、维护能力和已发布补充；不返回草稿与纠错 |
-| `help_chapter` | `document_id` | 本章已发布补充与本人纠错；对应手册维护人员另获草稿、历史及本章全部纠错 |
-| `help_supplement_save` | `document_id, expected_version, markdown, summary` | 对应 `help.<book>.edit`；保存草稿与不可变修订 |
-| `help_supplement_publish` | `document_id, expected_version, summary` | 对应 `help.<book>.publish`；发布已保存草稿，空内容可撤下补充 |
-| `help_supplement_restore` | `document_id, expected_version, restore_version, summary` | 对应 `help.<book>.edit`；从同章历史新增草稿，不直接发布 |
-| `help_feedback_create` | `document_id, source_hash, published_version, quote, message, request_key` | 当前可读章节；记录当前身份，UUID 请求键支持原内容重放 |
-| `help_feedback_respond` | `document_id, feedback_id, response` | 对应手册编辑或发布能力；同章单次处理回复 |
-
-**手册目录、可读范围与下载**
-
-`book` 为 `business / administration / operations`。所有写入仍核对章节阅读范围，编辑 / 发布不额外授予手册阅读权。正文上限 20000 字，修改说明 300 字；纠错 5–3000 字、引用 2000 字、回复 1000 字。版本冲突返回现有 `ResourceVersionConflict`，不覆盖输入或自动重试。在线搜索和下载复用 `help_content.published`；纠错与草稿不进入普通发布内容。
-
-`project_manuals` 仅接受空参数，要求当前登录且有效的后台账号，返回 `{manuals: [{key, title, summary, markdown, source_hash}]}`。`key` 仅为 `administration / operations`，来源为正式手册生成的后端内嵌资源。
-
-管理实施册开放给超级管理员、实际老板岗位，或持有 `system.user.read / system.role.read / customer_config.read` 任一权限的账号；技术运维册开放给超级管理员，或同时持有 `system.role.permission.manage + customer_config.read + system.audit.read` 的账号。
-
-未获准书目及正文不返回，普通有效账号可得到空列表；停用、注销、失效会话沿统一鉴权拒绝。接口不接受角色、账号、路径或文件名参数，推荐岗位和 URL 不能改变范围。该只读接口不连接任意文件服务，不提供业务写入或运行命令执行。
 
 **账号资料与菜单分区**
 
@@ -384,7 +357,7 @@ HTTP 路由：
 
 **任务办理与协作**
 
-`resume_task_action` 的处理说明及 `urge_task` 的催办说明选填：可省略 `reason`，或提交空字符串／纯空白；提供时须为文本并在服务端去除首尾空白。解除阻塞仅恢复任务待处理、清理当前阻塞原因并保留历史；催办不改变任务主状态，本次空说明不沿用上次说明。`block_task_action`、`reject_task_action` 和 `reassign_task` 的原因继续必填。普通完成及普通审批通过的说明选填；协调跟进完成必须提供处理结果，收付款、库存调整和生产异常的流程审批仍按所属审批合同填写意见。权限、版本、幂等、终态及事实边界保持原合同。两端字段与空值展示见[任务填写规则](../../docs/product/ui-design/交互设计说明.md#task-action-input)。
+`resume_task_action` 的处理说明及 `urge_task` 的催办说明选填：可省略 `reason`，或提交空字符串／纯空白；提供时须为文本并在服务端去除首尾空白。解除阻塞仅恢复任务待处理、清理当前阻塞原因并保留历史；催办不改变任务主状态，本次空说明不沿用上次说明。`block_task_action`、`reject_task_action` 和 `reassign_task` 的原因继续必填。普通完成及普通审批通过的说明选填；协调跟进完成必须提供处理结果，收付款、库存调整和生产异常的流程审批仍按所属审批合同填写意见。权限、版本、幂等、终态及事实边界保持原合同。两端字段与空值展示见[任务填写规则](../../docs/design/ui-design/交互设计说明.md#task-action-input)。
 
 | 方法 | 中文名称 | 用途 |
 | --- | --- | --- |
@@ -1531,7 +1504,7 @@ PMC / 老板 / super admin 的催办能力不等于附件写权。其它 owner �
 
 `quality.get_quality_inspection / list_quality_inspections` 增加只读 `unit_id / unit_name / unit_precision` 来源投影，供质检处置填写数量；这三个值不是可写快照。
 
-完整口径见[业务公式与计算口径](../../docs/product/业务公式与计算口径.md#计量单位与数量精度--units-and-quantity-precision)。
+完整口径见[业务公式与计算口径](../../docs/business/业务公式与计算口径.md#计量单位与数量精度--units-and-quantity-precision)。
 
 **客户、供应商和联系人**
 
@@ -1614,16 +1587,19 @@ SKU 使用 `create_product_sku / update_product_sku / get_product_sku / list_pro
 | `boss_review_engineering_material_request` | 老板审核工程物料申请 | 老板审核工程物料申请，用于销售订单的对应办理或核对。 |
 | `cancel_sales_order` | 取消销售订单 | 按当前状态和关联约束取消销售订单，保留业务追溯。 |
 | `close_sales_order` | 关闭销售订单 | 关闭销售订单，用于销售订单的对应办理或核对。 |
+| `confirm_delivery_change` | 确认销售订单余量改期 | 按已核对的最新待交量确认新交期，或按当前事实结束失效申请。 |
 | `export_sales_orders` | 导出销售订单 | 在一个只读数据库快照中返回完整筛选结果，超限时拒绝整次导出。 |
 | `finance_review_engineering_material_request` | 财务审核工程物料申请 | 财务审核工程物料申请，用于销售订单的对应办理或核对。 |
 | `get_delivery_progress` | 查看交付进度 | 按准确销售订单读取逐行交付数量及本单办理摘要。 |
 | `get_engineering_material_request` | 查看工程物料申请 | 读取工程物料申请详情，供业务核对。 |
 | `get_sales_order` | 查看销售订单 | 读取销售订单详情，供业务核对。 |
+| `list_delivery_changes` | 查看销售订单余量改期 | 分页读取一条销售明细的改期记录和当前承诺。 |
 | `list_engineering_material_requests` | 查询工程物料申请 | 读取工程物料申请，供列表查询、引用和追溯。 |
 | `list_sales_order_items` | 查询销售订单明细 | 读取销售订单明细，供列表查询、引用和追溯。 |
 | `list_sales_order_summary_filter_options` | 查询销售汇总筛选名单 | 按汇总查看权限读取有明细的订单所关联的客户及跟单人。 |
 | `list_sales_order_summary` | 查询销售订单汇总 | 读取销售订单汇总，供列表查询、引用和追溯。 |
 | `list_sales_orders` | 查询销售订单 | 读取销售订单，供列表查询、引用和追溯。 |
+| `request_delivery_change` | 申请销售订单余量改期 | 为已生效销售订单的未交明细提交新交期、原因和客户确认依据。 |
 | `save_sales_order_engineering` | 保存销售订单工程资料 | 保存工程产品与 BOM 关联；`complete=true` 校验全部有效订单行、启用 BOM 并保留制造内容指纹，另需 `bom.activate` 权限。订单生效后同事务冻结用料并送老板审核。 |
 | `save_sales_order_with_items` | 保存销售订单与明细 | 保存销售订单与明细的当前编辑内容，由正式入口检查业务约束。 |
 | `submit_engineering_material_request` | 提交工程物料申请 | 提交工程物料申请，用于销售订单的对应办理或核对。 |
@@ -1633,6 +1609,16 @@ SKU 使用 `create_product_sku / update_product_sku / get_product_sku / list_pro
 交付进度要求销售模块可读及 `sales_order.read`、`sales_order_item.read`。请求传正整数订单 `id`，响应以 `order_id` 标明来源。明细按 `limit/offset` 分页，默认 20 行、最多 100 行。实际出货和待交按产品行和单位展示。
 
 销售单办理摘要需要任务读取能力。跨岗摘要显示相关业务环节、状态、负责岗位、办理人和日期。任务原题和原因沿用任务可见范围。
+
+**余量改期**
+
+三个改期接口校验订单和明细的真实关联，要求 `sales_order.read`、`sales_order_item.read` 及可读的销售模块。申请另需 `sales_order.update`，确认另需 `sales_order.delivery_change.confirm` 且确认账号与申请账号不同。写入要求销售模块启用。使用客户配置的环境以已激活修订和账号权限共同判定。记录从较新的申请开始分页，默认 10 条、最多 50 条。
+
+提交时发送 `expected_current_date`、`expected_remaining_quantity` 和唯一的 `request_key`。交期按业务日 `YYYY-MM-DD` 提交和读取，原承诺缺失或需要核对时返回空字符串。数量使用十进制字符串。每行同时最多一条待确认申请。同一键重试要求原经办人及原输入一致。
+
+确认时根据最新 `line.delivery_change_outcome` 和 `line.unshipped_quantity` 提交预期结果和待交量。期间再次出货时按最新余量确认。已交齐、来源关闭、原先已发货被冲正或待交量扩大时结束申请并保留原因对应的结果状态。旧视图因数量或结果变化被拒绝，刷新后核对再办理。已办理的申请只向原确认人重放同一结果。
+
+销售明细原 `planned_delivery_date` 沿用原计划字段。读取中的 `original_delivery_date` 在明细未设日期时取原整单交期，`current_delivery_date` 投影当前待交承诺。交付进度和看板按当前待交承诺显示及判断逾期，冲正导致承诺范围待核对时以空日期和 `delivery_date_requires_review` 标明。
 
 `list_sales_orders` 可选 `bom_id` 正整数筛选，用销售明细 `bom_id` 的真实关联查找使用某一 BOM 的订单；分页、总数及状态计数使用同一条件。BOM 的手填 `source_order_no` 不参与关联判断；`lifecycle_scope=all` 可追溯历史订单。
 
@@ -4934,586 +4920,6 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 样例依据：[TestJsonrpcDispatcher_AdminEffectiveRoleAccessPreviewsPermissionDraftWithoutSaving](../internal/service/jsonrpc_admin_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
-#### 查看帮助章节 `admin.help_chapter`
-
-##### 请求参数
-
-**顶层字段**
-
-| 字段 | 类型 | 必填条件 | 说明 |
-| --- | --- | --- | --- |
-| `document_id` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "document_id")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-
-对象引用、权限、状态和并发版本由后端校验。
-
-```json
-{
-  "jsonrpc": "2.0",
-  "method": "help_chapter",
-  "params": {},
-  "id": "rpc-demo-admin.help_chapter"
-}
-```
-
-##### 返回结果
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.code` | integer | 成功为 0；错误复用正式码表。 |
-| `result.message` | string | 业务结果提示。 |
-| `result.data` | object / null | 当前方法的返回内容。 |
-
-**顶层字段**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.can_edit` | boolean | 依据：`server/internal/biz/help_content.go#HelpChapterView.CanEdit`。 |
-| `result.data.can_publish` | boolean | 依据：`server/internal/biz/help_content.go#HelpChapterView.CanPublish`。 |
-| `result.data.can_respond` | boolean | 依据：`server/internal/biz/help_content.go#HelpChapterView.CanRespond`。 |
-| `result.data.document` | object | 依据：`server/internal/biz/help_content.go#HelpChapterView.Document`。 |
-
-**`document`**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.document.book` | string | 依据：`server/internal/biz/help_content.go#HelpDocument.Book`。 |
-| `result.data.document.can_edit` | boolean | 依据：`server/internal/biz/help_content.go#HelpDocument.CanEdit`。 |
-| `result.data.document.can_publish` | boolean | 依据：`server/internal/biz/help_content.go#HelpDocument.CanPublish`。 |
-| `result.data.document.id` | string | 依据：`server/internal/biz/help_content.go#HelpDocument.ID`。 |
-| `result.data.document.path` | string | 依据：`server/internal/biz/help_content.go#HelpDocument.Path`。 |
-| `result.data.document.roles` | array &#124; null | 依据：`server/internal/biz/help_content.go#HelpDocument.Roles`。 |
-| `result.data.document.roles[]` | string | 依据：`server/internal/biz/help_content.go#HelpDocument.Roles`。 |
-| `result.data.document.source_hash` | string | 依据：`server/internal/biz/help_content.go#HelpDocument.SourceHash`。 |
-| `result.data.document.supplement` | boolean | 依据：`server/internal/biz/help_content.go#HelpDocument.Supplement`。 |
-| `result.data.document.title` | string | 依据：`server/internal/biz/help_content.go#HelpDocument.Title`。 |
-
-**顶层字段**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.feedback` | array &#124; null | 依据：`server/internal/biz/help_content.go#HelpChapterView.Feedback`。 |
-| `result.data.feedback[]` | object | 依据：`server/internal/biz/help_content.go#HelpChapterView.Feedback`。 |
-
-**`feedback[]`**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.feedback[].actor_name` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.ActorName`。 |
-| `result.data.feedback[].created_at` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.CreatedAt`。 |
-| `result.data.feedback[].document_id` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.DocumentID`。 |
-| `result.data.feedback[].document_title` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.DocumentTitle`。 |
-| `result.data.feedback[].id` | integer | 依据：`server/internal/biz/help_content.go#HelpFeedback.ID`。 |
-| `result.data.feedback[].message` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.Message`。 |
-| `result.data.feedback[].published_version` | integer | 依据：`server/internal/biz/help_content.go#HelpFeedback.PublishedVersion`。 |
-| `result.data.feedback[].quote` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.Quote`。 |
-| `result.data.feedback[].responded_at` | string &#124; null | 依据：`server/internal/biz/help_content.go#HelpFeedback.RespondedAt`。 |
-| `result.data.feedback[].responded_by` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.RespondedBy`。 |
-| `result.data.feedback[].response` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.Response`。 |
-| `result.data.feedback[].source_hash` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.SourceHash`。 |
-
-**顶层字段**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.history` | array &#124; null | 依据：`server/internal/biz/help_content.go#HelpChapterView.History`。 |
-| `result.data.history[]` | object | 依据：`server/internal/biz/help_content.go#HelpChapterView.History`。 |
-
-**`history[]`**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.history[].action` | string | 依据：`server/internal/biz/help_content.go#HelpRevision.Action`。 |
-| `result.data.history[].actor_name` | string | 依据：`server/internal/biz/help_content.go#HelpRevision.ActorName`。 |
-| `result.data.history[].created_at` | string | 依据：`server/internal/biz/help_content.go#HelpRevision.CreatedAt`。 |
-| `result.data.history[].markdown` | string | 依据：`server/internal/biz/help_content.go#HelpRevision.Markdown`。 |
-| `result.data.history[].restored_from` | integer | 依据：`server/internal/biz/help_content.go#HelpRevision.RestoredFrom`。 |
-| `result.data.history[].source_hash` | string | 依据：`server/internal/biz/help_content.go#HelpRevision.SourceHash`。 |
-| `result.data.history[].summary` | string | 依据：`server/internal/biz/help_content.go#HelpRevision.Summary`。 |
-| `result.data.history[].version` | integer | 依据：`server/internal/biz/help_content.go#HelpRevision.Version`。 |
-
-**顶层字段**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.supplement` | object | 依据：`server/internal/biz/help_content.go#HelpChapterView.Supplement`。 |
-
-**`supplement`**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.supplement.document_id` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.DocumentID`。 |
-| `result.data.supplement.draft_markdown` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.DraftMarkdown`。 |
-| `result.data.supplement.markdown` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.Markdown`。 |
-| `result.data.supplement.published_at` | string &#124; null | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedAt`。 |
-| `result.data.supplement.published_by` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedBy`。 |
-| `result.data.supplement.published_version` | integer | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedVersion`。 |
-| `result.data.supplement.source_hash` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.SourceHash`。 |
-| `result.data.supplement.version` | integer | 依据：`server/internal/biz/help_content.go#HelpSupplement.Version`。 |
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "rpc-demo-admin.help_chapter",
-  "result": {
-    "code": 0,
-    "message": "OK",
-    "data": {
-      "can_edit": false,
-      "can_publish": false,
-      "can_respond": false,
-      "document": {
-        "book": "DEMO",
-        "can_edit": false,
-        "can_publish": false,
-        "id": "DEMO",
-        "path": "DEMO",
-        "roles": [],
-        "source_hash": "DEMO",
-        "supplement": false,
-        "title": "DEMO"
-      },
-      "feedback": [],
-      "history": [],
-      "supplement": {
-        "document_id": "DEMO",
-        "draft_markdown": "DEMO",
-        "markdown": "DEMO",
-        "published_at": "DEMO",
-        "published_by": "DEMO",
-        "published_version": 1,
-        "source_hash": "DEMO",
-        "version": 1
-      }
-    }
-  }
-}
-```
-
-样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。
-
-#### 查询帮助目录 `admin.help_content`
-
-##### 请求参数
-
-
-此方法不读取业务参数；示例使用空对象。
-
-```json
-{
-  "jsonrpc": "2.0",
-  "method": "help_content",
-  "params": {},
-  "id": "rpc-demo-admin.help_content"
-}
-```
-
-##### 返回结果
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.code` | integer | 成功为 0；错误复用正式码表。 |
-| `result.message` | string | 业务结果提示。 |
-| `result.data` | object / null | 当前方法的返回内容。 |
-
-**顶层字段**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.documents` | array &#124; null | 依据：`server/internal/biz/help_content.go#HelpContentView.Documents`。 |
-| `result.data.documents[]` | object | 依据：`server/internal/biz/help_content.go#HelpContentView.Documents`。 |
-
-**`documents[]`**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.documents[].book` | string | 依据：`server/internal/biz/help_content.go#HelpDocument.Book`。 |
-| `result.data.documents[].can_edit` | boolean | 依据：`server/internal/biz/help_content.go#HelpDocument.CanEdit`。 |
-| `result.data.documents[].can_publish` | boolean | 依据：`server/internal/biz/help_content.go#HelpDocument.CanPublish`。 |
-| `result.data.documents[].id` | string | 依据：`server/internal/biz/help_content.go#HelpDocument.ID`。 |
-| `result.data.documents[].path` | string | 依据：`server/internal/biz/help_content.go#HelpDocument.Path`。 |
-| `result.data.documents[].roles` | array &#124; null | 依据：`server/internal/biz/help_content.go#HelpDocument.Roles`。 |
-| `result.data.documents[].roles[]` | string | 依据：`server/internal/biz/help_content.go#HelpDocument.Roles`。 |
-| `result.data.documents[].source_hash` | string | 依据：`server/internal/biz/help_content.go#HelpDocument.SourceHash`。 |
-| `result.data.documents[].supplement` | boolean | 依据：`server/internal/biz/help_content.go#HelpDocument.Supplement`。 |
-| `result.data.documents[].title` | string | 依据：`server/internal/biz/help_content.go#HelpDocument.Title`。 |
-
-**顶层字段**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.published` | array &#124; null | 依据：`server/internal/biz/help_content.go#HelpContentView.Published`。 |
-| `result.data.published[]` | object | 依据：`server/internal/biz/help_content.go#HelpContentView.Published`。 |
-
-**`published[]`**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.published[].document_id` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.DocumentID`。 |
-| `result.data.published[].draft_markdown` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.DraftMarkdown`。 |
-| `result.data.published[].markdown` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.Markdown`。 |
-| `result.data.published[].published_at` | string &#124; null | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedAt`。 |
-| `result.data.published[].published_by` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedBy`。 |
-| `result.data.published[].published_version` | integer | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedVersion`。 |
-| `result.data.published[].source_hash` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.SourceHash`。 |
-| `result.data.published[].version` | integer | 依据：`server/internal/biz/help_content.go#HelpSupplement.Version`。 |
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "rpc-demo-admin.help_content",
-  "result": {
-    "code": 0,
-    "message": "OK",
-    "data": {
-      "documents": [],
-      "published": []
-    }
-  }
-}
-```
-
-样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。
-
-#### 提交帮助纠错 `admin.help_feedback_create`
-
-##### 请求参数
-
-**顶层字段**
-
-| 字段 | 类型 | 必填条件 | 说明 |
-| --- | --- | --- | --- |
-| `document_id` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "document_id")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `message` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "message")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `published_version` | integer | 按业务条件 | 解析器 `helpInteger`；调用 `helpInteger(pm, "published_version")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `quote` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "quote")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `request_key` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "request_key")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `source_hash` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "source_hash")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-
-对象引用、权限、状态和并发版本由后端校验。
-
-```json
-{
-  "jsonrpc": "2.0",
-  "method": "help_feedback_create",
-  "params": {},
-  "id": "rpc-demo-admin.help_feedback_create"
-}
-```
-
-##### 返回结果
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.code` | integer | 成功为 0；错误复用正式码表。 |
-| `result.message` | string | 业务结果提示。 |
-| `result.data` | object / null | 当前方法的返回内容。 |
-
-**顶层字段**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.actor_name` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.ActorName`。 |
-| `result.data.created_at` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.CreatedAt`。 |
-| `result.data.document_id` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.DocumentID`。 |
-| `result.data.document_title` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.DocumentTitle`。 |
-| `result.data.id` | integer | 依据：`server/internal/biz/help_content.go#HelpFeedback.ID`。 |
-| `result.data.message` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.Message`。 |
-| `result.data.published_version` | integer | 依据：`server/internal/biz/help_content.go#HelpFeedback.PublishedVersion`。 |
-| `result.data.quote` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.Quote`。 |
-| `result.data.responded_at` | string &#124; null | 依据：`server/internal/biz/help_content.go#HelpFeedback.RespondedAt`。 |
-| `result.data.responded_by` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.RespondedBy`。 |
-| `result.data.response` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.Response`。 |
-| `result.data.source_hash` | string | 依据：`server/internal/biz/help_content.go#HelpFeedback.SourceHash`。 |
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "rpc-demo-admin.help_feedback_create",
-  "result": {
-    "code": 0,
-    "message": "OK",
-    "data": {
-      "actor_name": "DEMO",
-      "created_at": "DEMO",
-      "document_id": "DEMO",
-      "document_title": "DEMO",
-      "id": 1,
-      "message": "DEMO",
-      "published_version": 1,
-      "quote": "DEMO",
-      "responded_at": "DEMO",
-      "responded_by": "DEMO",
-      "response": "DEMO",
-      "source_hash": ""
-    }
-  }
-}
-```
-
-样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。
-
-#### 回复帮助纠错 `admin.help_feedback_respond`
-
-##### 请求参数
-
-**顶层字段**
-
-| 字段 | 类型 | 必填条件 | 说明 |
-| --- | --- | --- | --- |
-| `document_id` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "document_id")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `feedback_id` | integer | 按业务条件 | 解析器 `helpInteger`；调用 `helpInteger(pm, "feedback_id")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `response` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "response")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-
-对象引用、权限、状态和并发版本由后端校验。
-
-```json
-{
-  "jsonrpc": "2.0",
-  "method": "help_feedback_respond",
-  "params": {},
-  "id": "rpc-demo-admin.help_feedback_respond"
-}
-```
-
-##### 返回结果
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.code` | integer | 成功为 0；错误复用正式码表。 |
-| `result.message` | string | 业务结果提示。 |
-| `result.data` | object / null | 当前方法的返回内容。 |
-
-**顶层字段**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.saved` | boolean | 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "rpc-demo-admin.help_feedback_respond",
-  "result": {
-    "code": 0,
-    "message": "OK",
-    "data": {
-      "saved": true
-    }
-  }
-}
-```
-
-样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。
-
-#### 发布帮助补充 `admin.help_supplement_publish`
-
-##### 请求参数
-
-**顶层字段**
-
-| 字段 | 类型 | 必填条件 | 说明 |
-| --- | --- | --- | --- |
-| `document_id` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "document_id")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `expected_version` | integer | 按业务条件 | 解析器 `helpInteger`；调用 `helpInteger(pm, "expected_version")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `summary` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "summary")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-
-对象引用、权限、状态和并发版本由后端校验。
-
-```json
-{
-  "jsonrpc": "2.0",
-  "method": "help_supplement_publish",
-  "params": {
-    "expected_version": 1
-  },
-  "id": "rpc-demo-admin.help_supplement_publish"
-}
-```
-
-##### 返回结果
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.code` | integer | 成功为 0；错误复用正式码表。 |
-| `result.message` | string | 业务结果提示。 |
-| `result.data` | object / null | 当前方法的返回内容。 |
-
-**顶层字段**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.document_id` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.DocumentID`。 |
-| `result.data.draft_markdown` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.DraftMarkdown`。 |
-| `result.data.markdown` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.Markdown`。 |
-| `result.data.published_at` | string &#124; null | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedAt`。 |
-| `result.data.published_by` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedBy`。 |
-| `result.data.published_version` | integer | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedVersion`。 |
-| `result.data.source_hash` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.SourceHash`。 |
-| `result.data.version` | integer | 依据：`server/internal/biz/help_content.go#HelpSupplement.Version`。 |
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "rpc-demo-admin.help_supplement_publish",
-  "result": {
-    "code": 0,
-    "message": "OK",
-    "data": {
-      "document_id": "DEMO",
-      "draft_markdown": "DEMO",
-      "markdown": "DEMO",
-      "published_at": "DEMO",
-      "published_by": "DEMO",
-      "published_version": 1,
-      "source_hash": "",
-      "version": 0
-    }
-  }
-}
-```
-
-样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。
-
-#### 恢复帮助补充版本 `admin.help_supplement_restore`
-
-##### 请求参数
-
-**顶层字段**
-
-| 字段 | 类型 | 必填条件 | 说明 |
-| --- | --- | --- | --- |
-| `document_id` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "document_id")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `expected_version` | integer | 按业务条件 | 解析器 `helpInteger`；调用 `helpInteger(pm, "expected_version")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `restore_version` | integer | 按业务条件 | 解析器 `helpInteger`；调用 `helpInteger(pm, "restore_version")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `summary` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "summary")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-
-对象引用、权限、状态和并发版本由后端校验。
-
-```json
-{
-  "jsonrpc": "2.0",
-  "method": "help_supplement_restore",
-  "params": {
-    "expected_version": 1
-  },
-  "id": "rpc-demo-admin.help_supplement_restore"
-}
-```
-
-##### 返回结果
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.code` | integer | 成功为 0；错误复用正式码表。 |
-| `result.message` | string | 业务结果提示。 |
-| `result.data` | object / null | 当前方法的返回内容。 |
-
-**顶层字段**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.document_id` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.DocumentID`。 |
-| `result.data.draft_markdown` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.DraftMarkdown`。 |
-| `result.data.markdown` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.Markdown`。 |
-| `result.data.published_at` | string &#124; null | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedAt`。 |
-| `result.data.published_by` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedBy`。 |
-| `result.data.published_version` | integer | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedVersion`。 |
-| `result.data.source_hash` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.SourceHash`。 |
-| `result.data.version` | integer | 依据：`server/internal/biz/help_content.go#HelpSupplement.Version`。 |
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "rpc-demo-admin.help_supplement_restore",
-  "result": {
-    "code": 0,
-    "message": "OK",
-    "data": {
-      "document_id": "DEMO",
-      "draft_markdown": "DEMO",
-      "markdown": "DEMO",
-      "published_at": "DEMO",
-      "published_by": "DEMO",
-      "published_version": 1,
-      "source_hash": "",
-      "version": 0
-    }
-  }
-}
-```
-
-样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。
-
-#### 保存帮助补充草稿 `admin.help_supplement_save`
-
-##### 请求参数
-
-**顶层字段**
-
-| 字段 | 类型 | 必填条件 | 说明 |
-| --- | --- | --- | --- |
-| `document_id` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "document_id")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `expected_version` | integer | 按业务条件 | 解析器 `helpInteger`；调用 `helpInteger(pm, "expected_version")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `markdown` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "markdown")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-| `summary` | string | 按业务条件 | 解析器 `helpString`；调用 `helpString(pm, "summary")`。 依据：`server/internal/service/jsonrpc_help_content.go#jsonrpcDispatcher.helpContentResult`。 |
-
-对象引用、权限、状态和并发版本由后端校验。
-
-```json
-{
-  "jsonrpc": "2.0",
-  "method": "help_supplement_save",
-  "params": {
-    "expected_version": 1
-  },
-  "id": "rpc-demo-admin.help_supplement_save"
-}
-```
-
-##### 返回结果
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.code` | integer | 成功为 0；错误复用正式码表。 |
-| `result.message` | string | 业务结果提示。 |
-| `result.data` | object / null | 当前方法的返回内容。 |
-
-**顶层字段**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.document_id` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.DocumentID`。 |
-| `result.data.draft_markdown` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.DraftMarkdown`。 |
-| `result.data.markdown` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.Markdown`。 |
-| `result.data.published_at` | string &#124; null | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedAt`。 |
-| `result.data.published_by` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedBy`。 |
-| `result.data.published_version` | integer | 依据：`server/internal/biz/help_content.go#HelpSupplement.PublishedVersion`。 |
-| `result.data.source_hash` | string | 依据：`server/internal/biz/help_content.go#HelpSupplement.SourceHash`。 |
-| `result.data.version` | integer | 依据：`server/internal/biz/help_content.go#HelpSupplement.Version`。 |
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "rpc-demo-admin.help_supplement_save",
-  "result": {
-    "code": 0,
-    "message": "OK",
-    "data": {
-      "document_id": "DEMO",
-      "draft_markdown": "DEMO",
-      "markdown": "DEMO",
-      "published_at": "DEMO",
-      "published_by": "DEMO",
-      "published_version": 1,
-      "source_hash": "",
-      "version": 0
-    }
-  }
-}
-```
-
-样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。
-
 #### 查看法律声明状态 `admin.legal_notice_status`
 
 ##### 请求参数
@@ -5779,6 +5185,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.erp_preferences.appearance.accent` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.density` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.formDisplay` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
+| `result.data.erp_preferences.appearance.listOperationLayout` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.tableLines` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.theme_mode` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 
@@ -5889,6 +5296,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "accent": "purple",
           "density": "compact",
           "formDisplay": "all",
+          "listOperationLayout": "top",
           "tableLines": "grid",
           "theme_mode": "dark"
         },
@@ -5926,63 +5334,6 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 样例依据：[TestRPCDocumentedExamples](../internal/service/jsonrpc_documented_examples_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
 执行核对入口：[TestRPCDocumentedExamples/admin.me](../internal/service/jsonrpc_documented_examples_test.go)；实际执行状态读取对应源码身份的原始回执。
-
-#### 查看项目手册 `admin.project_manuals`
-
-##### 请求参数
-
-
-此方法不读取业务参数；示例使用空对象。
-
-```json
-{
-  "jsonrpc": "2.0",
-  "method": "project_manuals",
-  "params": {},
-  "id": "rpc-demo-admin.project_manuals"
-}
-```
-
-##### 返回结果
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.code` | integer | 成功为 0；错误复用正式码表。 |
-| `result.message` | string | 业务结果提示。 |
-| `result.data` | object / null | 当前方法的返回内容。 |
-
-**顶层字段**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.manuals` | array | 依据：`server/internal/service/jsonrpc_project_manuals.go#jsonrpcDispatcher.projectManualsResult`。 |
-| `result.data.manuals[]` | object | 依据：`server/internal/service/jsonrpc_project_manuals.go#jsonrpcDispatcher.projectManualsResult`。 |
-
-**`manuals[]`**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `result.data.manuals[].key` | string | 依据：`server/internal/service/jsonrpc_project_manuals.go#jsonrpcDispatcher.projectManualsResult`。 |
-| `result.data.manuals[].markdown` | string | 依据：`server/internal/service/jsonrpc_project_manuals.go#jsonrpcDispatcher.projectManualsResult`。 |
-| `result.data.manuals[].source_hash` | string | 依据：`server/internal/service/jsonrpc_project_manuals.go#jsonrpcDispatcher.projectManualsResult`。 |
-| `result.data.manuals[].summary` | string | 依据：`server/internal/service/jsonrpc_project_manuals.go#jsonrpcDispatcher.projectManualsResult`。 |
-| `result.data.manuals[].title` | string | 依据：`server/internal/service/jsonrpc_project_manuals.go#jsonrpcDispatcher.projectManualsResult`。 |
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": "rpc-demo-admin.project_manuals",
-  "result": {
-    "code": 0,
-    "message": "OK",
-    "data": {
-      "manuals": []
-    }
-  }
-}
-```
-
-样例依据：[TestProjectManualsRPCNeverAcceptsRequestedRoleOrFileAccess](../internal/service/jsonrpc_project_manuals_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
 #### 查询角色权限选项 `admin.rbac_options`
 
@@ -6227,56 +5578,18 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
       ],
       "permissions": [
         {
-          "action": "edit",
+          "action": "read",
           "assignable": true,
           "builtin": true,
           "class": "business",
           "description": "",
           "id": 0,
-          "module": "help",
-          "module_name": "帮助与企业补充",
-          "name": "编辑业务手册企业补充",
+          "module": "warehouse",
+          "module_name": "仓储",
+          "name": "查看库存",
           "non_production_only": false,
-          "permission_key": "help.business.edit",
-          "resource": "business",
-          "usage": {
-            "backend_methods": [
-              {
-                "domain": "admin",
-                "method": "help_chapter"
-              }
-            ],
-            "backend_only": false,
-            "conditions": [
-              "仍须具备所在章节阅读权限；正式手册正文不受编辑影响"
-            ],
-            "pages": [
-              {
-                "backend_methods": [
-                  {
-                    "domain": "admin",
-                    "method": "help_chapter"
-                  }
-                ],
-                "conditions": [
-                  "仍须具备所在章节阅读权限；正式手册正文不受编辑影响"
-                ],
-                "control_key": "help.business.edit",
-                "control_name": "维护企业补充",
-                "control_type": "button",
-                "effect": "按对应手册维护企业补充和处理纠错",
-                "key": "help-center",
-                "name": "帮助中心",
-                "path": "/erp/help-center",
-                "required_all": [],
-                "required_any": [],
-                "section_key": "enterprise-supplement",
-                "section_name": "企业补充"
-              }
-            ],
-            "required_all": [],
-            "required_any": []
-          }
+          "permission_key": "warehouse.inventory.read",
+          "resource": "inventory"
         }
       ],
       "roles": [
@@ -6294,12 +5607,6 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "non_production_only": false,
           "permission_policy": {
             "assignable_permissions": [
-              "help.business.edit",
-              "help.business.publish",
-              "help.administration.edit",
-              "help.administration.publish",
-              "help.operations.edit",
-              "help.operations.publish",
               "erp.workbench.read",
               "erp.business_dashboard.read",
               "erp.print_template.read",
@@ -6884,6 +6191,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `accent` | string | 条件必填（accent 有值） | 拒绝条件：“!ok”。 依据：`server/internal/service/jsonrpc_dispatch_admin.go#jsonrpcDispatcher.handleAdmin`。 |
 | `density` | string | 条件必填（density 有值） | 拒绝条件：“!ok”。 依据：`server/internal/service/jsonrpc_dispatch_admin.go#jsonrpcDispatcher.handleAdmin`。 |
 | `formDisplay` | string | 条件必填（formDisplay 有值） | 拒绝条件：“!ok”。 依据：`server/internal/service/jsonrpc_dispatch_admin.go#jsonrpcDispatcher.handleAdmin`。 |
+| `listOperationLayout` | string | 条件必填（listOperationLayout 有值） | 拒绝条件：“!ok”。 依据：`server/internal/service/jsonrpc_dispatch_admin.go#jsonrpcDispatcher.handleAdmin`。 |
 | `tableLines` | string | 条件必填（tableLines 有值） | 拒绝条件：“!ok”。 依据：`server/internal/service/jsonrpc_dispatch_admin.go#jsonrpcDispatcher.handleAdmin`。 |
 | `theme_mode` | string | 条件必填（theme_mode 有值） | 拒绝条件：“!ok”。 依据：`server/internal/service/jsonrpc_dispatch_admin.go#jsonrpcDispatcher.handleAdmin`。 |
 
@@ -6895,7 +6203,8 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
   "method": "set_erp_appearance",
   "params": {
     "accent": "green",
-    "formDisplay": "section"
+    "formDisplay": "section",
+    "listOperationLayout": "side"
   },
   "id": "rpc-demo-admin.set_erp_appearance"
 }
@@ -6928,6 +6237,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.erp_preferences.appearance.accent` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.density` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.formDisplay` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
+| `result.data.erp_preferences.appearance.listOperationLayout` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.tableLines` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.theme_mode` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 
@@ -6951,6 +6261,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "accent": "green",
           "density": "compact",
           "formDisplay": "section",
+          "listOperationLayout": "side",
           "tableLines": "grid",
           "theme_mode": "dark"
         },
@@ -7036,6 +6347,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.erp_preferences.appearance.accent` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.density` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.formDisplay` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
+| `result.data.erp_preferences.appearance.listOperationLayout` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.tableLines` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.theme_mode` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 
@@ -7381,12 +6693,6 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "non_production_only": false,
         "permission_policy": {
           "assignable_permissions": [
-            "help.business.edit",
-            "help.business.publish",
-            "help.administration.edit",
-            "help.administration.publish",
-            "help.operations.edit",
-            "help.operations.publish",
             "erp.workbench.read",
             "erp.business_dashboard.read",
             "erp.print_template.read",
@@ -8620,6 +7926,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.erp_preferences.appearance.accent` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.density` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.formDisplay` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
+| `result.data.erp_preferences.appearance.listOperationLayout` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.tableLines` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.theme_mode` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 
@@ -8923,6 +8230,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.erp_preferences.appearance.accent` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.density` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.formDisplay` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
+| `result.data.erp_preferences.appearance.listOperationLayout` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.tableLines` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.theme_mode` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 
@@ -9329,6 +8637,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.erp_preferences.appearance.accent` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.density` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.formDisplay` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
+| `result.data.erp_preferences.appearance.listOperationLayout` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.tableLines` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 | `result.data.erp_preferences.appearance.theme_mode` | string | 依据：`server/internal/service/jsonrpc_permissions.go#adminERPPreferencesToMap`。 |
 
@@ -10722,8 +10031,11 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `result.data.row.line.customer_product_no` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.CustomerProductNo`。 |
+| `result.data.row.line.delivery_change_pending` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.DeliveryChangePending`。 |
+| `result.data.row.line.delivery_date_requires_review` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.DeliveryDateRequiresReview`。 |
 | `result.data.row.line.delivery_status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.DeliveryStatus`。 |
 | `result.data.row.line.line_no` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.LineNo`。 |
+| `result.data.row.line.original_due_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.OriginalDueDate`。 |
 | `result.data.row.line.remaining_quantity` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.RemainingQuantity`。 |
 | `result.data.row.line.sales_order_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.OrderID`。 |
 
@@ -11381,8 +10693,11 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `result.data.rows[].line.customer_product_no` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.CustomerProductNo`。 |
+| `result.data.rows[].line.delivery_change_pending` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.DeliveryChangePending`。 |
+| `result.data.rows[].line.delivery_date_requires_review` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.DeliveryDateRequiresReview`。 |
 | `result.data.rows[].line.delivery_status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.DeliveryStatus`。 |
 | `result.data.rows[].line.line_no` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.LineNo`。 |
+| `result.data.rows[].line.original_due_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.OriginalDueDate`。 |
 | `result.data.rows[].line.remaining_quantity` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.RemainingQuantity`。 |
 | `result.data.rows[].line.sales_order_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.OrderID`。 |
 
@@ -59756,6 +59071,138 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。
 
+#### 确认销售订单余量改期 `sales_order.confirm_delivery_change`
+
+##### 请求参数
+
+**顶层字段**
+
+| 字段 | 类型 | 必填条件 | 说明 |
+| --- | --- | --- | --- |
+| `change_id` | integer | 必填 | 解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "change_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!idOK &#124;&#124; !expectedOK &#124;&#124; !outcomeOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `expected_outcome` | string | 必填 | 拒绝条件：“!idOK &#124;&#124; !expectedOK &#124;&#124; !outcomeOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `expected_remaining_quantity` | string | 必填 | 解析器 `getRequiredJSONRPCNumeric20Scale6`；调用 `getRequiredJSONRPCNumeric20Scale6(pm, "expected_remaining_quantity")`。 十进制字符串，保留精度；不以 JSON 浮点数代替。 拒绝条件：“!idOK &#124;&#124; !expectedOK &#124;&#124; !outcomeOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `sales_order_id` | integer | 必填 | 解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "sales_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK &#124;&#124; !lineOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `sales_order_item_id` | integer | 必填 | 解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "sales_order_item_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK &#124;&#124; !lineOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+
+对象引用、权限、状态和并发版本由后端校验。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "confirm_delivery_change",
+  "params": {
+    "change_id": 13,
+    "expected_outcome": "confirmed",
+    "expected_remaining_quantity": "550",
+    "sales_order_id": 7,
+    "sales_order_item_id": 27
+  },
+  "id": "rpc-demo-sales_order.confirm_delivery_change"
+}
+```
+
+##### 返回结果
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.code` | integer | 成功为 0；错误复用正式码表。 |
+| `result.message` | string | 业务结果提示。 |
+| `result.data` | object / null | 当前方法的返回内容。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.change` | object | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.salesOrderDeliveryChangeMutationResult`。 |
+
+**`change`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.change.customer_evidence` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.new_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.previous_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.reason` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.requested_at` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.requested_by` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.requested_by_name` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.requested_remaining_quantity` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.reviewed_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.reviewed_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.reviewed_by_name` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.reviewed_remaining_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.sales_order_item_id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.status` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.line` | object | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.salesOrderDeliveryChangeMutationResult`。 |
+
+**`line`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.line.current_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.delivery_change_can_request` | boolean | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.delivery_change_outcome` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.delivery_date_requires_review` | boolean | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.latest_delivery_change_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.original_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.pending_delivery_change_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.sales_order_id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.shipped_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.unshipped_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "rpc-demo-sales_order.confirm_delivery_change",
+  "result": {
+    "code": 0,
+    "message": "OK",
+    "data": {
+      "change": {
+        "customer_evidence": "示例确认单 DC-001",
+        "id": 13,
+        "new_delivery_date": "2026-12-25",
+        "previous_delivery_date": "2026-12-15",
+        "reason": "客户要求余量延期交付",
+        "requested_at": 1796457600,
+        "requested_by": 3,
+        "requested_by_name": "示例跟单",
+        "requested_remaining_quantity": "600",
+        "reviewed_at": 1796461200,
+        "reviewed_by": 8,
+        "reviewed_by_name": "示例交付负责人",
+        "reviewed_remaining_quantity": "550",
+        "sales_order_item_id": 27,
+        "status": "confirmed"
+      },
+      "line": {
+        "current_delivery_date": "2026-12-25",
+        "delivery_change_can_request": true,
+        "delivery_change_outcome": "",
+        "delivery_date_requires_review": false,
+        "id": 27,
+        "latest_delivery_change_id": 13,
+        "original_delivery_date": "2026-12-15",
+        "pending_delivery_change_id": null,
+        "sales_order_id": 7,
+        "shipped_quantity": "450",
+        "unshipped_quantity": "550"
+      }
+    }
+  }
+}
+```
+
+样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。
+
 #### 导出销售订单 `sales_order.export_sales_orders`
 
 ##### 请求参数
@@ -60152,8 +59599,11 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `result.data.lines[].line.customer_product_no` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.CustomerProductNo`。 |
+| `result.data.lines[].line.delivery_change_pending` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.DeliveryChangePending`。 |
+| `result.data.lines[].line.delivery_date_requires_review` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.DeliveryDateRequiresReview`。 |
 | `result.data.lines[].line.delivery_status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.DeliveryStatus`。 |
 | `result.data.lines[].line.line_no` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.LineNo`。 |
+| `result.data.lines[].line.original_due_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.OriginalDueDate`。 |
 | `result.data.lines[].line.remaining_quantity` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.RemainingQuantity`。 |
 | `result.data.lines[].line.sales_order_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressLine.OrderID`。 |
 
@@ -60553,6 +60003,150 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 样例依据：[TestIntegrationSalesOrderReadPreservesAuthenticationAndPermissionBoundary](../internal/service/jsonrpc_integration_boundary_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
+#### 查看销售订单余量改期 `sales_order.list_delivery_changes`
+
+##### 请求参数
+
+**顶层字段**
+
+| 字段 | 类型 | 必填条件 | 说明 |
+| --- | --- | --- | --- |
+| `limit` | integer | 可选 | 解析器 `getOptionalWorkflowTaskBoardInteger`；调用 `getOptionalWorkflowTaskBoardInteger(pm, "limit", 10, 1)`。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `offset` | integer | 可选 | 解析器 `getOptionalWorkflowTaskBoardInteger`；调用 `getOptionalWorkflowTaskBoardInteger(pm, "offset", 0, 0)`。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `sales_order_id` | integer | 必填 | 解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "sales_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK &#124;&#124; !lineOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `sales_order_item_id` | integer | 必填 | 解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "sales_order_item_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK &#124;&#124; !lineOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+
+对象引用、权限、状态和并发版本由后端校验。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "list_delivery_changes",
+  "params": {
+    "limit": 10,
+    "offset": 0,
+    "sales_order_id": 7,
+    "sales_order_item_id": 27
+  },
+  "id": "rpc-demo-sales_order.list_delivery_changes"
+}
+```
+
+##### 返回结果
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.code` | integer | 成功为 0；错误复用正式码表。 |
+| `result.message` | string | 业务结果提示。 |
+| `result.data` | object / null | 当前方法的返回内容。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.changes` | array | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `result.data.changes[]` | object | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+
+**`changes[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.changes[].customer_evidence` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.changes[].id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.changes[].new_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.changes[].previous_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.changes[].reason` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.changes[].requested_at` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.changes[].requested_by` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.changes[].requested_by_name` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.changes[].requested_remaining_quantity` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.changes[].reviewed_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.changes[].reviewed_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.changes[].reviewed_by_name` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.changes[].reviewed_remaining_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.changes[].sales_order_item_id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.changes[].status` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.limit` | number | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `result.data.line` | object | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+
+**`line`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.line.current_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.delivery_change_can_request` | boolean | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.delivery_change_outcome` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.delivery_date_requires_review` | boolean | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.latest_delivery_change_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.original_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.pending_delivery_change_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.sales_order_id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.shipped_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.unshipped_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.offset` | number | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `result.data.total` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "rpc-demo-sales_order.list_delivery_changes",
+  "result": {
+    "code": 0,
+    "message": "OK",
+    "data": {
+      "changes": [
+        {
+          "customer_evidence": "示例确认单 DC-001",
+          "id": 13,
+          "new_delivery_date": "2026-12-25",
+          "previous_delivery_date": "2026-12-15",
+          "reason": "客户要求余量延期交付",
+          "requested_at": 1796457600,
+          "requested_by": 3,
+          "requested_by_name": "示例跟单",
+          "requested_remaining_quantity": "600",
+          "reviewed_at": null,
+          "reviewed_by": null,
+          "reviewed_by_name": "",
+          "reviewed_remaining_quantity": null,
+          "sales_order_item_id": 27,
+          "status": "pending"
+        }
+      ],
+      "limit": 10,
+      "line": {
+        "current_delivery_date": "2026-12-15",
+        "delivery_change_can_request": false,
+        "delivery_change_outcome": "confirmed",
+        "delivery_date_requires_review": false,
+        "id": 27,
+        "latest_delivery_change_id": 13,
+        "original_delivery_date": "2026-12-15",
+        "pending_delivery_change_id": 13,
+        "sales_order_id": 7,
+        "shipped_quantity": "400",
+        "unshipped_quantity": "600"
+      },
+      "offset": 0,
+      "total": 1
+    }
+  }
+}
+```
+
+样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。
+
 #### 查询工程物料申请 `sales_order.list_engineering_material_requests`
 
 ##### 请求参数
@@ -60752,23 +60346,30 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.sales_order_items[].bom_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].color_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].created_at` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].current_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].customer_product_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].delivery_change_can_request` | boolean | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].delivery_change_outcome` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].delivery_date_requires_review` | boolean | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].designer` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].import_source` | object &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].latest_delivery_change_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].line_no` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].line_status` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].note` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-| `result.data.sales_order_items[].order_category` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-| `result.data.sales_order_items[].ordered_quantity` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-| `result.data.sales_order_items[].planned_delivery_date` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-| `result.data.sales_order_items[].pre_shipment_sample_quantity` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-| `result.data.sales_order_items[].process_requirement` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 
 **`sales_order_items[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.sales_order_items[].order_category` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].ordered_quantity` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].original_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].pending_delivery_change_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].planned_delivery_date` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].pre_shipment_sample_quantity` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].process_requirement` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].product_code_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].product_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].product_image_attachment_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
@@ -60778,6 +60379,11 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.sales_order_items[].requested_product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].sales_order_id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].shipped_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+
+**`sales_order_items[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.sales_order_items[].unit_id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].unit_price` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].unshipped_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
@@ -60903,31 +60509,43 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.items[].color_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].created_at` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].currency` | string | 后端返回映射。 |
+| `result.data.items[].current_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].customer_name` | json | 后端返回映射。 |
 | `result.data.items[].customer_order_no` | string &#124; null | 后端返回映射。 |
 | `result.data.items[].customer_product_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.items[].delivery_change_can_request` | boolean | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.items[].delivery_change_outcome` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.items[].delivery_date_requires_review` | boolean | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].designer` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].import_source` | object &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-| `result.data.items[].lifecycle_status` | string | 后端返回映射。 |
-| `result.data.items[].line_no` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-| `result.data.items[].line_status` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-| `result.data.items[].note` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-| `result.data.items[].order_category` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.items[].latest_delivery_change_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 
 **`items[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.items[].lifecycle_status` | string | 后端返回映射。 |
+| `result.data.items[].line_no` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.items[].line_status` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.items[].note` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.items[].order_category` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].order_date` | integer | 后端返回映射。 |
 | `result.data.items[].order_no` | string | 后端返回映射。 |
 | `result.data.items[].ordered_quantity` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.items[].original_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.items[].pending_delivery_change_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].planned_delivery_date` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].pre_shipment_sample_quantity` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].process_requirement` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].product_code_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].product_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].product_image_attachment_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+
+**`items[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.items[].product_name_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].product_sku_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].production_quantity` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
@@ -60935,11 +60553,6 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.items[].sales_order_id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].sales_owner` | string &#124; null | 后端返回映射。 |
 | `result.data.items[].shipped_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-
-**`items[]`（续）**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
 | `result.data.items[].unit_id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.items[].unit_name` | string | 后端返回映射。 |
 | `result.data.items[].unit_price` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
@@ -61256,6 +60869,144 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 样例依据：[TestSalesOrderBOMTaskSourceFilterContract](../internal/service/jsonrpc_sales_order_bom_filter_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
+#### 申请销售订单余量改期 `sales_order.request_delivery_change`
+
+##### 请求参数
+
+**顶层字段**
+
+| 字段 | 类型 | 必填条件 | 说明 |
+| --- | --- | --- | --- |
+| `customer_evidence` | string | 必填 | 拒绝条件：“!expectedOK &#124;&#124; !currentOK &#124;&#124; !dateOK &#124;&#124; !reasonOK &#124;&#124; !evidenceOK &#124;&#124; !keyOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `expected_current_date` | string | 必填 | 拒绝条件：“!expectedOK &#124;&#124; !currentOK &#124;&#124; !dateOK &#124;&#124; !reasonOK &#124;&#124; !evidenceOK &#124;&#124; !keyOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `expected_remaining_quantity` | string | 必填 | 解析器 `getRequiredJSONRPCNumeric20Scale6`；调用 `getRequiredJSONRPCNumeric20Scale6(pm, "expected_remaining_quantity")`。 十进制字符串，保留精度；不以 JSON 浮点数代替。 拒绝条件：“!expectedOK &#124;&#124; !currentOK &#124;&#124; !dateOK &#124;&#124; !reasonOK &#124;&#124; !evidenceOK &#124;&#124; !keyOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `new_delivery_date` | string | 必填 | 拒绝条件：“!expectedOK &#124;&#124; !currentOK &#124;&#124; !dateOK &#124;&#124; !reasonOK &#124;&#124; !evidenceOK &#124;&#124; !keyOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `reason` | string | 必填 | 拒绝条件：“!expectedOK &#124;&#124; !currentOK &#124;&#124; !dateOK &#124;&#124; !reasonOK &#124;&#124; !evidenceOK &#124;&#124; !keyOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `request_key` | string | 必填 | 拒绝条件：“!expectedOK &#124;&#124; !currentOK &#124;&#124; !dateOK &#124;&#124; !reasonOK &#124;&#124; !evidenceOK &#124;&#124; !keyOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `sales_order_id` | integer | 必填 | 解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "sales_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK &#124;&#124; !lineOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+| `sales_order_item_id` | integer | 必填 | 解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "sales_order_item_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!orderOK &#124;&#124; !lineOK”。 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.handleSalesOrderDeliveryChange`。 |
+
+对象引用、权限、状态和并发版本由后端校验。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "request_delivery_change",
+  "params": {
+    "customer_evidence": "示例确认单 DC-001",
+    "expected_current_date": "2026-12-15",
+    "expected_remaining_quantity": "600",
+    "new_delivery_date": "2026-12-25",
+    "reason": "客户要求余量延期交付",
+    "request_key": "demo-sales-delivery-change-001",
+    "sales_order_id": 7,
+    "sales_order_item_id": 27
+  },
+  "id": "rpc-demo-sales_order.request_delivery_change"
+}
+```
+
+##### 返回结果
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.code` | integer | 成功为 0；错误复用正式码表。 |
+| `result.message` | string | 业务结果提示。 |
+| `result.data` | object / null | 当前方法的返回内容。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.change` | object | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.salesOrderDeliveryChangeMutationResult`。 |
+
+**`change`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.change.customer_evidence` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.new_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.previous_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.reason` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.requested_at` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.requested_by` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.requested_by_name` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.requested_remaining_quantity` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.reviewed_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.reviewed_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.reviewed_by_name` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.reviewed_remaining_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.sales_order_item_id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+| `result.data.change.status` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeToMap`。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.line` | object | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#jsonrpcDispatcher.salesOrderDeliveryChangeMutationResult`。 |
+
+**`line`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.line.current_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.delivery_change_can_request` | boolean | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.delivery_change_outcome` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.delivery_date_requires_review` | boolean | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.latest_delivery_change_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.original_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.pending_delivery_change_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.sales_order_id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.shipped_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+| `result.data.line.unshipped_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_delivery_change.go#salesOrderDeliveryChangeLineToMap`。 |
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "rpc-demo-sales_order.request_delivery_change",
+  "result": {
+    "code": 0,
+    "message": "OK",
+    "data": {
+      "change": {
+        "customer_evidence": "示例确认单 DC-001",
+        "id": 13,
+        "new_delivery_date": "2026-12-25",
+        "previous_delivery_date": "2026-12-15",
+        "reason": "客户要求余量延期交付",
+        "requested_at": 1796457600,
+        "requested_by": 3,
+        "requested_by_name": "示例跟单",
+        "requested_remaining_quantity": "600",
+        "reviewed_at": null,
+        "reviewed_by": null,
+        "reviewed_by_name": "",
+        "reviewed_remaining_quantity": null,
+        "sales_order_item_id": 27,
+        "status": "pending"
+      },
+      "line": {
+        "current_delivery_date": "2026-12-15",
+        "delivery_change_can_request": false,
+        "delivery_change_outcome": "confirmed",
+        "delivery_date_requires_review": false,
+        "id": 27,
+        "latest_delivery_change_id": 13,
+        "original_delivery_date": "2026-12-15",
+        "pending_delivery_change_id": 13,
+        "sales_order_id": 7,
+        "shipped_quantity": "400",
+        "unshipped_quantity": "600"
+      }
+    }
+  }
+}
+```
+
+样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。
+
 #### 保存销售订单工程资料 `sales_order.save_sales_order_engineering`
 
 ##### 请求参数
@@ -61499,23 +61250,30 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.sales_order_items[].bom_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].color_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].created_at` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].current_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].customer_product_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].delivery_change_can_request` | boolean | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].delivery_change_outcome` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].delivery_date_requires_review` | boolean | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].designer` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].import_source` | object &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].latest_delivery_change_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].line_no` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].line_status` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].note` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-| `result.data.sales_order_items[].order_category` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-| `result.data.sales_order_items[].ordered_quantity` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-| `result.data.sales_order_items[].planned_delivery_date` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-| `result.data.sales_order_items[].pre_shipment_sample_quantity` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
-| `result.data.sales_order_items[].process_requirement` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 
 **`sales_order_items[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.sales_order_items[].order_category` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].ordered_quantity` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].original_delivery_date` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].pending_delivery_change_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].planned_delivery_date` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].pre_shipment_sample_quantity` | string | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+| `result.data.sales_order_items[].process_requirement` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].product_code_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].product_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].product_image_attachment_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
@@ -61525,6 +61283,11 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.sales_order_items[].requested_product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].sales_order_id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].shipped_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
+
+**`sales_order_items[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.sales_order_items[].unit_id` | integer | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].unit_price` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |
 | `result.data.sales_order_items[].unshipped_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_sales_order_shared.go#salesOrderItemToMap`。 |

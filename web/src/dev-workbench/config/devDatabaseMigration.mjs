@@ -187,6 +187,8 @@ export function validateDatabaseMigrationSummary(summary) {
   if (
     summary.kind !== 'plush.dev-database-migration-summary' ||
     !['success', 'blocked'].includes(summary.status) ||
+    (summary.readyPlan != null && (!isDatabaseMigrationOperationId(summary.readyPlan.operationId) ||
+      !['current', 'stale', 'unverified'].includes(summary.readyPlan.status))) ||
     (Object.hasOwn(summary, 'readOnly') &&
       typeof summary.readOnly !== 'boolean') ||
     !Array.isArray(summary.operations) ||
@@ -391,6 +393,7 @@ export function databaseMigrationPreparationAvailable(summary) {
     Number.isSafeInteger(summary.target.pendingFiles) &&
     summary.target.pendingFiles > 0 &&
     summary.tools?.status === 'ready' &&
+    !unresolvedDatabaseMigrationOperation(summary) &&
     !(summary.operations || []).some((operation) =>
       isDatabaseMigrationOperationPolling(operation.status)
     )
@@ -402,11 +405,31 @@ export function databaseMigrationRecoveryComplete(summary) {
     summary?.status === 'success' &&
     summary.target?.key === 'shared-dev' &&
     summary.target.pendingFiles === 0 &&
+    !unresolvedDatabaseMigrationOperation(summary) &&
     summary.runtime?.available === true
   )
 }
 
+export function unresolvedDatabaseMigrationOperation(summary) {
+  const result = (summary?.operations || []).find((operation) => operation.kind === 'migration' &&
+    (operation.status === 'not_proven' || operation.status === 'passed' && operation.readback?.migrationVerified === true &&
+      operation.events?.some(({ status }) => status === 'applying')))
+  return result?.status === 'not_proven' ? result : null
+}
+
+export function databaseMigrationReadyPlanStatus(summary, operation) {
+  if (operation?.status !== 'ready') return ''
+  const target = summary?.target
+  if (!target || summary.status !== 'success' || !operation.target || !operation.plan || !operation.backup?.restoreVerified) return 'unverified'
+  const sameTarget = ['key', 'safeTarget', 'currentVersion', 'latestVersion', 'pendingFiles']
+    .every((field) => target[field] === operation.target[field])
+  if (!sameTarget) return 'stale'
+  return summary.readyPlan?.operationId === operation.id ? summary.readyPlan.status : 'unverified'
+}
+
 export function selectDatabaseMigrationPathOperation(summary) {
+  const unresolved = unresolvedDatabaseMigrationOperation(summary)
+  if (unresolved) return unresolved
   const target = summary?.target
   const candidates = (summary?.operations || []).filter(
     (operation) =>
@@ -464,6 +487,12 @@ export function databaseMigrationDataScopeText(backup) {
 
 export function databaseMigrationUpgradePresentation(summary) {
   const target = summary?.target
+  const unresolved = unresolvedDatabaseMigrationOperation(summary)
+  if (unresolved) { return {
+    type: 'warning',
+    label: '执行结果待核对',
+    description: '先读回同一次操作记录，再核对共享开发库结构和本地后端。',
+  } }
   if (!target) {
     return {
       type: 'warning',
@@ -477,6 +506,18 @@ export function databaseMigrationUpgradePresentation(summary) {
       (!item.target || item.target.latestVersion === target.latestVersion)
   )
   const latest = candidates[0]
+  const ready = (summary.operations || []).find(({ kind, status }) => kind === 'migration' && status === 'ready')
+  const planStatus = databaseMigrationReadyPlanStatus(summary, ready)
+  if (planStatus === 'stale') { return {
+    type: 'warning',
+    label: '候选或目标发生变化，旧计划已失效',
+    description: '旧计划仍可在操作记录中查阅。重新检查并准备当前候选。',
+  } }
+  if (planStatus === 'unverified') { return {
+    type: 'warning',
+    label: '计划状态待核对',
+    description: '请刷新目标和候选版本，确认原计划是否仍然有效。',
+  } }
   const executing =
     latest &&
     ['preparing', 'ready', 'applying', 'restarting'].includes(latest.status)
@@ -510,10 +551,10 @@ export function databaseMigrationUpgradePresentation(summary) {
   const label =
     {
       preparing: '正在准备',
-      ready: '准备完成，等待确认',
-      applying: '正在迁移',
+      ready: '升级计划已准备，等待确认',
+      applying: '执行已受理，正在升级',
       restarting: '原库已升级，正在验证后端',
-      not_proven: '原库执行结果待核对',
+      passed: '本次操作已核验',
     }[latest?.status] ||
     (conflict ? '数据冲突，等待处理或复验' : latest ? '准备未完成' : '尚未准备')
   return {
@@ -523,7 +564,7 @@ export function databaseMigrationUpgradePresentation(summary) {
         : executing
           ? 'info'
           : 'warning',
-    label: `候选升级：${label}`,
+    label,
     description: [
       `目标 ${target.latestVersion}，待执行 ${target.pendingFiles} 条。`,
       databaseMigrationExecutionText(latest),
@@ -535,6 +576,53 @@ export function databaseMigrationUpgradePresentation(summary) {
       .filter(Boolean)
       .join(' '),
   }
+}
+
+export function isDatabaseMigrationOperationId(value) {
+  return typeof value === 'string' && OPERATION_ID_PATTERN.test(value)
+}
+
+const MIGRATION_HANDOFF_ISSUES = new Map([
+  ['backup_restore_failed', '备份或隔离恢复'],
+  ['migration_source_changed', '候选或迁移文件发生变化'],
+  ['database_state_changed', '目标库状态变化'],
+  ['unit_normalization_blocked', '现有单据数量或单位冲突'],
+  ['migration_data_audit_failed', '存量数据检查'],
+  ['database_migration_busy', '已有迁移或恢复操作'],
+  ['database_clients_active', '数据库连接占用'],
+  ['database_status_unavailable', '数据库状态读取'],
+  ['database_target_unverified', '目标库身份待核对'],
+  ['migration_tool_unavailable', '迁移工具未就绪'],
+  ['migration_workspace_check_failed', '工作区迁移合同检查'],
+  ['migration_plan_failed', '迁移计划或事务检查'],
+  ['migration_outcome_unknown', '执行结果待核对'],
+  ['migration_readback_failed', '执行后结构读回'],
+  ['local_runtime_preflight_failed', '本地后端预检'],
+])
+
+export function buildDatabaseMigrationHandoff({ summary, operation, summaryFresh, readbackPending, planStatus }) {
+  const target = summary?.target?.key === 'shared-dev' ? summary.target : null
+  const version = (value) => typeof value === 'string' && /^\d{14}$/u.test(value) ? value : '未证明'
+  const operationId = isDatabaseMigrationOperationId(operation?.id) ? operation.id : ''
+  const operationStatus = OPERATION_STATUSES.has(operation?.status) ? databaseMigrationStatusPresentation(operation.status).label : '尚无操作'
+  const plan = operationId && typeof operation.plan?.hash === 'string' && /^[0-9a-f]{64}$/u.test(operation.plan.hash)
+    ? operation.plan.hash : '未生成'
+  const issueCodes = [...(summary?.issues || []), ...(operation?.issues || [])].map(({ code }) => code)
+  const categories = [...new Set(issueCodes.map((code) => MIGRATION_HANDOFF_ISSUES.get(code) || '其他阻断，查原操作记录'))]
+  if (summary?.tools?.status === 'blocked') categories.push('迁移工具未就绪')
+  if (planStatus === 'stale') categories.push('旧计划失效')
+  if (readbackPending) categories.push('执行结果待核对')
+  const record = `${DEV_DATABASE_MIGRATION_ROUTE}?view=history${operationId ? `&operation=${operationId}` : ''}`
+  return [
+    '请只读排查登记开发库迁移，核对当前现场与同一次操作的证据。',
+    `目标 ${target ? '共享开发库 (shared-dev)' : '待核对'} · ${summaryFresh ? '本次读取' : '上次读取或尚未取得状态'}`,
+    `库结构 ${version(target?.currentVersion)} · 工作区候选 ${version(target?.latestVersion)}`,
+    `操作 ${operationId || '未登记'} · ${readbackPending ? '执行结果待核对' : operationStatus}`,
+    `计划 ${plan} · 当次候选 ${version(operation?.target?.latestVersion)}`,
+    `阻断分类 ${[...new Set(categories)].join('、') || '未登记'}`,
+    `运行检查 ${DEV_DATABASE_MIGRATION_ROUTE}?view=runtime`,
+    `操作记录 ${record}`,
+  ].join('\n')
 }
 
 export function databaseMigrationPathStatuses(operation) {

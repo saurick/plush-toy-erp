@@ -175,17 +175,17 @@ export function createRoleResponsibilityScenarios() {
   return [
     {
       name: 'role-responsibilities-desktop',
-      path: '/__dev/permission-relationships?target=warehouse',
+      path: '/__dev/permission-relationships?target=warehouse&tab=access',
       auth: 'admin',
 viewport: { width: 1920, height: 1080 },
 deviceScaleFactor: 2,
       beforeNavigate: async (page) => { state = await install(page, { restricted: true }) },
       verify: async (page) => {
-        await page.getByRole('tab', { name: '明细核对', exact: true }).click()
+        await page.getByRole('tab', { name: '授权明细', exact: true }).click()
         const results = page.getByRole('region', { name: '功能与可用结果', exact: true })
         await results.getByText('确认入库', { exact: true }).waitFor()
         await results.getByText('当前客户未启用库存查询', { exact: true }).waitFor()
-        assert.equal(await page.locator('main').getByRole('tab').count(), 3, '保留三个核对视图')
+        assert.deepEqual(await page.locator('main').getByRole('tab').allTextContents(), ['电脑', '手机', '授权明细', '权限关系图'])
         assert.equal(await page.locator('main').getByText('另外授权', { exact: true }).count(), 0, '完整职责按需查看')
         const search = page.getByRole('textbox', { name: '搜索功能', exact: true })
         await search.fill('更新质检'); await search.press('Enter')
@@ -201,11 +201,10 @@ deviceScaleFactor: 2,
         await drawer.getByText('全部模块汇总', { exact: true }).waitFor()
         await page.keyboard.press('Escape'); await drawer.waitFor({ state: 'hidden' })
         assert.equal(page.url(), query)
-        await page.getByRole('button', { name: '岗位职责', exact: true }).click()
+        await page.getByRole('button', { name: '核对岗位配置', exact: true }).click()
         await drawer.getByText('另外授权', { exact: true }).waitFor()
         await drawer.getByText('查看打印模板', { exact: true }).waitFor()
         await drawer.getByRole('region', { name: '职责关联详情', exact: true }).waitFor()
-        await drawer.locator('.erp-dev-role-responsibilities__core summary').click()
         await drawer.locator('.erp-dev-role-responsibilities__core').getByText('确认入库', { exact: true }).waitFor()
         await page.keyboard.press('Escape'); await drawer.waitFor({ state: 'hidden' })
         assert.equal(page.url(), query)
@@ -213,14 +212,14 @@ deviceScaleFactor: 2,
         assert.equal(await page.getByRole('button', { name: '只看受限', exact: true }).getAttribute('aria-pressed'), 'true')
         assert.equal(state.writes.length, 0)
         assert.equal(await page.getByRole('button', { name: '岗位配置', exact: true }).count(), 0)
-        await page.getByRole('tab', { name: '关系图', exact: true }).click()
+        await page.getByRole('tab', { name: '权限关系图', exact: true }).click()
         await page.getByRole('region', { name: '权限生效关系图', exact: true }).locator('.erp-markdown-mermaid__canvas > svg').waitFor()
         await assertNoHorizontalOverflow(page)
       },
     },
     {
       name: 'permission-role-entrypoints-desktop',
-      path: '/__dev/permission-relationships?target=warehouse&tab=details',
+      path: '/__dev/permission-relationships?target=warehouse&tab=access',
       auth: 'admin',
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
@@ -232,31 +231,31 @@ deviceScaleFactor: 2,
         await results.getByText('确认入库', { exact: true }).waitFor()
         const originalURL = page.url()
         assert.equal(await page.getByRole('button', { name: '岗位配置', exact: true }).count(), 0)
-        await results.getByRole('button', { name: '业务链路', exact: true }).click()
+        await results.getByRole('link', { name: '业务链路', exact: true }).click()
         await page.waitForURL('**/__dev/status-flows?**')
-        await page.getByRole('heading', { name: '业务链路', exact: true }).waitFor()
+        await page.getByRole('heading', { name: '流程探索', exact: true }).waitFor()
         assert.equal(new URL(page.url()).searchParams.get('flow_permission'), 'warehouse.inbound.confirm')
         assert.equal(new URL(page.url()).searchParams.get('flow_role'), 'warehouse')
         await page.goBack(); await page.waitForURL(originalURL)
         await results.getByText('确认入库', { exact: true }).waitFor()
         assert.equal(await search.inputValue(), '确认入库')
-        await page.getByRole('tab', { name: '关系图', exact: true }).click()
+        await page.getByRole('tab', { name: '权限关系图', exact: true }).click()
         const graph = page.getByRole('region', { name: '权限生效关系图', exact: true })
         await graph.locator('.erp-markdown-mermaid__canvas > svg').waitFor()
         assert.equal(await page.getByRole('button', { name: '岗位配置', exact: true }).count(), 0)
-        assert.equal(await page.getByRole('tab', { name: '关系图', exact: true }).getAttribute('aria-selected'), 'true')
+        assert.equal(await page.getByRole('tab', { name: '权限关系图', exact: true }).getAttribute('aria-selected'), 'true')
         assert.equal(state.writes.length, 0)
         await assertNoHorizontalOverflow(page)
       },
     },
     {
       name: 'permission-account-role-choice-desktop',
-      path: '/__dev/permission-relationships?mode=account&target=21&tab=details&q=库存&status=restricted',
+      path: '/__dev/permission-relationships?mode=account&target=21&tab=access&q=库存&status=restricted',
       auth: 'admin',
       viewport: { width: 1440, height: 900 },
       beforeNavigate: async (page) => { state = await install(page, { activeConcurrent: true }) },
       verify: async (page) => {
-        const button = page.getByRole('button', { name: '岗位职责', exact: true })
+        const button = page.getByRole('button', { name: '核对岗位配置', exact: true })
         await button.waitFor()
         assert.equal(await page.getByRole('button', { name: '岗位配置', exact: true }).count(), 0)
         const originalURL = page.url()
@@ -283,7 +282,7 @@ deviceScaleFactor: 2,
     },
     {
       name: 'permission-duty-entrypoints-desktop',
-      path: '/__dev/permission-relationships?target=warehouse&module=warehouse',
+      path: '/__dev/permission-relationships?target=warehouse&module=warehouse&tab=graph',
       auth: 'admin',
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
@@ -291,7 +290,7 @@ deviceScaleFactor: 2,
       verify: async (page) => {
         const graph = page.getByRole('region', { name: '权限生效关系图', exact: true })
         await graph.locator('.erp-markdown-mermaid__canvas > svg').waitFor()
-        await page.getByRole('button', { name: '岗位职责', exact: true }).click()
+        await page.getByRole('button', { name: '核对岗位配置', exact: true }).click()
         const drawer = page.getByRole('dialog')
         await drawer.getByRole('region', { name: '岗位与业务职责', exact: true }).waitFor()
         const duties = drawer.getByRole('region', { name: '岗位与业务职责', exact: true }).locator('button[aria-pressed]')
@@ -310,7 +309,7 @@ deviceScaleFactor: 2,
         const source = new URL(originalURL)
         await drawer.getByRole('button', { name: '打开业务链路', exact: true }).click()
         await page.waitForURL('**/__dev/status-flows?**')
-        await page.getByRole('heading', { name: '业务链路', exact: true }).waitFor()
+        await page.getByRole('heading', { name: '流程探索', exact: true }).waitFor()
         const destination = new URL(page.url())
         assert.equal(destination.searchParams.get('flow_role'), 'warehouse')
         assert.equal(destination.searchParams.get('flow_stage'), source.searchParams.get('duty').split('/').slice(1).join('/'))
@@ -417,19 +416,19 @@ deviceScaleFactor: 2,
     },
     {
       name: 'role-responsibilities-mobile-dark',
-      path: '/__dev/permission-relationships?target=warehouse',
+      path: '/__dev/permission-relationships?target=warehouse&tab=access',
       themeMode: 'dark',
 viewport: { width: 390, height: 844 },
       beforeNavigate: async (page) => { await install(page) },
       verify: async (page) => {
         await selectAppearance(page, 'dark', 'blue')
-        await page.getByRole('tab', { name: '明细核对', exact: true }).click()
+        await page.getByRole('tab', { name: '授权明细', exact: true }).click()
         const results = page.getByRole('region', { name: '功能与可用结果', exact: true })
         await results.getByText('确认入库', { exact: true }).waitFor()
-        await page.getByRole('tab', { name: '实际菜单', exact: true }).click()
+        await page.getByRole('tab', { name: '电脑', exact: true }).click()
         await page.getByRole('region', { name: '实际侧栏 / 可用菜单' }).getByText('仓储管理', { exact: true }).waitFor()
         await assertNoHorizontalOverflow(page)
-        await page.getByRole('button', { name: '岗位职责', exact: true }).click()
+        await page.getByRole('button', { name: '核对岗位配置', exact: true }).click()
         const drawer = page.getByRole('dialog')
         await drawer.getByText('另外授权', { exact: true }).waitFor()
         await assertNoHorizontalOverflow(page)
@@ -437,7 +436,7 @@ viewport: { width: 390, height: 844 },
         await page.getByRole('button', { name: '查看依据', exact: true }).click()
         await drawer.getByText('权限明细', { exact: true }).waitFor()
         await page.keyboard.press('Escape'); await drawer.waitFor({ state: 'hidden' })
-        await page.getByRole('tab', { name: '明细核对', exact: true }).click()
+        await page.getByRole('tab', { name: '授权明细', exact: true }).click()
         await results.getByText('确认入库', { exact: true }).waitFor()
         await assertNoHorizontalOverflow(page)
       },

@@ -9,6 +9,7 @@ export function MigrationConfirmation({
   confirmationText,
   performAction,
   readOnly,
+  readyOperation,
   setConfirmationOperation,
   setConfirmationText,
   summaryFresh,
@@ -34,6 +35,8 @@ export function MigrationConfirmation({
           !summaryFresh ||
           readOnly ||
           !confirmationOperation ||
+          confirmationOperation.id !== readyOperation?.id ||
+          confirmationOperation.plan?.hash !== readyOperation?.plan?.hash ||
           confirmationText !== confirmationOperation.confirmationPrompt,
       }}
       onOk={async () => {
@@ -81,6 +84,11 @@ export function MigrationConfirmation({
                   {confirmationOperation?.target?.latestVersion}
                 </>
               ),
+            },
+            {
+              key: 'plan',
+              label: '计划编号',
+              children: <Text code>{confirmationOperation?.plan?.hash || '未证明'}</Text>,
             },
             {
               key: 'backup',

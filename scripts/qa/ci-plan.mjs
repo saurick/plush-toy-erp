@@ -6,6 +6,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { buildAffectedPlan, collectChangedFiles } from "./affected.mjs";
+import { CUSTOMER_ROLE_HANDBOOK_TEST } from "./lib/customer-role-handbook.mjs";
 
 const MODES = new Set(["affected", "docs", "full"]);
 // GitLab rules:changes uses Ruby fnmatch: these five cases cover every basename
@@ -56,8 +57,13 @@ export function buildCIPlan({ files, mode, root = process.cwd() }) {
   const needsWeb =
     full ||
     changedWeb ||
-    // The existing docs gate parses Mermaid with the locked Web DOM dependencies.
-    affected.commands.some((command) => command.id === "docs-inventory" || command.bin === "pnpm");
+    affected.commands.some(({ id, bin, args }) =>
+      bin === "pnpm" ||
+      id === "public-contract-consumers" ||
+      args.some((arg) =>
+        arg === CUSTOMER_ROLE_HANDBOOK_TEST || /^web\/.*\.test\.(?:cjs|js|mjs)$/u.test(arg),
+      ),
+    );
   const makeData =
     full || affected.changedFiles.some((file) => SCHEMA_OR_MIGRATION_PATH.test(file));
   const needsAtlas =

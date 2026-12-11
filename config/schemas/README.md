@@ -4,6 +4,8 @@
 
 ## 当前文件
 
+<!-- dev-docs:overview -->
+
 | 文件 | 用途 | 边界 |
 | --- | --- | --- |
 | `customerPackageSchema.mjs` | 定义客户包必备 section、允许节点类型、禁止目标和 preview 输出形态 | 不生成数据库结构，不接后端，不接真实导入 |

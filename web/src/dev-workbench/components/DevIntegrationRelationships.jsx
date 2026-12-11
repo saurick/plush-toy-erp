@@ -4,7 +4,11 @@ import { useNavigate } from 'react-router-dom'
 import { Markdown } from '@/common/components/markdown'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import BusinessFlowDiagram from './flow-state/BusinessFlowDiagram.jsx'
-import { buildDevDocsLocation, resolveDevDocsMarkdownHref } from '../pages/devDocsNavigation.mjs'
+import { isDocumentReadingClick } from './useDevDocumentReading.js'
+import { DEV_DOCS_ROUTE } from '../config/devRoutes.mjs'
+import { resolveDevDocsReaderHref } from '../pages/devDocsNavigation.mjs'
+
+const resolveBoundaryHref = (href) => resolveDevDocsReaderHref(href, 'server/docs/api.md')
 
 export function DevIntegrationAccess({ boundary, method = false, guide }) {
   const boundaryRef = useRef(null)
@@ -13,13 +17,13 @@ export function DevIntegrationAccess({ boundary, method = false, guide }) {
     const container = boundaryRef.current
     if (!container) return undefined
     const followLink = (event) => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      if (!isDocumentReadingClick(event)) return
       const anchor = event.target?.closest?.('a[href]')
-      if (!anchor || !container.contains(anchor)) return
-      const target = resolveDevDocsMarkdownHref(anchor.getAttribute('href'), 'server/docs/api.md')
-      if (!target) return
+      if (!anchor || !container.contains(anchor) || (anchor.target && anchor.target !== '_self')) return
+      const href = anchor.getAttribute('href')
+      if (!href.startsWith(`${DEV_DOCS_ROUTE}?path=`)) return
       event.preventDefault()
-      navigate(buildDevDocsLocation(target))
+      navigate(href)
     }
     container.addEventListener('click', followLink)
     return () => container.removeEventListener('click', followLink)
@@ -53,7 +57,7 @@ export function DevIntegrationAccess({ boundary, method = false, guide }) {
           </div>
         </div>
       )}
-      {boundary ? <div className="erp-dev-integration__note" ref={boundaryRef}><Markdown source={boundary} /></div> : (
+      {boundary ? <div className="erp-dev-integration__note" ref={boundaryRef}><Markdown source={boundary} resolveLinkHref={resolveBoundaryHref} /></div> : (
         <p role="status">接入边界说明缺失，请核对正式接口文档。</p>
       )}
       {method && guide ? (

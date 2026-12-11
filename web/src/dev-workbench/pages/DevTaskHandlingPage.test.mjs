@@ -96,9 +96,9 @@ test('任务清单直接显示三组筛选，组合筛选、清空和历史导�
   const main = v.container.querySelector('main')
   assert.equal(v.container.querySelectorAll('[aria-label="岗位与任务视图"][role="tablist"]').length, 1)
   assert.equal(main.querySelector('[role="tablist"]'), null)
-  assert.deepEqual(tabs.map((tab) => tab.textContent), ['任务清单', '办理规则', '岗位职责', '菜单权限'])
-  assert.deepEqual(tabs.map((tab) => tab.getAttribute('aria-selected')), ['true', 'false', 'false', 'false'])
-  for (const tab of tabs.slice(0, 2)) {
+  assert.deepEqual(tabs.map((tab) => tab.textContent), ['任务清单', '岗位职责', '有效权限'])
+  assert.deepEqual(tabs.map((tab) => tab.getAttribute('aria-selected')), ['true', 'false', 'false'])
+  for (const tab of tabs.slice(0, 1)) {
     const panel = document.getElementById(tab.getAttribute('aria-controls'))
     assert.equal(toolbar.contains(tab), true)
     assert.equal(main.contains(panel), true)
@@ -136,7 +136,7 @@ test('任务清单直接显示三组筛选，组合筛选、清空和历史导�
   await v.go(1)
   await v.flush()
   assert.equal(v.params().has('mobile'), false)
-  assert.equal(v.selectedOption('手机支持'), '不限')
+  assert.equal(v.selectedOption('手机支持'), '全部手机范围')
   assert.equal(
     v.container.querySelector('.erp-dev-task-handling__header') === header,
     true
@@ -151,7 +151,7 @@ test('任务清单直接显示三组筛选，组合筛选、清空和历史导�
   assert.equal(v.params().has('mobile'), false)
   assert.deepEqual(
     ['办理岗位', '办理类型', '手机支持'].map(v.selectedOption),
-    ['不限', '不限', '不限']
+    ['全部岗位', '全部类型', '全部手机范围']
   )
   assert.equal(
     v.container.querySelectorAll('.erp-dev-task-catalog .ant-table-row').length,
@@ -171,17 +171,17 @@ test('有筛选的独立深链直接打开，动作清空不回选且保留环�
   assert.equal(v.params().get('action'), '')
   assert.equal(v.container.querySelector('[data-relation-action]'), null)
   assert(v.container.querySelector('[aria-label="关联动作"]'))
-  const [listTab, rulesTab] = v.container.querySelectorAll('[role="tab"]')
+  const listTab = v.tab('任务清单')
   const listPanel = document.getElementById(listTab.getAttribute('aria-controls'))
   const savedSearch = v.params().toString()
-  await v.click(rulesTab)
-  assert.equal(rulesTab.getAttribute('aria-selected'), 'true')
-  assert.equal(listPanel.hidden, true)
+  await v.click(v.button('通用办理规则'))
+  assert.equal(listTab.getAttribute('aria-selected'), 'true')
+  assert.equal(listPanel.firstElementChild.hidden, true)
   assert(v.container.querySelector('[aria-label="任务处理填写规则"]'))
   await v.click(listTab)
   assert.equal(listTab.getAttribute('aria-selected'), 'true')
   assert.equal(document.getElementById(listTab.getAttribute('aria-controls')) === listPanel, true)
-  assert.equal(listPanel.hidden, false)
+  assert.equal(listPanel.firstElementChild.hidden, false)
   assert.equal(v.params().toString(), savedSearch)
   assert(v.container.querySelector('[data-task-detail]'))
   assert.equal(v.container.querySelector('.erp-dev-task-catalog'), null)
@@ -193,8 +193,8 @@ test('有筛选的独立深链直接打开，动作清空不回选且保留环�
 
 test('任务协作只说明后端条件，审批动作明确属于对应办理事项', async (t) => {
   const v = await mount(t)
-  const [listTab, rulesTab] = v.container.querySelectorAll('[role="tab"]')
-  await v.click(rulesTab)
+  const listTab = v.tab('任务清单')
+  await v.click(v.button('通用办理规则'))
   const conditions = v.container.querySelector('[aria-label="通用任务协作条件"]')
   assert.deepEqual([...conditions.querySelectorAll('dt')].map((node) => node.textContent), ['标记任务受阻', '解除任务阻塞', '转交任务', '催办任务'])
   assert.equal(conditions.querySelector('button'), null, 'the workbench never grants live task operations')
@@ -426,12 +426,13 @@ test('已移除的演示参数可恢复任务清单，回退保留先前视图',
     v.container.querySelectorAll('.erp-dev-task-catalog .ant-table-row').length,
     TASK_HANDLING_PAGE_SIZE
   )
-  await v.click(v.tab('办理规则'))
+  await v.click(v.button('通用办理规则'))
   await v.go('/__dev/task-handling?kind=missing')
   await v.flush()
   assert(v.container.querySelector('[role="alert"]'))
   await v.go(-1)
   await v.flush()
   assert.equal(v.params().get('view'), 'rules')
-  assert.equal(v.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, '办理规则')
+  assert.equal(v.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, '任务清单')
+  assert(v.container.querySelector('[aria-label="任务处理填写规则"]'))
 })

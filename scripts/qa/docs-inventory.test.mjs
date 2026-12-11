@@ -11,7 +11,18 @@ import {
   findBrokenLocalMarkdownLinks,
   markdownLinkTargets,
   slugifyMarkdownHeading,
+  stripFencedCode,
 } from "./lib/markdown-links.mjs";
+import { MARKDOWN_OVERVIEW_MARKER } from "../../web/src/common/components/markdown/anchors.mjs";
+import { parseDevDocsDiagram } from "../../web/src/dev-workbench/components/devDocsDiagram.mjs";
+import {
+  DOCUMENT_INVENTORY_PATH,
+  isCoreWorkbenchDocumentPath,
+  isWorkbenchDocumentPath,
+  listInventoryDocuments,
+  listInventoryMarkdownPaths,
+  readWorkbenchBookmarks,
+} from "../docs/workbench-documents.mjs";
 
 test("Markdown links ignore variable-length fences and preserve following prose", () => {
   const backtick = "`";
@@ -35,23 +46,24 @@ const ROOT_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../..",
 );
-const INVENTORY_PATH = path.join(ROOT_DIR, "docs/文档清单.md");
+const INVENTORY_PATH = path.join(ROOT_DIR, DOCUMENT_INVENTORY_PATH);
 const CURRENT_TRUTH_PATH = path.join(ROOT_DIR, "docs/当前真源与交接顺序.md");
 
 const MAINTAINED_MARKDOWN_PREFIXES = [
   "AGENTS.md",
   "README.md",
   "progress.md",
+  ".agents/skills/",
   "config/",
   "deployments/",
   "docs/",
   "scripts/",
   "server/",
+  "tools/",
   "web/",
 ];
 
 const IGNORED_MARKDOWN_PREFIXES = [
-  ".agents/",
   "node_modules/",
   "output/",
   "tmp/",
@@ -100,53 +112,10 @@ function collectMarkdownFiles() {
     .sort();
 }
 
-function isArchiveIndex(file) {
-  return (
-    file === "docs/archive/README.md" ||
-    (file.startsWith("docs/archive/") && path.basename(file) === "README.md")
-  );
-}
-
-function collectInventoryMarkdownFiles() {
-  return collectMarkdownFiles().filter(
-    (file) => !file.startsWith("docs/archive/") || isArchiveIndex(file),
-  );
-}
-
-function isLocalLinkScanSource(file) {
-  return !file.startsWith("docs/archive/") || isArchiveIndex(file);
-}
-
-function findMissingArchiveIndexEntries({ rootDir, archivedFiles }) {
-  const missing = [];
-  for (const file of archivedFiles) {
-    const indexFile = path.posix.join(path.posix.dirname(file), "README.md");
-    const indexPath = path.join(rootDir, indexFile);
-    if (!fs.existsSync(indexPath)) {
-      missing.push(`${file} -> ${indexFile} (missing index)`);
-      continue;
-    }
-    const index = fs.readFileSync(indexPath, "utf8");
-    const basename = path.posix.basename(file);
-    if (!index.includes(`\`${file}\``) && !index.includes(`\`${basename}\``)) {
-      missing.push(`${file} -> ${indexFile}`);
-    }
-  }
-  return missing;
-}
-
-function collectInventoryMarkdownPaths(inventory) {
-  return [...inventory.matchAll(/\|\s*`([^`]+\.md)`\s*\|/gu)].map(
-    (match) => match[1],
-  );
-}
-
 test("document inventory lists maintained Markdown files", () => {
-  const inventory = fs.readFileSync(INVENTORY_PATH, "utf8");
-  const markdownFiles = collectInventoryMarkdownFiles();
-  const missing = markdownFiles.filter(
-    (file) => !inventory.includes(`\`${file}\``),
-  );
+  const inventory = new Set(listInventoryMarkdownPaths(fs.readFileSync(INVENTORY_PATH, "utf8")));
+  const markdownFiles = collectMarkdownFiles();
+  const missing = markdownFiles.filter((file) => !inventory.has(file));
 
   assert.deepEqual(
     missing,
@@ -156,65 +125,26 @@ test("document inventory lists maintained Markdown files", () => {
   console.log(`docs inventory ok: markdownFiles=${markdownFiles.length}`);
 });
 
-test("archived Markdown is listed by its nearest archive index", () => {
-  const archivedFiles = collectMarkdownFiles().filter(
-    (file) => file.startsWith("docs/archive/") && !isArchiveIndex(file),
+test("project Markdown is organized by seven documented responsibilities", () => {
+  const topics = [
+    "architecture", "business", "customers", "design", "engineering", "manuals", "product",
+  ];
+  const directories = new Set(
+    collectMarkdownFiles()
+      .map((file) => /^docs\/([^/]+)\/.+/u.exec(file)?.[1])
+      .filter(Boolean),
   );
-  const missing = findMissingArchiveIndexEntries({
-    rootDir: ROOT_DIR,
-    archivedFiles,
-  });
-
-  assert.deepEqual(
-    missing,
-    [],
-    `archived Markdown is missing from its nearest README:\n${missing.join("\n")}`,
-  );
-  console.log(`archive inventory ok: archivedFiles=${archivedFiles.length}`);
-});
-
-test("archive inventory reports a missing nearest-index entry", () => {
-  const fixtureRoot = fs.mkdtempSync(
-    path.join(os.tmpdir(), "plush-archive-index-"),
-  );
-  const archivedFile = "docs/archive/topic/history.md";
-  try {
-    fs.mkdirSync(path.join(fixtureRoot, "docs/archive/topic"), {
-      recursive: true,
-    });
-    fs.writeFileSync(path.join(fixtureRoot, archivedFile), "# History\n");
-    fs.writeFileSync(
-      path.join(fixtureRoot, "docs/archive/topic/README.md"),
-      "# Index\n",
-    );
-
-    assert.deepEqual(
-      findMissingArchiveIndexEntries({
-        rootDir: fixtureRoot,
-        archivedFiles: [archivedFile],
-      }),
-      [`${archivedFile} -> docs/archive/topic/README.md`],
-    );
-
-    fs.writeFileSync(
-      path.join(fixtureRoot, "docs/archive/topic/README.md"),
-      "# Index\n\n- `history.md`\n",
-    );
-    assert.deepEqual(
-      findMissingArchiveIndexEntries({
-        rootDir: fixtureRoot,
-        archivedFiles: [archivedFile],
-      }),
-      [],
-    );
-  } finally {
-    fs.rmSync(fixtureRoot, { recursive: true, force: true });
+  assert.deepEqual([...directories].sort(), topics);
+  const guide = fs.readFileSync(path.join(ROOT_DIR, "docs/README.md"), "utf8");
+  for (const topic of topics.filter((topic) => topic !== "customers")) {
+    assert(guide.includes(`(${topic}/README.md)`), `docs/README.md must link to ${topic}`);
   }
+  assert(guide.includes("(engineering/新增甲方客户实施流程.md)"));
 });
 
 test("document inventory does not retain missing Markdown paths", () => {
   const inventory = fs.readFileSync(INVENTORY_PATH, "utf8");
-  const missing = collectInventoryMarkdownPaths(inventory).filter(
+  const missing = listInventoryMarkdownPaths(inventory).filter(
     (file) => !fs.existsSync(path.join(ROOT_DIR, file)),
   );
 
@@ -223,6 +153,115 @@ test("document inventory does not retain missing Markdown paths", () => {
     [],
     `docs/文档清单.md contains missing Markdown paths:\n${missing.join("\n")}`,
   );
+});
+
+test("workbench Markdown matches the maintained inventory and keeps controlled material separate", () => {
+  const listed = listInventoryMarkdownPaths(fs.readFileSync(INVENTORY_PATH, "utf8"));
+  assert.equal(new Set(listed).size, listed.length, "inventory rows must be unique");
+  const expected = collectMarkdownFiles().filter(isWorkbenchDocumentPath);
+  const admitted = listed.filter(isWorkbenchDocumentPath).sort();
+  assert.deepEqual(admitted, expected);
+  for (const file of [
+    "config/README.md",
+    "progress.md",
+    "web/src/erp/components/README.md",
+    "server/internal/biz/README.md",
+    "scripts/qa/native/README.md",
+    "tools/plush-erp-mcp/README.md",
+    "deployments/yoyoosun/evidence/releases/release-evidence-template.md",
+  ]) assert(admitted.includes(file), file);
+  for (const file of [
+    "docs/customers/example/甲方反馈记录.md",
+    "docs/customers/example/raw-source-files/asset.md",
+    "deployments/example/env/secrets.required.md",
+    "deployments/example/evidence/releases/2026-06-29/report.md",
+    "tools/plush-erp-mcp/runtime/README.md",
+    "output/qa/run.md",
+    "docs/../local.md",
+  ]) assert(!isWorkbenchDocumentPath(file), file);
+  console.log(`workbench documents ok: admitted=${admitted.length} withheld=${listed.length - admitted.length}`);
+});
+
+test("each admitted document opens with a Chinese title, lead and one real overview block", () => {
+  const inventory = fs.readFileSync(INVENTORY_PATH, "utf8");
+  const admitted = listInventoryDocuments(inventory).filter(({ path, bookmark }) => !bookmark && isWorkbenchDocumentPath(path)).map(({ path }) => path);
+  const problems = [];
+  for (const file of admitted) {
+    const source = fs.readFileSync(path.join(ROOT_DIR, file), "utf8").replaceAll("\r\n", "\n");
+    const lines = source.split("\n");
+    const prose = stripFencedCode(source).split("\n");
+    const titles = prose.flatMap((line, index) => /^#\s+\S/u.test(line) ? [index] : []);
+    const markers = prose.flatMap((line, index) => line === MARKDOWN_OVERVIEW_MARKER ? [index] : []);
+    const title = titles[0];
+    const marker = markers[0];
+    if (titles.length !== 1 || !/\p{Script=Han}/u.test(prose[title] ?? "")) problems.push(`${file}: Chinese H1`);
+    if (markers.length !== 1 || !(marker > title && marker - title <= 24)) {
+      problems.push(`${file}: one overview within the opening 24 lines`);
+      continue;
+    }
+    const intro = prose.slice(title + 1, marker).some((line) =>
+      /\p{Script=Han}/u.test(line) && !/^(?:#{1,6}\s|[-+*]\s|\d+\.\s|[<|])/u.test(line.trim())
+    );
+    if (!intro) problems.push(`${file}: missing reader lead`);
+
+    let first = marker + 1;
+    while (first < lines.length && !lines[first].trim()) first += 1;
+    const began = lines[first] ?? "";
+    const diagram = /^(`{3,}|~{3,})(mermaid|erp-diagram)\s*$/u.exec(began);
+    let supported = false;
+    if (diagram) {
+      const closing = new RegExp(`^${diagram[1][0]}{${diagram[1].length},}\\s*$`, "u");
+      const end = lines.findIndex((line, index) => index > first && closing.test(line));
+      supported = end > first + 1;
+      if (supported && diagram[2] === "erp-diagram") {
+        try {
+          parseDevDocsDiagram(lines.slice(first + 1, end).join("\n"));
+        } catch {
+          supported = false;
+        }
+      }
+    }
+    if (/^\|.+\|\s*$/u.test(began)) {
+      const end = lines.findIndex((line, index) => index > first + 1 && !line.startsWith("|"));
+      const rows = lines.slice(first + 2, end === -1 ? lines.length : end);
+      supported = /^\|(?:\s*:?-+:?\s*\|)+\s*$/u.test(lines[first + 1] ?? "") &&
+        rows.some((row) => row.split(/(?<!\\)\|/u).slice(2, -1).some((cell) =>
+          /\p{L}|\p{N}/u.test(cell.trim()) && !/^\[.+\]$/u.test(cell.trim())
+        ));
+    } else if (/^1\.\s+\S/u.test(began)) {
+      supported = prose.slice(first + 1, first + 45).some((line) => /^2\.\s+\S/u.test(line));
+    } else if (began === "<!-- dev-docs:cards -->") {
+      const cards = lines.slice(first + 2).join("\n").split(/\n\n(?=[^-\s])/u)[0];
+      supported = [...cards.matchAll(/^-\s+(?:\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*)[ \t]+\S.+/gmu)].length >= 2;
+    }
+    if (!supported) problems.push(`${file}: overview needs a diagram, useful table, ordered steps or cards`);
+  }
+  assert.deepEqual(problems, [], `workbench overview contract:\n${problems.join("\n")}`);
+  console.log(`workbench document overviews ok: admitted=${admitted.length}`);
+});
+
+test("old document bookmarks map to admitted canonical Markdown and preserve source anchors", () => {
+  const registered = listInventoryDocuments(fs.readFileSync(INVENTORY_PATH, "utf8")).filter(({ path }) => isWorkbenchDocumentPath(path));
+  const destinations = new Set(registered.filter(({ bookmark }) => !bookmark).map(({ path }) => path));
+  const core = registered.filter(({ path, bookmark }) => !bookmark && isCoreWorkbenchDocumentPath(path));
+  const bookmarks = registered.filter(({ bookmark }) => bookmark);
+  assert(core.some(({ path }) => path === "docs/README.md"));
+  assert(!core.some(({ path }) => path === "server/docs/api.md"));
+  assert(bookmarks.length > 0);
+  for (const { path: sourcePath } of bookmarks) {
+    const source = fs.readFileSync(path.join(ROOT_DIR, sourcePath), "utf8");
+    const anchors = extractMarkdownAnchorIds(source);
+    for (const [anchor, href] of Object.entries(readWorkbenchBookmarks(source))) {
+      if (anchor) assert(anchors.has(anchor), `${sourcePath}#${anchor}`);
+      const [relative, fragment] = href.split("#");
+      const target = path.posix.normalize(path.posix.join(path.posix.dirname(sourcePath), relative));
+      assert(destinations.has(target), `${sourcePath} points outside the canonical catalog: ${href}`);
+      if (fragment) {
+        const targetSource = fs.readFileSync(path.join(ROOT_DIR, target), "utf8");
+        assert(extractMarkdownAnchorIds(targetSource).has(decodeURIComponent(fragment)), href);
+      }
+    }
+  }
 });
 
 test("repository does not retain external reference source documents", () => {
@@ -254,10 +293,7 @@ test("active Markdown does not name retired adjacent projects", () => {
   const matches = [];
 
   for (const sourceFile of collectMarkdownFiles()) {
-    if (
-      sourceFile === "progress.md" ||
-      sourceFile.startsWith("docs/archive/")
-    ) {
+    if (sourceFile === "progress.md") {
       continue;
     }
     const lines = fs
@@ -277,54 +313,17 @@ test("active Markdown does not name retired adjacent projects", () => {
   );
 });
 
-test("current Markdown and archive indexes resolve local links", () => {
+test("maintained Markdown resolves local links", () => {
   const broken = findBrokenLocalMarkdownLinks({
     rootDir: ROOT_DIR,
-    sourceFiles: collectMarkdownFiles().filter(isLocalLinkScanSource),
+    sourceFiles: collectMarkdownFiles(),
   });
 
   assert.deepEqual(
     broken,
     [],
-    `current Markdown or archive indexes contain broken local links:\n${broken.join("\n")}`,
+    `maintained Markdown contains broken local links:\n${broken.join("\n")}`,
   );
-});
-
-test("link scan includes progress and archive indexes but freezes archive bodies", () => {
-  const fixtureRoot = fs.mkdtempSync(
-    path.join(os.tmpdir(), "plush-doc-sources-"),
-  );
-  try {
-    fs.mkdirSync(path.join(fixtureRoot, "docs/archive"), { recursive: true });
-    fs.writeFileSync(
-      path.join(fixtureRoot, "progress.md"),
-      "[missing](missing.md)\n",
-    );
-    fs.writeFileSync(
-      path.join(fixtureRoot, "docs/archive/README.md"),
-      "[missing](missing-index.md)\n",
-    );
-    fs.writeFileSync(
-      path.join(fixtureRoot, "docs/archive/frozen.md"),
-      "[historical](retired.md)\n",
-    );
-
-    const sourceFiles = [
-      "progress.md",
-      "docs/archive/README.md",
-      "docs/archive/frozen.md",
-    ].filter(isLocalLinkScanSource);
-    assert.deepEqual(sourceFiles, ["progress.md", "docs/archive/README.md"]);
-    assert.deepEqual(
-      findBrokenLocalMarkdownLinks({ rootDir: fixtureRoot, sourceFiles }),
-      [
-        "docs/archive/README.md -> missing-index.md",
-        "progress.md -> missing.md",
-      ],
-    );
-  } finally {
-    fs.rmSync(fixtureRoot, { recursive: true, force: true });
-  }
 });
 
 test("Markdown anchor extraction matches the repository viewer contract", () => {

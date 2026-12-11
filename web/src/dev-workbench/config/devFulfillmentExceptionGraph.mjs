@@ -39,7 +39,7 @@ export function buildFulfillmentExceptionGraph(guide, { planKey, originStage, pr
   }
   const nodes = [entry, ...steps]
   entry.result = `${guide.diagram.branch_label}；${guide.source}`
-  const edges = [{ from: entry.key, to: steps[0].key, label: guide.diagram.branch_label, kind: 'branches_to' }]
+  const edges = [{ from: entry.key, to: steps[0].key, label: guide.diagram.branch_label, kind: 'branches_to', warning: true }]
   let reentryStage = null
   let returnStage = null
   if (policy.reentry) {
@@ -60,7 +60,7 @@ export function buildFulfillmentExceptionGraph(guide, { planKey, originStage, pr
   }
   if (policy.kind === 'stop') {
     nodes.push({ key: 'end:result', kind: 'terminal', risk: plan.key === 'scrap', label: policy.label, result: plan.closure, role_keys: [] })
-    edges.push({ from: steps.at(-1).key, to: 'end:result' })
+    edges.push({ from: steps.at(-1).key, to: 'end:result', warning: plan.key === 'scrap' })
   } else if (policy.kind === 'return') {
     if (policy.target === 'external') {
       nodes.push({ ...entry, key: 'main:return', label: `接回 · ${policy.target_label}` })
@@ -77,7 +77,7 @@ export function buildFulfillmentExceptionGraph(guide, { planKey, originStage, pr
     const approvedEdge = edges.find((edge) => edge.from === 'approval')
     if (approvedEdge) approvedEdge.label = '通过'
     nodes.push({ key: 'end:rejected', kind: 'terminal', risk: true, label: '审批未通过 · 本次申请结束', result: guide.approval.rejected, role_keys: [] })
-    edges.push({ from: 'approval', to: 'end:rejected', label: '未通过' })
+    edges.push({ from: 'approval', to: 'end:rejected', label: '未通过', warning: true })
   }
   const split = policy.reentry ? steps.findIndex((step) => step.key === policy.reentry.before_step) : steps.length
   return { direction: 'LR', invalid: false, guide, plan, steps, branchSteps: steps.slice(0, split), nodes, edges, origin: origin.stage, returnStage, reentryStage }

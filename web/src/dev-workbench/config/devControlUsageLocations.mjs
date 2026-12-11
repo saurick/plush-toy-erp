@@ -121,6 +121,14 @@ export const CONTROL_USAGE_LOCATIONS = {
     层级与归类: inVariant('nested', at(part('directory-prepare'))),
     章节定位: inVariant('nested', preview('directory-submit', '[data-directory-example-chapter="submit"]', part('directory-submit-content'))),
   },
+  'mermaid-diagram': {
+    图表名称与方向: at('.erp-markdown-mermaid__viewport'),
+    异常用色与线型: at('.erp-markdown-mermaid__canvas'),
+    选中与键盘焦点: at('[data-mermaid-node-id]'),
+    默认适应全图: at('[data-diagram-zoom-action="fit-all"]', '[data-diagram-layout-action="toggle"]'),
+    查看细节: at('[data-diagram-zoom-action="fit"]', '[data-diagram-zoom-action="zoom-in"]', '[data-diagram-fullscreen-action="open"]'),
+    '导出 SVG': at('[data-diagram-export-action="svg"]'),
+  },
   tabs: {
     页签与内容对应: preview('tabs-content', '[role="tab"][aria-selected="true"]', '[role="tabpanel"]:not([hidden])'),
     选中指示与键盘: at(currentTab),
@@ -130,6 +138,10 @@ export const CONTROL_USAGE_LOCATIONS = {
     当前项与切换回调: at(`${named('进度视图样例')} [aria-selected="true"]`, part('controlled-tab-content')),
     选中指示与键盘: at(`${named('进度视图样例')} ${currentTab}`),
     二级页签: at(`${named('二级导航样例')} ${currentTab}`),
+  },
+  'task-steps': {
+    步骤与正文对应: at(`${named('任务处理步骤')} ${currentTab}`, '[role="tabpanel"]:not([hidden])'),
+    回执开放条件: at(`${named('任务处理步骤')} [data-step-key="confirm"]`),
   },
   segmented: {
     互斥选项与当前值: at(named('登录工作入口样例')),
@@ -154,6 +166,8 @@ export const CONTROL_USAGE_LOCATIONS = {
   help: {
     帮助对象与正文: preview('help-body', `${part('field-help')} .erp-business-help-label`, `.ant-popover-inner:has(${part('field-help-text')})`),
     打开与收起: preview('help-toggle', `${part('field-help')} button`, part('field-help-close')),
+    流程顺序: preview('help-flow', `${part('route-help')} button`, '.erp-supplemental-help-popover .erp-business-page-help__flow'),
+    计算口径: preview('help-formula', `${part('formula-help')} button`, '.erp-supplemental-help-popover .erp-business-help-explanation'),
     效果示意: preview('help-density', `${part('density-help')} button`, '.erp-appearance-help-popover:not(.ant-popover-hidden) .ant-popover-inner'),
     页面帮助与警告: at(part('page-help'), part('help-warning')),
   },
@@ -206,6 +220,7 @@ export const CONTROL_USAGE_LOCATIONS = {
   'business-form': {
     整页编辑: inVariant('form', preview('form-editor', `${form} [data-form-section="基本信息"]`, `${form} .erp-business-form-page__footer`)),
     草稿明细: inVariant('form', preview('form-lines', part('form-add-line'), part('form-line-actions'))),
+    明细补充区: inVariant('adaptive-details', preview('adaptive-details', '.erp-line-item-details__fields[data-field-layout="adaptive"]')),
     多列明细: inVariant('wide-lines', preview('wide-lines', '.erp-select-value-example__more', `.erp-select-value-example :is(thead th:last-child, .erp-task-line-card__field:has(${named('第 1 行备注')}) .erp-task-line-card__label)`)),
     明细表头: inVariant('form', preview('form-headers', `${form} ${formFieldHeadings}`, narrowFormFieldHeadings, named('明细表结构'))),
     行操作: inVariant('form', preview('form-line-actions', part('form-line-actions'))),

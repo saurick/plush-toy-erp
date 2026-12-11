@@ -3,6 +3,11 @@
   line-height: 1.5;
 }
 
+.erp-dev-delivery-muted {
+  color: var(--erp-text-muted);
+  margin-block: 0;
+}
+
 .erp-dev-delivery-facts {
   display: flex;
   align-items: flex-start;
@@ -28,6 +33,16 @@
   flex-wrap: wrap;
   gap: 6px;
   margin: 0;
+}
+
+.erp-dev-delivery-summary.erp-workbench-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.erp-dev-delivery-summary.erp-workbench-facts > div {
+  display: grid;
+  align-content: start;
 }
 
 .erp-dev-delivery-workspace .erp-dev-delivery-taskbar {

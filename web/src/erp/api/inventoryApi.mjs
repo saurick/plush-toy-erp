@@ -1,4 +1,5 @@
 import { RpcDomain, RpcMethod } from '../../common/consts/rpcMethods.generated.mjs'
+import { listInventoryTxns } from '../../common/api/inventoryReadApi.mjs'
 import { AUTH_SCOPE } from '@/common/auth/auth'
 import { ADMIN_BASE_PATH } from '@/common/utils/adminRpc'
 import {
@@ -8,6 +9,8 @@ import {
   requireRpcPage,
 } from '@/common/utils/jsonRpc'
 import { listAllPaginatedRecords } from '../utils/referencePagination.mjs'
+
+export { listInventoryTxns }
 
 const inventoryRpc = new JsonRpc({
   url: RpcDomain.INVENTORY,
@@ -73,15 +76,6 @@ export async function listAllInventoryLots(params = {}, options = {}) {
     {
       invalidResponseMessage: '服务器返回的库存批次不完整，请刷新后重试',
     }
-  )
-}
-
-export async function listInventoryTxns(params = {}, options = {}) {
-  const result = await inventoryRpc.call(RpcMethod.inventory.LIST_INVENTORY_TXNS, params, options)
-  return requireRpcPage(
-    result,
-    'inventory_txns',
-    '库存流水数据不完整，请重新读取'
   )
 }
 

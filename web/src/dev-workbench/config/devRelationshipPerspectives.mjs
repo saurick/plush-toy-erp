@@ -103,7 +103,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     destinations: [
       { label: '接口字段与重试合同', route: `${DEV_DOCS_ROUTE}?path=server/docs/api.md` },
       { label: '系统接入与扩展约束', route: `${DEV_DOCS_ROUTE}?path=docs/engineering/跨层公共契约与生成规范.md` },
-      { label: '权限关系', route: DEV_PERMISSION_RELATIONSHIPS_ROUTE },
+      { label: '权限关系', route: `${DEV_PERMISSION_RELATIONSHIPS_ROUTE}?tab=graph` },
       { label: '质量检查与证据', route: DEV_QUALITY_GATES_ROUTE },
     ],
     nodes: [
@@ -211,7 +211,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     directed: false,
     direction: 'LR',
     caption: '从业务衔接提取“相关”关系，隐去方向；不据此推断先后或后端授权。',
-    destinations: [{ label: '业务与协同流程地图', route: `${DEV_DOCS_ROUTE}?${new URLSearchParams({ path: 'docs/workflow/业务与协同流程地图.md' })}` }],
+    destinations: [{ label: '业务与协同流程地图', route: `${DEV_DOCS_ROUTE}?${new URLSearchParams({ path: 'docs/business/workflow/业务与协同流程地图.md' })}` }],
     nodes: [
       { id: 'purchase', label: '采购', description: '可从关联中继续查到货、质检、入库与应付等专题。' },
       { id: 'quality', label: '质检', description: '与采购、库存和生产存在业务衔接，具体结果由各自事实确认。' },

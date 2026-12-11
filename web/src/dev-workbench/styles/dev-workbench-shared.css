@@ -219,30 +219,6 @@
     0 12px 28px rgb(15 23 42 / 0.06);
 }
 
-.erp-dev-testing-reader__toolbar {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border-bottom: 1px solid var(--erp-border);
-  background: var(--erp-surface-bg-soft);
-  padding: 12px 14px;
-}
-
-.erp-dev-testing-reader__toolbar .ant-segmented {
-  padding: 4px;
-}
-
-.erp-dev-testing-reader__toolbar .ant-segmented-group {
-  gap: 4px;
-}
-
-.erp-dev-testing-reader__toolbar .ant-segmented-item {
-  min-height: 34px;
-  cursor: pointer;
-}
-
 .erp-dev-testing-empty {
   display: grid;
   min-height: 240px;

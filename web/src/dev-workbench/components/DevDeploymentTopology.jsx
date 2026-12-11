@@ -13,29 +13,36 @@ const graph = buildBusinessFlowMermaid({
   direction: 'LR',
   nodes: DEV_DEPLOYMENT_TOPOLOGY.nodes.map(({ id, label, description, shape }) => ({ key: id, label, summary: description, shape })),
   edges: DEV_DEPLOYMENT_TOPOLOGY.edges,
-})
+  groups: DEV_DEPLOYMENT_TOPOLOGY.groups,
+}, { nodeLabelWidth: 20 })
 
 const validSha = (value) => /^[a-f0-9]{40}$/u.test(value || '')
 
 export default function DevDeploymentTopology({
-  target, runtime, publicEntry, verification, operation, stale = false, tools, showEnvironmentLink = false,
+  id, target, runtime, publicEntry, verification, operation, stale = false, tools, showEnvironmentLink = false,
 }) {
   const restored = useLocation().state?.flowRestoreFrame?.sourceContext?.deploymentNode
-  const [selected, select] = useState(graph.ids.get(restored || 'web'))
+  const [selected, select] = useState(graph.ids.get(restored) ?? graph.ids.get('web'))
   const item = graph.nodes.find(({ id }) => id === selected)
   const definition = DEV_DEPLOYMENT_TOPOLOGY.nodes.find(({ id }) => id === item.key)
+  const source = definition.sources.map((key) => DEV_SYSTEM_ARCHITECTURE_SOURCES[key]).find((entry) => entry?.path)
   const identity = (value) => validSha(value) ? <code>{value}</code> : '版本待证明'
+  const client = { label: '共用 Web 制品', value: identity(runtime?.webSha) }
   const facts = {
+    desktop: client,
+    mobile: client,
     public: { label: '入口读回', value: stale ? '待重新核对' : publicEntry?.status === 'passed' ? identity(publicEntry.gitSha) : '可达性待证明' },
     web: { label: 'Web 运行版本', value: identity(runtime?.webSha) },
     application: { label: 'Go 运行版本', value: identity(runtime?.serverSha) },
     postgres: { label: '结构版本读回', value: /^\d{14}$/u.test(runtime?.migrationVersion || '') ? <code>{runtime.migrationVersion}</code> : '结构版本待证明' },
-    attachments: { label: '附件读回', value: !stale && verification?.recovery ? '已随数据库备份完成隔离恢复核对' : '待查对应版本的成套恢复回执' },
-    backup: { label: '成套备份与隔离恢复', value: !stale && verification?.recovery ? operation?.evidence?.backup?.alias || '已核对' : '恢复点待证明' },
+    attachments: { label: '附件恢复依据', value: '查配套备份和逐对象恢复回执' },
+    backup: { label: '部署回执中的备份', value: !stale && verification?.recovery ? operation?.evidence?.backup?.alias || '已核对' : '恢复点待证明' },
   }
   return (
     <WorkbenchSection
       flat
+      id={id}
+      tabIndex={id ? -1 : undefined}
       title="部署拓扑"
       tools={(
         <>
@@ -62,10 +69,10 @@ export default function DevDeploymentTopology({
         onNodeSelect={select}
       />
       <WorkbenchFacts items={[
-        { label: '服务', value: definition.label },
+        { label: '所选对象', value: definition.label },
         facts[item.key],
         { label: '职责', value: definition.description },
-        { label: '配置来源', value: <DevSourceReference path={DEV_SYSTEM_ARCHITECTURE_SOURCES.compose.path} label="生产 Compose 与附件存储" /> },
+        { label: '来源', value: <DevSourceReference path={source?.path} label={source?.label} /> },
       ]}
       />
     </WorkbenchSection>

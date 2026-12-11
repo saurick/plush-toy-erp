@@ -8,7 +8,7 @@ import {
 
 export const SOURCE_PATH = 'scripts/qa/README.md'
 
-export const SECURITY_GUIDE_HREF = `${DEV_DOCS_ROUTE}?path=${encodeURIComponent('docs/security/应用安全与验证边界.md')}`
+export const SECURITY_GUIDE_HREF = `${DEV_DOCS_ROUTE}?path=${encodeURIComponent('docs/engineering/security/应用安全与验证边界.md')}`
 
 export const PROFILE_LABELS = Object.freeze({
   full: '本机完整诊断',
@@ -70,7 +70,9 @@ export const MANAGED_DATABASE_FLOW = String.raw`flowchart LR
   RUNNER --> CLEANUP["精确清理本次资源并读回"]
   CLEANUP --> PROVEN{"回执与清理都可证明？"}
   PROVEN -->|"是"| TERMINAL["报告正式终态"]
-  PROVEN -->|"否"| CLOSED["失败关闭，不报告通过"]`
+  PROVEN unproven@-.->|"否"| CLOSED(["失败关闭，不报告通过"])
+  class CLOSED diagramBranchTerminal
+  class unproven diagramWarningWire`
 
 export function shortCommit(commit) {
   return typeof commit === 'string' && commit.length >= 12

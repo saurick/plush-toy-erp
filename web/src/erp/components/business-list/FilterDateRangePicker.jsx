@@ -67,9 +67,8 @@ function DateRangeCalendar({ month, setMonth, range, onSelect, today }) {
 
 export function DateRangePanel({
   range, field, fields = [], title, presets = [], selectedPreset, allowManual = false, allowPartial = false,
-  onPreset, onApply, onCancel, onBack,
+  today = currentBusinessDate(), onPreset, onApply, onCancel, onBack,
 }) {
-  const today = currentBusinessDate()
   const [draftField, setDraftField] = useState(field)
   const [draft, setDraft] = useState(() => ({ ...range, awaitingEnd: false }))
   const [month, setMonth] = useState(() => (

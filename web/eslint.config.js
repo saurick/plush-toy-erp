@@ -30,9 +30,12 @@ const nativeTableRestriction = {
 
 const sharedImports = [
   { name: 'Select', entry: 'AppSelect / FilterSelect，业务列表沿用 SelectFilter', owners: ['src/common/components/select/AppSelect.jsx'] },
+  { name: 'DatePicker', subpath: 'date-picker', entry: 'DateInput / DateTimeInput / DateRangeFilter', owners: ['src/erp/components/business-list/BusinessDateInputs.jsx'] },
   { name: 'Pagination', entry: 'AppPagination，表格分页由 AppTable 管理', owners: ['src/common/components/pagination/AppPagination.jsx'] },
   { name: 'Table', entry: 'AppTable', owners: ['src/common/components/table/AppTable.jsx'] },
   { name: 'Modal', entry: 'AppModal / BusinessModal，命令式确认使用 common/utils/antdApp 的 useModal', owners: ['src/common/components/modal/AppModal.jsx', 'src/common/components/overlay/OverlayScopeProvider.jsx'] },
+  { name: 'Drawer', entry: 'AppDrawer', owners: ['src/common/components/drawer/AppDrawer.jsx'] },
+  { name: 'Empty', entry: 'AppEmpty', owners: ['src/common/components/empty/AppEmpty.jsx', 'src/App.jsx'] },
   { name: 'Tabs', entry: 'SlidingTabs', owners: ['src/common/components/navigation/SlidingTabs.jsx'] },
   { name: 'Segmented', entry: 'SlidingSegmented', owners: ['src/common/components/navigation/SlidingSegmented.jsx'] },
   { name: 'message', entry: 'common/utils/antdApp 的 message', owners: [] },
@@ -42,20 +45,96 @@ const antDesignEntrypoints = ['antd', 'antd/es', 'antd/es/index', 'antd/es/index
 
 function sharedImportRestrictions(owner, business = false) {
   const restricted = sharedImports.filter(({ owners }) => !owners.includes(owner))
-  if (business) restricted.push({ name: 'Drawer', entry: 'common/components/drawer/AppDrawer' })
   return ['error', {
     paths: antDesignEntrypoints.flatMap((moduleName) => [
       { name: moduleName, importNames: ['default'], message: '使用 Ant Design 命名导入与对应共享入口，避免聚合默认导出绕过组件约束。' },
       ...restricted.map(({ name, entry }) => ({ name: moduleName, importNames: [name], message: `统一使用 ${entry}；底层 ${name} 仅供对应共享实现使用。` })),
     ]),
     patterns: [
-      ...restricted.map(({ name, entry }) => ({ group: [`antd/es/${name.toLowerCase()}`, `antd/es/${name.toLowerCase()}/**`, `antd/lib/${name.toLowerCase()}`, `antd/lib/${name.toLowerCase()}/**`], message: `统一使用 ${entry}，不绕过共享入口导入 Ant Design 内部模块。` })),
+      ...restricted.map(({ name, subpath = name.toLowerCase(), entry }) => ({ group: [`antd/es/${subpath}`, `antd/es/${subpath}/**`, `antd/lib/${subpath}`, `antd/lib/${subpath}/**`], message: `统一使用 ${entry}，不绕过共享入口导入 Ant Design 内部模块。` })),
+      { group: ['antd/es/input/search', 'antd/es/input/search.*', 'antd/lib/input/search', 'antd/lib/input/search.*'], message: '使用 SearchInput 统一搜索提交、清空和键盘操作。' },
       ...(business && owner !== 'src/erp/components/business-list/BusinessModal.jsx' ? [{ group: ['**/common/components/modal/AppModal', '**/common/components/modal/AppModal.jsx'], message: '业务局部操作使用 BusinessModal / BusinessFormModal，主列表编辑使用 BusinessFormPage；通用系统弹窗由所属 common 组件承载。' }] : []),
     ],
   }]
 }
 
 const sharedSyntaxRestrictions = [nativeSelectRestriction, nativeDialogRestriction, tabListRestriction, nativeTableRestriction]
+
+const sharedControlSyntaxRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      nativeDate: '复用 DateInput / DateTimeInput 或 DateRangeFilter，统一日期的选择、清空和键盘操作。',
+      search: '使用 SearchInput 统一搜索提交、清空和键盘操作。',
+    },
+  },
+  create(context) {
+    const dateTypes = new Set(['date', 'datetime-local'])
+    const propertyName = (property) => property?.name ?? property?.value
+    const definitionOf = (identifier) => {
+      if (!identifier?.name) return undefined
+      for (let scope = context.sourceCode.getScope(identifier); scope; scope = scope.upper) {
+        const binding = scope.set.get(identifier.name)
+        if (binding) return binding.defs[0]
+      }
+      return undefined
+    }
+    const resolveConst = (node, seen = new Set()) => {
+      if (!node || !['Identifier', 'JSXIdentifier'].includes(node.type)) return node
+      const definition = definitionOf(node)
+      if (definition?.parent?.kind !== 'const' || definition.node.id.type !== 'Identifier' || seen.has(definition)) return node
+      seen.add(definition)
+      return resolveConst(definition.node.init, seen)
+    }
+    const isDate = (expression, seen = new Set()) => {
+      const node = resolveConst(expression)
+      if (!node || seen.has(node)) return false
+      seen.add(node)
+      if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return dateTypes.has(node.quasis[0].value.cooked)
+      if (node.type === 'ConditionalExpression') return isDate(node.consequent, seen) || isDate(node.alternate, seen)
+      return node.type === 'Literal' && dateTypes.has(node.value)
+    }
+    const hasDateProps = (expression, parents = new Set()) => {
+      const node = resolveConst(expression)
+      if (node?.type !== 'ObjectExpression' || parents.has(node)) return false
+      const seen = new Set(parents).add(node)
+      return node.properties.some((prop) => prop.type === 'SpreadElement'
+        ? hasDateProps(prop.argument, seen)
+        : propertyName(prop.key) === 'type' && isDate(prop.value))
+    }
+    const isAntdInput = (identifier) => {
+      const definition = definitionOf(resolveConst(identifier))
+      return definition?.type === 'ImportBinding' && (
+        (antDesignEntrypoints.includes(definition.parent.source.value) && definition.node.imported?.name === 'Input')
+        || (definition.node.type === 'ImportDefaultSpecifier' && /^antd\/(?:es|lib)\/input(?:\/index(?:\.js)?)?$/u.test(definition.parent.source.value))
+      )
+    }
+    const isInput = (node) => (
+      (['Literal', 'JSXIdentifier'].includes(node?.type) && propertyName(node) === 'input') || isAntdInput(node)
+    )
+    const checkSearch = (node) => {
+      const property = node.computed ? resolveConst(node.property)?.value : propertyName(node.property)
+      if (property === 'Search' && isAntdInput(node.object)) context.report({ node, messageId: 'search' })
+    }
+    return {
+      'JSXAttribute[name.name="type"]': (node) => {
+        if (isInput(node.parent.name) && isDate(node.value?.expression ?? node.value)) context.report({ node, messageId: 'nativeDate' })
+      },
+      JSXSpreadAttribute: (node) => {
+        if (isInput(node.parent.name) && hasDateProps(node.argument)) context.report({ node, messageId: 'nativeDate' })
+      },
+      'CallExpression[callee.name="createElement"], CallExpression[callee.property.name="createElement"]': (node) => {
+        if (isInput(node.arguments[0]) && hasDateProps(node.arguments[1])) context.report({ node, messageId: 'nativeDate' })
+      },
+      JSXMemberExpression: checkSearch,
+      MemberExpression: checkSearch,
+      'VariableDeclarator[id.type="ObjectPattern"]': (node) => {
+        if (isAntdInput(node.init) && node.id.properties.some((prop) => propertyName(prop.key) === 'Search')) context.report({ node, messageId: 'search' })
+      },
+    }
+  },
+}
 
 const selectClearExceptionRule = {
   meta: {
@@ -218,10 +297,14 @@ export default [
   {
     files: ['src/**/*.{js,jsx,mjs,ts,tsx}'],
     ignores: ['src/**/*.test.{js,jsx,mjs,ts,tsx}'],
-    plugins: { 'select-controls': { rules: { 'clear-exception': selectClearExceptionRule, 'duplicate-label': selectDuplicateLabelRule } } },
+    plugins: {
+      'select-controls': { rules: { 'clear-exception': selectClearExceptionRule, 'duplicate-label': selectDuplicateLabelRule } },
+      'shared-controls': { rules: { syntax: sharedControlSyntaxRule } },
+    },
     rules: {
       'select-controls/clear-exception': 'error',
       'select-controls/duplicate-label': 'error',
+      'shared-controls/syntax': 'error',
       'no-restricted-imports': sharedImportRestrictions(),
       'no-restricted-syntax': ['error', ...sharedSyntaxRestrictions],
     },

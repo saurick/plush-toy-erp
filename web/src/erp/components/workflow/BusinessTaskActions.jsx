@@ -25,6 +25,8 @@ import BusinessFormModal from '../business-list/BusinessFormModal.jsx'
 import { SelectionActionOverlayContext } from '../business-list/BusinessListLayout.jsx'
 import { DateTimeInput } from '../business-list/BusinessDateInputs.jsx'
 import WorkflowTaskActionDrawer from './WorkflowTaskActionDrawer.jsx'
+import { workflowTaskCollaborationModes } from '../../utils/workflowTaskActionFlow.mjs'
+import { WORKFLOW_TASK_RECEIPT_OUTCOMES } from '../../utils/workflowTaskReceipt.mjs'
 import { getWorkflowTaskActionMeta } from '../../utils/workflowTaskActionPresentation.mjs'
 import WorkflowFollowupDetails from './WorkflowFollowupDetails.jsx'
 import WorkflowTaskTiming from './WorkflowTaskTiming.jsx'
@@ -287,20 +289,32 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
     if (materialLeaveGuardRef.current) materialLeaveGuardRef.current(close)
     else close()
   }
-  const submitTask = async ({ processDecision = null } = {}) => {
+  const submitTask = async ({ processDecision = null, retryReceipt = null } = {}) => {
     if (!task || actionSaving || !allowedModes.includes(actionMode)) return
     const meta = getWorkflowTaskActionMeta(task, actionMode)
-    if (meta?.requireReason && !actionReason.trim()) return
+    const reason = retryReceipt?.reason ?? actionReason
+    if (meta?.requireReason && !reason.trim()) return
     const actionHandlers = { assign: handlers.assignWorkflowTask, complete: handlers.completeWorkflowTask, block: handlers.blockWorkflowTask, reject: handlers.rejectWorkflowTask, resume: handlers.resumeWorkflowTask, urge: handlers.urgeSourceWorkflowTask }
     setActionSaving(true)
     try {
-      const updated = await actionHandlers[actionMode](task, { reason: actionReason, processDecision, assignmentTarget })
+      const updated = await actionHandlers[actionMode](task, { reason, processDecision, assignmentTarget })
       if (updated === false) return
       setTask(updated)
-      setActionReceipt({ actionMode, actionTitle: meta.title, reason: actionReason, successMessage: meta.successMessage })
+      setActionReceipt({ actionMode, actionTitle: meta.title, reason, successMessage: meta.successMessage })
       onCreated?.(updated)
     } catch (err) {
-      message.error(isWorkflowTaskMutationResultUnknown(err) ? '处理结果暂未确认，请保持原内容重试' : getActionErrorMessage(err, '处理任务'))
+      const unknown = isWorkflowTaskMutationResultUnknown(err)
+      const outcomeMessage = unknown ? '处理结果暂未确认，请保持原内容重试' : getActionErrorMessage(err, '处理任务')
+      if (!collaborationTask && !workflowTaskCollaborationModes([actionMode]).length) {
+        setActionReceipt({
+          status: unknown ? WORKFLOW_TASK_RECEIPT_OUTCOMES.UNKNOWN : WORKFLOW_TASK_RECEIPT_OUTCOMES.FAILED,
+          actionMode,
+          actionTitle: meta.title,
+          outcomeMessage,
+          reason,
+          processDecision,
+        })
+      } else message.error(outcomeMessage)
     } finally { setActionSaving(false) }
   }
 

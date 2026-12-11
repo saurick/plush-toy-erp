@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { Button } from 'antd'
-import { WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchSection } from '../../components/WorkbenchPattern.jsx'
 import CustomerConfigImpact from './CustomerConfigImpact.jsx'
 import { DryRunSummary } from './DryRunSummary.jsx'
+import { PackageValidationChecks } from './ReviewEvidence.jsx'
 import { TestApplySummary } from './TestApplySummary.jsx'
 
 export function ValidationPanel({
@@ -14,7 +15,9 @@ export function ValidationPanel({
   onApplyTestConfig,
   disabled,
 }) {
-  const { importSummary } = route.overview
+  const { importSummary, packageConsoleSummary } = route.overview
+  const checks = packageConsoleSummary.validationChecks
+  const blocked = checks.filter(({ status }) => status === 'blocked').length
   const applyRef = useRef(null)
   useEffect(() => {
     if (!focusApply) return
@@ -24,14 +27,21 @@ export function ValidationPanel({
   }, [focusApply])
 
   return (
-    <div className="erp-dev-customer-panel-grid">
-      <CustomerConfigImpact route={route} applyState={applyState} />
+    <div className="erp-dev-customer-task">
       <WorkbenchSection
-        flat
-        title="本地验证"
-        className="erp-dev-customer-panel"
+        title="配置预检与本地验证"
         data-dev-customer-view="本地验证"
       >
+        <WorkbenchFacts items={[
+          { label: '工作区结构检查', value: `${checks.length} 项 · 阻塞 ${blocked} 项` },
+          { label: '样本试跑范围', value: '本机样本报告' },
+          { label: '应用与读回范围', value: '登记的本地开发库' },
+        ]}
+        />
+        <details open={blocked > 0 || undefined}>
+          <summary>配置校验明细 · 阻塞 {blocked} 项</summary>
+          <PackageValidationChecks consoleSummary={packageConsoleSummary} />
+        </details>
         <section aria-label="样本试跑" className="erp-dev-customer-validation-item">
           <div className="erp-dev-customer-validation-row">
             <div>
@@ -46,7 +56,9 @@ export function ValidationPanel({
               {dryRunState.status === 'success' ? '重新运行样本试跑' : '运行样本试跑'}
             </Button>
           </div>
-          <DryRunSummary dryRunState={dryRunState} />
+          {dryRunState.status === 'idle' ? (
+            <p className="erp-dev-delivery-muted">尚未读取样本试跑报告</p>
+          ) : <DryRunSummary dryRunState={dryRunState} />}
         </section>
         <section ref={applyRef} tabIndex={-1} aria-label="应用本地配置" className="erp-dev-customer-validation-item">
           <div className="erp-dev-customer-validation-row">
@@ -62,13 +74,16 @@ export function ValidationPanel({
               {applyState.status === 'success' ? '重新应用本地配置' : '应用本地配置'}
             </Button>
           </div>
-          <TestApplySummary
+          {applyState.status === 'idle' && importSummary.canApplyTestConfig ? (
+            <p className="erp-dev-delivery-muted">本页尚无本地配置读回</p>
+          ) : <TestApplySummary
             applyState={applyState}
             canApplyTestConfig={importSummary.canApplyTestConfig}
             unavailableReason={importSummary.testApply.note}
-          />
+          />}
         </section>
       </WorkbenchSection>
+      <CustomerConfigImpact route={route} applyState={applyState} />
     </div>
   )
 }

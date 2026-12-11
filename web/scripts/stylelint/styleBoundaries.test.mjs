@@ -301,7 +301,6 @@ test('textarea wrappers keep radius ownership without claiming counter or popup 
   for (const selector of [
     '.erp-page .ant-input-data-count',
     '.erp-page .ant-input-clear-icon',
-    '.erp-picker-popup .ant-picker-panel-container',
     '.erp-picker-popup .ant-select-item-option',
   ]) {
     assert.deepEqual(await warnings(`${selector} { height: 24px; padding: 4px; }`), [], selector)
@@ -323,4 +322,44 @@ test('selected value text has one owner while dropdown options remain independen
   }
   assert.deepEqual(await warnings('.ant-select-multiple .ant-select-selection-item { white-space: normal; }', file), [])
   assert.deepEqual(await warnings('.erp-picker-popup .ant-select-item-option-content { white-space: normal; line-height: 1.5; }'), [])
+})
+
+test('ERP and workbench modules share the date trigger and floating calendar style owners', async () => {
+  const rangeOwner = 'src/erp/components/business-list/filterDateRangePicker.css'
+  const calendarOwner = 'src/erp/styles/app/business-tables.css'
+  for (const file of ['src/erp/components/sample.css', 'src/dev-workbench/styles/sample.css']) {
+    for (const css of [
+      '.erp-page .erp-filter-date-trigger { inline-size: 180px; }',
+      '.erp-page > .erp-filter-date-control { --erp-date-trigger-padding: 0; }',
+      ':is(.erp-filter-date-control, .erp-filter-date-panel) { inline-size: 300px; }',
+      '.erp-filter-date-popover .ant-popover-inner { padding: 2px; }',
+      '.erp-page .erp-filter-date-calendar button { background: white; }',
+    ]) {
+      assert.match((await warnings(css, file))[0], /filterDateRangePicker\.css/u)
+      assert.deepEqual(await warnings(css, rangeOwner), [])
+    }
+    for (const css of [
+      '.erp-page .ant-picker-dropdown { z-index: 10000; }',
+      '.erp-page .ant-picker-panel-container { padding: 4px; }',
+      '.erp-business-date-time-picker-dropdown .ant-picker-time-panel { width: 120px; }',
+    ]) {
+      assert.match((await warnings(css, file))[0], /business-tables\.css/u)
+      assert.deepEqual(await warnings(css, calendarOwner), [])
+    }
+    assert.deepEqual(await warnings(`
+      .erp-page .erp-filter-date-control { flex: 0 1 240px; max-inline-size: 100%; }
+      .erp-page:has(.erp-filter-date-trigger) { grid-template-columns: 1fr 1fr; }
+      .erp-filter-date-control + .erp-page-action { margin: auto; }
+      [data-sample-usage-highlight]:where(.erp-filter-date-trigger, .erp-filter-date-actions > button) { --erp-control-usage-offset: -3px; }
+      .erp-page-modal .ant-modal-body { overflow-y: auto; }
+    `, file), [])
+    assert.match((await warnings('.erp-page .ant-input-search { flex: 1; }', file))[0], /SearchInput/u)
+  }
+
+  const theme = 'src/erp/styles/app/theme-overrides.css'
+  const scope = 'src/common/components/overlay/overlay-scope.css'
+  assert.deepEqual(await warnings('[data-erp-theme="dark"] .ant-picker-panel-container { background: black; }', theme), [])
+  assert.match((await warnings('[data-erp-theme="dark"] .ant-picker-panel-container { padding: 8px; }', theme))[0], /business-tables\.css/u)
+  assert.deepEqual(await warnings('.app-overlay-scope .ant-picker-dropdown { max-width: 100%; }', scope), [])
+  assert.match((await warnings('.app-overlay-scope .ant-picker-dropdown { color: red; }', scope))[0], /business-tables\.css/u)
 })

@@ -18,7 +18,6 @@ var fixedRoleNavigationPaths = map[string]struct{}{
 	"/erp/dashboard":          {},
 	"/erp/task-board":         {},
 	"/erp/business-dashboard": {},
-	"/erp/help-center":        {},
 }
 
 type RoleNavigationSettings struct {

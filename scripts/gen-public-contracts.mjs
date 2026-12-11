@@ -7,6 +7,10 @@ import { assertRPCDocumentation, rpcDocumentationParts } from './lib/rpc-contrac
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outputDirectory = 'web/src/common/consts'
+const devOutputDirectories = {
+  'rpcInspection.generated.mjs': 'web/src/dev-workbench/config',
+  'unitExamples.generated.mjs': 'web/src/dev-workbench/erp-preview',
+}
 const header = '// 由 `node scripts/gen-public-contracts.mjs` 生成；请勿手改。\n'
 
 function jsString(value) {
@@ -30,6 +34,14 @@ function moduleSource(source, exports) {
   return `${header}// 真源：${source}。\n${Object.entries(exports).map(([name, value]) => `export const ${name} = ${frozen(value)}\n`).join('\n')}`
 }
 
+function renderRPCOutputs(catalog) {
+  const domains = Object.fromEntries(Object.keys(catalog.rpc).map((domain) => [domain.toUpperCase(), domain]))
+  return {
+    'rpcMethods.generated.mjs': moduleSource('server/api/jsonrpc/v1/jsonrpc.pb.go 消息描述、HTTP binding、Swagger 及 server/internal/service 的实际分发', { RpcTransport: catalog.rpcTransport, RpcDomain: domains, RpcMethod: catalog.rpc }),
+    'rpcInspection.generated.mjs': moduleSource('server/internal/service 实际分支与参数读取点；仅供 DEV 工作台核对，不是完整 Schema 或授权结论', { RpcInspection: catalog.rpcInspection }),
+  }
+}
+
 export function renderCatalog(catalog) {
   for (const key of ['permissions', 'permissionLabels', 'sourceActionPermissions', 'states', 'attachments', 'numeric', 'policies', 'rpc', 'rpcTransport', 'rpcInspection', 'taskDiscovery']) {
     if (!catalog[key] || Object.keys(catalog[key]).length === 0) throw new Error(`缺少契约：${key}`)
@@ -45,7 +57,19 @@ export function renderCatalog(catalog) {
     maxUnits: '9'.repeat(precision),
     maximum: `${'9'.repeat(integerDigits)}.${'9'.repeat(scale)}`,
   }
-  const domains = Object.fromEntries(Object.keys(catalog.rpc).map((domain) => [domain.toUpperCase(), domain]))
+  const unitExamples = catalog.rpcCalls?.masterdata?.list_units?.example?.data?.units
+  if (!Array.isArray(unitExamples) || !unitExamples.length) throw new Error('缺少单位列表演示样例：masterdata.list_units')
+  const ids = new Set()
+  for (const unit of unitExamples) {
+    if (!unit || !Number.isSafeInteger(unit.id) || unit.id <= 0 || ids.has(unit.id) ||
+        typeof unit.name !== 'string' || !unit.name.trim() ||
+        typeof unit.code !== 'string' || !unit.code.trim() ||
+        typeof unit.is_active !== 'boolean' ||
+        !Number.isSafeInteger(unit.precision) || unit.precision < 0 || unit.precision > scale) {
+      throw new Error('无效单位列表演示样例：masterdata.list_units')
+    }
+    ids.add(unit.id)
+  }
   return {
     'workflowTaskDiscovery.generated.mjs': moduleSource('server/internal/biz/workflow_task_catalog.json', { WorkflowTaskDiscoveryCatalog: catalog.taskDiscovery }),
     'permissions.generated.mjs': moduleSource('server/internal/biz/rbac.go', { PermissionCode: catalog.permissions, PermissionLabel: catalog.permissionLabels }),
@@ -53,9 +77,9 @@ export function renderCatalog(catalog) {
     'statuses.generated.mjs': moduleSource('server/internal/core/status 及 server/cmd/public-contracts 登记的 biz 领域声明', catalog.states),
     'attachments.generated.mjs': moduleSource('server/internal/biz/business_attachment.go、server/internal/biz/document_product_preview.go', { AttachmentPolicy: catalog.attachments }),
     'numeric.generated.mjs': moduleSource('server/internal/core/value/numeric.go', { NumericContract: numeric }),
-    'policies.generated.mjs': moduleSource('server/internal/core/value/text.go、server/internal/biz/business_pagination.go、server/internal/biz/work_center_pagination.go、server/internal/biz/admin_password.go、server/internal/biz/bom_source_snapshot.go、server/internal/biz/help_content.go、server/internal/biz/sales_order_export.go、server/internal/server/template_pdf.go、server/internal/server/template_pdf_security.go', catalog.policies),
-    'rpcMethods.generated.mjs': moduleSource('server/api/jsonrpc/v1/jsonrpc.pb.go 消息描述、HTTP binding、Swagger 及 server/internal/service 的实际分发', { RpcTransport: catalog.rpcTransport, RpcDomain: domains, RpcMethod: catalog.rpc }),
-    'rpcInspection.generated.mjs': moduleSource('server/internal/service 实际分支与参数读取点；仅供 DEV 工作台核对，不是完整 Schema 或授权结论', { RpcInspection: catalog.rpcInspection }),
+    'policies.generated.mjs': moduleSource('server/internal/core/value/text.go、server/internal/biz/business_pagination.go、server/internal/biz/work_center_pagination.go、server/internal/biz/admin_password.go、server/internal/biz/bom_source_snapshot.go、server/internal/biz/sales_order_export.go、server/internal/biz/sales_order_delivery_change.go、server/internal/server/template_pdf.go、server/internal/server/template_pdf_security.go', catalog.policies),
+    ...renderRPCOutputs(catalog),
+    'unitExamples.generated.mjs': moduleSource('server/cmd/public-contracts/testdata/rpc_examples.json 的 masterdata.list_units', { unitExamples }),
   }
 }
 
@@ -72,8 +96,7 @@ export function loadCatalog(repositoryRoot = root, { review = false } = {}) {
 export function syncOutputs(outputs, { repositoryRoot = root, check = false } = {}) {
   const changed = []
   for (const [name, content] of Object.entries(outputs)) {
-    const relative = name === 'rpcInspection.generated.mjs'
-      ? `web/src/dev-workbench/config/${name}` : `${outputDirectory}/${name}`
+    const relative = `${devOutputDirectories[name] ?? outputDirectory}/${name}`
     const destination = path.join(repositoryRoot, relative)
     if (fs.existsSync(destination) && fs.readFileSync(destination, 'utf8') === content) continue
     changed.push(relative)
@@ -86,25 +109,6 @@ export function syncOutputs(outputs, { repositoryRoot = root, check = false } = 
     throw new Error(`公共契约生成物未同步：${changed.join(', ')}；请运行 node scripts/gen-public-contracts.mjs`)
   }
   return changed
-}
-
-export function syncTaskDesignCatalog(catalog, { repositoryRoot = root, check = false } = {}) {
-  const relative = 'docs/product/ui-design/index.html'
-  const destination = path.join(repositoryRoot, relative)
-  const source = fs.readFileSync(destination, 'utf8')
-  const start = '    // BEGIN GENERATED TASK DISCOVERY'
-  const end = '    // END GENERATED TASK DISCOVERY'
-  const begin = source.indexOf(start)
-  const endPosition = source.indexOf(end, begin + start.length)
-  if (begin < 0 || endPosition < 0 || source.indexOf(end) !== endPosition || source.indexOf(start, begin + start.length) >= 0 || source.indexOf(end, endPosition + end.length) >= 0) {
-    throw new Error('任务交互设计缺少唯一且顺序正确的分类生成标记')
-  }
-  const finish = endPosition + end.length
-  const next = source.slice(0, begin) + `${start}\n    const taskDiscoveryCatalog = ${JSON.stringify(catalog.taskDiscovery)};\n${end}` + source.slice(finish)
-  if (next === source) return []
-  if (check) throw new Error('任务交互设计分类未同步，请运行 node scripts/gen-public-contracts.mjs')
-  fs.writeFileSync(destination, next)
-  return [relative]
 }
 
 const rpcDocsStart = '<!-- BEGIN GENERATED RPC FIELD CONTRACTS -->'
@@ -277,7 +281,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (args.includes('--review')) {
       if (new Set(args).size !== args.length || args.some((arg) => !['--review', '--staged', '--json'].includes(arg))) throw new Error('合同比较仅支持 --review、--staged 与 --json')
       const { createRPCContractReview } = await import('./lib/rpc-contract-review-node.mjs')
-      const report = await createRPCContractReview(root, { range: args.includes('--staged') ? 'staged' : 'worktree', generators: { loadCatalog, renderCatalog, syncOutputs, syncTaskDesignCatalog, syncRPCDocumentation } })
+      const report = await createRPCContractReview(root, { range: args.includes('--staged') ? 'staged' : 'worktree', generators: { loadCatalog, renderRPCOutputs, syncOutputs, syncRPCDocumentation } })
       console.log(args.includes('--json') ? JSON.stringify(report) : `[gen-public-contracts] ${report.changes.length} 个方法变化；${report.checks.filter((row) => row.status === 'failed').length} 项检查未通过`)
     } else if (args.includes('--verify-examples')) {
       if (args.length !== 1) throw new Error('样例执行核对仅支持 --verify-examples')
@@ -289,7 +293,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (args.some((arg) => arg !== '--check') || args.length > 1) throw new Error('仅支持生成、--check、--review 或 --verify-examples')
       const catalog = loadCatalog()
       const outputs = renderCatalog(catalog)
-      const changed = [...syncOutputs(outputs, { check: args.includes('--check') }), ...syncTaskDesignCatalog(catalog, { check: args.includes('--check') }), ...syncRPCDocumentation(catalog, { check: args.includes('--check') })]
+      const changed = [...syncOutputs(outputs, { check: args.includes('--check') }), ...syncRPCDocumentation(catalog, { check: args.includes('--check') })]
       console.log(`[gen-public-contracts] ${args.includes('--check') ? '检查通过' : `已同步 ${changed.length} 个文件`}`)
     }
   } catch (error) {

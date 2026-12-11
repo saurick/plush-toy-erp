@@ -1,17 +1,78 @@
 // Click actions come from the caller, never from Mermaid source or global callbacks.
 const focusedTabStops = new WeakMap()
+const selectionGap = 5
+
+function svgPart(parent, name, attributes) {
+  const part = parent.ownerDocument.createElementNS('http://www.w3.org/2000/svg', name)
+  for (const [key, value] of Object.entries(attributes)) part.setAttribute(key, value)
+  parent.append(part)
+  return part
+}
+
+function addSelectionRing(layer, shape, box, { terminal, subtle }) {
+  const { x, y, width, height } = box
+  const geometry = shape.matches('path, polygon, circle, ellipse')
+    ? shape
+    : shape.querySelector(':scope > :is(path, polygon, circle, ellipse)')
+  const ring = { class: 'erp-mermaid-selection-ring', 'data-subtle': String(subtle) }
+
+  if (geometry && !terminal) {
+    const attributes = Object.fromEntries(
+      ['d', 'points', 'cx', 'cy', 'r', 'rx', 'ry', 'transform']
+        .filter((name) => geometry.hasAttribute(name))
+        .map((name) => [name, geometry.getAttribute(name)])
+    )
+    const scaleX = 1 + 2 * selectionGap / width
+    const scaleY = 1 + 2 * selectionGap / height
+    const expanded = svgPart(layer, 'g', {
+      transform: `matrix(${scaleX} 0 0 ${scaleY} ${x - selectionGap - x * scaleX} ${y - selectionGap - y * scaleY})`,
+    })
+    svgPart(expanded, geometry.localName, { ...attributes, ...ring })
+    return
+  }
+
+  const radius = terminal ? height / 2 : Number(shape.getAttribute('rx')) || 3
+  svgPart(layer, 'rect', {
+    ...ring,
+    x: x - selectionGap,
+    y: y - selectionGap,
+    width: width + 2 * selectionGap,
+    height: height + 2 * selectionGap,
+    rx: radius + selectionGap,
+  })
+}
+
+function decorateMermaidItem(element, shape, { selected, terminal = false, subtle = false }) {
+  const box = shape.getBBox?.()
+  if (!box?.width || !box.height) return () => {}
+
+  // Keep viewer decorations outside Mermaid's node classes and authored geometry.
+  const layer = element.ownerDocument.createElementNS(element.namespaceURI, 'g')
+  layer.setAttribute('class', 'erp-mermaid-interaction')
+  layer.setAttribute('aria-hidden', 'true')
+  layer.setAttribute('transform', element.getAttribute('transform') || '')
+  if (selected) addSelectionRing(layer, shape, box, { terminal, subtle })
+
+  const center = box.x + box.width / 2
+  const focusY = box.y - 26
+  const focus = svgPart(layer, 'g', { class: 'erp-mermaid-focus-mark' })
+  svgPart(focus, 'rect', { x: center - 15, y: focusY, width: 30, height: 16, rx: 4 })
+  svgPart(focus, 'text', { x: center, y: focusY + 8 }).textContent = '焦点'
+  element.after(layer)
+  return () => layer.remove()
+}
 
 export function bindMermaidNodeActions(
   canvas,
   nodes,
   onSelect,
   selectedId,
-  { edges = [], inspectSequenceMessages = false, onInspect } = {}
+  { edges = [], onInspect } = {}
 ) {
-  if (!canvas || (!nodes?.length && !inspectSequenceMessages)) {
+  if (!canvas || !nodes?.length) {
     return () => {}
   }
-  const allowed = new Map((nodes ?? []).map((node) => [node.id, node]))
+  const allowed = new Map(nodes.map((node) => [node.id, node]))
   const canSelect = typeof onSelect === 'function'
   const cleanups = []
   const bind = (element, node, selectId, pressed, interactive = true) => {
@@ -50,9 +111,9 @@ export function bindMermaidNodeActions(
     const inspect = (input) => onInspect?.(node, element, input)
     const activate = (input) => {
       inspect(input)
-      if (selectId) onSelect(selectId)
+      if (selectId) onSelect(selectId, node, element)
     }
-    const click = (event) => activate(event.pointerType === 'touch' ? 'touch' : event.detail > 0 ? 'click' : 'focus')
+    const click = (event) => activate(event.pointerType === 'touch' ? 'touch' : event.detail > 0 ? 'click' : 'keyboard')
     const hover = (event) => {
       if (event.pointerType !== 'touch') inspect('hover')
     }
@@ -65,7 +126,7 @@ export function bindMermaidNodeActions(
       }
       if (event.key !== 'Enter' && event.key !== ' ') return
       event.preventDefault()
-      if (!event.repeat) activate('focus')
+      if (!event.repeat) activate('keyboard')
     }
     if (interactive) {
       element.addEventListener('click', click)
@@ -117,24 +178,24 @@ export function bindMermaidNodeActions(
       id === selectedId ||
       node.data?.['role-match'] ||
       node.data?.['runtime-current']
-    const shape =
-      canSelect && highlighted
-        ? element.querySelector('.label-container')
-        : null
-    const previousStyle = shape?.getAttribute('style')
-    if (shape) {
-      // Selection surrounds the node; it must not replace its type/risk border.
-      shape.style.outlineColor = 'var(--erp-primary)'
-      shape.style.outlineStyle = 'solid'
-      shape.style.outlineWidth = `${id === selectedId || node.data?.['runtime-current'] ? 3 : 2}px`
-      shape.style.outlineOffset = '3px'
-    }
-    cleanups.push(() => {
-      if (shape) {
-        if (previousStyle === null) shape.removeAttribute('style')
-        else shape.setAttribute('style', previousStyle)
+    if (canSelect) {
+      const shape = element.querySelector('.label-container')
+      const fill = node.selectionStyle === 'fill'
+      if (shape && fill && highlighted) {
+        const previousStyle = shape.getAttribute('style')
+        shape.style.fill = 'var(--erp-primary-soft)'
+        shape.style.stroke = 'var(--erp-primary)'
+        cleanups.push(() => {
+          if (previousStyle === null) shape.removeAttribute('style')
+          else shape.setAttribute('style', previousStyle)
+        })
       }
-    })
+      cleanups.push(decorateMermaidItem(element, shape || element, {
+        selected: highlighted && !fill,
+        terminal: node.terminal || node.kind === 'terminal',
+        subtle: id !== selectedId && !node.data?.['runtime-current'],
+      }))
+    }
   }
   const labels = [...canvas.querySelectorAll('.edgeLabel')]
   for (const edge of edges) {
@@ -158,23 +219,7 @@ export function bindMermaidNodeActions(
     if (canSelect && label && edge.description) {
       const pressed = edge.selectId === edge.id ? edge.id === selectedId : undefined
       bind(label, edge, edge.selectId, pressed)
-    }
-  }
-  if (inspectSequenceMessages) {
-    const signals = [...canvas.querySelectorAll('[data-et="message"][data-from][data-to]')]
-    const labels = [...canvas.querySelectorAll('.messageText')]
-    const participants = new Map(
-      [...canvas.querySelectorAll('[data-et="participant"][data-id]')].map((element) =>
-        [element.dataset.id, element.querySelector('text')?.textContent.trim()]
-      )
-    )
-    if (signals.length === labels.length) {
-      labels.forEach((element, index) => {
-        const { id, from, to } = signals[index].dataset
-        const parties = [from, to].map((key) => participants.get(key) || key).join(' → ')
-        const label = `${parties}：${element.textContent.trim()}`
-        bind(element, { id, label, description: label })
-      })
+      cleanups.push(decorateMermaidItem(label, label, { selected: pressed }))
     }
   }
   return () => cleanups.forEach((cleanup) => cleanup())

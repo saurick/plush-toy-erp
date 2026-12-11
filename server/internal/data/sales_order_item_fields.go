@@ -4,7 +4,6 @@ import (
 	"context"
 	"reflect"
 
-	"github.com/shopspring/decimal"
 	"server/internal/biz"
 	"server/internal/data/model/ent"
 	"server/internal/data/model/ent/bomheader"
@@ -59,12 +58,7 @@ func populateSalesOrderItemDisplay(ctx context.Context, client *ent.Client, item
 		}
 	}
 	for _, item := range items {
-		quantity := quantities[item.ID]
-		if !quantity.sourceMismatch {
-			shipped := quantity.shipped
-			remaining := decimal.Max(decimal.Zero, item.OrderedQuantity.Sub(shipped))
-			item.ShippedQuantity, item.UnshippedQuantity = &shipped, &remaining
-		}
+		setSalesOrderItemShipmentQuantities(item, quantities[item.ID])
 		if item.BOMID != nil {
 			item.Designer = designers[*item.BOMID]
 		}

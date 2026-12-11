@@ -123,40 +123,5 @@ export function createPurchaseLineDetailsScenarios(deps) {
       await noteNode.dispose()
     },
   }))
-  return [...scenarios, {
-    name: 'purchase-line-details-formal-design',
-    path: '/__dev/ui-design',
-    viewport: { width: 1920, height: 1080 },
-    deviceScaleFactor: 2,
-    verify: async (page) => {
-      await page.getByRole('button', { name: /全屏预览/u }).click()
-      const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-      await frame.locator('.nav-item[data-page="purchase"]').click()
-      await frame.locator('[data-action="new-record"]').click()
-      const editor = frame.locator('.form-view')
-      const rows = editor.locator('tbody[data-form-row]')
-      if (!(await rows.count())) await editor.getByRole('button', { name: '添加采购明细', exact: true }).click()
-      await rows.first().waitFor()
-      const first = rows.first()
-      assert.deepEqual(await editor.locator('.document-line-table thead th').allTextContents(), ['序号', '材料名称', '采购数量 / 单位', '单价', '金额', '预计到货'])
-      const name = first.getByLabel('下单材料名称 1', { exact: true })
-      const node = await name.elementHandle()
-      await first.locator('[data-action="line-details"]').click()
-      await name.fill('正式设计稿的本单材料名称')
-      await first.locator('[data-action="line-details"]').click()
-      assert.equal(await first.locator('.document-line-more').isVisible(), false)
-      assert.equal(await name.inputValue(), '正式设计稿的本单材料名称')
-      assert.equal(await node.evaluate((element) => element.isConnected), true)
-      assert.match(await first.locator('[data-purchase-summary]').innerText(), /正式设计稿的本单材料名称/u)
-      await first.locator('[data-action="line-details"]').click()
-      assert.equal(await first.locator('.document-line-more').isVisible(), true)
-      const count = await rows.count()
-      await first.locator('td').first().click()
-      await editor.locator('.line-editor-toolbar').getByRole('button', { name: /^复制/u }).click()
-      assert.equal(await rows.count(), count + 1)
-      assert.equal(await rows.nth(1).getByLabel('下单材料名称 2', { exact: true }).inputValue(), '正式设计稿的本单材料名称')
-      await page.screenshot({ path: `${deps.outputDir}/purchase-line-details-formal-design.png` })
-      await node.dispose()
-    },
-  }]
+  return [...scenarios]
 }

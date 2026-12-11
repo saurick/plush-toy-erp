@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 
 import test from 'node:test'
 import { act, createElement } from 'react'
+import { WORKFLOW_TASK_RECEIPT_OUTCOMES } from '../../utils/workflowTaskReceipt.mjs'
 import { registerJSXTestLoader, installTestDOM } from '../../../../scripts/test/reactRuntime.mjs'
 import { readContractSource as readFileSync } from '../../../../scripts/test/publicContractSource.mjs'
 
@@ -20,7 +21,12 @@ test('mobile detail always exposes three steps and keeps gated receipt navigatio
   t.after(async () => { await act(async () => root.unmount()); container.remove(); dom.restore() })
   const render = (props) => act(async () => root.render(createElement(Header, props)))
   await render({ currentStep: 'detail', canOpenProcess: true })
-  assert.equal(container.querySelectorAll('[data-step-key]').length, 3)
+  const tabs = Array.from(container.querySelectorAll('[role="tab"]'))
+  assert.deepEqual(tabs.map((tab) => tab.textContent.replace(/^\d/u, '')), ['任务信息', '任务办理', '结果回执'])
+  assert.equal(tabs[0].getAttribute('aria-current'), 'step')
+  await render({ currentStep: 'process', busy: true, panelPrefix: 'mobile-task' })
+  assert.equal(container.querySelector('[data-step-key="process"]').getAttribute('aria-controls'), 'mobile-task-action')
+  assert.equal(Array.from(container.querySelectorAll('[role="tab"]')).every((tab) => tab.disabled), true)
   await render({ currentStep: 'process' })
   assert.equal(container.querySelectorAll('[data-step-key]').length, 3)
   assert.equal(container.querySelector('[data-step-key="result"]').disabled, true)
@@ -136,7 +142,7 @@ test('mobile task flow keeps document workspaces outside its detail, action and 
   const routerSource = readFileSync(new URL('../../router.jsx', import.meta.url), 'utf8')
   assert.doesNotMatch(roleTaskPageSource, /onOpenBusiness=|taskBusinessPath|workflowTaskEntryNavigation/u)
   assert.doesNotMatch(routerSource, /path="tasks\/:taskID\/handle"/u)
-  assert.match(routerSource, /path="help-center" element=\{<HelpCenterPage \/>\}/u)
+  assert.doesNotMatch(routerSource, /path="help-center" element=\{<HelpCenterPage \/>\}/u)
 })
 
 test('mobile task action screen fails closed and covers every backend-explained action mode', () => {
@@ -216,9 +222,9 @@ test('mobile task action screen loads authoritative approval form and fails clos
     actionScreenSource,
     /processApprovalForm\?\.profile_key === 'production_exception_approval'/u
   )
-  assert.match(actionScreenSource, /审批表单暂时无法从流程真源确认/u)
+  assert.match(actionScreenSource, /审批表单读取或核对失败，请重新读取后提交/u)
   assert.match(actionScreenSource, /重新读取流程表单/u)
-  assert.match(actionScreenSource, /未确认前不能提交/u)
+  assert.match(actionScreenSource, /mobile-task-action-footer[\s\S]*审批表单读取或核对失败/u)
   assert.match(actionScreenSource, /processDecisionRequired \? 255 : 500/u)
   assert.match(taskHistorySource, /mobileRoleTasksApprovedQuantity/u)
   assert.match(
@@ -238,15 +244,7 @@ test('mobile task flow exposes one shared three-step navigation contract', () =>
   ]) {
     assert.match(source, /MobileTaskFlowHeader/u)
   }
-  for (const label of ['任务信息', '任务办理', '结果回执']) {
-    assert.match(flowHeaderSource, new RegExp(label, 'u'))
-  }
-  assert.match(flowHeaderSource, /aria-current=\{current \? 'step'/u)
-  assert.match(flowHeaderSource, /data-state=\{\s*current \? 'current'/u)
-  assert.match(
-    flowHeaderSource,
-    /disabled=\{busy \|\| !available\}/u
-  )
+  assert.match(flowHeaderSource, /<WorkflowTaskStepNavigation/u)
   assert.match(
     flowStyleSource,
     /\.mobile-task-flow-back\s*\{[\s\S]*?width:\s*44px;[\s\S]*?height:\s*44px;/u
@@ -448,10 +446,8 @@ test('mobile task detail separates real attachments from historical text referen
 })
 
 test('mobile task receipt has explicit outcomes without fabricated actor or timestamp', () => {
-  assert.match(
-    receiptScreenSource,
-    /CONFIRMED:\s*'confirmed'[\s\S]*FAILED:\s*'failed'[\s\S]*UNKNOWN:\s*'unknown'/u
-  )
+  assert.deepEqual(Object.values(WORKFLOW_TASK_RECEIPT_OUTCOMES).sort(), ['confirmed', 'failed', 'recorded', 'unknown'])
+  assert.match(receiptScreenSource, /import \{ getWorkflowTaskReceiptRetryLabel, WORKFLOW_TASK_RECEIPT_OUTCOMES \}/u)
   assert.match(receiptScreenSource, /重新确认结果/u)
   assert.match(receiptScreenSource, /返回列表/u)
   assert.match(receiptScreenSource, /办理说明/u)
@@ -469,7 +465,7 @@ test('mobile task receipt has explicit outcomes without fabricated actor or time
   assert.match(receiptScreenSource, /const hasProcessAnchor = Boolean/u)
   assert.match(
     receiptScreenSource,
-    /outcome === MOBILE_TASK_RECEIPT_OUTCOMES\.CONFIRMED &&[\s\S]*?hasProcessAnchor \? \(/u
+    /outcome === WORKFLOW_TASK_RECEIPT_OUTCOMES\.CONFIRMED &&[\s\S]*?hasProcessAnchor \? \(/u
   )
   assert.match(receiptScreenSource, /流程交接结果\s*<\/h2>/u)
   assert.match(receiptScreenSource, /正在读取流程交接结果/u)

@@ -106,12 +106,16 @@ export function productChangeHistory(record) {
 const updatedAt = (record) => record.events.at(-1).at
 const localDate = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit' })
 
+export function productChangeLocalDate(value = new Date()) {
+  return localDate.format(new Date(value))
+}
+
 export function filterProductChangeRecords(records, { query = '', area, type, status, updatedFrom, updatedTo } = {}) {
   const terms = query.toLowerCase().split(/\s+/u).filter(Boolean)
   return records.filter((record) => {
     if (area && record.area !== area || type && record.type !== type || status && record.status !== status) return false
     if (updatedFrom || updatedTo) {
-      const day = localDate.format(new Date(updatedAt(record)))
+      const day = productChangeLocalDate(updatedAt(record))
       if (updatedFrom && day < updatedFrom || updatedTo && day > updatedTo) return false
     }
     if (!terms.length) return true

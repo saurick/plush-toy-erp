@@ -107,7 +107,7 @@ export function createDevVersionCenterPlanLifecycleScenarios({ assert, assertNoH
           }
           await tab.click()
         }
-        for (const [label, view] of [['发布检查', 'overview'], ['发布与部署耗时', 'pipeline'], ['操作记录', 'history']]) {
+        for (const [label, view] of [['发布与部署耗时', 'pipeline'], ['操作记录', 'history']]) {
           await switchVersionView(label)
           await waitForView(page, view)
           assert.equal(await current.getByRole('button', { name: '确认部署', exact: true }).count(), 0)

@@ -6,6 +6,8 @@
 
 ## 五类内容的职责
 
+<!-- dev-docs:overview -->
+
 | 内容 | 职责 |
 | --- | --- |
 | `config/customers/demo/` | 最小 lint/compile smoke fixture |

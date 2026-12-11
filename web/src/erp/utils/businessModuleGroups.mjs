@@ -37,7 +37,7 @@ const sidebarAreas = [
   { key: 'work', title: '工作中心' },
   { key: 'business', title: '业务模块' },
   { key: 'tools', title: '工具与查询' },
-  { key: 'system', title: '系统与帮助' },
+  { key: 'system', title: '系统管理' },
 ]
 
 const groupByPath = new Map()

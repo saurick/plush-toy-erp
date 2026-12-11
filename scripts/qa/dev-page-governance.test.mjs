@@ -43,6 +43,12 @@ const SPECIALIZED_DESKTOP_CONTRACTS = Object.freeze([
   }),
   Object.freeze({
     route: "/__dev/version-center",
+    scenarioFile: "web/scripts/style-l1/devVersionCenterOverviewScenarios.mjs",
+    scenarioName: "dev-version-center-overview-evidence-desktop",
+    viewport: { width: 1280, height: 720 },
+  }),
+  Object.freeze({
+    route: "/__dev/version-center",
     scenarioFile: "web/scripts/style-l1/devVersionCenterReleaseEvidenceScenarios.mjs",
     scenarioName: "dev-version-center-release-evidence-desktop",
   }),
@@ -127,7 +133,8 @@ test("specialized DEV modules keep one exact desktop contract", () => {
 
     assert.deepEqual(scenarioNames, [contract.scenarioName]);
     assert.match(source, new RegExp(`name: '${contract.scenarioName}'`, "u"));
-    assert.match(source, /viewport:\s*\{ width: 1440, height: 900 \}/u);
+    const { width, height } = contract.viewport ?? { width: 1440, height: 900 };
+    assert.match(source, new RegExp(`viewport:\\s*\\{ width: ${width}, height: ${height} \\}`, "u"));
     assert.doesNotMatch(
       source,
       /themeMode:\s*'dark'|viewport:\s*\{ width:\s*(?:320|390|412)/u,

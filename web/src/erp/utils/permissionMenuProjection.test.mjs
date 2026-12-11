@@ -86,7 +86,7 @@ test('permission menu projection: 导航位置按直接显示的业务分组标�
         ],
       },
       { title: '工具与查询', items: [{ path: '/erp/history' }] },
-      { title: '系统与帮助', items: [{ path: '/erp/help-center' }] },
+      { title: '系统管理', items: [{ path: '/erp/system/audit-logs' }] },
     ],
     pages: [{ path: '/erp/finance/payables' }],
   })
@@ -97,7 +97,7 @@ test('permission menu projection: 导航位置按直接显示的业务分组标�
       ['/erp/finance/receivables', '业务模块 / 财务管理'],
       ['/erp/warehouse/inventory', '业务模块 / 库存管理'],
       ['/erp/history', '工具与查询'],
-      ['/erp/help-center', '系统与帮助'],
+      ['/erp/system/audit-logs', '系统管理'],
       ['/erp/finance/payables', '业务模块 / 财务管理'],
     ]
   )

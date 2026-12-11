@@ -110,14 +110,13 @@ export function createDevQualityGateLayoutScenarios({
       },
       verify: async (page) => {
         const state = states.get(page)
+        const refreshButton = page.getByRole('button', { name: /刷新门禁状态$/u })
         const refresh = async () => {
-          await page.getByRole('button', { name: /刷新状态/u }).click()
-          await page.waitForFunction(
-            () =>
-              !document.querySelector(
-                '.erp-dev-quality-header .ant-btn-loading'
-              )
-          )
+          await Promise.all([
+            page.waitForResponse('**/__dev/api/qa/quality-gates'),
+            refreshButton.click(),
+          ])
+          await refreshButton.and(page.locator('.ant-btn-loading')).waitFor({ state: 'hidden' })
         }
         const inFirstScreen = async (selector) => {
           const box = await page.locator(selector).boundingBox()
@@ -159,10 +158,11 @@ export function createDevQualityGateLayoutScenarios({
           assert.equal(await page.getByText('质量门禁状态读取失败', { exact: true }).count(), 0)
           assert.equal(state.writes, 0, 'layout verification must not run or cancel diagnostics')
         }
-        await expectHeading(page, '质量门禁')
+        await expectHeading(page, 'CI 与门禁')
         await page.getByRole('tab', { name: '本地检查', exact: true }).waitFor()
         assert.equal(await page.getByRole('tab', { name: '本地检查', exact: true }).getAttribute('aria-selected'), 'true')
         assert.match(await page.locator('[aria-label="执行与报告来源"]').innerText(), /本地开发机/u)
+        await page.getByRole('button', { name: '运行本机严格诊断', exact: true }).waitFor()
         await page.locator('.erp-dev-quality-operation [role="alert"]').waitFor()
         for (const viewport of [
           { width: 1280, height: 720 },
@@ -288,7 +288,15 @@ export function createDevQualityGateLayoutScenarios({
           return
         }
 
-        await verifySlidingMotion(page, assert, '.erp-dev-quality-tabs', 2)
+        const qualityViews = '[role="tablist"][aria-label="CI 与门禁视图"]'
+        const verifyQualityViewMotion = async (name) => {
+          const tab = page.locator(qualityViews).getByRole('tab', { name, exact: true })
+          const index = await tab.evaluate((item) =>
+            [...item.closest('[role="tablist"]').querySelectorAll('[role="tab"]')].indexOf(item)
+          )
+          await verifySlidingMotion(page, assert, qualityViews, index)
+        }
+        await verifyQualityViewMotion('门禁规则')
         await page
           .locator('.erp-dev-quality-governance-view .ant-table-row')
           .first()
@@ -362,7 +370,7 @@ export function createDevQualityGateLayoutScenarios({
           .waitFor()
         let releaseGovernance
         state.governanceWait = new Promise((resolve) => { releaseGovernance = resolve })
-        await page.getByRole('button', { name: /刷新状态/u }).click()
+        await refreshButton.click()
         await page.getByText('正在刷新；以下为上次读取的门禁目录。', { exact: true }).waitFor()
         assert(await page.locator('.erp-dev-quality-governance-view .ant-table-row').count() > 0)
         state.governanceWait = null
@@ -383,7 +391,7 @@ export function createDevQualityGateLayoutScenarios({
           .getByRole('button', { name: '重新读取', exact: true }).click()
         await page.getByText('门禁目录读取失败', { exact: true }).waitFor({ state: 'hidden' })
         await gateRows.first().waitFor()
-        await verifySlidingMotion(page, assert, '.erp-dev-quality-tabs', 0)
+        await verifyQualityViewMotion('门禁检查')
         await verifySlidingMotion(
           page,
           assert,
@@ -416,7 +424,7 @@ export function createDevQualityGateLayoutScenarios({
         state.summaryWait = new Promise((resolve) => { releaseSummary = resolve })
         state.error = 'summary'
         try {
-          await page.getByRole('button', { name: /刷新状态/u }).click()
+          await refreshButton.click()
           await page.getByText('GitLab CI 正在读取服务器证据', { exact: true }).waitFor()
           await previousCi.getByText('上次结果：完整 CI 通过', { exact: true }).waitFor()
           await previousCi.getByRole('region', { name: '上次流水线作业', exact: true }).waitFor()
@@ -430,11 +438,14 @@ export function createDevQualityGateLayoutScenarios({
         await page.getByText('质量门禁状态读取失败', { exact: true }).waitFor()
         assert.equal(await currentCi.count(), 0, '读取失败不能恢复旧的当前 CI 标题')
         assert.equal(await previousCi.getByRole('link', { name: /查看 GitLab 流水线/u }).getAttribute('href'), pipelineHref)
-        await page.getByRole('button', { name: '流程与原理', exact: true }).click()
+        const jobGuideTrigger = page.getByRole('button', { name: '流程与原理', exact: true })
+        await jobGuideTrigger.click()
         const jobGuide = page.getByRole('dialog', { name: 'Job 说明', exact: true })
         await jobGuide.getByText('以下运行结果来自上次读取，本次状态尚未核实。', { exact: true }).waitFor()
-        await jobGuide.locator('.ant-drawer-close').click()
+        assert(await jobGuide.evaluate((dialog) => Boolean(dialog.closest('.erp-dev-quality-job-guide-drawer'))))
+        await page.keyboard.press('Escape')
         await jobGuide.waitFor({ state: 'hidden' })
+        await page.waitForFunction((trigger) => document.activeElement === trigger, await jobGuideTrigger.elementHandle())
         await assertNoHorizontalOverflow(page, '服务器 CI 读取失败')
         state.error = ''
         state.serverStatus = 'docs_passed'

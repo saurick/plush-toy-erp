@@ -39,13 +39,14 @@ async function setup(t, { working, durable, initialRange, startBlank } = {}) {
   }
 }
 
-test('首次进入和新建空白视图使用泳道与正常主线', async (t) => {
+test('浏览按范围选择粒度，空白草稿使用业务步骤和泳道', async (t) => {
   for (const options of [{}, { initialRange: 'all' }, { initialRange: 'sales_to_production' }, { startBlank: true }]) {
     await t.test(JSON.stringify(options), async (t) => {
       const editor = await setup(t, options)
-      assert.equal(editor.value.draft.presentation.layout, 'lanes')
-      assert.deepEqual(editor.value.draft.presentation.layers, ['mainline'])
-      assert.equal(editor.value.draft.presentation.mode, options.initialRange === 'all' ? 'overview' : 'mainline')
+      assert.equal(editor.value.draft.presentation.layout, options.initialRange ? undefined : 'lanes')
+      assert.equal(editor.value.draft.presentation.direction, undefined)
+      assert.deepEqual(editor.value.draft.presentation.layers, options.initialRange ? undefined : ['mainline'])
+      assert.equal(editor.value.draft.presentation.mode, options.initialRange === 'all' ? 'overview' : options.initialRange ? 'all' : 'mainline')
       assert.equal(editor.value.sessionOnly, Boolean(options.startBlank))
       assert.equal(editor.value.draft.nodes.length === 0, !options.initialRange)
     })

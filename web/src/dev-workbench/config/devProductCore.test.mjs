@@ -146,9 +146,11 @@ test('devProductCore: filters distinguish membership and readable keywords', () 
 
 test('devProductCore: page consumes the searchable read-only capability projection', () => {
   assert.match(pageSource, /searchParams\.get\('status'\)/u)
+  assert.match(pageSource, /searchParams\.get\('ledger_status'\)/u)
   assert.match(pageSource, /searchParams\.get\('q'\)/u)
-  assert.match(pageSource, /selected=\{isActive\}/u)
-  assert.match(pageSource, /进入 Product Core 不等于已发布或已验收/u)
+  assert.match(pageSource, /status: ledgerStatus/u)
+  assert.match(pageSource, /<AppTable[\s\S]*?dataSource=\{filteredCapabilities\}/u)
+  assert.match(pageSource, /summary\.boundary/u)
   assert.doesNotMatch(pageSource, /parseProductCoreEvidenceEntries/u)
 })
 
@@ -162,4 +164,9 @@ test('devProductCore: selection follows the filtered ledger and survives row reo
   assert.equal(resolveProductCoreCapability(partial, chosen.capability), null)
   assert.equal(resolveProductCoreCapability(capabilities, '已移除的能力'), null)
   assert.equal(resolveProductCoreCapability([], chosen.capability), null)
+  assert.deepEqual(filterProductCoreCapabilities(capabilities, { membership: 'entered', status: '部分可用' }), [])
+  assert.deepEqual(
+    filterProductCoreCapabilities(capabilities, { status: '可试用', membership: 'entered', keyword: 'Workflow、ProcessRuntime' }).map(({ capability }) => capability),
+    ['Workflow、ProcessRuntime 与业务事实边界']
+  )
 })

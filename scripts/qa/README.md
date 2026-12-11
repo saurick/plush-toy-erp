@@ -1,14 +1,16 @@
 # QA 脚本 / QA Scripts
 
-本文是 `scripts/qa/` 的目录入口。仓库级脚本总览仍在 [scripts/README.md](../README.md)；测试选择和验证层级真源仍在 [docs/product/自动化测试策略.md](../../docs/product/自动化测试策略.md)。
+本文是 `scripts/qa/` 的目录入口。仓库级脚本总览仍在 [scripts/README.md](../README.md)；测试选择和验证层级真源仍在 [docs/engineering/testing/自动化测试策略.md](../../docs/engineering/testing/自动化测试策略.md)。
 
 ## 按任务阅读
+
+<!-- dev-docs:overview -->
 
 | 当前任务 | 入口 |
 | --- | --- |
 | 本次改动要测什么 | [按影响面选择](#按影响面选择--affected-tests) |
 | Node 测试占用异常或卡死 | [测试资源保护](#node-test-resource-limits) |
-| 准备试用数据与页面验收 | [全页面试用验收数据](../../docs/engineering/全页面试用验收数据.md) |
+| 准备试用数据与页面验收 | [全页面试用验收数据](../../docs/engineering/testing/全页面试用验收数据.md) |
 | 核对数量、事务与并发 | [领域事务验证](#postgresql-领域事务验证) |
 | 检查打印输出 | [打印引擎验证](#打印引擎验证--pdf-runtime) |
 | 核对完整门禁或准备推送 | [full 与 strict](#full-与-strict)、[推送准备](#推送准备与回执) |
@@ -20,11 +22,11 @@
 
 `full.sh` 的普通 Go 阶段使用 `--business-rules server`，关键 PostgreSQL 执行器使用 `--business-rules postgres`，在原有执行数和零 skip 检查之外要求每个登记用例的精确 package、测试名及父终态通过。
 
-目录维护、恢复图及发布前执行范围见[测试策略](../../docs/product/自动化测试策略.md#business-correctness)。
+目录维护、恢复图及发布前执行范围见[测试策略](../../docs/engineering/testing/自动化测试策略.md#business-correctness)。
 
 `scripts/qa/` 只放本地验收、静态守卫、边界扫描和测试编排脚本。它可以读取代码、配置、文档和本地输出，必要时生成 ignored evidence；它不负责生产发布、不直接导入真实客户数据、不替代后端 RBAC / Workflow / Fact usecase。
 
-Codex 按[测试策略](../../docs/product/自动化测试策略.md#test-methods)在当前会话执行验证。Web 具名入口从 `BUSINESS_RULES` 解析登记的文件和名称，使用 Node 测试门禁执行对应断言，保存绑定操作与源码的回执。覆盖、真实 PostgreSQL 和采购浏览器分别引用各自的正式报告，逐项状态取自对应断言。只读报告与历史记录见[工作台设计](../../docs/engineering/研发效能工作台设计.md#testing-workbench)。
+Codex 按[测试策略](../../docs/engineering/testing/自动化测试策略.md#test-methods)在当前会话执行验证。Web 具名入口从 `BUSINESS_RULES` 解析登记的文件和名称，使用 Node 测试门禁执行对应断言，保存绑定操作与源码的回执。覆盖、真实 PostgreSQL 和采购浏览器分别引用各自的正式报告，逐项状态取自对应断言。只读报告与历史记录见[工作台设计](../../docs/engineering/研发效能工作台设计.md#testing-workbench)。
 
 `affected` 的 Web 源码依赖扫描排除各层 `output/` 和 `node_modules/`。当计划已经包含完整 Web 测试时，复用 [源码测试发现](../../web/scripts/runUnitTests.mjs) 的实际集合，移除已被覆盖的单独测试命令；源码、脚本和开发服务测试遵循同一发现范围。其他 Node 检查仍保留，无法识别覆盖关系的源码继续选择完整 Web 测试。
 
@@ -126,7 +128,7 @@ DOM 断言只输出有界值：存在性用 `Boolean(container.querySelector(...
 
 ### 本地开发库迁移
 
-财务中国自然月月结修正的只读差异与异常阻断见 [finance-china-month-end-preflight.sql](finance-china-month-end-preflight.sql)；口径、存量范围及目标执行边界见 [财务账期迁移](../../docs/finance/财务业务与核销.md#中国自然月账期迁移)。
+财务中国自然月月结修正的只读差异与异常阻断见 [finance-china-month-end-preflight.sql](finance-china-month-end-preflight.sql)；口径、存量范围及目标执行边界见 [财务账期迁移](../../docs/business/finance/财务业务与核销.md#中国自然月账期迁移)。
 
 **典型脚本**：`../local-migration-workflow.mjs`、`dev-database-migration-operation-store.mjs`、`../../web/dev-server/devDatabaseMigrationPlugin.mjs`、`../../web/dev-server/devDatabaseMigrationRuntime.mjs`
 
@@ -167,7 +169,7 @@ DOM 断言只输出有界值：存在性用 `Boolean(container.querySelector(...
 | `.githooks/*`、`scripts/git-hooks/*`、推送准备和回执逻辑 | 核对 `devQualityGateGuide.mjs` 的入口、调用、条件、阻断与恢复说明，以及索引到流程节点和项目文档的链接 |
 | affected、full / strict、隔离环境与资源清理 | 修改对应关键 Mermaid 与节点说明；并行、条件、清理结果不能由图补造 |
 | CI 编排与覆盖合同 | 核对 `devCiWorkflow.mjs` 及其共用流程来源；保留 GitLab 原生运行结果和 DAG 入口 |
-| 测试新增、删除、改名和分组 | 维护 `node-test-groups.mjs` 与正式发现器；调整关键业务用例时同步 [关键规则与发布门禁](../../docs/product/自动化测试策略.md#business-correctness) 所指目录 |
+| 测试新增、删除、改名和分组 | 维护 `node-test-groups.mjs` 与正式发现器；调整关键业务用例时同步 [关键规则与发布门禁](../../docs/engineering/testing/自动化测试策略.md#business-correctness) 所指目录 |
 | 断言或测试数据调整，但执行流程未变 | 核对说明是否受影响；不机械重画或要求全量门禁 |
 
 1. 先对照当前脚本与同名行为测试，识别本次改变的调用、条件和结果。
@@ -587,7 +589,7 @@ Web 原生覆盖基线与 `pnpm test` 共用[源码测试入口](../../web/scrip
 - 隔离归档必须显式列出项目内的 `--artifact` JSON，且全部携带相同的完整 repository identity；不能混入当前工作区身份、裸 coverage 或 `--write`。写入器与 DEV 读取器共用 `lib/coverage-report-contract.mjs` 的 schema / 身份 / 脱敏校验；归档不参与默认当前报告扫描。
 
   后续业务规则变化只维护采集器原有场景登记、中文标签和对应测试，页面按统一场景结构渲染；失败明细只保留测试标识及安全诊断，不透传原始日志。
-- 工程用料链路复用 Source Documents、Workflow 和 RBAC/API 的显式场景登记；公式、冻结、权限、重试与维护方式见[测试策略](../../docs/product/自动化测试策略.md#核心用料链路与测试维护--material-chain-test-maintenance)。
+- 工程用料链路复用 Source Documents、Workflow 和 RBAC/API 的显式场景登记；公式、冻结、权限、重试与维护方式见[测试策略](../../docs/engineering/testing/自动化测试策略.md#核心用料链路与测试维护--material-chain-test-maintenance)。
 
   `engineering_material` 与共享 `unit_quantity` 的领域改动选择现有 critical PostgreSQL gate；`TestSourceDocumentPostgresEngineeringMaterial*` 不计入无数据库 baseline，通过真实数据库的执行日志独立证明。
 - 字段联动报告只能由顶层 `erp-field-linkage.mjs` runner 生成，底层 builder 要求 runner 传入完整 repository identity，不是手工入口。裸 `--go-coverprofile` / `--web-coverage` 参数没有 repository identity，聚合器只能将其作为 `stale` 诊断；要记为当前代码证据，必须提供携带当前仓库指纹的 `--artifact` JSON。
@@ -638,16 +640,16 @@ CLI 的 `critical-postgres` 运行还会在仓库根的既有 `output/dev-workbe
 
 ## 全页面试用验收数据
 
-按[全页面试用验收数据](../../docs/engineering/全页面试用验收数据.md)准备、执行、核对与清理模拟数据。
+按[全页面试用验收数据](../../docs/engineering/testing/全页面试用验收数据.md)准备、执行、核对与清理模拟数据。
 
-- [造数的业务字段和值](../../docs/engineering/全页面试用验收数据.md#seed-business-values)
-- [造数执行快照](../../docs/engineering/全页面试用验收数据.md#scenario-generation-snapshot)
+- [造数的业务字段和值](../../docs/engineering/testing/全页面试用验收数据.md#seed-business-values)
+- [造数执行快照](../../docs/engineering/testing/全页面试用验收数据.md#scenario-generation-snapshot)
 
 <a id="pressure-testing"></a>
 
 ## 核心业务压力测试 / Pressure
 
-增长、并发与事务的选测依据见[测试策略](../../docs/product/自动化测试策略.md#growth-and-correctness)。功能增长通过设计与浏览器场景验证；快照、预算、事务及并发正确性通过既有关键规则目录关联具名测试，随服务器或 PostgreSQL 门禁执行。
+增长、并发与事务的选测依据见[测试策略](../../docs/engineering/testing/自动化测试策略.md#growth-and-correctness)。功能增长通过设计与浏览器场景验证；快照、预算、事务及并发正确性通过既有关键规则目录关联具名测试，随服务器或 PostgreSQL 门禁执行。
 
 修改销售导出实现、导出公共预算、工程数据配方、混合负载、规模或资源生命周期时，`affected` 同时选中压力断言与规则目录测试，并提示在规则通过后按预算运行隔离短档；不会自动启动容量档。
 
@@ -777,7 +779,11 @@ bash scripts/qa/affected.sh --file web/src/erp/utils/dateRange.mjs --run
 
 选择器优先复用同名 `*.test.mjs`；普通业务页面、共享布局和样式会提示补定向 `STYLE_L1_SCENARIOS`。
 
+普通 Markdown 保留文档清单、链接、阅读入口与相关 Skill 检查，可以直接用 Node 执行。完整 checkout 的 `affected` 按[输入清单](lib/customer-role-handbook.mjs)中的文档、角色配置、RBAC 与 Web 依赖选择客户岗位手册检查。文档或 MR 流水线按计划为选中的检查安装锁定的 Web 依赖。
+
 DEV 工作台页面没有同名测试时只补 DEV route/production 边界和桌面页面治理合同，`web/dev-server` 普通插件走同名测试与语法检查，migration、交付命令、凭据或安全桥接再追加 operation/security follow-up。正式代码和文档的历史 Phase/P 编号只检查本次 changed files，不由 fast 全仓扫描。
+
+工作台页面按所属功能选择定向浏览器场景。改动牵涉质量菜单时同时检查菜单分组和直接入口，保留该页面原有的压力报告、诊断等专项。共用路由登记与导航仍覆盖全部已登记桌面入口，并按影响选取关联规则场景。
 
 业务事实 repo/usecase 会升级到本地隔离 PostgreSQL 关键事务门禁；schema/migration 会运行只读守卫、数据层测试和数据字典零漂移检查，但不会自动执行可能改写生成文件的 `make data`；`server/docs/database/**` 与业务语义 catalog 也会直接运行数据字典检查；部署、全局入口、无独立测试的 QA 脚本和未知路径会保守升级到 `full.sh`。
 
@@ -1110,7 +1116,7 @@ Poppler 在 Runner cloud-init 中声明，已有 Runner 由运维按正式流程
 
 仓库配置不自动创建 GitLab Schedule；启用时间与镜像由运维在既有 CI 中设置，缺失镜像 / 安全数据库 / 上游响应不会被当成通过。
 
-本地 PDF 回归按[测试策略](../../docs/product/自动化测试策略.md#原则)依据任务范围、资源预算和副作用选择；当前目标必要的验证直接执行，明显超出范围或预算时确认。传入明确模板子集只证明该子集，不据此宣称所有模板或最终镜像通过。
+本地 PDF 回归按[测试策略](../../docs/engineering/testing/自动化测试策略.md#原则)依据任务范围、资源预算和副作用选择；当前目标必要的验证直接执行，明显超出范围或预算时确认。传入明确模板子集只证明该子集，不据此宣称所有模板或最终镜像通过。
 
 体积使用专用 Runner 上同一 Docker image store 的 `image inspect Size`，不混用压缩 tar、`docker images` 或共享层磁盘数字；当前门限是旧固定制品的回归上限，不能当作本次已实现的瘦身百分比。
 
@@ -1256,7 +1262,7 @@ fast 保留试用账号 RBAC、浏览器 smoke 脚本语法与真实登录共享
 | `node scripts/qa/database-archive.mjs --database-name <name> --out <dir>` | 只接受已登记 disposable 库且要求零连接；生成归档并在临时 restore 库核对 migration、schema 与逐表计数，最后删除 restore 库并读回零残留 | 清理候选库取得可恢复证据时 |
 | `node --test scripts/qa/visualization.test.mjs` | 解析正式文档与工作台静态说明图，限制单张流程图为 12 个节点、18 条关系；不改写归档 | 新增或修改 Mermaid、CI 原理或造数说明图后 |
 | `node scripts/qa/docs-inventory.test.mjs` | 检查长期文档与最近归档索引登记、当前文档及 `progress.md` / 归档 README 的本地链接和真实查看器锚点合同；冻结归档正文不按当前链接规则重写 | 新增、删除、重命名 README 或长期文档，或调整标题、章节链接与归档入口后 |
-| `node scripts/gen-public-contracts.mjs --check`、`node scripts/qa/public-contract-consumers.mjs`、`node --test scripts/gen-public-contracts.test.mjs` | 校验权限、业务及流程状态、附件、RPC 入口 / 信封 / 方法、数值、密码 / 打印限制、任务目录和交互稿片段；信封对照生成的消息描述，不代替 `make api`；检查 Web 绑定及发布脚本静态 RPC，只读，见[公共契约规范](../../docs/engineering/跨层公共契约与生成规范.md) | 修改公共契约真源、proto、生成消息、HTTP binding、Swagger、提取器或消费者后；已进入 fast，affected 按登记源选择同步与消费者检查 |
+| `node scripts/gen-public-contracts.mjs --check`、`node scripts/qa/public-contract-consumers.mjs`、`node --test scripts/gen-public-contracts.test.mjs` | 校验权限、业务及流程状态、附件、RPC 入口 / 信封 / 方法、数值、密码 / 打印限制、任务目录；信封对照生成的消息描述，不代替 `make api`；检查 Web 绑定及发布脚本静态 RPC，只读，见[公共契约规范](../../docs/engineering/跨层公共契约与生成规范.md) | 修改公共契约真源、proto、生成消息、HTTP binding、Swagger、提取器或消费者后；已进入 fast，affected 按登记源选择同步与消费者检查 |
 | `node scripts/qa/private-deployment-boundaries.mjs` | 检查客户 README 的差异 / 验收章节、三份配置和最小部署参数边界，并禁止 reference 部署目录 | 调整私有化模板或 reference 文档后 |
 | `node scripts/qa/phase-label-boundaries.mjs` + `node --test scripts/qa/phase-label-boundaries.test.mjs` | fast 仓库检查扫描活跃代码、脚本和正式文档（含 HTML）；affected 只扫描本次文件。阻断阶段编号、内部目录计数及明确的模块版号前缀 / 后缀 / 路径；保留风险等级、业务修订、格式标识和外部协议。格式版本的必要性仍按[版本边界](../../docs/engineering/跨层公共契约与生成规范.md#版本边界--version-boundaries)核实 | 改脚本、API、命名或治理文档后；已进入 fast / full / strict 和 affected |
 
@@ -1299,7 +1305,7 @@ fast 保留试用账号 RBAC、浏览器 smoke 脚本语法与真实登录共享
 | `node scripts/qa/customer-package-lint.mjs --all` | 从构建期客户索引校验 demo、reference-customer 和 yoyoosun raw package；不 publish/activate | 调整客户包、catalog 或 schema 后 |
 | `node scripts/qa/customer-config-runtime-manifest.mjs --all --mode preview` | 以 preview 模式编译并验证全部登记 draft 客户包的不可发布 manifest；不调用后端或写事实 | 调整 manifest compiler/effective-session 输入后 |
 | `node scripts/qa/test-data-isolation-boundary.mjs --json` | 只读检查 Product Core demo seed、yoyoosun 模拟数据和真实导入准备边界，并锁住 dry-run 不具备执行能力 | 改 seed、fixture、模拟数据或导入准备工具后 |
-| `node scripts/qa/manual-acceptance-catalog.mjs` | 生成只读页面验收目录，默认只输出。范围与步骤见[全页面试用验收数据](../../docs/engineering/全页面试用验收数据.md)。 | 准备全页面试用验收范围时 |
+| `node scripts/qa/manual-acceptance-catalog.mjs` | 生成只读页面验收目录，默认只输出。范围与步骤见[全页面试用验收数据](../../docs/engineering/testing/全页面试用验收数据.md)。 | 准备全页面试用验收范围时 |
 | `node scripts/qa/local-acceptance-lifecycle.mjs --commit <sha> --run-id <run>` | 默认只输出计划。显式执行会隔离建库、验收并清理。加 `--source-scale-profile volume` 时同时执行 11 个业务账号的桌面与手机任务信息检查，产出动态手测索引。 | 对 clean exact SHA 做本地完整技术验收时 |
 | 同一入口添加 `--source-scale-profile volume --task-information` | 执行完整九个数据阶段、11 个账号的 22 次任务详情与精确出货浏览器检查。专项仅创建一个隔离库，退出时回收并读回。执行时使用该模式生成的确认串。 | 只验收整批造数、任务信息和出货读取时 |
 | `node --test scripts/qa/customer-trial-133-data.test.mjs` | 锁住 133 数据写入前的新回滚点：固定目标 SSH 脚本使用 `erp_backup` 只读角色，复核 exact release / database / migration，完成 custom dump、`pg_restore --list`、SHA-256、原子落盘和脱敏回执；不接受浏览器主机、路径、DSN 或命令输入 | 调整 133 数据准备或备份回执合同后 |
@@ -1343,4 +1349,4 @@ fast 保留试用账号 RBAC、浏览器 smoke 脚本语法与真实登录共享
 
 ## 业务数据一致性 / Business Data Consistency
 
-运行 `node scripts/qa/business-data-consistency.mjs --write`，或在测试工作台运行“业务数据一致性专项”。`--plan` 仅列出登记用例对应命令。目录、结果身份与证据边界见[自动化测试策略](../../docs/product/自动化测试策略.md#业务数据一致性专项--business-data-consistency)；真实数据库仍复用 `test-critical` 隔离门禁。
+运行 `node scripts/qa/business-data-consistency.mjs --write`，或在测试工作台运行“业务数据一致性专项”。`--plan` 仅列出登记用例对应命令。目录、结果身份与证据边界见[自动化测试策略](../../docs/engineering/testing/自动化测试策略.md#业务数据一致性专项--business-data-consistency)；真实数据库仍复用 `test-critical` 隔离门禁。

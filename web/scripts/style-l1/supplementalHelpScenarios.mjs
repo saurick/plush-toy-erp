@@ -4,11 +4,32 @@ import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
 async function assertHelp(page, trigger) {
   const popup = page.locator('.erp-supplemental-help-popover:visible')
-  await popup.waitFor()
+  await popup.first().waitFor()
   await waitForFiniteAnimations(page)
   assert.equal(await popup.count(), 1)
   assert.equal(await trigger.getAttribute('aria-expanded'), 'true')
   assert.equal(await trigger.locator('[data-icon="info-circle"]').count(), 1)
+  const pointer = await trigger.evaluate((button) => {
+    const root = document.getElementById(button.getAttribute('aria-controls')).closest('.ant-popover')
+    const icon = button.querySelector('[data-icon="info-circle"]').getBoundingClientRect()
+    const anchor = button.getBoundingClientRect()
+    const surface = root.getBoundingClientRect()
+    const arrow = root.querySelector('.ant-popover-arrow').getBoundingClientRect()
+    const side = [...root.classList].find((value) => value.startsWith('ant-popover-placement-')).slice('ant-popover-placement-'.length)
+    const vertical = side === 'top' || side === 'bottom'
+    const centerError = vertical
+      ? Math.abs((arrow.left + arrow.right) / 2 - (icon.left + icon.right) / 2)
+      : Math.abs((arrow.top + arrow.bottom) / 2 - (icon.top + icon.bottom) / 2)
+    const gap = {
+      top: anchor.top - surface.bottom,
+      bottom: surface.top - anchor.bottom,
+      right: surface.left - anchor.right,
+      left: anchor.left - surface.right,
+    }[side]
+    return { side, centerError, gap, arrowWidth: arrow.width }
+  })
+  assert.ok(pointer.arrowWidth > 0 && pointer.centerError <= 2, `箭头对齐所属的 ⓘ：${JSON.stringify(pointer)}`)
+  assert.ok(pointer.gap >= -1 && pointer.gap <= 20, `气泡与所属的 ⓘ 不重叠且间距合理：${JSON.stringify(pointer)}`)
   const metrics = await popup.evaluate((node) => {
     const content = node.querySelector('.erp-supplemental-help-content')
     return { box: node.getBoundingClientRect().toJSON(), width: innerWidth, height: innerHeight, overflow: content.scrollWidth - content.clientWidth }
@@ -17,6 +38,42 @@ async function assertHelp(page, trigger) {
   assert.ok(metrics.box.top >= 0 && metrics.box.bottom <= metrics.height + 1, '说明完整位于视口高度内')
   assert.ok(metrics.overflow <= 1, '说明没有横向裁剪')
   return popup
+}
+
+async function assertFormulaLayout(page, popup) {
+  const formula = popup.getByRole('group', { name: '计算口径', exact: true })
+  assert.match(await formula.innerText(), /账面数量.*当前有效预留数量/su)
+  const layout = await formula.evaluate((node) => {
+    const details = node.nextElementSibling
+    const box = node.getBoundingClientRect()
+    const listBox = details.getBoundingClientRect()
+    const termBox = details.querySelector('dt').getBoundingClientRect()
+    const valueBox = details.querySelector('dd').getBoundingClientRect()
+    return {
+      fullWidth: Math.abs(box.left - listBox.left) <= 1 && Math.abs(box.width - listBox.width) <= 1,
+      first: box.bottom <= listBox.top,
+      fullyVisible: box.bottom <= node.closest('.erp-supplemental-help-content').getBoundingClientRect().bottom + 1,
+      stacked: termBox.bottom <= valueBox.top,
+      hasBackground: getComputedStyle(node).backgroundColor !== 'rgba(0, 0, 0, 0)',
+    }
+  })
+  assert.deepEqual(layout, {
+    fullWidth: true,
+    first: true,
+    fullyVisible: true,
+    stacked: page.viewportSize().width <= 480,
+    hasBackground: true,
+  })
+}
+
+async function assertLastFormulaDetail(page, popup) {
+  const lastDetail = popup.locator('dd:last-of-type').last()
+  assert.match(await lastDetail.innerText(), /受限批次/u)
+  await page.waitForFunction((node) => {
+    const viewport = node.closest('.erp-supplemental-help-content').getBoundingClientRect()
+    const detail = node.getBoundingClientRect()
+    return detail.top >= viewport.top - 1 && detail.bottom <= viewport.bottom + 1
+  }, await lastDetail.elementHandle(), { timeout: 4000 })
 }
 
 export function createSupplementalHelpScenarios({ customerRuntimeEffectiveSession, outputDir }) {
@@ -56,6 +113,31 @@ export function createSupplementalHelpScenarios({ customerRuntimeEffectiveSessio
         assert.equal(await popup.locator('figure').count(), 2)
         await page.keyboard.press('Escape')
         await popup.waitFor({ state: 'hidden' })
+        const route = stage.getByRole('button', { name: '查看生产路线说明', exact: true })
+        await route.click()
+        popup = await assertHelp(page, route)
+        assert.deepEqual(await popup.getByRole('listitem').locator('strong').allTextContents(), ['布料加工', '车缝', '手工', '包装'])
+        await page.keyboard.press('Escape')
+        await popup.waitFor({ state: 'hidden' })
+        const formula = stage.getByRole('button', { name: '查看未预留数量说明', exact: true })
+        await formula.click()
+        popup = await assertHelp(page, formula)
+        await assertFormulaLayout(page, popup)
+        await page.screenshot({ path: `${outputDir}/help-formula-desktop-4k.png` })
+        const scrollable = popup.locator('.erp-supplemental-help-content')
+        assert.ok(await scrollable.evaluate((node) => node.scrollHeight > node.clientHeight))
+        await formula.press('Tab')
+        assert.ok(await scrollable.evaluate((node) => node === document.activeElement))
+        await page.keyboard.press('End')
+        await page.waitForFunction(() => {
+          const focused = document.activeElement
+          return focused.scrollTop > 0 && focused.scrollHeight - focused.clientHeight - focused.scrollTop <= 2
+        })
+        await assertLastFormulaDetail(page, popup)
+        await assertHelp(page, formula)
+        await page.keyboard.press('Escape')
+        await popup.waitFor({ state: 'hidden' })
+        assert.ok(await formula.evaluate((node) => node === document.activeElement))
         await stage.getByRole('button', { name: '在弹窗中查看', exact: true }).click()
         const dialog = page.getByRole('dialog', { name: '弹窗内的补充说明', exact: true })
         const inner = dialog.getByRole('button', { name: '查看弹窗备注说明', exact: true })
@@ -79,6 +161,53 @@ export function createSupplementalHelpScenarios({ customerRuntimeEffectiveSessio
         await assertHelp(page, trigger)
         await page.screenshot({ path: `${outputDir}/dev-ui-supplemental-help-4k.png` })
         await writeFile(`${outputDir}/dev-ui-supplemental-help.json`, JSON.stringify({ fields, draftPreserved: true, pageHelpRetained: true, warningRetained: true }, null, 2))
+      },
+    },
+    {
+      name: 'dev-ui-supplemental-formula-touch',
+      path: '/__dev/ui-design?page=controls&control=help',
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      verify: async (page) => {
+        const trigger = page.getByRole('button', { name: '查看未预留数量说明', exact: true })
+        await page.getByText('深色', { exact: true }).click()
+        await trigger.tap()
+        const popup = await assertHelp(page, trigger)
+        await assertFormulaLayout(page, popup)
+        await page.screenshot({ path: `${outputDir}/help-formula-touch-dark.png` })
+        await popup.locator('.erp-supplemental-help-content').evaluate((node) => { node.scrollTop = node.scrollHeight })
+        await assertLastFormulaDetail(page, popup)
+        await assertHelp(page, trigger)
+        await page.keyboard.press('Escape')
+        await popup.waitFor({ state: 'hidden' })
+        assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
+      },
+    },
+    {
+      name: 'dev-ui-supplemental-anchor-scroll',
+      path: '/__dev/ui-design?page=controls&control=help',
+      viewport: { width: 1920, height: 1080 },
+      verify: async (page) => {
+        const trigger = page.getByRole('button', { name: '查看未预留数量说明', exact: true })
+        const scroller = page.locator('[data-sample-part="formula-help"]')
+        await scroller.evaluate((node) => {
+          const width = Math.ceil(node.getBoundingClientRect().width)
+          node.style.width = `${width}px`
+          node.style.display = 'flex'
+          node.style.overflowX = 'auto'
+          node.firstElementChild.style.flexShrink = '0'
+          const tail = document.createElement('span')
+          tail.style.flex = '0 0 500px'
+          node.appendChild(tail)
+        })
+        await trigger.click()
+        const popup = await assertHelp(page, trigger)
+        assert.equal(await scroller.locator('.erp-supplemental-help-popover').count(), 0, '气泡挂载在滚动容器外')
+        await scroller.evaluate((node) => { node.scrollLeft = node.scrollWidth })
+        await popup.waitFor({ state: 'hidden' })
+        const offscreen = await trigger.boundingBox()
+        assert.ok(offscreen.x >= 0 && offscreen.x + offscreen.width <= page.viewportSize().width, '触发点仍在浏览器视口内')
+        assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
       },
     },
     ...[false, true].map((mobile) => ({
@@ -135,6 +264,7 @@ export function createSupplementalHelpScenarios({ customerRuntimeEffectiveSessio
         if (mobile) await trigger.tap()
         else await trigger.hover()
         const popup = await assertHelp(page, trigger)
+        if (view === 'progress') assert.deepEqual(await popup.locator('p strong').allTextContents(), ['出货进度', '领料进度', '生产与质检', '筛选计数'])
         await page.keyboard.press('Escape')
         await popup.waitFor({ state: 'hidden' })
         assert.equal(await trigger.isVisible(), true)
@@ -154,44 +284,6 @@ export function createSupplementalHelpScenarios({ customerRuntimeEffectiveSessio
         await page.keyboard.press('Escape')
         await popup.waitFor({ state: 'hidden' })
         assert.equal(await page.getByRole('tab', { name: '审批责任', exact: true }).getAttribute('aria-selected'), 'true')
-      },
-    },
-    {
-      name: 'dev-ui-prototype-supplemental-help',
-      path: '/__dev/ui-design',
-      viewport: { width: 1920, height: 1080 },
-      deviceScaleFactor: 2,
-      verify: async (page) => {
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        await frame.locator('.app').waitFor()
-        await frame.locator('.nav-item[data-page="permissions"]').click()
-        const permission = frame.getByRole('button', { name: '菜单与操作说明', exact: true })
-        await permission.hover()
-        const popup = frame.locator('.prototype-supplemental-help-popup')
-        await popup.waitFor()
-        assert.equal(await permission.getAttribute('aria-expanded'), 'true')
-        await page.keyboard.press('Escape')
-        await popup.waitFor({ state: 'hidden' })
-        assert.equal(await frame.locator('.overlay').count(), 0, '补充说明不再借用完整弹窗')
-        await frame.getByRole('button', { name: '销售管理', exact: true }).click()
-        await frame.locator('[data-action="product-gallery-preview"][data-count="3"]').first().click()
-        const preview = frame.locator('.product-image-preview')
-        await preview.waitFor()
-        const helper = preview.locator('summary[aria-label="查看看图操作帮助"]')
-        await helper.hover()
-        await popup.getByText('滚轮或双指缩放 · 放大后拖动查看', { exact: false }).waitFor()
-        assert.equal(await helper.locator('svg').count(), 1)
-        await helper.click()
-        await helper.click()
-        await popup.waitFor({ state: 'hidden' })
-        await helper.click()
-        await popup.waitFor()
-        await page.keyboard.press('Escape')
-        await popup.waitFor({ state: 'hidden' })
-        assert.equal(await preview.isVisible(), true)
-        assert.equal(await preview.locator('[data-action="product-gallery-product"][aria-pressed="true"]').count(), 1)
-        await preview.getByRole('button', { name: '关闭图片预览', exact: true }).click()
-        await preview.waitFor({ state: 'hidden' })
       },
     },
   ]

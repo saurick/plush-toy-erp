@@ -29,16 +29,13 @@ function browser(t, state = {}) {
   return { storage, sessionStorage }
 }
 
-test('history reads merge return contexts without mutating browser state', (t) => {
+test('history reads merge task return context without mutating browser state', (t) => {
   const state = {
     mobileRoleTasksKeyword: 'current',
     retained: true,
     usr: {
-      mobileRoleTasksReturn: {
-        returnListState: { mobileRoleTasksKeyword: 'older', limit: 50 },
-      },
       workflowTaskReturn: {
-        returnListState: { mobileRoleTasksKeyword: 'returned' },
+        returnListState: { mobileRoleTasksKeyword: 'returned', limit: 50 },
       },
     },
   }

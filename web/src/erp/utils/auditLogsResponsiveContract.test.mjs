@@ -21,7 +21,8 @@ test('audit logs use the shared list and an explicit detail drawer on every scre
   ]) {
     assert.ok(source.includes(`<${component}`))
   }
-  assert.match(source, /onOpenRecord=\{openDetail\}/u)
+  assert.match(source, /onRow=\{openDetailFromRow\}/u)
+  assert.match(source, /<Button\s+data-audit-detail-trigger[\s\S]*?>\s*查看详情\s*<\/Button>/u)
   assert.match(source, /width=\{screens.md \? 640 : '100%'\}/u)
   assert.match(source, /rootClassName="erp-audit-detail-drawer"/u)
   assert.doesNotMatch(source, /erp-audit-workspace|erp-audit-event-list/u)
@@ -31,7 +32,7 @@ test('audit logs use the shared list and an explicit detail drawer on every scre
 test('audit logs preserve drawer focus return, request recovery and honest page-risk scope', () => {
   const source = readSource('../pages/AuditLogsPage.jsx')
   assert.match(source, /const trigger = event\?\.currentTarget/u)
-  assert.match(source, /onClose=\{closeDetailDrawer\}/u)
+  assert.match(source, /onClose=\{viewingTracking \? returnToRecord : closeDetailDrawer\}/u)
   assert.match(source, /keyboard[\s\S]*?maskClosable[\s\S]*?destroyOnHidden/u)
   assert.match(source, /restoreEventTriggerFocus/u)
   assert.match(source, /setEvents\(\[\]\)/u)
@@ -58,8 +59,10 @@ test('audit logs visible summary uses registered labels and safe business copy',
   )
   assert.match(
     pageSource,
-    /return summarizeChange\(event\.payload\)/u
+    /return summarizeChange\(event\.payload, options\)/u
   )
+  assert.match(pageSource, /getAuditChangeSummary\(record, \{ limit: 1 \}\)/u)
+  assert.match(pageSource, /exportValue: getAuditChangeSummary/u)
   assert.doesNotMatch(pageSource, /event\.summary/u)
   for (const eventKey of [
     'role.settings.set',

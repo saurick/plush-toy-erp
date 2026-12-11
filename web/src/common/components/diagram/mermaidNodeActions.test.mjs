@@ -10,14 +10,17 @@ test('only caller-declared diagram nodes receive click and keyboard actions', as
     canvas.innerHTML = '<svg><g class="node" id="diagram-flowchart-N0-0"><rect class="label-container" style="fill: white; stroke: orange; stroke-dasharray: 6 4"/><text>节点</text></g><g class="node" id="diagram-flowchart-N1-1"></g><g class="edgePath" id="diagram-flowchart-N0-2"></g></svg>'
     const selected = []
     const node = canvas.querySelector('g.node')
+    node.querySelector('rect').getBBox = () => ({ x: 10, y: 20, width: 80, height: 32 })
     const cleanup = bindMermaidNodeActions(canvas, [{ id: 'N0', label: '查看办理条件' }], (id) => selected.push(id), 'N0')
     assert.equal(node.getAttribute('role'), 'button')
     assert.equal(node.getAttribute('tabindex'), '0')
     assert.equal(node.getAttribute('aria-label'), '查看办理条件')
     assert.equal(node.getAttribute('aria-pressed'), 'true')
-    assert.equal(node.querySelector('rect').style.outlineColor, 'var(--erp-primary)')
-    assert.equal(node.querySelector('rect').style.outlineStyle, 'solid')
-    assert.equal(node.querySelector('rect').style.outlineWidth, '3px')
+    const decorations = node.nextElementSibling
+    assert.equal(decorations.getAttribute('aria-hidden'), 'true')
+    assert.equal(decorations.querySelector('.erp-mermaid-selection-ring').getAttribute('width'), '90')
+    assert.equal(decorations.querySelector('.erp-mermaid-focus-mark').textContent, '焦点')
+    assert.equal(node.querySelector('rect').style.outlineStyle, '')
     assert.equal(node.querySelector('rect').style.stroke, 'orange', '选中轮廓保留分支边框')
     assert.equal(node.querySelector('rect').style.strokeDasharray, '6 4')
     assert.equal(node.querySelector('rect').style.fill, 'white')
@@ -28,14 +31,35 @@ test('only caller-declared diagram nodes receive click and keyboard actions', as
       assert(event.defaultPrevented)
     }
     node.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
-    canvas.querySelectorAll('g')[1].dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-    canvas.querySelectorAll('g')[2].dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    canvas.querySelectorAll('g.node')[1].dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    canvas.querySelector('g.edgePath').dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
     assert.deepEqual(selected, ['N0', 'N0', 'N0'])
     cleanup()
+    assert.equal(canvas.querySelector('.erp-mermaid-interaction') === null, true)
     assert.equal(node.hasAttribute('role'), false)
     assert.equal(node.querySelector('rect').getAttribute('style'), 'fill: white; stroke: orange; stroke-dasharray: 6 4')
     node.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
     assert.equal(selected.length, 3, '卸载后不能残留节点处理器')
+  } finally { await window.happyDOM.close() }
+})
+
+test('exception terminal has one capsule ring, independently of the original border', async () => {
+  const window = new Window()
+  try {
+    const canvas = window.document.createElement('div')
+    canvas.innerHTML = '<svg><g class="node" id="diagram-flowchart-END-0"><g class="label-container"><path style="stroke: orange"/><path style="stroke: orange"/></g></g></svg>'
+    const node = canvas.querySelector('g.node')
+    node.querySelector('.label-container').getBBox = () => ({ x: -40, y: -20, width: 80, height: 40 })
+    const cleanup = bindMermaidNodeActions(canvas, [{ id: 'END', label: '已退回', terminal: true }], () => {}, 'END')
+    const rings = canvas.querySelectorAll('.erp-mermaid-selection-ring')
+    assert.equal(rings.length, 1)
+    assert.equal(rings[0].localName, 'rect')
+    assert.equal(rings[0].getAttribute('rx'), '25')
+    assert.equal(rings[0].getAttribute('height'), '50')
+    assert.equal(node.querySelectorAll('path').length, 2)
+    assert.equal(node.querySelector('path').style.stroke, 'orange')
+    cleanup()
+    assert.equal(canvas.querySelector('.erp-mermaid-focus-mark') === null, true)
   } finally { await window.happyDOM.close() }
 })
 

@@ -800,6 +800,18 @@ func (f SalesOrderFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, 
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SalesOrderMutation", m)
 }
 
+// The SalesOrderDeliveryChangeFunc type is an adapter to allow the use of ordinary
+// function as SalesOrderDeliveryChange mutator.
+type SalesOrderDeliveryChangeFunc func(context.Context, *ent.SalesOrderDeliveryChangeMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SalesOrderDeliveryChangeFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SalesOrderDeliveryChangeMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SalesOrderDeliveryChangeMutation", m)
+}
+
 // The SalesOrderItemFunc type is an adapter to allow the use of ordinary
 // function as SalesOrderItem mutator.
 type SalesOrderItemFunc func(context.Context, *ent.SalesOrderItemMutation) (ent.Value, error)

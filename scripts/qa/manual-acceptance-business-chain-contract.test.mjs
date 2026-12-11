@@ -227,6 +227,15 @@ test("manual acceptance projects all registered chain steps and legal scenarios"
       chain.chainKey,
     );
     const stepKeys = new Set(chain.steps.map((step) => step.key));
+    for (const step of chain.steps) {
+      const scope = `${chain.chainKey}/${step.key}`;
+      assert(step.responsibility.mode, `missing responsibility: ${scope}`);
+      assert(step.actionRefs.length, `missing action: ${scope}`);
+      assert(step.verificationRules.length, `missing verification rules: ${scope}`);
+      for (const rule of step.verificationRules) {
+        assert(rule.tests.some(({ name, file, gate }) => name && file && gate), `missing named test: ${scope}/${rule.id}`);
+      }
+    }
     for (const scenario of chain.scenarios) {
       assert(
         scenario.stepKeys.every((stepKey) => stepKeys.has(stepKey)),

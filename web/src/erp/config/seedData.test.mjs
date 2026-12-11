@@ -84,9 +84,9 @@ test('seedData: 权限菜单不混入前端文档、开发验收或通用帮助�
   assert(!navPaths.some((path) => path.startsWith('/erp/qa/')))
 })
 
-test('seedData: 历史查询按用途推导，帮助中心保持登录可用', () => {
-  const authenticatedSections = getUtilityNavigationSections()
-  assert.deepEqual(authenticatedSections, [
+test('seedData: 工具区仅登记按可读来源开放的历史查询', () => {
+  const utilitySections = getUtilityNavigationSections()
+  assert.deepEqual(utilitySections, [
     {
       key: 'history',
       title: '历史查询',
@@ -99,21 +99,6 @@ test('seedData: 历史查询按用途推导，帮助中心保持登录可用', (
           shortLabel: '历史',
           description: '只读查询有权查看的已关闭、已取消、已归档和已停用记录。',
           access: 'history',
-        },
-      ],
-    },
-    {
-      key: 'help',
-      title: '使用帮助',
-      items: [
-        {
-          key: 'help-center',
-          sidebarArea: 'system',
-          label: '帮助中心',
-          path: '/erp/help-center',
-          shortLabel: '帮助',
-          description: '根据当前账号的岗位查看常用入口、办理顺序和异常处理。',
-          access: 'authenticated',
         },
       ],
     },

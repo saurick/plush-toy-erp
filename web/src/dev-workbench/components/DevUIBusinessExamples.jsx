@@ -26,6 +26,15 @@ const INITIAL_DRAFT = {
   compactItems: [{ name: '高弹填充棉', quantity: 18 }],
   contacts: [{ name: '演示联系人', title: '采购跟单', is_primary: true }],
 }
+const SUPPLEMENT_DRAFT = {
+  ...INITIAL_DRAFT,
+  items: [{
+    ...INITIAL_DRAFT.items[0],
+    materialCode: 'MAT-DEMO-001',
+    materialName: '米白色高密度短毛绒面料（环保染色 · 双面柔软工艺）',
+    color: '米白',
+  }],
+}
 const DETAIL_LAYOUTS = {
   standard: { label: '普通明细', field: 'items', countUnit: '条明细' },
   compact: { label: '紧凑字段明细', field: 'compactItems', countUnit: '条明细' },
@@ -34,12 +43,12 @@ const DETAIL_LAYOUTS = {
 const DETAIL_OPTIONS = Object.entries(DETAIL_LAYOUTS).map(([value, { label }]) => ({ value, label }))
 const SAMPLE_EDITOR_PANE = { autoFocus: false }
 
-export default function DevUIBusinessExamples({ active, discardOnLeave = false, usageExample }) {
+export default function DevUIBusinessExamples({ active, discardOnLeave = false, usageExample, adaptiveDetails = false }) {
   const [form] = Form.useForm()
   const [saveMode, setSaveMode] = useState('success')
   const [failure, setFailure] = useState(false)
   const [layout, setLayout] = useState('standard')
-  const [savedDraft, setSavedDraft] = useState(INITIAL_DRAFT)
+  const [savedDraft, setSavedDraft] = useState(adaptiveDetails ? SUPPLEMENT_DRAFT : INITIAL_DRAFT)
   const [result, setResult] = useState('')
   const saveModeLabel = useId()
   const { field, countUnit } = DETAIL_LAYOUTS[layout]
@@ -80,7 +89,7 @@ export default function DevUIBusinessExamples({ active, discardOnLeave = false, 
           showCancel={false}
           onOk={save}
           okButtonProps={{ 'data-sample-part': 'form-save' }}
-          headerActions={(
+          headerActions={adaptiveDetails ? undefined : (
             <Segmented
               aria-label="明细表结构"
               value={layout}
@@ -166,6 +175,7 @@ export default function DevUIBusinessExamples({ active, discardOnLeave = false, 
                     <BusinessLineItemRow
                       key={field.key}
                       index={index}
+                      detailsLayout={adaptiveDetails ? 'adaptive' : undefined}
                       cells={[
                         <Form.Item
                           key="name"
@@ -212,12 +222,31 @@ export default function DevUIBusinessExamples({ active, discardOnLeave = false, 
                         </BusinessLineItemActionButton>
                       }
                     >
-                      <Form.Item name={[field.name, 'note']} label="明细备注">
-                        <BusinessTextArea
-                          aria-label={`第 ${index + 1} 条备注`}
-                          maxLength={BusinessTextPolicy.noteMaxCharacters}
-                        />
-                      </Form.Item>
+                      {adaptiveDetails ? (
+                        <>
+                          <Form.Item name={[field.name, 'materialCode']} label="下单材料编码">
+                            <Input maxLength={64} />
+                          </Form.Item>
+                          <Form.Item className="erp-business-action-form__field--wide" name={[field.name, 'materialName']} label="下单材料名称">
+                            <BusinessTextArea minRows={1} maxLength={255} />
+                          </Form.Item>
+                          <Form.Item className="erp-business-action-form__field--short" name={[field.name, 'color']} label="下单颜色">
+                            <Input maxLength={64} />
+                          </Form.Item>
+                          <div className="erp-line-item-details__note-row">
+                            <Form.Item name={[field.name, 'note']} label="明细备注">
+                              <BusinessTextArea showCount maxLength={BusinessTextPolicy.noteMaxCharacters} />
+                            </Form.Item>
+                          </div>
+                        </>
+                      ) : (
+                        <Form.Item name={[field.name, 'note']} label="明细备注">
+                          <BusinessTextArea
+                            aria-label={`第 ${index + 1} 条备注`}
+                            maxLength={BusinessTextPolicy.noteMaxCharacters}
+                          />
+                        </Form.Item>
+                      )}
                     </BusinessLineItemRow>
                   )}
                 />

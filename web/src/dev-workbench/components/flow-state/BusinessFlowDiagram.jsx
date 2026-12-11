@@ -12,13 +12,20 @@ import './businessFlowDiagram.css'
 export default function BusinessFlowDiagram({
   flow,
   label,
+  title,
   selectedKey,
   onSelect,
+  selectedEdgeKey,
+  onSelectEdge,
   onInspect,
+  preserveReadingZoom,
+  initialReadingViewport,
+  readingViewportRef,
   role = 'all',
   matchingKeys,
   runtimeKey,
   relationships = false,
+  detailed = false,
   legend,
 }) {
   const [localKey, setLocalKey] = useState(null)
@@ -45,11 +52,17 @@ export default function BusinessFlowDiagram({
             label: getFulfillmentSubstepCopy(node),
           })),
         },
-        { role, matchingKeys, runtimeKey }
+        { role, matchingKeys, runtimeKey, detailed }
       ),
-    [flow, role, matchingKeys, runtimeKey]
+    [flow, role, matchingKeys, runtimeKey, detailed]
   )
   const selected = selectedKey === undefined ? localKey : selectedKey
+  const selectEdges = Boolean(onSelectEdge)
+  const interactiveEdges = useMemo(
+    () => selectEdges ? graph.edges.map((edge) => ({ ...edge, selectId: edge.id })) : graph.edges,
+    [graph.edges, selectEdges]
+  )
+  const selectedId = interactiveEdges.find((edge) => edge.key === selectedEdgeKey)?.id || graph.ids.get(selected)
   const printConditions = graph.edges.filter((edge) => edge.description)
   return (
     <section
@@ -105,9 +118,19 @@ export default function BusinessFlowDiagram({
         <MermaidDiagram
           chart={graph.chart}
           label={label}
+          detailed={detailed}
+          heading={title ? (
+            <>
+              <strong>{title}</strong>
+              <small>{graph.nodes.length} 个节点 · {graph.edges.length} 条关系</small>
+            </>
+          ) : null}
           showSourceOnError={false}
+          preserveReadingZoom={preserveReadingZoom}
+          initialReadingViewport={initialReadingViewport}
+          readingViewportRef={readingViewportRef}
           interactiveNodes={graph.nodes}
-          interactiveEdges={graph.edges}
+          interactiveEdges={interactiveEdges}
           onStatusChange={setStatus}
           onNodeInspect={
             onInspect
@@ -119,12 +142,16 @@ export default function BusinessFlowDiagram({
                   )
               : undefined
           }
-          selectedNodeId={graph.ids.get(selected)}
+          selectedNodeId={selectedId}
           onNodeSelect={(id) => {
             const node = graph.nodes.find((item) => item.id === id)
-            if (!node) return
-            setLocalKey(node.key)
-            onSelect?.(node.key)
+            if (node) {
+              if (selectedKey === undefined) setLocalKey(node.key)
+              onSelect?.(node.key)
+            } else if (onSelectEdge) {
+              const edge = interactiveEdges.find((item) => item.id === id)
+              if (edge) onSelectEdge(edge.key)
+            }
           }}
         />
       )}

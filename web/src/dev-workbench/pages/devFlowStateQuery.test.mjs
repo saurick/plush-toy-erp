@@ -37,6 +37,19 @@ test('动作选择及显式清空只属于状态规则，其他分类不能残�
   }
 })
 
+test('状态转换和审批节点只留在所属页签', () => {
+  const source = new URLSearchParams('view=states&flow=source.sales_order&transition=submitted-%3Eactive&process_node=activate_sales_order')
+  const states = canonicalizeDevFlowStateSearchParams(source).searchParams
+  assert.equal(states.get('transition'), 'submitted->active')
+  assert.equal(states.has('process_node'), false)
+  source.set('view', 'processes')
+  const processes = canonicalizeDevFlowStateSearchParams(source).searchParams
+  assert.equal(processes.has('transition'), false)
+  assert.equal(processes.get('process_node'), 'activate_sales_order')
+  source.set('view', 'runtime')
+  assert.equal(canonicalizeDevFlowStateSearchParams(source).searchParams.has('process_node'), false)
+})
+
 function canonicalize(query) {
   const result = canonicalizeDevFlowStateSearchParams(
     new URLSearchParams(query)

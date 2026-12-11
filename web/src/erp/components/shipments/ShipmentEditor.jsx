@@ -919,6 +919,7 @@ function ShipmentItemFormContent({
     <BusinessLineItemRow
       index={index}
       detailsLabel="来源、包装与备注"
+      detailsLayout="adaptive"
       showDetailsHeading={false}
       rowRef={rowRef}
       actions={actions}
@@ -1016,7 +1017,7 @@ function ShipmentItemFormContent({
 ]}
     >
       <Form.Item
-        className="erp-business-action-form__field"
+        className="erp-business-action-form__field erp-business-action-form__field--wide"
         label="销售订单行追溯"
         name={fieldName('sales_order_item_id')}
       >
@@ -1042,14 +1043,14 @@ function ShipmentItemFormContent({
         <Input allowClear autoComplete="off" maxLength={128} />
       </Form.Item>
       <Form.Item
-        className="erp-business-action-form__field"
+        className="erp-business-action-form__field erp-business-action-form__field--wide"
         label="包装说明"
         name={fieldName('package_description')}
       >
         <BusinessTextArea minRows={1} allowClear autoComplete="off" maxLength={255} />
       </Form.Item>
       <Form.Item
-        className="erp-business-action-form__field"
+        className="erp-business-action-form__field erp-line-item-field--note"
         label="备注"
         name={fieldName('note')}
       >
@@ -1399,7 +1400,8 @@ export default function ShipmentEditor({
                         <section className="erp-sales-order-lines-form erp-shipment-modal-items">
                           <SourceImportPickerModal
                             open={salesOrderImportOpen}
-                            title={<BusinessHelpLabel label="从销售订单导入出货明细" description="选择同一张销售订单的来源行；导入后回到编辑页维护仓库和批次。产品、SKU、单位和订单行追溯沿用来源。" />}
+                            title={<BusinessHelpLabel label="从销售订单导入出货明细" description="产品、SKU、单位和订单行追溯沿用来源。" />}
+                            description="请选择同一张销售订单的明细，导入后回到编辑页核对仓库和批次。"
                             rows={salesOrderSources}
                             columns={salesOrderImportColumns}
                             multiple

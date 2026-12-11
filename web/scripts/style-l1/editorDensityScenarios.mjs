@@ -11,7 +11,7 @@ async function readEditorGeometry(editor) {
     return {
       contentWidth,
       bodyOverflow: body.scrollWidth - body.clientWidth,
-      layouts: [...root.querySelectorAll('[data-field-layout]')].filter((node) => node.getClientRects().length).map((node) => {
+      layouts: [...root.querySelectorAll('.erp-business-form-section__fields[data-field-layout]')].filter((node) => node.getClientRects().length).map((node) => {
         const style = getComputedStyle(node)
         return {
           title: node.closest('[data-form-section]').dataset.formSection,
@@ -35,6 +35,46 @@ async function readEditorGeometry(editor) {
   })
 }
 
+async function assertLineDetailsLayout(editor, key) {
+  const isPurchase = key === 'purchase'
+  const title = isPurchase ? '采购明细' : '出货明细'
+  const tab = editor.getByRole('tab', { name: title, exact: true })
+  if (await tab.count()) await tab.click()
+  const details = editor.locator('.erp-line-item-details__fields[data-field-layout="adaptive"]:visible').first()
+  if (!await details.count()) await editor.getByRole('button', { name: `添加${title}`, exact: true }).click()
+  await details.waitFor()
+  const geometry = await details.evaluate((root) => {
+    const box = (element) => {
+      const { width, left, right, top, bottom } = element.getBoundingClientRect()
+      return { width, left, right, top, bottom }
+    }
+    const fields = [...root.querySelectorAll('.ant-form-item')].map((item) => ({
+      label: item.querySelector('label').textContent.trim(),
+      ...box(item),
+    }))
+    return { ...box(root), fields, display: getComputedStyle(root).display }
+  })
+  const detail = JSON.stringify(geometry)
+  assert.equal(geometry.display, 'flex', detail)
+  assert.ok(geometry.fields.every((field) => field.left >= geometry.left - 1 && field.right <= geometry.right + 1), detail)
+  const byName = Object.fromEntries(geometry.fields.map((field) => [field.label, field]))
+  const compact = byName[isPurchase ? '下单颜色' : '箱号']
+  const wide = byName[isPurchase ? '下单材料名称' : '包装说明']
+  const note = byName.备注
+  if (geometry.width <= 520) {
+    assert.ok(geometry.fields.every((field) => Math.abs(field.width - geometry.width) <= 1), detail)
+    assert.ok(geometry.fields.slice(1).every((field, index) => field.top >= geometry.fields[index].bottom - 1), detail)
+  } else if (geometry.width >= 1000) {
+    assert.ok(wide.width > compact.width + 40, detail)
+    assert.ok(note.width <= 787, detail)
+    if (isPurchase) {
+      assert.ok(compact.width <= 241, detail)
+      assert.ok(note.top >= byName.产品名称.bottom, detail)
+    }
+  }
+  return details
+}
+
 export function createEditorDensityScenarios(deps, documentScenarios, documents) {
   const variants = [
     ...['customers', 'suppliers', 'materials', 'products', 'product-skus', 'processes', 'production', 'payment', 'sales', 'purchase', 'outsourcing', 'shipment'].map((key) => [key, 'wide', { width: 1920, height: 1080 }]),
@@ -42,6 +82,7 @@ export function createEditorDensityScenarios(deps, documentScenarios, documents)
     ['production', 'short', { width: 1024, height: 600 }],
     ['customers', 'mobile', { width: 390, height: 844 }],
     ['sales', 'mobile', { width: 390, height: 844 }],
+    ['purchase', 'mobile', { width: 390, height: 844 }],
     ['shipment', 'mobile', { width: 390, height: 844 }],
     ['purchase', 'dark', { width: 1440, height: 900 }, 'dark'],
   ]
@@ -107,6 +148,13 @@ export function createEditorDensityScenarios(deps, documentScenarios, documents)
         assert.ok(after.bodyOverflow <= 1, 'long input stays inside the editor')
         await editor.locator('.erp-business-form-page__body').evaluate((body) => { body.scrollTop = 0 })
         await page.screenshot({ path: `${deps.outputDir}/editor-density-${key}-${variant}-editing.png` })
+        if (key === 'purchase' || key === 'shipment') {
+          const details = await assertLineDetailsLayout(editor, key)
+          const note = details.getByRole('textbox', { name: '备注', exact: true })
+          await note.fill('补充区草稿'.repeat(8))
+          assert.equal(await note.inputValue(), '补充区草稿'.repeat(8))
+          await page.screenshot({ path: `${deps.outputDir}/editor-density-${key}-${variant}-line-details.png` })
+        }
         if (await editor.getAttribute('data-unsaved') === 'true') {
           await editor.getByRole('button', { name: '返回列表', exact: true }).click()
           const confirmation = page.locator('.ant-modal-confirm:visible')
@@ -119,36 +167,5 @@ export function createEditorDensityScenarios(deps, documentScenarios, documents)
       },
     }
   })
-  return [...scenarios, {
-    name: 'editor-density-formal-design',
-    path: '/__dev/ui-design',
-    viewport: { width: 1920, height: 1080 },
-    deviceScaleFactor: 2,
-    verify: async (page) => {
-      await page.getByRole('button', { name: /全屏预览/u }).click()
-      const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-      await frame.locator('.nav-item[data-page="sales"]').click()
-      await frame.locator('[data-action="new-record"]').click()
-      const editor = frame.locator('.form-view')
-      await editor.locator('.form-grid--adaptive').first().waitFor()
-      const reference = editor.locator('[data-form-field="reference"]')
-      await reference.fill('原型布局保留')
-      const rows = editor.locator('tbody[data-form-row]')
-      if (!(await rows.count())) await editor.getByRole('button', { name: '添加订货明细', exact: true }).first().click()
-      const count = await rows.count()
-      const headers = await editor.locator('table thead th').allTextContents()
-      await rows.first().locator('td').first().click()
-      await editor.locator('.line-editor-toolbar').getByRole('button', { name: /^复制/u }).click()
-      assert.equal(await rows.count(), count + 1)
-      assert.deepEqual(await editor.locator('table thead th').allTextContents(), headers, 'formal design retains the original line columns')
-      assert.equal(await reference.inputValue(), '原型布局保留')
-      const geometry = await editor.evaluate((root) => {
-        const children = [...root.querySelector('.form-grid--support').children].map((node) => node.getBoundingClientRect().toJSON())
-        return { overflow: root.scrollWidth - root.clientWidth, children }
-      })
-      assert.equal(geometry.overflow, 0)
-      assert.ok(geometry.children[0].right <= geometry.children[1].left + 1)
-      await page.screenshot({ path: `${deps.outputDir}/editor-density-formal-design-editing.png` })
-    },
-  }]
+  return [...scenarios]
 }

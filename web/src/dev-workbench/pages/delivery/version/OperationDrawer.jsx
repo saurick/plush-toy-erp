@@ -1,5 +1,6 @@
-import { Alert, Card, Drawer, List, Space, Tag, Typography } from 'antd'
+import { Alert, Card, List, Space, Tag, Typography } from 'antd'
 import { useId, useMemo, useRef } from 'react'
+import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import {
   StatusTag,

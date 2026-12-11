@@ -1,6 +1,5 @@
 import { Card, Space, Tag, Typography } from 'antd'
 import DevTimestamp from '../../../components/DevTimestamp.jsx'
-import DevStaticGuidance from '../../../components/DevStaticGuidance.jsx'
 import {
   deliveryReleaseEvidenceDescription,
   formatDeliveryBytes,
@@ -10,22 +9,44 @@ import { formatQualityGateDuration } from '../../../config/devQualityGates.mjs'
 
 const { Link, Paragraph, Text, Title } = Typography
 
+function publicProbeLabel(status, reading) {
+  if (status === 'passed') return '通过'
+  if (status === 'failed') return '未通过'
+  return reading ? '读取中' : '待证明'
+}
+
 export function VersionOverview({
+  checkedAt,
   currentTargetSha,
   deliveryProviderName,
   initializationPreflight,
   initializationReady,
   publicEntry,
   qualityGateIdentityCurrent,
+  reading,
   releaseDecision,
   repository,
   selectedTargetDefinition,
+  showPrevious,
   strictProof,
   strictSummaryLabel,
   target,
   targetPassed,
   versions,
 }) {
+  const targetBlocked = target?.status === 'blocked' || initializationPreflight?.status === 'blocked'
+  const preflightPresentation = targetPassed
+    ? { label: '运行态只读预检通过', color: 'success' }
+    : initializationReady
+      ? { label: '首次部署预检通过', color: 'processing' }
+      : targetBlocked
+        ? { label: '目标预检阻断', color: 'warning' }
+        : { label: reading ? '目标预检读取中' : '尚未取得目标预检证明', color: reading ? 'processing' : 'default' }
+  const entryPresentation = publicEntry?.status === 'passed'
+    ? { label: `入口与${selectedTargetDefinition.shortLabel}版本一致`, color: 'success' }
+    : publicEntry?.status === 'blocked'
+      ? { label: '公网入口检查阻断', color: 'warning' }
+      : { label: reading ? '公网入口读取中' : '尚未取得公网入口证明', color: reading ? 'processing' : 'default' }
   const capacitySummary = (
     <Text type="secondary">
       可用空间{' '}
@@ -43,13 +64,62 @@ export function VersionOverview({
   const publicCheckSummary = (
     <Text type="secondary">
       页面健康{' '}
-      {publicEntry?.health === 'passed' ? '通过' : '未通过'}
+      {publicProbeLabel(publicEntry?.health, reading)}
       {' · '}短信 Provider{' '}
-      {publicEntry?.provider === 'passed' ? '通过' : '未通过'}
+      {publicProbeLabel(publicEntry?.provider, reading)}
     </Text>
   )
   return (
     <Card className="erp-dev-version-overview">
+      {showPrevious ? (
+        <p role="status" className="erp-dev-version-workspace__evidence-note">
+          <DevTimestamp value={checkedAt} action="上次读回于" missing="上次读回时间未证明" />
+          {reading ? ' · 正在重新核对' : ' · 待重新核对'}
+        </p>
+      ) : null}
+      <aside
+        className="erp-dev-version-next"
+        data-decision={releaseDecision.color}
+        aria-label="当前发布结论与下一步"
+      >
+        <Title level={3}>{releaseDecision.title}</Title>
+        <Paragraph>{releaseDecision.description}</Paragraph>
+
+        <section
+          className="erp-dev-version-quality-gate-summary"
+          aria-label="当前发布 SHA 严格门禁摘要"
+        >
+          <Space wrap size={6}>
+            <Text strong>当前发布 SHA 严格门禁</Text>
+            <Tag
+              color={
+                strictProof?.releaseEligible && qualityGateIdentityCurrent
+                  ? 'success'
+                  : 'warning'
+              }
+            >
+              {strictSummaryLabel}
+            </Tag>
+          </Space>
+          <section className="erp-dev-reading-section erp-dev-delivery-inline-details">
+            <h3>时间与耗时</h3>
+            <Text type="secondary">
+              实际耗时{' '}
+              {formatQualityGateDuration(strictProof?.receipt?.durationMs)}
+              {' · '}
+              {strictProof?.reused ? '可信复用' : '本地新执行或尚未执行'}
+            </Text>
+            <DevTimestamp
+              value={strictProof?.receipt?.finishedAt}
+              action="完成于"
+              missing="完成时间未证明"
+              className="erp-dev-quality-gate-finished-at"
+            />
+          </section>
+
+        </section>
+      </aside>
+
       <div className="erp-dev-version-overview__main">
         <div className="erp-dev-version-facts-wrap">
           <table className="erp-dev-version-facts" data-table-lines="appearance" aria-label="发布状态摘要">
@@ -96,21 +166,7 @@ export function VersionOverview({
                 <td>
                   <div className="erp-dev-version-fact__primary">
                     <Text code>{shortGitSha(currentTargetSha)}</Text>
-                    <Tag
-                      color={
-                        targetPassed
-                          ? 'success'
-                          : initializationReady
-                            ? 'processing'
-                            : 'warning'
-                      }
-                    >
-                      {targetPassed
-                        ? '运行态只读预检通过'
-                        : initializationReady
-                          ? '首次部署预检通过'
-                          : '目标预检阻断'}
-                    </Tag>
+                    <Tag color={preflightPresentation.color}>{preflightPresentation.label}</Tag>
                   </div>
                   {!targetPassed ? capacitySummary : null}
                 </td>
@@ -120,15 +176,7 @@ export function VersionOverview({
                 <td>
                   <div className="erp-dev-version-fact__primary">
                     <Text code>{shortGitSha(publicEntry?.gitSha)}</Text>
-                    <Tag
-                      color={
-                        publicEntry?.status === 'passed' ? 'success' : 'warning'
-                      }
-                    >
-                      {publicEntry?.status === 'passed'
-                        ? `入口与${selectedTargetDefinition.shortLabel}版本一致`
-                        : '入口未完成证明'}
-                    </Tag>
+                    <Tag color={entryPresentation.color}>{entryPresentation.label}</Tag>
                   </div>
                   {publicEntry?.status !== 'passed' ? publicCheckSummary : null}
                   <Link
@@ -144,7 +192,8 @@ export function VersionOverview({
             </tbody>
           </table>
         </div>
-        <DevStaticGuidance title="版本与目标详情">
+        <details className="erp-dev-delivery-inline-details">
+          <summary>版本与目标详情</summary>
           <Text strong>不可变制品</Text>
           <DevTimestamp
             value={versions[0]?.publishedAt}
@@ -167,51 +216,8 @@ export function VersionOverview({
               {publicCheckSummary}
             </>
           ) : null}
-        </DevStaticGuidance>
+        </details>
       </div>
-
-      <aside
-        className="erp-dev-version-next"
-        data-decision={releaseDecision.color}
-        aria-label="当前发布结论与下一步"
-      >
-        <Title level={3}>{releaseDecision.title}</Title>
-        <Paragraph>{releaseDecision.description}</Paragraph>
-
-        <section
-          className="erp-dev-version-quality-gate-summary"
-          aria-label="当前发布 SHA 严格门禁摘要"
-        >
-          <Space wrap size={6}>
-            <Text strong>当前发布 SHA 严格门禁</Text>
-            <Tag
-              color={
-                strictProof?.releaseEligible && qualityGateIdentityCurrent
-                  ? 'success'
-                  : 'warning'
-              }
-            >
-              {strictSummaryLabel}
-            </Tag>
-          </Space>
-          <section className="erp-dev-reading-section erp-dev-delivery-inline-details">
-            <h3>时间与耗时</h3>
-            <Text type="secondary">
-              实际耗时{' '}
-              {formatQualityGateDuration(strictProof?.receipt?.durationMs)}
-              {' · '}
-              {strictProof?.reused ? '可信复用' : '本地新执行或尚未执行'}
-            </Text>
-            <DevTimestamp
-              value={strictProof?.receipt?.finishedAt}
-              action="完成于"
-              missing="完成时间未证明"
-              className="erp-dev-quality-gate-finished-at"
-            />
-          </section>
-
-        </section>
-      </aside>
     </Card>
   )
 }

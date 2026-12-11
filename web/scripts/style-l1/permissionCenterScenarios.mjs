@@ -1,4 +1,3 @@
-import { chooseSelectOption, readSelectValue } from './selectControlActions.mjs'
 import { PermissionCode } from '../../src/common/consts/permissions.generated.mjs'
 import {
   assertBusinessFormPage,
@@ -108,7 +107,7 @@ export function createPermissionCenterScenarios({
       await preview
         .locator('.erp-role-navigation-preview__group > .ant-typography')
         .allTextContents(),
-      ['工作中心', '业务模块', '系统与帮助']
+      ['工作中心', '业务模块']
     )
     assert.equal(
       await page.getByRole('tab', { name: '菜单排列', exact: true }).count(),
@@ -211,117 +210,6 @@ export function createPermissionCenterScenarios({
       assertNoHorizontalOverflow,
     }),
     ...createPermissionUnifiedScenarios({ assert, assertNoHorizontalOverflow }),
-    ...['light', 'dark'].map((themeMode) => ({
-      name: `permission-center-approval-design-${themeMode}`,
-      path: '/__dev/ui-design',
-      themeMode,
-      viewport: { width: 1440, height: 1000 },
-      verify: async (page) => {
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        await frame
-          .getByRole('button', { name: '权限管理', exact: true })
-          .click()
-        await frame.getByRole('tab', { name: /审批责任/ }).click()
-        const row = frame.getByRole('row', { name: /销售订单审批/ })
-        await expectText(row, '全部审批')
-        const edit = async () => {
-          await row
-            .getByRole('button', { name: '调整设置', exact: true })
-            .click()
-          return frame.getByRole('dialog', {
-            name: '调整销售订单审批',
-            exact: true,
-          })
-        }
-        let dialog = await edit()
-        await dialog
-          .getByRole('radio', { name: '按金额审批', exact: true })
-          .check()
-        const bounds = await dialog
-          .getByRole('radio', { name: '按金额审批', exact: true })
-          .evaluate((el) => ({
-            width: el.getBoundingClientRect().width,
-            height: el.getBoundingClientRect().height,
-            labelDisplay: getComputedStyle(el.parentElement).display,
-          }))
-        assert(
-          bounds.width <= 24 &&
-            bounds.height <= 24 &&
-            ['flex', 'inline-flex'].includes(bounds.labelDisplay),
-          `审批方式控件布局异常：${JSON.stringify(bounds)}`
-        )
-        const backup = dialog.locator('[data-approval-strategy="1"]')
-        const escalation = dialog.locator('[data-approval-strategy="2"]')
-        assert.equal(await readSelectValue(backup), '未设置')
-        assert.equal(await escalation.inputValue(), '未设置')
-        await chooseSelectOption(backup, '老板 / 管理层')
-        await dialog
-          .getByRole('button', { name: '保留调整', exact: true })
-          .click()
-        await expectText(frame.locator('body'), '主办、备用和升级责任不能重复')
-        await chooseSelectOption(backup, '未设置')
-        await dialog
-          .getByRole('textbox', { name: '审批起始金额', exact: true })
-          .fill('-1')
-        await dialog
-          .getByRole('button', { name: '保留调整', exact: true })
-          .click()
-        await expectText(frame.locator('body'), '请输入非负金额')
-        await dialog
-          .getByRole('textbox', { name: '审批起始金额', exact: true })
-          .fill('10000.01')
-        await dialog
-          .getByRole('button', { name: '保留调整', exact: true })
-          .click()
-        await expectText(row, 'CNY 10,000.01 起需审批')
-        await frame
-          .getByRole('button', { name: '保存并生效', exact: true })
-          .click()
-        dialog = await edit()
-        assert.equal(
-          await dialog
-            .getByRole('textbox', { name: '审批起始金额', exact: true })
-            .inputValue(),
-          '10000.01'
-        )
-        await dialog
-          .getByRole('textbox', { name: '审批起始金额', exact: true })
-          .fill('0')
-        await dialog
-          .getByRole('button', { name: '保留调整', exact: true })
-          .click()
-        await expectText(row, '全部审批')
-        await frame
-          .getByRole('button', { name: '保存并生效', exact: true })
-          .click()
-        dialog = await edit()
-        assert.equal(
-          await dialog
-            .getByRole('radio', { name: '全部审批', exact: true })
-            .isChecked(),
-          true
-        )
-        await dialog
-          .getByRole('radio', { name: '按金额审批', exact: true })
-          .check()
-        assert.equal(
-          await dialog
-            .getByRole('textbox', { name: '审批起始金额', exact: true })
-            .inputValue(),
-          ''
-        )
-        await dialog
-          .getByRole('textbox', { name: '审批起始金额', exact: true })
-          .fill('10000')
-        await dialog
-          .getByRole('button', { name: '保留调整', exact: true })
-          .click()
-        await frame
-          .getByRole('button', { name: '保存并生效', exact: true })
-          .click()
-        await edit()
-      },
-    })),
     {
       name: 'permission-center-loading-state',
       path: '/erp/system/permissions?__style_l1_admin_list_delay=900',
@@ -1173,7 +1061,7 @@ export function createPermissionCenterScenarios({
           page.getByRole('region', { name: '岗位实际菜单' }),
           '工具与查询'
         )
-        await expectText(page, '系统与帮助')
+        await assertTextAbsent(page.getByRole('region', { name: '岗位实际菜单' }), '系统管理')
         await assertTextAbsent(page, '更多功能')
         await expectText(page, '工作台')
         await expectText(page, '任务管理')
@@ -1184,7 +1072,7 @@ export function createPermissionCenterScenarios({
           page.getByRole('region', { name: '岗位实际菜单' }),
           '历史记录中心'
         )
-        await expectText(page, '帮助中心')
+        await assertTextAbsent(page.getByRole('region', { name: '岗位实际菜单' }), '帮助中心')
         await pageAccessTab.click()
         await expectText(page, '已按公司当前启用配置核对')
         const accessHelp = page.getByRole('button', {

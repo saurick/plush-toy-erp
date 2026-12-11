@@ -248,32 +248,34 @@
   text-align: left;
   justify-content: flex-start;
 }
-.erp-statistics-tone-done,
+.erp-statistics-tone-done {
+  background: var(--erp-visual-success-text);
+}
+.erp-statistics-tone-pending_not_late,
 .erp-statistics-tone-not_due {
-  background: var(--erp-primary);
+  background: var(--erp-visual-info-text);
 }
-.erp-statistics-tone-pending_not_late {
-  background: var(--erp-text-subtle);
+.erp-statistics-tone-overdue {
+  background: var(--erp-visual-danger-text);
 }
-.erp-statistics-tone-overdue,
 .erp-statistics-tone-late_7 {
-  background: #c47575;
+  background: color-mix(in srgb, var(--erp-visual-danger-text) 68%, var(--erp-surface-bg));
 }
 .erp-statistics-tone-late_30 {
-  background: #ad6060;
+  background: color-mix(in srgb, var(--erp-visual-danger-text) 84%, var(--erp-surface-bg));
 }
 .erp-statistics-tone-late_60 {
-  background: #964e4e;
+  background: var(--erp-visual-danger-text);
 }
 .erp-statistics-tone-late_more {
-  background: #773c3c;
+  background: color-mix(in srgb, var(--erp-visual-danger-text) 72%, var(--erp-text));
 }
 .erp-statistics-tone-closed {
   background: var(--erp-text-muted);
 }
 .erp-statistics-tone-unknown,
 .erp-statistics-tone-unknown_due {
-  background: var(--erp-text-subtle);
+  background: repeating-linear-gradient(135deg, transparent 0 3px, var(--erp-surface-bg) 3px 4px) var(--erp-text-subtle);
 }
 .erp-statistics-table {
   padding: 8px 12px;

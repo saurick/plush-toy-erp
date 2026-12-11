@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Button } from 'antd'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
+import AppTable from '@/common/components/table/AppTable.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import { WorkbenchFacts } from '../WorkbenchPattern.jsx'
 import { ChainCapabilityLinks, ChainEvidenceLinks } from '../DevProductCoreRelations.jsx'
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
+import { describeDevBusinessChainResponsibility, describeDevBusinessChainStep } from '../../config/devBusinessChainProjection.mjs'
 import {
   businessChainApprovalReading,
   businessChainHandoffDestination,
@@ -18,6 +20,65 @@ const evidenceLabels = {
   dataset: '模拟数据',
   contract_test: '规则测试',
   browser: '浏览器验证',
+}
+
+export function BusinessChainActionContracts({ catalog, chain, detailsRef, hidden, onOpenVerification }) {
+  const rows = useMemo(() => {
+    const nodesByKey = new Map(chain.nodes.map((node) => [node.key, node.label]))
+    return chain.steps.map((step) => {
+      const { condition, inputStates, outputStates } = describeDevBusinessChainStep(catalog, step)
+      return {
+        key: step.key,
+        label: step.label,
+        input: nodesByKey.get(step.ports.input.objectKey),
+        output: nodesByKey.get(step.ports.output.objectKey),
+        conditions: [...new Set([condition, ...inputStates].filter(Boolean))],
+        results: outputStates,
+        responsibility: describeDevBusinessChainResponsibility(step.responsibility),
+      }
+    })
+  }, [catalog, chain])
+  const columns = [
+    { title: '动作', dataIndex: 'label', width: '21%' },
+    {
+      title: '前置状态',
+      key: 'input',
+      width: '29%',
+      render: (_, { input, conditions }) => (
+        <div className="erp-chain-action-contracts__cell">
+          <strong>{input}</strong>
+          {conditions.map((text) => <span key={text}>{text}</span>)}
+        </div>
+      ),
+    },
+    {
+      title: '输出或交接',
+      key: 'output',
+      render: (_, { output, results }) => (
+        <div className="erp-chain-action-contracts__cell">
+          <strong>{output}</strong>
+          {results.map((text) => <span key={text}>{text}</span>)}
+        </div>
+      ),
+    },
+    { title: '办理岗位', dataIndex: 'responsibility', width: '14%' },
+    {
+      title: '依据',
+      key: 'evidence',
+      width: 112,
+      render: (_, step) => (
+        <Button type="link" size="small" aria-label={`查看${step.label}的规则与验证`} onClick={(event) => onOpenVerification(chain.key, step.key, event.currentTarget)}>
+          规则与验证
+        </Button>
+      ),
+    },
+  ]
+  return (
+    <details className="erp-chain-action-contracts" ref={detailsRef} hidden={hidden}>
+      <summary>当前链路的动作合同 · {rows.length} 条</summary>
+      <AppTable aria-label="当前链路的动作合同" rowKey="key" size="small" columns={columns} dataSource={rows} tableLayout="fixed" scroll={{ x: 700 }} pagination={false} />
+    </details>
+  )
 }
 
 export function ChainHandoffList({ catalog, chainKey, relations, activeRelations, onRelation }) {

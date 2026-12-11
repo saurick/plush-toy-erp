@@ -30,7 +30,7 @@ async function mount(t, entries, adminID = null) {
       if (currentLocation.pathname.startsWith('/erp')) desktopMounts.push(currentLocation.pathname)
     }, [currentLocation.pathname])
     if (location.pathname === '/task-link/42') return createElement(router.Navigate, { to: '/erp/task-board?mode=all&link_task=42', replace: true })
-    return createElement('main', null, createElement(router.Link, { to: '/erp/warehouse/shipments?shipment_id=3' }, '关联单据'), createElement('button', { onClick: () => navigate({ pathname: '/erp/production/exceptions', search: '?view=mine', hash: '#records' }) }, '切换页签'), createElement('button', { onClick: () => navigate('/erp/help-center?view=reference&ref=products') }, '帮助'), createElement('button', { onClick: () => navigate('/task-link/42') }, '任务链接'), createElement('button', { onClick: () => navigate('/admin-login') }, '重新登录'), createElement('button', { onClick: () => navigate(-1) }, '返回'), createElement('button', { onClick: () => navigate('/entry') }, '切换工作入口'), createElement('button', { onClick: () => navigate('/erp/dashboard') }, '选择电脑版'),
+    return createElement('main', null, createElement(router.Link, { to: '/erp/warehouse/shipments?shipment_id=3' }, '关联单据'), createElement('button', { onClick: () => navigate({ pathname: '/erp/production/exceptions', search: '?view=mine', hash: '#records' }) }, '切换页签'), createElement('button', { onClick: () => navigate('/task-link/42') }, '任务链接'), createElement('button', { onClick: () => navigate('/admin-login') }, '重新登录'), createElement('button', { onClick: () => navigate(-1) }, '返回'), createElement('button', { onClick: () => navigate('/entry') }, '切换工作入口'), createElement('button', { onClick: () => navigate('/erp/dashboard') }, '选择电脑版'),
     )
   }
   const container = document.createElement('div')
@@ -63,14 +63,12 @@ test('phone links and page-tab navigation cannot open source documents or the de
   assert.deepEqual(page.desktopMounts, [])
 })
 
-test('help stays readable in the phone shell and preserves the original task context', async (t) => {
+test('retired help bookmarks return to the current role tasks', async (t) => {
   const taskNavigation = { taskID: 7, adminID: 1, returnPath: '/m/sales/tasks', entryPath: '/m/sales/tasks' }
   const page = await mount(t, [{ pathname: taskNavigation.entryPath, state: { workflowTaskNavigation: taskNavigation } }])
-  await page.click('帮助')
-  assert.equal(page.location().pathname, '/m/sales/handle/help-center')
-  assert.equal(page.location().search, '?view=reference&ref=products')
-  assert.equal(page.location().state.workflowTaskNavigation.taskID, 7)
-  assert.equal(page.location().state.workflowTaskNavigation.returnPath, '/m/sales/tasks')
+  await page.go('/m/sales/handle/help-center?view=reference&ref=products')
+  assert.equal(page.location().pathname, '/m/sales/tasks')
+  assert.equal(page.location().search, '')
   assert.deepEqual(page.desktopMounts, [])
 })
 

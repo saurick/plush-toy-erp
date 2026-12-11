@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -368,7 +369,7 @@ test("light check rejects archive Markdown links to export-ignored customer docs
   }
 });
 
-test("current deployment navigation remains closed in an export-ignored source archive", async () => {
+test("current documentation navigation remains closed in an export-ignored source archive", async () => {
   const workspace = mkdtempSync(
     path.join(os.tmpdir(), "deployment-archive-check-"),
   );
@@ -387,13 +388,26 @@ test("current deployment navigation remains closed in an export-ignored source a
     assert.equal(archive.status, 0, String(archive.stderr));
     const extraction = spawnSync("tar", ["-xf", archivePath, "-C", root]);
     assert.equal(extraction.status, 0, String(extraction.stderr));
-    const navigation = "server/deploy/compose/prod/README.md";
-    copyFileSync(path.join(repoRoot, navigation), path.join(root, navigation));
+    const documents = runGit(repoRoot, [
+      "ls-files", "--cached", "--others", "--exclude-standard", "-z",
+      "--", "*.md", "docs/**/*.html",
+    ]).split("\0").filter(Boolean);
+    for (const relativePath of new Set(documents)) {
+      if (relativePath.startsWith("docs/customers/")) continue;
+      const source = path.join(repoRoot, relativePath);
+      const destination = path.join(root, relativePath);
+      if (!existsSync(source)) {
+        rmSync(destination, { force: true });
+        continue;
+      }
+      mkdirSync(path.dirname(destination), { recursive: true });
+      copyFileSync(source, destination);
+    }
     runGit(root, ["init", "-q"]);
     runGit(root, ["config", "user.name", "Archive Test"]);
     runGit(root, ["config", "user.email", "archive-test@example.invalid"]);
     runGit(root, ["add", "."]);
-    runGit(root, ["commit", "-qm", "current deployment navigation"]);
+    runGit(root, ["commit", "-qm", "current documentation navigation"]);
 
     const report = await runSourceArchiveReleaseCheck(
       { mode: "light" },
@@ -408,7 +422,7 @@ test("current deployment navigation remains closed in an export-ignored source a
   }
 });
 
-test("light check scans progress and archive README links", async () => {
+test("light check scans progress and current documentation links", async () => {
   const root = createFixtureRepo();
   try {
     writeFixtureFile(
@@ -418,10 +432,10 @@ test("light check scans progress and archive README links", async () => {
     );
     writeFixtureFile(
       root,
-      "docs/archive/README.md",
+      "docs/engineering/README.md",
       "[Missing](missing-index-target.md)\n",
     );
-    runGit(root, ["add", "progress.md", "docs/archive/README.md"]);
+    runGit(root, ["add", "progress.md", "docs/engineering/README.md"]);
     runGit(root, ["commit", "-qm", "add broken current navigation links"]);
 
     await assert.rejects(
@@ -429,33 +443,12 @@ test("light check scans progress and archive README links", async () => {
       (error) => {
         assert.match(error.message, /inventory check failed/u);
         assert.deepEqual(error.details.brokenMarkdownLinks, [
-          "docs/archive/README.md -> missing-index-target.md",
+          "docs/engineering/README.md -> missing-index-target.md",
           "progress.md -> docs/missing-progress.md",
         ]);
         return true;
       },
     );
-  } finally {
-    removeFixtureRepo(root);
-  }
-});
-
-test("light check keeps frozen archive bodies outside current-link enforcement", async () => {
-  const root = createFixtureRepo();
-  try {
-    writeFixtureFile(
-      root,
-      "docs/archive/frozen-history.md",
-      "[Retired target](retired-path.md)\n",
-    );
-    runGit(root, ["add", "docs/archive/frozen-history.md"]);
-    runGit(root, ["commit", "-qm", "add frozen history fixture"]);
-
-    const report = await runSourceArchiveReleaseCheck(
-      { mode: "light" },
-      { repoRoot: root },
-    );
-    assert.equal(report.inventory.brokenMarkdownLinks.length, 0);
   } finally {
     removeFixtureRepo(root);
   }

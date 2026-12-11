@@ -1,23 +1,21 @@
 import React, { useRef, useState } from 'react'
 import { QuestionCircleOutlined } from '@ant-design/icons'
 import { Button, Tag, Typography } from 'antd'
-import Link from '../business-list/BusinessLink.jsx'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
-import { getHelpCenterHref } from '../../config/helpManualCatalog.mjs'
-import { getBusinessPageHelpScenario } from '../../config/helpScenarios.mjs'
-import HelpScenarioContent from './HelpScenarioContent.jsx'
 import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
 import {
   BUSINESS_HELP_TYPE_PRESENTATION,
+  BUSINESS_HELP_TYPES,
   getBusinessHelpItem,
   getBusinessUsabilityEntry,
 } from '../../config/businessUsabilityCatalog.mjs'
 
 const { Text, Title } = Typography
 
-function ExplanationDetails({ item, pageKey, showHeading = true }) {
+function ExplanationDetails({ item, showHeading = true }) {
   if (!item) return null
 
+  const isFormula = item.type === BUSINESS_HELP_TYPES.FORMULA
   const details = [
     item.source ? { label: '数据来源', value: item.source } : null,
     item.updateRule ? { label: '变化时注意', value: item.updateRule } : null,
@@ -26,16 +24,20 @@ function ExplanationDetails({ item, pageKey, showHeading = true }) {
   ].filter(Boolean)
 
   return (
-    <div className="erp-business-help-explanation">
+    <div className={isFormula ? 'erp-business-help-explanation erp-business-help-explanation--formula' : 'erp-business-help-explanation'}>
       {showHeading ? (
         <div className="erp-business-help-explanation__heading">
-          <Tag>
-            {BUSINESS_HELP_TYPE_PRESENTATION[item.type]?.label || '说明'}
-          </Tag>
+          {isFormula ? null : (
+            <Tag>{BUSINESS_HELP_TYPE_PRESENTATION[item.type]?.label || '说明'}</Tag>
+          )}
           <strong>{item.title}</strong>
         </div>
       ) : null}
-      <p>{item.explanation}</p>
+      {isFormula ? (
+        <div className="erp-business-help-formula" role="group" aria-label="计算口径">
+          <p>{item.explanation}</p>
+        </div>
+      ) : <p>{item.explanation}</p>}
       {details.length > 0 ? (
         <dl>
           {details.map((detail) => (
@@ -46,52 +48,42 @@ function ExplanationDetails({ item, pageKey, showHeading = true }) {
           ))}
         </dl>
       ) : null}
-      {pageKey ? (
-        <Link to={getHelpCenterHref({ pageKey, itemKey: item.key })}>
-          打开帮助中心
-        </Link>
-      ) : null}
     </div>
   )
 }
 
 function PageGuideContent({ entry }) {
-  const scenario = getBusinessPageHelpScenario(entry.key)
   return (
     <div className="erp-business-page-help">
       <p>{entry.task}</p>
 
-      {scenario ? <HelpScenarioContent scenario={scenario} compact /> : (
-        <>
-          <div className="erp-business-page-help__outcomes">
-            <section>
-              <Text type="secondary">做到什么算完成</Text>
-              <p>{entry.completion}</p>
-            </section>
-            <section>
-              <Text type="secondary">完成后交给谁</Text>
-              <p>{entry.handoff}</p>
-            </section>
-          </div>
-
-          <section
-            className="erp-business-page-help__flow"
-            aria-labelledby={`${entry.key}-page-flow`}
-          >
-            <Title level={5} id={`${entry.key}-page-flow`}>
-              办理顺序
-            </Title>
-            <ol>
-              {entry.flowSteps.map((step, index) => (
-                <li key={step}>
-                  <span aria-hidden="true">{index + 1}</span>
-                  <p>{step}</p>
-                </li>
+      <section
+        className="erp-business-page-help__flow"
+        aria-labelledby={`${entry.key}-page-flow`}
+      >
+        <Title level={5} id={`${entry.key}-page-flow`}>
+          办理顺序
+        </Title>
+        <ol>
+          {entry.flowSteps.map((step, index) => (
+            <li key={step}>
+              <span aria-hidden="true">{index + 1}</span>
+              <p>{step}</p>
+            </li>
           ))}
-            </ol>
-          </section>
-        </>
-      )}
+        </ol>
+      </section>
+
+      <div className="erp-business-page-help__outcomes">
+        <section>
+          <Text type="secondary">做到什么算完成</Text>
+          <p>{entry.completion}</p>
+        </section>
+        <section>
+          <Text type="secondary">完成后交给谁</Text>
+          <p>{entry.handoff}</p>
+        </section>
+      </div>
 
       {entry.items.length > 0 ? (
         <section
@@ -150,7 +142,7 @@ export function BusinessPageHelpTrigger({ pageKey = '' }) {
         keyboard
         maskClosable
         className="erp-business-page-help-modal"
-        size={getBusinessPageHelpScenario(pageKey) ? 'recordDetails' : 'localAction'}
+        size="localAction"
         open={open}
         title={`${entry.title}怎么用`}
         onCancel={() => setOpen(false)}
@@ -179,7 +171,7 @@ export function BusinessHelpLabel({ label, pageKey = '', itemKey = '', descripti
         width={width}
         className="erp-business-inline-help-trigger"
         popoverClassName="erp-business-inline-help-popover"
-        renderContent={(closeHelp) => renderContent ? renderContent(closeHelp) : description ? <p>{description}</p> : <ExplanationDetails item={item} pageKey={pageKey} />}
+        renderContent={(closeHelp) => renderContent ? renderContent(closeHelp) : description ? <p>{description}</p> : <ExplanationDetails item={item} />}
       />
     </span>
   )

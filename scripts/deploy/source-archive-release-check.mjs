@@ -414,13 +414,6 @@ function isAllowedEnvFile(relativePath) {
   );
 }
 
-function isCurrentMarkdownNavigationFile(relativePath) {
-  return (
-    !relativePath.startsWith("docs/archive/") ||
-    path.posix.basename(relativePath) === "README.md"
-  );
-}
-
 function scanArchiveInventory({ archiveRoot, customer }) {
   const inventory = walkArchive(archiveRoot);
   const missingPaths = [
@@ -464,7 +457,7 @@ function scanArchiveInventory({ archiveRoot, customer }) {
   );
   const brokenMarkdownLinks = findBrokenLocalMarkdownLinks({
     rootDir: archiveRoot,
-    sourceFiles: markdownFiles.filter(isCurrentMarkdownNavigationFile),
+    sourceFiles: markdownFiles,
   });
   if (
     missingPaths.length > 0 ||

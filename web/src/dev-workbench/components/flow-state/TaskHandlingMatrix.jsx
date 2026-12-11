@@ -2,10 +2,12 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, Tag } from 'antd'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import Table from '@/common/components/table/AppTable'
+import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
 import AppSelect from '@/common/components/select/AppSelect'
 import {
   WorkbenchFacts,
   WorkbenchSection,
+  useWorkbenchDrawerFocus,
 } from '../WorkbenchPattern.jsx'
 import { WORKFLOW_TASK_COLLABORATION_ACTIONS } from '../../../erp/utils/workflowTaskActionFlow.mjs'
 import { workflowTaskActionInput } from '../../../erp/utils/workflowTaskActionContract.mjs'
@@ -37,21 +39,29 @@ const INPUT_RULE_ROWS = [
   { key: 'urge', label: '催办任务', task: {} },
 ].map((row) => ({ ...row, input: workflowTaskActionInput(row.task, row.mode || row.key) }))
 
+const exampleRows = TASK_HANDLING_ROWS.filter(({ key }) => Object.hasOwn(TASK_HANDLING_EXAMPLES, key))
+const exampleButtonId = (key) => `dev-task-example-${encodeURIComponent(key)}`
+const EXAMPLE_RETURN_ID = 'dev-task-example-return'
+
 export default function TaskHandlingMatrix({ businessCatalog }) {
   const [params, setParams] = useSearchParams()
   const { state } = useLocation()
   const [example, setExample] = useState('')
+  const [showExamples, setShowExamples] = useState(false)
+  const examplesFocus = useWorkbenchDrawerFocus()
   const [receipts, setReceipts] = useState({})
   const exampleOpener = useRef(null)
   const openExample = (key, trigger) => {
     exampleOpener.current = trigger
     setExample(key)
+    if (showExamples) requestAnimationFrame(() => document.getElementById(EXAMPLE_RETURN_ID)?.focus())
   }
   const closeExample = () => {
     const target = exampleOpener.current
     setExample('')
     requestAnimationFrame(() => {
-      if (target?.isConnected) target.focus({ preventScroll: true })
+      const entry = showExamples ? document.getElementById(exampleButtonId(example)) : target
+      if (entry?.isConnected) entry.focus({ preventScroll: true })
     })
   }
   const surface = useRef(null)
@@ -62,6 +72,17 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
   const rows = TASK_HANDLING_ROWS
   const selected = rows.find((row) => row.key === stage)
   const exampleRow = rows.find((row) => row.key === example)
+  const exampleContent = exampleRow && params.get('view') !== 'rules' ? (
+    <TaskHandlingExample
+      key={example}
+      row={exampleRow}
+      roleName={getRoleDisplayName(exampleRow.roleKeys.includes(role) ? role : exampleRow.roleKeys[0])}
+      receipt={receipts[example]}
+      onSave={(receipt) => setReceipts((current) => ({ ...current, [example]: receipt }))}
+      onClose={closeExample}
+      inline={showExamples}
+    />
+  ) : null
   const filtered = rows.filter(
     (row) =>
       (!role || row.roleKeys.includes(role)) &&
@@ -141,8 +162,9 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
           { label: '办理类型', value: selected.kindLabel },
           { label: '电脑 / 手机', value: `${selected.kind === 'automatic' ? '仅查看结果' : '可办理'} / ${MOBILE_HANDLING_LABELS[selected.mobile]}` },
           ...(!selected.processRefs ? [{ label: '办理岗位', value: selected.roleKeys.map((key) => getRoleDisplayName(key)).join('、') || '按任务分派' }] : []),
-          { label: '业务办理', value: selected.operationLabels?.length ? selected.operationLabels.join(' / ') : selected.input },
-          { label: '提交结果', value: selected.handoff },
+          ...(selected.operationLabels?.length ? [{ label: '业务办理', value: selected.operationLabels.join(' / ') }] : []),
+          { label: '办理条件与输入', value: selected.input },
+          { label: '结果与交接', value: selected.handoff },
           { label: '任务协作', value: '按当前任务状态与后端权限显示；不代替本项业务提交。' },
         ]}
       />
@@ -224,6 +246,17 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
       <TaskHandlingFilters
         values={{ role, kind, mobile, q, examples }}
         onChange={patch}
+        examplesAction={(
+          <Button
+            aria-haspopup="dialog"
+            onClick={(event) => {
+            examplesFocus.remember(event.currentTarget)
+            setShowExamples(true)
+          }}
+          >
+            办理示例（{exampleRows.length} 项）
+          </Button>
+        )}
         onClear={() => update({
           role: null,
           kind: null,
@@ -234,7 +267,7 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
         })}
       />
       <p className="erp-dev-task-matrix__scope" role="status">
-        {filtered.length} / {rows.length} 项办理 ·
+        {filtered.length} / {rows.length} 项{examples ? ' · 仅查看附办理示例的事项' : '办理'} ·
         按本项办理责任筛选；可配置审批列示流程默认岗位，实际以生效配置和任务分派为准。
       </p>
       {details || <Table
@@ -297,12 +330,12 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
             width: 128,
           },
           {
-            title: '本次办理',
+            title: '办理条件与输入',
             dataIndex: 'input',
             key: 'input',
             render: (input, row) => row.operationLabels?.length ? <><strong>{row.operationLabels.join(' / ')}</strong><small>{input}</small></> : input,
           },
-          { title: '审批与交接', dataIndex: 'handoff', key: 'handoff' },
+          { title: '结果与交接', dataIndex: 'handoff', key: 'handoff' },
           {
             title: '电脑',
             key: 'desktop',
@@ -319,24 +352,63 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
           },
         ]}
       />}
-      {exampleRow && params.get('view') !== 'rules' ? (
-        <TaskHandlingExample
-          key={example}
-          row={exampleRow}
-          roleName={getRoleDisplayName(role || exampleRow.roleKeys[0])}
-          receipt={receipts[example]}
-          onSave={(receipt) => setReceipts((current) => ({ ...current, [example]: receipt }))}
-          onClose={closeExample}
-        />
-      ) : null}
+      <AppDrawer
+        title={showExamples && exampleRow ? '任务办理示例' : '办理示例目录'}
+        open={showExamples && params.get('view') !== 'rules'}
+        destroyOnHidden
+        width="min(780px, 100vw)"
+        onClose={() => {
+          examplesFocus.close()
+          setExample('')
+          setShowExamples(false)
+        }}
+        afterOpenChange={examplesFocus.afterOpenChange}
+      >
+        {showExamples && exampleContent ? (
+          <WorkbenchSection flat>
+            <Button id={EXAMPLE_RETURN_ID} onClick={closeExample}>返回办理示例目录</Button>
+            {exampleContent}
+          </WorkbenchSection>
+        ) : (
+          <>
+            <p>{exampleRows.length} 项模拟办理，适用于练习输入、受阻处理和结果核对。</p>
+            <Table
+              aria-label="模拟办理目录"
+              rowKey="key"
+              size="small"
+              dataSource={exampleRows}
+              pagination={false}
+              scroll={{ x: 550 }}
+              columns={[
+                { title: '办理事项', dataIndex: 'label', key: 'label' },
+                { title: '办理岗位', key: 'role', render: (_, row) => row.roleKeys.map((key) => getRoleDisplayName(key)).join('、') },
+                { title: '手机支持', key: 'mobile', render: (_, row) => MOBILE_HANDLING_LABELS[row.mobile] },
+                {
+                  title: '样例操作',
+                  key: 'action',
+                  render: (_, row) => {
+                    const label = receipts[row.key] ? '查看模拟回执' : '打开办理示例'
+                    return (
+                      <Button id={exampleButtonId(row.key)} type="link" aria-label={`${label} ${row.label}`} onClick={(event) => openExample(row.key, event.currentTarget)}>
+                        {label}
+                      </Button>
+                    )
+                  },
+                },
+              ]}
+            />
+          </>
+        )}
+      </AppDrawer>
+      {!showExamples ? exampleContent : null}
     </section>
   )
 }
 
-export function TaskHandlingRules() {
+export function TaskHandlingRules({ onBrowseTasks }) {
   return (
     <div className="erp-dev-task-rules">
-      <WorkbenchSection title="操作分组与显示条件">
+      <WorkbenchSection title="操作分组与显示条件" tools={<Button onClick={onBrowseTasks}>筛选全部办理合同（{TASK_HANDLING_ROWS.length} 项）</Button>}>
         <p>第二步底部将通用任务协作与当前业务办理分开。业务办理使用原编辑器的保存、提交、审批或执行动作；当前对象、状态及权限决定具体按钮。附件作为资料入口保留，复制操作放在页头。</p>
         <dl className="erp-dev-task-rules__collaboration" aria-label="通用任务协作条件">
           {Object.entries(WORKFLOW_TASK_COLLABORATION_ACTIONS).map(([key, item]) => (

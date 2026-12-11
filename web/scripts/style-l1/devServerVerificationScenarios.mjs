@@ -123,8 +123,8 @@ export function createDevServerVerificationScenarios({
           await settled()
         }
         try {
-          await page.getByRole('heading', { level: 1, name: '环境核验', exact: true }).waitFor()
-          await page.getByRole('navigation', { name: '版本与环境视图', exact: true }).getByRole('link', { name: '环境核验', exact: true }).and(page.locator('[aria-current="page"]')).waitFor()
+          await page.getByRole('heading', { level: 2, name: '环境读回', exact: true }).waitFor()
+          await page.getByRole('tablist', { name: '版本与环境视图', exact: true }).getByRole('tab', { name: '环境核验', exact: true, selected: true }).waitFor()
           await table.waitFor()
           assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['来源', '版本', '结果', '详情'])
           assert.equal(await table.locator('tbody > tr').count(), 3)
@@ -168,6 +168,15 @@ export function createDevServerVerificationScenarios({
           for (const label of ['交付准备', '安全与恢复']) {
             state.qualityPending = new Promise((resolve) => { state.releaseQuality = resolve })
             await page.getByRole('navigation', { name: '开发页面导航' }).getByRole('link', { name: label, exact: true }).click()
+            if (label === '交付准备') {
+              const checklist = page.getByRole('table', { name: '交付准备清单', exact: true })
+              const gate = checklist.getByRole('row').filter({ has: page.getByRole('rowheader', { name: '质量门禁', exact: true }) })
+              await gate.getByText('读取中', { exact: true }).waitFor()
+              state.releaseQuality()
+              await gate.getByRole('link', { name: 'GitLab 流水线 #41', exact: true }).waitFor()
+              assert.equal(await gate.getByText('已核验', { exact: true }).count(), 0)
+              continue
+            }
             await region.waitFor()
             await demo.getByRole('button', { name: '查看回执', exact: true }).waitFor()
             await ciRow.getByText('核对中', { exact: true }).waitFor()

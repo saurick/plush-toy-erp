@@ -1,9 +1,25 @@
+export const DEFAULT_DIAGRAM_ZOOM_MODE = 'fit-all'
+
+export function preferredDiagramDirection({ LR, TB }, { width, height }) {
+  if (width <= 0 || height <= 0) return 'LR'
+  // Prefer horizontal flow in wide space unless the vertical fit is clearly larger.
+  if (width >= height * 1.5) return TB > LR * 1.15 ? 'TB' : 'LR'
+  return TB >= LR ? 'TB' : 'LR'
+}
+
 export const MERMAID_ZOOM = Object.freeze({
   min: 0.01,
   max: 2.4,
   step: 0.2,
   defaultValue: 1,
 })
+
+export function stepDiagramZoom(zoom, direction, { min, max, proportional = false }) {
+  const scale = proportional
+    ? zoom * (1 + MERMAID_ZOOM.step) ** direction
+    : zoom + MERMAID_ZOOM.step * direction
+  return Math.min(max, Math.max(min, scale))
+}
 
 export function normalizeMermaidZoom(value) {
   const zoom = Number.isFinite(value) ? value : MERMAID_ZOOM.defaultValue

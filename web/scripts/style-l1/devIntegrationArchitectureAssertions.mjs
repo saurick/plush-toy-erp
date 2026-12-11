@@ -1,0 +1,530 @@
+import { readFile } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { expect } from 'playwright/test'
+import { DEV_FLOW_STATE_CATALOG } from '../../src/dev-workbench/config/devFlowStateCatalog.mjs'
+import { chooseSelectOption } from './selectControlActions.mjs'
+
+const views = [
+  { key: 'sequence', tab: '请求时序', marks: 8, dimensions: [1080, 590] },
+  { key: 'entities', tab: 'ERD 实体关系', marks: 74, dimensions: [1330, 1019] },
+  { key: 'lineage', tab: '数据血缘', marks: 19, dimensions: [1350, 600] },
+]
+
+function plot(page, key) {
+  return page.locator(`[data-integration-diagram="${key}"]`)
+}
+
+function control(diagram, action) {
+  return diagram.locator(`[data-diagram-zoom-action="${action}"]`)
+}
+
+const snapshot = (viewport) => viewport.evaluate((element) => ({
+  zoom: element.dataset.integrationZoom,
+  direction: element.closest('[data-integration-diagram]').dataset.diagramDirection,
+  x: element.scrollLeft,
+  y: element.scrollTop,
+}))
+
+export async function verifyIntegrationSystemArchitecture(page) {
+  const start = new URL('/__dev/integration?view=architecture', page.url())
+  const tabs = page.getByRole('tablist', { name: '架构与数据', exact: true })
+  const system = tabs.getByRole('tab', { name: '系统架构', exact: true })
+  const business = tabs.getByRole('tab', { name: '业务链路', exact: true })
+  const chartTabs = page.getByRole('tablist', { name: '链路图形', exact: true })
+  const scope = page.locator('[data-integration-scope]')
+  await page.setViewportSize({ width: 1040, height: 850 })
+  await page.goto(start.href)
+  await expect(business).toHaveAttribute('aria-selected', 'true')
+  await expect(scope).toHaveAttribute('data-integration-chain', 'purchase_to_inventory')
+  await expect(chartTabs.getByRole('tab', { name: 'ERD 实体关系', exact: true })).toHaveAttribute('aria-selected', 'true')
+
+  await system.click()
+  const systemDiagram = plot(page, 'system')
+  await expect(systemDiagram.locator('svg [data-architecture-item="postgres"]')).toBeVisible()
+  await expect(systemDiagram.locator('[data-diagram-layout-action]')).toHaveCount(0)
+  await systemDiagram.getByRole('button', { name: '图源说明', exact: true }).click()
+  const systemSources = page.getByRole('dialog', { name: '图源说明', exact: true })
+  await expect(systemSources.locator('[data-source-reference$="/devSystemArchitecture.mjs"]')).toBeVisible()
+  await systemSources.getByRole('button', { name: '关闭图中详情', exact: true }).click()
+  const organization = page.getByRole('region', { name: '架构阅读入口', exact: true })
+  await expect(organization.getByRole('radio', { name: '按架构层级' })).toBeChecked()
+  await expect(organization.getByRole('tab', { name: /系统总览/u })).toHaveAttribute('aria-selected', 'true')
+  const layersTabBounds = () => organization.getByRole('tablist', { name: '架构层级', exact: true }).evaluate((element) => {
+    const parent = element.closest('.erp-integration-system__organizer').getBoundingClientRect()
+    return [...element.querySelectorAll('[role="tab"]')].every((tab) => {
+      const { left, right } = tab.getBoundingClientRect()
+      return left >= parent.left && right <= parent.right
+    })
+  })
+  assert.equal(await layersTabBounds(), true, '架构入口卡片全部在组织区内')
+  const fullArchitecture = page.getByRole('link', { name: '完整分区图' })
+  await expect(fullArchitecture).toHaveAttribute('href', /example=architecture&architecture=full/u)
+  const go = systemDiagram.getByRole('button', { name: 'Go 业务服务，查看详情', exact: true })
+  await go.press('Enter')
+  const goDetails = systemDiagram.getByRole('dialog', { name: 'Go 业务服务', exact: true })
+  await expect(goDetails).toBeVisible()
+  const startCanvas = systemDiagram.getByRole('region', { name: /画布$/u })
+  await control(systemDiagram, 'reset').click()
+  await startCanvas.evaluate((element) => { element.scrollLeft = 73 })
+  const systemReading = await snapshot(startCanvas)
+  assert(systemReading.x > 0, '测试在非零画布位置进入下一级')
+  const goDeeper = goDetails.getByRole('link', { name: '查看后端分层', exact: true })
+  const backend = plot(page, 'system-backend')
+  const returnSystem = page.getByRole('button', { name: '返回 系统架构', exact: true })
+  for (const returnToOverview of [
+    () => organization.getByRole('tab', { name: /系统总览/u }).click(),
+    () => page.goBack(),
+  ]) {
+    await goDeeper.click()
+    await expect(backend.getByRole('heading', { name: '后端分层与访问控制', exact: true })).toBeVisible()
+    await expect(backend.getByRole('dialog', { name: '领域用例', exact: true })).toBeVisible()
+    await expect(returnSystem).toHaveCount(0)
+    await returnToOverview()
+    await expect(goDetails).toBeVisible()
+    await expect(go).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => snapshot(startCanvas)).toEqual(systemReading)
+    await expect(goDeeper).toBeFocused()
+  }
+  await fullArchitecture.click()
+  await expect(page.locator('[data-architecture-section="application"]')).toBeVisible()
+  await expect(returnSystem).toBeVisible()
+  await returnSystem.click()
+  await expect(goDetails).toBeVisible()
+  await expect.poll(() => snapshot(startCanvas)).toEqual(systemReading)
+  await expect(fullArchitecture).toBeFocused()
+  const backendSource = goDetails.getByRole('link', { name: '后端分层', exact: true })
+  await backendSource.click()
+  await expect(page).toHaveURL((url) => url.pathname === '/__dev/docs' && url.searchParams.get('path') === 'server/README.md')
+  await expect(returnSystem).toBeVisible()
+  await returnSystem.click()
+  await expect(goDetails).toBeVisible()
+  await expect(backendSource).toBeFocused()
+
+  await organization.getByText('按问题定位', { exact: true }).click()
+  await expect(organization.getByRole('radio', { name: '按问题定位' })).toBeChecked()
+  await expect(goDetails).toBeVisible()
+  await expect.poll(() => snapshot(startCanvas)).toEqual(systemReading)
+  const question = organization.getByRole('link', { name: '任务完成为何未入账？', exact: true })
+  await question.click()
+  const boundary = plot(page, 'system-business')
+  const workflow = boundary.getByRole('dialog', { name: '岗位协同', exact: true })
+  await expect(workflow).toBeVisible()
+  await expect(question).toHaveAttribute('aria-current', 'location')
+  const boundaryCanvas = boundary.getByRole('region', { name: /画布$/u })
+  await control(boundary, 'reset').click()
+  await boundaryCanvas.evaluate((element) => { element.scrollLeft = 81 })
+  const boundaryReading = await snapshot(boundaryCanvas)
+  await business.click()
+  await expect(returnSystem).toHaveCount(0)
+  await system.click()
+  await expect(workflow).toBeVisible()
+  await expect.poll(() => snapshot(boundaryCanvas)).toEqual(boundaryReading)
+  for (const [key, label] of [['entities', '采购 ERD 实体关系'], ['lineage', '采购数据血缘'], ['sequence', '采购入库请求时序']]) {
+    const link = workflow.getByRole('link', { name: `${label} · 岗位协同`, exact: true })
+    await link.click()
+    await expect(scope).toHaveAttribute('data-integration-chain', 'purchase_to_inventory')
+    await expect(plot(page, key)).toBeVisible()
+    await expect(returnSystem).toHaveCount(0)
+    if (key === 'sequence') {
+      await page.reload()
+      await expect(plot(page, key)).toBeVisible()
+      await expect(returnSystem).toHaveCount(0)
+      await page.getByRole('button', { name: '返回 ERD 实体关系', exact: true }).click()
+      await expect(plot(page, 'entities')).toBeVisible()
+    }
+    if (key === 'lineage') await page.goBack()
+    else await system.click()
+    await expect(returnSystem).toHaveCount(0)
+    await expect(organization.getByRole('radio', { name: '按问题定位' })).toBeChecked()
+    await expect(workflow).toBeVisible()
+    await expect(question).toHaveAttribute('aria-current', 'location')
+    await expect.poll(() => snapshot(boundaryCanvas)).toEqual(boundaryReading)
+    await expect(link).toBeFocused()
+  }
+  await page.setViewportSize({ width: 390, height: 740 })
+  await expect(boundary.getByRole('radio', { name: '卡片阅读' })).toBeChecked()
+  await expect(boundaryCanvas).toBeHidden()
+  await expect(boundary.getByRole('button', { name: '库存事实', exact: true })).toBeVisible()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+  await boundary.getByText('画布', { exact: true }).click()
+  await expect(boundaryCanvas).toBeVisible()
+  await organization.getByText('按架构层级', { exact: true }).click()
+  assert.equal(await layersTabBounds(), true, '窄窗口架构入口换行且保持在组织区内')
+  await page.setViewportSize({ width: 1040, height: 850 })
+  await organization.getByRole('tab', { name: /部署拓扑/u }).click()
+  await expect(plot(page, 'system-deployment').getByText('单客户部署设计。实际入口、版本、健康与恢复点按登记目标核对。', { exact: true })).toBeVisible()
+  await expect(plot(page, 'system-deployment').getByRole('link', { name: '安全与恢复', exact: true })).toHaveAttribute('href', '/__dev/drill-recovery')
+  await organization.getByRole('tab', { name: /工程交付/u }).click()
+  const deliveryDiagram = plot(page, 'system-delivery')
+  await expect(deliveryDiagram.getByRole('heading', { name: '工程交付与回读', exact: true })).toBeVisible()
+  await business.click()
+  await expect(systemSources).toBeHidden()
+}
+
+export async function verifyIntegrationArchitectureRoundTrip(page) {
+  const originalViewport = page.viewportSize()
+  await verifyIntegrationSystemArchitecture(page)
+  const start = new URL('/__dev/integration?view=architecture', page.url())
+  const tabs = page.getByRole('tablist', { name: '架构与数据', exact: true })
+  const system = tabs.getByRole('tab', { name: '系统架构', exact: true })
+  const business = tabs.getByRole('tab', { name: '业务链路', exact: true })
+  const chartTabs = page.getByRole('tablist', { name: '链路图形', exact: true })
+  const picker = page.getByRole('combobox', { name: '业务链路', exact: true })
+  const scope = page.locator('[data-integration-scope]')
+  const deliveryDiagram = plot(page, 'system-delivery')
+  const restore = async (key, view, mark, before, title) => {
+    const canvas = plot(page, view).getByRole('region', { name: /画布$/u })
+    await expect(scope).toHaveAttribute('data-integration-chain', key)
+    await expect(plot(page, view)).toBeVisible()
+    await expect(mark).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('dialog', { name: title })).toBeVisible()
+    await expect.poll(() => snapshot(canvas)).toEqual(before)
+    assert.equal(new URL(page.url()).pathname, start.pathname)
+  }
+  const chainViews = views.filter(({ key }) => key !== 'sequence')
+
+  const visited = []
+  const saved = new Map()
+  for (const { key, label, nodes, edges } of DEV_FLOW_STATE_CATALOG.businessChains) {
+    await chooseSelectOption(picker, { label })
+    for (const view of chainViews) {
+      const tab = chartTabs.getByRole('tab', { name: view.tab, exact: true })
+      await tab.click()
+      const diagram = plot(page, view.key)
+      const svg = diagram.locator('svg.ia-svg')
+      const viewport = diagram.getByRole('region', { name: /画布$/u })
+      const marks = view.key === 'entities'
+        ? svg.locator('[data-architecture-entity] > [data-architecture-item]:first-child')
+        : svg.locator('g[data-architecture-item]:not([data-architecture-relation])')
+      await expect(svg).toBeVisible()
+      await expect(tab).toHaveAttribute('aria-selected', 'true')
+      if (key === 'purchase_to_inventory') {
+        await expect(svg).toHaveAttribute('viewBox', `0 0 ${view.dimensions.join(' ')}`)
+        await expect(svg.locator('[data-architecture-item]')).toHaveCount(view.marks)
+      } else if (view.key === 'lineage') {
+        await expect(marks).toHaveCount(nodes.length)
+        await expect(svg.locator('[data-architecture-relation]')).toHaveCount(edges.length)
+      } else {
+        assert(await marks.count() > 2, key + ' 实体关系由真实表组成')
+      }
+
+      const sourceButton = diagram.getByRole('button', { name: '图源说明', exact: true })
+      await sourceButton.click()
+      const source = page.getByRole('dialog', { name: '图源说明', exact: true })
+      await expect(source.locator('[data-source-reference]').first()).toBeVisible()
+      const references = await source.locator('[data-source-reference]').evaluateAll((rows) => rows.map((row) => row.dataset.sourceReference))
+      assert(references.some((reference) => key === 'purchase_to_inventory'
+        ? reference.endsWith('/devIntegrationArchitecture.mjs')
+        : view.key === 'entities' ? reference.startsWith('server/docs/database/') : reference.endsWith('/devBusinessChainCatalog.mjs')))
+      await source.getByRole('button', { name: '关闭图中详情', exact: true }).press('Enter')
+      await expect(source).toBeHidden()
+      await expect(sourceButton).toBeFocused()
+
+      const mark = marks.nth(1)
+      await mark.press('Enter')
+      await expect(mark).toHaveAttribute('aria-pressed', 'true')
+      const detail = page.getByRole('dialog')
+      if (key === 'purchase_to_inventory' && view.key === 'entities') {
+        await expect(detail.getByRole('link', { name: /字段与约束$/u })).toHaveAttribute('href', /\/__dev\/docs\?path=server%2Fdocs%2Fdatabase/u)
+      } else {
+        await expect(detail.locator('[data-source-reference]').first()).toBeVisible()
+      }
+      const title = await detail.getByRole('heading', { level: 3 }).first().textContent()
+      await expect(detail.getByRole('button', { name: '关闭图中详情', exact: true })).toBeFocused()
+      const direction = await diagram.getAttribute('data-diagram-direction')
+      const opposite = direction === 'LR' ? 'TB' : 'LR'
+      const viewBox = await svg.getAttribute('viewBox')
+      const relations = await relationIds(svg)
+      const switchDirection = diagram.locator('[data-diagram-layout-action="toggle"]')
+      await expect(switchDirection).toHaveAccessibleName(opposite === 'LR' ? /横向布局$/u : /纵向布局$/u)
+      await switchDirection.click()
+      await expect(diagram).toHaveAttribute('data-diagram-direction', opposite)
+      await expect(svg).not.toHaveAttribute('viewBox', viewBox)
+      await expect(control(diagram, 'fit-all')).toHaveAttribute('aria-pressed', 'true')
+      await expect(mark).toHaveAttribute('aria-pressed', 'true')
+      await expect(detail.getByRole('heading', { name: title, exact: true })).toBeVisible()
+      assert.deepEqual(await relationIds(svg), relations)
+      await control(diagram, 'reset').click()
+      await control(diagram, 'zoom-in').click()
+      for (let step = 0; step < 6; step += 1) {
+        const canPan = await viewport.evaluate((element) => (
+          element.scrollWidth > element.clientWidth + 30 && element.scrollHeight > element.clientHeight + 30
+        ))
+        if (canPan) break
+        await control(diagram, 'zoom-in').click()
+      }
+      await viewport.evaluate((element) => element.scrollTo(89, 113))
+      const before = await snapshot(viewport)
+      assert((before.x > 0 || before.y > 0) && Number(before.zoom) > 1, key + ' ' + view.key + ' 画布可移动')
+      const graphState = { mark, before, title }
+      saved.set(key + '/' + view.key, graphState)
+
+      await system.click()
+      await expect(deliveryDiagram).toBeVisible()
+      await business.click()
+      await restore(key, view.key, mark, before, title)
+      visited.push(key + '/' + view.key)
+    }
+
+    const savedEntity = saved.get(key + '/entities')
+    await chartTabs.getByRole('tab', { name: 'ERD 实体关系', exact: true }).click()
+    await restore(key, 'entities', savedEntity.mark, savedEntity.before, savedEntity.title)
+  }
+  assert.equal(visited.length, 22)
+  const purchase = DEV_FLOW_STATE_CATALOG.businessChains.find(({ key }) => key === 'purchase_to_inventory')
+  await chooseSelectOption(picker, { label: purchase.label })
+  for (const view of chainViews) {
+    await chartTabs.getByRole('tab', { name: view.tab, exact: true }).click()
+    const state = saved.get(purchase.key + '/' + view.key)
+    await restore(purchase.key, view.key, state.mark, state.before, state.title)
+  }
+  await page.goto(new URL('?view=architecture&chain=production_to_inventory&architecture=sequence', start).href)
+  await expect(scope).toHaveAttribute('data-integration-chain', 'production_to_inventory')
+  await expect(plot(page, 'entities')).toBeVisible()
+  await chooseSelectOption(picker, { label: purchase.label })
+  await expect(scope).toHaveAttribute('data-integration-chain', purchase.key)
+  await expect(plot(page, 'entities')).toBeVisible()
+  await expect(page).toHaveURL((url) => url.searchParams.get('architecture') === 'entities')
+
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto(new URL('?view=architecture&chain=production_to_inventory&architecture=lineage', start).href)
+  const production = plot(page, 'lineage')
+  const productionSvg = production.locator('svg.ia-svg')
+  const productionViewport = production.getByRole('region', { name: /画布$/u })
+  await expect(productionSvg).toBeVisible()
+  await expect(control(production, 'fit-all')).toHaveAttribute('aria-pressed', 'true')
+  await expect(productionSvg.locator('[data-architecture-item]')).toHaveCount(23)
+  const zoom = Number(await productionViewport.getAttribute('data-integration-zoom'))
+  assert(zoom >= 0.41 && zoom <= 0.43, '1280×720 默认取景约 42%，生产血缘文字可读')
+  const onScreen = await productionViewport.evaluate((element) => {
+    const canvas = element.getBoundingClientRect()
+    const graph = element.querySelector('svg.ia-svg').getBoundingClientRect()
+    return graph.left >= Math.max(0, canvas.left) - 1 && graph.right <= Math.min(window.innerWidth, canvas.right) + 1 &&
+      graph.top >= Math.max(0, canvas.top) - 1 && graph.bottom <= Math.min(window.innerHeight, canvas.bottom) + 1
+  })
+  assert(onScreen, '生产血缘的四边均在首屏画布内')
+
+  const salesUrl = new URL('?view=architecture&chain=sales_to_production&architecture=lineage', start).href
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await page.goto(salesUrl)
+  const sales = plot(page, 'lineage')
+  const salesCanvas = sales.getByRole('region', { name: /画布$/u })
+  await expect(sales).toHaveAttribute('data-diagram-direction', 'LR')
+  await expect(salesCanvas).toHaveClass(/erp-diagram-canvas/u)
+  assert(Number(await salesCanvas.getAttribute('data-integration-zoom')) > 0.70, '宽屏销售血缘适应全图比旧版的 53% 更易读')
+  await expect(sales.locator('[data-diagram-layout-action="toggle"]')).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(sales).toHaveAttribute('data-diagram-direction', 'TB')
+  await expect(sales.locator('[data-diagram-layout-action="toggle"]')).toBeVisible()
+  assert.equal((await readGeometry(sales)).documentOverflow, 0)
+  await sales.locator('[data-diagram-layout-action="toggle"]').click()
+  await expect(sales).toHaveAttribute('data-diagram-direction', 'LR')
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await expect(sales).toHaveAttribute('data-diagram-direction', 'LR')
+
+  console.log('[integration-architecture] 22 个图形切换、图源和阅读状态恢复通过')
+  await page.goto(new URL('?view=architecture&architecture=lineage', start).href)
+  await page.setViewportSize(originalViewport)
+}
+
+async function readGeometry(diagram) {
+  return diagram.evaluate((root) => {
+    const viewport = root.querySelector('.erp-integration-diagram__viewport')
+    const bounds = viewport.getBoundingClientRect()
+    const svg = root.querySelector('svg.ia-svg')
+    const svgBounds = svg.getBoundingClientRect()
+    return {
+      viewport: [bounds.width, bounds.height],
+      svg: [svgBounds.width, svgBounds.height],
+      viewBox: [svg.viewBox.baseVal.width, svg.viewBox.baseVal.height],
+      marks: svg.querySelectorAll('[data-architecture-item]').length,
+      entities: svg.querySelectorAll('[data-architecture-entity]').length,
+      groups: svg.querySelectorAll('[data-architecture-group]').length,
+      outcomes: svg.querySelectorAll('[data-architecture-outcome]').length,
+      documentOverflow: document.documentElement.scrollWidth - window.innerWidth,
+      horizontalOverflow: viewport.scrollWidth - viewport.clientWidth,
+      fits: viewport.scrollWidth <= viewport.clientWidth + 1 && viewport.scrollHeight <= viewport.clientHeight + 1,
+    }
+  })
+}
+
+async function readSVGExport(page, diagram, view, markCount) {
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    diagram.getByRole('button', { name: '导出 SVG', exact: true }).click(),
+  ])
+  const markup = await readFile(await download.path(), 'utf8')
+  const result = await page.evaluate((source) => {
+    const svg = new DOMParser().parseFromString(source, 'image/svg+xml')
+    return {
+      valid: !svg.querySelector('parsererror') && svg.documentElement.localName === 'svg',
+      viewBox: svg.documentElement.getAttribute('viewBox'),
+      marks: svg.querySelectorAll('[data-architecture-item]').length,
+      fields: svg.querySelectorAll('[data-architecture-item^="field:"]').length,
+      relationships: [...svg.querySelectorAll('[data-architecture-relation]')]
+        .map((element) => element.getAttribute('data-architecture-relation')).sort(),
+    }
+  }, markup)
+  assert.equal(result.valid, true)
+  assert.equal(result.viewBox, `0 0 ${view.dimensions.join(' ')}`)
+  assert.equal(result.marks, markCount)
+  assert.match(download.suggestedFilename(), /\.svg$/u)
+  if (view.key === 'entities') assert(result.fields >= 48)
+  return result
+}
+
+function relationIds(scope) {
+  return scope.locator('[data-architecture-relation]').evaluateAll((elements) => (
+    elements.map((element) => element.dataset.architectureRelation).sort()
+  ))
+}
+
+async function verifyDrawer(page, trigger, text, { keyboard = false } = {}) {
+  if (keyboard) await trigger.press('Enter')
+  else await trigger.click()
+  const drawer = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '关闭图中详情', exact: true }) })
+  await expect(drawer.getByText(text, { exact: false })).toBeVisible()
+  await drawer.getByRole('button', { name: '关闭图中详情', exact: true }).click()
+  await expect(drawer).toBeHidden()
+  await expect(trigger).toBeFocused()
+}
+
+export async function verifyIntegrationArchitecture(page, { diagramKeys = views.map(({ key }) => key), onCapture, onCheck } = {}) {
+  const primary = page.getByRole('tablist', { name: '接口与数据视图', exact: true })
+  await primary.getByRole('tab', { name: '架构与数据', exact: true }).click()
+  const tabs = page.getByRole('tablist', { name: '链路图形', exact: true })
+  for (const view of views.filter(({ key }) => diagramKeys.includes(key))) {
+    if (view.key === 'sequence') {
+      await page.getByRole('button', { name: '采购入库请求时序', exact: true }).click()
+    } else {
+      const returnToERD = page.getByRole('button', { name: '返回 ERD 实体关系', exact: true })
+      if (await returnToERD.isVisible()) await returnToERD.click()
+      await tabs.getByRole('tab', { name: view.tab, exact: true }).click()
+    }
+    const diagram = plot(page, view.key)
+    const viewport = diagram.locator('.erp-integration-diagram__viewport')
+    await expect(diagram.locator('svg.ia-svg')).toBeVisible()
+    await expect(control(diagram, 'fit-all')).toHaveAttribute('aria-pressed', 'true')
+    await page.mouse.move(2, 2)
+    const initial = await readGeometry(diagram)
+    assert.equal(initial.fits, true, '首次打开时整张图在画布内')
+    assert.deepEqual(initial.viewBox, view.dimensions)
+    assert.equal(initial.documentOverflow, 0)
+    assert.equal(initial.marks, view.marks)
+    if (view.key === 'entities') assert.equal(initial.entities, 8)
+    if (view.key === 'lineage') assert.equal(initial.groups, 3)
+    if (view.key === 'sequence') assert.equal(initial.outcomes, 2)
+    await onCapture?.(view.key)
+
+    await control(diagram, 'reset').click()
+    await expect(control(diagram, 'reset')).toHaveAttribute('aria-pressed', 'true')
+    await expect(viewport).toHaveAttribute('data-integration-zoom', '1')
+    const native = await readGeometry(diagram)
+    assert.deepEqual(native.svg, view.dimensions, '100% 还原原始阅读尺寸')
+    assert.equal(native.documentOverflow, 0)
+    if (view.key === 'entities') {
+      const bounds = await viewport.boundingBox()
+      await page.mouse.move(bounds.x + 14, bounds.y + 255)
+      await page.mouse.down()
+      await page.mouse.move(bounds.x + 14, bounds.y + 95, { steps: 5 })
+      await page.mouse.up()
+      await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBeGreaterThan(90)
+    }
+    const scroll = () => viewport.evaluate((node) => [node.scrollLeft, node.scrollTop])
+    const originalPosition = await scroll()
+    const fullscreen = diagram.locator('[data-diagram-fullscreen-action="open"]')
+    await fullscreen.click()
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement?.dataset.integrationDiagram)).toBe(view.key)
+    await diagram.locator('[data-diagram-fullscreen-action="close"]').click()
+    await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(false)
+    await expect(fullscreen).toBeFocused()
+    await expect(control(diagram, 'reset')).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(scroll).toEqual(originalPosition)
+    await control(diagram, 'fit').click()
+    await expect(control(diagram, 'fit')).toHaveAttribute('aria-pressed', 'true')
+    assert((await readGeometry(diagram)).horizontalOverflow <= 1, '适配宽度收口图内横向滚动')
+    await control(diagram, 'fit-all').click()
+    await expect(control(diagram, 'fit-all')).toHaveAttribute('aria-pressed', 'true')
+    const fitted = await readGeometry(diagram)
+    assert.equal(fitted.fits, true)
+    assert.deepEqual(fitted.svg, initial.svg, '重新适应全图回到初始尺寸')
+    if (view.key === 'entities') {
+      await page.mouse.move(2, 2)
+      await onCapture?.('entities-fit')
+    }
+    const zoom = Number(await viewport.getAttribute('data-integration-zoom'))
+    await control(diagram, 'zoom-in').click()
+    const enlarged = Number(await viewport.getAttribute('data-integration-zoom'))
+    assert(enlarged > zoom)
+    const enlargedWidth = (await readGeometry(diagram)).svg[0]
+    assert(enlargedWidth > fitted.svg[0])
+    await control(diagram, 'zoom-out').click()
+    await expect.poll(async () => Number(await viewport.getAttribute('data-integration-zoom'))).toBe(zoom)
+    const exported = await readSVGExport(page, diagram, view, native.marks)
+    const visibleRelationships = await relationIds(diagram.locator('svg.ia-svg'))
+    assert.deepEqual(exported.relationships, visibleRelationships)
+
+    if (view.key === 'sequence') {
+      await expect(diagram.locator('[data-diagram-layout-action]')).toHaveCount(0)
+      await verifyDrawer(page, diagram.locator('[data-architecture-item="message-4"]'), '已入库行不重复入库', { keyboard: true })
+    } else if (view.key === 'entities') {
+      await verifyDrawer(page, diagram.locator('[data-architecture-item="field:purchase_order_items.purchased_quantity"]'), 'numeric(20,6)')
+      const directory = diagram.getByRole('button', { name: '节点与关系', exact: true })
+      await directory.click()
+      const dialog = page.getByRole('dialog', { name: '节点与关系', exact: true })
+      await expect(dialog.getByRole('region', { name: '节点', exact: true }).getByRole('listitem')).toHaveCount(8)
+      await expect(dialog.getByRole('region', { name: '关系', exact: true }).getByRole('listitem')).toHaveCount(10)
+      assert.deepEqual(await relationIds(dialog), visibleRelationships, '关系目录、画布与 SVG 导出同一个关系集合')
+      await dialog.getByRole('button', { name: /逻辑来源引用/u }).click()
+      const relationship = page.getByRole('dialog', { name: /逻辑来源引用/u })
+      await expect(relationship.getByText('source_type = PURCHASE_RECEIPT', { exact: false })).toBeVisible()
+      await onCapture?.('entities-detail')
+      await relationship.getByRole('button', { name: '关闭图中详情', exact: true }).click()
+      await expect(directory).toBeFocused()
+      await control(diagram, 'reset').click()
+      await viewport.evaluate((element) => { element.scrollTop = element.scrollHeight })
+      const loop = diagram.locator('svg [data-architecture-relation="inventory_txns.reversal_of_txn_id"]')
+      await expect(loop.locator('path.ia-line')).toHaveAttribute('d', /M 1245 754.+L 1245 918/u)
+      await onCapture?.('entities-reversal-native')
+      await loop.getByText('0..1 : 0..1', { exact: true }).click()
+      const reversal = page.getByRole('dialog', { name: /库存流水 → 库存流水/u })
+      await expect(reversal.getByText('冲正流水引用原流水，不能引用同一条记录。', { exact: false })).toBeVisible()
+      await onCapture?.('entities-reversal-detail')
+      await reversal.getByRole('button', { name: '关闭图中详情', exact: true }).click()
+      await expect(reversal).toBeHidden()
+      await expect(loop).toBeFocused()
+      const finance = diagram.getByRole('button', { name: '财务事实，查看详情', exact: true })
+      await finance.click({ position: { x: 60, y: 12 } })
+      const readingPosition = await scroll()
+      await page.getByRole('link', { name: '查看业务财务事实字段与约束', exact: true }).click()
+      await page.waitForURL((url) => url.pathname === '/__dev/docs' && url.hash === '#table-finance-facts')
+      await page.locator('#table-finance-facts').waitFor({ state: 'attached' })
+      await page.goBack()
+      const restored = page.getByRole('dialog', { name: '财务事实', exact: true })
+      await expect(restored).toBeVisible()
+      // The open drawer temporarily hides the viewport from assistive technology.
+      assert.equal(await control(diagram, 'reset').getAttribute('aria-pressed'), 'true')
+      await expect.poll(scroll).toEqual(readingPosition)
+      await restored.getByRole('button', { name: '关闭图中详情', exact: true }).click()
+      await expect(finance).toBeFocused()
+      await expect(finance).toHaveAttribute('aria-pressed', 'true')
+      assert.equal(new URL(page.url()).searchParams.get('table'), 'finance_facts')
+    } else {
+      await verifyDrawer(page, diagram.getByRole('button', { name: '财务独立确认过账，查看详情', exact: true }), '财务核对草稿后经独立过账动作确认', { keyboard: true })
+      await verifyDrawer(page, diagram.getByRole('button', { name: /逻辑来源引用/u }), '按已入库行及有效差额计算')
+    }
+    if (view.key !== 'sequence') {
+      await diagram.locator('[data-diagram-layout-action="toggle"]').click()
+      await expect(diagram).toHaveAttribute('data-diagram-direction', 'TB')
+      await expect(control(diagram, 'fit-all')).toHaveAttribute('aria-pressed', 'true')
+      const verticalGeometry = await readGeometry(diagram)
+      assert.equal(verticalGeometry.fits, true)
+      const verticalExport = await readSVGExport(page, diagram, { ...view, dimensions: verticalGeometry.viewBox }, native.marks)
+      assert.deepEqual(verticalExport.relationships, visibleRelationships)
+      if (view.key === 'lineage') assert.equal(verticalGeometry.groups, 3)
+      await diagram.locator('[data-diagram-layout-action="toggle"]').click()
+      await expect(diagram).toHaveAttribute('data-diagram-direction', 'LR')
+    }
+    await onCheck?.({ key: view.key, initial, native, fitted, enlarged, exported })
+  }
+}

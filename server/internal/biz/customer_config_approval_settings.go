@@ -12,7 +12,8 @@ import (
 )
 
 const (
-	ApprovalSettingsSchemaVersion = "approval-settings/v1"
+	ApprovalSettingsSchemaVersion    = "approval-settings/v1"
+	ApprovalSettingsApplyAuditAction = "customer_config.approval_settings.apply"
 
 	ApprovalSettingSalesOrder      = "sales_order"
 	ApprovalSettingPurchaseOrder   = "purchase_order"

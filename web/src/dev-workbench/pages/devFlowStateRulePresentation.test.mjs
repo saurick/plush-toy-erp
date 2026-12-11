@@ -13,6 +13,7 @@ import {
   buildDevFlowRecordRelationship,
   buildDevFlowStateRelatedViews,
   buildDevFlowStateRuleGraph,
+  findDevFlowApprovalState,
   getDevFlowStateHumanActionLabel,
   getDevFlowStateTransitionDiagramLabel,
   getDevFlowStateTransitionPresentation,
@@ -20,6 +21,22 @@ import {
 } from './devFlowStateRulePresentation.mjs'
 
 const renderStateGraph = (flow) => buildBusinessFlowMermaid(buildDevFlowStateRuleGraph(flow)).chart
+
+test('审批定义只链接登记业务对象，出货放行与实际出货各有状态规则', () => {
+  const { flows, processDefinitions } = DEV_FLOW_STATE_CATALOG
+  assert.deepEqual(processDefinitions.map((definition) => findDevFlowApprovalState(flows, definition)?.key), [
+    'source.sales_order',
+    'source.sales_order',
+    'source.purchase_order',
+    'fact.shipment_finance_release',
+    'fact.finance_payment',
+    'fact.inventory_operation',
+    'source.production_exception_decision',
+  ])
+  assert.equal(findDevFlowApprovalState([flow('fact.shipment')], processDefinitions[3]), undefined)
+  assert.equal(findDevFlowApprovalState(flows, { ...processDefinitions[3], variantKey: 'unregistered' }), undefined)
+  assert.equal(findDevFlowApprovalState([flow('source.engineering_material_request')], processDefinitions[0]), undefined)
+})
 
 test('不可变记录只投影反向记录到原记录的引用，不补造状态边', () => {
   for (const key of ['fact.finance_credit_note', 'fact.finance_allocation']) {
@@ -171,9 +188,29 @@ test('state rules distinguish branches without implying a completed execution', 
   }
 })
 
+test('状态图只给明确的异常路径和专属目标加色', () => {
+  const engineering = buildDevFlowStateRuleGraph(flow('source.engineering_material_request'))
+  assert.deepEqual(engineering.edges.filter(({ warning }) => warning).map(({ to }) => to), ['REJECTED', 'REJECTED'])
+  assert.deepEqual(engineering.nodes.filter(({ risk }) => risk).map(({ key }) => key), ['REJECTED'])
+  const { chart } = buildBusinessFlowMermaid(engineering)
+  assert.match(chart, /class E1 diagramWarningWire/u)
+  assert.match(chart, /class E3 diagramWarningWire/u)
+  assert.doesNotMatch(chart, /class E[02] |class N2 diagramBranch/u)
+
+  const finance = buildDevFlowStateRuleGraph(flow('fact.finance'))
+  assert(finance.edges.some((edge) => edge.to === 'POSTED' && edge.warning))
+  assert.equal(finance.nodes.find(({ key }) => key === 'POSTED').risk, false)
+  const production = buildDevFlowStateRuleGraph(flow('fact.production'))
+  const conditional = production.edges.find(({ from, to }) => from === 'DRAFT' && to === 'POSTED')
+  assert.equal(conditional.branch, true)
+  assert.equal(conditional.warning, false)
+})
+
 test('用料退回保留异常分类，同接口下的业务动作仍可区分', () => {
   const materials = flow('source.engineering_material_request')
-  assert.deepEqual(materials.transitions.filter((item) => getDevFlowStateTransitionPresentation(materials, item).isExceptional).map((item) => item.key), ['SUBMITTED->REJECTED', 'BOSS_APPROVED->REJECTED'])
+  const rejections = materials.transitions.filter((item) => getDevFlowStateTransitionPresentation(materials, item).isExceptional)
+  assert.deepEqual(rejections.map((item) => item.key), ['SUBMITTED->REJECTED', 'BOSS_APPROVED->REJECTED'])
+  assert.deepEqual(rejections.map(getDevFlowStateTransitionDiagramLabel), ['老板退回用料 · 不通过', '财务退回用料 · 不通过'])
   assert.equal(new Set(materials.transitions.map(getDevFlowStateTransitionDiagramLabel)).size, 4)
 })
 

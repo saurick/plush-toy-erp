@@ -1,11 +1,15 @@
 # yoyoosun 运行报告 / Runtime Reports
 
-本目录用于放可提交的脱敏报告或报告样例，例如：
+这里登记可提交的脱敏运行报告或样例。发布、服务检查和恢复各看对应报告。
 
-- `latest-preflight-report.json`
-- `latest-smoke-test-report.json`
-- `latest-backup-restore-report.json`
-- `latest-weekly-inspection-report.json`
+<!-- dev-docs:overview -->
+
+| 核对事项 | 报告示例 |
+| --- | --- |
+| 发布前版本和目标条件 | `latest-preflight-report.json` |
+| 服务与业务入口基本可用 | `latest-smoke-test-report.json` |
+| 备份与恢复的结果 | `latest-backup-restore-report.json` |
+| 常规运行巡检 | `latest-weekly-inspection-report.json` |
 
 真实报告提交前必须确认：
 

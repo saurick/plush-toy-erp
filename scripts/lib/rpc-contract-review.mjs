@@ -142,7 +142,7 @@ export function compareRPCContracts(baseline, current) {
   return changes
 }
 
-export const RPC_CONTRACT_SOURCE_PATTERN = /^(?:server\/(?:cmd\/public-contracts\/|internal\/(?:biz|service|buildinfo|projectmanuals|core\/(?:qualitycheck|status|value))\/|api\/jsonrpc\/|docs\/api\.md$)|scripts\/(?:gen-public-contracts(?:\.test)?\.mjs$|lib\/rpc-contract-review[^/]*\.mjs$)|web\/src\/(?:common\/consts\/[^/]+\.generated\.mjs$|dev-workbench\/config\/rpcInspection\.generated\.mjs$))/u
+export const RPC_CONTRACT_SOURCE_PATTERN = /^(?:server\/(?:cmd\/public-contracts\/|internal\/(?:biz|service|buildinfo|core\/(?:qualitycheck|status|value))\/|api\/jsonrpc\/|docs\/api\.md$)|scripts\/(?:gen-public-contracts(?:\.test)?\.mjs$|lib\/rpc-contract-review[^/]*\.mjs$)|web\/src\/(?:common\/consts\/[^/]+\.generated\.mjs$|dev-workbench\/(?:config\/rpcInspection|erp-preview\/unitExamples)\.generated\.mjs$))/u
 
 export function requiresRPCContractCheck(files) {
   return files.some((file) => RPC_CONTRACT_SOURCE_PATTERN.test(file))

@@ -303,7 +303,6 @@ async function mountRecoveryHarness(initialPath = '/erp/business-dashboard') {
     createElement(ERPThemeProvider, null, createElement(ERPLayout)),
     [
       { path: 'business-dashboard', element: createElement(DraftPage) },
-      { path: 'help-center', element: createElement('div', null, '帮助') },
       { path: 'system/permissions', element: createElement(DraftPage) },
     ]
   )

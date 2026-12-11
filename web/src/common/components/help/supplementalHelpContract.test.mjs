@@ -6,10 +6,8 @@ import test from 'node:test'
 
 const sourceRoot = fileURLToPath(new URL('../../../', import.meta.url))
 const questionIcon = /QuestionCircle(?:Outlined|Filled|TwoTone)|QuestionOutlined|HelpCircle|CircleHelp|QuestionMarkCircle/u
-// These entries open complete guides or navigate to the help center.
+// Question icons identify page-level guides.
 const fullHelpEntries = new Map([
-  ['erp/components/ERPLayout.jsx', /'help-center':\s*<QuestionCircleOutlined/u],
-  ['erp/mobile/components/MobileTaskListScreen.jsx', /navigate\('\/erp\/help-center'/u],
   ['erp/components/help/BusinessContextHelp.jsx', /export function BusinessPageHelpTrigger/u],
   ['dev-workbench/components/quality-gates/QualityGateRunView.jsx', /onClick=\{\(\) => setHelpOpen\(true\)\}/u],
 ])

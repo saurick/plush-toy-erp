@@ -32,18 +32,6 @@ test('format guide preview is generated from the exact downloadable Excel workbo
   assert.equal(metadata.height, preview.readUInt32BE(20))
 })
 
-test('prototype download uses the same verified workbook as the ERP format dialog', async () => {
-  const html = await readFile(new URL('../../../../docs/product/ui-design/index.html', import.meta.url), 'utf8')
-  const embedded = html.match(/const bomExcelExampleDataURL = 'data:application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet;base64,([A-Za-z0-9+/=]+)'/u)
-  assert(embedded, '设计稿应包含可直接下载的同源示例')
-  const workbook = await readFile(new URL('./bom-import-example.xlsx', import.meta.url))
-  assert(Buffer.from(embedded[1], 'base64').equals(workbook), '设计稿和正式页面不能提供不同的示例文件')
-  const preview = html.match(/const bomExcelPreviewDataURL = 'data:image\/png;base64,([A-Za-z0-9+/=]+)'/u)
-  assert(preview, '设计稿应使用正式下载文件生成的图示')
-  const image = await readFile(new URL('./bom-import-example-preview.png', import.meta.url))
-  assert(Buffer.from(preview[1], 'base64').equals(image))
-})
-
 test('source-shaped BOM example keeps grouped parts, subtotal formulas and ignored companion sheets', async () => {
   const input = await readFile(
     new URL('./bom-import-example.xlsx', import.meta.url)

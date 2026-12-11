@@ -148,6 +148,7 @@ export function describeDevBusinessChainStep(catalog, step) {
     }
     return `${flow.label}为“${value.label}”`
   }
+  const stateReferenceLabel = ({ machineKey, stateKey }) => stateLabel(machineKey, stateKey)
   const transitions = step.stateTransitionRefs.map(
     (ref) =>
       `${stateLabel(ref.machineKey, ref.from)} → ${stateLabel(ref.machineKey, ref.to)}`
@@ -161,7 +162,7 @@ export function describeDevBusinessChainStep(catalog, step) {
             transition.to === ref.stateKey
         )
     )
-    .map((ref) => stateLabel(ref.machineKey, ref.stateKey))
+    .map(stateReferenceLabel)
   const preconditions = step.preconditionStateRefs
     .filter(
       (ref) =>
@@ -171,13 +172,15 @@ export function describeDevBusinessChainStep(catalog, step) {
             transition.from === ref.stateKey
         )
     )
-    .map((ref) => stateLabel(ref.machineKey, ref.stateKey))
+    .map(stateReferenceLabel)
   return {
     key: step.key,
     label: step.label,
     condition: step.condition || '',
     preconditions,
     results: [...transitions, ...results],
+    inputStates: step.preconditionStateRefs.map(stateReferenceLabel),
+    outputStates: step.resultStateRefs.map(stateReferenceLabel),
   }
 }
 

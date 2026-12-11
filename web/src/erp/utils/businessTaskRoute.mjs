@@ -22,6 +22,5 @@ export function mobileBusinessPath(path, roleKey) {
       : url.searchParams.has('link_task') ? `?${new URLSearchParams({ link_task: url.searchParams.get('link_task') })}` : ''
     return `/m/${roleKey}/tasks${search}${url.hash}`
   }
-  if (/^\/erp\/help-center(?:[?#]|$)/u.test(path)) return `/m/${roleKey}/handle/${path.slice(5)}`
   return path.startsWith('/erp/') ? `/m/${roleKey}/tasks` : path
 }

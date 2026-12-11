@@ -2,9 +2,66 @@ import { BUSINESS_USABILITY_CATALOG } from './businessUsabilityCatalog.mjs'
 import { ENGINEERING_MATERIAL_HELP } from './engineeringMaterialHelp.mjs'
 import { ROLE_HELP_GUIDES } from './roleHelpContent.mjs'
 import { getBusinessHandbookOperations } from './businessHandbookOperations.mjs'
-import { publishedSupplementFor, supplementMarkdown } from './helpContributions.mjs'
+import { MARKDOWN_OVERVIEW_MARKER } from '../../common/components/markdown/anchors.mjs'
 
 export const BUSINESS_HANDBOOK_TITLE = '业务使用手册'
+export const BUSINESS_HANDBOOK_FULFILLMENT_TITLE = '从接单到交付结算'
+export const BUSINESS_HANDBOOK_FULFILLMENT_ANCHOR = 'handbook-fulfillment-overview'
+const GENERAL_CHAPTERS_TITLE = '通用操作与岗位交接'
+const DEFAULT_HANDBOOK_PAGES = [...BUSINESS_USABILITY_CATALOG, ENGINEERING_MATERIAL_HELP]
+const FULFILLMENT_HANDOFFS = [
+  ['sales-orders', '销售接单', '记录客户需求和交期，按条件提交订单。销售查订单是否生效，工程可先准备已有资料。'],
+  ['engineering-material-request', '工程资料和用料', '准备样品、产品和物料清单（BOM）。订单生效且资料齐备后核对用料汇总与审批，通过后按条件交采购和生产准备。'],
+  ['accessories-purchase', '采购与备料', '采购跟进到货，仓库实点，品质逐行检验。仓库确认可办行后，按收货单和明细查实际入库流水。'],
+  ['production-orders', '生产排程与工序', '生产订单发布后由 PMC 跟进排程。开工前核对所需材料，按工序和批次查完工、检验和交接。'],
+  ['processing-contracts', '按需委外', '工序需要外发时核对合同、发料、回货与检验。按实际来源查后续工序、库存或加工应付条件。'],
+  ['inbound', '成品入库与包装', '手工完成后，仓库确认成品入库，接着核对成品质检、包材和查货包装是否办妥。'],
+  ['shipments', '出货与放行', '财务放行后，由业务确认实际出货。办理后核对出货状态及库存出库流水。'],
+  ['receivables', '财务结算', '按实际出货核对应收来源。应付按办结且有入库的采购收货或符合条件的委外来源办理，实际收付款及核销到财务单据查。'],
+]
+const PURCHASE_RECEIPT_STEPS = [
+  {
+    pageKey: 'accessories-purchase',
+    title: '登记到货',
+    detail: '从已批准的采购订单登记实点数量，读回采购收货单、收货明细和待检记录。',
+  },
+  {
+    pageKey: 'quality-inspections',
+    title: '质量检验',
+    detail: '按同一收货单和来源行查有效检验。待检行继续检验，拒收未处置行按原行跟进退厂或补换。',
+  },
+  {
+    pageKey: 'inbound',
+    title: '确认入库',
+    detail: '仓库确认收货单，系统过账合格或获让步接收且尚未入库的可办行。异常按受影响的收货行处理。',
+  },
+  {
+    pageKey: 'inventory',
+    title: '核对库存',
+    detail: '按收货单和行号查入库流水。核对当前结存时，按仓库、物料、单位和批次查库存余额。',
+  },
+  {
+    pageKey: 'payables',
+    title: '财务应付',
+    detail: '每行已入库或完成拒收处置且整单有实际入库后，由财务按正式来源建立应付草稿。缺价先由采购补齐。',
+  },
+]
+
+const getPurchaseReceiptSteps = (pages) =>
+  PURCHASE_RECEIPT_STEPS.filter(({ pageKey }) => pages.some(({ key }) => key === pageKey))
+
+export function renderBusinessHandbookFulfillmentMarkdown(pages = DEFAULT_HANDBOOK_PAGES) {
+  const pageKeys = new Set(pages.map(({ key }) => key))
+  const handoffs = FULFILLMENT_HANDOFFS.filter(([key]) => pageKeys.has(key))
+  if (!handoffs.length) return ''
+  return [
+    '| 环节与办理入口 | 交接时核对什么 |',
+    '| --- | --- |',
+    ...handoffs.map(([key, title, detail]) => `| [${title}](#${key}) | ${detail} |`),
+    '',
+    '排程和备料按各自条件推进。有效订单或合同有首款约定时，可以在形成应收应付前登记并走实际收付款确认。各环节按当前权限和单据条件办理。',
+  ].join('\n')
+}
 
 const section = (key, title, paragraphs, extra = {}) => ({
   key,
@@ -17,7 +74,7 @@ const chapter = (key, title, summary, sections) => ({
   kind: 'chapter',
   title,
   summary,
-  sectionTitle: '通用操作与岗位交接',
+  sectionTitle: GENERAL_CHAPTERS_TITLE,
   sections,
 })
 
@@ -29,9 +86,8 @@ const generalChapters = [
     [
       section('scope', '这本手册怎样用', [
         '本手册说明当前产品已经提供的操作。公司启用范围、账号岗位、数据范围和当前业务状态共同决定实际可见内容与可用动作。',
-        '需要马上办事时，在帮助首页按岗位找操作图解；需要系统学习时，按手册目录阅读。业务页的“这页怎么用”和字段说明（ⓘ）可直接进入对应图解、章节或词条。',
-        '帮助中心可直接选择“业务手册”“管理实施”或“技术运维”，按当前账号权限在线阅读。打开“下载手册”后选择 HTML 或 Markdown；业务册保留当前账号可读范围，HTML 可离线查找并打印为 PDF。',
-        '章节和图解中的“反馈本章问题”可提交不准确的原文与修正建议，提交后在本章查看自己的纠错记录和处理回复。有权限的维护岗位可以在完整章节维护企业补充，先保存草稿再发布；读者、搜索和在线下载只使用已发布内容。',
+        '办理时，在当前业务页查看“这页怎么用”和字段旁的说明。系统学习或培训时，按本手册目录查找任务、填写规则和交接方式。',
+        '实施人员和项目维护人员可以阅读同版本的管理实施册与技术运维册。离线交付包提供 HTML、Markdown 和 PDF。',
       ]),
       section('login', '登录与找到入口', [], {
         steps: [
@@ -101,9 +157,14 @@ const generalChapters = [
       }),
       section('mobile', '手机办理', [
         '公司和账号已开放手机岗位入口时，可进入对应岗位的手机待办。是否允许办理仍取决于同一套账号权限、业务状态和服务端校验。',
-        '手机中先找任务，再查看详情、来源、追踪和可用动作。无入口、加载失败或无权限时按明确提示处理，不能把空列表当作业务已经结束。',
-        '在手机待办的“我的 → 帮助与手册”进入帮助中心。点击“目录”在同一阅读区查看章节，选中章节后回到正文；也可点击“返回正文”继续原处阅读。搜索、翻章和跨册阅读都保留当前手机岗位入口，阅读后使用“返回任务列表”回岗位待办。',
-      ]),
+        '无入口、加载失败或无权限时按页面提示处理。手机从任务信息、办理和结果三个步骤与当前任务核对，具体字段可在办理页就地查看说明。',
+      ], {
+        steps: [
+          '从「待办」或「已办」打开对应任务，先在「任务信息」核对来源、责任、办理期限和所需资料。',
+          '在「任务办理」核对可用动作并按当前权限办理。已经处理的任务可直接从页头进入「结果回执」，核对办理人、意见和实际结果。',
+          '返回原列表继续查本岗位任务。需要确认出货、库存或财务是否已经生效时，按权限查对应的正式业务记录。',
+        ],
+      }),
     ]
   ),
   chapter(
@@ -186,7 +247,14 @@ const generalChapters = [
   ),
 ]
 
-export function getBusinessHandbookIntroductions(guides = ROLE_HELP_GUIDES) {
+export function getBusinessHandbookIntroductions(guides = ROLE_HELP_GUIDES, pages = DEFAULT_HANDBOOK_PAGES) {
+  const startChapter = generalChapters[0]
+  const purchaseReceiptSteps = getPurchaseReceiptSteps(pages)
+  const receiptSections = purchaseReceiptSteps.length
+    ? [section('purchase-receipt', '采购收货连续办理', [], {
+        rows: purchaseReceiptSteps.map(({ title, detail }) => [title, detail]),
+      })]
+    : []
   const roleChapter = chapter(
     'roles',
     '岗位责任与交接',
@@ -216,7 +284,7 @@ export function getBusinessHandbookIntroductions(guides = ROLE_HELP_GUIDES) {
     )
   )
   return [
-    generalChapters[0],
+    { ...startChapter, sections: [...receiptSections, ...startChapter.sections] },
     generalChapters[1],
     roleChapter,
     ...generalChapters.slice(2),
@@ -225,9 +293,17 @@ export function getBusinessHandbookIntroductions(guides = ROLE_HELP_GUIDES) {
 
 export function getBusinessPageHandbookSections(page) {
   const operations = getBusinessHandbookOperations(page.key)
-  const excel =
+  const sourceSections =
     page.key === 'sales-orders'
       ? [
+          section('delivery-date-changes', '调整未交余量的交期', [], {
+            steps: [
+              '打开已生效的销售订单详情，点「申请改期」，选择需要改期的明细。核对当前承诺、已出货和剩余待交数量。',
+              '填写新交期、改期原因和客户确认依据，提交后可直接查看待确认申请。返回详情时，明细页和滚动位置保留；未提交的填写内容保留到关闭详情。',
+              '另一位有确认权限的经办人打开同一订单的「查看改期申请」，按当前待交量核对并点「确认生效」。若数量或申请状态已变，先刷新。若已交齐、关闭或因出货冲正扩大范围，按页面提示结束这次申请。',
+              '在详情或交付进度核对待交的新日期。原计划仍可查，历次申请、数量、经办人与办理结果在「查看改期记录」中查阅。',
+            ],
+          }),
           section('excel-drafts', '从 Excel 辅助新建订单草稿', [
             '在销售订单页面选择支持的 .xlsx 汇总表，按订单编号分组，选择本次要处理的候选订单，核对客户、产品需求、数量、单位、币种及原表行证据和嵌入图片。',
             '确认后逐单保存为新草稿。出现部分成功时保留已保存结果，核对失败项后再继续，不重复建立已经保存的订单。',
@@ -253,7 +329,7 @@ export function getBusinessPageHandbookSections(page) {
     ]),
     section('steps', '办理顺序', [], { steps: page.flowSteps }),
     ...operations.filter((entry) => ['fields', 'actions'].includes(entry.key)),
-    ...excel,
+    ...sourceSections,
     ...operations.filter((entry) => entry.key === 'problems'),
     section('completion', '完成标准与交接', [page.completion, page.handoff]),
     ...page.items.map((item) =>
@@ -291,33 +367,50 @@ export function getBusinessPageHandbookSections(page) {
 
 export function renderBusinessHandbookMarkdown({
   guides = ROLE_HELP_GUIDES,
-  pages = [...BUSINESS_USABILITY_CATALOG, ENGINEERING_MATERIAL_HELP],
-  supplements = [],
+  pages = DEFAULT_HANDBOOK_PAGES,
 } = {}) {
-  const chapters = [
-    ...getBusinessHandbookIntroductions(guides),
-    ...pages.map((page) => ({
-      id: page.key,
-      title: page.title,
-      sectionTitle: page.sectionTitle,
-      sections: getBusinessPageHandbookSections(page),
-    })),
-  ]
+  const introductions = getBusinessHandbookIntroductions(guides, pages)
+  const fulfillment = renderBusinessHandbookFulfillmentMarkdown(pages)
+  const pageChapters = pages.map((page) => ({
+    id: page.key,
+    title: page.title,
+    sectionTitle: page.sectionTitle,
+    sections: getBusinessPageHandbookSections(page),
+  }))
+  const chapters = [...introductions, ...pageChapters]
   const lines = [
     `# ${BUSINESS_HANDBOOK_TITLE} / Business Handbook`,
     '',
-    '本手册由当前岗位说明和业务帮助内容生成。在线图解、页面说明、字段词条与本手册共用业务内容；正式业务能力以对应页面、服务端规则和当前发布版本为准。',
+    '本手册由当前岗位说明和业务页的办理规则生成。页面说明和字段词条使用同一份内容，实际办理以当前页面、账号权限与发布版本为准。',
+    '',
+  ]
+  if (fulfillment) { lines.push(
+    `<a id="${BUSINESS_HANDBOOK_FULFILLMENT_ANCHOR}"></a>`,
+    '',
+    `## ${BUSINESS_HANDBOOK_FULFILLMENT_TITLE}`,
+    '',
+    MARKDOWN_OVERVIEW_MARKER,
+    '',
+    fulfillment,
+    '',
+  ) }
+  lines.push(
+    `## ${GENERAL_CHAPTERS_TITLE}`,
+    '',
+    ...(fulfillment ? [] : [MARKDOWN_OVERVIEW_MARKER, '']),
+    '| 要办的事 | 读到什么 |',
+    '| --- | --- |',
+    ...introductions.map(({ id, title, summary }) => `| [${title}](#${id.replaceAll(':', '-')}) | ${summary} |`),
     '',
     '<!-- Generated by scripts/docs/project-manuals.mjs from the shared business help sources. -->',
     '',
-    '## 阅读目录 / Contents',
-    '',
-  ]
+  )
   const groups = new Map()
-  for (const c of chapters) {
+  for (const c of pageChapters) {
     if (!groups.has(c.sectionTitle)) groups.set(c.sectionTitle, [])
     groups.get(c.sectionTitle).push(c)
   }
+  if (groups.size) lines.push('## 阅读目录 / Contents', '')
   for (const [title, entries] of groups) {
     lines.push(
       `### ${title}`,
@@ -355,8 +448,6 @@ export function renderBusinessHandbookMarkdown({
         )
       }
     }
-    const supplement = supplementMarkdown(publishedSupplementFor(supplements, c.id))
-    if (supplement) lines.push(supplement, '')
   }
   return `${lines.join('\n').trimEnd()}\n`
 }

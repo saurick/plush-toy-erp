@@ -153,8 +153,6 @@ function Fixture() {
         />
         <Segment id="scope" wrapper="erp-task-board-scope-filter" />
         <Segment id="theme" className="erp-theme-toggle" />
-        <Segment id="dev-segment" className="erp-dev-customer-view-switch" />
-        <Segment id="dev-reader" wrapper="erp-dev-testing-reader__toolbar" />
         <Segment
           id="disabled"
           options={[

@@ -599,7 +599,7 @@ process_instance_id: null,
         const steps = await openTask(page, task, mobile)
         await steps.getByRole('tab').nth(1).click()
         await page.locator('[data-business-action-key="post"]:visible').click()
-        await page.getByRole('button', { name: '确认', exact: true }).click()
+        await page.locator('.ant-popconfirm:visible').getByRole('button', { name: '确认材料入库', exact: true }).click()
         await page.waitForFunction(() => document.querySelector('[data-step-key="result"], #erp-task-action-step-confirm-tab')?.disabled === false)
         await steps.getByRole('tab').nth(2).click()
         const receipt = page.getByTestId('workflow-task-action-receipt').filter({ visible: true })
@@ -1404,7 +1404,137 @@ process_instance_id: null,
     }
   })
 
-  return [...capture, ...onsite, ...authoring, ...decisions, ...readonlyFollowups, ...permissions, ...formalApprovals, ...histories, ...shipmentDrafts, ...titleBandScenarios, ...informationAndCollaboration, ...contextualActions, ...transfers, ...nativeTransfers, initiation, ...optionalExplanations].map((scenario) => ({
+  const stepRecovery = [false, true].flatMap((mobile) => [false, true].map((definitiveFailure) => {
+    const base = decisions.find((scenario) => scenario.name === `task-unified-coordination-${mobile ? 'mobile' : 'desktop'}`)
+    const task = { ...base.workflowTaskFixtures[0], task_name: '核对办理资料并反馈', assignee_id: 1 }
+    const submissions = []
+    let current
+    let releaseRequest
+    let heldRequest
+    let requestStarted
+    let retry
+    return {
+      ...base,
+      name: `task-step-recovery-${mobile ? 'mobile' : 'desktop'}${definitiveFailure ? '-failed' : ''}`,
+      viewport: mobile ? { width: 390, height: 650 } : { width: 1440, height: 650 },
+      deviceScaleFactor: 2,
+      workflowTaskFixtures: [task],
+      beforeNavigate: async (page) => {
+        submissions.length = 0
+        current = structuredClone(task)
+        retry = false
+        heldRequest = new Promise((resolve) => { releaseRequest = resolve })
+        let observeRequest
+        requestStarted = new Promise((resolve) => { observeRequest = resolve })
+        await base.beforeNavigate(page)
+        await page.route('**/rpc/workflow', async (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (method === 'get_task') return rpcResponder(route, id, { task: current })
+          if (method === 'explain_action_access') return rpcResponder(route, id, {
+            source_access: { applicable: true, resolved: true, allowed: true },
+            actions: [{ action_key: 'complete', allowed: true, owner_role_matched: true }],
+          })
+          if (method !== 'complete_task_action') return route.fallback()
+          submissions.push(params)
+          observeRequest()
+          if (!retry) {
+            await heldRequest
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: definitiveFailure ? RpcErrorCode.INVALID_PARAM : RpcErrorCode.INTERNAL, msg: '模拟提交反馈' } } })
+          }
+          current = { ...current, version: task.version + 1, task_status_key: 'done' }
+          return rpcResponder(route, id, { task: current })
+        })
+      },
+      verify: async (page) => {
+        const steps = await openTask(page, task, mobile)
+        const tabs = steps.getByRole('tab')
+        const detail = tabs.nth(0)
+        const action = tabs.nth(1)
+        const result = tabs.nth(2)
+        assert(await result.isDisabled(), '提交前第三步锁定')
+        const panel = async (tab) => page.locator(`[id="${await tab.getAttribute('aria-controls')}"]`)
+        const detailPanel = await panel(detail)
+        const actionPanel = await panel(action)
+        assert.equal(await detailPanel.getAttribute('aria-labelledby'), await detail.getAttribute('id'))
+        const scrollSelector = mobile ? '[data-task-panel="detail"] .mobile-role-tasks-page__detail-main' : '.erp-task-action-drawer-root .ant-drawer-body'
+        const readScroller = page.locator(scrollSelector)
+        await readScroller.hover()
+        await page.mouse.wheel(0, 180)
+        await page.waitForFunction((selector) => document.querySelector(selector)?.scrollTop > 0, scrollSelector)
+        await readScroller.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())))
+        const position = await readScroller.evaluate((node) => node.scrollTop)
+        await detail.press('ArrowRight')
+        await actionPanel.waitFor()
+        assert.equal(await action.evaluate((node) => node === document.activeElement), true, '方向键焦点留在步骤条')
+        if (!mobile) await actionPanel.getByRole('radio', { name: '完成跟进任务', exact: true }).check()
+        const draft = actionPanel.locator('textarea:visible')
+        const reason = '已核对材料和包装，保留本次办理说明。'
+        await draft.fill(reason)
+        await action.press('ArrowLeft')
+        await detailPanel.waitFor()
+        await waitForFiniteAnimations(page)
+        await page.waitForFunction(({ selector, top }) => Math.abs(document.querySelector(selector)?.scrollTop - top) <= 1, { selector: scrollSelector, top: position })
+        await detail.press('ArrowRight')
+        await actionPanel.waitFor()
+        assert.equal(await draft.inputValue(), reason)
+        const submit = mobile ? actionPanel.locator('button[type="submit"]') : page.locator('.ant-drawer-footer').getByRole('button', { name: '确认完成', exact: true })
+        if (!mobile) {
+          await page.getByRole('button', { name: '核对并确认', exact: true }).click()
+          assert.equal(await action.getAttribute('aria-selected'), 'true', '提交前核对仍属于任务办理')
+          assert(await result.isDisabled())
+        }
+        try {
+          await Promise.all([
+            page.waitForRequest((request) => request.url().endsWith('/rpc/workflow') && request.postDataJSON()?.method === 'complete_task_action'),
+            submit.click(),
+          ])
+          await requestStarted
+          await page.waitForFunction(() => [...document.querySelectorAll('[aria-label="任务处理步骤"] [role="tab"]')].every((tab) => tab.disabled))
+          assert.equal(submissions.length, 1)
+          await page.keyboard.press('Escape')
+          await actionPanel.waitFor()
+          if (mobile) {
+            await page.evaluate(() => window.history.back())
+            await page.waitForFunction(() => window.history.state?.mobileRoleTasksScreen === 'action')
+            await actionPanel.waitFor()
+          }
+        } finally {
+          releaseRequest()
+        }
+        await page.waitForFunction(() => document.querySelector('[aria-label="任务处理步骤"] [aria-selected="true"]')?.textContent.includes('结果回执'))
+        const resultPanel = await panel(result)
+        if (definitiveFailure) await resultPanel.getByRole('alert').waitFor()
+        else await resultPanel.getByText(/结果暂未确认|暂未确认/u).first().waitFor()
+        assert(submissions.length >= 1)
+        const firstAttempt = submissions[0]
+        retry = true
+        await page.getByRole('button', { name: definitiveFailure ? '重试提交' : '重新确认结果', exact: true }).click()
+        const receipt = resultPanel.getByTestId('workflow-task-action-receipt')
+        if (mobile) await resultPanel.locator('[data-testid="mobile-task-receipt-screen"][data-outcome="confirmed"]').waitFor()
+        else await receipt.getByText('已完成', { exact: true }).waitFor()
+        await receipt.getByText(reason, { exact: true }).waitFor()
+        assert(submissions.length >= 2)
+        if (definitiveFailure) {
+          assert.equal(submissions.length, 2, '明确失败仅在显式重试后重新提交')
+          const { idempotency_key: firstKey, ...firstIntent } = firstAttempt
+          const { idempotency_key: nextKey, ...nextIntent } = submissions[1]
+          assert.notEqual(nextKey, firstKey)
+          assert.deepEqual(nextIntent, firstIntent, '明确失败后保留原意图和版本')
+        } else {
+          for (const request of submissions) assert.deepEqual(request, firstAttempt, '未知结果保留原参数、版本和同一幂等键')
+        }
+        const writes = submissions.length
+        await result.press('Home')
+        await detailPanel.waitFor()
+        await result.click()
+        await receipt.waitFor()
+        assert.equal(submissions.length, writes, '回看结果不会重新提交')
+        console.log(`[task-step-recovery] ${mobile ? 'mobile' : 'desktop'} ${definitiveFailure ? 'failed' : 'unknown'} scroll=${position}, requests=${writes}`)
+        await page.screenshot({ path: path.join(outputDir, `task-step-recovery-${mobile ? 'mobile' : 'desktop'}${definitiveFailure ? '-failed' : ''}-receipt.png`) })
+      },
+    }
+  }))
+  return [...capture, ...onsite, ...authoring, ...decisions, ...readonlyFollowups, ...permissions, ...formalApprovals, ...histories, ...shipmentDrafts, ...titleBandScenarios, ...informationAndCollaboration, ...contextualActions, ...transfers, ...nativeTransfers, initiation, ...optionalExplanations, ...stepRecovery].map((scenario) => ({
     ...scenario,
     beforeNavigate: async (page) => {
       page.taskUnifiedErrors = []

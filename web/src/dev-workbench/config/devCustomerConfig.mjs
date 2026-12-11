@@ -54,7 +54,7 @@ export const DEV_CUSTOMER_IMPORT_TOOLING_SOURCE_PATH = 'scripts/import'
 export const DEV_PRINT_TEMPLATE_SOURCE_PATH =
   'web/src/erp/config/printTemplates.mjs'
 export const DEV_PRINT_TEMPLATE_BEHAVIOR_DOC_PATH =
-  'docs/打印模板字段与编辑行为清单.md'
+  'docs/design/打印模板字段与编辑行为清单.md'
 export const DEV_CUSTOMER_CONFIG_QA_COMMAND =
   'node scripts/qa/customer-config-boundaries.mjs'
 export const DEV_CUSTOMER_IMPORT_DRY_RUN_API =

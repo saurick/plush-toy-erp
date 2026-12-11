@@ -9,6 +9,7 @@ import { message, modal } from '@/common/utils/antdApp'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import { DevQualityChecksNavigation } from '../components/DevCiNavigation.jsx'
+import { WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
 import { useDevTestingMobileNavigation } from '../components/DevTestingMobileNavigation.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
 import DevTestingEnvironment from '../components/DevTestingEnvironment.jsx'
@@ -71,6 +72,7 @@ export default function DevQualityGatesPage() {
   const { menuTrigger, menuDrawer } = useDevTestingMobileNavigation()
   const client = useMemo(() => createDevQualityGateClient(), [])
   const titleRef = useRef(null)
+  const readingReturnFocus = useRef(location.state?.flowRestoreFrame?.focus)
   const cancelButtonRef = useRef(null)
   const lastWorkspaceView = useRef('run')
   const viewValuesRef = useRef({
@@ -116,7 +118,9 @@ export default function DevQualityGatesPage() {
   const governanceValues = activeView === 'governance' ? parsed.values : viewValuesRef.current.governance
 
   useEffect(() => {
-    window.requestAnimationFrame(() => titleRef.current?.focus())
+    if (readingReturnFocus.current) return undefined
+    const frame = window.requestAnimationFrame(() => titleRef.current?.focus())
+    return () => window.cancelAnimationFrame(frame)
   }, [])
 
   useEffect(() => {
@@ -418,32 +422,36 @@ export default function DevQualityGatesPage() {
           </div>
         }
         onWorkspaceViewChange={({ search }, active) => {
-          if (!active && parsed.valid) selectView(search ? 'governance' : lastWorkspaceView.current)
+          if (!active && parsed.valid) selectView(new URLSearchParams(search).get('view'))
           return true
         }}
-        navigation={activeGroup !== 'governance' ? (
-          <DevQualityChecksNavigation
-            value={activeGroup}
-            onChange={(group) => {
-              if (group === 'closeout') navigate('/__dev/testing?view=closeout', { state: location.state })
-              else selectView(group === 'workspace' ? lastWorkspaceView.current : group)
-            }}
-            disabled={!parsed.valid}
-          />
-        ) : null}
-        tools={
-          <Button
-            className="erp-dev-workbench-tools"
-            icon={<ReloadOutlined />}
-            loading={refreshing || activeViewState.loading}
-            onClick={refresh}
-          >
-            刷新状态
-          </Button>
-        }
       />
 
       <main className="erp-dev-quality-shell erp-dev-testing-surface">
+        <WorkbenchToolbar
+          className="erp-dev-testing-report-toolbar"
+          tools={
+            <>
+              <Button type="link" onClick={() => selectView(activeGroup === 'governance' ? lastWorkspaceView.current : 'governance')}>
+                {activeGroup === 'governance' ? '返回门禁检查' : '查看规则'}
+              </Button>
+              <Button icon={<ReloadOutlined />} loading={refreshing || activeViewState.loading} onClick={refresh}>
+                刷新门禁状态
+              </Button>
+            </>
+          }
+        >
+          {activeGroup !== 'governance' ? (
+            <DevQualityChecksNavigation
+              value={activeGroup}
+              onChange={(group) => {
+                if (group === 'closeout') navigate('/__dev/testing?view=closeout', { state: location.state })
+                else selectView(group === 'workspace' ? lastWorkspaceView.current : group)
+              }}
+              disabled={!parsed.valid}
+            />
+          ) : null}
+        </WorkbenchToolbar>
         {!parsed.valid ? (
           <Alert
             type="warning"

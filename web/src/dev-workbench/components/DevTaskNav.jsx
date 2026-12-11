@@ -1,4 +1,4 @@
-import React, { useRef } from 'react'
+import React from 'react'
 import { theme } from 'antd'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 
@@ -9,34 +9,12 @@ export default function DevTaskNav({
   onChange,
   disabled = false,
   compact = false,
+  wrap = false,
   level = 'secondary',
   className = '',
   idPrefix = '',
 }) {
   const { token } = theme.useToken()
-  const itemRefs = useRef([])
-
-  const moveSelection = (event, currentIndex) => {
-    const lastIndex = items.length - 1
-    let nextIndex = currentIndex
-    if (event.key === 'ArrowRight') {
-      nextIndex = currentIndex === lastIndex ? 0 : currentIndex + 1
-    } else if (event.key === 'ArrowLeft') {
-      nextIndex = currentIndex === 0 ? lastIndex : currentIndex - 1
-    } else if (event.key === 'Home') {
-      nextIndex = 0
-    } else if (event.key === 'End') {
-      nextIndex = lastIndex
-    } else {
-      return
-    }
-
-    event.preventDefault()
-    const nextItem = items[nextIndex]
-    if (!nextItem) return
-    onChange(nextItem.value)
-    window.requestAnimationFrame(() => itemRefs.current[nextIndex]?.focus())
-  }
 
   return (
     <SlidingTabList
@@ -44,11 +22,11 @@ export default function DevTaskNav({
         'erp-dev-task-nav',
         level === 'primary' ? 'erp-dev-task-nav--primary' : '',
         compact ? 'erp-navigation-tabs erp-dev-task-nav--compact' : '',
+        wrap ? 'erp-dev-task-nav--wrap' : '',
         className,
       ]
         .filter(Boolean)
         .join(' ')}
-      role="tablist"
       aria-orientation="horizontal"
       aria-label={ariaLabel}
       style={{
@@ -59,13 +37,10 @@ export default function DevTaskNav({
         '--dev-task-secondary': token.colorTextSecondary,
       }}
     >
-      {items.map((item, index) => {
+      {items.map((item) => {
         const isActive = item.value === value
         return (
           <button
-            ref={(node) => {
-              itemRefs.current[index] = node
-            }}
             type="button"
             role="tab"
             key={item.value}
@@ -84,10 +59,8 @@ export default function DevTaskNav({
                 ? item.description
                 : undefined
             }
-            tabIndex={isActive ? 0 : -1}
             disabled={disabled}
             onClick={() => onChange(item.value)}
-            onKeyDown={(event) => moveSelection(event, index)}
           >
             {item.englishLabel ? (
               <span className="erp-dev-task-nav__label-with-anchor">

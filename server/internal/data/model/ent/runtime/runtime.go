@@ -69,6 +69,7 @@ import (
 	"server/internal/data/model/ent/runtimeauditevent"
 	"server/internal/data/model/ent/runtimemarker"
 	"server/internal/data/model/ent/salesorder"
+	"server/internal/data/model/ent/salesorderdeliverychange"
 	"server/internal/data/model/ent/salesorderitem"
 	"server/internal/data/model/ent/shipment"
 	"server/internal/data/model/ent/shipmentitem"
@@ -6974,6 +6975,54 @@ func init() {
 	salesorder.DefaultUpdatedAt = salesorderDescUpdatedAt.Default.(func() time.Time)
 	// salesorder.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	salesorder.UpdateDefaultUpdatedAt = salesorderDescUpdatedAt.UpdateDefault.(func() time.Time)
+	salesorderdeliverychangeFields := schema.SalesOrderDeliveryChange{}.Fields()
+	_ = salesorderdeliverychangeFields
+	// salesorderdeliverychangeDescSalesOrderItemID is the schema descriptor for sales_order_item_id field.
+	salesorderdeliverychangeDescSalesOrderItemID := salesorderdeliverychangeFields[0].Descriptor()
+	// salesorderdeliverychange.SalesOrderItemIDValidator is a validator for the "sales_order_item_id" field. It is called by the builders before save.
+	salesorderdeliverychange.SalesOrderItemIDValidator = salesorderdeliverychangeDescSalesOrderItemID.Validators[0].(func(int) error)
+	// salesorderdeliverychangeDescStatus is the schema descriptor for status field.
+	salesorderdeliverychangeDescStatus := salesorderdeliverychangeFields[1].Descriptor()
+	// salesorderdeliverychange.StatusValidator is a validator for the "status" field. It is called by the builders before save.
+	salesorderdeliverychange.StatusValidator = salesorderdeliverychangeDescStatus.Validators[0].(func(string) error)
+	// salesorderdeliverychangeDescReason is the schema descriptor for reason field.
+	salesorderdeliverychangeDescReason := salesorderdeliverychangeFields[6].Descriptor()
+	// salesorderdeliverychange.ReasonValidator is a validator for the "reason" field. It is called by the builders before save.
+	salesorderdeliverychange.ReasonValidator = salesorderdeliverychangeDescReason.Validators[0].(func(string) error)
+	// salesorderdeliverychangeDescCustomerEvidence is the schema descriptor for customer_evidence field.
+	salesorderdeliverychangeDescCustomerEvidence := salesorderdeliverychangeFields[7].Descriptor()
+	// salesorderdeliverychange.CustomerEvidenceValidator is a validator for the "customer_evidence" field. It is called by the builders before save.
+	salesorderdeliverychange.CustomerEvidenceValidator = salesorderdeliverychangeDescCustomerEvidence.Validators[0].(func(string) error)
+	// salesorderdeliverychangeDescRequestKey is the schema descriptor for request_key field.
+	salesorderdeliverychangeDescRequestKey := salesorderdeliverychangeFields[8].Descriptor()
+	// salesorderdeliverychange.RequestKeyValidator is a validator for the "request_key" field. It is called by the builders before save.
+	salesorderdeliverychange.RequestKeyValidator = func() func(string) error {
+		validators := salesorderdeliverychangeDescRequestKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(request_key string) error {
+			for _, fn := range fns {
+				if err := fn(request_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// salesorderdeliverychangeDescRequestedBy is the schema descriptor for requested_by field.
+	salesorderdeliverychangeDescRequestedBy := salesorderdeliverychangeFields[9].Descriptor()
+	// salesorderdeliverychange.RequestedByValidator is a validator for the "requested_by" field. It is called by the builders before save.
+	salesorderdeliverychange.RequestedByValidator = salesorderdeliverychangeDescRequestedBy.Validators[0].(func(int) error)
+	// salesorderdeliverychangeDescRequestedAt is the schema descriptor for requested_at field.
+	salesorderdeliverychangeDescRequestedAt := salesorderdeliverychangeFields[10].Descriptor()
+	// salesorderdeliverychange.DefaultRequestedAt holds the default value on creation for the requested_at field.
+	salesorderdeliverychange.DefaultRequestedAt = salesorderdeliverychangeDescRequestedAt.Default.(func() time.Time)
+	// salesorderdeliverychangeDescReviewedBy is the schema descriptor for reviewed_by field.
+	salesorderdeliverychangeDescReviewedBy := salesorderdeliverychangeFields[11].Descriptor()
+	// salesorderdeliverychange.ReviewedByValidator is a validator for the "reviewed_by" field. It is called by the builders before save.
+	salesorderdeliverychange.ReviewedByValidator = salesorderdeliverychangeDescReviewedBy.Validators[0].(func(int) error)
 	salesorderitemFields := schema.SalesOrderItem{}.Fields()
 	_ = salesorderitemFields
 	// salesorderitemDescSalesOrderID is the schema descriptor for sales_order_id field.

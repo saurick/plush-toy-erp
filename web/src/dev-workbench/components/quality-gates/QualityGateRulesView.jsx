@@ -1,9 +1,10 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Button, Typography } from 'antd'
+import { Button, Space, Typography } from 'antd'
 import { Link } from 'react-router-dom'
 import Table from '@/common/components/table/AppTable'
 import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
 import DevTaskNav from '../DevTaskNav.jsx'
+import { DevDocumentReferenceLink } from '../DevReadingNavigation.jsx'
 import { WorkbenchSection } from '../WorkbenchPattern.jsx'
 import {
   QUALITY_GATE_FLOWS,
@@ -343,6 +344,20 @@ export default function QualityGateRulesView({
               <Text type="secondary">{coverage.description}</Text>
             </section>
           </>
+        ) : null}
+        {guide === 'review' ? (
+          <WorkbenchSection flat title="证据与结论">
+            <ul>
+              <li>按改动和风险选择检查。核对受影响的合同、异常恢复和浏览器行为。</li>
+              <li>核对证据对应的源码、执行范围和环境。失败、未执行、缺证或意外跳过都要保留。</li>
+              <li>本地结论以本次检查回执为据。服务器 CI 对照精确提交，交付另查目标读回与验收签收。</li>
+            </ul>
+            <Space wrap>
+              <DevDocumentReferenceLink path="docs/engineering/testing/自动化测试策略.md" headingId="验证层级-t0-t8" fromLabel="证据与结论">自动化测试策略</DevDocumentReferenceLink>
+              <DevDocumentReferenceLink path="scripts/qa/README.md" headingId="门禁选择与完整检查" fromLabel="证据与结论">门禁选择与完整检查</DevDocumentReferenceLink>
+              <DevDocumentReferenceLink path="docs/engineering/发布门禁.md" headingId="分层门禁" fromLabel="证据与结论">发布门禁</DevDocumentReferenceLink>
+            </Space>
+          </WorkbenchSection>
         ) : null}
       </div>
     </div>

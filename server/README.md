@@ -1,6 +1,14 @@
 # server 后端说明
 
-图片与业务附件使用统一 S3 存储接口；PG 保存文件元数据和对象 key，文件内容落在 RAID5 上的私有 SeaweedFS。配置、旧文件迁移、独立备份与恢复见 [Compose 附件说明](deploy/compose/prod/README.md#附件存储与raid5)。开发启动同样需要 `ATTACHMENT_S3_*` 配置，迁移前必须先完成旧附件导出校验。
+从本页启动并检查后端，按分层定位 JSON-RPC 接入、业务规则和实际结果。开发与发布共用领域合同，运行及交付结果须在对应目标读回。
+
+<!-- dev-docs:overview -->
+
+| 要做的事 | 从哪里查 |
+| --- | --- |
+| 启动与读回 | [快速开始](#快速开始)和[如何判断启动成功](#如何判断启动成功) |
+| 核对协议、配置和数据 | [服务专题](docs/README.md)、[接口说明](docs/api.md)及[数据库字典](docs/database/README.md) |
+| 核对业务结果 | 回所属用例、权限与数据库规则，目标状态另查实际运行回执 |
 
 ## 技术栈
 
@@ -39,6 +47,8 @@ HTTP transport 为每次请求记录一条完成摘要，包含 operation、JSON
 
 ## 快速开始
 
+图片与业务附件共用 S3 存储接口。PG 保存文件元数据和对象 key，文件内容保存在 RAID5 的私有 SeaweedFS。开发启动同样需要 `ATTACHMENT_S3_*` 配置。旧附件迁移前先完成导出校验，配置、独立备份与恢复见 [Compose 附件说明](deploy/compose/prod/README.md#附件存储与raid5)。
+
 ```bash
 cd "$(git rev-parse --show-toplevel)/server"
 make init
@@ -65,13 +75,15 @@ make run
 
 ```mermaid
 flowchart TD
-  check{"预检与编译通过？"} -->|否| keep["保留原后端，查看失败阶段"]
+  check{"预检与编译通过？"} -. "否" .-> keep["保留原后端，查看失败阶段"]
   check -->|是| switch["停止旧后端，切换候选"]
   switch --> verify{"身份、健康、就绪与业务检查通过？"}
   verify -->|是| ready["新版本启动成功"]
-  verify -->|否| restore{"已验证原版本仍匹配数据库？"}
+  verify -. "否" .-> restore{"已验证原版本仍匹配数据库？"}
   restore -->|是| previous["同一操作锁内恢复原版本"]
-  restore -->|否| recovery["保持业务阻断，用迁移恢复页处理"]
+  restore -. "否" .-> recovery["保持业务阻断，用迁移恢复页处理"]
+
+  class keep,restore,recovery diagramBranch
 ```
 
 - **超时或取消。** 终端显示未完成的阶段，原后端和恢复页保留。数据库规则违规才显示 `db-guard` 的具体诊断。超时与取消都不跳过检查、自动重试或执行迁移。
@@ -126,7 +138,7 @@ make dev_restart ARGS='--log-match="request_id=req-42"'
 
 SQL DEBUG 保留语句但移除绑定参数，无法解析的 SQL 诊断不透传原文。数据库等待只在首次失败、错误变化或每 10 秒记录重试，最终超时仍报告失败。
 
-可使用[集中日志工作台](../docs/observability/集中日志接入与运维.md)按 `local-dev` 环境查询同一批原始日志，并关联请求和已采样 Trace；后端仍使用现有日志路径，工作台不自动重启服务。Vite 启动入口同时在 `output/dev-workbench/web-logs/` 保存有上限的终端日志副本。
+可使用[集中日志工作台](../docs/engineering/observability/集中日志接入与运维.md)按 `local-dev` 环境查询同一批原始日志，并关联请求和已采样 Trace；后端仍使用现有日志路径，工作台不自动重启服务。Vite 启动入口同时在 `output/dev-workbench/web-logs/` 保存有上限的终端日志副本。
 
 ### 首次配置与终端跟随
 
@@ -266,7 +278,7 @@ make dev_restart_yoyoosun
 | 环境配置与账号初始化 | [配置说明](docs/config.md) |
 | JSON-RPC 领域方法、状态、权限和幂等 | [API 合同](docs/api.md) |
 | Ent / Atlas 与共享开发库迁移 | [模型与迁移](docs/ent.md)、[生成的数据字典](docs/database/README.md) |
-| 日志、Trace 与审计 | [可观测性](../docs/observability/日志链路追踪与审计.md) |
+| 日志、Trace 与审计 | [可观测性](../docs/engineering/observability/日志链路追踪与审计.md) |
 | PostgreSQL 事务与定向验证 | [QA 脚本](../scripts/qa/README.md#postgresql-领域事务验证) |
 | 目标机发布、附件存储、备份与恢复 | [部署总览](deploy/README.md)、[prod Compose](deploy/compose/prod/README.md) |
 

@@ -171,7 +171,7 @@ func newIntegrationHTTP(t *testing.T, additionalModules ...string) *integrationH
 		biz.NewProductionOrderUsecase(productionRepo), biz.NewProductionWIPUsecase(productionRepo),
 		biz.NewOutsourcingOrderUsecase(data.NewOutsourcingOrderRepo(db, logger)), inventory, biz.NewInventoryOperationUsecase(inventoryRepo), bom, facts,
 		biz.NewBusinessAttachmentUsecase(data.NewBusinessAttachmentRepo(db, nil, logger)), customerConfig, authRepo,
-		biz.NewBusinessProgressUsecase(data.NewBusinessProgressRepo(db)), biz.NewBusinessStatisticsUsecase(data.NewBusinessStatisticsRepo(db)), data.NewHelpContentRepo(db), biz.NewPartnerReadUsecase(data.NewPartnerReadRepo(db)))
+		biz.NewBusinessProgressUsecase(data.NewBusinessProgressRepo(db)), biz.NewBusinessStatisticsUsecase(data.NewBusinessStatisticsRepo(db)), biz.NewPartnerReadUsecase(data.NewPartnerReadRepo(db)))
 	srv := appserver.NewHTTPServer(&conf.Server{}, logger, svc, nil, db, customerConfig, auth, config)
 	host := httptest.NewServer(srv)
 	t.Cleanup(host.Close)

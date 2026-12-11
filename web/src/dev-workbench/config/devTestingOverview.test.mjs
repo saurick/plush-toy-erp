@@ -10,11 +10,45 @@ import {
   resolveDevTestingView,
 } from './devTesting.mjs'
 import {
+  buildTestingScenarioCoverage,
   describeTestingCoverage,
   mostRecentTestingBatch,
 } from './devTestingOverview.mjs'
 import { DEV_TESTING_NAV_ITEMS, DEV_TESTING_ROUTE } from './devRoutes.mjs'
 import { resolveChainAuditView } from './devBusinessChainAudit.mjs'
+
+test('scenario coverage retains registration and only projects attributable step receipts', () => {
+  const scenario = { key: 'scene', kind: 'happy_path', label: '正常主路径', stepKeys: ['first', 'second'] }
+  const chains = [{ key: 'chain', acceptanceScenarios: [scenario] }]
+  const step = (key, status) => ({ key, status, evidence: [{ path: 'execution.json' }] })
+  const audit = {
+    files: [{ path: 'execution.json' }],
+    execution: { status: 'verified' },
+    definitionComparison: { chains: [{ key: 'chain', status: 'unchanged' }] },
+    report: { chains: [{ key: 'chain', scenarios: [scenario], steps: [step('first', 'passed'), step('second', 'passed')] }] },
+  }
+  const coverage = (value, options) => buildTestingScenarioCoverage(chains, value, options)
+  const cell = (value, options) => coverage(value, options).rows[0].cells[0]
+  assert.equal(cell(null).status, 'missing')
+  assert.equal(cell(null, { loading: true }).status, 'loading')
+  assert.equal(cell(null, { unavailable: true }).status, 'unavailable')
+  assert.equal(cell(audit).status, 'covered')
+  assert.equal(cell(audit).label, '正常主路径')
+  assert.equal(cell(audit).statusLabel, '当批覆盖')
+  const historicalRule = { ...audit, files: [{ path: 'test-results.json' }] }
+  assert.deepEqual(coverage(historicalRule).summary, { chains: 1, scenarios: 1, failures: null, pending: 1 })
+  assert.equal(cell(historicalRule).status, 'unverified')
+  assert.equal(cell({ ...audit, execution: { status: 'not_proven' } }).status, 'unverified')
+  assert.equal(cell({ ...audit, definitionComparison: { chains: [{ key: 'chain', status: 'changed' }] } }).status, 'unverified')
+  assert.equal(cell({ ...audit, files: [] }).status, 'unverified')
+  audit.report.chains[0].steps[1].status = 'not_run'
+  assert.equal(cell(audit).status, 'partial')
+  audit.report.chains[0].steps[0].status = 'not_run'
+  assert.equal(cell(audit).status, 'notRun')
+  audit.report.chains[0].steps[0].status = 'failed'
+  assert.equal(cell(audit).status, 'failed')
+  assert.equal(coverage(audit).summary.failures, 1)
+})
 
 test('coverage summary distinguishes freshness, a failed read and no receipt', () => {
   const report = { generatedAt: '2026-11-28T00:00:00Z', gates: [{ status: 'failed' }] }

@@ -20,3 +20,16 @@
   width: 100%;
   min-width: 0;
 }
+
+.erp-filter-field--inline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.erp-filter-field--inline > legend {
+  float: inline-start;
+  width: auto;
+  padding: 0;
+  white-space: nowrap;
+}

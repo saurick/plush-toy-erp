@@ -1,5 +1,15 @@
 # server/deploy 说明
 
+按部署对象选择入口。业务 ERP、独立工作台、GitLab 和本地备用中间件分别从各自的运行定义核对。
+
+<!-- dev-docs:overview -->
+
+| 运行对象 | 使用哪个入口 |
+| --- | --- |
+| 正式 ERP 运行 | [主 Compose](compose/prod/README.md)承接固定制品、迁移和冒烟检查 |
+| 独立工作台 | [工作台部署](workbench/README.md)维护登录、域名与测试部署 |
+| GitLab 或本地备用中间件 | 分别查[GitLab](gitlab/README.md)及[Orb](compose/dev-orb/README.md)，各有独立运行目的 |
+
 研发效能工作台的独立测试部署、登录与域名入口见 [workbench/README.md](workbench/README.md)，与 ERP 业务 Compose 和本地 Vite 开发服务分离。
 
 GitLab 宿主上的自建 GitLab、隔离 Runner、备份与 GitHub 单向镜像定义见 [`gitlab/README.md`](gitlab/README.md)。它与业务服务部署分离，不会由生产 Compose 自动启动。
@@ -8,7 +18,7 @@ GitLab 宿主上的自建 GitLab、隔离 Runner、备份与 GitHub 单向镜像
 
 本目录维护服务运行定义和配套配置；通用发布、smoke、采证与备份恢复执行逻辑见 [`scripts/deploy`](../../scripts/deploy/README.md)，客户运行合同、配置差异、运维适配和脱敏证据见 [`deployments`](../../deployments/README.md)。客户资料复用同一份生产 Compose。
 
-该目录的 `compose.observability.yml` 是可选独立日志工作台，采集当前工作区和显式启用的登记环境，不推进业务版本或数据库。入口与边界见[集中日志接入与运维](../../docs/observability/集中日志接入与运维.md)。
+该目录的 `compose.observability.yml` 是可选独立日志工作台，采集当前工作区和显式启用的登记环境，不推进业务版本或数据库。入口与边界见[集中日志接入与运维](../../docs/engineering/observability/集中日志接入与运维.md)。
 
 ## 制品构建与目标预检
 

@@ -11,7 +11,7 @@ import {
 
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
-import { visibleUIDesignFrame } from './devUIDesignNavigation.mjs'
+import { erpPreviewExpectedConsoleErrors } from './devERPDesignPreviewScenarios.mjs'
 
 const fixturePath = '/__tab-motion-fixture'
 const fixtureHTML = `<!doctype html><html><head><meta charset="utf-8">
@@ -333,7 +333,7 @@ export function createTabMotionScenarios({ outputDir }) {
           await page.locator('#toggle-theme').click()
           await page.waitForTimeout(460)
         }
-        for (const id of ['unequal', 'equal', 'secondary', 'vertical', 'material', 'scope', 'theme', 'dev-segment', 'dev-reader', 'disabled', 'controlled', 'conditional']) {
+        for (const id of ['unequal', 'equal', 'secondary', 'vertical', 'material', 'scope', 'theme', 'disabled', 'controlled', 'conditional']) {
           await assertSegmentAffordance(page.locator(`#${id} .ant-segmented`))
         }
         await assertTabsAffordance(page.locator('#ant-tabs .ant-tabs'))
@@ -369,8 +369,6 @@ export function createTabMotionScenarios({ outputDir }) {
           'material',
           'scope',
           'theme',
-          'dev-segment',
-          'dev-reader',
           'dev-nav',
           'dev-journey',
           'workflow',
@@ -621,12 +619,13 @@ export function createTabMotionScenarios({ outputDir }) {
         path: '/__dev/ui-design?page=controls',
         viewport: { width: 1920, height: 1080 },
         deviceScaleFactor: 2,
+        expectedConsoleErrorPatterns: erpPreviewExpectedConsoleErrors,
         verify: async (page) => {
           const controls = page.getByRole('region', { name: '组件设计', exact: true })
           const directory = controls.getByRole('navigation', { name: '组件设计目录' })
           const returnToPreview = async () => {
-            await page.getByRole('tab', { name: '交互原稿', exact: true }).click()
-            await page.locator(visibleUIDesignFrame).waitFor()
+            await page.getByRole('tab', { name: '可交互设计', exact: true }).click()
+            await page.locator('iframe.erp-dev-erp-design-frame:visible').waitFor()
           }
           const openSamples = async () => {
             await page.getByRole('tab', { name: '组件样例', exact: true }).click()
@@ -834,9 +833,10 @@ export function createTabMotionScenarios({ outputDir }) {
           await controls.getByRole('button', { name: '选择核对样品资料', exact: true }).waitFor()
 
           await returnToPreview()
-          const frame = page.frameLocator(visibleUIDesignFrame)
+          const frame = page.frameLocator('iframe.erp-dev-erp-design-frame')
           const salesOrderHeading = frame.getByRole('heading', { name: '销售订单', exact: true })
-          await frame.getByRole('button', { name: '销售管理', exact: true }).click()
+          await frame.getByText('销售管理', { exact: true }).first().click()
+          await frame.getByText('销售订单', { exact: true }).first().click()
           await salesOrderHeading.waitFor()
           await openSamples()
           await page.getByRole('button', { name: /重置演示/ }).click()

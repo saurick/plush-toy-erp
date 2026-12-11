@@ -17,8 +17,8 @@ import {
   normalizeDevHubPinnedRoutes,
   toggleDevHubPinnedRoute,
 } from '../config/devHub.mjs'
-import { DEV_PRODUCT_CORE_ROUTE, DEV_WORKSPACE_NAV_ITEMS } from '../config/devRoutes.mjs'
-import { DEV_WORKSPACE_START_TOOLS, DEV_WORKSPACE_TOOLS, resolveDevWorkspaceTool } from '../config/devWorkspaceTools.mjs'
+import { DEV_WORKSPACE_NAV_ITEMS, devFlowExplorerChainURL } from '../config/devRoutes.mjs'
+import { DEV_WORKSPACE_TOOLS, resolveDevWorkspaceTool } from '../config/devWorkspaceTools.mjs'
 import { DEV_WORKBENCH_GUIDE } from '../config/devWorkbenchFlow.mjs'
 import { readDevWorkbenchRecent } from '../config/devWorkbenchRecent.mjs'
 
@@ -39,7 +39,7 @@ const PIN_FILTERS = [
 ]
 const WORKSPACE_TOOLS = DEV_WORKSPACE_TOOLS.filter(({ key }) => key !== 'overview').map((tool) => ({
   ...tool,
-  searchKeywords: tool.views.map(({ label }) => label),
+  searchKeywords: [...tool.views, ...tool.subviews].map(({ label }) => label),
 }))
 
 function readPinnedRoutes() {
@@ -115,6 +115,7 @@ export default function DevHubPage() {
     ...DEV_WORKSPACE_NAV_ITEMS.filter(({ key }) => catalogView.areas.includes(key)).map(({ key, label }) => ({ value: key, label })),
   ]
   const [pinnedRoutes, setPinnedRoutes] = useState(readPinnedRoutes)
+  const lastPosition = readDevWorkbenchRecent()[0]
   const items = useMemo(() => {
     const source = onlyPinned ? buildDevHubPinnedItems(WORKSPACE_TOOLS, pinnedRoutes) : WORKSPACE_TOOLS
     return filterDevHubItems(source, { keyword }).filter(({ areaKey }) =>
@@ -157,7 +158,7 @@ export default function DevHubPage() {
 
   if (activeView === 'tools' && catalog === 'map') {
     const chain = searchParams.get('chain')
-    return <Navigate replace state={state} to={{ pathname: DEV_PRODUCT_CORE_ROUTE, search: chain ? `?${new URLSearchParams({ chain })}` : '' }} />
+    return <Navigate replace state={state} to={devFlowExplorerChainURL(chain || 'all')} />
   }
 
   return (
@@ -185,11 +186,12 @@ export default function DevHubPage() {
           {activeView === 'tasks' ? (
             <>
               <DevWorkbenchJourneyCards />
-              <nav className="erp-dev-overview-start-tools" aria-label="常用工具直达">
-                {DEV_WORKSPACE_START_TOOLS.map(({ key, label, route, search }) => (
-                  <Link className="erp-dev-reading-link" key={key} to={route + search}>{label}</Link>
-                ))}
-              </nav>
+              {lastPosition ? (
+                <nav className="erp-dev-overview-start-tools" aria-label="继续上次位置">
+                  <Text type="secondary">继续上次位置</Text>
+                  <Link className="erp-dev-reading-link" to={lastPosition.destination}>{lastPosition.tool.label} · {lastPosition.view.label}</Link>
+                </nav>
+              ) : null}
             </>
           ) : null}
         </section>

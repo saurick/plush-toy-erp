@@ -136,6 +136,7 @@ export const yoyoosunRoleFlowMatrix = Object.freeze({
         "product_sku.read",
         "sales_order.read",
         "sales_order_item.read",
+        "sales_order.delivery_change.confirm",
         "outsourcing.order.read",
         "outsourcing.fact.read",
         "warehouse.inventory.read",

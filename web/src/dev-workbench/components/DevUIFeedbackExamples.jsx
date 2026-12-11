@@ -23,10 +23,9 @@ import {
   MESSAGE_CONFIG,
   NOTIFICATION_CONFIG,
 } from '@/common/utils/feedbackConfig.mjs'
-import { withMessageSemantics } from '@/common/utils/antdApp'
+import { useModal, withMessageSemantics } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
-import { ERP_MODAL_WIDTHS } from '@/erp/utils/modalSizes.mjs'
 import DevControlUsageTable from './DevControlUsageTable.jsx'
 import '../styles/dev-ui-feedback.css'
 
@@ -642,8 +641,7 @@ function AttachmentDrawerExample({ usageExample }) {
 }
 
 function DangerConfirmExample({ usageExample, onDialogClose }) {
-  const { modal: appModal } = App.useApp()
-  const modal = useOverlayScope()?.modal ?? appModal
+  const modal = useModal()
   const [voided, setVoided] = useState(false)
   const confirmation = useRef(null)
   useEffect(() => () => confirmation.current?.destroy(), [])
@@ -653,9 +651,6 @@ function DangerConfirmExample({ usageExample, onDialogClose }) {
       maskClosable: true,
       title: <span data-sample-part="danger-title">作废样例草稿 PO-DEMO？</span>,
       content: <span data-sample-part="danger-description">仅终止这份尚未生效的样例草稿，库存保持原值。作废后可重新新建。</span>,
-      width: ERP_MODAL_WIDTHS.confirm,
-      centered: true,
-      autoFocusButton: 'cancel',
       okText: '作废草稿',
       cancelText: <span data-sample-part={part === 'danger-cancel' ? 'danger-cancel' : undefined}>保留草稿</span>,
       okButtonProps: { danger: true },

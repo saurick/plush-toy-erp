@@ -193,7 +193,7 @@ test("dev entry boundary: dev routes stay under /__dev and disabled outside DEV"
   assert.doesNotMatch(docsItem?.description || "", /tracked Markdown/);
   assertIncludes(
     devDocsPageSource,
-    "只读加载当前工作区的 Markdown",
+    "搜索覆盖所有获准文档",
     "dev docs workspace source copy",
   );
   assert(

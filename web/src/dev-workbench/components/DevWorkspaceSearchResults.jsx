@@ -4,7 +4,7 @@ import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { CHAIN_DESIGN_TYPES, buildBusinessChainDesignLibrary } from '../config/devBusinessChainDesign.mjs'
 import { filterBusinessChainEntries } from '../config/devBusinessChainNodeCatalog.mjs'
 import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
-import { DEV_PRODUCT_CORE_ROUTE, devFlowExplorerChainURL } from '../config/devRoutes.mjs'
+import { devFlowExplorerChainURL, devFlowExplorerLibraryURL } from '../config/devRoutes.mjs'
 import { DEV_WORKSPACE_TOOLS } from '../config/devWorkspaceTools.mjs'
 import { WorkbenchSection } from './WorkbenchPattern.jsx'
 
@@ -47,7 +47,7 @@ export default function DevWorkspaceSearchResults({ query, close }) {
       key: node.id,
       label: node.label,
       detail: [node.chainLabel, CHAIN_DESIGN_TYPES[node.type]].filter(Boolean).join(' · '),
-      to: `${DEV_PRODUCT_CORE_ROUTE}?${new URLSearchParams({ catalog: 'nodes', node: node.id })}`,
+      to: devFlowExplorerLibraryURL({ node: node.id }),
     }))
   if (!tools.length && !chains.length && !nodes.length) return <Empty variant="inline" description="没有匹配的工具或正式定义" />
   return (

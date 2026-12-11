@@ -42,6 +42,7 @@ const targetConfirmPrefixes = Object.freeze({
 const applyConfirmPrefix = "APPLY_DEV_MIGRATIONS:";
 const maintenanceConfirmPrefix = "SHARED_DEV_MAINTENANCE_READY:";
 const databaseClientSummarySchema = "plush.local-migration-clients/v2";
+export const MIGRATION_PLAN_AUDIT_PASSED = "[migration] data_audit=passed writes=0";
 
 class MigrationCommandError extends Error {
   constructor(message, receipt = {}) {
@@ -1373,6 +1374,8 @@ async function runPlan(receipt) {
     // controlled workflow proves rollback and upgrade on a restored database;
     // apply repeats these checks under its final maintenance boundary.
     await runReadOnlyPreflight(context, receipt);
+    process.stdout.write(`${MIGRATION_PLAN_AUDIT_PASSED}\n`);
+    receipt.update({ phase: "plan_dry_run" });
     await runDryRun(context.resolved.databaseURL, context.snapshot);
     const planID = migrationPlanID({
       targetID: context.confirmation.targetID,
@@ -1707,6 +1710,11 @@ function migrationCommandFailure(error, receipt) {
     preflight: [
       "blocked",
       "migration_preflight_failed",
+      "resolve_preflight_blockers",
+    ],
+    plan_dry_run: [
+      "blocked",
+      "migration_plan_failed",
       "resolve_preflight_blockers",
     ],
     source_verification: [

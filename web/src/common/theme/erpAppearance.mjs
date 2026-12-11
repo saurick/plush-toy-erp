@@ -9,6 +9,11 @@ export const ERP_FORM_DISPLAY_OPTIONS = Object.freeze([
   { value: 'section', label: '页签' },
 ])
 
+export const ERP_LIST_OPERATION_LAYOUT_OPTIONS = Object.freeze([
+  { value: 'top', label: '顶部操作区' },
+  { value: 'side', label: '侧栏操作区' },
+])
+
 export const ERP_ACCENTS = Object.freeze({
   blue: {
     label: '蓝色',
@@ -98,6 +103,9 @@ export function normalizeERPAppearance(value) {
     formDisplay: appearanceContract.form_displays.includes(value?.formDisplay)
       ? value.formDisplay
       : appearanceContract.defaults.formDisplay,
+    listOperationLayout: appearanceContract.list_operation_layouts.includes(value?.listOperationLayout)
+      ? value.listOperationLayout
+      : appearanceContract.defaults.listOperationLayout,
   }
 }
 
@@ -115,7 +123,8 @@ export function isERPAccountAppearance(value) {
     appearanceContract.accents.includes(value.accent) &&
     appearanceContract.densities.includes(value.density) &&
     appearanceContract.table_lines.includes(value.tableLines) &&
-    appearanceContract.form_displays.includes(value.formDisplay)
+    appearanceContract.form_displays.includes(value.formDisplay) &&
+    appearanceContract.list_operation_layouts.includes(value.listOperationLayout)
   )
 }
 

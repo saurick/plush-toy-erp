@@ -150,28 +150,6 @@ test('business date filters: BusinessOperationPanel filters must use DateRangeFi
   )
 })
 
-test('业务日期控件统一使用 DateInput 或 DateTimeInput', () => {
-  const nativeDateInputPattern =
-    /<(?:Input|input)\b[^>]*\btype\s*=\s*["'](?:date|datetime-local)["'][^>]*>/u
-  const directDatePickerPattern = /<DatePicker\b/u
-  const offenders = listPageFiles(erpRoot).flatMap((filePath) => {
-    const source = readFileSync(filePath, 'utf8')
-    const isSharedDateInput = filePath === businessDateInputsPath
-    return (
-      nativeDateInputPattern.test(source) ||
-      (!isSharedDateInput && directDatePickerPattern.test(source))
-    )
-      ? [filePath.replace(`${erpRoot}/`, '')]
-      : []
-  })
-
-  assert.deepEqual(
-    offenders,
-    [],
-    `业务日期不得退回只能点击原生日历图标的输入框，请复用 DateInput / DateTimeInput: ${offenders.join(', ')}`
-  )
-})
-
 test('只有跟进任务截止时间隐藏此刻并提供截止快捷项', () => {
   const showNowDisabledPattern =
     /<DateTimeInput\b[^>]*\bshowNow=\{false\}[^>]*>/u

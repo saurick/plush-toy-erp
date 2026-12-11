@@ -361,9 +361,10 @@ export function createPrintWorkspaceControlScenarios({
           const zoomControl = page.locator(
             '.erp-print-shell__zoom-control .ant-select'
           )
+          const zoomInput = await zoomControl.getByRole('combobox').elementHandle()
           // 非编辑控件承接真实焦点和失焦事件，避免自动滚回工具栏或恢复编辑焦点。
           const blurEditor = async () => {
-            const focused = await zoomControl.getByRole('combobox').evaluate((node) => {
+            const focused = await zoomInput.evaluate((node) => {
               node.focus({ preventScroll: true })
               return node.ownerDocument.activeElement === node
             })
@@ -382,19 +383,11 @@ export function createPrintWorkspaceControlScenarios({
               // 每个字段都实际清空，不能按 display / align 抽样漏掉收缩的日期等字段。
               await editor.fill('')
               await editor.press('Backspace')
-              report.states.push({
-                scale,
-                index,
-                state: 'focused',
-                ...(await measureEmptyEditorHints(editor))[0],
-              })
-              await blurEditor()
-              report.states.push({
-                scale,
-                index,
-                state: 'blurred',
-                ...(await measureEmptyEditorHints(editor))[0],
-              })
+              const [focused, blurred] = await measureEmptyEditorHints(editor, zoomInput)
+              report.states.push(
+                { scale, index, state: 'focused', ...focused },
+                { scale, index, state: 'blurred', ...blurred }
+              )
               if (scale === '1') {
                 await editor.click()
                 await editor.fill('12')
@@ -417,6 +410,7 @@ export function createPrintWorkspaceControlScenarios({
               })
             }
           }
+          await zoomInput.dispose()
           assert.equal(
             report.states.length,
             count * 4 * 2,
@@ -449,7 +443,7 @@ export function createPrintWorkspaceControlScenarios({
           const savedValues = await readValues()
           const restoreURL = new URL(page.url())
           restoreURL.searchParams.delete('draft')
-          await page.goto(restoreURL.href, { waitUntil: 'networkidle' })
+          await page.goto(restoreURL.href, { waitUntil: 'domcontentloaded' })
           await page.locator('.erp-print-shell--ready').waitFor()
           await page.evaluate(() => document.fonts.ready)
           assert.equal(

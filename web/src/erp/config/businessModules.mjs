@@ -530,11 +530,12 @@ export const businessModuleDefinitions = Object.freeze([
     primaryEntity: 'finance_facts.PAYABLE',
     factSource: 'finance_facts',
     boundary:
-      '应付记录只从已过账采购入库或已完成合格 / 让步质检的委外回货生成；不表示付款审批、付款、总账或费用报销已经完成。',
-    sourceRefs: ['finance_facts', 'purchase_receipts', 'outsourcing_facts'],
+      '应付来自符合条件的采购入库、普通委外回货或工序委外合同。付款审批、实际付款和核销另行办理。总账和费用报销在当前范围外。',
+    sourceRefs: ['finance_facts', 'purchase_receipts', 'outsourcing_facts', 'outsourcing_orders'],
     currentScope: [
-      '从已过账采购入库生成应付',
-      '从合格 / 让步委外回货生成应付',
+      '从逐行办结且有实际入库的收货单生成应付',
+      '从已过账且合格或让步接收的普通委外回货生成应付',
+      '从全部有效工序已验收的委外合同生成应付',
       '过账',
       '读取付款核销或红冲后的结清状态',
       '取消',

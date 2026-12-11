@@ -419,14 +419,18 @@ test('migration identity ignores independent Vite edits but binds backend, confi
   )
 })
 
-test('database migration runtime invokes the read-only audit command and retains its typed failure', async (t) => {
+test('database migration runtime reports the completed audit once even when the plan dry-run fails', async (t) => {
   const root = createRoot(t)
-  mkdirSync(path.join(root, 'scripts'))
+  mkdirSync(path.join(root, 'server'))
+  writeFileSync(path.join(root, 'server/Makefile'), 'migrate_plan:\n\t@node plan.mjs\n')
   writeFileSync(
-    path.join(root, 'scripts/local-migration.mjs'),
+    path.join(root, 'server/plan.mjs'),
     `
-    if (process.argv[2] !== 'audit') throw new Error('unexpected command');
-    console.error('[migration-summary] error_code=unit_normalization_blocked');
+    if (process.env.MIGRATE_TARGET_CONFIRM !== 'target-proof') process.exit(3);
+    process.stdout.write('[migration] data_audit=');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    process.stdout.write('passed writes=0\\n');
+    console.error('[migration-summary] error_code=migration_plan_failed');
     process.exit(1);
   `
   )
@@ -434,10 +438,12 @@ test('database migration runtime invokes the read-only audit command and retains
     root,
     'http://127.0.0.1:8300'
   )
-  await assert.rejects(runtime.audit(), (error) => {
-    assert.match(error.diagnostic, /error_code=unit_normalization_blocked/u)
-    return true
-  })
+  const passed = []
+  await assert.rejects(
+    runtime.plan('target-proof', () => passed.push('data audit passed')),
+    (error) => /error_code=migration_plan_failed/u.test(error.diagnostic)
+  )
+  assert.deepEqual(passed, ['data audit passed'])
 })
 
 test('database migration runtime verifies the exact ignored backup file', async (t) => {

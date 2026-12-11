@@ -5,30 +5,25 @@ import { pathToFileURL } from "node:url";
 import test from "node:test";
 
 import { yoyoosunRoleFlowMatrix } from "../../config/customers/yoyoosun/roleFlowMatrix.mjs";
+import { CUSTOMER_ROLE_HANDBOOK_FILES } from "./lib/customer-role-handbook.mjs";
 
-function read(relativePath) {
-  return readFileSync(new URL(relativePath, import.meta.url), "utf8");
+function read(file) {
+  return readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
 }
 
-const handbook = read("../../docs/customers/yoyoosun/角色能力与流程矩阵.md");
-const customerConfirmation = read(
-  "../../docs/customers/yoyoosun/甲方角色职责与业务流转确认表.md",
+const {
+  handbook,
+  customerConfirmation,
+  flowClosureMatrix,
+  customerDeliveryMatrix,
+  trialRunbook,
+  fullPageChecklist,
+  trialAccountChecklist,
+  customerReadme,
+  rbacSource,
+} = Object.fromEntries(
+  Object.entries(CUSTOMER_ROLE_HANDBOOK_FILES).map(([name, file]) => [name, read(file)]),
 );
-const flowClosureMatrix = read(
-  "../../docs/customers/yoyoosun/流程编排闭环矩阵.md",
-);
-const customerDeliveryMatrix = read(
-  "../../docs/customers/yoyoosun/客户交付矩阵.md",
-);
-const trialRunbook = read("../../docs/customers/yoyoosun/试用环境执行手册.md");
-const fullPageChecklist = read(
-  "../../docs/customers/yoyoosun/试用人员全页面手工验收清单.md",
-);
-const trialAccountChecklist = read(
-  "../../docs/customers/yoyoosun/试用账号角色菜单核对清单.md",
-);
-const customerReadme = read("../../docs/customers/yoyoosun/README.md");
-const rbacSource = read("../../server/internal/biz/rbac.go");
 
 test("customer confirmation separates enforced finance gate, published baseline and pending acceptance", () => {
   const financeGateRow = headingSection(customerConfirmation, /^X10(?: ·|$)/u);

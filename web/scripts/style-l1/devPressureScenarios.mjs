@@ -332,7 +332,7 @@ export function createDevPressureScenarios({
         await page.reload()
         await panel.getByText('压力报告读取失败', { exact: true }).waitFor()
         mode = 'history'
-        await panel.getByRole('button', { name: '重新读取', exact: true }).click()
+        await panel.getByRole('button', { name: '重新读取报告', exact: true }).click()
         await panel.getByText('历史候选 · 源码已变化', { exact: true }).waitFor()
         mode = 'unlisted'
         await page.goto(new URL(`/__dev/testing?view=pressure&report=${report.id}`, page.url()).href)

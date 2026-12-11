@@ -10,9 +10,14 @@ const customerConfigRpc = new JsonRpc({
   authScope: AUTH_SCOPE.ADMIN,
 })
 
-export async function getEffectiveSession(params = {}) {
-  const result = await customerConfigRpc.call(RpcMethod.customer_config.GET_EFFECTIVE_SESSION, params)
+export async function getEffectiveSession(params, options) {
+  const result = await customerConfigRpc.call(RpcMethod.customer_config.GET_EFFECTIVE_SESSION, params, options)
   return dataOf(result)?.session || null
+}
+
+export async function explainProcessDefinition(params, options) {
+  const result = await customerConfigRpc.call(RpcMethod.customer_config.EXPLAIN_PROCESS_DEFINITION, params, options)
+  return dataOf(result)?.process_definition || null
 }
 
 export async function validateCustomerConfig(manifest) {

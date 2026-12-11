@@ -2,6 +2,14 @@
 
 这些单元将生产 PG＋附件成套备份接到独立的 `plush-toy-erp-paired-*` 定时任务。生产成套包与原 PostgreSQL 专用备份使用不同目录和回执。原任务和 PD-SSD 同步继续使用 [backup.env.example](../env/backup.env.example)，不能用旧的数据库回执证明附件可恢复。包内容、独占停写窗口和恢复报告以[备份恢复](../runbooks/04-backup-restore.md)为准。
 
+<!-- dev-docs:overview -->
+
+| 任务 | 运行后查什么 |
+| --- | --- |
+| 定时成套备份 | PG 与附件绑定同一恢复点，再核对异地加密副本及 `latest-set-status.json` |
+| 定期恢复检查 | 在隔离目标恢复已登记副本，核对报告与清理结果 |
+| 失败与恢复 | 检查 failed unit、`BACKUP_FAILURE` 和应用是否恢复，保留原报告并按窗口处置 |
+
 ## 配置备份身份与连接
 
 生产配置用 [paired-backup.env.example](../env/paired-backup.env.example) 安装为 `/etc/plush-toy-erp/paired-backup.env`（`root:0600`）。安装前核对 `production-133` 的运行 release、Compose、runtime env 和备份目录，将 `BACKUP_TOOL_DIR` 指向经过校验的固定工具目录。成套备份每天北京时间 02:15 运行；错过窗口不补跑停写动作。异地恢复检查每周日北京时间 03:15 运行，恢复本身不暂停生产。

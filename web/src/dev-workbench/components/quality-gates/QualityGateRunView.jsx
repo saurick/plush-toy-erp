@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react'
 import { CheckCircleOutlined, QuestionCircleOutlined, StopOutlined } from '@ant-design/icons'
-import { Button, Drawer, Progress, Space, Tag, Typography } from 'antd'
+import { Button, Progress, Space, Tag, Typography } from 'antd'
+import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import Select from '@/common/components/select/AppSelect'
 import Table from '@/common/components/table/AppTable'
 import DevTimestamp from '../DevTimestamp.jsx'

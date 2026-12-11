@@ -40,11 +40,11 @@ import {
   DEV_TESTING_ROUTE,
 } from '../src/dev-workbench/config/devRoutes.mjs'
 
-const STRATEGY = 'docs/product/自动化测试策略.md'
-const RELEASE_GATE = 'docs/product/发布门禁.md'
-const DEPLOYMENT_GUIDE = 'docs/部署约定.md'
+const STRATEGY = 'docs/engineering/testing/自动化测试策略.md'
+const RELEASE_GATE = 'docs/engineering/发布门禁.md'
+const DEPLOYMENT_GUIDE = 'docs/engineering/部署约定.md'
 const QA_GUIDE = 'scripts/qa/README.md'
-const DATA_GUIDE = 'docs/engineering/全页面试用验收数据.md'
+const DATA_GUIDE = 'docs/engineering/testing/全页面试用验收数据.md'
 const CHAIN_GUIDE = 'docs/architecture/业务链与运行轨迹边界.md'
 const DATA_STAGE_LABELS = {
   core: '核心字典', baseline: '基线读回', role: '岗位与账号', source: '来源单据', task: '协同任务',

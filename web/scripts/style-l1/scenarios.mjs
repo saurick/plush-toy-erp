@@ -22,9 +22,8 @@ import { createBusinessFollowupScenarios } from './businessFollowupScenarios.mjs
 import { createHighFidelityScenarios } from './highFidelityScenarios.mjs'
 import { createUnifiedInteractionScenarios } from './unifiedInteractionScenarios.mjs'
 import { createDevUIDesignDetailScenarios } from './devUIDesignDetailScenarios.mjs'
+import { createDevERPDesignPreviewScenarios } from './devERPDesignPreviewScenarios.mjs'
 import { createDevUIFeedbackScenarios } from './devUIFeedbackScenarios.mjs'
-import { createDevUIDesignWorkflowScenarios } from './devUIDesignWorkflowScenarios.mjs'
-import { createDevUIDesignMobileTrackingScenario } from './devUIDesignMobileTrackingScenario.mjs'
 import { createMobileEntryAuditScenarios } from './mobileEntryAuditScenarios.mjs'
 import { createMobileTaskBusinessScenarios } from './mobileTaskBusinessScenarios.mjs'
 import { createMobileTaskHandlingCoverageScenarios } from './mobileTaskHandlingCoverageScenarios.mjs'
@@ -67,7 +66,7 @@ import { createProductGalleryScenarios } from './productGalleryScenarios.mjs'
 import { createProductIdentityScenarios } from './productIdentityScenarios.mjs'
 import { createBusinessColumnWidthScenarios } from './businessColumnWidthScenarios.mjs'
 import { createCustomerSessionScenarios } from './customerSessionScenarios.mjs'
-import { createHelpCenterScenarios } from './helpCenterScenarios.mjs'
+import { createBusinessPageHelpScenarios } from './businessPageHelpScenarios.mjs'
 import { createAuthenticationEntryScenarios } from './authenticationEntryScenarios.mjs'
 import { createPrintWorkspaceScenarios } from './printWorkspaceScenarios.mjs'
 import { createPermissionCenterScenarios } from './permissionCenterScenarios.mjs'
@@ -93,11 +92,13 @@ import { createDevQualityGateRulesScenarios } from './devQualityGateRulesScenari
 import { createDevServerVerificationScenarios } from './devServerVerificationScenarios.mjs'
 import { createDevTestingGuideScenarios } from './devTestingGuideScenarios.mjs'
 import { createDevWorkbenchDesktopScenarios } from './devWorkbenchDesktopScenarios.mjs'
+import { createBusinessNavigationAcceptance } from './devBusinessNavigationAcceptance.mjs'
 import { createDevWorkbenchDensityScenarios } from './devWorkbenchDensityScenarios.mjs'
 import { createDevProjectSkillsScenarios } from './devProjectSkillsScenarios.mjs'
 import { createDevVisualizationScenarios } from './devVisualizationScenarios.mjs'
 import { createDevPressureScenarios } from './devPressureScenarios.mjs'
 import { createDevVersionCenterScenarios } from './devVersionCenterScenarios.mjs'
+import { createDevVersionCenterOverviewScenarios } from './devVersionCenterOverviewScenarios.mjs'
 import { createDevVersionCenterReleaseEvidenceScenarios } from './devVersionCenterReleaseEvidenceScenarios.mjs'
 import { createDevVersionCenterPlanLifecycleScenarios } from './devVersionCenterPlanLifecycleScenarios.mjs'
 import { createDevDataPreparationScenarios } from './devDataPreparationScenarios.mjs'
@@ -126,7 +127,6 @@ import { createShipmentBatchDropdownScenarios } from './shipmentBatchDropdownSce
 import { createBusinessFieldDensityScenarios } from './businessFieldDensityScenarios.mjs'
 import { createDeliveryAddressScenarios } from './deliveryAddressScenarios.mjs'
 import { createContactEditorScenarios } from './contactEditorScenarios.mjs'
-import { createFormDensityScenarios } from './formDensityScenarios.mjs'
 import { createTableDensityScenarios } from './tableDensityScenarios.mjs'
 import { createTableLinesScenarios } from './tableLinesScenarios.mjs'
 import { createAccountAppearanceScenarios } from './accountAppearanceScenarios.mjs'
@@ -393,7 +393,6 @@ export function createStyleL1Scenarios(deps) {
                     '/erp/dashboard',
                     '/erp/task-board',
                     '/erp/business-dashboard',
-                    '/erp/help-center',
                   ].includes(menuPath)
               ),
           ]
@@ -434,7 +433,6 @@ export function createStyleL1Scenarios(deps) {
       ...deps,
       customerRuntimeEffectiveSession,
     }),
-    ...createFormDensityScenarios(deps),
     ...createTableDensityScenarios({
       ...deps,
       customerRuntimeEffectiveSession,
@@ -523,14 +521,14 @@ export function createStyleL1Scenarios(deps) {
       assertNoHorizontalOverflow,
       expectHeading,
     }),
+    createBusinessNavigationAcceptance({ assert, assertNoHorizontalOverflow, outputDir }),
     ...createDevWorkbenchDensityScenarios({ assert, assertNoHorizontalOverflow, outputDir, path }),
     ...createDevProjectSkillsScenarios({ assert, assertNoHorizontalOverflow, expectHeading }),
     ...createDevVisualizationScenarios({ assert, assertNoHorizontalOverflow }),
     ...createDevPressureScenarios({ assert, assertNoHorizontalOverflow }),
+    ...createDevERPDesignPreviewScenarios(deps),
     ...createDevUIDesignDetailScenarios({ ...deps, customerRuntimeEffectiveSession }),
     ...createDevUIFeedbackScenarios(deps),
-    ...createDevUIDesignWorkflowScenarios(deps),
-    createDevUIDesignMobileTrackingScenario(deps),
     ...createDevQualityGateScenarios({
       assert,
       assertNoHorizontalOverflow,
@@ -550,12 +548,15 @@ export function createStyleL1Scenarios(deps) {
       outputDir,
       path,
     }),
+    ...createDevVersionCenterOverviewScenarios({ assert, assertNoHorizontalOverflow }),
     ...createDevVersionCenterReleaseEvidenceScenarios({ assert }),
     ...createDevVersionCenterPlanLifecycleScenarios({ assert, assertNoHorizontalOverflow }),
     ...createDevDataPreparationScenarios({
       assert,
       assertNoHorizontalOverflow,
       expectHeading,
+      outputDir,
+      path,
     }),
     ...createDevDeliveryWorkspaceScenarios({
       assert,
@@ -662,12 +663,7 @@ export function createStyleL1Scenarios(deps) {
       assertTextAbsent,
       assertAppAlertDialogLayout,
     }),
-    ...createHelpCenterScenarios({
-      ...deps,
-      customerRoleAdminProfile,
-      customerRoleRuntimeSession,
-      customerRuntimeEffectiveSession,
-    }),
+    ...createBusinessPageHelpScenarios({ ...deps, customerRuntimeEffectiveSession }),
     ...createCustomerSessionScenarios({
       expectHeading,
       expectButton,

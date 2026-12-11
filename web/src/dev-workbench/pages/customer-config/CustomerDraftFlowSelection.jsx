@@ -21,9 +21,9 @@ export function draftRuntimeSelections(overrides) {
 }
 
 export default function CustomerDraftFlowSelection({
-  disabled, overrides, onChange, templateSelections, editing = false, checked,
+  disabled, overrides, onChange, templateSelections, editing = false, checked, initialProcessKey,
 }) {
-  const [processKey, setProcessKey] = useState(flowOptions[0].value)
+  const [processKey, setProcessKey] = useState(() => flowGroups[initialProcessKey] ? initialProcessKey : flowOptions[0].value)
   const [showDiagram, setShowDiagram] = useState(editing)
   const variants = flowGroups[processKey]
   const template = templateSelections.find((item) => item.processKey === processKey)

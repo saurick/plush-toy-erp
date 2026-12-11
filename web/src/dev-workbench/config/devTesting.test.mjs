@@ -25,7 +25,7 @@ test('devTesting: 只通过开发态独立路径暴露', () => {
   assert.equal(DEV_TESTING_ROUTE, '/__dev/testing')
   assert.equal(
     DEV_TESTING_STRATEGY_SOURCE_PATH,
-    'docs/product/自动化测试策略.md'
+    'docs/engineering/testing/自动化测试策略.md'
   )
   assert.equal(isDevTestingEnabled({ DEV: true }), true)
   assert.equal(isDevTestingEnabled({ DEV: false }), false)
@@ -416,6 +416,7 @@ test('devTesting: 总览、报告和旧轮次深链解析为只读视图', () =>
     ['view=server', 'server'], ['view=full-acceptance', 'full-acceptance'],
     ['view=round&round=existing-round', 'archive'], ['view=results', 'archive'],
     ['view=case-library', 'coverage'], ['view=tiers', 'guide'], ['view=closeout', 'closeout'],
+    ['view=source-cases&section=steps', 'source-cases'], ['view=acceptance-matrix', 'acceptance-matrix'],
   ]) assert.equal(resolveDevTestingView(new URLSearchParams(search)), expected)
 })
 
@@ -432,7 +433,7 @@ test('devTesting: 当前执行端、服务器证据与通用资料保留实际�
 
 test('devTesting: 只读核对保留报告、Git 接线和命令来源', () => {
   const testingPageSource = readFileSync(new URL('../pages/DevTestingPage.jsx', import.meta.url), 'utf8')
-  assert.match(testingPageSource, /buildDevTestingCoverageSectionSummaries\(report\)/u)
+  assert.match(testingPageSource, /buildDevTestingCoverageSectionSummaries\(loading \? null : report\)/u)
   assert.match(testingPageSource, /DEV_TESTING_GIT_CLOSEOUT_STAGES\.map/u)
   assert.match(testingPageSource, /页面只复制仓库固定命令/u)
   assert.doesNotMatch(testingPageSource, /createDevCoverageOperationClient|startTestingAction|generateTestingPlan|VerificationRoundWorkspace/u)

@@ -18,18 +18,11 @@
   margin: 0;
   color: var(--erp-text-muted);
 }
-.erp-dev-task-filters {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  justify-items: end;
-  gap: 8px 16px;
-}
 .erp-dev-task-filters__groups {
   display: flex;
+  flex: 1 1 auto;
   min-width: 0;
   align-items: start;
-  justify-self: stretch;
   flex-wrap: wrap;
   gap: 6px 10px;
 }
@@ -60,9 +53,6 @@
   text-align: start;
 }
 @media (max-width: 640px) {
-  .erp-dev-task-filters {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .erp-dev-task-matrix .ant-table-cell {
     padding: 8px 4px;
   }

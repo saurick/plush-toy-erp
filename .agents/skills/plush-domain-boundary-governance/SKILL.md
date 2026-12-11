@@ -7,6 +7,12 @@ description: 领域设计与生成（plush-toy-erp），不执行目标库迁移
 
 用这个 skill 在实现 `plush-toy-erp` 功能前收敛 domain ownership、source of truth、API/RBAC、frontend/backend responsibility 和 customer/template-specific boundary。
 
+<!-- dev-docs:overview -->
+
+1. 找真实对象、正式字段和已存在的写入用例，确认职责归属。
+2. 将变化落在拥有规则的一层，核对权限、状态、事务与幂等。
+3. 同轮复核调用方、生成物与验证。实际迁移和发布走已有授权流程。
+
 后端边界：这是 plush 后端业务实现前的主治理入口，覆盖 schema / migration / repo / usecase / JSON-RPC / API / RBAC / transaction / idempotency / error code / Workflow-Fact boundary。页面治理 skill 只核对可见能力是否有真实后端支撑；一旦需要新增或修改这些后端能力，应切换到本 skill。
 
 ## Truth Routing / 真源路由
@@ -129,14 +135,17 @@ flowchart LR
   audit["检查合同<br/>与存量"]
   upgrade["验证隔离<br/>升级"]
   boundary["报告迁移<br/>边界"]
+  incomplete(["记录未完成"])
 
   baseline -->|schema 改动| generate
   baseline -->|仅规则或转换核对| audit
   generate --> audit
-  audit -->|需要存量转换| upgrade
-  audit -->|无需转换| boundary
-  upgrade --> boundary
+  audit -->|合同与存量检查通过且涉及转换| upgrade
+  audit -->|合同与存量检查通过且无需转换| boundary
+  upgrade -->|隔离升级和对账通过| boundary
   audit -->|结构候选有误| generate
+  audit -->|审计受阻或转换检查失败| incomplete
+  upgrade -->|升级证据仍不齐| incomplete
 ```
 
 - `baseline` [核对存量与影响](#domain-workflow)
@@ -165,6 +174,12 @@ flowchart LR
   - 完成标准：实现验证与真实 apply 分开，目标写入身份和授权没有被推定。
   - 失败处理：缺授权、恢复条件或目标证据时只暂停对应 apply；其他已授权实现继续。
 
+- `incomplete` [记录未完成的数据库证据](#domain-output)
+  - 前置条件：合同、生成、存量审计、隔离升级或对账缺少适用证据。
+  - 具体操作：记录失败点、候选版本、已取得结果及尚缺证据。能够在授权范围内修复的原因，修复后复验对应分支。
+  - 完成标准：报告标明 incomplete，并明确实际 apply 状态。
+  - 失败处理：缺环境或证据时保留隔离现场，将后续核验与目标写入分开。
+
 ### 接口与运行交接 / contract
 
 公开合同变化同步全部正式消费者；配置激活、迁移和发布交运行治理执行。
@@ -175,10 +190,12 @@ flowchart LR
   generate["同步生成<br/>与调用"]
   verify["验证合同<br/>结果"]
   runtime["交接目标<br/>执行"]
+  close["交付本地<br/>验证结果"]
 
   contract --> generate
   generate --> verify
-  verify -->|本次需要目标操作| runtime
+  verify -->|明确需要目标操作| runtime
+  verify -->|当前范围到实现或本地验证| close
   verify -->|合同缺陷| contract
 ```
 
@@ -202,3 +219,9 @@ flowchart LR
   - 具体操作：固定候选版本与配置身份，说明已完成的实现验证、未 apply 项和运行前提，由运行治理核对授权、计划、恢复及读回。
   - 完成标准：后续执行有正式入口和可审候选，领域实现授权没有被扩成发布授权。
   - 失败处理：没有目标身份、授权或写前检查证据时保留交接，停止相应目标写入。
+
+- `close` [交付本地验证结果](#domain-output)
+  - 前置条件：当前目标只到领域实现、合同检查或本地验证。
+  - 具体操作：记录变更入口、生成与消费者同步结果、运行边界和未核验项。
+  - 完成标准：本地证据可回查，目标迁移、配置激活和实际发布状态清楚。
+  - 失败处理：适用的证据仍有缺口时明确标记，并继续可独立完成的验证。

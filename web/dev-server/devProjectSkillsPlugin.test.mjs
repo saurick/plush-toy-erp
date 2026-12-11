@@ -9,6 +9,33 @@ import {
   readProjectSkills,
 } from './devProjectSkillsPlugin.mjs'
 
+const executionGuide = [
+  '',
+  '<a id="rules"></a>',
+  '## 正式规则',
+  '',
+  '## 执行流程 / Execution Guide',
+  '',
+  '### 核对 / inspect',
+  '',
+  '核对实际结果。',
+  '',
+  '```mermaid',
+  'flowchart LR',
+  '  confirm["核对"]',
+  '  report["报告"]',
+  '  confirm --> report',
+  '```',
+  '',
+  ...['confirm', 'report'].map((step) => [
+    `- \`${step}\` [${step}](#rules)`,
+    '  - 前置条件：明确目标。',
+    '  - 具体操作：检查结果。',
+    '  - 完成标准：结果可以核对。',
+    '  - 失败处理：保留差异。',
+  ].join('\n')),
+].join('\n')
+
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plush-project-skills-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
@@ -24,7 +51,7 @@ function fixture(t) {
   for (const name of ['plush-one', 'plush-two']) {
     write(
       `.agents/skills/${name}/SKILL.md`,
-      `---\nname: ${name}\ndescription: 页面治理。Use for page changes.\n---\n# Skill\n`
+      `---\nname: ${name}\ndescription: 页面治理。Use for page changes.\n---\n# Skill\n${executionGuide}\n`
     )
     write(
       `.agents/skills/${name}/agents/openai.yaml`,
@@ -42,19 +69,44 @@ test('projects source metadata and task index while leaving reference checks to 
   )
   const data = readProjectSkills(root)
   assert.equal(data.health.status, 'ok')
+  assert.deepEqual(data.flowHealth, { status: 'ok', topicCount: 2, passingTopics: 2 })
   assert.equal(data.skills.length, 2)
   assert(!Number.isNaN(Date.parse(data.checkedAt)))
   assert.equal(data.source, '.agents/skills')
   const skill = data.skills[0]
-  assert.deepEqual(skill, {
+  assert.deepEqual({ ...skill, topics: undefined }, {
     name: 'plush-one',
     title: '页面治理',
     scope: '页面与布局',
     summary: 'Inspect project task boundaries and evidence',
     sourcePath: '.agents/skills/plush-one/SKILL.md',
     issues: [],
+    flowIssues: [],
+    topics: undefined,
   })
+  assert.equal(skill.topics[0].check.reachableCount, 2)
   assert(!JSON.stringify(data).includes(root))
+})
+
+test('uses the current source for flow checks and keeps document and topic failures distinct', (t) => {
+  const { root } = fixture(t)
+  const file = path.join(root, '.agents/skills/plush-one/SKILL.md')
+  const source = fs.readFileSync(file, 'utf8')
+  fs.writeFileSync(file, source.replace('confirm --> report', 'confirm --> unknown'))
+  const invalid = readProjectSkills(root)
+  assert.equal(invalid.health.status, 'ok')
+  assert.deepEqual(invalid.flowHealth, { status: 'failed', topicCount: 2, passingTopics: 1 })
+  const [invalidSkill, validSkill] = invalid.skills
+  assert.deepEqual(invalidSkill.topics[0].check.errors.map(({ code }) => code), ['edge-reference', 'unreachable'])
+  assert.equal(validSkill.topics[0].check.status, 'ok')
+
+  fs.writeFileSync(file, source.replace('](#rules)', '](#missing)'))
+  const missingSource = readProjectSkills(root)
+  assert.equal(missingSource.health.status, 'failed')
+  assert(missingSource.skills[0].topics[0].check.errors.some(({ code }) => code === 'source-anchor'))
+
+  fs.writeFileSync(file, source)
+  assert.equal(readProjectSkills(root).flowHealth.status, 'ok')
 })
 
 test('keeps invalid and missing entries visible, using exactly the existing health diagnostics', (t) => {

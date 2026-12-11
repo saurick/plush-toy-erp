@@ -241,8 +241,6 @@ test("ignores historical and generated paths", () => {
   ].join("");
   const result = runFixture({
     ".gitleaksignore": historicalFingerprint,
-    ["docs/archive/phase" + "8-history.md"]:
-      "Phase" + " 8 historical evidence",
     "web/node_modules/example/index.js": "const phase = 2;",
     ["server/bin/seed-phase" + "7"]:
       "Phase" + " 7 generated binary fixture",

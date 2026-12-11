@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { deliveryReadErrorMessage } from '../readError.mjs'
 import { RECOVERY_VIEWS } from './shared.jsx'
 import {
@@ -19,6 +19,7 @@ import useDevCustomerScope from '../../../hooks/useDevCustomerScope.mjs'
 
 export function useDrillRecovery() {
   const [selectedDrillKey, setSelectedDrillKey] = useState('')
+  const { state } = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedViews = searchParams.getAll('view')
   const activeView =
@@ -30,8 +31,10 @@ export function useDrillRecovery() {
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
       next.set('view', value)
+      next.delete('drill')
+      if (current.has('drill')) next.delete('target')
       return next
-    })
+    }, { state })
   const customerScope = useDevCustomerScope({
     searchParams,
     setSearchParams,
@@ -189,6 +192,7 @@ export function useDrillRecovery() {
     refresh,
     refreshing,
     runtimeProven,
+    searchParams,
     selectView,
     selectedDrillKey,
     setSelectedDrillKey,

@@ -548,29 +548,6 @@ export function integrationPermissions(permissions = []) {
   return byMethod
 }
 
-export function parseIntegrationSearch(search) {
-  const params = new URLSearchParams(search)
-  const value = (key) =>
-    params.getAll(key).length === 1 ? params.get(key) : ''
-  const rawPage = value('page')
-  const view = value('view')
-  const defaultView = value('node') ? 'guide' : 'inventory'
-  return {
-    view: ['inventory', 'architecture', 'changes', 'guide', 'evidence'].includes(view) ? view : defaultView,
-    domain: value('domain'),
-    q: value('q'),
-    rpc: value('rpc'),
-    detail: ['request', 'response', 'governance'].includes(value('detail'))
-      ? value('detail') : 'request',
-    section: ['access', 'permissions', 'contract', 'evidence'].includes(value('section'))
-      ? value('section') : '',
-    format: value('format') === 'curl' ? 'curl' : 'json',
-    example: value('example'),
-    page: /^[1-9]\d{0,5}$/u.test(rawPage) ? Number(rawPage) : 1,
-    node: value('node'),
-  }
-}
-
 export function filterIntegrationEntries(entries, { domain = '', q = '' }) {
   const words = q.trim().toLowerCase().split(/\s+/u).filter(Boolean)
   return entries.filter(

@@ -11,8 +11,8 @@ const DEFAULT_OUT_DIR = "output/customers/yoyoosun/main-chain-acceptance-plan";
 const REQUIRED_PATHS = [
   "docs/当前真源与交接顺序.md",
   "docs/product/产品能力进度台账.md",
-  "docs/product/自动化测试策略.md",
-  "docs/product/主链验收计划与证据边界.md",
+  "docs/engineering/testing/自动化测试策略.md",
+  "docs/engineering/testing/主链验收计划与证据边界.md",
   "scripts/qa/trial-simulated-data.mjs",
   "scripts/qa/operational-fact-simulated-closure.mjs",
   "scripts/qa/mobile-workflow-simulated-closure.mjs",

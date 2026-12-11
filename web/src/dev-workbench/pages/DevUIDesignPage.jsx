@@ -8,10 +8,10 @@ import Segmented from '@/common/components/navigation/SlidingSegmented'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import DevTaskNav from '../components/DevTaskNav.jsx'
-import { resolveUIDesignPreviewMode, resolveUIDesignPreviewPage, UI_DESIGN_PREVIEW_MODES } from '../config/devUIDesign.mjs'
+import { ERP_DESIGN_PREVIEW_ENTRIES, erpDesignPreviewLocation, erpDesignPreviewParams } from '../config/devERPDesignPreview.mjs'
 
-const DevUIDesignPreview = lazyWithDynamicImportRetry(
-  () => import('./DevUIDesignPreview.jsx')
+const DevERPDesignPreview = lazyWithDynamicImportRetry(
+  () => import('../components/DevERPDesignPreview.jsx')
 )
 const DevUIDesignReading = lazyWithDynamicImportRetry(
   () => import('./DevUIDesignReading.jsx')
@@ -27,11 +27,12 @@ const READING_VIEWS = [
 
 const SAMPLES_LABEL = '组件样例'
 const VIEWS = [
-  { key: 'preview', label: '交互原稿' },
+  { key: 'preview', label: '可交互设计' },
   { key: 'samples', label: SAMPLES_LABEL },
-  ...READING_VIEWS,
+  { key: 'specification', label: '设计规范' },
 ]
 const READING_PARAMS = ['topic', 'chapter', 'read', 'point', 'q']
+const PREVIEW_PARAMS = ['view', 'page', 'erp', 'role', 'from', 'legalFrom']
 const WORK_CENTER_TOPICS = new Set([
   'task-cards', 'task-handling', 'work-progress', 'work-tracking',
   'work-exceptions', 'work-results', 'work-overview', 'mobile-entry',
@@ -51,18 +52,22 @@ export default function DevUIDesignPage() {
   const readingView = READING_VIEWS.find(({ key }) => key === requestedView)?.key
   const invalidView = Boolean(requestedView && requestedView !== 'preview' && !readingView)
   const view = viewFromParams(searchParams)
-  const activePage = view === 'preview' ? resolveUIDesignPreviewPage(requestedPage) : null
-  const activeMode = activePage ? resolveUIDesignPreviewMode(activePage) : null
-  const [visited, setVisited] = useState({ mode: 'workspace', pages: {} })
+  const previewActive = view === 'preview'
+  const previewSelection = erpDesignPreviewLocation(searchParams)
+  const [previewVisited, setPreviewVisited] = useState(previewActive)
   const [controlsVisited, setControlsVisited] = useState(view === 'samples')
   const [readingVisited, setReadingVisited] = useState(() => readingView ? [readingView] : [])
   const [controlRevisions, setControlRevisions] = useState({})
-  const [fullscreen, setFullscreen] = useState(false)
-  const [previewTools, setPreviewTools] = useState(null)
   const readingLocations = useRef({})
+  const lastPreview = useRef(null)
+  const previewPaths = useRef({})
   const workCenterOrigin = useRef(null)
   const controlKey = searchParams.get('control') ?? 'components'
-  if (readingView) {
+  if (previewActive) {
+    lastPreview.current = Object.fromEntries(PREVIEW_PARAMS.map((key) => [key, searchParams.get(key)]))
+    previewPaths.current[previewSelection.mode] = previewSelection.path
+  }
+  if (readingView && !['results', 'search-rule'].includes(searchParams.get('read'))) {
     readingLocations.current[readingView] = {
       ...Object.fromEntries(READING_PARAMS.map((param) => [param, searchParams.get(param)])),
       page: requestedPage,
@@ -82,52 +87,50 @@ export default function DevUIDesignPage() {
     if (view === 'samples') setControlsVisited(true)
   }, [view])
   useEffect(() => {
+    if (previewActive) setPreviewVisited(true)
+  }, [previewActive])
+  useEffect(() => {
     if (readingView) setReadingVisited((current) => current.includes(readingView) ? current : [...current, readingView])
   }, [readingView])
 
-  useEffect(() => {
-    if (!activePage) {
-      setFullscreen(false)
-      return
-    }
-    setVisited((current) => current.mode === activeMode && current.pages[activeMode] === activePage
-      ? current
-      : { mode: activeMode, pages: { ...current.pages, [activeMode]: activePage } })
-  }, [activeMode, activePage])
-
-  const updateQuery = (updates, hash = '', replace = false) => {
+  const updateQuery = (updates, hash = '', replace = false, state = null) => {
     const next = new URLSearchParams(window.location.search)
     for (const [key, value] of Object.entries(updates)) {
       if (value) next.set(key, value)
       else next.delete(key)
     }
-    navigate({ pathname: location.pathname, search: `?${next}`, hash }, { preventScrollReset: true, replace })
+    navigate({ pathname: location.pathname, search: `?${next}`, hash }, { preventScrollReset: true, replace, state })
   }
   const clearReading = Object.fromEntries(READING_PARAMS.map((key) => [key, null]))
-  const openPage = (page, { replace } = {}) => updateQuery({
+  const openPreview = (mode, path, { from, legalFrom, replace = false } = {}) => updateQuery({
     ...clearReading,
     view: null,
-    page: page === 'workspace' ? null : page,
+    ...erpDesignPreviewParams(mode, path, from, legalFrom),
   }, '', replace)
-  const openMode = (mode) => openPage(visited.pages[mode] ?? mode)
-  const switchEntry = (source, target) => {
-    if (source === 'login' || target === 'login') {
-      // 在下次打开时按可见画布重新初始化登录表单或已退出的岗位。
-      setVisited((current) => {
-        const pages = { ...current.pages }
-        delete pages[source]
-        return { ...current, pages }
-      })
-    }
-    if (source === activeMode) openMode(target)
+  const openPreviewMode = (mode) => {
+    const selected = erpDesignPreviewLocation(new URLSearchParams({ page: mode }))
+    openPreview(mode, mode === 'login' ? selected.path : previewPaths.current[mode] ?? selected.path)
+  }
+  const reflectPreviewLocation = (mode, path, details) => {
+    const current = new URLSearchParams(window.location.search)
+    if (viewFromParams(current) === 'preview') openPreview(mode, path, details)
   }
   const openView = (key) => {
     if (key === 'samples') {
-      openPage('controls')
+      updateQuery({
+        ...clearReading,
+        ...Object.fromEntries(PREVIEW_PARAMS.map((param) => [param, null])),
+        page: 'controls',
+      })
       return
     }
     if (key === 'preview') {
-      openPage(visited.pages[visited.mode] ?? resolveUIDesignPreviewPage(requestedPage))
+      if (lastPreview.current) updateQuery({ ...clearReading, ...lastPreview.current })
+      else openPreview(previewSelection.mode, previewSelection.path, previewSelection)
+      return
+    }
+    if (readingView && searchParams.get('read') === 'results') {
+      updateQuery({ view: key }, location.hash, false, location.state)
       return
     }
     const pendingLocation = !readingView && !readingLocations.current[key] && searchParams.has('topic')
@@ -137,7 +140,7 @@ export default function DevUIDesignPage() {
     const topic = searchParams.get('topic')
     const workCenterRule = location.hash === '#work-center-rationale' || searchParams.get('chapter') === 'work-center-rationale'
     const sharedTopic = readingView && topic && !WORK_CENTER_TOPICS.has(topic) && !['layout', 'spacing', 'surfaces'].includes(topic)
-    const scope = readingView === 'specification' && searchParams.get('read') !== 'results' && (WORK_CENTER_TOPICS.has(topic) || !topic && !location.hash && !searchParams.get('chapter'))
+    const scope = readingView === 'specification' && WORK_CENTER_TOPICS.has(topic)
       ? { topic: '', read: '', chapter: 'work-center-rationale', point: '' }
       : readingView === 'rationale' && workCenterRule && !workCenterOrigin.current
         ? { topic: 'task-cards', read: '', chapter: '任务卡片的条件差异', point: '' }
@@ -170,14 +173,15 @@ export default function DevUIDesignPage() {
             compact
             level="primary"
             items={VIEWS.map(({ key, label }) => ({ value: key, label }))}
-            value={view}
+            value={readingView ? 'specification' : view}
             onChange={(key) => {
               // A lazy reader can still be on screen after the URL changes.
+              if (key === 'specification' && readingView) return
               if (key !== view || key !== viewFromParams(new URLSearchParams(window.location.search))) openView(key)
             }}
           />
         }
-        tools={view === 'preview' ? <div ref={setPreviewTools} /> : view === 'samples' && controlKey !== 'components' ? (
+        tools={view === 'samples' && controlKey !== 'components' ? (
           <Button
             icon={<ReloadOutlined aria-hidden="true" />}
             onClick={() => {
@@ -195,29 +199,22 @@ export default function DevUIDesignPage() {
           <Segmented
             aria-label="设计预览界面"
             hierarchy="secondary"
-            options={UI_DESIGN_PREVIEW_MODES}
-            value={activeMode ?? visited.mode}
-            onChange={openMode}
+            options={ERP_DESIGN_PREVIEW_ENTRIES}
+            value={previewSelection.mode}
+            onChange={openPreviewMode}
           />
         </div>
-        <Suspense fallback={activePage ? <Loading title="正在加载交互设计" /> : null}>
-          {UI_DESIGN_PREVIEW_MODES.map(({ value }) => {
-            const active = activeMode === value
-            const page = active ? activePage : visited.pages[value]
-            return page ? (
-              <DevUIDesignPreview
-                key={value}
-                active={active}
-                page={page}
-                onModeChange={(target) => switchEntry(value, target)}
-                onPageChange={openPage}
-                headerTools={previewTools}
-                fullscreen={active && fullscreen}
-                setFullscreen={setFullscreen}
-              />
-            ) : null
-          })}
-        </Suspense>
+        {previewVisited || previewActive ? (
+          <Suspense fallback={previewActive ? <Loading title="正在加载交互设计" /> : null}>
+            <DevERPDesignPreview
+              active={previewActive}
+              selection={previewSelection}
+              label={ERP_DESIGN_PREVIEW_ENTRIES.find(({ value }) => value === previewSelection.mode).label}
+              onLocation={reflectPreviewLocation}
+              onRole={(path) => openPreview('mobile-tasks', path)}
+            />
+          </Suspense>
+        ) : null}
         {controlsVisited || view === 'samples' ? (
           <section className="erp-dev-ui-design-reader" aria-label={SAMPLES_LABEL} hidden={view !== 'samples'}>
             <Suspense fallback={<Loading title="正在加载组件设计" />}>
@@ -226,11 +223,22 @@ export default function DevUIDesignPage() {
           </section>
         ) : null}
       </div>
-      <Suspense fallback={readingView ? <Loading title="正在加载设计说明" /> : null}>
-        {READING_VIEWS.filter(({ key }) => key === readingView || readingVisited.includes(key)).map(({ key }) => (
-          <DevUIDesignReading key={key} view={key} active={key === readingView} />
-        ))}
-      </Suspense>
+      <div className="erp-dev-ui-design-reading-shell" hidden={!readingView}>
+        {readingView ? (
+          <Segmented
+            aria-label="设计规范内容"
+            hierarchy="secondary"
+            options={READING_VIEWS.map(({ key, label }) => ({ value: key, label }))}
+            value={readingView}
+            onChange={(key) => { if (key !== readingView) openView(key) }}
+          />
+        ) : null}
+        <Suspense fallback={readingView ? <Loading title="正在加载设计说明" /> : null}>
+          {READING_VIEWS.filter(({ key }) => key === readingView || readingVisited.includes(key)).map(({ key }) => (
+            <DevUIDesignReading key={key} view={key} active={key === readingView} />
+          ))}
+        </Suspense>
+      </div>
     </div>
   )
 }

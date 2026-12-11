@@ -1,17 +1,11 @@
-import { SyncOutlined } from '@ant-design/icons'
-import { Button, List, Space, Tag, Typography } from 'antd'
-import { createDatabaseMigrationIdempotencyKey } from '../../../config/devDatabaseMigration.mjs'
+import { List, Tag, Typography } from 'antd'
 
 const { Text } = Typography
 
 export function MigrationRuntimePanel({
-  actionKey,
   activeView,
-  canRestart,
   isLatest,
   pendingFiles,
-  performAction,
-
   runtime,
   runtimeState,
   summaryFresh,
@@ -84,24 +78,6 @@ export function MigrationRuntimePanel({
                   {runtime?.bundleId ? (
                     <p>运行制品：{runtime.bundleId}</p>
                   ) : null}
-                  <Space wrap>
-                    {!runtime?.available ? (
-                      <Button
-                        icon={<SyncOutlined aria-hidden="true" />}
-                        disabled={!canRestart}
-                        loading={actionKey === 'restart'}
-                        onClick={() =>
-                          performAction('restart', {
-                            action: 'restart',
-                            idempotencyKey:
-                              createDatabaseMigrationIdempotencyKey('restart'),
-                          })
-                        }
-                      >
-                        恢复已验证后端
-                      </Button>
-                    ) : null}
-                  </Space>
                 </td>
               </tr>
               <tr>

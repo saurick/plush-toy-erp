@@ -15,7 +15,7 @@ import { getDevFlowActionRules, DEV_FLOW_MASTER_LIFECYCLE_RULES } from './devFlo
 
 export const DEV_FLOW_STATE_ROUTE = DEV_STATUS_FLOWS_ROUTE
 const STATUS_BOUNDARY_DOC = 'docs/architecture/状态工作流事实边界.md'
-const STATUS_INDEX_DOC = 'docs/architecture/状态字典与生命周期索引.md'
+const STATUS_INDEX_DOC = 'docs/business/状态字典与生命周期索引.md'
 export const DEV_FLOW_PATH_KINDS = Object.freeze([
   'blocked',
   'rejected',

@@ -53,11 +53,14 @@ type BusinessProgressDeliveryCounts struct {
 }
 
 type BusinessProgressLine struct {
-	OrderID           int     `json:"sales_order_id"`
-	LineNo            int     `json:"line_no"`
-	CustomerProductNo string  `json:"customer_product_no"`
-	DeliveryStatus    string  `json:"delivery_status"`
-	RemainingQuantity *string `json:"remaining_quantity"`
+	OrderID                    int     `json:"sales_order_id"`
+	LineNo                     int     `json:"line_no"`
+	CustomerProductNo          string  `json:"customer_product_no"`
+	DeliveryStatus             string  `json:"delivery_status"`
+	RemainingQuantity          *string `json:"remaining_quantity"`
+	OriginalDueDate            string  `json:"original_due_date"`
+	DeliveryDateRequiresReview bool    `json:"delivery_date_requires_review"`
+	DeliveryChangePending      bool    `json:"delivery_change_pending"`
 }
 
 type BusinessProgressRow struct {

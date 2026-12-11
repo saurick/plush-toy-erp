@@ -12,6 +12,16 @@ CHECK/UNIQUE/FK 约束。
 
 ## 数据结构变更
 
+<!-- dev-docs:overview -->
+
+| 遇到什么情况 | 先走哪条路径 |
+| --- | --- |
+| 新增或修改表结构 | [生成结构迁移](#生成结构迁移)，以 Ent schema 运行 `make data`，核对 SQL、Ent 与零漂移。 |
+| 做一次性回填或清理 | [受控数据迁移](#受控数据迁移)，用独立 Atlas migration 并用存量备份验证升级。 |
+| 代码和迁移已齐，只有当前开发库待升级 | [应用已有迁移](#应用已有迁移)，确认登记目标，先预演和恢复，再按授权执行并读回。 |
+
+### 生成结构迁移
+
 1.  **修改 Ent Schema (Go 代码)**:
     修改位于 `server/internal/data/model/schema/*.go` 的 Go 文件。
     例如：在 `Fields()` 方法中添加 `field.String("new_col")`。
@@ -98,54 +108,58 @@ CHECK/UNIQUE/FK 约束。
 
     终态字段、确认值和未知结果处理见下文“共享开发库终端回执”。
 
-4. **Ent 无法表达的一次性 data / cleanup migration**:
-   先完成结构 schema 与 `make data`，再由单一 migration owner 创建空的
-   Atlas migration：
-   ```bash
-   atlas migrate new <name> --dir file://internal/data/model/migrate
-   ```
-   该 migration 只允许承载已评审的一次性 `UPDATE` / `DELETE` 数据转换、
-   已有受控选项目录的 `INSERT ... SELECT` 初始化（须去重、保留原状态并验证重放），
-   或精确退出冻结历史对象的 `DROP`；不得在这里手写 `CREATE TABLE` /
-   `ALTER TABLE` 来替代 Ent，也不得新增 Function、Procedure、Trigger 或
-   `EXECUTE FUNCTION/PROCEDURE`。冻结历史 migration
-   `20260714055825_customer_config_append_only_and_role_backfill.sql`
-   不能改写；其对象由后续 forward migration 精确退出，不能复制为新做法。
-   完成后必须运行：
-   ```bash
-   make migrate_hash
-   make data
-   GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff -- internal/data/model/ent internal/data/model/migrate
-   ```
-   再次 `make data` 后比较本轮生成物，确认没有继续变化，并运行 `bash ../scripts/qa/db-guard.sh`。新增 schema 尚未提交但已有 CREATE 与后续 ALTER 时，静态守卫仍须逐项找到建表及每列 / 约束的 DDL，不能要求改写旧建表 SQL；数据语句或错表不能提供结构证明。补 fresh、upgrade、失败数据 fail-closed 与数据库负向测试。Atlas OSS
-   schema inspect 不覆盖 Function / Trigger，因此零结构漂移之外还必须通过
-   `db-guard` 静态门禁和目标库目录读回：
-   `non-system-schema function=0 / procedure=0 / non-internal-trigger=0`。PostgreSQL 为
-   外键生成的 `tgisinternal=true` 内部 Trigger 属于约束内部实现，不在删除
-   范围。
+### 受控数据迁移
 
-5.  **只补齐当前开发库已有迁移时的做法**:
-    如果问题已经明确定位为“代码和迁移文件都已存在，但当前开发库还没 apply 到最新版本”，不要重新生成 migration，也不要手动改库；直接在 `server/` 目录按上一节运行 `make migrate`，或在非交互环境运行同一次 operation 的 `migrate_prepare → migrate_execute`。成功结果必须同时证明：
-    - 准备阶段的真实事务预演明确 `ROLLBACK`，备份与隔离恢复通过
-    - execute 返回 `applied_verified`，且执行前重新核对了备份文件身份
-    - Atlas status 为 `pending=0`
-    - Ent / PostgreSQL schema 同目标读回零差异，health / ready 通过
-    - 终态回执为 `result=passed` 或已经最新时的 `result=up_to_date`；真实 apply
-      必须同时为 `writes=committed / apply=executed_once`，no-op 必须为
-      `writes=0 / apply=skipped`
+先完成结构 schema 与 `make data`，再由单一 migration owner 创建空的
+Atlas migration：
+```bash
+atlas migrate new <name> --dir file://internal/data/model/migrate
+```
+该 migration 只允许承载已评审的一次性 `UPDATE` / `DELETE` 数据转换、
+已有受控选项目录的 `INSERT ... SELECT` 初始化（须去重、保留原状态并验证重放），
+或精确退出冻结历史对象的 `DROP`；不得在这里手写 `CREATE TABLE` /
+`ALTER TABLE` 来替代 Ent，也不得新增 Function、Procedure、Trigger 或
+`EXECUTE FUNCTION/PROCEDURE`。冻结历史 migration
+`20260714055825_customer_config_append_only_and_role_backfill.sql`
+不能改写；其对象由后续 forward migration 精确退出，不能复制为新做法。
+完成后必须运行：
+```bash
+make migrate_hash
+make data
+GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff -- internal/data/model/ent internal/data/model/migrate
+```
+再次 `make data` 后比较本轮生成物，确认没有继续变化，并运行 `bash ../scripts/qa/db-guard.sh`。新增 schema 尚未提交但已有 CREATE 与后续 ALTER 时，静态守卫仍须逐项找到建表及每列 / 约束的 DDL，不能要求改写旧建表 SQL；数据语句或错表不能提供结构证明。补 fresh、upgrade、失败数据 fail-closed 与数据库负向测试。Atlas OSS
+schema inspect 不覆盖 Function / Trigger，因此零结构漂移之外还必须通过
+`db-guard` 静态门禁和目标库目录读回：
+`non-system-schema function=0 / procedure=0 / non-internal-trigger=0`。PostgreSQL 为
+外键生成的 `tgisinternal=true` 内部 Trigger 属于约束内部实现，不在删除
+范围。
 
-    **注意：**
-    - 开发 plan/apply 只接受 loopback 的 `plush_erp*` 隔离库，以及 application config 精确命中的 `192.168.0.133:5432/plush_erp` / `plush_erp_*_dev`。环境变量覆盖同一共享地址也不会被当成登记目标。
-    - 如果当前 shell 里还带着旧的 `DB_URL`、`POSTGRES_DSN`、`USE_ENV_DB_URL=1` 或其他连接环境变量，必须先确认 `make migrate_status` 的脱敏目标。
-    - 如果目标库可能是生产库、共享测试库，或当前无法明确判断数据库归属，必须先说明将命中的库和风险，再等待确认。
-    - `result=not_proven`、`writes=unknown` 或
-      `next_action=run_status_no_auto_retry` 表示提交结果无法证明；只允许重新执行
-      `make migrate_status` 并核对 operation，不得自动重试 apply 或使用
-      `migrate_set`。
-    - `20260726173924` 之后的 operational fact lifecycle 审计不会猜测
-      `posted_by / settled_by / cancelled_by`。只读审计失败时，只能从权威审计
-      来源精确治理，或在确认数据可丢弃并备份后重建个人开发库；不得填固定
-      管理员、放宽约束或用 `migrate_set` 跳过。
+### 应用已有迁移
+
+代码和迁移文件都已存在、当前开发库只差升级时，沿[共享开发库升级步骤](#shared-dev-upgrade)使用已有迁移。在 `server/` 目录运行 `make migrate`，非交互环境使用同一次 operation 的 `migrate_prepare → migrate_execute`。成功结果须同时证明以下各项。
+
+- 准备阶段的真实事务预演明确 `ROLLBACK`，备份与隔离恢复通过
+- execute 返回 `applied_verified`，且执行前重新核对了备份文件身份
+- Atlas status 为 `pending=0`
+- Ent / PostgreSQL schema 同目标读回零差异，health / ready 通过
+- 终态回执为 `result=passed` 或已经最新时的 `result=up_to_date`；真实 apply
+  必须同时为 `writes=committed / apply=executed_once`，no-op 必须为
+  `writes=0 / apply=skipped`
+
+**目标与失败处理**
+
+- 开发 plan/apply 只接受 loopback 的 `plush_erp*` 隔离库，以及 application config 精确命中的 `192.168.0.133:5432/plush_erp` / `plush_erp_*_dev`。环境变量覆盖同一共享地址也不会被当成登记目标。
+- 如果当前 shell 里还带着旧的 `DB_URL`、`POSTGRES_DSN`、`USE_ENV_DB_URL=1` 或其他连接环境变量，必须先确认 `make migrate_status` 的脱敏目标。
+- 如果目标库可能是生产库、共享测试库，或当前无法明确判断数据库归属，必须先说明将命中的库和风险，再等待确认。
+- `result=not_proven`、`writes=unknown` 或
+  `next_action=run_status_no_auto_retry` 表示提交结果无法证明；只允许重新执行
+  `make migrate_status` 并核对 operation，不得自动重试 apply 或使用
+  `migrate_set`。
+- `20260726173924` 之后的 operational fact lifecycle 审计不会猜测
+  `posted_by / settled_by / cancelled_by`。只读审计失败时，只能从权威审计
+  来源精确治理，或在确认数据可丢弃并备份后重建个人开发库；不得填固定
+  管理员、放宽约束或用 `migrate_set` 跳过。
 
 ## 迁移历史与禁止旁路
 
@@ -188,7 +202,7 @@ go run ./cmd/schema-doc --check
 
 [数据库迁移页](/__dev/database-migration)与高层 CLI 使用同一登记开发库、排他锁、确认和 operation 回执。准备期间可继续使用日常服务。
 
-1. **固定候选。** 通过迁移合同检查和存量审计，记录目标、版本基线以及前后端、运行配置、migration、审计与恢复输入的身份。已到最新版本时只读核对，无需准备或执行。
+1. **固定候选。** 通过迁移合同检查，在同一次只读计划中执行存量审计和迁移预览，记录目标、版本基线以及前后端、运行配置、migration、审计与恢复输入的身份。已到最新版本时只读核对，无需准备或执行。
 2. **演练恢复。** 将成套备份恢复到临时库，验证存量升级、事务回滚、数据库权限和附件恢复，再以固定候选检查 health / ready、登录和业务读取。空业务库的回执只证明对应范围。
 3. **确认并停写。** 复核并消费本次计划的确认，停止原后端、隔离应用写入，重新制作成套恢复点并验证。准备期间的备份仅供演练。
 4. **迁移并读回。** 通过 Atlas 串行锁以 `tx-mode=all` 执行一次正式 apply，核对同一目标的版本、schema 和数据库对象。

@@ -58,7 +58,7 @@ export function createDevBusinessChainDesignFullscreenScenarios({
             return {
               canvas: box('.erp-chain-design__viewport'),
               footer: box('.erp-chain-design__footer'),
-              drafts: box('.erp-chain-design__file-actions'),
+              drafts: box('[aria-label="设计草稿工具"]'),
               tools: box('.erp-chain-design__toolbar'),
               captionLine: parseFloat(getComputedStyle(element.querySelector('.erp-chain-design__grain-card small')).lineHeight),
               actions: box('.erp-chain-design__canvas-actions'),

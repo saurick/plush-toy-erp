@@ -3,16 +3,26 @@ name: plush-test-governance
 description: 按改动选择最小充分验证（plush-toy-erp）。Use when validation scope needs judgment, especially for browser, database, migration, CI scheduling/cache changes or CI evidence.
 ---
 
-# Plush Test Governance
+<a id="plush-test-governance"></a>
+
+# 项目测试治理 / Plush Test Governance
 
 按改动影响面为 plush-toy-erp 选择最小充分验证，并准确说明证据能证明什么。不要把测试数量、内部验证键或全量命令本身当作目标。
+
+<!-- dev-docs:overview -->
+
+| 改动 | 与风险对应的证据 |
+| --- | --- |
+| 文档与 Skill | 核对正式依据、路径、锚点和实际消费者 |
+| 页面与共享控件 | 定向自动化加实际浏览器的动作、恢复和适配 |
+| 业务、数据库或权限 | 按影响核对契约、写入归属、异常、并发及隔离环境读回 |
 
 `T0-T8` 只是在开发工作台和报告中使用的稳定追踪键，不是开发阶段，也不要求从低到高逐级执行。面向用户先写“文档与边界、领域逻辑、API 与权限、页面与浏览器、真实数据库、发布与恢复”等业务名称。
 
 ## Truth Routing / 真源路由
 
-- 需要判断覆盖层级或证据边界时读 `docs/product/自动化测试策略.md`。
-- 用例的断言取决于多个参与方的调用先后时，按[测试用例时序](../../../docs/engineering/可视化表达规范.md#test-case-sequence)选择图示和证据来源。
+- 需要判断覆盖层级或证据边界时读 `docs/engineering/testing/自动化测试策略.md`。
+- 用例的断言取决于多个参与方的调用先后时，按[测试用例时序](../../../docs/design/可视化表达规范.md#test-case-sequence)选择图示和证据来源。
 - 需要运行命令、解释当前 CI/push 证据或修改 QA 脚本时，才读 `scripts/qa/README.md`、相关脚本 `--help` 与测试。
 - 修改 CI 依赖、分片、缓存或 Runner 并发时，读 [CI 变更与提速](../../../scripts/qa/README.md#ci-变更与提速--ci-change-safety)，据此选择合同检查、真实 CI 证据和停止条件。
 - 代码行为：当前代码、schema/migration 和对应测试；历史报告或聊天不能覆盖当前树。
@@ -129,14 +139,16 @@ flowchart LR
 ```mermaid
 flowchart LR
   run["执行所选<br/>检查"]
-  summary["核对结果<br/>摘要"]
+  summary{"核对结果<br/>摘要"}
   repair["定位<br/>并复验"]
   report["报告证据<br/>边界"]
 
   run --> summary
   summary -->|通过且充分| report
-  summary -->|失败或缺覆盖| repair
-  repair --> run
+  summary -->|失败或缺覆盖且本轮可处理| repair
+  summary -->|缺环境、授权或无有效结果| report
+  repair -->|根因已修或补证条件就绪| run
+  repair -->|仍有阻断| report
 ```
 
 - `run` [执行所选检查](#test-node-gate)
@@ -150,12 +162,12 @@ flowchart LR
   - 完成标准：非零执行且无意外跳过；成功、失败、未验证清楚分开。
   - 失败处理：缺 summary、零测试或意外 skip 不算通过，先查选择范围、运行器与环境。
 - `repair` [定位并复验](#test-workflow)
-  - 前置条件：存在失败、缺覆盖、新改动或未解决风险。
+  - 前置条件：存在失败、缺覆盖、新改动或未解决风险，且本轮可以推进对应修复或补证。
   - 具体操作：区分代码、测试、环境和数据问题，修根因后按受影响范围复验；DOM 断言只输出有界的文本、属性或布尔值。
   - 完成标准：复验解决对应失败，未通过项仍保留，未扩成无关全量重跑。
   - 失败处理：不放宽断言、删用例、序列化巨大 DOM 对象或原样重跑隐藏失败。
 - `report` [报告证据边界](#test-output)
-  - 前置条件：相关结果与覆盖范围已核清。
+  - 前置条件：相关结果与覆盖已核清，或无法取证的具体原因已确认。
   - 具体操作：报告实际命令、验证形态、执行数量、环境与未执行原因；区分本地、远端 CI、制品、目标运行、恢复和客户验收。
   - 完成标准：结论只覆盖实际验证，盲区与最小下一步明确。
   - 失败处理：证据仍不足时报告 blocked 或 missing，不把其他层的绿色合并成完成。

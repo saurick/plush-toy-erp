@@ -32,7 +32,7 @@ import {
   workflowTaskAllowsApprovedQuantity,
   workflowTaskActionRequiresReason,
 } from '../../utils/workflowTaskActionContract.mjs'
-import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
+import { getWorkflowTaskReceiptOutcome, WORKFLOW_TASK_RECEIPT_OUTCOMES } from '../../utils/workflowTaskReceipt.mjs'
 import { retainWorkflowTaskIdentity } from '../../utils/workflowTaskIdentity.mjs'
 
 function resolveWorkflowTaskActionMode(action = '') {
@@ -51,7 +51,7 @@ function buildMobileWorkflowActionPayload({ feedback, processDecision }) {
   }
 }
 
-const MOBILE_TASK_RECEIPT_STATUSES = new Set(['confirmed', 'failed', 'unknown', 'recorded'])
+const MOBILE_TASK_RECEIPT_STATUSES = new Set(Object.values(WORKFLOW_TASK_RECEIPT_OUTCOMES))
 const MOBILE_TASK_RECEIPT_ACTIONS = new Set([
   'done',
   'blocked',
@@ -91,9 +91,8 @@ function normalizeMobileTaskReceipt(value) {
 }
 
 function recordedTaskReceipt(task, scopeKey) {
-  if (!task?.id || !isTerminalWorkflowTask(task)) return null
-  // Pending task history stays in task information until a handling result exists.
-  return normalizeMobileTaskReceipt({ status: 'recorded', task, scope_key: scopeKey })
+  const status = getWorkflowTaskReceiptOutcome({ task })
+  return status ? normalizeMobileTaskReceipt({ status, task, scope_key: scopeKey }) : null
 }
 
 function mobileTaskReceiptKey(scopeKey, task) {

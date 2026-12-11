@@ -1,5 +1,5 @@
 import { openMobileListSearch } from './mobileListSearchActions.mjs'
-import { applyDateFilter, dateFilterButton, manualDateInputs, openDateFilter, visibleCalendarDays } from './dateFilterActions.mjs'
+import { applyDateFilter, assertDateFilterPanelFits, dateFilterButton, manualDateInputs, openDateFilter, visibleCalendarDays } from './dateFilterActions.mjs'
 import { chooseSelectOption } from './selectControlActions.mjs'
 import { createMobileProgressScenarios } from './mobileProgressScenarios.mjs'
 import { createBusinessProgressScenarios } from './businessProgressScenarios.mjs'
@@ -579,6 +579,7 @@ export function createFilterConflictScenarios(deps) {
       await openFilters()
       assert.equal(await trigger.getAttribute('aria-label'), '筛选，已应用 1 项')
       const dates = await openDateFilter(page, filters)
+      await assertDateFilterPanelFits(page, dates)
       const types = dates.getByRole('group', { name: '日期类型', exact: true })
       const start = dateFilterButton(types, '计划开始')
       const end = dateFilterButton(types, '计划结束')
@@ -636,7 +637,7 @@ export function createFilterConflictScenarios(deps) {
       await openDateFilter(page, filters)
       assert.equal(await end.getAttribute('aria-pressed'), 'true')
       assert.equal(await dates.locator('.erp-filter-date-days:visible').count(), 1)
-      assert.equal(await dates.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), true)
+      await assertDateFilterPanelFits(page, dates)
       await assertNoHorizontalOverflow(page, '生产订单日期筛选窄屏')
       await page.screenshot({ path: path.join(outputDir, 'production-order-date-type-filter-narrow.png') })
       await dateFilterButton(dates, '近 30 天').click()

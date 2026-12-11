@@ -15,9 +15,9 @@
       "order": 1,
       "description": "后台账号、RBAC、客户配置版本及其运行时投影。",
       "references": [
-        "docs/product/配置与权限策略.md",
-        "docs/roles/角色权限矩阵.md",
-        "docs/product/多甲方角色能力与流程编排.md"
+        "docs/architecture/配置与权限策略.md",
+        "docs/business/roles/角色权限矩阵.md",
+        "docs/business/roles/多甲方角色能力与流程编排.md"
       ]
     },
     {
@@ -30,7 +30,7 @@
         "docs/architecture/客户供应商主数据评审.md",
         "docs/architecture/产品款号物料清单边界评审.md",
         "docs/architecture/生产工艺路线与在制品边界评审.md",
-        "docs/product/业务数据生命周期与页面动作规则.md"
+        "docs/business/业务数据生命周期与页面动作规则.md"
       ]
     },
     {
@@ -42,7 +42,7 @@
       "references": [
         "docs/architecture/主数据源单据事实边界评审.md",
         "docs/architecture/订单采购边界评审.md",
-        "docs/product/业务数据生命周期与页面动作规则.md"
+        "docs/business/业务数据生命周期与页面动作规则.md"
       ]
     },
     {
@@ -52,9 +52,9 @@
       "order": 4,
       "description": "采购收退货、库存作业、批次、余额、流水、预留与质量判定。",
       "references": [
-        "docs/warehouse/仓库与品质业务.md",
+        "docs/business/warehouse/仓库与品质业务.md",
         "docs/architecture/主数据源单据事实边界评审.md",
-        "docs/product/业务数据生命周期与页面动作规则.md"
+        "docs/business/业务数据生命周期与页面动作规则.md"
       ]
     },
     {
@@ -76,9 +76,9 @@
       "order": 6,
       "description": "销售出货、财务事实、收付款、核销和红冲。",
       "references": [
-        "docs/finance/财务业务与核销.md",
+        "docs/business/finance/财务业务与核销.md",
         "docs/architecture/主数据源单据事实边界评审.md",
-        "docs/product/业务数据生命周期与页面动作规则.md"
+        "docs/business/业务数据生命周期与页面动作规则.md"
       ]
     },
     {
@@ -89,8 +89,8 @@
       "description": "ProcessRuntime、Workflow task、协同状态、运行标记、审计和跨业务附件证据。",
       "references": [
         "docs/architecture/状态工作流事实边界.md",
-        "docs/workflow/业务与协同流程地图.md",
-        "docs/observability/日志链路追踪与审计.md",
+        "docs/business/workflow/业务与协同流程地图.md",
+        "docs/engineering/observability/日志链路追踪与审计.md",
         "docs/architecture/业务附件证据边界评审.md"
       ]
     }
@@ -367,33 +367,33 @@
     },
     {
       "name": "help_feedbacks",
-      "title": "帮助章节纠错",
+      "title": "帮助章节历史纠错",
       "domain": "account-access-config",
       "kind": "SourceDocument",
-      "purpose": "保存员工对可读章节的纠错、所读版本和维护人员处理回复。",
-      "boundary": "纠错提交不改变正式手册、企业补充或业务规则；普通员工只查看本人记录。",
-      "lifecycle": "提交后保留来源快照，维护人员可追加一次处理回复，不提供删除。",
-      "writeBoundary": "HelpContentUsecase 校验阅读范围与维护资格，repository 保存当前账号身份和幂等请求。"
+      "purpose": "留存员工对章节的纠错、所读版本和维护回复。",
+      "boundary": "保留企业资料并受数据库恢复及访问权限约束。",
+      "lifecycle": "随所属部署备份恢复。",
+      "writeBoundary": "现行产品无读写接口，历史查阅走受控隔离恢复。"
     },
     {
       "name": "help_supplement_revisions",
-      "title": "企业补充修订记录",
+      "title": "企业补充历史修订",
       "domain": "account-access-config",
       "kind": "Fact",
-      "purpose": "不可变保存每次草稿保存、发布和历史恢复的正文、说明、来源身份及操作者。",
-      "boundary": "它是企业说明的版本与审计记录，不覆盖正式产品文档或业务事实。",
-      "lifecycle": "只追加；恢复历史新建草稿记录，发布显式切换当前版本。",
-      "writeBoundary": "HelpContentUsecase 授权，repository 在当前版本 CAS 事务内追加；Ent hook 拒绝更新和删除。"
+      "purpose": "留存原草稿、发布和恢复操作的不可变记录、正文、说明、来源身份及操作者。",
+      "boundary": "修订用于核对企业资料版本和审计历史。",
+      "lifecycle": "依原版本保留，随所属部署备份恢复。",
+      "writeBoundary": "现行产品无读写接口；原 Ent hook 继续拒绝更新和删除。"
     },
     {
       "name": "help_supplements",
-      "title": "章节企业补充",
+      "title": "章节企业补充归档",
       "domain": "account-access-config",
       "kind": "Config",
-      "purpose": "保存章节的当前草稿、并发版本和已发布修订指向。",
-      "boundary": "正文继承原章节阅读范围，正式文档仍由产品来源生成；阅读接口不暴露草稿。",
-      "lifecycle": "编辑保存草稿，发布后进入阅读、搜索和下载；清空发布可撤下展示，历史保留。",
-      "writeBoundary": "仅经 HelpContentUsecase 和 repository 的版本检查事务写入，不提供通用删除。"
+      "purpose": "留存章节的最后草稿、版本和已发布修订指向。",
+      "boundary": "原章节身份及发布关系随所属部署保全。",
+      "lifecycle": "随数据库备份恢复。",
+      "writeBoundary": "现行产品无读写接口，历史查阅走受控隔离恢复。"
     },
     {
       "name": "inventory_balances",
@@ -842,6 +842,17 @@
       "boundary": "marker 不是业务配置、migration 状态或部署成功证据，payload 不保存密码和 token。",
       "lifecycle": "创建后不可修改、不可删除，同一 marker_key 唯一。",
       "writeBoundary": "受控 bootstrap、demo 角色初始化等运行管理流程写入。"
+    },
+    {
+      "name": "sales_order_delivery_changes",
+      "title": "销售订单余量改期",
+      "domain": "sales-purchase",
+      "kind": "SourceDocument",
+      "purpose": "保存销售订单明细改期申请及办理结果，确认后作为待交余量的当前交期依据。",
+      "boundary": "确认量来自有效出货。原订单计划、已出货事实、BOM、数量和报价各自保留独立真源。",
+      "lifecycle": "每条明细同时只有一条待确认申请，申请内容只读，确认人一次性记录办理结果。历史保留。",
+      "writeBoundary": "SalesOrderUsecase 通过同一订单与明细锁提交和确认。",
+      "sensitiveFields": ["customer_evidence", "reason"]
     },
     {
       "name": "sales_order_items",

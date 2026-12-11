@@ -44,12 +44,13 @@ test('岗位实际菜单沿用四区导航，财务多页面合并且默认入�
         { path: path('invoices'), effective: true },
         { path: path('receivables'), effective: false },
         { path: '/erp/print-center', effective: true },
+        { path: '/erp/system/audit-logs', effective: true },
       ],
     },
   })
   assert.deepEqual(
     result.sections.map((section) => section.title),
-    ['工作中心', '业务模块', '工具与查询', '系统与帮助']
+    ['工作中心', '业务模块', '工具与查询', '系统管理']
   )
   const finance = result.sections.find(
     (section) => section.key === 'business'
@@ -63,7 +64,7 @@ test('岗位实际菜单沿用四区导航，财务多页面合并且默认入�
     false
   )
   assert.equal(result.pages.some((item) => item.path === '/erp/history'), false)
-  assert.ok(result.pages.some((item) => item.path === '/erp/help-center'))
+  assert.ok(!result.pages.some((item) => item.path === '/erp/help-center'))
 })
 
 test('岗位菜单不显示仅路由入口，权限收窄后移除整个无权模块', () => {

@@ -9,7 +9,6 @@ export const ROLE_NAVIGATION_MODES = Object.freeze({
   RECOMMENDED: 'recommended',
   CUSTOM: 'custom',
 })
-const HELP_CENTER_PATH = '/erp/help-center'
 const HISTORY_RECORDS_PATH = '/erp/history'
 const DASHBOARD_PATHS = Object.freeze([
   '/erp/dashboard',
@@ -20,7 +19,6 @@ const DASHBOARD_PATH_SET = new Set(DASHBOARD_PATHS)
 const RESERVED_PATH_SET = new Set([
   ...DASHBOARD_PATHS,
   HISTORY_RECORDS_PATH,
-  HELP_CENTER_PATH,
 ])
 
 function normalizeSectionIdentity(value = '') {
@@ -353,9 +351,7 @@ export function buildRoleGuidedNavigation({
   sections.forEach((section) => {
     section.items.forEach((item) => addSecondaryPath(item.path))
   })
-  for (const path of [HISTORY_RECORDS_PATH, HELP_CENTER_PATH]) {
-    if (itemByPath.has(path)) secondaryPaths.push(path)
-  }
+  if (itemByPath.has(HISTORY_RECORDS_PATH)) secondaryPaths.push(HISTORY_RECORDS_PATH)
   const rawSecondaryItems = secondaryPaths.map((path) => itemByPath.get(path))
   const secondarySections = buildRoleGuidedSecondarySections(rawSecondaryItems)
   const secondaryItems = rawSecondaryItems

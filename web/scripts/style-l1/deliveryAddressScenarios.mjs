@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { chooseSelectOption, readSelectValue } from './selectControlActions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
 const fixturePath = '/__delivery-address-fixture'
@@ -298,39 +297,5 @@ export function createDeliveryAddressScenarios({
       })
     },
   }))
-  const design = {
-    name: 'delivery-address-design',
-    path: '/__dev/ui-design',
-    viewport: { width: 1440, height: 900 },
-    verify: async (page) => {
-      await page
-        .getByRole('heading', { name: '交互设计', exact: true })
-        .waitFor()
-      const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-      await frame.getByRole('button', { name: '销售管理', exact: true }).click()
-      await frame.getByRole('button', { name: '新建订单', exact: true }).click()
-      const country = frame.locator('[data-delivery-country]')
-      assert.equal(await readSelectValue(country), '中国')
-      await chooseSelectOption(frame
-        .locator('[data-delivery-region]'), '上海市浦东新区')
-      await frame.locator('[data-form-field="address"]').fill('样例街 8 号')
-      await chooseSelectOption(country, '美国')
-      assert.equal(await frame.locator('[data-delivery-region]').count(), 0)
-      assert.equal(
-        await frame.locator('[data-form-field="address"]').inputValue(),
-        ''
-      )
-      await frame.locator('[data-form-field="address"]').fill(address)
-      assert.equal(
-        await frame.locator('[data-form-field="address"]').inputValue(),
-        address
-      )
-      await waitForFiniteAnimations(page)
-      await page.screenshot({
-        path: `${outputDir}/delivery-address-design.png`,
-        fullPage: true,
-      })
-    },
-  }
-  return [...pages, ...roundTrip, design]
+  return [...pages, ...roundTrip]
 }

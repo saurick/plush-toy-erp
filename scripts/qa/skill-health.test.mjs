@@ -332,7 +332,7 @@ test("skill health: CLI validates an explicit root from another working director
 
 test("skill health: machine-consumed validation keys have one formal source", async () => {
   const [strategy, testSkill, capabilitySkill] = await Promise.all([
-    readFile(path.join(ROOT, "docs/product/自动化测试策略.md"), "utf8"),
+    readFile(path.join(ROOT, "docs/engineering/testing/自动化测试策略.md"), "utf8"),
     readFile(
       path.join(ROOT, ".agents/skills/plush-test-governance/SKILL.md"),
       "utf8",

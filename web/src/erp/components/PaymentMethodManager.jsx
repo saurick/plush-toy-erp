@@ -1,7 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { LeftOutlined, PlusOutlined, ReloadOutlined, RightOutlined } from '@ant-design/icons'
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Input, Space, Spin, Tooltip, Typography } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
+import { AppAdjacentPagination } from '@/common/components/pagination/AppPagination'
 import SearchInput from '@/common/components/SearchInput.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import { getActionErrorMessage } from '../../common/utils/errorMessage.js'
@@ -154,6 +155,7 @@ export default function PaymentMethodManager({ onClose, onChanged, onCreated, in
     refresh()
   }, '删除付款方式')
   const cancelEditor = () => { setEditor(null); setActionError('') }
+  const changePage = (nextOffset) => setOffsets((previous) => ({ ...previous, [view]: nextOffset }))
   const editorField = editor ? <Input id={editorId} aria-label={editor.item ? '修改名称' : '新增名称'} ref={editorInput} maxLength={128} disabled={busy} status={actionError ? 'error' : undefined} value={editor.name} placeholder="输入付款方式名称" onChange={(event) => setEditor((previous) => ({ ...previous, name: event.target.value }))} onPressEnter={(event) => { if (!event.nativeEvent?.isComposing) { event.preventDefault(); saveEditor() } }} /> : null
   const editorSubmitLabel = editor?.item ? '保存名称' : onCreated ? '新增并选用' : '保存'
   const editorActions = <Space><Button aria-label="取消" disabled={busy} onClick={cancelEditor}>取消</Button><Button aria-label={editorSubmitLabel} type="primary" loading={busy} onClick={saveEditor}>{editorSubmitLabel}</Button></Space>
@@ -176,16 +178,18 @@ export default function PaymentMethodManager({ onClose, onChanged, onCreated, in
     <div key="delete" className="erp-payment-method-manager__footer"><Typography.Text type="secondary">确认删除未使用项</Typography.Text><Space><Button aria-label="取消" disabled={busy} onClick={() => { setDeleteTarget(null); setActionError('') }}>取消</Button><Button aria-label="确认删除" danger loading={busy} onClick={() => remove(deleteTarget)}>确认删除</Button></Space></div>
   ) : (
     <div key="catalogue" className="erp-payment-method-manager__footer">
-      <div className="erp-payment-method-manager__footer-meta">
-        <Typography.Text type="secondary">{showPager ? '本页' : '共'} {current.items.length} 项</Typography.Text>
-        {showPager ? (
-          <Space className="erp-payment-method-manager__pager" aria-label="付款方式分页">
-            <Tooltip title="上一页" trigger={['hover', 'focus']}><Button aria-label="上一页" icon={<LeftOutlined />} disabled={navigationLocked || loading || offset === 0} onClick={() => setOffsets((previous) => ({ ...previous, [view]: Math.max(0, offset - PAGE_SIZE) }))} /></Tooltip>
-            <span className="erp-payment-method-manager__page">第 {Math.floor(offset / PAGE_SIZE) + 1} 页</span>
-            <Tooltip title="下一页" trigger={['hover', 'focus']}><Button aria-label="下一页" icon={<RightOutlined />} disabled={navigationLocked || loading || Boolean(readError) || !current.hasMore} onClick={() => setOffsets((previous) => ({ ...previous, [view]: offset + PAGE_SIZE }))} /></Tooltip>
-          </Space>
-        ) : null}
-      </div>
+      <AppAdjacentPagination
+        label="付款方式分页"
+        statusText={`本页 ${current.items.length} 项`}
+        previous={showPager ? {
+          disabled: navigationLocked || loading || offset === 0,
+          onClick: () => changePage(offset - PAGE_SIZE),
+        } : undefined}
+        next={showPager ? {
+          disabled: navigationLocked || loading || Boolean(readError) || !current.hasMore,
+          onClick: () => changePage(offset + PAGE_SIZE),
+        } : undefined}
+      />
       <Space wrap className="erp-payment-method-manager__footer-actions">
         {creationDraft !== null ? <Button type="link" disabled={navigationLocked} onClick={returnToCreate}>返回新增</Button> : null}
         <Button aria-label={onCreated ? '返回填写' : '关闭'} disabled={busy} onClick={onClose}>{onCreated ? '返回填写' : '关闭'}</Button>

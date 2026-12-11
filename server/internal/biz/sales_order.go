@@ -88,6 +88,7 @@ type SalesOrder struct {
 }
 
 type SalesOrderItem struct {
+	SalesOrderDeliveryCommitment
 	ID                        int
 	SalesOrderID              int
 	LineNo                    int

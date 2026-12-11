@@ -246,7 +246,7 @@ test('真实账款可进入所选记录详情，切换财务页签取消未完�
   assert(!document.querySelector('[data-finance-trace]'))
 })
 
-test('财务口径保留业务规则与月结示例，移除测试引用', async (t) => {
+test('财务口径默认展示六张图解，专题保留正式规则与可查依据', async (t) => {
   const harness = await createReactTestHarness(t)
   const { default: Rules } = await import('./FinanceRulesView.jsx')
   const selected = []
@@ -261,6 +261,10 @@ test('财务口径保留业务规则与月结示例，移除测试引用', async
         })
       )
     )
+  await render(null)
+  const cards = [...harness.container.querySelectorAll('[data-finance-rule-card]')]
+  assert.deepEqual(cards.map((card) => card.getAttribute('aria-label')), ['来源与金额', '采购差额', '月结到期日', '期间对账', '取消、冲销与退款', '责任与凭据'])
+  await harness.act(() => cards[2].click())
   await render('terms')
   assert(harness.container.textContent.includes('2026-11-30'))
   assert(harness.container.textContent.includes('到期时间以服务端冻结记录为准'))
@@ -275,19 +279,21 @@ test('财务口径保留业务规则与月结示例，移除测试引用', async
     (node) => node.textContent === '责任与凭据'
   )
   await harness.act(() => option.click())
-  assert.deepEqual(selected, ['permissions'])
+  assert.deepEqual(selected, ['terms', 'permissions'])
   await render('permissions')
   const { FINANCE_RULES } = await import('../../config/devFinanceWorkbench.mjs')
   for (const rule of FINANCE_RULES) {
     await render(rule.key)
+    const detail = harness.container.querySelector(`[data-finance-rule-detail="${rule.key}"] details`)
+    assert.equal(detail.open, false)
     for (const [label, value] of rule.facts) {
-      assert(harness.container.textContent.includes(label))
-      assert(harness.container.textContent.includes(value))
+      assert(detail.textContent.includes(label))
+      assert(detail.textContent.includes(value))
     }
     assert.equal(harness.container.querySelector('[data-source-reference]'), null)
     assert(!/Test[A-Z]|规则依据与验证/u.test(harness.container.textContent))
   }
   await render('')
-  assert(harness.container.textContent.includes('请选择财务口径'))
+  assert(harness.container.querySelector('[data-finance-rule-overview]'))
   assert(!harness.container.querySelector('.erp-workbench-facts'))
 })

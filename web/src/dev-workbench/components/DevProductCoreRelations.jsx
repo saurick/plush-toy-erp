@@ -79,6 +79,7 @@ export default function DevProductCoreRelations({ capability, capabilities }) {
                 <Space wrap>
                   <DevReadingLink to={chain.definitionURL} fromLabel="产品能力">{chain.label}</DevReadingLink>
                   <DevReadingLink to={chain.evidenceURL} fromLabel="产品能力" aria-label={`${chain.label}实测报告`}>实测报告</DevReadingLink>
+                  {chain.nodes.map((node) => <DevReadingLink key={node.key} to={node.url} fromLabel="产品能力">{node.label}</DevReadingLink>)}
                 </Space>
               </li>
             ))}

@@ -7,11 +7,12 @@ import { normalizeAPIOrigin } from '../scripts/local-runtime-preflight-core.mjs'
 import { resolveDevBrowserLaunchEnv, shouldSuppressDevBrowser } from './scripts/openDevBrowser.js'
 import { resolveERPHMRClientPort, resolveWorkbenchDevPort } from './scripts/localPort.mjs'
 import { DEV_ERP_PERMISSION_ROUTE, devERPFrontendURL } from './src/dev-workbench/config/devRoutes.mjs'
+import { ERP_DESIGN_PREVIEW_DOCUMENT } from './src/dev-workbench/config/devERPDesignPreview.mjs'
 import { createDevDocsMetadataPlugin } from './vite.docs.mjs'
 import { workbenchBuildIdentityPlugin } from './vite.workbench-identity.mjs'
+import { createERPDesignPreviewPagePlugin } from './dev-server/erpDesignPreviewPage.mjs'
 import {
   DEV_WORKBENCH_PLUGIN_MODULE,
-  createDevArchiveMarkdownAssets,
   createDevBrowserPolicy,
   createDevLinkedDependencyAssets,
   createDevLocalhostOriginNormalizer,
@@ -79,7 +80,10 @@ function createLocalWorkbenchPagePlugin(erpWebPort, isDevWorkbenchRequest) {
 }
 
 async function createLocalWorkbenchConfig(mode, command) {
-  const { createDevWorkbenchServePlugins, normalizeDevHttpsOrigin, isDevWorkbenchRequest } = await import(DEV_WORKBENCH_PLUGIN_MODULE)
+  const {
+    createDevWorkbenchServePlugins,
+    normalizeDevHttpsOrigin, isDevWorkbenchRequest,
+  } = await import(DEV_WORKBENCH_PLUGIN_MODULE)
   const ports = loadDevPorts(projectRoot)
   const port = resolveWorkbenchDevPort(ports, process.env.ERP_VITE_PORT)
   const erpWebPort = ports.auxStart
@@ -101,9 +105,9 @@ async function createLocalWorkbenchConfig(mode, command) {
       createDevLocalhostOriginNormalizer(port),
       createDevResolvedPortGuard(port),
       createDevLinkedDependencyAssets(),
-      createDevArchiveMarkdownAssets(),
       createDevDocsMetadataPlugin(),
       react(),
+      createERPDesignPreviewPagePlugin(),
       ...createDevWorkbenchServePlugins({
         command,
         mode,
@@ -134,7 +138,7 @@ async function createLocalWorkbenchConfig(mode, command) {
         '/templates': { target: apiOrigin, changeOrigin: true },
       },
     },
-    optimizeDeps: { entries: ['workbench.html'] },
+  optimizeDeps: { entries: ['workbench.html', ERP_DESIGN_PREVIEW_DOCUMENT.slice(1)] },
   }
 }
 
@@ -150,7 +154,7 @@ const artifactConfig = {
     sourcemap: false,
     reportCompressedSize: false,
     rollupOptions: {
-      input: entry,
+      input: [entry, path.join(root, ERP_DESIGN_PREVIEW_DOCUMENT)],
       output: {
         // The authenticated server exposes this one icon before login.
         assetFileNames: (asset) => asset.names.includes('favicon-dev.svg')

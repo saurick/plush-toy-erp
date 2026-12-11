@@ -73,6 +73,7 @@ import (
 	"server/internal/data/model/ent/runtimeauditevent"
 	"server/internal/data/model/ent/runtimemarker"
 	"server/internal/data/model/ent/salesorder"
+	"server/internal/data/model/ent/salesorderdeliverychange"
 	"server/internal/data/model/ent/salesorderitem"
 	"server/internal/data/model/ent/shipment"
 	"server/internal/data/model/ent/shipmentitem"
@@ -218,6 +219,7 @@ func checkColumn(t, c string) error {
 			runtimeauditevent.Table:                  runtimeauditevent.ValidColumn,
 			runtimemarker.Table:                      runtimemarker.ValidColumn,
 			salesorder.Table:                         salesorder.ValidColumn,
+			salesorderdeliverychange.Table:           salesorderdeliverychange.ValidColumn,
 			salesorderitem.Table:                     salesorderitem.ValidColumn,
 			shipment.Table:                           shipment.ValidColumn,
 			shipmentitem.Table:                       shipmentitem.ValidColumn,

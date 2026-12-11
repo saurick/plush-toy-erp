@@ -1,12 +1,74 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { extractMarkdownHeadings } from '../../common/components/markdown/anchors.mjs'
+import { buildDevDocsApiReading, DEV_DOCS_API_FIELDS_ID } from './devDocsApiReading.mjs'
 
 import {
   buildDevDocsChapterOutline,
   buildDevDocsLocation,
+  resolveDevDocsBookmark,
   resolveDevDocsMarkdownHref,
   resolveDevDocsReadingHeading,
 } from './devDocsNavigation.mjs'
+
+test('旧书签只允许跳到已收录的正式章节，保留目录查询与未知地址反馈', () => {
+  const old = 'docs/engineering/旧页.md'
+  const documents = [
+    { path: old, bookmarks: { '': '现行.md#阅读', previous: '../design/规则.md#节点', private: '../customers/秘密.md', chain: '另一旧页.md', external: 'https://example.com/a.md' } },
+    { path: 'docs/engineering/现行.md' },
+    { path: 'docs/design/规则.md' },
+    { path: 'docs/engineering/另一旧页.md', bookmarks: { '': '现行.md' } },
+  ]
+  assert.deepEqual(resolveDevDocsBookmark(documents, old), { path: 'docs/engineering/现行.md', headingId: '阅读' })
+  const target = resolveDevDocsBookmark(documents, old, 'previous')
+  assert.deepEqual(target, { path: 'docs/design/规则.md', headingId: '节点' })
+  assert.equal(new URLSearchParams(buildDevDocsLocation({ search: '?library=all', ...target }).search).get('library'), 'all')
+  for (const anchor of ['missing', 'private', 'chain', 'external']) {
+    assert.equal(resolveDevDocsBookmark(documents, old, anchor), null)
+  }
+})
+
+test('API 阅读按正式原文重组，保留跨方法的重复章节锚点和完整字节', () => {
+  const source = readFileSync(new URL('../../../../server/docs/api.md', import.meta.url), 'utf8')
+  const reader = buildDevDocsApiReading(source)
+  assert(reader)
+  const sections = [...new Set(reader.byAnchor.values())]
+  assert.equal(sections.map((section) => section.source).join('\n') === source, true)
+  const headings = extractMarkdownHeadings(source, [1, 2, 3, 4, 5, 6])
+  assert(headings.every((heading) => reader.byAnchor.has(heading.id)))
+
+  const section = reader.byAnchor.get('过账采购收货-purchasepost_purchase_receipt')
+  assert(section?.method)
+  assert(section.source.includes('result.data.purchase_receipt.items[].quantity'))
+  assert(!section.source.includes('过账采购收货调整'))
+  assert.equal(section.domain.id, '采购收货与退货-purchase')
+  assert.equal(reader.byAnchor.get(section.headings[1].id), section)
+  const duplicate = section.headings.find((heading) => heading.title === '返回结果')
+  assert.match(duplicate.id, /^返回结果-\d+$/u)
+  assert.equal(reader.byAnchor.get(duplicate.id), section)
+  const { chapters, locationByHeadingId } = buildDevDocsChapterOutline(reader.headings, reader.headings[0].id, {
+    deepChapterId: DEV_DOCS_API_FIELDS_ID,
+    deepSectionLevel: 4,
+  })
+  assert(chapters.find((chapter) => chapter.heading.id === DEV_DOCS_API_FIELDS_ID).sections.some((method) => method.id === section.heading.id))
+  assert.deepEqual(locationByHeadingId.get(duplicate.id), { chapterId: DEV_DOCS_API_FIELDS_ID, tocHeadingId: section.heading.id })
+})
+
+test('API 分段时把正文锚点与同一方法保留，不将代码示例当标题', () => {
+  const source = [
+    '# API', '', '## 统一入口', '', '## 全量接口字段合同 / RPC Field Contracts', '',
+    '<a id="old-inbound-target"></a>', '#### 过账 `inventory.post`', '',
+    '```md', '#### 代码片段标题', '```', '', '##### 返回结果', '', '#### 查询 `inventory.get`', '', '##### 返回结果',
+  ].join('\r\n')
+  const reader = buildDevDocsApiReading(source)
+  const method = reader.byAnchor.get('old-inbound-target')
+  assert(method.source.startsWith('<a id="old-inbound-target"></a>\r\n####'))
+  assert.equal(reader.byAnchor.get('返回结果'), method)
+  assert.equal(reader.byAnchor.get('返回结果-1').heading.title, '查询 inventory.get')
+  assert(!reader.byAnchor.has('代码片段标题'))
+  assert.equal(reader.methods.length, 2)
+})
 
 test('buildDevDocsChapterOutline: 列出两级标题，深层标题沿用最近的目录项', () => {
   const headings = [
@@ -137,8 +199,8 @@ test('buildDevDocsLocation: 同步 path、保留其他 query 并按需清理 has
 test('resolveDevDocsMarkdownHref: 解析同文档和相对 Markdown 深链', () => {
   assert.deepEqual(
     resolveDevDocsMarkdownHref(
-      '当前真源与交接顺序.md#前端入口',
-      'docs/项目治理地图.md'
+      '../当前真源与交接顺序.md#前端入口',
+      'docs/engineering/项目治理地图.md'
     ),
     {
       path: 'docs/当前真源与交接顺序.md',
@@ -150,8 +212,8 @@ test('resolveDevDocsMarkdownHref: 解析同文档和相对 Markdown 深链', () 
     { path: 'AGENTS.md', headingId: '' }
   )
   assert.deepEqual(
-    resolveDevDocsMarkdownHref('#维护规则', 'docs/项目治理地图.md'),
-    { path: 'docs/项目治理地图.md', headingId: '维护规则' }
+    resolveDevDocsMarkdownHref('#维护规则', 'docs/engineering/项目治理地图.md'),
+    { path: 'docs/engineering/项目治理地图.md', headingId: '维护规则' }
   )
 })
 
@@ -163,6 +225,6 @@ test('resolveDevDocsMarkdownHref: 站外、站内路由和非 Markdown 链接保
     '/erp/dashboard',
     './image.png',
   ]) {
-    assert.equal(resolveDevDocsMarkdownHref(href, 'docs/项目治理地图.md'), null)
+    assert.equal(resolveDevDocsMarkdownHref(href, 'docs/engineering/项目治理地图.md'), null)
   }
 })

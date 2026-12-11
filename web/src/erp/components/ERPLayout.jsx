@@ -25,7 +25,6 @@ import {
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   PrinterOutlined,
-  QuestionCircleOutlined,
   ReloadOutlined,
   SafetyCertificateOutlined,
   ScheduleOutlined,
@@ -200,7 +199,6 @@ const navIconRegistry = {
   'permission-center': <SettingOutlined aria-hidden />,
   'system-audit-logs': <FileSearchOutlined aria-hidden />,
   'history-records': <HistoryOutlined aria-hidden />,
-  'help-center': <QuestionCircleOutlined aria-hidden />,
 }
 
 const productCoreReviewFallbackByPageKey = {
@@ -312,7 +310,6 @@ const SELF_CONTAINED_PAGE_HEAD_PATHS = new Set([
   '/erp/system/permissions',
   '/erp/system/audit-logs',
   '/erp/history',
-  '/erp/help-center',
 ])
 const BUSINESS_PAGE_HEAD_PATH_PREFIXES = [
   '/erp/master/',
@@ -541,7 +538,6 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
   )
   const currentEntry = currentNavigationEntry.entry
   const currentPageRequiresConfiguredCustomerRuntime =
-    currentEntry?.access !== 'authenticated' &&
     resolveEffectiveSessionPageAccess(
       adminProfile,
       currentNavigationEntry.pageKey
@@ -897,8 +893,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     return [
       ...businessSections,
       ...buildSectionsByAccess((item) =>
-        item.access === 'authenticated' ||
-        (item.access === 'history' && historyAvailable)
+        item.access === 'history' && historyAvailable
       ),
     ]
   }, [
@@ -1006,9 +1001,6 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
       return !profileLoading && !visibleSections.some((section) =>
         section.items.some((item) => item.path === currentEntry.path)
       )
-    }
-    if (currentEntry?.access === 'authenticated') {
-      return false
     }
     if (shouldUseProductCoreNavigation) {
       return currentNavigationEntry.matched !== true
@@ -1772,6 +1764,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
       </ERPPageActionsContext.Provider>
       <ERPThemeToggle
         variant="dialog"
+        showListOperationLayout
         open={appearanceOpen}
         onOpenChange={setAppearanceOpen}
         afterClose={() => accountTriggerRef.current?.focus({ preventScroll: true })}

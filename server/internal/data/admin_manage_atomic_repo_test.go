@@ -395,7 +395,7 @@ func TestAdminManageRepoERPColumnOrdersPreserveOtherModules(t *testing.T) {
 
 func TestAdminManageRepoERPAppearanceDefaultsAndSavedChoices(t *testing.T) {
 	fx := newAdminManageAtomicFixture(t)
-	wantDefault := biz.AdminERPAppearance{ThemeMode: "system", Accent: "blue", Density: "compact", TableLines: "grid", FormDisplay: "all"}
+	wantDefault := biz.AdminERPAppearance{ThemeMode: "system", Accent: "blue", Density: "compact", TableLines: "grid", FormDisplay: "all", ListOperationLayout: "top"}
 	created, err := fx.repo.CreateAdminWithAudit(fx.ctx, &biz.AdminCreateCommand{
 		OperatorID: fx.operator.ID,
 		Admin: &biz.AdminCreate{
@@ -413,11 +413,12 @@ func TestAdminManageRepoERPAppearanceDefaultsAndSavedChoices(t *testing.T) {
 	}
 	for _, appearance := range []biz.AdminERPAppearance{
 		wantDefault,
-		{ThemeMode: "dark", Accent: "teal", Density: "compact", TableLines: "grid", FormDisplay: "section"},
-		{ThemeMode: "system", Accent: "blue", Density: "standard", TableLines: "simple", FormDisplay: "all"},
+		{ThemeMode: "dark", Accent: "teal", Density: "compact", TableLines: "grid", FormDisplay: "section", ListOperationLayout: "side"},
+		{ThemeMode: "system", Accent: "blue", Density: "standard", TableLines: "simple", FormDisplay: "all", ListOperationLayout: "top"},
 	} {
 		patch := biz.AdminERPAppearancePatch{
 			ThemeMode: &appearance.ThemeMode, Accent: &appearance.Accent, Density: &appearance.Density, TableLines: &appearance.TableLines, FormDisplay: &appearance.FormDisplay,
+			ListOperationLayout: &appearance.ListOperationLayout,
 		}
 		if err := fx.repo.UpdateAdminERPAppearance(fx.ctx, fx.target.ID, patch); err != nil {
 			t.Fatal(err)
@@ -447,8 +448,8 @@ func TestAdminManageRepoERPAppearancePreservesColumnsAndAccountIsolation(t *test
 	if err := fx.repo.UpdateAdminERPColumnOrder(fx.ctx, fx.target.ID, "customers", []string{"name", "status"}, []string{"status"}); err != nil {
 		t.Fatal(err)
 	}
-	mode, color, density, tableLines := "dark", "purple", "compact", "grid"
-	if err := fx.repo.UpdateAdminERPAppearance(fx.ctx, fx.target.ID, biz.AdminERPAppearancePatch{ThemeMode: &mode, Accent: &color, Density: &density, TableLines: &tableLines}); err != nil {
+	mode, color, density, tableLines, layout := "dark", "purple", "compact", "grid", "side"
+	if err := fx.repo.UpdateAdminERPAppearance(fx.ctx, fx.target.ID, biz.AdminERPAppearancePatch{ThemeMode: &mode, Accent: &color, Density: &density, TableLines: &tableLines, ListOperationLayout: &layout}); err != nil {
 		t.Fatal(err)
 	}
 	color = "green"
@@ -459,7 +460,7 @@ func TestAdminManageRepoERPAppearancePreservesColumnsAndAccountIsolation(t *test
 		t.Fatal(err)
 	}
 	stored := decodeAdminERPPreferences(fx.client.AdminUser.GetX(fx.ctx, fx.target.ID).ErpPreferences)
-	if stored.Appearance != (biz.AdminERPAppearance{ThemeMode: "dark", Accent: "green", Density: "compact", TableLines: "grid", FormDisplay: "all"}) ||
+	if stored.Appearance != (biz.AdminERPAppearance{ThemeMode: "dark", Accent: "green", Density: "compact", TableLines: "grid", FormDisplay: "all", ListOperationLayout: "side"}) ||
 		len(stored.ColumnOrders["customers"]) != 2 || len(stored.HiddenColumns["customers"]) != 1 ||
 		len(stored.ColumnOrders["suppliers"]) != 1 {
 		t.Fatalf("preference groups overwrote each other: %+v", stored)

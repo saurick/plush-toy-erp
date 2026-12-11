@@ -6,6 +6,9 @@ import { installRpcCallHarness } from '../../../scripts/test/rpcApiTestHarness.m
 registerJSXTestLoader()
 const attachmentApi = await import('./attachmentApi.mjs')
 const inventoryApi = await import('./inventoryApi.mjs')
+const purchaseApi = await import('./purchaseApi.mjs')
+const inventoryReadApi = await import('../../common/api/inventoryReadApi.mjs')
+const purchaseReceiptReadApi = await import('../../common/api/purchaseReceiptReadApi.mjs')
 const setRpcResponse = installRpcCallHarness(after)
 const invalidResponse = (error) => error.isInvalidResponse === true
 
@@ -66,6 +69,29 @@ test('inventory list pages preserve legitimate empty results and reject missing 
       setRpcResponse(async () => ({ data }))
       await assert.rejects(load(), invalidResponse)
     }
+  }
+})
+
+test('shared receipt reads preserve formal RPC filters, cancellation and ERP entry points', async () => {
+  assert.equal(inventoryApi.listInventoryTxns, inventoryReadApi.listInventoryTxns)
+  assert.equal(purchaseApi.listPurchaseReceipts, purchaseReceiptReadApi.listPurchaseReceipts)
+  assert.equal(purchaseApi.getPurchaseReceipt, purchaseReceiptReadApi.getPurchaseReceipt)
+
+  const { signal } = new AbortController()
+  const calls = [
+    [inventoryReadApi.listInventoryTxns, '/rpc/inventory', 'list_inventory_txns', { source_type: 'PURCHASE_RECEIPT', source_id: 7, txn_type: 'IN', limit: 20 }, { inventory_txns: [], total: 0, offset: 0, limit: 20 }],
+    [purchaseReceiptReadApi.listPurchaseReceipts, '/rpc/purchase', 'list_purchase_receipts', { keyword: 'PBR-7', limit: 20 }, { purchase_receipts: [{ id: 7 }] }],
+    [purchaseReceiptReadApi.getPurchaseReceipt, '/rpc/purchase', 'get_purchase_receipt', { id: 7 }, { purchase_receipt: { id: 7 } }],
+  ]
+  for (const [read, domain, method, params, data] of calls) {
+    setRpcResponse(async (actualMethod, actualParams, { url, init }) => {
+      assert.equal(url, domain)
+      assert.equal(actualMethod, method)
+      assert.deepEqual(actualParams, params)
+      assert.equal(init.signal, signal)
+      return { data }
+    })
+    assert.deepEqual(await read(params, { signal }), data.purchase_receipt || data)
   }
 })
 

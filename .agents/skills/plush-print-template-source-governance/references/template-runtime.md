@@ -2,6 +2,14 @@
 
 模板字段、布局、编辑、图片、分页、输出变化或执行打印窗口交互验收时读取。仅执行本次影响面相关的分支；代码块以当前任务仓库根为工作目录。
 
+<!-- dev-docs:overview -->
+
+| 工作部位 | 实现与可验证结果 |
+| --- | --- |
+| 字段和明细 | 头部字段可编辑或按真实来源带值，同类明细用可增删的共享行 |
+| 图片和页尾 | 图片进声明的槽位，超出时换行或分页，签名和备注沿原模板职责 |
+| 预览和交付 | 真实编辑动作能产生一致的预览、PDF 或打印结果，验收专用窗口用后清理 |
+
 - Product Core 默认样例应使用中性展示值；模板样例文字默认黑色，颜色/加粗是编辑能力，不是默认样式证据。
 - Product Core 默认样例不要按甲方长表塞满。若编号作业行、材料行、色卡行或合同明细行行为一致，默认只保留 2-5 条代表行；长清单、分页和性能用 fixture、页面级浏览器回归（Style L1）和 PDF 回归覆盖，不靠默认样例复制所有源行。
 
@@ -33,7 +41,7 @@
 - 复用 `printWorkspace.js`、`PrintWorkspaceShell`、existing draft / mapper helpers、engineering template data structures、scoped print CSS 和 PDF utilities。
 - editor side padding 可以为了纸面比例收紧，但不能牺牲 toolbar readability 和 paper centering。
 - 修 layout 时不要隐藏或删除正式 docs / source files；只在 runtime template 中排除 duplicate source regions，并写明原因。
-- 约束运行成本：图片与行只标准化一次，避免反复测量整页。沿用[草稿保存与恢复合同](../../../../docs/打印模板字段与编辑行为清单.md#草稿保存与恢复)：结构化草稿持久化使用 IndexedDB，窗口交接与旧草稿读取沿用现有路径，不重复保存整窗 HTML。共享行和图片模型足够时不加客户专用分支。
+- 约束运行成本：图片与行只标准化一次，避免反复测量整页。沿用[草稿保存与恢复合同](../../../../docs/design/打印模板字段与编辑行为清单.md#草稿保存与恢复)：结构化草稿持久化使用 IndexedDB，窗口交接与旧草稿读取沿用现有路径，不重复保存整窗 HTML。共享行和图片模型足够时不加客户专用分支。
 - 新增 official template 或大改模板时，更新 coverage matrix：source version、template key、mapper / view model、renderer、PDF module guard、interaction coverage 和 known blind spots。
 
 ## Window Lifecycle / 打印验收窗口管理

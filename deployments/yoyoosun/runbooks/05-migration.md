@@ -4,6 +4,8 @@
 
 ## 发布前
 
+<!-- dev-docs:overview -->
+
 1. 固定候选 commit、migration 序列、镜像和客户配置身份。
 2. 按正式数据库合同完成生成、fresh / upgrade 审计；涉及存量转换时，用已有备份在隔离目标验证已过账事实、冻结快照、历史缺值及附件恢复。
 3. 核对目标 registry 中的数据库、受控 env、Compose override、端口与串行锁。

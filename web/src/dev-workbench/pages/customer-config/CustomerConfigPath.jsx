@@ -1,12 +1,20 @@
 export function CustomerConfigPath({ label, items }) {
   return (
-    <ol className="erp-dev-customer-operation-line" aria-label={label}>
-      {items.map((item) => (
-        <li key={item.title}>
-          <strong>{item.title}</strong>
-          {item.detail ? <span>：{item.detail}</span> : null}
-        </li>
-      ))}
-    </ol>
+    <div className="erp-dev-tool-table-wrap">
+      <table className="erp-dev-tool-table erp-dev-customer-release-checklist" data-table-lines="appearance" aria-label={label}>
+        <thead>
+          <tr><th scope="col">交接项</th><th scope="col">状态</th><th scope="col">核对内容与入口</th></tr>
+        </thead>
+        <tbody>
+          {items.map(({ title, status, detail, action }) => (
+            <tr key={title}>
+              <th scope="row">{title}</th>
+              <td>{status}</td>
+              <td>{detail}{action}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }

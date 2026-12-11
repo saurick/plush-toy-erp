@@ -4,6 +4,8 @@
 
 ## 当前结论
 
+<!-- dev-docs:overview -->
+
 | 项目 | 当前状态 | 不能据此宣称 |
 | --- | --- | --- |
 | 客户配置包 | `draft`、`previewOnly=true`，可 lint 和编译受控 manifest | 已发布或已激活 |

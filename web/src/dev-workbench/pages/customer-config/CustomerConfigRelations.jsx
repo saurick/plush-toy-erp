@@ -84,7 +84,7 @@ export function CustomerConfigRelations({ route, rows, disabled }) {
             </DevReadingLink>
           ) : null}
         </Space>
-        {row.roleKey ? <p><Text type="secondary">岗位矩阵读取登记开发库。候选职责还需按所选配置和目标读回核对。</Text></p> : null}
+        {row.roleKey ? <p><Text type="secondary">岗位矩阵显示登记的标准分工。候选配置的实际效果还需按所选目标读回核对。</Text></p> : null}
       </div>
     </WorkbenchSection>
   )

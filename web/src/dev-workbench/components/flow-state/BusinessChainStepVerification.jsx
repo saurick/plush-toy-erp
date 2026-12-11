@@ -287,20 +287,20 @@ export default function BusinessChainStepVerification({
             <h3>规则依据</h3>
             <ul className="erp-dev-chain-step-verification__sources">
               <li>
-                <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/workflow/业务与协同流程地图.md', headingId: workflowRuleHeadings[chain.key] || '总图' })}>
+                <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/business/workflow/业务与协同流程地图.md', headingId: workflowRuleHeadings[chain.key] || '总图' })}>
                   查看本链业务流程与岗位规则
                 </Link>
               </li>
               {approvalKey ? (
                 <li>
-                  <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/product/配置与权限策略.md', headingId: 'customer-order-approval-policy' })}>
+                  <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/architecture/配置与权限策略.md', headingId: 'customer-order-approval-policy' })}>
                     查看审批设置与免审合同
                   </Link>
                 </li>
               ) : null}
               {involvesBom ? (
                 <li>
-                  <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/product/ui-design/交互设计说明.md', headingId: 'bom-material-selection' })}>
+                  <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/design/ui-design/交互设计说明.md', headingId: 'bom-material-selection' })}>
                     查看 BOM 材料选择规则
                   </Link>
                 </li>

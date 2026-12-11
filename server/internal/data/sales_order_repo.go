@@ -1147,7 +1147,13 @@ func (r *salesOrderRepo) UpdateSalesOrderItemStatus(ctx context.Context, id int,
 }
 
 func (r *salesOrderRepo) ListSalesOrderItems(ctx context.Context, filter biz.SalesOrderItemFilter) ([]*biz.SalesOrderItem, int, error) {
-	query := r.data.postgres.SalesOrderItem.Query().
+	snapshot, err := beginClientReadSnapshot(ctx, r.data)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer snapshot.Rollback()
+	client := snapshot.client
+	query := client.SalesOrderItem.Query().
 		Where(salesorderitem.SalesOrderID(filter.SalesOrderID))
 	if filter.LineStatus != "" {
 		query = query.Where(salesorderitem.LineStatus(filter.LineStatus))
@@ -1168,10 +1174,19 @@ func (r *salesOrderRepo) ListSalesOrderItems(ctx context.Context, filter biz.Sal
 		return nil, 0, err
 	}
 	items := entSalesOrderItemsToBiz(rows)
-	if err := populateSalesOrderItemDisplay(ctx, r.data.postgres, items); err != nil {
+	if err := populateSalesOrderItemDisplay(ctx, client, items); err != nil {
 		return nil, 0, err
 	}
-	return items, total, nil
+	if len(items) > 0 {
+		order, err := client.SalesOrder.Get(ctx, filter.SalesOrderID)
+		if err != nil {
+			return nil, 0, err
+		}
+		if err := populateSalesOrderDeliveryCommitments(ctx, client, order, items); err != nil {
+			return nil, 0, err
+		}
+	}
+	return items, total, snapshot.Commit()
 }
 
 func (r *salesOrderRepo) SaveSalesOrderWithItems(ctx context.Context, id int, in *biz.SalesOrderMutation, items []*biz.SalesOrderItemSaveMutation) (*biz.SalesOrderWithItems, error) {

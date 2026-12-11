@@ -59,7 +59,7 @@ import {
   BusinessListToolbarActions,
   useBusinessColumnOrder,
 } from '../components/business-list/BusinessListToolbarActions.jsx'
-import BusinessDetailsModal from '../components/business-list/BusinessDetailsModal.jsx'
+import SalesOrderDetailsModal from '../components/sales-orders/SalesOrderDetailsModal.jsx'
 import { salesOrderLineGroupKey } from '../utils/sourceDocumentLineGroupKeys.mjs'
 import SourceOrderLifecycleConfirmContent from '../components/business-list/SourceOrderLifecycleConfirmContent.jsx'
 import LifecycleScopeFilter from '../components/business-list/LifecycleScopeFilter.jsx'
@@ -428,6 +428,20 @@ export default function SalesOrdersPage() {
         label: '计划交付日期',
         value: formatUnixDate(item?.planned_delivery_date),
       },
+      ...(item?.latest_delivery_change_id ? [{
+        label: '当前待交交期',
+        value: item.delivery_date_requires_review
+          ? '交期待核对'
+          : [
+              item.current_delivery_date?.replaceAll('-', '/') || '未约定',
+              item.pending_delivery_change_id
+                ? '改期待确认'
+                : item.current_delivery_date && item.current_delivery_date !== item.original_delivery_date
+                  ? '余量新交期已生效'
+                  : '',
+            ].filter(Boolean).join(' · '),
+        wide: true,
+      }] : []),
       { label: '订单数量', value: item?.ordered_quantity, rowStart: true },
       { label: '船头版数量', value: item?.pre_shipment_sample_quantity },
       { label: '生产数量', value: item?.production_quantity },
@@ -1521,8 +1535,12 @@ export default function SalesOrdersPage() {
         onOpenRecord={saving ? undefined : openSalesOrderRecord}
       />
 
-      <BusinessDetailsModal
+      <SalesOrderDetailsModal
         descriptionInHelp
+        actorID={adminProfile.id}
+        mayRequestChange={canUpdateOrder}
+        mayConfirmChange={hasActionPermission(adminProfile, PermissionCode.SALES_ORDER_DELIVERY_CHANGE_CONFIRM)}
+        getUnitLabel={(id) => referenceLabel(unitOptions, id, '单位')}
         columns={orderDataColumns}
         description="查看订单摘要和完整明细；草稿且具备编辑权限时，双击会直接进入编辑。"
         lineItems={
@@ -1550,7 +1568,7 @@ export default function SalesOrdersPage() {
         record={detailOrder}
         title={`${getBusinessDocumentTitle('sales_order')}详情`}
         onClose={() => setDetailOrder(null)}
-        extraActions={
+        progressAction={
           deliveryWorkspace.enabled &&
           detailOrder && (
             <Button

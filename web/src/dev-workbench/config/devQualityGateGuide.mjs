@@ -7,7 +7,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       '先认识五个入口。日常选测、提交快照、推送范围和服务器提交，检查的对象各不相同。',
     default: 'COMMIT',
     chart:
-      'flowchart LR\n DEV["按改动选测"] --> COMMIT["提交检查"] --> PREP["推送准备"] --> PUSH["推送复核"] --> CI["服务器 CI"]\n DEV -. "需要完整诊断" .-> FULL["full / strict"]\n FULL -. "仅作本地证据" .-> LOCAL["本地回执"]\n CI --> PROOF["质量证据"]',
+      'flowchart LR\n DEV["按改动选测"] --> COMMIT["提交检查"] --> PREP["推送准备"] --> PUSH["推送复核"] --> CI["服务器 CI"]\n DEV -. "需要完整诊断" .-> FULL["full / strict"]\n FULL -. "仅作本地证据" .-> LOCAL["本地回执"]\n CI --> PROOF["质量证据"]\n class CI,PROOF diagramFocus\n class FULL,LOCAL diagramMuted',
     nodes: {
       DEV: {
         label: '按改动选测',
@@ -175,7 +175,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       '同一份暂存快照贯穿全部检查；工作区里未暂存的修复不会替代提交内容。',
     default: 'CHECK',
     chart:
-      'flowchart LR\n SCOPE["范围核对"] --> SNAP["暂存快照"] --> BASE["基础合同"] --> CHECK["按路径检查"] --> PASS{"检查通过？"}\n PASS -->|"否"| FIX["修复与重暂存"]\n PASS -->|"是"| MSG["标题检查"] --> DONE["本地提交"]\n FIX -. "再次提交" .-> SNAP',
+      'flowchart LR\n SCOPE["范围核对"] --> SNAP["暂存快照"] --> BASE["基础合同"] --> CHECK["按路径检查"] --> PASS{"检查通过？"}\n PASS failed@-.->|"否"| FIX["修复与重暂存"]\n PASS -->|"是"| MSG["标题检查"] --> DONE["本地提交"]\n FIX -. "再次提交" .-> SNAP\n class FIX diagramBranch\n class failed diagramWarningWire',
     nodes: {
       SCOPE: {
         label: '核对提交范围',
@@ -264,7 +264,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       '默认 GitLab origin/main 使用短检查；其他目标、新远端 ref、多 ref 或显式 full 走对应保守合同。',
     default: 'SHORT',
     chart:
-      'flowchart LR\n ID["代码与远端"] --> ROUTE{"目标类型"}\n ROUTE -->|"标准 main"| SHORT["短检查"]\n ROUTE -->|"非标准 / 显式 full"| SAFE["保守验证"]\n SHORT --> RECEIPT["短期回执"]\n SAFE --> RECEIPT\n RECEIPT --> HOOK["真实输入复核"] --> VALID{"回执有效？"}\n VALID -->|"是"| LIVE["实时复查"] --> SEND["继续推送"]\n VALID -->|"否"| STOP["停止并重准备"]',
+      'flowchart LR\n ID["代码与远端"] --> ROUTE{"目标类型"}\n ROUTE -->|"标准 main"| SHORT["短检查"]\n ROUTE -->|"非标准 / 显式 full"| SAFE["保守验证"]\n SHORT --> RECEIPT["短期回执"]\n SAFE --> RECEIPT\n RECEIPT --> HOOK["真实输入复核"] --> VALID{"回执有效？"}\n VALID -->|"是"| LIVE["实时复查"] --> SEND["继续推送"]\n VALID -. "否" .-> STOP["停止并重准备"]\n class STOP diagramBranch',
     nodes: {
       ID: {
         label: '核对代码与远端',
@@ -373,7 +373,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       {
         label: '↓ 发起实际 push 后：Hook 复核与放行',
         chart:
-          'flowchart LR\n HOOK["真实输入复核"] --> VALID{"回执有效？"}\n VALID -->|"是"| LIVE["实时复查"] --> SEND["继续推送"]\n VALID -->|"否"| STOP["停止并重准备"]',
+          'flowchart LR\n HOOK["真实输入复核"] --> VALID{"回执有效？"}\n VALID -->|"是"| LIVE["实时复查"] --> SEND["继续推送"]\n VALID invalid@-.->|"否"| STOP(["停止并重准备"])\n class STOP diagramBranchTerminal\n class invalid diagramWarningWire',
       },
     ],
     label: '推送准备与复核',
@@ -499,7 +499,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       {
         label: '前置检查通过后，三个阶段并行',
         chart:
-          'flowchart LR\n ENV["环境预检"] --> SECRET["密钥扫描"]\n SECRET --> SHARED["共享<br/>检查"]\n SECRET --> WEB["Web<br/>测试构建"]\n SECRET --> SERVER["Server<br/>隔离库"]\n SHARED --> JOIN["全部汇合"]\n WEB --> JOIN\n SERVER --> JOIN',
+          'flowchart LR\n ENV["环境预检"] --> SECRET["密钥扫描"]\n SECRET --> SHARED["共享<br/>检查"]\n SECRET --> WEB["Web<br/>测试构建"]\n SECRET --> SERVER["Server<br/>隔离库"]\n SHARED --> JOIN["全部汇合"]\n WEB --> JOIN\n SERVER --> JOIN\n class JOIN diagramFocus',
       },
       {
         label: '↓ 全部汇合成功后，依次执行',
@@ -591,7 +591,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       '此图解释项目编排规则。每次真正运行的 Job 依赖、排队、重试和日志，仍以 GitLab 对应流水线为准。',
     default: 'LANES',
     chart:
-      'flowchart LR\n PLAN["计划与身份"] --> KIND{"此次范围"}\n KIND -->|"仅文档"| DOC["文档检查"] --> DOCPROOF["文档 CI 结果"]\n KIND -->|"完整"| PREP["准备运行包"] --> LANES["领域执行"] --> AGG["证据聚合"] --> GATE["CI Gate"]\n LANES -. "查看机制" .-> RESOURCE["依赖与资源"]',
+      'flowchart LR\n PLAN["计划与身份"] --> KIND{"此次范围"}\n KIND -->|"仅文档"| DOC["文档检查"] --> DOCPROOF["文档 CI 结果"]\n KIND -->|"完整"| PREP["准备运行包"] --> LANES["领域执行"] --> AGG["证据聚合"] --> GATE["CI Gate"]\n LANES -. "查看机制" .-> RESOURCE["依赖与资源"]\n class AGG,GATE diagramFocus\n class RESOURCE diagramMuted',
     nodes: {
       PLAN: {
         label: '计划与源码身份',
@@ -691,7 +691,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       '失败并不是流程的空白终点。保留原因、结束精确进程、读回资源状态，才能判断接下来该修什么。',
     default: 'CLEAN',
     chart:
-      'flowchart LR\n RUN["执行检查"] --> END{"结果"}\n END -->|"正常结束"| CLEAN["清理读回"]\n END -->|"失败 / 超时 / 取消"| STOP["记录并终止"] --> CLEAN\n CLEAN --> PROOF{"证据完整？"}\n PROOF -->|"是"| FINAL["真实终态"]\n PROOF -->|"否"| GAP["保留缺口"]\n FINAL -. "失败后" .-> FIX["修复与复验"]\n GAP --> FIX',
+      'flowchart LR\n RUN["执行检查"] --> END{"结果"}\n END -->|"正常结束"| CLEAN["清理读回"]\n END interrupted@-.->|"失败 / 超时 / 取消"| STOP["记录并终止"] --> CLEAN\n CLEAN --> PROOF{"证据完整？"}\n PROOF -->|"是"| FINAL["真实终态"]\n PROOF -. "否" .-> GAP["保留缺口"]\n FINAL failed@-.->|"失败后"| FIX["修复与复验"]\n GAP --> FIX\n class STOP,FIX diagramBranch\n class GAP diagramMuted\n class interrupted,failed diagramWarningWire',
     nodes: {
       RUN: {
         label: '执行已选检查',
@@ -948,5 +948,9 @@ export const QUALITY_GATE_RULE_VIEWS = Object.freeze([
   {
     value: 'flows',
     label: '执行流程',
+  },
+  {
+    value: 'review',
+    label: '评审原则',
   },
 ])

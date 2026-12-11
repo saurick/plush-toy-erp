@@ -471,11 +471,11 @@ WHERE customer_key = $1 AND revision = $2 AND status = $6`)).
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO runtime_audit_events (event_type, event_key, source, payload, created_at) VALUES ($1, $2, $3, $4, $5)")).
 		WithArgs(
 			"customer_config_control_plane",
-			customerConfigAuditActionApprovalSettingsApply,
+			biz.ApprovalSettingsApplyAuditAction,
 			"customer_config",
 			customerConfigAuditPayloadMatcher{
 				t:                 t,
-				action:            customerConfigAuditActionApprovalSettingsApply,
+				action:            biz.ApprovalSettingsApplyAuditAction,
 				expectedAfterKey:  "previous_active_revision",
 				expectedTargetKey: "yoyoosun/rev-2",
 			},

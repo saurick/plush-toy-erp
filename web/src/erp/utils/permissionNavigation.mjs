@@ -101,7 +101,7 @@ export function buildPermissionNavigationPlacement({
         (item) =>
           item.access === 'history'
             ? historyAvailable
-            : item.access === 'authenticated' || effectivePaths.has(item.path)
+            : effectivePaths.has(item.path)
       ),
     }))
   )

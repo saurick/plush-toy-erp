@@ -267,7 +267,7 @@ export default function MobileRoleTasksPage() {
       Number(initialHistoryState[MOBILE_TASK_HISTORY_SCROLL_TOP_KEY] || 0)
     )
   )
-  const restoreListStateRef = useRef(Boolean(initialHistoryCandidate.usr?.mobileRoleTasksReturn && !initialHistoryScreen))
+  const restoreListStateRef = useRef(false)
   const lastFocusedTaskIDRef = useRef(
     initialHistoryState[MOBILE_TASK_HISTORY_TASK_KEY] || null
   )
@@ -1463,7 +1463,7 @@ export default function MobileRoleTasksPage() {
     else handleDetailBack()
   }, [sharedHandlingID, selectedTask?.id, selectedTaskActionAccess, handleOpenSelectedTaskAction, handleDetailBack])
   const handleActionBack = useCallback(async () => {
-    if (materialBusyRef.current) return
+    if (actionBusy || materialBusyRef.current) return
     if (fromTracking && selectedTask && detailAction && !usesMaterialReviewForm && !taskFormMode && !selectedTaskReceipt) {
       trackingActionDraftRef.current = {
         scope: taskAccessScopeKey,
@@ -1480,9 +1480,10 @@ approvedQuantity: detailApprovedQuantityValue,
       setDetailAction(null)
       currentTaskScreenRef.current = 'detail'
     })
-  }, [detailAction, detailApprovedQuantityValue, detailReasonValue, flushMobileTaskDraftHistory, fromTracking,
+  }, [actionBusy, detailAction, detailApprovedQuantityValue, detailReasonValue, flushMobileTaskDraftHistory, fromTracking,
     handleScreenBack, selectedTask, selectedTaskReceipt, taskAccessScopeKey, taskFormMode, usesMaterialReviewForm])
   const handleReceiptBackToList = useCallback(async () => {
+    if (actionBusy || materialBusyRef.current) return
     restoreListStateRef.current = true
     if (typeof window !== 'undefined') {
       const depth = Number(
@@ -1502,7 +1503,7 @@ approvedQuantity: detailApprovedQuantityValue,
     setDetailAction(null)
     setSelectedTaskID(null)
     currentTaskScreenRef.current = ''
-  }, [clearActionReceipt])
+  }, [actionBusy, clearActionReceipt])
   const handleViewTaskFromReceipt = useCallback(() => {
     const receiptTaskID = actionReceipt?.task?.id
     if (!receiptTaskID) return
@@ -1619,6 +1620,10 @@ approvedQuantity: detailApprovedQuantityValue,
       const sameScope = isMobileRoleTaskHistoryScope(historyState, taskScopeKey)
       const sameTaskStep = sameScope && targetTaskID === selectedTaskID && MOBILE_TASK_HISTORY_SCREENS.has(targetScreen)
       const previousScreen = currentTaskScreenRef.current
+      if ((previousScreen === 'action' || previousScreen === 'receipt') && (actionBusy || materialBusyRef.current)) {
+        if (!sameTaskStep || previousScreen !== targetScreen) window.history.forward()
+        return
+      }
       if (sameTaskStep && (
         (previousScreen === 'flow' && targetScreen === 'detail') ||
         (previousScreen === 'detail' && targetScreen === 'flow')
@@ -1635,10 +1640,6 @@ approvedQuantity: detailApprovedQuantityValue,
       if (!sameTaskStep) setTaskFormReceipt(null)
       setTaskFormMode(isMobileRoleTaskHistoryScope(historyState, taskScopeKey) && historyState[MOBILE_TASK_HISTORY_FACT_FORM_KEY] === true)
       setSelectedLinkedTaskID(isMobileRoleTaskHistoryScope(historyState, taskScopeKey) ? historyState[MOBILE_TASK_HISTORY_LINKED_KEY] || null : null)
-      if (previousScreen === 'action' && materialBusyRef.current) {
-        if (targetScreen !== 'action') window.history.forward()
-        return
-      }
       if (previousScreen === 'action') {
         backupMobileTaskDraft()
       }
@@ -1770,6 +1771,7 @@ approvedQuantity: detailApprovedQuantityValue,
     window.addEventListener('popstate', handlePopState)
     return () => { active = false; window.removeEventListener('popstate', handlePopState) }
   }, [
+    actionBusy,
     backupMobileTaskDraft,
     clearActionReceipt,
     restoreActionDraft,
@@ -2033,8 +2035,8 @@ render,
         onViewReceipt={
           receiptSnapshotOnly && receiptDetailSnapshot
             ? () => restoreActionReceipt(receiptDetailSnapshot)
-            : selectedTaskReceipt
-              ? () => showTaskReceipt(selectedTask)
+            : selectedTaskReceipt || selectedTaskBusinessReceipt
+              ? handleViewSelectedTaskReceipt
               : null
         }
         roleLabel={roleLabel}

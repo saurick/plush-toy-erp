@@ -2,6 +2,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { dateFilterButton, manualDateInputs, openDateFilter } from './dateFilterActions.mjs'
 import { chooseSelectOption } from './selectControlActions.mjs'
 import { statisticsFixtureData } from './businessStatisticsFixtures.mjs'
+import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
 
 async function select(page, name, label) {
   if (['每页来源订单数', '每页统计汇总数'].includes(name)) {
@@ -320,6 +321,18 @@ export function createBusinessStatisticsScenarios({
         assert(chartTrack.width > chartTrack.height, '客户和账龄使用可横向比较的条形图')
         const beforeHover = calls.length
         const firstSegment = stats.locator('.erp-statistics-stack button').first()
+        const deliveryColors = await firstSegment.evaluate((segment) => {
+          const css = getComputedStyle(segment)
+          const track = segment.closest('.erp-statistics-bar-track')
+          return {
+            completed: css.backgroundColor,
+            success: css.getPropertyValue('--erp-visual-success-text').trim(),
+            pending: getComputedStyle(track.querySelector('.erp-statistics-tone-pending_not_late')).backgroundColor,
+            info: css.getPropertyValue('--erp-visual-info-text').trim(),
+          }
+        })
+        assert.deepEqual(parseRgb(deliveryColors.completed), parseRgb(deliveryColors.success))
+        assert.deepEqual(parseRgb(deliveryColors.pending), parseRgb(deliveryColors.info))
         if (touch) {
           await firstSegment.tap()
           const tip = page.getByRole('tooltip')
@@ -566,6 +579,14 @@ export function createBusinessStatisticsScenarios({
           if (wrapped) await assertNoHorizontalOverflow(page)
         }
         await verifyChartTooltip(page, stats, assert, { value: '18,000.00 CNY', total: '当前筛选未结 72,000.00 CNY', share: 25, action: '点击查看来源应收' })
+        const agingColors = await stats.locator('.erp-statistics-bar-track').first().evaluate((track) => ({
+          track: getComputedStyle(track).backgroundColor,
+          late: Array.from(track.querySelectorAll('button[class*="erp-statistics-tone-late_"]'),
+            (segment) => getComputedStyle(segment).backgroundColor),
+        }))
+        assert.equal(new Set(agingColors.late).size, 3, '实际出现的三个逾期分档颜色可区分')
+        assert(agingColors.late.every((tone) => getContrastRatio(parseRgb(tone), parseRgb(agingColors.track)) >= 3),
+          '明暗主题下逾期分段对轨道的对比度至少为 3:1')
         await views.getByText('表格', { exact: true }).click()
         const noDue = stats.locator('.erp-statistics-table tbody tr.ant-table-row').first().locator('td').last()
         assert.equal(await noDue.innerText(), '0.00')
@@ -652,99 +673,5 @@ export function createBusinessStatisticsScenarios({
     make('erp-business-statistics-dark', { dark: true }),
     make('erp-business-statistics-narrow', { narrow: true }),
     make('erp-business-statistics-touch', { narrow: true, touch: true }),
-    {
-      name: 'dev-ui-design-business-statistics',
-      path: '/__dev/ui-design',
-      viewport: { width: 1920, height: 1080 },
-      verify: async (page) => {
-        await page
-          .getByRole('heading', { name: '交互设计', exact: true })
-          .waitFor()
-        await page.getByRole('button', { name: /全屏预览/ }).click()
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        await frame.locator('.nav-item[data-action="nav"][data-page="progress"]').click()
-        await frame.getByRole('tab', { name: '经营统计', exact: true }).click()
-        await frame
-          .locator('.statistics-design-table tbody tr')
-          .first()
-          .waitFor()
-        assert.match(
-          await frame.locator('.erp-statistics-metrics').innerText(),
-          /订单总数\s*48/
-        )
-        await verifyToolbarRows(frame, assert)
-        await frame.getByRole('button', { name: /^订单交期：/u }).click()
-        const dateEditor = frame.getByRole('dialog', { name: '选择日期范围', exact: true })
-        await dateEditor.getByRole('group', { name: '快捷期间', exact: true }).waitFor()
-        await verifyToolbarRows(frame, assert)
-        await dateFilterButton(dateEditor, '本月').click()
-        const displayModes = frame.getByRole('group', { name: '统计展示方式', exact: true })
-        await displayModes.getByRole('button', { name: '图表', exact: true }).click()
-        const designSegment = frame.locator('[data-statistics-tooltip]').first()
-        await designSegment.hover()
-        await frame.getByRole('tooltip').waitFor()
-        assert.match(await frame.getByRole('tooltip').innerText(), /占本行 30%/u)
-        await designSegment.focus()
-        await page.keyboard.press('Escape')
-        await frame.getByRole('tooltip').waitFor({ state: 'hidden' })
-        await displayModes.getByRole('button', { name: '表格', exact: true }).click()
-        assert.equal(await frame.locator('.erp-statistics-chart').count(), 0)
-        const pager = frame.getByRole('navigation', { name: '统计汇总分页' })
-        assert.equal(await pager.getByRole('status').innerText(), '第 1–8 项，共 10 项')
-        await pager.getByRole('button', { name: '下一页', exact: true }).click()
-        assert.equal(
-          await frame.locator('.statistics-design-table tbody tr').count(),
-          2
-        )
-        await frame
-          .locator('.statistics-design-table tbody')
-          .getByRole('button', { name: '时光百货', exact: true })
-          .click()
-        await chooseSelectOption(frame
-          .getByRole('combobox', { name: '每页来源订单数' }), '20')
-        await frame
-          .getByRole('button', { name: '返回汇总', exact: true })
-          .click()
-        assert.equal(await pager.getByRole('status').innerText(), '第 9–10 项，共 10 项')
-        await chooseSelectOption(frame
-          .getByRole('combobox', { name: '每页统计汇总数' }), '20')
-        assert.equal(
-          await frame.locator('.statistics-design-table tbody tr').count(),
-          10
-        )
-        await chooseSelectOption(frame
-          .getByRole('combobox', { name: '每页统计汇总数' }), '8')
-        await frame
-          .locator('.statistics-design-table tbody')
-          .getByRole('button', { name: '晨星礼品', exact: true })
-          .click()
-        await frame
-          .getByRole('navigation', { name: '来源订单分页' })
-          .getByRole('button', { name: '下一页', exact: true })
-          .click()
-        assert.equal(
-          await frame.locator('.statistics-design-table tbody tr').count(),
-          2
-        )
-        await chooseSelectOption(frame
-          .getByRole('combobox', { name: '每页来源订单数' }), '20')
-        assert.equal(
-          await frame.locator('.statistics-design-table tbody tr').count(),
-          10
-        )
-        await frame
-          .getByRole('button', { name: '返回汇总', exact: true })
-          .click()
-        await frame.getByRole('tab', { name: '应收账龄', exact: true }).click()
-        await verifyToolbarRows(frame, assert)
-        assert.match(
-          await frame.locator('.erp-statistics-metrics').innerText(),
-          /358,100.00/
-        )
-        await page.screenshot({
-          path: `${outputDir}/statistics-ui-design-desktop.png`,
-        })
-      },
-    },
   ]
 }

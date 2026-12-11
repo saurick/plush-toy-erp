@@ -26,6 +26,40 @@ export const DIAGRAM_DOMAINS = Object.freeze({
   finance: { label: '财务', color: '#a28a34' },
 })
 
+export const DIAGRAM_NODE_FILLS = {
+  light: { source: '#e9f2fa', process: '#f2edf7', record: '#eaf5ee', result: '#f8f4e6' },
+  dark: { source: '#273e54', process: '#42334e', record: '#253f36', result: '#443a28' },
+}
+
+export const DIAGRAM_NODE_FILL_CLASSES = {
+  source: 'diagramSource',
+  process: 'diagramProcess',
+  record: 'diagramRecord',
+  result: 'diagramResult',
+}
+
+const nodeFillRoles = {
+  document: 'source',
+  master: 'source',
+  account: 'source',
+  rule: 'source',
+  task: 'process',
+  business_action: 'process',
+  group: 'process',
+  system: 'process',
+  role: 'process',
+  record: 'record',
+  result: 'result',
+  permission: 'result',
+}
+
+export function diagramNodeFillClass(type, fillRole) {
+  if (fillRole !== undefined && !Object.hasOwn(DIAGRAM_NODE_FILL_CLASSES, fillRole)) {
+    throw new Error(`Unknown diagram fill role: ${fillRole}`)
+  }
+  return DIAGRAM_NODE_FILL_CLASSES[fillRole ?? nodeFillRoles[type]]
+}
+
 const layerTypes = {
   source_document: 'document',
   masterdata_lifecycle: 'master',

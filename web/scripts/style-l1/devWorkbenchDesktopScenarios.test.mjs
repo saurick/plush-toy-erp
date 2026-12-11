@@ -95,7 +95,7 @@ test('ordinary DEV desktop smokes honor route-specific landing contracts', async
     {
       route: DEV_QUALITY_ROUTE,
       finalRoute: DEV_QUALITY_ROUTE,
-      heading: '测试总览',
+      heading: '验证总览',
     },
     {
       route: DEV_DATA_PREPARATION_ROUTE,

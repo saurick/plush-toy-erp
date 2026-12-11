@@ -25,32 +25,27 @@ import WorkflowProcessStageTrack from '../../components/workflow/WorkflowProcess
 import WorkflowTaskEventTrail from '../../components/workflow/WorkflowTaskEventTrail.jsx'
 import useWorkflowTaskBusinessReadback from '../../hooks/useWorkflowTaskBusinessReadback.js'
 
-const MOBILE_TASK_RECEIPT_OUTCOMES = Object.freeze({
-  CONFIRMED: 'confirmed',
-  FAILED: 'failed',
-  UNKNOWN: 'unknown',
-  RECORDED: 'recorded',
-})
+import { getWorkflowTaskReceiptRetryLabel, WORKFLOW_TASK_RECEIPT_OUTCOMES } from '../../utils/workflowTaskReceipt.mjs'
 
 const OUTCOME_META = Object.freeze({
-  [MOBILE_TASK_RECEIPT_OUTCOMES.RECORDED]: {
+  [WORKFLOW_TASK_RECEIPT_OUTCOMES.RECORDED]: {
     icon: HistoryOutlined,
     iconClass: 'text-slate-600',
     title: '已记录的办理结果',
   },
-  [MOBILE_TASK_RECEIPT_OUTCOMES.CONFIRMED]: {
+  [WORKFLOW_TASK_RECEIPT_OUTCOMES.CONFIRMED]: {
     icon: CheckOutlined,
     iconClass: 'bg-emerald-50 text-emerald-600',
     title: '任务办理已确认',
   },
-  [MOBILE_TASK_RECEIPT_OUTCOMES.UNKNOWN]: {
+  [WORKFLOW_TASK_RECEIPT_OUTCOMES.UNKNOWN]: {
     icon: ClockCircleOutlined,
     iconClass: 'bg-amber-50 text-amber-700',
     title: '提交结果待确认',
     description:
       '系统尚未确认本次提交是否生效，请先重新确认结果，避免重复办理。',
   },
-  [MOBILE_TASK_RECEIPT_OUTCOMES.FAILED]: {
+  [WORKFLOW_TASK_RECEIPT_OUTCOMES.FAILED]: {
     icon: CloseOutlined,
     iconClass: 'bg-red-50 text-red-600',
     title: '本次操作未完成',
@@ -60,7 +55,7 @@ const OUTCOME_META = Object.freeze({
 
 function resolveReceiptAction({ action, outcome, task }) {
   const candidate =
-    outcome === MOBILE_TASK_RECEIPT_OUTCOMES.CONFIRMED
+    outcome === WORKFLOW_TASK_RECEIPT_OUTCOMES.CONFIRMED
       ? task?.mobile_action || action
       : action
   const candidateActionKey = normalizeMobileTaskActionKey(
@@ -93,7 +88,7 @@ export default function MobileTaskReceiptScreen({
   onRetryConfirm = null,
   onRetryTaskLoad = null,
   onViewTask = null,
-  outcome = MOBILE_TASK_RECEIPT_OUTCOMES.UNKNOWN,
+  outcome = WORKFLOW_TASK_RECEIPT_OUTCOMES.UNKNOWN,
   reason = '',
   task = null,
   taskRecoveryBusy = false,
@@ -116,8 +111,8 @@ export default function MobileTaskReceiptScreen({
   const actionLabel = businessResult ? message || '业务办理' : resolvedActionLabel
   const approvalAction =
     !businessResult && isWorkflowApprovalTask(task) && ['done', 'rejected'].includes(actionKey)
-  const confirmed = outcome === MOBILE_TASK_RECEIPT_OUTCOMES.CONFIRMED
-  const recorded = outcome === MOBILE_TASK_RECEIPT_OUTCOMES.RECORDED
+  const confirmed = outcome === WORKFLOW_TASK_RECEIPT_OUTCOMES.CONFIRMED
+  const recorded = outcome === WORKFLOW_TASK_RECEIPT_OUTCOMES.RECORDED
   const sourceReadback = useWorkflowTaskBusinessReadback({ task, profile, enabled: recorded })
   const feedbackText = String(feedback || '').trim()
   const reasonText = String(reason || '').trim()
@@ -127,7 +122,8 @@ export default function MobileTaskReceiptScreen({
     task?.id && task?.process_instance_id && task?.process_node_instance_id
   )
   const canRetry =
-    outcome !== MOBILE_TASK_RECEIPT_OUTCOMES.CONFIRMED && onRetryConfirm
+    outcome !== WORKFLOW_TASK_RECEIPT_OUTCOMES.CONFIRMED && onRetryConfirm
+  const retryLabel = busy ? '正在确认' : getWorkflowTaskReceiptRetryLabel(outcome)
   const canReload = Boolean(taskRecoveryError && onRetryTaskLoad)
   const [processContext, setProcessContext] = React.useState(null)
   const [processContextState, setProcessContextState] = React.useState('idle')
@@ -150,7 +146,7 @@ export default function MobileTaskReceiptScreen({
 
   React.useEffect(() => {
     if (
-      outcome !== MOBILE_TASK_RECEIPT_OUTCOMES.CONFIRMED ||
+      outcome !== WORKFLOW_TASK_RECEIPT_OUTCOMES.CONFIRMED ||
       !hasProcessAnchor
     ) {
       setProcessContext(null)
@@ -208,7 +204,7 @@ export default function MobileTaskReceiptScreen({
             className="mobile-task-receipt-outcome erp-mobile-card mobile-detail-section"
             data-outcome={outcome}
             role={
-            outcome === MOBILE_TASK_RECEIPT_OUTCOMES.FAILED ? 'alert' : 'status'
+            outcome === WORKFLOW_TASK_RECEIPT_OUTCOMES.FAILED ? 'alert' : 'status'
           }
           >
             <span
@@ -278,7 +274,7 @@ export default function MobileTaskReceiptScreen({
           </>
         ) : null}
 
-        {outcome === MOBILE_TASK_RECEIPT_OUTCOMES.CONFIRMED &&
+        {outcome === WORKFLOW_TASK_RECEIPT_OUTCOMES.CONFIRMED &&
         hasProcessAnchor ? (
           <section
             className="erp-mobile-card mobile-detail-section"
@@ -341,13 +337,13 @@ export default function MobileTaskReceiptScreen({
         {canRetry && !canReload ? (
           <button
             type="button"
-            aria-label={busy ? '正在确认' : '重新确认结果'}
+            aria-label={retryLabel}
             className="mobile-detail-primary inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-base font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:bg-slate-300"
             disabled={busy}
             onClick={onRetryConfirm}
           >
             {busy ? <LoadingOutlined spin /> : <ReloadOutlined />}
-            {busy ? '正在确认' : '重新确认结果'}
+            {retryLabel}
           </button>
         ) : null}
       </div>

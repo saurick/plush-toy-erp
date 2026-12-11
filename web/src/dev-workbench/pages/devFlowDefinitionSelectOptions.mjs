@@ -1,4 +1,5 @@
 import { groupBusinessChainOptions } from '../config/devBusinessChainCatalog.mjs'
+import { normalizeDevFlowDefinitionSearchText } from './devFlowDefinitionSearch.mjs'
 
 function asArray(value) {
   return Array.isArray(value) ? value : []
@@ -15,7 +16,7 @@ function selectOption(value, businessLabel, machineKey = '') {
   }
 }
 
-function selectGroup(key, label, options) {
+function selectGroup(key, label, options, scopeKey) {
   if (options.length === 0) {
     throw new Error(`definition select group is empty: ${key}`)
   }
@@ -24,7 +25,22 @@ function selectGroup(key, label, options) {
     label: `${label} · ${options.length}`,
     businessGroupLabel: label,
     options,
+    ...(scopeKey ? { scopeKey } : {}),
   }
+}
+
+export function filterDefinitionSelectOptions(groups, keyword, scopeKey) {
+  const terms = normalizeDevFlowDefinitionSearchText(keyword).split(' ').filter(Boolean)
+  return groups.flatMap((group) => {
+    if (scopeKey && group.scopeKey !== scopeKey) return []
+    const options = terms.length > 0
+      ? group.options.filter(({ label }) => {
+        const candidate = normalizeDevFlowDefinitionSearchText(label)
+        return terms.every((term) => candidate.includes(term))
+      })
+      : group.options
+    return options.length ? [selectGroup(group.key, group.businessGroupLabel, options, group.scopeKey)] : []
+  })
 }
 
 function assertExactCoverage(items, options, keyOf, label) {
@@ -152,7 +168,8 @@ export function buildStateDefinitionSelectOptions(catalog) {
             selectGroup(
               `state:${flow.scopeKey}:${factGroup.key}`,
               `${scope.label} · ${factGroup.label}`,
-              options
+              options,
+              scope.key
             )
           )
         }
@@ -166,7 +183,7 @@ export function buildStateDefinitionSelectOptions(catalog) {
         selectOption(candidate.key, candidate.label, candidate.key)
       )
     if (options.length > 0) {
-      groups.push(selectGroup(`state:${flow.scopeKey}`, scope.label, options))
+      groups.push(selectGroup(`state:${flow.scopeKey}`, scope.label, options, scope.key))
     }
   }
 

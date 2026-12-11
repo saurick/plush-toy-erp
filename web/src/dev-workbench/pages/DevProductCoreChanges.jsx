@@ -8,6 +8,7 @@ import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import AppTable from '@/common/components/table/AppTable.jsx'
+import { DateInput, DateRangeFilter } from '@/erp/components/business-list/BusinessDateInputs.jsx'
 import DevProductCoreDecisionDiff, { DecisionVersionHeading, ProductChangeReference } from '../components/DevProductCoreDecisionDiff.jsx'
 import DevProductChangeImpact from '../components/DevProductChangeImpact.jsx'
 import DevTimestamp from '../components/DevTimestamp.jsx'
@@ -24,6 +25,7 @@ import {
   filterProductChangeRecords,
   isProductChangeReference,
   productChangeHistory,
+  productChangeLocalDate,
   productChangeSaveMessage,
 } from '../config/devProductCoreChangeRecords.mjs'
 import {
@@ -62,8 +64,8 @@ const options = (labels) => Object.entries(labels).map(([value, label]) => ({ va
 const AREA_OPTIONS = options(PRODUCT_CHANGE_AREAS)
 const TYPE_OPTIONS = options(PRODUCT_CHANGE_TYPES)
 const STATUS_OPTIONS = options(PRODUCT_CHANGE_STATUSES)
+const UPDATED_DATE_OPTIONS = [{ value: 'updatedOn', label: '更新日期' }]
 const UNCONFIRMED_OPTIONS = STATUS_OPTIONS.filter(({ value }) => value !== 'confirmed')
-
 function readDrafts() {
   try {
     const drafts = JSON.parse(window.sessionStorage.getItem(DRAFT_STORAGE))
@@ -93,12 +95,12 @@ function ChangeStatus({ status }) {
   return <Tag color={STATUS_COLORS[status]}>{PRODUCT_CHANGE_STATUSES[status]}</Tag>
 }
 
-function ChangeField({ name, label, required = false, multiline = false, type = 'text', extra }) {
+function ChangeField({ name, label, required = false, multiline = false, extra }) {
   const rules = required ? [{ required: true, whitespace: true, message: `请填写${label}。` }] : []
   const maxLength = PRODUCT_CHANGE_LIMITS[name]
   return (
     <Form.Item name={name} label={label} rules={rules} extra={extra}>
-      {multiline ? <Input.TextArea rows={3} maxLength={maxLength} /> : <Input type={type} maxLength={maxLength} />}
+      {multiline ? <Input.TextArea rows={3} maxLength={maxLength} /> : <Input maxLength={maxLength} />}
     </Form.Item>
   )
 }
@@ -232,7 +234,9 @@ function ChangeEditor({ action, record, draft, onClose, onPark, onSaved, onConfl
             <ChangeField name="rule" label="新规则" required multiline />
             <ChangeField name="scope" label="生效范围与在途处理" required multiline />
             <div className="erp-dev-product-changes-form-pair">
-              <ChangeField name="effectiveOn" label="生效日期" type="date" />
+              <Form.Item name="effectiveOn" label="生效日期">
+                <DateInput />
+              </Form.Item>
               <ChangeField name="confirmation" label="确认依据" required />
             </div>
             <ChangeField name="reason" label="变更原因" required />
@@ -251,7 +255,9 @@ function ChangeEditor({ action, record, draft, onClose, onPark, onSaved, onConfl
             </div>
             <div className="erp-dev-product-changes-form-pair">
               <ChangeField name="feature" label="功能点" />
-              <ChangeField name="receivedOn" label="收到日期" type="date" />
+              <Form.Item name="receivedOn" label="收到日期">
+                <DateInput />
+              </Form.Item>
             </div>
             {action === 'correct' && (
               <Form.Item name="status" label="处理状态" rules={[{ required: true, message: '请选择处理状态。' }]}>
@@ -404,10 +410,21 @@ function ChangeDetail({ record, reading, onReadingChange, returnButton, onClose,
   const latestDecision = versions[0]
   const decision = latestDecision?.decision
   const panel = useRef(null)
+  const impactDecisionButton = useRef(null)
   const view = reading?.view ?? 'detail'
+  const returnToImpact = view === 'versions' && reading?.returnToImpact === true
+  const changeView = (value) => onReadingChange({ view: value, returnToImpact: view === 'impact' && value === 'versions' })
+  const close = () => {
+    if (!returnToImpact) {
+      onClose()
+      return
+    }
+    changeView('impact')
+    requestAnimationFrame(() => impactDecisionButton.current?.focus())
+  }
 
   const openVersion = (viewed) => {
-    onReadingChange({ view: 'versions', versionSelection: { viewed, compared: null, onlyChanges: reading?.versionSelection?.onlyChanges } })
+    onReadingChange({ view: 'versions', returnToImpact: false, versionSelection: { viewed, compared: null, onlyChanges: reading?.versionSelection?.onlyChanges } })
     requestAnimationFrame(() => panel.current?.focus())
   }
 
@@ -417,24 +434,40 @@ function ChangeDetail({ record, reading, onReadingChange, returnButton, onClose,
       title={<>{record.title} <ChangeStatus status={record.status} /></>}
       aria-label="变更详情"
       description={[PRODUCT_CHANGE_AREAS[record.area], record.feature, PRODUCT_CHANGE_TYPES[record.type], latestDecision && `${latestDecision.decisionVersion} 版决定`].filter(Boolean).join(' · ')}
-      actions={<Button ref={returnButton} type="link" size="small" onClick={onClose}>返回列表</Button>}
+      actions={<Button ref={returnButton} type="link" size="small" onClick={close}>{returnToImpact ? '返回影响关系' : '返回列表'}</Button>}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.defaultPrevented && event.target.getAttribute('aria-expanded') !== 'true') {
           event.stopPropagation()
-          onClose()
+          close()
         }
       }}
     >
       <p className="erp-dev-product-changes-detail-summary">{record.summary}</p>
       <div className="erp-dev-product-changes-detail-navigation">
-        <SlidingTabList aria-label="记录查阅方式" options={HISTORY_VIEWS} value={view} onChange={(value) => onReadingChange({ view: value })} />
+        <SlidingTabList aria-label="记录查阅方式" options={HISTORY_VIEWS} value={view} onChange={changeView} />
         <div className="erp-dev-product-changes-detail-actions">
           <Button size="small" onClick={(event) => onEdit('correct', event)}>修正记录</Button>
           <Button size="small" type="primary" onClick={(event) => onEdit('decide', event)}>追加决定</Button>
         </div>
       </div>
       <div className="erp-dev-product-changes-detail-body" ref={panel} role="tabpanel" aria-label={HISTORY_VIEWS.find(({ value }) => value === view)?.label} tabIndex={-1}>
-        {view === 'impact' && <DevProductChangeImpact record={record} captureSourceContext={captureSourceContext} />}
+        {view === 'impact' || returnToImpact ? (
+          <div hidden={view !== 'impact'}>
+            {versions.length > 0 ? (
+              <Button
+                ref={impactDecisionButton}
+                size="small"
+                onClick={() => {
+                  changeView('versions')
+                  requestAnimationFrame(() => returnButton.current?.focus())
+                }}
+              >
+                查看决定版本
+              </Button>
+            ) : null}
+            <DevProductChangeImpact record={record} captureSourceContext={captureSourceContext} />
+          </div>
+        ) : null}
         {view === 'history' && <ChangeHistory events={history} onOpenVersion={openVersion} />}
         {view === 'versions' && (
           <DecisionVersions versions={versions} selection={reading?.versionSelection} onSelectionChange={(versionSelection) => onReadingChange({ versionSelection })} />
@@ -531,7 +564,7 @@ export default function DevProductCoreChanges({ active }) {
     setFilters(nextFilters)
     setPage(1)
     setFeedback(null)
-    if (selected && !filterProductChangeRecords(records, nextFilters).slice(0, PAGE_SIZE).some(({ id }) => id === selectedId)) setSelectedId(null)
+    if (selected && !filterProductChangeRecords(records, nextFilters).some(({ id }) => id === selectedId)) setSelectedId(null)
   }
 
   function filter(field, value) {
@@ -549,7 +582,7 @@ export default function DevProductCoreChanges({ active }) {
   function openDetail(record, event, view) {
     opener.current = event.currentTarget
     setSelectedId(record.id)
-    if (view) updateReading(record.id, { view })
+    updateReading(record.id, { view: view ?? reading[record.id]?.view ?? 'detail', returnToImpact: false })
     setFeedback(null)
     focusDetail()
   }
@@ -606,7 +639,9 @@ export default function DevProductCoreChanges({ active }) {
     setFilters(nextFilters)
     setRecords((current) => [...(current || []).filter(({ id }) => id !== record.id), record])
     setSelectedId(record.id)
-    updateReading(record.id, action === 'decide' ? { view: 'versions', versionSelection: null } : { view: action === 'correct' ? 'history' : 'detail' })
+    updateReading(record.id, action === 'decide' ? {
+      view: 'versions', versionSelection: null, returnToImpact: selectedId === record.id && reading[record.id]?.view === 'impact',
+    } : { view: action === 'correct' ? 'history' : 'detail', returnToImpact: false })
     updateDraft(editor.key)
     setEditor(null)
     setFeedback({ tone: 'success', title: action === 'decide' ? '新决定已保存。' : '记录已保存。' })
@@ -637,6 +672,7 @@ export default function DevProductCoreChanges({ active }) {
           <div className="erp-dev-product-changes-record-content">
             <div className="erp-dev-product-changes-record-heading">
               <Button type="link" size="small" className="erp-dev-product-changes-record-link" aria-current={record.id === selectedId ? 'true' : undefined} onClick={(event) => openDetail(record, event)}><strong>{title}</strong></Button>
+              <Button type="link" size="small" aria-label={`查看${title}的影响`} onClick={(event) => openDetail(record, event, 'impact')}>查看影响</Button>
               {count > 0 && (
                 <Button type="link" size="small" aria-label={`查看${title}的决定版本`} onClick={(event) => openDetail(record, event, 'versions')}>第 {count} 版</Button>
               )}
@@ -702,12 +738,14 @@ export default function DevProductCoreChanges({ active }) {
             </FilterChip>
           ))}
         </div>
-        <div className="erp-dev-product-changes-date-range">
-          <Text type="secondary">更新日期</Text>
-          <Input className="erp-dev-product-changes-date-filter" aria-label="更新日期起" type="date" value={filters.updatedFrom} onChange={(event) => filter('updatedFrom', event.target.value)} />
-          <Text type="secondary" aria-hidden="true">至</Text>
-          <Input className="erp-dev-product-changes-date-filter" aria-label="更新日期止" type="date" value={filters.updatedTo} onChange={(event) => filter('updatedTo', event.target.value)} />
-        </div>
+        <DateRangeFilter
+          options={UPDATED_DATE_OPTIONS}
+          startValue={filters.updatedFrom}
+          endValue={filters.updatedTo}
+          today={productChangeLocalDate()}
+          labelPlacement="inline"
+          onRangeChange={(updatedFrom, updatedTo) => changeFilters({ ...filters, updatedFrom, updatedTo })}
+        />
       </WorkbenchToolbar>
       {Object.keys(drafts).length > 0 && (
         <WorkbenchToolbar aria-label="继续填写草稿">
@@ -760,7 +798,6 @@ export default function DevProductCoreChanges({ active }) {
         </WorkbenchSection>
         {!inline && detail}
       </div>
-      {active && !selected && (!selectedId || records !== null) ? <DevProductChangeImpact captureSourceContext={captureSourceContext} /> : null}
       {editor && (
         <ChangeEditor
           action={editor.action}

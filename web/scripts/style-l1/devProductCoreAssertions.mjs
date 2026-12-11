@@ -2,123 +2,52 @@ import { expect } from 'playwright/test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 
-const filtersSelector = '.erp-dev-product-core-filters'
-
-async function sampleFilterLayout(page, index) {
-  return page
-    .locator(filtersSelector)
-    .evaluate(async (filters, targetIndex) => {
-      const selectors = [
-        '.erp-dev-product-core-toolbar',
-        '.erp-dev-product-core-filters',
-        '.erp-dev-product-core-toolbar .erp-search-input',
-        ...[0, 1, 2, 3].map(
-          (i) => `.erp-dev-product-core-filters > :nth-child(${i + 1})`
-        ),
-      ]
-      const elements = selectors.map((selector) =>
-        document.querySelector(selector)
-      )
-      const read = () =>
-        elements.map((element) => {
-          const { x, y, width, height } = element.getBoundingClientRect()
-          return { x, y, width, height }
-        })
-      const before = read()
-      const samples = []
-      const buttons = [...filters.querySelectorAll('button')]
-      buttons[targetIndex].click()
-      const start = performance.now()
-      await new Promise((resolve) => {
-        const frame = () => {
-          samples.push({
-            boxes: read(),
-            mounted: elements.every(
-              (element, i) =>
-                element.isConnected &&
-                document.querySelector(selectors[i]) === element
-            ),
-            selected: buttons.findIndex(
-              (button) => button.getAttribute('aria-pressed') === 'true'
-            ),
-          })
-          if (performance.now() - start < 300) requestAnimationFrame(frame)
-          else resolve()
-        }
-        requestAnimationFrame(frame)
-      })
-      return { selectors, before, samples }
-    }, index)
+export async function chooseProductCoreOption(page, name, label) {
+  const field = page.getByRole('combobox', { name, exact: true })
+  await field.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]').locator('.ant-select-selector').click()
+  const popup = page.locator('.ant-select-dropdown:visible')
+  await popup.locator('.ant-select-item-option-content').getByText(label, { exact: true }).click()
+  await popup.waitFor({ state: 'hidden' })
 }
 
-export async function verifyProductCoreLayout(
-  page,
-  { assertNoHorizontalOverflow }
-) {
+export async function verifyProductCoreLayout(page, { assertNoHorizontalOverflow }) {
   const originalViewport = page.viewportSize()
-  const filters = page.locator(`${filtersSelector} button`)
-  const search = page.getByRole('textbox', { name: '搜索产品能力' })
+  const toolbar = page.getByRole('group', { name: '能力清单筛选', exact: true })
+  const search = toolbar.getByRole('textbox', { name: '搜索产品能力', exact: true })
+  const table = page.getByRole('region', { name: '产品能力清单', exact: true }).getByRole('table')
+  const headers = table.getByRole('columnheader')
+  const headerWidths = () => headers.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().width))
+  const clear = toolbar.getByRole('button', { name: '清除筛选', exact: true })
+  await expect(headers).toHaveText(['产品能力', '台账状态', '内核归属', '当前可用范围'])
+  await expect(page.locator('.erp-dev-page-header').getByRole('textbox', { name: '搜索产品能力' })).toHaveCount(0)
   try {
     for (const width of [1024, 1280, 1920]) {
       await page.setViewportSize({ width, height: 900 })
-      await filters.first().click()
       await page.evaluate(() => document.fonts.ready)
-      const itemWidth = await page
-        .locator('.erp-dev-product-core-group button')
-        .first()
-        .evaluate((element) => element.getBoundingClientRect().width)
-      for (const index of [1, 2, 3, 0, 3, 1, 0]) {
-        const result = await sampleFilterLayout(page, index)
-        let selected = false
-        for (const sample of result.samples) {
-          assert(sample.mounted, '筛选过程中复用原筛选栏和搜索节点')
-          if (sample.selected === index) selected = true
-          if (selected)
-            assert.equal(sample.selected, index, '已切换的筛选状态不得回跳')
-          for (const [i, box] of sample.boxes.entries()) {
-            for (const dimension of ['x', 'y', 'width', 'height']) {
-              const delta = Math.abs(
-                box[dimension] - result.before[i][dimension]
-              )
-              assert(
-                delta <= 1,
-                `${width}px 筛选 ${index} 的 ${result.selectors[i]} ${dimension} 位移 ${delta}px`
-              )
-            }
-          }
-        }
-        assert(selected, '切换完成后选中目标筛选')
-        const widths = await page
-          .locator('.erp-dev-product-core-group button')
-          .evaluateAll((items) =>
-            items.map((item) => item.getBoundingClientRect().width)
-          )
-        assert(
-          widths.every((value) => Math.abs(value - itemWidth) <= 1),
-          '全部与单一状态沿用相同目录列宽'
-        )
+      const initialWidths = await headerWidths()
+      const toolbarBox = await toolbar.boundingBox()
+      const searchNode = await search.elementHandle()
+      for (const [field, label, queryKey, value] of [
+        ['台账状态', '可试用', 'ledger_status', '可试用'],
+        ['内核归属', '部分进入', 'status', 'partial'],
+        ['内核归属', '已进入内核', 'status', 'entered'],
+      ]) {
+        await chooseProductCoreOption(page, field, label)
+        await expect(page).toHaveURL((url) => url.searchParams.get(queryKey) === value)
+        assert(await searchNode.evaluate((input) => input.isConnected), '更换筛选时复用搜索输入')
+        assert.deepEqual(await toolbar.boundingBox(), toolbarBox, '筛选时工具栏位置与尺寸稳定')
+        const widths = await headerWidths()
+        assert(widths.every((value, column) => Math.abs(value - initialWidths[column]) <= 1), '全部与组合筛选沿用同一列宽')
+        if (value === 'partial') await expect(table.getByText('没有匹配的产品能力', { exact: true })).toBeVisible()
         await assertNoHorizontalOverflow(page)
       }
-
-      const beforeSearch = await page
-        .locator('.erp-dev-product-core-toolbar')
-        .boundingBox()
       await search.fill('没有匹配的能力查询')
       await search.press('Enter')
-      await page.getByText('没有匹配的产品能力', { exact: true }).waitFor()
-      const emptyToolbar = await page
-        .locator('.erp-dev-product-core-toolbar')
-        .boundingBox()
-      assert.deepEqual(
-        emptyToolbar,
-        beforeSearch,
-        '空结果不改变筛选工具栏的位置和尺寸'
-      )
-      await page.getByRole('button', { name: '清除筛选', exact: true }).click()
-      await page.locator('.erp-dev-product-core-group button').first().waitFor()
-      assert.equal(await search.inputValue(), '')
-      assert.equal(await filters.first().getAttribute('aria-pressed'), 'true')
-      await assertNoHorizontalOverflow(page)
+      await expect(table.getByText('没有匹配的产品能力', { exact: true })).toBeVisible()
+      await clear.click()
+      await expect(search).toHaveValue('')
+      await expect(clear).toBeDisabled()
+      await expect(table.getByRole('button').first()).toBeVisible()
     }
   } finally {
     await page.setViewportSize(originalViewport)
@@ -145,7 +74,9 @@ export async function verifyProductCoreRelations(page, { assertNoHorizontalOverf
       const sourceURL = `${origin}/__dev/product-core?${search}`
       await page.goto(sourceURL)
       const detail = page.getByRole('region', { name: '当前能力详情', exact: true })
+      await detail.getByRole('heading', { name: capability, exact: true }).waitFor()
       const links = detail.getByRole('region', { name: '关联业务与证据', exact: true })
+      await links.and(page.locator('[aria-busy="false"]')).waitFor()
       const definition = links.getByRole('link', { name: chainLabel, exact: true })
       await expect(definition).toHaveAttribute('href', `/__dev/flow-explorer?chain=${chainKey}`)
       await definition.click()
@@ -175,7 +106,7 @@ export async function verifyProductCoreRelations(page, { assertNoHorizontalOverf
       await links.getByRole('link', { name: `${chainLabel}实测报告`, exact: true }).click()
       await page.getByText('尚未采集链路实测报告。', { exact: true }).waitFor()
       assert.equal(new URL(page.url()).searchParams.get('chain'), chainKey, '无报告仍保留所查链路')
-      await page.getByRole('heading', { name: '当前定义关联的产品能力', exact: true }).waitFor()
+      assert.equal(await page.getByRole('heading', { name: '当前定义关联的产品能力', exact: true }).count(), 0, '报告关联区随实际报告展示')
       assert.equal(await page.getByText('本批次步骤均通过', { exact: true }).count(), 0, '入口关联不能将缺失报告提升为通过')
       await page.getByRole('button', { name: '返回 产品能力', exact: true }).click()
       await definition.waitFor()
@@ -206,7 +137,6 @@ export async function verifyProductCoreRelations(page, { assertNoHorizontalOverf
     for (const [query, chainKey, capability] of [
       ['flow_stage=shipment', 'delivery_to_settlement', '出货'],
       ['flow_stage=financial_settlement', 'finance_payment_and_reversal', '应收、应付、发票、收付款、核销与账款调整'],
-      ['flow_tab=exceptions&flow_exception=production_quality', 'production_exception', '生产订单、WIP、生产事实与委外'],
     ]) {
       await page.goto(`${origin}/__dev/status-flows?view=chain&chain=all&${query}`)
       const panel = page.getByRole('region', { name: '流程详情', exact: true })
@@ -216,10 +146,18 @@ export async function verifyProductCoreRelations(page, { assertNoHorizontalOverf
       await page.getByRole('button', { name: '返回 业务链路', exact: true }).click()
       await links.waitFor()
       for (const [key, value] of new URLSearchParams(query)) {
-        assert.equal(new URL(page.url()).searchParams.get(key), value, '返回保留原环节或异常选择')
+        assert.equal(new URL(page.url()).searchParams.get(key), value, '返回保留原环节选择')
       }
       await assertNoHorizontalOverflow(page)
     }
+    await page.goto(`${origin}/__dev/status-flows?flow_tab=exceptions&flow_exception=production_quality`)
+    const exceptionLink = page.getByRole('link', { name: '在流程探索中查看链路', exact: true })
+    await expect(exceptionLink).toHaveAttribute('href', '/__dev/flow-explorer?chain=production_exception')
+    await exceptionLink.click()
+    await page.getByRole('button', { name: '流程范围：生产异常决策与执行', exact: true }).waitFor()
+    await page.getByRole('button', { name: '返回 异常详情', exact: true }).click()
+    await expect(page).toHaveURL((url) => url.searchParams.get('flow_exception') === 'production_quality')
+    await expect(exceptionLink).toBeFocused()
     await page.goto(`${origin}/__dev/product-core?${new URLSearchParams({ capability: 'SaaS、多租户、license 与计费' })}`)
     const unrelated = page.getByRole('region', { name: '关联业务与证据', exact: true })
     await unrelated.getByText('当前能力没有登记关联的业务链路，按现有可用范围与边界核对。', { exact: true }).waitFor()

@@ -29,8 +29,11 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
       }, { workingKey, draft })
     },
     verify: async (page) => {
-      const exportButton = page.getByRole('button', { name: '导出当前范围', exact: true })
+      const tools = page.getByRole('group', { name: '画布视图操作', exact: true })
+      const exportButton = tools.getByRole('button', { name: '导出当前范围', exact: true })
       await expect(exportButton).toBeEnabled()
+      await expect(exportButton).toHaveAttribute('data-diagram-export-action', 'options')
+      await expect(exportButton).toHaveAttribute('aria-haspopup', 'dialog')
       const edit = page.getByRole('tab', { name: '设计草稿', exact: true })
       await edit.click()
       await expect(page.locator('[data-design-node]')).toHaveCount(3)

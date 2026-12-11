@@ -11,6 +11,8 @@ import { createWorkbenchSessionMiddleware } from './workbenchSession.mjs'
 import { getDeploymentTarget } from '../../scripts/deploy/deployment-targets.mjs'
 import target from '../../server/deploy/workbench/target.json' with { type: 'json' }
 import { createDevPermissionRelationshipsPlugin, readStandalonePermissionRelationships } from './devPermissionRelationshipsPlugin.mjs'
+import { ERP_DESIGN_PREVIEW_DOCUMENT, isERPDesignPreviewDocument } from '../src/dev-workbench/config/devERPDesignPreview.mjs'
+import { blocksERPDesignPreviewRequest, erpDesignPreviewHeaders } from './erpDesignPreviewPage.mjs'
 
 const MIME_TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'], ['.js', 'text/javascript; charset=utf-8'],
@@ -67,6 +69,13 @@ export async function createStandaloneWorkbenchServer({
   })
   const apiOrigin = getDeploymentTarget(target.businessTarget).endpoints.server
   const middlewares = []
+  middlewares.push((request, response, next) => {
+    if (blocksERPDesignPreviewRequest(request, new URL(request.url, origin).pathname)) {
+      response.writeHead(403).end()
+      return
+    }
+    return next()
+  })
   middlewares.push((request, response, next) => {
     if (request.method === 'POST' && new URL(request.url, origin).pathname.startsWith('/__dev/api/') && existsSync(maintenanceFile)) {
       response.writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -140,7 +149,8 @@ export async function createStandaloneWorkbenchServer({
       response.writeHead(302, { location: '/__dev' }); response.end(); return
     }
     const isPage = /^\/__dev(?:\/|$)/u.test(pathname)
-    const file = isPage ? entry : path.resolve(publicRoot, `.${pathname}`)
+    const preview = isERPDesignPreviewDocument(pathname)
+    const file = isPage ? entry : path.resolve(publicRoot, `.${preview ? ERP_DESIGN_PREVIEW_DOCUMENT : pathname}`)
     if ((!isPage && !file.startsWith(`${publicRoot}${path.sep}`)) ||
       pathname.includes('\\') || pathname.split('/').some((part) => part.startsWith('.')) ||
       !MIME_TYPES.has(path.extname(file))) {
@@ -154,6 +164,7 @@ export async function createStandaloneWorkbenchServer({
       response.writeHead(200, {
         'content-type': MIME_TYPES.get(path.extname(file)),
         'content-length': stat.size,
+        ...(preview ? erpDesignPreviewHeaders : {}),
       })
       if (request.method === 'HEAD') response.end()
       else createReadStream(file).on('error', () => response.destroy()).pipe(response)

@@ -1,6 +1,10 @@
 # yoyoosun 故障处理 / Incident Response Runbook
 
+先记录故障的范围和当前版本，再按受控诊断、授权恢复和复核顺序处理。
+
 ## 通用流程
+
+<!-- dev-docs:overview -->
 
 1. 记录发现时间、影响范围、当前 release、操作人角色。
 2. 判断是否需要暂停客户使用或切流。

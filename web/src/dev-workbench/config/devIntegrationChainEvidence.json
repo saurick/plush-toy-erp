@@ -1,0 +1,1482 @@
+{
+  "sales_to_production": {
+    "tables": {
+      "sales_orders": "id order_no customer_id lifecycle_status version",
+      "sales_order_items": "id sales_order_id product_id product_sku_id ordered_quantity bom_id bom_fingerprint",
+      "bom_headers": "id product_id version status",
+      "bom_items": "id bom_header_id material_id unit_id quantity loss_rate",
+      "engineering_material_requests": "id sales_order_id source_order_version source_snapshot status boss_reviewed_at finance_reviewed_at",
+      "engineering_material_request_items": "id request_id material_id unit_id supplier_id required_quantity",
+      "purchase_orders": "id purchase_order_no engineering_material_request_id supplier_id lifecycle_status version",
+      "purchase_order_items": "id purchase_order_id material_id unit_id purchased_quantity",
+      "production_orders": "id order_no status version released_at",
+      "production_order_items": "id production_order_id sales_order_item_id product_id product_sku_id bom_header_id planned_quantity route_code",
+      "stock_reservations": "id sales_order_id sales_order_item_id product_id product_sku_id warehouse_id lot_id quantity status",
+      "workflow_tasks": "id task_code task_status_key source_type source_id process_instance_id process_node_instance_id"
+    },
+    "nodes": {
+      "sales_order": {
+        "fields": {
+          "sales_orders": "id order_no lifecycle_status version",
+          "sales_order_items": "id sales_order_id ordered_quantity pre_shipment_sample_quantity bom_id bom_fingerprint"
+        },
+        "note": "领域提交命令写 submitted。审批通过后由绑定的销售激活命令验证当前版本与商业条件，再写 active。流程拒绝命令关闭未办理行并记录本次拒绝结果。",
+        "refs": ["server/internal/data/sales_order_repo.go:659", "server/internal/data/sales_order_repo.go:767", "server/internal/data/sales_order_repo.go:797", "server/internal/data/sales_order_repo.go:836"]
+      },
+      "sales_acceptance": {
+        "fields": {
+          "process_instances": "id process_key business_ref_type business_ref_id status",
+          "process_node_instances": "id process_instance_id node_key node_type domain_command_effect_ref_type domain_command_effect_ref_id"
+        },
+        "note": "客户配置绑定 sales_order_acceptance。流程以 business_ref_type=sales_order 和 business_ref_id=销售订单 ID 定位单据，域命令结果引用原销售单。流程实例负责记录审批与执行进度。",
+        "refs": ["server/internal/biz/customer_process_contracts.go:321", "server/internal/data/process_runtime_repo.go:223", "server/internal/biz/sales_order_process_command.go:149"]
+      },
+      "sales_tasks": {
+        "fields": {
+          "workflow_tasks": "id task_code task_status_key process_instance_id process_node_instance_id",
+          "process_node_instances": "id status outcome"
+        },
+        "note": "审批、人办节点创建关联任务。办完任务记录流程节点 outcome，审批结果经路由进入激活或拒绝领域命令。",
+        "refs": ["server/internal/biz/process_runtime_routing.go:229", "server/internal/biz/process_runtime_workflow.go:226", "server/internal/biz/process_runtime_workflow.go:366", "server/internal/biz/sales_order_process_command.go:149"]
+      },
+      "effective_bom": {
+        "fields": {
+          "sales_order_items": "id product_id bom_id bom_fingerprint",
+          "bom_headers": "id product_id status version",
+          "bom_items": "id bom_header_id material_id quantity loss_rate"
+        },
+        "note": "订单行选对应产品的 BOM。工程确认保存 BOM 指纹，用料汇总核对 ACTIVE、指纹一致及材料明细完整。工程资料可与订单审批并行准备。",
+        "refs": ["server/internal/data/sales_order_engineering_repo.go:112", "server/internal/data/sales_order_engineering_repo.go:192", "server/internal/data/engineering_material_request_repo.go:117", "server/internal/data/engineering_material_request_repo.go:140"]
+      },
+      "material_request": {
+        "fields": {
+          "engineering_material_requests": "id sales_order_id source_order_version source_snapshot status boss_reviewed_at finance_reviewed_at",
+          "engineering_material_request_items": "request_id material_id unit_id supplier_id required_quantity"
+        },
+        "note": "订单 active 且全部开放行工程齐套时，按订货量加寄样量、BOM 单耗和损耗汇总，按材料及单位归组，冻结来源。老板通过后由另一审核人完成财务通过；任一级拒绝记录拒绝结果。",
+        "refs": ["server/internal/data/engineering_material_request_repo.go:150", "server/internal/data/engineering_material_request_repo.go:171", "server/internal/data/engineering_material_request_repo.go:306", "server/internal/data/engineering_material_request_repo.go:405", "server/internal/data/engineering_material_request_repo.go:421"]
+      },
+      "generated_purchase_order": {
+        "fields": {
+          "purchase_orders": "id engineering_material_request_id supplier_id lifecycle_status",
+          "purchase_order_items": "id purchase_order_id material_id unit_id purchased_quantity"
+        },
+        "note": "用料财务通过后按厂商生成采购单，保存审核单外键。采购行的 purchased_quantity 来自已冻结的 required_quantity，采购单此时为 approved。",
+        "refs": ["server/internal/data/engineering_material_request_repo.go:427", "server/internal/data/engineering_material_request_repo.go:464", "server/internal/data/engineering_material_request_repo.go:486", "server/internal/data/engineering_material_request_repo.go:495"]
+      },
+      "stock_reservation": {
+        "fields": {
+          "sales_order_items": "id sales_order_id product_id product_sku_id",
+          "stock_reservations": "id sales_order_id sales_order_item_id warehouse_id lot_id quantity status"
+        },
+        "note": "显式预留命令锁定有效销售来源，核对剩余销售量和库存可用量后写入 stock_reservations。它保留成品可用量给本销售行，实物出库由出货命令办理。",
+        "refs": ["server/internal/biz/operational_fact_reservation.go:123", "server/internal/data/operational_fact_reservation_repo.go:25", "server/internal/data/operational_fact_reservation_repo.go:52"]
+      },
+      "production_order": {
+        "fields": {
+          "production_orders": "id status released_at",
+          "production_order_items": "id production_order_id sales_order_item_id bom_header_id planned_quantity route_code",
+          "engineering_material_requests": "sales_order_id status"
+        },
+        "note": "PMC 另行建生产草稿。发布核对同一销售行的 BOM 与指纹、对应销售单已有 APPROVED 用料审核，冻结物料与路线后记为 RELEASED。生产行保留销售行和 BOM 外键。",
+        "refs": ["server/internal/data/production_order_repo.go:438", "server/internal/data/production_order_repo.go:471", "server/internal/data/production_order_repo.go:1149", "server/internal/data/production_order_repo.go:1172", "server/internal/data/production_order_repo.go:1200"]
+      }
+    },
+    "logical": [
+      {
+        "from": "sales_orders",
+        "to": "process_instances",
+        "label": "销售订单触发受理",
+        "note": "business_ref_type=sales_order，business_ref_id bigint 指向订单 ID；流程多态来源。",
+        "refs": ["server/internal/data/process_runtime_repo.go:223", "server/internal/biz/sales_order_process_command.go:125"]
+      },
+      {
+        "from": "bom_headers",
+        "to": "engineering_material_requests",
+        "label": "冻结版本来源",
+        "note": "source_snapshot jsonb 中 bom_id、bom_version 与 bom_item_id 表达用料来源。",
+        "refs": ["server/internal/data/engineering_material_request_repo.go:183", "server/internal/data/engineering_material_request_repo.go:332"]
+      },
+      {
+        "from": "sales_order_items",
+        "to": "engineering_material_requests",
+        "label": "冻结订单行用量",
+        "note": "source_snapshot jsonb 内 sales_order_item_id、ordered_quantity、pre_shipment_sample_quantity 和 production_quantity 用于审核对照。",
+        "refs": ["server/internal/data/engineering_material_request_repo.go:150", "server/internal/data/engineering_material_request_repo.go:183"]
+      },
+      {
+        "from": "engineering_material_request_items",
+        "to": "purchase_order_items",
+        "label": "汇总量变成采购行",
+        "note": "同审核单、厂商下按材料/单位汇总复制 required_quantity 到 purchased_quantity；单头 purchase_orders.engineering_material_request_id 为物理关联。",
+        "refs": ["server/internal/data/engineering_material_request_repo.go:464", "server/internal/data/engineering_material_request_repo.go:495"]
+      },
+      {
+        "from": "engineering_material_requests",
+        "to": "production_order_items",
+        "label": "核对生产发布条件",
+        "note": "沿生产行的 sales_order_item_id → 销售行 sales_order_id 查 APPROVED 用料审核。仅销售来源的生产行适用。",
+        "refs": ["server/internal/data/production_order_repo.go:1149", "server/internal/data/production_order_repo.go:1172"]
+      }
+    ],
+    "steps": {
+      "sales_order:starts_process:sales_acceptance": {
+        "note": "sales_orders.id → sales_order_acceptance 使用 business_ref_type=sales_order 绑定受理；提交命令写订单 submitted。",
+        "refs": ["server/internal/data/process_runtime_repo.go:223", "server/internal/data/sales_order_repo.go:659"]
+      },
+      "sales_acceptance:creates_task:sales_tasks": {
+        "note": "process_node_instances.id + process_instance_id → 审批或人工节点创建关联 workflow_tasks，归属来自配置。",
+        "refs": ["server/internal/biz/process_runtime_routing.go:229", "server/internal/biz/process_runtime_workflow.go:226"]
+      },
+      "sales_tasks:calls_domain_command:sales_acceptance": {
+        "note": "workflow_tasks 的办理结果推进关联流程节点；审批通过经专用命令将订单 submitted 改为 active。",
+        "refs": ["server/internal/biz/process_runtime_workflow.go:366", "server/internal/biz/sales_order_process_command.go:149", "server/internal/data/sales_order_repo.go:767"]
+      },
+      "sales_acceptance:requires:effective_bom": {
+        "note": "订单行 product_id 关联适用 bom_id；工程保存指纹，审核核对有效版本。",
+        "refs": ["server/internal/data/sales_order_engineering_repo.go:112", "server/internal/data/sales_order_engineering_repo.go:192", "server/internal/data/engineering_material_request_repo.go:140"]
+      },
+      "sales_order:posts_fact:stock_reservation": {
+        "note": "销售单与行、SKU、仓库、批次及数量 → 显式可用量校验 → ACTIVE 预留。",
+        "refs": ["server/internal/data/operational_fact_reservation_repo.go:25", "server/internal/data/operational_fact_reservation_repo.go:52"]
+      },
+      "effective_bom:calls_domain_command:material_request": {
+        "note": "订单需求及寄样量 × BOM 单耗与损耗，按材料和单位汇总 → 冻结来源审核。",
+        "refs": ["server/internal/data/engineering_material_request_repo.go:150", "server/internal/data/engineering_material_request_repo.go:171", "server/internal/data/engineering_material_request_repo.go:306"]
+      },
+      "material_request:creates_source:generated_purchase_order": {
+        "note": "老板通过后，财务确认当前审核快照 → 分厂商生成 approved 采购单，required_quantity 复制到采购行。",
+        "refs": ["server/internal/data/engineering_material_request_repo.go:421", "server/internal/data/engineering_material_request_repo.go:464", "server/internal/data/engineering_material_request_repo.go:495"]
+      },
+      "material_request:requires:production_order": {
+        "note": "生产行的销售订单行 → 所属销售订单已有 APPROVED 用料审核才可发布。",
+        "refs": ["server/internal/data/production_order_repo.go:1149", "server/internal/data/production_order_repo.go:1172"]
+      },
+      "effective_bom:creates_source:production_order": {
+        "note": "生产订单显式发布以 BOM 与路线为输入，冻结需求和工序，建立 PLANNED 在制起始批。",
+        "refs": ["server/internal/data/production_order_repo.go:438", "server/internal/data/production_order_repo.go:450", "server/internal/data/production_order_repo.go:471", "server/internal/data/production_wip_repo.go:176"]
+      },
+      "sales_tasks:returns:sales_order": {
+        "note": "拒绝分支执行销售拒绝命令，记录 canceled 状态、原因与受影响的行。",
+        "refs": ["server/internal/data/sales_order_repo.go:797", "server/internal/data/sales_order_repo.go:836"]
+      }
+    }
+  },
+  "production_to_inventory": {
+    "tables": {
+      "production_orders": "id order_no status version released_at",
+      "production_order_items": "id production_order_id sales_order_item_id bom_header_id planned_quantity route_code customer_inspection_required",
+      "production_order_material_requirements": "id production_order_id production_order_item_id bom_header_id bom_item_id material_id planned_quantity revised_quantity replacement_material_id unit_id",
+      "production_order_operations": "id production_order_id production_order_item_id route_code route_version step_no operation_code required_quality_gates business_confirmation_code",
+      "production_order_events": "id production_order_id command_key order_version from_status to_status mutation_result",
+      "production_wip_batches": "id production_order_id production_order_item_id production_order_operation_id source_batch_id finished_goods_receipt_id flow_type execution_mode status quantity",
+      "production_wip_events": "id production_wip_batch_id action from_status to_status batch_version quantity result_contract",
+      "production_facts": "id fact_no fact_type status quantity source_type source_id source_line_id production_wip_batch_id lot_id",
+      "inventory_txns": "id txn_type direction quantity source_type source_id source_line_id lot_id reversal_of_txn_id",
+      "inventory_lots": "id lot_no subject_type subject_id product_sku_id status",
+      "quality_inspections": "id gate_code source_type source_id production_wip_batch_id inventory_lot_id status result",
+      "production_packaging_confirmations": "id production_order_id production_order_item_id status packaging_version_snapshot confirmed_at"
+    },
+    "nodes": {
+      "released_production_order": {
+        "fields": {
+          "production_orders": "id status version released_at",
+          "production_order_items": "id production_order_id bom_header_id planned_quantity route_code",
+          "production_order_operations": "production_order_item_id operation_code route_version",
+          "production_order_material_requirements": "production_order_item_id bom_item_id planned_quantity"
+        },
+        "note": "显式发布在同一事务冻结物料需求和工序路线，记录订单版本、发布身份与时间，并建立起始在制批次。",
+        "refs": ["server/internal/data/production_order_repo.go:438", "server/internal/data/production_order_repo.go:455", "server/internal/data/production_order_repo.go:471", "server/internal/data/production_order_repo.go:1336", "server/internal/data/production_wip_repo.go:76"]
+      },
+      "production_preparation": {
+        "fields": {
+          "production_order_material_requirements": "material_id unit_id planned_quantity revised_quantity replacement_material_id",
+          "inventory_balances": "subject_type subject_id unit_id warehouse_id lot_id quantity",
+          "inventory_lots": "id status"
+        },
+        "note": "按计划需求、已领用量与岗位可见的有效仓库/可用材料批次库存读回齐套、缺口或未知。齐套是计算结果。",
+        "refs": ["server/internal/data/production_order_preparation.go:25", "server/internal/data/production_order_preparation.go:94", "server/internal/data/production_order_preparation.go:115", "server/internal/data/production_order_preparation.go:132"]
+      },
+      "production_plan_adjustment": {
+        "fields": {
+          "production_order_items": "id planned_quantity",
+          "production_order_material_requirements": "id revised_quantity replacement_material_id",
+          "production_order_events": "production_order_id command_key order_version mutation_result",
+          "production_wip_batches": "id status version"
+        },
+        "note": "允许仍是 PLANNED 单一起始批并且没有外发、包装确认或成品入库依赖的计划调整；在同一命令更新批次、计划和命令回执，随后重新查齐套。",
+        "refs": ["server/internal/data/production_order_adjust.go:41", "server/internal/data/production_order_adjust.go:83", "server/internal/data/production_order_adjust.go:117", "server/internal/data/production_order_adjust.go:130", "server/internal/data/production_order_adjust.go:151"]
+      },
+      "wip_batch": {
+        "fields": {
+          "production_order_operations": "id step_no operation_code required_quality_gates",
+          "production_wip_batches": "id production_order_operation_id source_batch_id status execution_mode quantity",
+          "production_wip_events": "production_wip_batch_id action from_status to_status quantity"
+        },
+        "note": "发布后起始批为 PLANNED。依冻结路线上线、完工、质检与移交，后继批通过 source_batch_id 追前批；加工、分拆、移交及状态变更写生产在制事件。库存办理使用独立领料或入库事实。",
+        "refs": ["server/internal/data/production_wip_repo.go:176", "server/internal/data/production_wip_repo.go:582", "server/internal/data/production_wip_repo.go:720", "server/internal/data/production_wip_repo.go:869", "server/internal/data/production_wip_repo.go:911", "server/internal/data/production_wip_repo.go:944", "server/internal/data/production_wip_repo.go:1025"]
+      },
+      "production_completion": {
+        "fields": {
+          "production_order_items": "id production_order_id",
+          "production_wip_batches": "id production_order_operation_id status",
+          "production_facts": "id fact_type status source_type source_id source_line_id production_wip_batch_id lot_id quantity"
+        },
+        "note": "仓库在已完成手工的批次范围内建立 FINISHED_GOODS_RECEIPT 草稿，来源为订单及行，并关联在制批。正式过账检查可入数量，写库存后把生产事实置 POSTED。",
+        "refs": ["server/internal/biz/operational_fact_production.go:182", "server/internal/biz/operational_fact_production.go:204", "server/internal/data/operational_fact_production_repo.go:1281", "server/internal/data/operational_fact_production_repo.go:1339", "server/internal/data/operational_fact_production_repo.go:2296"]
+      },
+      "production_material_return": {
+        "fields": {
+          "production_facts": "id fact_type source_type source_id source_line_id warehouse_id lot_id status quantity",
+          "production_order_material_requirements": "id production_order_item_id"
+        },
+        "note": "按已过账 MATERIAL_ISSUE 和对应物料需求创建 MATERIAL_RETURN 草稿，复用原领料的仓库、批次和单位。后端核对手工全行完成、已领还有可退量。",
+        "refs": ["server/internal/data/production_material_return.go:19", "server/internal/data/production_material_return.go:36", "server/internal/data/production_material_return.go:198", "server/internal/data/production_material_return.go:246"]
+      },
+      "returned_material_stock": {
+        "fields": {
+          "production_facts": "id fact_type status lot_id",
+          "inventory_txns": "source_type source_id source_line_id txn_type direction lot_id quantity reversal_of_txn_id",
+          "inventory_lots": "id status"
+        },
+        "note": "仓库过账退料时把余量加回原库原批，取消已过账退料以负向冲销原入库流水并写回原事实状态。",
+        "refs": ["server/internal/data/production_material_return.go:106", "server/internal/data/production_material_return.go:128", "server/internal/data/operational_fact_production_repo.go:2335", "server/internal/data/operational_fact_repo.go:192"]
+      },
+      "finished_goods_lot": {
+        "fields": {
+          "production_facts": "id fact_type status lot_id",
+          "inventory_txns": "id source_type source_id source_line_id direction txn_type lot_id",
+          "inventory_lots": "id lot_no product_sku_id status"
+        },
+        "note": "成品入库事实 POSTED 的同一事务写 IN、批次和余额。出货可用量另取已验收包装批次与该入库事实对应关系。",
+        "refs": ["server/internal/data/operational_fact_production_repo.go:2316", "server/internal/data/operational_fact_production_repo.go:2335", "server/internal/data/production_finished_goods_readiness.go:79", "server/internal/data/production_finished_goods_readiness.go:129"]
+      },
+      "finished_quality": {
+        "fields": {
+          "production_order_operations": "required_quality_gates",
+          "production_wip_batches": "id status",
+          "quality_inspections": "id production_wip_batch_id source_type source_id gate_code status result"
+        },
+        "note": "路线给出所需关口，按生产在制批次和 gate_code 建立独立质检事实，完成检查按结果推进批次验收。source_type=PRODUCTION_WIP，同时保有批次外键。",
+        "refs": ["server/internal/biz/production_wip.go:360", "server/internal/data/production_wip_repo.go:1260", "server/internal/data/quality_inspection_repo.go:1124", "server/internal/data/quality_inspection_repo.go:1521"]
+      },
+      "packaging_confirmation": {
+        "fields": {
+          "production_order_items": "id",
+          "production_packaging_confirmations": "id production_order_item_id status packaging_version_snapshot confirmed_at"
+        },
+        "note": "业务动作确认包材版本，按生产订单行冻结包装说明及确认时间。开工仍按当前工序、质量与入库依赖检查。",
+        "refs": ["server/internal/biz/production_wip.go:500", "server/internal/biz/production_wip.go:846", "server/internal/data/production_wip_repo.go:1290", "server/internal/data/production_wip_repo.go:1359"]
+      },
+      "packaging_execution": {
+        "fields": {
+          "production_wip_batches": "id status quantity finished_goods_receipt_id",
+          "production_facts": "id status lot_id",
+          "production_packaging_confirmations": "production_order_item_id status"
+        },
+        "note": "包装批次关联已过账成品入库事实和原批。可发数量读回已验收包装批次，结合该库存批次的剩余数量。",
+        "refs": ["server/internal/data/production_finished_goods_readiness.go:45", "server/internal/data/production_finished_goods_readiness.go:79", "server/internal/data/production_finished_goods_readiness.go:129", "server/internal/data/production_wip_repo.go:944"]
+      }
+    },
+    "logical": [
+      {
+        "from": "production_orders",
+        "to": "production_facts",
+        "label": "生产单多态来源",
+        "note": "source_type=PRODUCTION_ORDER，source_id 指向订单；source_line_id 对成品入库指生产行，对领料指物料需求行。",
+        "refs": ["server/internal/biz/operational_fact_production.go:204", "server/internal/data/operational_fact_production_repo.go:695", "server/internal/data/operational_fact_production_repo.go:2305"]
+      },
+      {
+        "from": "production_order_items",
+        "to": "production_facts",
+        "label": "入库引用生产订单行",
+        "note": "FINISHED_GOODS_RECEIPT 的 source_type=PRODUCTION_ORDER，source_line_id 为生产订单行 ID。",
+        "refs": ["server/internal/biz/operational_fact_production.go:204"]
+      },
+      {
+        "from": "production_order_material_requirements",
+        "to": "production_facts",
+        "label": "领料 / 退料对应需求行",
+        "note": "领料 source_type=PRODUCTION_ORDER；退料 source_type=PRODUCTION_FACT，二者 source_line_id 都指物料需求行 ID。",
+        "refs": ["server/internal/data/operational_fact_production_repo.go:2305", "server/internal/data/production_material_return.go:36"]
+      },
+      {
+        "from": "production_facts",
+        "to": "production_facts",
+        "label": "退料引用原领料",
+        "note": "MATERIAL_RETURN 的 source_type=PRODUCTION_FACT，source_id 指原已过账 MATERIAL_ISSUE 事实。",
+        "refs": ["server/internal/data/production_material_return.go:19", "server/internal/data/production_material_return.go:36"]
+      },
+      {
+        "from": "production_facts",
+        "to": "inventory_txns",
+        "label": "生产出入库流水来源",
+        "note": "source_type=PRODUCTION_FACT，source_id 与 source_line_id 都写生产事实 ID。数量以库存流水的方向与冲正记录读回。",
+        "refs": ["server/internal/data/operational_fact_production_repo.go:2335", "server/internal/data/operational_fact_repo.go:192"]
+      }
+    ],
+    "steps": {
+      "released_production_order:derives:production_preparation": {
+        "note": "需求计划量、已领用量与可见库存余额 → 读回齐套/缺口/未知。",
+        "refs": ["server/internal/data/production_order_preparation.go:94", "server/internal/data/production_order_preparation.go:115"]
+      },
+      "production_preparation:creates_source:production_plan_adjustment": {
+        "note": "PLANNED 且无外发、入库、包装依赖 → 受控调整数量或代料 → 保存版本和回执。",
+        "refs": ["server/internal/data/production_order_adjust.go:41", "server/internal/data/production_order_adjust.go:117"]
+      },
+      "production_plan_adjustment:returns:production_preparation": {
+        "note": "调整保存后重新按有效物料需求与库存核算 → 新齐套结果。",
+        "refs": ["server/internal/data/production_order_adjust.go:93", "server/internal/data/production_order_preparation.go:25", "server/internal/data/production_order_preparation.go:115"]
+      },
+      "released_production_order:posts_fact:wip_batch": {
+        "note": "发布订单冻结工序线路 → 建立起始 PLANNED 批次；实做通过工序受控动作。",
+        "refs": ["server/internal/data/production_order_repo.go:471", "server/internal/data/production_wip_repo.go:176", "server/internal/data/production_wip_repo.go:582"]
+      },
+      "wip_batch:posts_fact:production_completion": {
+        "note": "完工手工批 + 生产行 → FINISHED_GOODS_RECEIPT 草稿 → 核对批量并过账。",
+        "refs": ["server/internal/biz/operational_fact_production.go:204", "server/internal/data/operational_fact_production_repo.go:1281", "server/internal/data/operational_fact_production_repo.go:2296"]
+      },
+      "wip_batch:creates_fact_draft:production_material_return": {
+        "note": "手工全行完成且原领料仍有可退量 → 按原库原批生成 MATERIAL_RETURN 草稿。",
+        "refs": ["server/internal/data/production_material_return.go:19", "server/internal/data/production_material_return.go:198", "server/internal/data/production_material_return.go:246"]
+      },
+      "production_material_return:posts_fact:returned_material_stock": {
+        "note": "仓库复核退料数量并过账 → 原库原批 IN、余额增加。",
+        "refs": ["server/internal/data/production_material_return.go:128", "server/internal/data/operational_fact_production_repo.go:2335"]
+      },
+      "returned_material_stock:reverses:production_material_return": {
+        "note": "取消已过账退料 → 追加逆向库存流水 → 原退料事实 CANCELLED。",
+        "refs": ["server/internal/data/production_material_return.go:106", "server/internal/data/operational_fact_repo.go:192"]
+      },
+      "production_completion:posts_fact:finished_goods_lot": {
+        "note": "过账生产入库 → 同事务写成品 IN、批次和余额；读发货可用还要核查包装和质量。",
+        "refs": ["server/internal/data/operational_fact_production_repo.go:2316", "server/internal/data/operational_fact_production_repo.go:2335", "server/internal/data/production_finished_goods_readiness.go:129"]
+      },
+      "finished_goods_lot:requires:finished_quality": {
+        "note": "工序完整性与必需 gate_code 决定检查；检查主关联为 WIP 批次，入库量和质量判定分别可读。",
+        "refs": ["server/internal/biz/production_wip.go:360", "server/internal/data/quality_inspection_repo.go:1124", "server/internal/data/quality_inspection_repo.go:1521"]
+      },
+      "finished_quality:requires:packaging_confirmation": {
+        "note": "所需关口满足后经生产行确认包材，冻结 packaging_version_snapshot。",
+        "refs": ["server/internal/biz/production_wip.go:500", "server/internal/biz/production_wip.go:846", "server/internal/data/production_wip_repo.go:1290"]
+      },
+      "packaging_confirmation:posts_fact:packaging_execution": {
+        "note": "确认记录加可分配的已过账入库批次 → 包装批次独立执行并留事件 → 包装验收可用于出货数量。",
+        "refs": ["server/internal/data/production_finished_goods_readiness.go:45", "server/internal/data/production_wip_repo.go:869", "server/internal/data/production_wip_repo.go:944", "server/internal/data/production_finished_goods_readiness.go:129"]
+      }
+    }
+  },
+  "outsourcing_to_inventory": {
+    "tables": {
+      "outsourcing_orders": "id outsourcing_order_no source_wip_batch_id supplier_id lifecycle_status currency version",
+      "outsourcing_order_items": "id outsourcing_order_id subject_type product_id product_sku_id material_id process_id outsourcing_quantity unit_price amount unit_id",
+      "outsourcing_facts": "id fact_no fact_type status source_type source_id source_line_id quantity lot_id supplier_id",
+      "production_order_operations": "id production_order_id production_order_item_id operation_code outsourcing_allowed required_quality_gates",
+      "production_wip_batches": "id production_order_operation_id source_batch_id flow_type execution_mode status quantity",
+      "production_wip_outsourcing_allocations": "id production_wip_batch_id outsourcing_order_item_id production_order_material_requirement_id subject_type allocated_quantity unit_id",
+      "quality_inspections": "id source_type source_id production_wip_batch_id inventory_lot_id status result",
+      "inventory_txns": "id txn_type direction quantity source_type source_id source_line_id lot_id",
+      "inventory_lots": "id lot_no subject_type subject_id product_sku_id status",
+      "finance_facts": "id fact_no fact_type status amount currency source_type source_id source_line_id",
+      "outsourcing_return_dispositions": "id quality_inspection_id outsourcing_return_fact_id production_wip_batch_id result_wip_batch_id disposition_type status quantity"
+    },
+    "nodes": {
+      "outsourcing_order": {
+        "fields": {
+          "outsourcing_orders": "id lifecycle_status supplier_id source_wip_batch_id",
+          "outsourcing_order_items": "id outsourcing_order_id subject_type material_id product_id process_id outsourcing_quantity unit_price amount"
+        },
+        "note": "加工合同先草稿、提交再确认。工序外发可从在制批次准备合同，正式合同保留 source_wip_batch_id，分配通过合同明细与具体在制批相连。",
+        "refs": ["server/internal/biz/outsourcing_order.go:305", "server/internal/biz/outsourcing_order.go:328", "server/internal/data/production_outsourcing_prepare_repo.go:165", "server/internal/data/production_wip_repo.go:825"]
+      },
+      "outsourcing_issue": {
+        "fields": {
+          "outsourcing_order_items": "id subject_type material_id outsourcing_quantity",
+          "outsourcing_facts": "id source_type source_id source_line_id fact_type status quantity lot_id",
+          "inventory_txns": "source_type source_id source_line_id txn_type"
+        },
+        "note": "确认合同的材料行通过仓库动作生成 MATERIAL_ISSUE 草稿。校验额度后显式过账，写库存 OUT。裁片等需要发料的工序按对应已过账发料核对开工条件。",
+        "refs": ["server/internal/data/operational_fact_outsourcing_repo.go:109", "server/internal/data/operational_fact_outsourcing_repo.go:274", "server/internal/data/operational_fact_outsourcing_repo.go:1011", "server/internal/data/operational_fact_outsourcing_repo.go:1115", "server/internal/data/production_wip_repo.go:1205"]
+      },
+      "outsourcing_return": {
+        "fields": {
+          "outsourcing_facts": "id source_type source_id source_line_id fact_type quantity status lot_id",
+          "inventory_txns": "source_type source_id source_line_id txn_type lot_id"
+        },
+        "note": "普通回货按确认合同的产品行登记 RETURN_RECEIPT，物料、产品 SKU、单位和数量由正式来源约束。回货过账本身写 IN；后续质检控制批次可用性。",
+        "refs": ["server/internal/data/operational_fact_outsourcing_repo.go:113", "server/internal/data/operational_fact_outsourcing_repo.go:259", "server/internal/data/operational_fact_outsourcing_repo.go:274", "server/internal/data/operational_fact_outsourcing_repo.go:1011", "server/internal/data/operational_fact_outsourcing_repo.go:1137"]
+      },
+      "outsourcing_quality": {
+        "fields": {
+          "outsourcing_facts": "id status lot_id",
+          "quality_inspections": "id inspection_type source_type source_id status result inventory_lot_id",
+          "outsourcing_return_dispositions": "quality_inspection_id outsourcing_return_fact_id disposition_type"
+        },
+        "note": "正式已过账回货用 source_type=OUTSOURCING_FACT、source_id=回货事实 ID 建质检草稿。独立提交质检，记录通过、让步或拒收；拒收后的处置保留相应质检与原回货坐标。",
+        "refs": ["server/internal/biz/quality_inspection.go:265", "server/internal/data/quality_inspection_source_repo.go:256", "server/internal/data/quality_inspection_repo.go:220", "server/internal/data/quality_inspection_repo.go:255", "server/internal/data/outsourcing_return_disposition_repo.go:111"]
+      },
+      "outsourcing_lot": {
+        "fields": {
+          "inventory_lots": "id status",
+          "quality_inspections": "source_type source_id inventory_lot_id result",
+          "inventory_txns": "source_type source_id lot_id quantity"
+        },
+        "note": "同一库存批次在提交质检时转 HOLD，合格或让步恢复 ACTIVE，拒收转 REJECTED。批次数量来自回货 IN 流水。",
+        "refs": ["server/internal/data/operational_fact_outsourcing_repo.go:1115", "server/internal/data/quality_inspection_repo.go:220", "server/internal/data/quality_inspection_repo.go:255", "server/internal/data/quality_inspection_repo.go:873"]
+      },
+      "outsourcing_stage": {
+        "fields": {
+          "outsourcing_orders": "id source_wip_batch_id",
+          "production_order_operations": "id operation_code outsourcing_allowed required_quality_gates",
+          "production_wip_outsourcing_allocations": "outsourcing_order_item_id production_wip_batch_id allocated_quantity",
+          "production_wip_batches": "id execution_mode quantity status completed_at",
+          "quality_inspections": "production_wip_batch_id status result"
+        },
+        "note": "分配冻结委外合同明细、批次和数量，收回整批时执行在制回货动作，版本化写在制批与事件；有必需关口时先待质检，通过后为 ACCEPTED。该分支按工序事实结算。",
+        "refs": ["server/internal/data/production_wip_repo.go:812", "server/internal/data/production_wip_repo.go:841", "server/internal/data/production_wip_repo.go:911", "server/internal/data/quality_inspection_repo.go:1124", "server/internal/data/operational_fact_finance_outsourcing_order_repo.go:74"]
+      },
+      "outsourcing_payable_draft": {
+        "fields": {
+          "outsourcing_facts": "id fact_type status quantity",
+          "outsourcing_order_items": "id outsourcing_quantity unit_price amount",
+          "finance_facts": "id fact_type status source_type source_id amount currency payment_term_days"
+        },
+        "note": "普通应付读取已过账回货、有效质检 PASSED + PASS/CONCESSION，按有效数量及合同价格生成 OUTSOURCING_FACT 来源草稿。工序应付待合同各分配批已 ACCEPTED，按合同价生成 OUTSOURCING_ORDER 来源草稿，并避免同源重复账款。",
+        "refs": ["server/internal/data/operational_fact_finance_business_source_repo.go:155", "server/internal/data/operational_fact_finance_business_source_repo.go:171", "server/internal/data/operational_fact_finance_business_source_repo.go:181", "server/internal/data/operational_fact_finance_business_source_repo.go:357", "server/internal/data/operational_fact_finance_outsourcing_order_repo.go:74", "server/internal/data/operational_fact_finance_outsourcing_order_repo.go:121"]
+      },
+      "outsourcing_payable": {
+        "fields": {
+          "finance_facts": "id fact_no fact_type status source_type source_id amount posted_at"
+        },
+        "note": "财务过账使用独立的 PostFinanceFact，确认当前草稿的来源及版本，正式读回 PAYABLE / POSTED。",
+        "refs": ["server/internal/biz/operational_fact_finance.go:182", "server/internal/data/operational_fact_finance_repo.go:668"]
+      }
+    },
+    "logical": [
+      {
+        "from": "outsourcing_orders",
+        "to": "outsourcing_facts",
+        "label": "合同单头多态来源",
+        "note": "source_type=OUTSOURCING_ORDER，source_id bigint 指合同 ID。",
+        "refs": ["server/internal/data/operational_fact_outsourcing_repo.go:274"]
+      },
+      {
+        "from": "outsourcing_order_items",
+        "to": "outsourcing_facts",
+        "label": "合同源行",
+        "note": "source_type=OUTSOURCING_ORDER，source_line_id bigint 指合同明细。普通发料/回货分别取 MATERIAL_ISSUE/RETURN_RECEIPT。",
+        "refs": ["server/internal/data/operational_fact_outsourcing_repo.go:109", "server/internal/data/operational_fact_outsourcing_repo.go:274"]
+      },
+      {
+        "from": "outsourcing_facts",
+        "to": "inventory_txns",
+        "label": "库存流水来源",
+        "note": "source_type=OUTSOURCING_FACT，source_id 和 source_line_id 均是委外事实 ID。发料 OUT，回货 IN。",
+        "refs": ["server/internal/data/operational_fact_outsourcing_repo.go:1115", "server/internal/data/operational_fact_outsourcing_repo.go:1137"]
+      },
+      {
+        "from": "outsourcing_facts",
+        "to": "quality_inspections",
+        "label": "普通回货质检来源",
+        "note": "source_type=OUTSOURCING_FACT，source_id 是正式回货事实 ID。成为可用批次后，财务仍核对最新有效的检查结果。",
+        "refs": ["server/internal/data/quality_inspection_source_repo.go:256", "server/internal/data/operational_fact_finance_business_source_repo.go:357"]
+      },
+      {
+        "from": "outsourcing_facts",
+        "to": "finance_facts",
+        "label": "普通回货应付来源",
+        "note": "source_type=OUTSOURCING_FACT，source_id 指已过账且质检通过的普通回货事实。",
+        "refs": ["server/internal/data/operational_fact_finance_business_source_repo.go:155", "server/internal/data/operational_fact_finance_business_source_repo.go:185"]
+      },
+      {
+        "from": "outsourcing_orders",
+        "to": "finance_facts",
+        "label": "工序验收应付来源",
+        "note": "source_type=OUTSOURCING_ORDER，source_id 指所分配工序全部已验收的委外合同。",
+        "refs": ["server/internal/data/operational_fact_finance_outsourcing_order_repo.go:74", "server/internal/data/operational_fact_finance_outsourcing_order_repo.go:121"]
+      },
+      {
+        "from": "quality_inspections",
+        "to": "outsourcing_return_dispositions",
+        "label": "拒收质检坐标",
+        "note": "quality_inspection_id bigint 由处置用例校验与原回货匹配；生成字典该列无 Ent 外键。",
+        "refs": ["server/internal/data/outsourcing_return_disposition_repo.go:111"]
+      },
+      {
+        "from": "outsourcing_facts",
+        "to": "outsourcing_return_dispositions",
+        "label": "拒收回货坐标",
+        "note": "outsourcing_return_fact_id bigint 指原已拒收的回货事实；按处置量及状态执行。",
+        "refs": ["server/internal/data/outsourcing_return_disposition_repo.go:111", "server/internal/data/outsourcing_return_disposition_repo.go:232"]
+      }
+    ],
+    "steps": {
+      "outsourcing_order:posts_fact:outsourcing_issue": {
+        "note": "确认合同的材料行 → 单独建立 MATERIAL_ISSUE 草稿并过账 → OUT。",
+        "refs": ["server/internal/data/operational_fact_outsourcing_repo.go:109", "server/internal/data/operational_fact_outsourcing_repo.go:274", "server/internal/data/operational_fact_outsourcing_repo.go:1011"]
+      },
+      "outsourcing_issue:returns:outsourcing_return": {
+        "note": "普通回货通过同合同的产品来源行建立独立 RETURN_RECEIPT；两种事实分别沿合同追溯。回货过账写 IN。",
+        "refs": ["server/internal/data/operational_fact_outsourcing_repo.go:113", "server/internal/data/operational_fact_outsourcing_repo.go:259", "server/internal/data/operational_fact_outsourcing_repo.go:274", "server/internal/data/operational_fact_outsourcing_repo.go:1137"]
+      },
+      "outsourcing_return:creates_fact_draft:outsourcing_quality": {
+        "note": "已过账普通回货事实 ID → 创建 source_type=OUTSOURCING_FACT 的独立质检草稿。",
+        "refs": ["server/internal/biz/quality_inspection.go:265", "server/internal/data/quality_inspection_source_repo.go:256"]
+      },
+      "outsourcing_quality:posts_fact:outsourcing_lot": {
+        "note": "质检提交把同一 lot 转 HOLD；通过或让步恢复 ACTIVE，拒收转 REJECTED。",
+        "refs": ["server/internal/data/quality_inspection_repo.go:220", "server/internal/data/quality_inspection_repo.go:255"]
+      },
+      "outsourcing_lot:creates_fact_draft:outsourcing_payable_draft": {
+        "note": "有效回货和最新质检 PASSED+PASS/CONCESSION → 从合同价格和当前回货量派生 PAYABLE 草稿。",
+        "refs": ["server/internal/data/operational_fact_finance_business_source_repo.go:155", "server/internal/data/operational_fact_finance_business_source_repo.go:171", "server/internal/data/operational_fact_finance_business_source_repo.go:357"]
+      },
+      "outsourcing_order:posts_fact:outsourcing_stage": {
+        "note": "合同工序行分派 WIP → 按分配数量收回整批、办理质量关口和验收。",
+        "refs": ["server/internal/data/production_wip_repo.go:812", "server/internal/data/production_wip_repo.go:911", "server/internal/data/quality_inspection_repo.go:1124"]
+      },
+      "outsourcing_stage:creates_fact_draft:outsourcing_payable_draft": {
+        "note": "合同各分配批 ACCEPTED 且合同价格有效 → OUTSOURCING_ORDER 来源应付草稿。",
+        "refs": ["server/internal/data/operational_fact_finance_outsourcing_order_repo.go:56", "server/internal/data/operational_fact_finance_outsourcing_order_repo.go:74", "server/internal/data/operational_fact_finance_outsourcing_order_repo.go:121"]
+      },
+      "outsourcing_payable_draft:posts_fact:outsourcing_payable": {
+        "note": "财务显式校验版本及来源再过账 → PAYABLE/POSTED。",
+        "refs": ["server/internal/biz/operational_fact_finance.go:182", "server/internal/data/operational_fact_finance_repo.go:668"]
+      }
+    }
+  },
+  "delivery_to_settlement": {
+    "tables": {
+      "sales_orders": "id order_no customer_id lifecycle_status currency payment_term_days tax_mode",
+      "sales_order_items": "id sales_order_id ordered_quantity amount product_id product_sku_id",
+      "shipments": "id shipment_no sales_order_id status version finance_release_status finance_release_version finance_release_process_instance_id finance_release_process_node_id shipped_at receivable_amount_snapshot",
+      "shipment_items": "id shipment_id sales_order_item_id lot_id product_id product_sku_id warehouse_id quantity unit_price_snapshot amount_snapshot currency_snapshot",
+      "stock_reservations": "id sales_order_id sales_order_item_id warehouse_id lot_id status quantity consumed_at",
+      "inventory_lots": "id lot_no subject_type subject_id product_sku_id status",
+      "inventory_txns": "id txn_type direction quantity source_type source_id source_line_id lot_id reversal_of_txn_id",
+      "quality_inspections": "id source_type source_id gate_code status result inventory_lot_id production_wip_batch_id",
+      "finance_facts": "id fact_no fact_type status source_type source_id invoice_category amount currency payment_term_days posted_at",
+      "workflow_tasks": "id task_code source_type source_id task_status_key process_instance_id process_node_instance_id",
+      "production_wip_batches": "id production_order_item_id production_order_operation_id status quantity finished_goods_receipt_id",
+      "production_packaging_confirmations": "id production_order_item_id status packaging_version_snapshot confirmed_at"
+    },
+    "nodes": {
+      "shipment_draft": {
+        "fields": {
+          "shipments": "id shipment_no sales_order_id status version finance_release_status",
+          "shipment_items": "id shipment_id sales_order_item_id product_id product_sku_id warehouse_id lot_id quantity"
+        },
+        "note": "由有权岗位创建出货单及明细，保存销售订单与订单行、SKU、仓库、批次和数量。销售来源可从单头和行的 Ent 外键追溯。",
+        "refs": ["server/internal/biz/operational_fact_shipment.go:184", "server/internal/data/operational_fact_shipment_repo.go:29", "server/internal/data/operational_fact_shipment_repo.go:96"]
+      },
+      "shipment_release_process": {
+        "fields": {
+          "shipments": "id status finance_release_status",
+          "process_instances": "id process_key business_ref_type business_ref_id status",
+          "process_node_instances": "process_instance_id node_key status"
+        },
+        "note": "提交放行进入 finished_goods_delivery，流程 business_ref_type=shipment 与 business_ref_id=出货单 ID，流程实例和门禁结果分别保留。",
+        "refs": ["server/internal/biz/customer_process_contracts.go:461", "server/internal/biz/operational_fact_shipment.go:242", "server/internal/data/operational_fact_shipment_repo.go:426"]
+      },
+      "shipment_release_task": {
+        "fields": {
+          "workflow_tasks": "id task_code task_status_key source_type source_id process_instance_id process_node_instance_id",
+          "process_node_instances": "id process_instance_id outcome"
+        },
+        "note": "财务岗位审批写协同办理结果。流程的下游专用命令依据审批结果执行放行或者拒绝，工作流完成、放行、实际出货为三个可分别核对的状态。",
+        "refs": ["server/internal/biz/workflow_source_tasks.go:228", "server/internal/biz/process_runtime_workflow.go:366", "server/internal/biz/shipment_process_command.go:86", "server/internal/biz/shipment_process_command.go:135"]
+      },
+      "shipment_release": {
+        "fields": {
+          "shipments": "id status finance_release_status finance_release_version finance_released_at finance_released_by finance_release_process_instance_id finance_release_process_node_id"
+        },
+        "note": "放行命令对 DRAFT 出货单写 APPROVED 和放行版本、审批人、时间及过程坐标。实际发货仍由专用出货命令验证和提交。",
+        "refs": ["server/internal/biz/shipment_process_command.go:135", "server/internal/data/operational_fact_shipment_repo.go:790", "server/internal/data/operational_fact_shipment_repo.go:811", "server/internal/data/operational_fact_shipment_repo.go:1170"]
+      },
+      "shipment_rejected": {
+        "fields": {
+          "shipments": "id status finance_release_status finance_release_version finance_release_process_instance_id finance_release_process_node_id finance_release_note"
+        },
+        "note": "拒绝命令写 finance_release_status=REJECTED、拒绝原因和流程坐标，维持已有出货单身份。实际出货要求有效 APPROVED。",
+        "refs": ["server/internal/biz/shipment_process_command.go:86", "server/internal/data/operational_fact_shipment_repo.go:897", "server/internal/data/operational_fact_shipment_repo.go:1170"]
+      },
+      "shipped": {
+        "fields": {
+          "shipments": "id status shipped_at receivable_amount_snapshot",
+          "shipment_items": "id lot_id quantity amount_snapshot currency_snapshot",
+          "stock_reservations": "sales_order_item_id lot_id quantity status",
+          "quality_inspections": "source_type source_id status result",
+          "inventory_txns": "source_type source_id source_line_id txn_type direction quantity"
+        },
+        "note": "专门出货命令校验财务放行、来源行与数量、受限批次、预留及包装就绪。若已有有效出货抽检则要求 PASS/CONCESSION。出货时冻结商务金额，以 SHIPMENT 来源按出货明细记库存 OUT，事务写 SHIPPED。",
+        "refs": ["server/internal/biz/shipment_process_command.go:186", "server/internal/data/operational_fact_shipment_repo.go:1170", "server/internal/data/operational_fact_shipment_repo.go:1257", "server/internal/data/operational_fact_shipment_repo.go:1790", "server/internal/data/operational_fact_shipment_repo.go:1875", "server/internal/data/operational_fact_shipment_repo.go:2067"]
+      },
+      "receivable_draft": {
+        "fields": {
+          "shipments": "id status shipped_at receivable_amount_snapshot",
+          "sales_orders": "currency payment_term_days",
+          "finance_facts": "id fact_type status invoice_category source_type source_id amount currency payment_term_days due_at"
+        },
+        "note": "源单必须 SHIPPED。专门命令以出货冻结金额和销售订单币种建 RECEIVABLE 或 INVOICE 草稿。应收发生时间取 shipped_at，按销售付款天数派生到期。",
+        "refs": ["server/internal/biz/operational_fact_finance.go:141", "server/internal/data/operational_fact_finance_repo.go:225", "server/internal/data/operational_fact_finance_repo.go:237", "server/internal/data/operational_fact_finance_repo.go:254", "server/internal/data/operational_fact_finance_repo.go:282"]
+      },
+      "receivable": {
+        "fields": {
+          "finance_facts": "id fact_type source_type source_id status amount posted_at posted_by version"
+        },
+        "note": "显式财务过账写 POSTED、版本、过账时间和操作人；随后走收付款、核销和红冲链。",
+        "refs": ["server/internal/biz/operational_fact_finance.go:182", "server/internal/data/operational_fact_finance_repo.go:668", "server/internal/data/operational_fact_finance_repo.go:911"]
+      },
+      "shipment_cancelled": {
+        "fields": {
+          "shipments": "id status shipped_at",
+          "inventory_txns": "id source_type source_id source_line_id txn_type reversal_of_txn_id",
+          "finance_facts": "source_type source_id status"
+        },
+        "note": "取消前检查活跃流程、待办质检及未取消应收/发票依赖。满足条件时对既有出货流水逐行做正式冲正，取消出货单并标记流程效果补偿。",
+        "refs": ["server/internal/data/operational_fact_shipment_repo.go:1104", "server/internal/data/operational_fact_shipment_repo.go:1108", "server/internal/data/operational_fact_shipment_repo.go:1132", "server/internal/data/operational_fact_shipment_repo.go:1203", "server/internal/data/operational_fact_shipment_repo.go:1223"]
+      }
+    },
+    "logical": [
+      {
+        "from": "shipments",
+        "to": "process_instances",
+        "label": "出货放行流程来源",
+        "note": "business_ref_type=shipment，business_ref_id bigint 指出货单 ID。",
+        "refs": ["server/internal/biz/customer_process_contracts.go:461", "server/internal/data/operational_fact_shipment_repo.go:1227"]
+      },
+      {
+        "from": "process_instances",
+        "to": "shipments",
+        "label": "放行执行记录",
+        "note": "finance_release_process_instance_id bigint 和 finance_release_process_node_id bigint 为后端写入的过程证据。Ent 的出货单外键仅关联客户及销售订单。",
+        "refs": ["server/internal/data/operational_fact_shipment_repo.go:811"]
+      },
+      {
+        "from": "shipments",
+        "to": "quality_inspections",
+        "label": "出货专项抽检来源",
+        "note": "source_type=SHIPMENT，source_id=出货单 ID。有效抽检已登记时，出货检查 PASS/CONCESSION。",
+        "refs": ["server/internal/data/operational_fact_shipment_repo.go:1257", "server/internal/data/operational_fact_shipment_repo.go:1269"]
+      },
+      {
+        "from": "shipments",
+        "to": "inventory_txns",
+        "label": "逐出货行写出库",
+        "note": "source_type=SHIPMENT，source_id=出货单 ID，source_line_id=出货明细 ID，txn_type=OUT，direction=-1。",
+        "refs": ["server/internal/data/operational_fact_shipment_repo.go:2067"]
+      },
+      {
+        "from": "shipment_items",
+        "to": "inventory_txns",
+        "label": "出库流水对应出货明细",
+        "note": "source_type=SHIPMENT 时 source_line_id 指 shipment_items.id，冲正流水沿 reversal_of_txn_id 关联原流水。",
+        "refs": ["server/internal/data/operational_fact_shipment_repo.go:1132", "server/internal/data/operational_fact_shipment_repo.go:2067", "server/internal/data/operational_fact_repo.go:192"]
+      },
+      {
+        "from": "stock_reservations",
+        "to": "shipment_items",
+        "label": "匹配并消耗销售预留",
+        "note": "沿同销售订单行与产品/SKU/仓/单位/批次匹配和消费，表间无直接坐标。",
+        "refs": ["server/internal/data/operational_fact_shipment_repo.go:1790", "server/internal/data/operational_fact_shipment_repo.go:1840"]
+      },
+      {
+        "from": "shipments",
+        "to": "finance_facts",
+        "label": "出货应收 / 发票来源",
+        "note": "source_type=SHIPMENT，source_id 指 SHIPPED 出货单 ID，source_line_id 保持空。财务草稿金额来自冻结出货快照。",
+        "refs": ["server/internal/data/operational_fact_finance_repo.go:73", "server/internal/data/operational_fact_finance_repo.go:225", "server/internal/data/operational_fact_finance_repo.go:254"]
+      }
+    ],
+    "steps": {
+      "shipment_draft:starts_process:shipment_release_process": {
+        "note": "出货单 ID → 按 shipment 来源启动独立放行流程。",
+        "refs": ["server/internal/biz/operational_fact_shipment.go:242", "server/internal/biz/customer_process_contracts.go:461", "server/internal/data/operational_fact_shipment_repo.go:426"]
+      },
+      "shipment_release_process:creates_task:shipment_release_task": {
+        "note": "流程审批节点 → 关联财务审批任务，带流程和节点坐标。",
+        "refs": ["server/internal/biz/process_runtime_routing.go:229", "server/internal/biz/workflow_source_tasks.go:228"]
+      },
+      "shipment_release_task:calls_domain_command:shipment_release": {
+        "note": "审批结果推进放行域命令 → DRAFT 出货单 finance_release_status=APPROVED，保留审批时间与身份。",
+        "refs": ["server/internal/biz/shipment_process_command.go:135", "server/internal/data/operational_fact_shipment_repo.go:811"]
+      },
+      "shipment_release:posts_fact:shipped": {
+        "note": "校验有效放行、销售来源行、适用质检、可用/预留与包装就绪 → 锁金额快照，逐行 OUT、记录 SHIPPED。",
+        "refs": ["server/internal/data/operational_fact_shipment_repo.go:1170", "server/internal/data/operational_fact_shipment_repo.go:1257", "server/internal/data/operational_fact_shipment_repo.go:1875", "server/internal/data/operational_fact_shipment_repo.go:2067"]
+      },
+      "shipped:creates_fact_draft:receivable_draft": {
+        "note": "已 SHIPPED 的出货 ID、冻结金额、销售币种和付款条件 → 建应收/发票草稿。",
+        "refs": ["server/internal/data/operational_fact_finance_repo.go:225", "server/internal/data/operational_fact_finance_repo.go:237", "server/internal/data/operational_fact_finance_repo.go:254"]
+      },
+      "receivable_draft:posts_fact:receivable": {
+        "note": "财务确认经过来源/并发校验的草稿 → POSTED、过账人和过账时间。",
+        "refs": ["server/internal/biz/operational_fact_finance.go:182", "server/internal/data/operational_fact_finance_repo.go:668"]
+      },
+      "shipped:reverses:shipment_cancelled": {
+        "note": "检查财务、流程和质检依赖 → 作废实际出货并逐行冲销库存影响。",
+        "refs": ["server/internal/data/operational_fact_shipment_repo.go:1104", "server/internal/data/operational_fact_shipment_repo.go:1132", "server/internal/data/operational_fact_shipment_repo.go:1223"]
+      },
+      "shipment_release_task:returns:shipment_rejected": {
+        "note": "财务审批拒绝 → 域命令保存 REJECTED 与流程原点，停止本次放行。",
+        "refs": ["server/internal/biz/shipment_process_command.go:86", "server/internal/data/operational_fact_shipment_repo.go:897"]
+      }
+    }
+  },
+  "finance_payment_and_reversal": {
+    "tables": {
+      "finance_facts": "id fact_no fact_type status source_type source_id source_line_id amount currency payment_term_days posted_at settled_at",
+      "finance_payments": "id payment_no kind direction status counterparty_id source_type source_id amount currency version refund_of_payment_id",
+      "finance_allocations": "id payment_id finance_fact_id reversal_of_allocation_id status amount currency reason",
+      "finance_credit_notes": "id credit_note_no finance_fact_id reversal_of_credit_note_id balance_direction source_type source_id status amount currency",
+      "shipments": "id shipment_no status receivable_amount_snapshot sales_order_id shipped_at",
+      "purchase_receipts": "id receipt_no status supplier_id posted_at",
+      "outsourcing_facts": "id fact_no fact_type status quantity source_type source_id source_line_id",
+      "outsourcing_orders": "id outsourcing_order_no source_wip_batch_id lifecycle_status supplier_id currency",
+      "sales_orders": "id order_no lifecycle_status customer_id currency",
+      "purchase_orders": "id purchase_order_no lifecycle_status supplier_id currency",
+      "purchase_returns": "id return_no status",
+      "purchase_receipt_adjustments": "id adjustment_no status"
+    },
+    "nodes": {
+      "payment_order": {
+        "fields": {
+          "sales_orders": "id lifecycle_status customer_id currency",
+          "purchase_orders": "id lifecycle_status supplier_id currency",
+          "outsourcing_orders": "id lifecycle_status supplier_id currency",
+          "finance_payments": "id kind source_type source_id"
+        },
+        "note": "首款 ADVANCE 按 active 销售订单、approved 采购订单或 confirmed 委外合同登记，往来方、币种及来源必须匹配。登记草稿和发起审批分别留痕。",
+        "refs": ["server/internal/data/finance_payment_balance_repo.go:43", "server/internal/data/finance_payment_balance_repo.go:69", "server/internal/data/operational_fact_finance_payment_repo.go:25"]
+      },
+      "open_finance_fact": {
+        "fields": {
+          "finance_facts": "id fact_type status amount currency source_type source_id source_line_id",
+          "finance_allocations": "finance_fact_id status amount",
+          "finance_credit_notes": "finance_fact_id balance_direction status amount"
+        },
+        "note": "正式未结应收应付来自已出货、已过账采购入库、已过账并通过有效质检的普通委外回货或已验收的工序委外合同。事实过账后，当前未结金额按有效核销及红冲派生。",
+        "refs": ["server/internal/data/operational_fact_finance_repo.go:225", "server/internal/data/operational_fact_finance_business_source_repo.go:53", "server/internal/data/operational_fact_finance_business_source_repo.go:155", "server/internal/data/operational_fact_finance_outsourcing_order_repo.go:74", "server/internal/data/operational_fact_finance_repo.go:844"]
+      },
+      "finance_payment_process": {
+        "fields": {
+          "finance_payments": "id kind status version",
+          "process_instances": "id process_key business_ref_type business_ref_id status",
+          "process_node_instances": "id process_instance_id status outcome"
+        },
+        "note": "finance_payment_approval 绑定收付款单 ID。审批命令写 APPROVED 或 REJECTED；财务确认实际收付走独立过程命令，确认后才为 POSTED。",
+        "refs": ["server/internal/biz/customer_process_contracts.go:505", "server/internal/biz/finance_payment_process_command.go:82", "server/internal/biz/finance_payment_process_command.go:137", "server/internal/data/operational_fact_finance_payment_repo.go:245", "server/internal/data/operational_fact_finance_payment_repo.go:362"]
+      },
+      "finance_payment": {
+        "fields": {
+          "finance_payments": "id kind direction status source_type source_id refund_of_payment_id counterparty_id amount currency version"
+        },
+        "note": "收付款单分 SETTLEMENT、ADVANCE、REFUND。结算款与有效账款同事务核销。首款形成可用余额，随后抵扣同源账款。退款另建反方向的单据，使用 refund_of_payment_id 指向原已过账收付款并重走审批，金额受原单可退余额约束。",
+        "refs": ["server/internal/biz/finance_payment.go:15", "server/internal/data/operational_fact_finance_payment_repo.go:362", "server/internal/data/finance_payment_balance_repo.go:69", "server/internal/data/finance_payment_balance_repo.go:87", "server/internal/data/finance_payment_balance_repo.go:182"]
+      },
+      "finance_allocation": {
+        "fields": {
+          "finance_allocations": "id payment_id finance_fact_id status amount reversal_of_allocation_id reason",
+          "finance_payments": "id status amount",
+          "finance_facts": "id status amount"
+        },
+        "note": "核销记录连接收付款与对应账款，逐笔验证往来方、币种、可用额和未结额。撤销追加同金额 REVERSED 记录引用原核销，恢复可用余额；整笔收付款冲正则对所有未撤销分配做同样处理。",
+        "refs": ["server/internal/data/operational_fact_finance_payment_repo.go:381", "server/internal/data/finance_payment_balance_repo.go:225", "server/internal/data/finance_payment_balance_repo.go:279", "server/internal/data/operational_fact_finance_payment_repo.go:467"]
+      },
+      "settled_finance_fact": {
+        "fields": {
+          "finance_facts": "id status amount settled_at settled_by",
+          "finance_allocations": "finance_fact_id status amount",
+          "finance_credit_notes": "finance_fact_id balance_direction status amount"
+        },
+        "note": "未结额等于原金额减净核销，再计入净红冲或来源调整。零余额才转 SETTLED 并记结清时间/人；部分核销或部分红冲继续保留未结额，反向冲销恢复正额时回到 POSTED。",
+        "refs": ["server/internal/data/operational_fact_finance_repo.go:844", "server/internal/data/operational_fact_finance_repo.go:887", "server/internal/data/operational_fact_finance_payment_repo.go:716", "server/internal/data/finance_payment_balance_repo.go:291"]
+      },
+      "finance_credit_note": {
+        "fields": {
+          "finance_credit_notes": "id finance_fact_id reversal_of_credit_note_id amount balance_direction status source_type source_id",
+          "finance_facts": "id status amount"
+        },
+        "note": "显式红冲给现有应收或应付追加 POSTED 红冲记录，限额为未结余额；反向红冲追加 REVERSED 并引用原红冲。采购退货和入库调整另按正式来源与确认价格生成增减调整。",
+        "refs": ["server/internal/data/operational_fact_finance_payment_repo.go:568", "server/internal/data/operational_fact_finance_payment_repo.go:636", "server/internal/data/operational_fact_finance_payment_repo.go:666", "server/internal/data/finance_source_adjustment_repo.go:152", "server/internal/data/finance_source_adjustment_repo.go:224"]
+      }
+    },
+    "logical": [
+      {
+        "from": "sales_orders",
+        "to": "finance_payments",
+        "label": "销售预收来源",
+        "note": "对 ADVANCE，source_type=sales_order，source_id 指活动销售单。",
+        "refs": ["server/internal/data/finance_payment_balance_repo.go:43", "server/internal/data/finance_payment_balance_repo.go:69"]
+      },
+      {
+        "from": "purchase_orders",
+        "to": "finance_payments",
+        "label": "采购预付来源",
+        "note": "对 ADVANCE，source_type=purchase_order，source_id 指已批准采购单。",
+        "refs": ["server/internal/data/finance_payment_balance_repo.go:51", "server/internal/data/finance_payment_balance_repo.go:69"]
+      },
+      {
+        "from": "outsourcing_orders",
+        "to": "finance_payments",
+        "label": "委外预付来源",
+        "note": "对 ADVANCE，source_type=outsourcing_order，source_id 指已确认委外合同。",
+        "refs": ["server/internal/data/finance_payment_balance_repo.go:57", "server/internal/data/finance_payment_balance_repo.go:69"]
+      },
+      {
+        "from": "finance_payments",
+        "to": "process_instances",
+        "label": "收付款审批来源",
+        "note": "process_instances.business_ref_type=finance_payment，business_ref_id 指收付款单。",
+        "refs": ["server/internal/biz/customer_process_contracts.go:505", "server/internal/biz/finance_payment_process_command.go:97"]
+      },
+      {
+        "from": "shipments",
+        "to": "finance_facts",
+        "label": "出货应收或发票来源",
+        "note": "source_type=SHIPMENT，source_id 指 SHIPPED 出货单。",
+        "refs": ["server/internal/data/operational_fact_finance_repo.go:225", "server/internal/data/operational_fact_finance_repo.go:254"]
+      },
+      {
+        "from": "purchase_receipts",
+        "to": "finance_facts",
+        "label": "采购入库应付来源",
+        "note": "source_type=PURCHASE_RECEIPT，source_id 指已过账且来料门禁已处理的入库单。",
+        "refs": ["server/internal/data/operational_fact_finance_business_source_repo.go:53", "server/internal/data/operational_fact_finance_business_source_repo.go:78"]
+      },
+      {
+        "from": "outsourcing_facts",
+        "to": "finance_facts",
+        "label": "普通委外回货应付来源",
+        "note": "source_type=OUTSOURCING_FACT，source_id 指检验有效通过的普通回货事实。",
+        "refs": ["server/internal/data/operational_fact_finance_business_source_repo.go:155", "server/internal/data/operational_fact_finance_business_source_repo.go:185"]
+      },
+      {
+        "from": "outsourcing_orders",
+        "to": "finance_facts",
+        "label": "工序验收应付来源",
+        "note": "source_type=OUTSOURCING_ORDER，source_id 指完成约定工序验收的委外合同。",
+        "refs": ["server/internal/data/operational_fact_finance_outsourcing_order_repo.go:74", "server/internal/data/operational_fact_finance_outsourcing_order_repo.go:121"]
+      },
+      {
+        "from": "purchase_returns",
+        "to": "finance_credit_notes",
+        "label": "采购退货应付调整来源",
+        "note": "source_type=PURCHASE_RETURN，source_id 指正式采购退货单。",
+        "refs": ["server/internal/data/finance_source_adjustment_repo.go:111", "server/internal/data/finance_source_adjustment_repo.go:228"]
+      },
+      {
+        "from": "purchase_receipt_adjustments",
+        "to": "finance_credit_notes",
+        "label": "采购入库调整来源",
+        "note": "source_type=PURCHASE_RECEIPT_ADJUSTMENT，source_id 指正式入库调整单。",
+        "refs": ["server/internal/biz/finance_source_adjustment.go:64", "server/internal/data/finance_source_adjustment_repo.go:228"]
+      }
+    ],
+    "steps": {
+      "payment_order:starts_process:finance_payment_process": {
+        "note": "按已生效订单/已确认合同核对往来方与币种 → 首款 ADVANCE 草稿 → 以 finance_payment ID 发起审批。",
+        "refs": ["server/internal/data/finance_payment_balance_repo.go:69", "server/internal/data/operational_fact_finance_payment_repo.go:25", "server/internal/biz/customer_process_contracts.go:505"]
+      },
+      "finance_payment:starts_process:finance_payment_process": {
+        "note": "原 POSTED 收付款可退余额 → 另存反向 REFUND 单据（refund_of_payment_id）并审批。",
+        "refs": ["server/internal/data/finance_payment_balance_repo.go:87", "server/internal/data/operational_fact_finance_payment_repo.go:58", "server/internal/biz/customer_process_contracts.go:505"]
+      },
+      "finance_allocation:reverses:finance_payment": {
+        "note": "原核销 ID → 追加 REVERSED 记录并复算未结和可用余额。",
+        "refs": ["server/internal/data/finance_payment_balance_repo.go:279", "server/internal/data/finance_payment_balance_repo.go:298"]
+      },
+      "open_finance_fact:starts_process:finance_payment_process": {
+        "note": "未结应收/应付 → 登记匹配往来方与方向的 SETTLEMENT 收付款草稿并审批。",
+        "refs": ["server/internal/data/operational_fact_finance_payment_repo.go:25", "server/internal/biz/customer_process_contracts.go:505"]
+      },
+      "finance_payment_process:calls_domain_command:finance_payment": {
+        "note": "审批通过写 APPROVED，财务独立确认实际收付 → POSTED。",
+        "refs": ["server/internal/biz/finance_payment_process_command.go:137", "server/internal/data/operational_fact_finance_payment_repo.go:362", "server/internal/data/operational_fact_finance_payment_repo.go:410"]
+      },
+      "finance_payment:posts_fact:finance_allocation": {
+        "note": "SETTLEMENT 过账时按金额分配核销；ADVANCE 过账后留可用余额并按原订单执行后续抵扣。",
+        "refs": ["server/internal/data/operational_fact_finance_payment_repo.go:365", "server/internal/data/operational_fact_finance_payment_repo.go:400", "server/internal/data/finance_payment_balance_repo.go:225"]
+      },
+      "finance_allocation:derives:settled_finance_fact": {
+        "note": "有效核销后的未结金额为零 → 账款 SETTLED，记录结清人和时间。",
+        "refs": ["server/internal/data/operational_fact_finance_repo.go:844", "server/internal/data/finance_payment_balance_repo.go:253", "server/internal/data/operational_fact_finance_payment_repo.go:716"]
+      },
+      "finance_payment:reverses:open_finance_fact": {
+        "note": "已过账原单冲正 → 逐笔追加核销冲正，回算未结余额及 POSTED/SETTLED。",
+        "refs": ["server/internal/data/operational_fact_finance_payment_repo.go:467", "server/internal/data/finance_payment_balance_repo.go:279", "server/internal/data/operational_fact_finance_payment_repo.go:489"]
+      },
+      "open_finance_fact:posts_fact:finance_credit_note": {
+        "note": "有效账款未结额 → 显式限额校验并追加 POSTED 红冲。",
+        "refs": ["server/internal/data/operational_fact_finance_payment_repo.go:568", "server/internal/data/operational_fact_finance_payment_repo.go:587"]
+      },
+      "finance_credit_note:posts_fact:settled_finance_fact": {
+        "note": "红冲后的净未结等于零 → 原账款 SETTLED；红冲留独立记录。",
+        "refs": ["server/internal/data/operational_fact_finance_payment_repo.go:586", "server/internal/data/operational_fact_finance_payment_repo.go:600"]
+      },
+      "finance_credit_note:reverses:open_finance_fact": {
+        "note": "原已过账红冲 → 追加反向红冲记录 → 恢复可用账款余额。",
+        "refs": ["server/internal/data/operational_fact_finance_payment_repo.go:636", "server/internal/data/operational_fact_finance_payment_repo.go:666", "server/internal/data/operational_fact_finance_payment_repo.go:679"]
+      },
+      "finance_allocation:derives:open_finance_fact": {
+        "note": "部分核销后，原账款读回剩余未结。",
+        "refs": ["server/internal/data/operational_fact_finance_repo.go:867", "server/internal/data/operational_fact_finance_repo.go:900"]
+      },
+      "finance_credit_note:derives:open_finance_fact": {
+        "note": "部分红冲后，原账款读回剩余未结。",
+        "refs": ["server/internal/data/operational_fact_finance_repo.go:882", "server/internal/data/operational_fact_finance_repo.go:900"]
+      }
+    }
+  },
+  "inventory_adjustment": {
+    "tables": {
+      "inventory_operations": "id operation_no operation_type status version submitted_by approved_by",
+      "inventory_operation_items": "id operation_id from_warehouse_id to_warehouse_id expected_quantity counted_quantity adjustment_quantity",
+      "process_instances": "id process_key variant_key business_ref_type business_ref_id status",
+      "process_node_instances": "id process_instance_id node_key status domain_command_effect_ref_id",
+      "workflow_tasks": "id process_instance_id process_node_instance_id source_type source_id task_status_key",
+      "inventory_txns": "id txn_type direction quantity source_type source_id source_line_id reversal_of_txn_id",
+      "inventory_lots": "id subject_type subject_id lot_no status version",
+      "inventory_balances": "id subject_type subject_id warehouse_id lot_id quantity"
+    },
+    "nodes": {
+      "inventory_operation": {
+        "fields": {
+          "inventory_operations": "operation_type status version",
+          "inventory_operation_items": "operation_id from_warehouse_id to_warehouse_id expected_quantity counted_quantity adjustment_quantity"
+        },
+        "note": "保存作业类型与行输入。审批与过账以作业单状态、版本和受控命令为条件。",
+        "refs": ["server/internal/data/inventory_operation_repo.go:75", "server/internal/data/inventory_operation_repo.go:525"]
+      },
+      "inventory_adjustment_process": {
+        "fields": {
+          "process_instances": "process_key business_ref_type business_ref_id",
+          "process_node_instances": "process_instance_id node_key status"
+        },
+        "note": "盘点和人工调整进入复核流程。流程记录复核进度，库存数量由领域过账计算。",
+        "refs": ["server/internal/service/jsonrpc_customer_config_exception_process.go:39", "server/internal/data/process_runtime_repo.go:109", "server/internal/data/inventory_operation_repo.go:525"]
+      },
+      "inventory_adjustment_task": {
+        "fields": {
+          "workflow_tasks": "process_instance_id process_node_instance_id source_type source_id task_status_key",
+          "inventory_operations": "submitted_by approved_by status"
+        },
+        "note": "复核角色与创建人分离。拒绝记回作业状态，批准把作业推进到允许过账的状态。",
+        "refs": ["server/internal/data/inventory_operation_repo.go:398", "server/internal/data/inventory_operation_repo.go:459"]
+      },
+      "adjusted_inventory_lot": {
+        "fields": {
+          "inventory_txns": "source_type source_id source_line_id direction quantity reversal_of_txn_id",
+          "inventory_balances": "warehouse_id lot_id quantity"
+        },
+        "note": "盘点重新锁定并核对期望数量，实盘数减当前余额得差额。零差额只保留完成记录。调拨在同一事务中写来源仓出和目标仓入。 取消已过账操作时追加反向流水。",
+        "refs": ["server/internal/data/inventory_operation_repo.go:563", "server/internal/data/inventory_operation_repo.go:603", "server/internal/data/inventory_operation_repo.go:665"]
+      }
+    },
+    "logical": [
+      {
+        "from": "inventory_operations",
+        "to": "process_instances",
+        "label": "流程业务引用",
+        "note": "通过流程类型和业务引用 ID 对应来源对象。",
+        "refs": ["server/internal/service/jsonrpc_customer_config_exception_process.go:39", "server/internal/data/process_runtime_repo.go:109"]
+      },
+      {
+        "from": "inventory_operation_items",
+        "to": "inventory_txns",
+        "label": "作业来源行",
+        "note": "source_type = INVENTORY_OPERATION，source_id 指作业单，source_line_id 指该单的操作行。",
+        "refs": ["server/internal/data/inventory_operation_repo.go:603"]
+      },
+      {
+        "from": "inventory_txns",
+        "to": "inventory_balances",
+        "label": "过账更新余额",
+        "note": "正式流水按对象、仓库、批次和单位受控写入并更新库存余额。",
+        "refs": ["server/internal/data/inventory_operation_repo.go:563", "server/internal/data/inventory_operation_repo.go:590"]
+      }
+    ],
+    "steps": {
+      "inventory_operation:starts_process:inventory_adjustment_process": {
+        "refs": ["server/internal/service/jsonrpc_customer_config_exception_process.go:39", "server/internal/biz/customer_process_contracts.go:571", "server/internal/biz/customer_process_contracts.go:575", "server/internal/service/jsonrpc_customer_config_exception_process.go", "server/internal/biz/customer_process_contracts.go"]
+      },
+      "inventory_adjustment_process:creates_task:inventory_adjustment_task": {
+        "refs": ["server/internal/biz/process_runtime.go", "server/internal/biz/process_runtime_workflow.go"]
+      },
+      "inventory_adjustment_task:calls_domain_command:inventory_adjustment_process": {
+        "refs": ["server/internal/biz/inventory_adjustment_process_command.go:24", "server/internal/biz/inventory_adjustment_process_command.go"]
+      },
+      "inventory_adjustment_process:posts_fact:adjusted_inventory_lot": {
+        "refs": ["server/internal/biz/inventory_adjustment_process_command.go:26", "server/internal/biz/inventory_adjustment_process_command.go", "server/internal/biz/inventory.go"]
+      },
+      "inventory_operation:posts_fact:adjusted_inventory_lot": {
+        "refs": ["server/internal/data/inventory_operation_repo.go:479", "server/internal/data/inventory_operation_repo.go"]
+      },
+      "adjusted_inventory_lot:reverses:inventory_operation": {
+        "refs": ["server/internal/data/inventory_operation_repo.go:608", "server/internal/data/inventory_operation_repo.go"]
+      },
+      "inventory_adjustment_task:returns:inventory_operation": {
+        "refs": ["server/internal/biz/customer_process_contracts.go:606", "server/internal/biz/customer_process_contracts.go:602", "server/internal/biz/inventory_adjustment_process_command.go:25", "server/internal/biz/customer_process_contracts.go", "server/internal/biz/inventory_adjustment_process_command.go"]
+      }
+    }
+  },
+  "production_exception": {
+    "tables": {
+      "production_order_items": "id production_order_id planned_quantity product_sku_id bom_header_id",
+      "production_order_material_requirements": "id production_order_id production_order_item_id material_id planned_quantity revised_quantity",
+      "production_wip_batches": "id production_order_item_id origin_exception_decision_id source_batch_id status quantity",
+      "production_wip_events": "id production_wip_batch_id action from_status to_status quantity",
+      "quality_inspections": "id production_wip_batch_id source_type source_id status result superseded_at",
+      "production_exception_decisions": "id decision_type production_material_requirement_id production_wip_batch_id quality_inspection_id requested_quantity approved_quantity status execution_status",
+      "process_instances": "id process_key business_ref_type business_ref_id status",
+      "process_node_instances": "id process_instance_id node_key status domain_command_effect_ref_id",
+      "workflow_tasks": "id process_instance_id process_node_instance_id source_type source_id task_status_key",
+      "production_facts": "id fact_type status production_wip_batch_id source_type source_id source_line_id quantity",
+      "inventory_txns": "id txn_type lot_id quantity source_type source_id reversal_of_txn_id"
+    },
+    "nodes": {
+      "production_exception_decision": {
+        "fields": {
+          "production_exception_decisions": "production_order_item_id production_material_requirement_id production_wip_batch_id quality_inspection_id requested_quantity status"
+        },
+        "note": "超领核对生产行和冻结材料需求。让步、返工、重做及报废核对原拒收批次及有效质检结果。",
+        "refs": ["server/internal/data/production_exception_decision_repo.go:83", "server/internal/data/production_exception_decision_repo.go:111"]
+      },
+      "production_exception_process": {
+        "fields": {
+          "process_instances": "process_key business_ref_type business_ref_id status",
+          "process_node_instances": "process_instance_id node_key status"
+        },
+        "note": "审批流程保留异常单作为业务引用，记录处理分支和领域命令结果。",
+        "refs": ["server/internal/biz/customer_process_contracts.go", "server/internal/data/process_runtime_repo.go:109"]
+      },
+      "production_exception_task": {
+        "fields": {
+          "workflow_tasks": "process_instance_id process_node_instance_id source_id task_status_key"
+        },
+        "note": "审批任务的输入可以进入批准、拒绝或取消，领域决策由异常单记录。",
+        "refs": ["server/internal/biz/workflow_source_tasks.go", "server/internal/data/production_exception_decision_repo.go:238"]
+      },
+      "production_exception_rejected": {
+        "fields": {
+          "production_exception_decisions": "status decided_at decision_reason execution_status"
+        },
+        "note": "拒绝或取消记录状态和原因，结束本次审批及执行分支。",
+        "refs": ["server/internal/data/production_exception_decision_repo.go:146", "server/internal/data/production_exception_decision_repo.go:238"]
+      },
+      "production_exception_over_issue": {
+        "fields": {
+          "production_exception_decisions": "production_material_requirement_id requested_quantity approved_quantity status"
+        },
+        "note": "批准额度受需求行和剩余容量限制。额度登记后由后续正常领料动作使用。",
+        "refs": ["server/internal/data/production_exception_decision_repo.go:228", "server/internal/data/production_exception_decision_repo.go:244", "server/internal/data/production_exception_decision_repo.go:340"]
+      },
+      "production_exception_execution_task": {
+        "fields": {
+          "workflow_tasks": "source_type source_id owner_pool_key required_capability_key task_status_key",
+          "production_exception_decisions": "decision_type production_wip_batch_id approved_quantity"
+        },
+        "note": "受控分支按库存状态分派生产或仓库。执行任务读取已批准的异常单。",
+        "refs": ["server/internal/biz/exception_approval_branch_policy.go", "server/internal/biz/production_exception_process_command.go"]
+      },
+      "production_exception_execution": {
+        "fields": {
+          "production_exception_decisions": "execution_status executed_at execution_reason approved_quantity version",
+          "production_wip_events": "production_wip_batch_id action from_status to_status"
+        },
+        "note": "受控执行核对释放状态、审批结果和版本，处理批次或适用库存影响后写回异常单执行结果。",
+        "refs": ["server/internal/data/production_exception_decision_repo.go:334", "server/internal/data/production_exception_decision_repo.go:577"]
+      },
+      "scrapped_wip": {
+        "fields": {
+          "production_wip_batches": "status quantity version",
+          "production_wip_events": "production_wip_batch_id from_status to_status action"
+        },
+        "note": "正式执行锁定原拒收批。报废分支终止原批，保留状态变化事件。",
+        "refs": ["server/internal/data/production_exception_decision_repo.go:577", "server/internal/data/production_exception_decision_repo.go:592", "server/internal/data/production_exception_decision_repo.go:616"]
+      },
+      "affected_wip": {
+        "fields": {
+          "production_wip_batches": "origin_exception_decision_id source_batch_id production_order_operation_id status quantity"
+        },
+        "note": "让步沿合格门禁继续原批。需要新批的返工或重做以原批和异常决策作为可回查来源。",
+        "refs": ["server/internal/data/production_exception_decision_repo.go:593", "server/internal/data/production_exception_decision_repo.go:603", "server/internal/data/production_exception_execution.go:129"]
+      },
+      "affected_production_fact": {
+        "fields": {
+          "production_facts": "fact_type status production_wip_batch_id source_type source_id source_line_id quantity"
+        },
+        "note": "生产事实在下一次真实领料、工序或入库办理时产生，关联后续事实所属批次或正常领域来源。",
+        "refs": ["server/internal/data/operational_fact_production_repo.go", "server/internal/biz/production_wip.go"]
+      }
+    },
+    "logical": [
+      {
+        "from": "production_order_items",
+        "to": "production_exception_decisions",
+        "label": "生产行校验",
+        "note": "production_order_item_id 的生产单必须与异常单 production_order_id 相同。",
+        "refs": ["server/internal/data/production_exception_decision_repo.go:111"]
+      },
+      {
+        "from": "production_order_material_requirements",
+        "to": "production_exception_decisions",
+        "label": "超领需求来源",
+        "note": "超领通过 production_material_requirement_id 核对生产行、所属订单与额度。",
+        "refs": ["server/internal/data/production_exception_decision_repo.go:117"]
+      },
+      {
+        "from": "quality_inspections",
+        "to": "production_exception_decisions",
+        "label": "拒收证据",
+        "note": "quality_inspection_id 与 production_wip_batch_id 一同核对原拒收批次和未被替代的质检。",
+        "refs": ["server/internal/data/production_exception_decision_repo.go:122", "server/internal/data/production_exception_decision_repo.go:134"]
+      },
+      {
+        "from": "production_exception_decisions",
+        "to": "process_instances",
+        "label": "流程业务引用",
+        "note": "通过流程类型和业务引用 ID 对应来源对象。",
+        "refs": ["server/internal/service/jsonrpc_customer_config_exception_process.go", "server/internal/data/process_runtime_repo.go:109"]
+      }
+    ],
+    "steps": {
+      "production_exception_decision:starts_process:production_exception_process": {
+        "refs": ["server/internal/biz/production_exception_decision.go:167", "server/internal/biz/production_exception_decision.go"]
+      },
+      "production_exception_process:creates_task:production_exception_task": {
+        "refs": ["server/internal/biz/process_runtime.go", "server/internal/biz/process_runtime_workflow.go"]
+      },
+      "production_exception_task:returns:production_exception_rejected": {
+        "refs": ["server/internal/biz/customer_process_contracts.go:667", "server/internal/biz/production_exception_decision.go", "server/internal/biz/customer_process_contracts.go"]
+      },
+      "production_exception_task:returns:production_exception_over_issue": {
+        "refs": ["server/internal/biz/customer_process_contracts.go:630", "server/internal/biz/production_exception_decision.go", "server/internal/biz/customer_process_contracts.go", "server/internal/biz/exception_approval_branch_policy.go"]
+      },
+      "production_exception_task:creates_task:production_exception_execution_task": {
+        "refs": ["server/internal/biz/customer_process_contracts.go:630", "server/internal/biz/customer_process_contracts.go", "server/internal/biz/exception_approval_branch_policy.go"]
+      },
+      "production_exception_execution_task:calls_domain_command:production_exception_execution": {
+        "refs": ["server/internal/biz/production_exception_process_command.go:27", "server/internal/biz/customer_process_contracts.go:659", "server/internal/biz/production_exception_process_command.go", "server/internal/biz/customer_process_contracts.go"]
+      },
+      "production_exception_execution:reworks:affected_wip": {
+        "refs": ["server/internal/biz/production_exception_process_command.go:27", "server/internal/biz/production_exception_process_command.go", "server/internal/biz/production_wip.go"]
+      },
+      "production_exception_execution:reworks:scrapped_wip": {
+        "refs": ["server/internal/data/production_exception_decision_repo.go:303", "server/internal/biz/production_exception_process_command.go:27", "server/internal/data/production_exception_decision_repo.go", "server/internal/biz/production_exception_process_command.go"]
+      },
+      "affected_wip:derives:affected_production_fact": {
+        "refs": ["server/internal/biz/production_wip.go:452", "server/internal/biz/production_wip.go", "server/internal/biz/operational_fact_production.go"]
+      },
+      "production_exception_over_issue:derives:affected_production_fact": {
+        "refs": ["server/internal/biz/operational_fact_production.go:326", "server/internal/data/operational_fact_production_repo.go:1680", "server/internal/biz/operational_fact_production.go", "server/internal/data/operational_fact_production_repo.go", "server/internal/data/production_exception_decision_repo.go"]
+      }
+    }
+  },
+  "purchase_quality_disposition": {
+    "tables": {
+      "purchase_receipts": "id receipt_no supplier_id status received_at posted_at",
+      "purchase_receipt_items": "id receipt_id purchase_order_item_id lot_id quantity unit_price amount",
+      "quality_inspections": "id purchase_receipt_id purchase_receipt_item_id gate_code status result superseded_at",
+      "purchase_rejection_dispositions": "id quality_inspection_id purchase_receipt_item_id disposition_type status quantity replacement_receipt_id",
+      "purchase_order_items": "id purchase_order_id material_id purchased_quantity amount"
+    },
+    "nodes": {
+      "rejected_purchase_quality": {
+        "fields": {
+          "quality_inspections": "purchase_receipt_id purchase_receipt_item_id status result superseded_at",
+          "purchase_receipt_items": "receipt_id quantity"
+        },
+        "note": "待处置的是未办理正式入库的拒收行。创建时重新读取质检、收货单和行，核对可处置量。",
+        "refs": ["server/internal/data/purchase_rejection_disposition_repo.go:21", "server/internal/data/purchase_rejection_disposition_repo.go:155"]
+      },
+      "purchase_disposition": {
+        "fields": {
+          "purchase_rejection_dispositions": "quality_inspection_id purchase_receipt_id purchase_receipt_item_id disposition_type quantity status"
+        },
+        "note": "保存实际拒收质检、入库单与原行的身份，以及退供应商或补换方式。",
+        "refs": ["server/internal/data/purchase_rejection_disposition_repo.go:72"]
+      },
+      "vendor_return_result": {
+        "fields": {
+          "purchase_rejection_dispositions": "disposition_type status posted_at posted_by"
+        },
+        "note": "退供应商对未入库实物作正式处置，过账更新处置记录。原行没有入库库存可扣。",
+        "refs": ["server/internal/data/purchase_rejection_disposition_repo.go:140", "server/internal/data/purchase_rejection_disposition_repo.go:174"]
+      },
+      "replacement_receipt": {
+        "fields": {
+          "purchase_rejection_dispositions": "replacement_receipt_id quantity",
+          "purchase_receipts": "id receipt_no status",
+          "purchase_receipt_items": "receipt_id purchase_order_item_id quantity"
+        },
+        "note": "仓库实点数量必须为正且等于处置数量。补换新单和新行从原收货行带材料、仓库、单位、采购来源和单价。",
+        "refs": ["server/internal/data/purchase_rejection_disposition_repo.go:125", "server/internal/data/purchase_rejection_disposition_repo.go:166", "server/internal/data/purchase_rejection_disposition_repo.go:433"]
+      },
+      "replacement_quality": {
+        "fields": {
+          "quality_inspections": "purchase_receipt_id purchase_receipt_item_id gate_code status result"
+        },
+        "note": "新的收货行有自己的待检 IQC 记录和正式关联。",
+        "refs": ["server/internal/data/purchase_receipt_repo.go:1894", "server/internal/data/purchase_receipt_repo.go:1990", "server/internal/data/purchase_rejection_disposition_repo.go:453"]
+      }
+    },
+    "logical": [
+      {
+        "from": "quality_inspections",
+        "to": "purchase_rejection_dispositions",
+        "label": "拒收来源",
+        "note": "创建处置时保存正式 quality_inspection_id 和它核对出的原入库身份。",
+        "refs": ["server/internal/data/purchase_rejection_disposition_repo.go:72"]
+      },
+      {
+        "from": "purchase_receipt_items",
+        "to": "purchase_rejection_dispositions",
+        "label": "原收货行",
+        "note": "purchase_receipt_item_id 保存原行。补换时从原行带字段。",
+        "refs": ["server/internal/data/purchase_rejection_disposition_repo.go:72", "server/internal/data/purchase_rejection_disposition_repo.go:453"]
+      }
+    ],
+    "steps": {
+      "rejected_purchase_quality:creates_fact_draft:purchase_disposition": {
+        "refs": ["server/internal/biz/purchase_rejection_disposition.go:96", "server/internal/biz/purchase_rejection_disposition.go"]
+      },
+      "purchase_disposition:returns:vendor_return_result": {
+        "refs": ["server/internal/data/purchase_rejection_disposition_repo.go:101", "server/internal/data/purchase_rejection_disposition_repo.go"]
+      },
+      "purchase_disposition:creates_fact_draft:replacement_receipt": {
+        "refs": ["server/internal/data/purchase_rejection_disposition_repo.go:101", "server/internal/data/purchase_rejection_disposition_repo.go"]
+      },
+      "replacement_receipt:creates_fact_draft:replacement_quality": {
+        "refs": ["server/internal/data/purchase_rejection_disposition_repo.go:453", "server/internal/data/purchase_rejection_disposition_repo.go"]
+      }
+    }
+  },
+  "outsourcing_quality_disposition": {
+    "tables": {
+      "outsourcing_orders": "id outsourcing_order_no source_wip_batch_id lifecycle_status settlement_mode",
+      "outsourcing_order_items": "id outsourcing_order_id outsourcing_quantity line_status",
+      "outsourcing_facts": "id fact_type status lot_id source_type source_id source_line_id quantity",
+      "quality_inspections": "id source_type source_id inventory_lot_id status result superseded_at",
+      "outsourcing_return_dispositions": "id quality_inspection_id outsourcing_return_fact_id disposition_type quantity status production_wip_batch_id",
+      "production_wip_batches": "id production_order_id source_batch_id status quantity",
+      "inventory_lots": "id subject_type subject_id lot_no status",
+      "inventory_txns": "id source_type source_id source_line_id lot_id txn_type quantity reversal_of_txn_id",
+      "inventory_balances": "id subject_id warehouse_id lot_id quantity",
+      "finance_facts": "id fact_type status source_type source_id amount"
+    },
+    "nodes": {
+      "rejected_outsourcing_quality": {
+        "fields": {
+          "quality_inspections": "source_type source_id status result superseded_at",
+          "outsourcing_facts": "fact_type status source_id source_line_id lot_id"
+        },
+        "note": "从仍有效的拒收检验查已过账委外回货及其合同来源和库存批次。",
+        "refs": ["server/internal/data/outsourcing_return_disposition_repo.go:111"]
+      },
+      "outsourcing_disposition": {
+        "fields": {
+          "outsourcing_return_dispositions": "quality_inspection_id outsourcing_return_fact_id disposition_type quantity production_wip_batch_id status"
+        },
+        "note": "处置读取拒收检验和回货事实。累计处置量不得超过回货或适用在制批数量。",
+        "refs": ["server/internal/data/outsourcing_return_disposition_repo.go:79", "server/internal/data/outsourcing_return_disposition_repo.go:126"]
+      },
+      "outsourcing_correction": {
+        "fields": {
+          "outsourcing_return_dispositions": "status posted_at posted_by",
+          "outsourcing_facts": "source_id source_line_id quantity",
+          "finance_facts": "source_type source_id status"
+        },
+        "note": "返厂过账前再次核对回货来源及应付依赖，正式处置后可按合同行核对补回额度。",
+        "refs": ["server/internal/data/outsourcing_return_disposition_repo.go:250", "server/internal/data/outsourcing_return_disposition_repo.go:258", "server/internal/data/outsourcing_return_disposition_repo.go:271"]
+      },
+      "outsourcing_quarantine_lot": {
+        "fields": {
+          "inventory_txns": "txn_type source_type source_id source_line_id lot_id quantity",
+          "inventory_balances": "lot_id warehouse_id quantity"
+        },
+        "note": "返厂过账从回货批次写 OUT，流水来源 ID 记处置单，来源行 ID 记质检，并同步更新余额。",
+        "refs": ["server/internal/data/outsourcing_return_disposition_repo.go:265"]
+      }
+    },
+    "logical": [
+      {
+        "from": "outsourcing_facts",
+        "to": "quality_inspections",
+        "label": "委外回货来源",
+        "note": "质检的 source_type 按委外事实区分，source_id 指回货事实 ID。",
+        "refs": ["server/internal/data/outsourcing_return_disposition_repo.go:111"]
+      },
+      {
+        "from": "outsourcing_facts",
+        "to": "outsourcing_return_dispositions",
+        "label": "原回货事实",
+        "note": "处置保存 outsourcing_return_fact_id，并核对回货已经过账。",
+        "refs": ["server/internal/data/outsourcing_return_disposition_repo.go:79", "server/internal/data/outsourcing_return_disposition_repo.go:116"]
+      },
+      {
+        "from": "quality_inspections",
+        "to": "outsourcing_return_dispositions",
+        "label": "原拒绝质检",
+        "note": "处置保存 quality_inspection_id，后续再查检验有效性。",
+        "refs": ["server/internal/data/outsourcing_return_disposition_repo.go:79", "server/internal/data/outsourcing_return_disposition_repo.go:253"]
+      },
+      {
+        "from": "outsourcing_return_dispositions",
+        "to": "inventory_txns",
+        "label": "返厂出库来源",
+        "note": "库存流水 source_type 是委外处置，source_id 指处置记录，source_line_id 指质量检验。",
+        "refs": ["server/internal/data/outsourcing_return_disposition_repo.go:265"]
+      },
+      {
+        "from": "outsourcing_facts",
+        "to": "finance_facts",
+        "label": "应付依赖校验",
+        "note": "返厂过账核对原回货是否已被有效应付引用。",
+        "refs": ["server/internal/data/outsourcing_return_disposition_repo.go:258"]
+      }
+    ],
+    "steps": {
+      "rejected_outsourcing_quality:creates_fact_draft:outsourcing_disposition": {
+        "refs": ["server/internal/biz/outsourcing_return_disposition.go:83", "server/internal/biz/outsourcing_return_disposition.go"]
+      },
+      "outsourcing_disposition:returns:outsourcing_correction": {
+        "refs": ["server/internal/biz/outsourcing_return_disposition.go:109", "server/internal/biz/outsourcing_return_disposition.go", "server/internal/biz/operational_fact_outsourcing.go"]
+      },
+      "outsourcing_correction:posts_fact:outsourcing_quarantine_lot": {
+        "refs": ["server/internal/biz/outsourcing_return_disposition.go:109", "server/internal/data/outsourcing_return_disposition_repo.go:232", "server/internal/biz/outsourcing_return_disposition.go", "server/internal/data/outsourcing_return_disposition_repo.go"]
+      }
+    }
+  },
+  "purchase_posting_corrections": {
+    "tables": {
+      "purchase_receipts": "id receipt_no status posted_at supplier_id",
+      "purchase_receipt_items": "id receipt_id purchase_order_item_id lot_id quantity unit_price amount",
+      "purchase_returns": "id purchase_receipt_id quality_inspection_id status posted_at",
+      "purchase_return_items": "id return_id purchase_receipt_item_id lot_id quantity unit_price amount",
+      "purchase_receipt_adjustments": "id purchase_receipt_id status adjusted_at posted_at",
+      "purchase_receipt_adjustment_items": "id adjustment_id purchase_receipt_item_id adjust_type correction_group lot_id quantity",
+      "inventory_txns": "id lot_id txn_type direction quantity source_type source_id source_line_id reversal_of_txn_id",
+      "inventory_lots": "id subject_type subject_id lot_no status",
+      "inventory_balances": "id subject_id warehouse_id lot_id quantity",
+      "finance_facts": "id fact_type status source_type source_id amount currency",
+      "finance_credit_notes": "id finance_fact_id source_type source_id balance_direction amount status",
+      "finance_allocations": "id finance_fact_id payment_id amount status reversal_of_allocation_id"
+    },
+    "nodes": {
+      "posted_purchase_receipt": {
+        "fields": {
+          "purchase_receipts": "id status posted_at",
+          "purchase_receipt_items": "receipt_id lot_id quantity unit_price amount"
+        },
+        "note": "历史入库单和行提供来源。纠正以退货或调整留记录，过账用各自事实和来源标识写库存。",
+        "refs": ["server/internal/biz/purchase_receipt.go", "server/internal/biz/purchase_return.go", "server/internal/biz/purchase_receipt_adjustment.go"]
+      },
+      "purchase_return_correction": {
+        "fields": {
+          "purchase_returns": "purchase_receipt_id quality_inspection_id status",
+          "purchase_return_items": "return_id purchase_receipt_item_id lot_id quantity"
+        },
+        "note": "退货明细引用原入库行。正式过账按真实退货量写出库流水，取消已过账时追加引用原流水的冲正。",
+        "refs": ["server/internal/data/purchase_return_repo.go:219", "server/internal/data/purchase_return_repo.go:315", "server/internal/data/purchase_return_repo.go:466"]
+      },
+      "purchase_adjustment_correction": {
+        "fields": {
+          "purchase_receipt_adjustments": "purchase_receipt_id status",
+          "purchase_receipt_adjustment_items": "adjustment_id purchase_receipt_item_id adjust_type correction_group lot_id quantity"
+        },
+        "note": "按原入库生成调整明细。过账按调整方向写入事实，取消以反向流水恢复影响。",
+        "refs": ["server/internal/data/purchase_receipt_adjustment_repo.go:216", "server/internal/data/purchase_receipt_adjustment_repo.go:315", "server/internal/data/purchase_receipt_adjustment_repo.go:451"]
+      },
+      "corrected_purchase_inventory": {
+        "fields": {
+          "inventory_txns": "txn_type direction quantity source_type source_id source_line_id reversal_of_txn_id",
+          "inventory_balances": "warehouse_id lot_id quantity"
+        },
+        "note": "按修正流水查新的批次余额。通过纠正单及行追溯原始影响，冲正流水通过 reversal_of_txn_id 追溯旧流水。",
+        "refs": ["server/internal/data/purchase_return_repo.go:315", "server/internal/data/purchase_return_repo.go:466", "server/internal/data/purchase_receipt_adjustment_repo.go:451"]
+      },
+      "corrected_purchase_finance": {
+        "fields": {
+          "finance_facts": "fact_type status source_type source_id amount",
+          "finance_allocations": "finance_fact_id payment_id amount status"
+        },
+        "note": "新应付按已入库及有效退货和调整的净额生成。已有账款保留原事实，按正式冲减与核销读未结金额。",
+        "refs": ["server/internal/data/operational_fact_finance_business_source_repo.go:31", "server/internal/data/finance_payment_balance_repo.go"]
+      },
+      "purchase_finance_adjustment": {
+        "fields": {
+          "finance_credit_notes": "finance_fact_id source_type source_id balance_direction amount status"
+        },
+        "note": "核对原应付、已过账纠正来源及未结余额后，写入独立的来源账款调整。",
+        "refs": ["server/internal/data/finance_source_adjustment_repo.go:152", "server/internal/data/finance_source_adjustment_repo.go:214", "server/internal/data/finance_source_adjustment_repo.go:258"]
+      }
+    },
+    "logical": [
+      {
+        "from": "purchase_return_items",
+        "to": "inventory_txns",
+        "label": "退货事实来源",
+        "note": "正式退货流水用退货单与退货行作为来源。",
+        "refs": ["server/internal/data/purchase_return_repo.go:315"]
+      },
+      {
+        "from": "purchase_receipt_adjustment_items",
+        "to": "inventory_txns",
+        "label": "调整事实来源",
+        "note": "正式调整流水用调整单与调整行作为来源。",
+        "refs": ["server/internal/data/purchase_receipt_adjustment_repo.go:315"]
+      },
+      {
+        "from": "purchase_receipts",
+        "to": "finance_facts",
+        "label": "采购应付来源",
+        "note": "source_type = PURCHASE_RECEIPT，source_id 指采购入库单。",
+        "refs": ["server/internal/data/operational_fact_finance_business_source_repo.go:31", "server/internal/data/finance_source_adjustment_repo.go:264"]
+      },
+      {
+        "from": "purchase_returns",
+        "to": "finance_credit_notes",
+        "label": "退货源款调整",
+        "note": "退货与调整分别用受控 source_type 判断，source_id 对应已过账纠正单。",
+        "refs": ["server/internal/data/finance_source_adjustment_repo.go:229", "server/internal/data/finance_source_adjustment_repo.go:258"]
+      },
+      {
+        "from": "purchase_receipt_adjustments",
+        "to": "finance_credit_notes",
+        "label": "入库调整源款",
+        "note": "已过账入库调整在来源调整读取中回连原采购入库应付。",
+        "refs": ["server/internal/data/finance_source_adjustment_repo.go:229", "server/internal/data/finance_source_adjustment_repo.go:261"]
+      }
+    ],
+    "steps": {
+      "posted_purchase_receipt:returns:purchase_return_correction": {
+        "refs": ["server/internal/biz/purchase_return.go:217", "server/internal/biz/purchase_return.go"]
+      },
+      "posted_purchase_receipt:creates_fact_draft:purchase_adjustment_correction": {
+        "refs": ["server/internal/biz/purchase_receipt_adjustment.go:119", "server/internal/biz/purchase_receipt_adjustment.go"]
+      },
+      "purchase_return_correction:posts_fact:corrected_purchase_inventory": {
+        "refs": ["server/internal/biz/purchase_return.go:243", "server/internal/biz/purchase_return.go:244", "server/internal/biz/inventory.go:356", "server/internal/biz/purchase_return.go", "server/internal/biz/inventory.go"]
+      },
+      "purchase_adjustment_correction:posts_fact:corrected_purchase_inventory": {
+        "refs": ["server/internal/biz/purchase_receipt_adjustment.go:236", "server/internal/biz/inventory.go:367", "server/internal/biz/purchase_receipt_adjustment.go", "server/internal/biz/inventory.go"]
+      },
+      "corrected_purchase_inventory:creates_fact_draft:corrected_purchase_finance": {
+        "refs": ["server/internal/biz/operational_fact_finance_source.go:75", "server/internal/biz/operational_fact_finance_source.go"]
+      },
+      "corrected_purchase_inventory:posts_fact:purchase_finance_adjustment": {
+        "refs": ["server/internal/data/finance_source_adjustment_repo.go:152", "server/internal/data/finance_source_adjustment_repo.go"]
+      },
+      "purchase_finance_adjustment:derives:corrected_purchase_finance": {
+        "refs": ["server/internal/data/finance_payment_balance_repo.go"]
+      },
+      "purchase_return_correction:reverses:posted_purchase_receipt": {
+        "refs": ["server/internal/biz/purchase_return.go"]
+      },
+      "purchase_adjustment_correction:reverses:posted_purchase_receipt": {
+        "refs": ["server/internal/biz/purchase_receipt_adjustment.go"]
+      }
+    }
+  }
+}

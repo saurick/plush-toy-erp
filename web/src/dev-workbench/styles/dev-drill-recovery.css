@@ -22,22 +22,11 @@
   min-width: 0;
 }
 
-.erp-dev-recovery-status {
+.erp-dev-recovery-sections {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  gap: 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--erp-border);
-  border-radius: 8px;
-  background: var(--erp-surface-bg);
-}
-
-.erp-dev-recovery-status > .ant-typography {
-  font-size: var(--erp-font-caption);
-}
-
-.erp-dev-recovery-catalog .ant-card-body {
-  padding: 0;
+  gap: 12px;
 }
 
 .erp-dev-recovery-drill-link.ant-btn {
@@ -53,32 +42,22 @@
   white-space: normal;
 }
 
-.erp-dev-security-checks .ant-card-body {
-  padding: 0;
-}
-
-.erp-dev-security-checks__scope.ant-typography {
-  margin: 0;
-  padding: 12px 14px;
-}
-
 .erp-dev-security-table th:first-child {
-  width: 24%;
+  width: 20%;
 }
 
 .erp-dev-security-table th:nth-child(2) {
-  width: 22%;
+  width: 27%;
+}
+
+.erp-dev-security-table th:last-child {
+  width: 18%;
 }
 
 .erp-dev-security-checks__evidence {
   display: block;
   margin-block: 5px;
   overflow-wrap: anywhere;
-}
-
-.erp-dev-recovery-emergency > h2 {
-  margin: 0 0 12px;
-  font-size: var(--erp-font-emphasis);
 }
 
 .erp-dev-recovery-row__detail {
@@ -113,33 +92,9 @@
 
 .erp-dev-recovery-support {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
   min-width: 0;
-  padding: 10px 14px;
-  border: 1px solid var(--erp-border);
-  border-radius: 10px;
-  background: var(--erp-surface-bg);
-}
-
-.erp-dev-recovery-support > * {
-  min-width: 0;
-}
-
-.erp-dev-recovery-support > .ant-btn {
-  height: auto;
-  padding: 0;
-}
-
-.erp-dev-recovery-emergency {
-  flex: 1 1 360px;
-}
-
-.erp-dev-recovery-emergency__content {
-  display: grid;
-  gap: 8px;
-  margin-top: 12px;
 }
 
 .erp-dev-recovery-emergency__content p {
@@ -161,12 +116,6 @@
   text-align: left;
 }
 
-@media (max-width: 1100px) {
-  .erp-dev-recovery-support {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .erp-dev-security-checks .erp-dev-security-table {
   width: 100%;
   table-layout: fixed;
@@ -174,13 +123,6 @@
 }
 
 .erp-dev-security-checks .erp-dev-security-table :is(th, td) {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--erp-border);
-  text-align: left;
   vertical-align: top;
   overflow-wrap: anywhere;
-}
-
-.erp-dev-security-checks .erp-dev-security-table thead th {
-  background: var(--erp-surface-bg-soft);
 }

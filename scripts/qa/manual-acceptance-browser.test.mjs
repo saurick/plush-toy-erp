@@ -1242,7 +1242,7 @@ test("CLI help and active docs keep isolated defaults and explicit shared browse
   assert.match(help, /customer-trial-133/u);
   assert.match(help, /--target-attestation-json/u);
 
-  for (const file of ["scripts/qa/README.md", "docs/engineering/全页面试用验收数据.md"]) {
+  for (const file of ["scripts/qa/README.md", "docs/engineering/testing/全页面试用验收数据.md"]) {
     const document = await fs.readFile(path.resolve(repoRoot, file), "utf8");
     assert.doesNotMatch(
       document,

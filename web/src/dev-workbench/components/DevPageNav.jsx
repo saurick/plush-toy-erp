@@ -78,7 +78,7 @@ export function DevWorkspaceNavigation({ children }) {
   const currentSearch = routePending ? navigationIntent.targetSearch : location.search
   const currentTool = resolveDevWorkspaceTool(currentPathname, currentSearch, routePending ? '' : location.hash)
   useEffect(() => {
-    recordDevWorkbenchVisit(resolveDevWorkspaceTool(routedPathname, location.search, location.hash))
+    recordDevWorkbenchVisit(resolveDevWorkspaceTool(routedPathname, location.search, location.hash), location.search)
   }, [location.hash, location.search, routedPathname])
 
   useEffect(() => {
@@ -152,7 +152,7 @@ export function DevWorkspaceNavigation({ children }) {
   )
 }
 
-export function DevPageHeaderNavigation({ children, primaryNavigation, onViewChange, disabled }) {
+export function DevPageHeaderNavigation({ children, primaryNavigation, onViewChange, viewLocation, disabled }) {
   const workspace = useContext(DevWorkspaceNavigationContext)
   const currentTool = workspace?.currentTool
   const views = !primaryNavigation && currentTool?.tool.views.length > 1 ? currentTool.tool.views : null
@@ -163,16 +163,19 @@ export function DevPageHeaderNavigation({ children, primaryNavigation, onViewCha
       {views ? (
         <SlidingTabList className="erp-navigation-tabs erp-dev-workspace-tool-views" aria-label={`${currentTool.tool.label}视图`}>
           {views.map((view) => {
-            const active = currentTool.view === view
-            const sameRoute = view.route === workspace.routedPathname
-            const search = devWorkspaceViewSearch(view, workspace.routedPathname, workspace.location.search)
+            const active = currentTool.primaryView === view
+            const target = viewLocation?.(view) ?? {
+              pathname: view.route,
+              search: devWorkspaceViewSearch(view, workspace.routedPathname, workspace.location.search),
+            }
+            const sameRoute = target.pathname === workspace.routedPathname
             if (disabled) {
               return <button key={view.label} type="button" role="tab" aria-selected={active} disabled>{view.label}</button>
             }
             return (
               <Link
                 key={view.label}
-                to={{ pathname: view.route, search }}
+                to={target}
                 state={sameRoute ? workspace.location.state : undefined}
                 preventScrollReset={sameRoute}
                 role="tab"
@@ -187,7 +190,7 @@ export function DevPageHeaderNavigation({ children, primaryNavigation, onViewCha
                     event.preventDefault()
                     return
                   }
-                  workspace.selectTool(event, { ...view, search }, active)
+                  workspace.selectTool(event, { route: target.pathname, search: target.search }, active)
                 }}
               >
                 {view.label}
@@ -201,7 +204,7 @@ export function DevPageHeaderNavigation({ children, primaryNavigation, onViewCha
   )
 }
 
-export default function DevPageNav({ navRef = null, id, compactAction, onActiveRouteClick, onNavigate }) {
+export default function DevPageNav({ navRef = null, id, compactAction, onActiveRouteClick, onNavigate, inlineRouteTransition = false }) {
   const { token } = theme.useToken()
   const { currentPathname, currentTool, routePending, selectTool, desktopScrollTop } = useContext(DevWorkspaceNavigationContext)
   const currentAreaKey = currentTool?.tool.areaKey || resolveDevWorkbenchAreaKey(currentPathname)
@@ -239,6 +242,7 @@ export default function DevPageNav({ navRef = null, id, compactAction, onActiveR
         id={id}
         aria-label="开发页面导航"
         aria-busy={routePending || undefined}
+        data-inline-transition={inlineRouteTransition || undefined}
         className="erp-dev-workspace-nav"
         headerClassName="erp-dev-workspace-nav__brand"
         footerClassName="erp-dev-workspace-nav__actions"
@@ -350,7 +354,7 @@ export default function DevPageNav({ navRef = null, id, compactAction, onActiveR
           )
         })}
       </MainSidebarShell>
-      {routePending ? (
+      {routePending && !inlineRouteTransition ? (
         <div
           className="erp-dev-route-transition"
           style={{

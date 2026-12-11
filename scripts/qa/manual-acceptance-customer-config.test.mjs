@@ -233,7 +233,7 @@ test("help documents both dedicated local and registered 133 backends", async ()
 });
 
 test("the trial dataset guide provides a complete local and 133 config-to-dataset chain", async () => {
-  const guide = await readFile(path.resolve("docs/engineering/全页面试用验收数据.md"), "utf8");
+  const guide = await readFile(path.resolve("docs/engineering/testing/全页面试用验收数据.md"), "utf8");
   assert.match(
     guide,
     /customer-config-runtime-manifest\.mjs[\s\S]{0,240}yoyoosun-runtime-manifest-preview\.json/u,

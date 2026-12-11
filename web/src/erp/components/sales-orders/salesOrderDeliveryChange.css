@@ -1,0 +1,29 @@
+.erp-sales-delivery-change__form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--erp-form-field-gap, 12px 16px);
+}
+
+.erp-sales-delivery-change__form .ant-form-item {
+  margin: 0;
+}
+
+.erp-sales-delivery-change__full {
+  grid-column: 1 / -1;
+}
+
+.erp-sales-delivery-change__evidence {
+  display: grid;
+  gap: var(--erp-form-field-gap, 12px 16px);
+  margin-block: 12px;
+}
+
+.erp-sales-delivery-change__evidence dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.erp-sales-delivery-change__loading {
+  min-height: 52px;
+}

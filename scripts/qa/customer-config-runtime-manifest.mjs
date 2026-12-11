@@ -62,6 +62,8 @@ const ROLE_CAPABILITY_KEYS_BY_POOL = Object.freeze({
     "warehouse.inventory.read",
     "purchase.order.read",
     "sales_order.read",
+    "sales_order_item.read",
+    "sales_order.delivery_change.confirm",
     "workflow.task.read",
     "workflow.task.assign",
     "workflow.task.update",

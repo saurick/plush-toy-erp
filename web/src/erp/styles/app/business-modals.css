@@ -190,6 +190,14 @@
   gap: var(--erp-form-section-gap);
 }
 
+.erp-business-details-reading__sections[hidden] {
+  display: none;
+}
+
+.erp-business-details-modal__detail-actions:not([hidden]) {
+  display: contents;
+}
+
 @container business-details (max-width: 1440px) {
   .erp-business-details-reading__layout[data-detail-directory] {
     grid-template-columns: minmax(0, 1fr);
@@ -1044,10 +1052,13 @@
 
 .erp-line-item-details__fields {
   --erp-textarea-rows: 1;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: var(--erp-form-field-gap, 10px 12px);
   padding: 6px 0 0;
+}
+
+.erp-line-item-details__fields:not([data-field-layout='adaptive']) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
 }
 
 .erp-line-item-details__fields .ant-form-item {

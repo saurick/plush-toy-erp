@@ -12,6 +12,8 @@ import {
 } from '../../erp/utils/permissionCenterSearch.mjs'
 import { getPermissionModuleTitle } from '../../erp/utils/permissionModuleLabels.mjs'
 import { readRolePermissionPolicy } from '../../erp/utils/rolePermissionPolicy.mjs'
+import { getRoleDisplayName } from '../../erp/utils/roleKeys.mjs'
+import { TASK_HANDLING_ROWS } from './devTaskHandling.mjs'
 
 const stages = buildFulfillmentRelations(DEV_FLOW_STATE_CATALOG)
 const unique = (values) => [...new Set(values)]
@@ -22,6 +24,39 @@ const activeAccounts = (accounts, key) =>
       getAdminAccountStatus(account) === ADMIN_ACCOUNT_STATUS.ACTIVE &&
       account.roles?.some((role) => getPermissionCenterRoleKey(role) === key)
   )
+
+export function getTaskResponsibilityRoleOptions(roles = []) {
+  const names = new Map(unique(TASK_HANDLING_ROWS.flatMap(({ roleKeys }) => roleKeys))
+    .map((key) => [key, getRoleDisplayName(key)]))
+  for (const role of roles) {
+    const key = getPermissionCenterRoleKey(role)
+    if (key && (names.has(key) || role.role_type !== 'system')) {
+      names.set(key, getPermissionCenterRoleName(role) || getRoleDisplayName(key))
+    }
+  }
+  return [...names].map(([value, label]) => ({ value, label }))
+}
+
+export function buildTaskResponsibilityView(role, group, search = '') {
+  const duties = TASK_HANDLING_ROWS.filter(({ roleKeys }) => role === 'all' ? roleKeys.length > 0 : roleKeys.includes(role))
+  const groups = unique(duties.map((row) => row.group))
+  const scope = groups.includes(group) ? group : 'all'
+  const words = search.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean)
+  const rows = duties.filter((row) => {
+    if (scope !== 'all' && row.group !== scope) return false
+    const text = [row.label, row.input, row.handoff, ...(row.operationLabels || [])]
+      .join(' ').toLocaleLowerCase()
+    return words.every((word) => text.includes(word))
+  })
+  return {
+    role,
+scope,
+groups,
+rows,
+    roles: rows.length ? unique([...(role === 'all' ? [] : [role]), ...rows.flatMap(({ roleKeys }) => roleKeys)]) : [],
+    total: duties.length,
+  }
+}
 
 export function buildRoleResponsibilityModel({
   permissions = [],

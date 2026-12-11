@@ -11,12 +11,13 @@ import (
 var adminERPAppearanceContractJSON []byte
 
 type adminERPAppearanceOptions struct {
-	ThemeModes   []string           `json:"theme_modes"`
-	Accents      []string           `json:"accents"`
-	Densities    []string           `json:"densities"`
-	TableLines   []string           `json:"table_lines"`
-	FormDisplays []string           `json:"form_displays"`
-	Defaults     AdminERPAppearance `json:"defaults"`
+	ThemeModes           []string           `json:"theme_modes"`
+	Accents              []string           `json:"accents"`
+	Densities            []string           `json:"densities"`
+	TableLines           []string           `json:"table_lines"`
+	FormDisplays         []string           `json:"form_displays"`
+	ListOperationLayouts []string           `json:"list_operation_layouts"`
+	Defaults             AdminERPAppearance `json:"defaults"`
 }
 
 var adminERPAppearanceContract = func() adminERPAppearanceOptions {
@@ -28,30 +29,33 @@ var adminERPAppearanceContract = func() adminERPAppearanceOptions {
 }()
 
 type AdminERPAppearance struct {
-	ThemeMode   string `json:"theme_mode"`
-	Accent      string `json:"accent"`
-	Density     string `json:"density"`
-	TableLines  string `json:"tableLines"`
-	FormDisplay string `json:"formDisplay"`
+	ThemeMode           string `json:"theme_mode"`
+	Accent              string `json:"accent"`
+	Density             string `json:"density"`
+	TableLines          string `json:"tableLines"`
+	FormDisplay         string `json:"formDisplay"`
+	ListOperationLayout string `json:"listOperationLayout"`
 }
 
 type AdminERPAppearancePatch struct {
-	ThemeMode   *string
-	Accent      *string
-	Density     *string
-	TableLines  *string
-	FormDisplay *string
+	ThemeMode           *string
+	Accent              *string
+	Density             *string
+	TableLines          *string
+	FormDisplay         *string
+	ListOperationLayout *string
 }
 
 func (patch AdminERPAppearancePatch) Validate() error {
-	if patch.ThemeMode == nil && patch.Accent == nil && patch.Density == nil && patch.TableLines == nil && patch.FormDisplay == nil {
+	if patch.ThemeMode == nil && patch.Accent == nil && patch.Density == nil && patch.TableLines == nil && patch.FormDisplay == nil && patch.ListOperationLayout == nil {
 		return ErrBadParam
 	}
 	if patch.ThemeMode != nil && !slices.Contains(adminERPAppearanceContract.ThemeModes, *patch.ThemeMode) ||
 		patch.Accent != nil && !slices.Contains(adminERPAppearanceContract.Accents, *patch.Accent) ||
 		patch.Density != nil && !slices.Contains(adminERPAppearanceContract.Densities, *patch.Density) ||
 		patch.TableLines != nil && !slices.Contains(adminERPAppearanceContract.TableLines, *patch.TableLines) ||
-		patch.FormDisplay != nil && !slices.Contains(adminERPAppearanceContract.FormDisplays, *patch.FormDisplay) {
+		patch.FormDisplay != nil && !slices.Contains(adminERPAppearanceContract.FormDisplays, *patch.FormDisplay) ||
+		patch.ListOperationLayout != nil && !slices.Contains(adminERPAppearanceContract.ListOperationLayouts, *patch.ListOperationLayout) {
 		return ErrBadParam
 	}
 	return nil
@@ -73,6 +77,9 @@ func (patch AdminERPAppearancePatch) Apply(current AdminERPAppearance) AdminERPA
 	if patch.FormDisplay != nil {
 		current.FormDisplay = *patch.FormDisplay
 	}
+	if patch.ListOperationLayout != nil {
+		current.ListOperationLayout = *patch.ListOperationLayout
+	}
 	return NormalizeAdminERPAppearance(current)
 }
 
@@ -92,6 +99,9 @@ func NormalizeAdminERPAppearance(input AdminERPAppearance) AdminERPAppearance {
 	}
 	if !slices.Contains(adminERPAppearanceContract.FormDisplays, input.FormDisplay) {
 		input.FormDisplay = defaults.FormDisplay
+	}
+	if !slices.Contains(adminERPAppearanceContract.ListOperationLayouts, input.ListOperationLayout) {
+		input.ListOperationLayout = defaults.ListOperationLayout
 	}
 	return input
 }

@@ -13,10 +13,21 @@ export const DEV_FLOW_EXPLORER_VERIFICATION_KEYS = Object.freeze({
   batch: 'batch',
 })
 
-export function resolveDevFlowExplorerEntry(params, catalog) {
+export function resolveDevFlowExplorerEntry(params, catalog, library) {
   const { step, panel, batch } = DEV_FLOW_EXPLORER_VERIFICATION_KEYS
   if (params.size === 1 && params.get('new') === 'blank') return { entry: null, startBlank: true }
-  if (params.size === 1 && params.get('library') === 'all') return { entry: { openLibrary: true } }
+  if (params.get('library') === 'all') {
+    if ([...params.keys()].some((key) => !['library', 'chain', 'node', 'q', 'page'].includes(key) || params.getAll(key).length !== 1)) {
+      return { error: '节点库入口无效，请重新选择。' }
+    }
+    return { entry: null, nodeDirectory: true }
+  }
+  if (params.size === 1 && params.has('focus')) {
+    const key = params.get('focus')
+    const node = library?.byId.get(key) || library?.byId.get(`node:${key}`)
+    return node ? { entry: { chainKey: node.chainKey, nodeId: node.id } } : { error: '找不到这个业务节点，请从标准节点库重新选择。' }
+  }
+  if (params.size === 1 && params.get('chain') === 'all') return { entry: { chainKey: 'all' } }
   if (params.size === 1 && params.get('view') === 'design') return { entry: null, startDesign: true }
   for (const key of params.keys()) {
     if (!['chain', 'node', step, panel, batch].includes(key) || params.getAll(key).length !== 1) {
@@ -42,22 +53,24 @@ export function resolveDevFlowExplorerEntry(params, catalog) {
   return { entry: { chainKey: chain.key, nodeKey } }
 }
 
-export function applyDevFlowExplorerEntry(draft, library, entry) {
-  if (!entry.nodeKey) {
-    const baseLayer = businessChainBaseLayer(library.chainDefinitions.get(entry.chainKey))
-    const { mode, layout = 'flow', layers = ['mainline'] } = draft.presentation || {}
-    const readingMode = !mode || mode === 'overview' ? 'mainline' : mode
-    const next = arrangeAutomaticBusinessChainMap(showBusinessChainWhole(draft, library, entry.chainKey), library, readingMode, layout)
+export function applyDevFlowExplorerEntry(draft, library, entry, preferredMode) {
+  if (!entry.nodeKey && !entry.nodeId) {
+    const overview = entry.chainKey === 'all'
+    const { mode, layers } = draft.presentation || {}
+    const readingMode = preferredMode ?? (overview ? 'overview' : !mode || mode === 'overview' ? 'all' : mode)
+    const nextLayers = overview || mode !== 'overview' || draft.map?.chainKey === entry.chainKey ? layers : undefined
+    const baseLayer = overview ? 'mainline' : businessChainBaseLayer(library.chainDefinitions.get(entry.chainKey))
+    const next = arrangeAutomaticBusinessChainMap(showBusinessChainWhole(draft, library, entry.chainKey), library, readingMode)
     return {
       ...next,
       presentation: {
         ...draft.presentation,
         mode: readingMode,
-        layers: [...new Set([...layers, baseLayer])],
+        layers: nextLayers?.length ? [...new Set([...nextLayers, baseLayer])] : nextLayers,
       },
     }
   }
-  const source = library.byId.get(`node:${entry.nodeKey}`)
+  const source = library.byId.get(entry.nodeId || `node:${entry.nodeKey}`)
   const node = library.byId.get(source.representedBy || source.id)
   const ids = node.splitInto || [node.id]
   let next = focusBusinessChainMap(draft, library, ids[0], 'all')

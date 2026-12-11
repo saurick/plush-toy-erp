@@ -1,8 +1,9 @@
 import React, { forwardRef, useLayoutEffect, useSyncExternalStore } from 'react'
 import { CHAIN_DESIGN_NODE_SIZE, CHAIN_EDGE_LABEL_SIZE } from '../../config/devBusinessChainDesignView.mjs'
 import DiagramViewControls from '@/common/components/diagram/DiagramViewControls.jsx'
+import { DEFAULT_DIAGRAM_ZOOM_MODE } from '@/common/components/diagram/mermaidViewport.mjs'
 
-export const INITIAL_BUSINESS_CHAIN_VIEW = Object.freeze({ x: 0, y: 0, scale: 1, mode: 'fit-all' })
+export const INITIAL_BUSINESS_CHAIN_VIEW = Object.freeze({ x: 0, y: 0, scale: 1, mode: DEFAULT_DIAGRAM_ZOOM_MODE })
 export const BUSINESS_CHAIN_ZOOM = Object.freeze({ min: 0.05, max: 2 })
 
 export function createBusinessChainViewport() {
@@ -63,9 +64,9 @@ const panOffsets = {
 
 // The scene is supplied by the parent and does not subscribe to the camera.
 export const BusinessChainDesignViewport = forwardRef(({
-  camera, panTarget, surface, width, height, children, style, layoutRouteLabels, denseSections, editingView, ...regionProps
+  camera, panTarget, surface, width, height, children, style, layoutRouteLabels, denseSections, editingView, readingHint, ...regionProps
 }, ref) => {
-  const { x, y, scale } = useSyncExternalStore(camera.subscribe, camera.getSnapshot)
+  const { x, y, scale, mode } = useSyncExternalStore(camera.subscribe, camera.getSnapshot)
   const nodeHeight = CHAIN_DESIGN_NODE_SIZE.height * scale
   const labelDetail = !denseSections ? 'full'
     : nodeHeight < CHAIN_EDGE_LABEL_SIZE.height ? 'structure'
@@ -77,7 +78,8 @@ export const BusinessChainDesignViewport = forwardRef(({
     <div
       {...regionProps}
       ref={ref}
-      style={{ ...style, backgroundImage: labelDetail === 'structure' ? 'none' : undefined, backgroundSize: `${20 * scale}px ${20 * scale}px`, backgroundPosition: `${x}px ${y}px` }}
+      data-diagram-grid={labelDetail === 'structure' ? 'off' : undefined}
+      style={{ ...style, '--erp-diagram-grid-scale': scale, '--erp-diagram-grid-position': `${x}px ${y}px` }}
     >
       <button
         ref={panTarget}
@@ -104,6 +106,7 @@ export const BusinessChainDesignViewport = forwardRef(({
           {editingView ? '放大查看节点和连线条件' : '点链路名称查看明细，或放大查看连线条件'}
         </span>
       )}
+      {readingHint && mode === 'fit-width' && <span className="erp-chain-design__structure-hint">在画布内向下滚动查看后续步骤</span>}
     </div>
   )
 })

@@ -481,10 +481,6 @@ func rpcMethods(root string) (map[string]map[string]string, error) {
 }
 
 func collect(root string) (catalog, error) {
-	return collectCatalog(root, false)
-}
-
-func collectCatalog(root string, review bool) (catalog, error) {
 	out := catalog{States: map[string]map[string]string{}, Attachments: map[string]any{}, Numeric: map[string]int64{}, Policies: map[string]map[string]int64{}}
 	rbac, err := parse(root, "server/internal/biz/rbac.go")
 	if err != nil {
@@ -535,6 +531,7 @@ func collectCatalog(root string, review bool) (catalog, error) {
 		{"biz/bom_source_snapshot.go", "BOMLossSource", "BOMLossSource"},
 		{"core/status/sales_order.go", "SalesOrder", "SalesOrderStatus"},
 		{"core/status/sales_order.go", "SalesOrderItem", "SalesOrderItemStatus"},
+		{"biz/sales_order_delivery_change.go", "SalesDeliveryChange", "SalesDeliveryChangeStatus"},
 		{"core/status/purchase_order.go", "PurchaseOrder", "PurchaseOrderStatus"},
 		{"core/status/purchase_order.go", "PurchaseOrderItem", "PurchaseOrderItemStatus"},
 		{"core/status/shipment.go", "Shipment", "ShipmentStatus"},
@@ -689,8 +686,8 @@ func collectCatalog(root string, review bool) (catalog, error) {
 		{"biz/sales_order_export.go", "SalesOrderExportPolicy", map[string]string{
 			"SalesOrderExportMaxRows": "maxRows", "SalesOrderExportMaxBytes": "maxBytes",
 		}},
-		{"biz/help_content.go", "HelpContentPolicy", map[string]string{
-			"HelpMarkdownMaxCharacters": "markdownMaxCharacters", "HelpSummaryMaxCharacters": "summaryMaxCharacters", "HelpFeedbackMinCharacters": "feedbackMinCharacters", "HelpFeedbackMaxCharacters": "feedbackMaxCharacters", "HelpQuoteMaxCharacters": "quoteMaxCharacters", "HelpResponseMaxCharacters": "responseMaxCharacters",
+		{"biz/sales_order_delivery_change.go", "SalesDeliveryChangePolicy", map[string]string{
+			"SalesDeliveryReasonMaxCharacters": "reasonMaxCharacters", "SalesDeliveryEvidenceMaxCharacters": "evidenceMaxCharacters",
 		}},
 		{"server/template_pdf_security.go", "PrintPolicy", map[string]string{
 			"maxTemplatePDFEmbeddedImageCount": "imageCount", "maxTemplatePDFEmbeddedImageBytes": "imageBytes", "maxTemplatePDFEmbeddedTotalBytes": "imageTotalBytes",
@@ -722,31 +719,43 @@ func collectCatalog(root string, review bool) (catalog, error) {
 	if err := json.Unmarshal(discoveryJSON, &out.TaskDiscovery); err != nil {
 		return out, err
 	}
+	err = collectRPC(root, &out, false)
+	return out, err
+}
+
+func collectRPC(root string, out *catalog, review bool) error {
+	var err error
 	out.RPC, err = rpcMethods(root)
 	if err != nil {
-		return out, err
+		return err
 	}
 	out.RPCTransport, err = rpcTransport(root)
 	if err != nil {
-		return out, err
+		return err
 	}
 	out.RPCInspection, err = rpcInspection(root, out.RPC)
 	if err != nil {
-		return out, err
+		return err
 	}
 	if review {
 		out.RPCCalls, err = rpcCallContracts(root, out.RPC, out.RPCInspection, &out.RPCIssues)
 	} else {
 		out.RPCCalls, err = rpcCallContracts(root, out.RPC, out.RPCInspection)
 	}
-	return out, err
+	return err
 }
 
 func main() {
 	root := flag.String("root", "..", "repository root")
-	review := flag.Bool("review", false, "read parsed contracts alongside example issues without generating outputs")
+	review := flag.Bool("review", false, "read RPC contracts and example issues without generating outputs")
 	flag.Parse()
-	result, err := collectCatalog(*root, *review)
+	var result catalog
+	var err error
+	if *review {
+		err = collectRPC(*root, &result, true)
+	} else {
+		result, err = collect(*root)
+	}
 	if err == nil {
 		err = json.NewEncoder(os.Stdout).Encode(result)
 	}

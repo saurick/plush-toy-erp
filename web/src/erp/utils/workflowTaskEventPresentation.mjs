@@ -1,4 +1,5 @@
 import { WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
+import { getWorkflowTaskEventStatusLabel } from '../../common/consts/workflowTaskStatusLabels.mjs'
 import { getRoleDisplayName, ROLE_DISPLAY_NAMES } from './roleKeys.mjs'
 import { BUSINESS_STATUS_OPTIONS } from '../config/workflowStatus.mjs'
 import { isApprovalWorkflowTask } from './workflowDashboardStats.mjs'
@@ -6,13 +7,7 @@ import { workflowTaskActionInput } from './workflowTaskActionContract.mjs'
 
 const BUSINESS_STATUS_LABELS = new Map(BUSINESS_STATUS_OPTIONS.map(({ key, label }) => [key, label]))
 
-const TASK_STATUS_LABELS = Object.freeze({
-  [WorkflowTaskStatus.READY]: '待处理',
-  [WorkflowTaskStatus.BLOCKED]: '已阻塞',
-  [WorkflowTaskStatus.DONE]: '已完成',
-  [WorkflowTaskStatus.REJECTED]: '已退回',
-  [WorkflowTaskStatus.WITHDRAWN]: '已撤回',
-})
+export { getWorkflowTaskEventStatusLabel }
 
 const EVENT_PRESENTATIONS = Object.freeze({
   source_state_changed: {
@@ -117,10 +112,6 @@ export function formatWorkflowTaskEventTime(value) {
     second: '2-digit',
     hour12: false,
   })
-}
-
-export function getWorkflowTaskEventStatusLabel(statusKey) {
-  return TASK_STATUS_LABELS[normalizedText(statusKey)] || ''
 }
 
 function statusChangedPresentation(event, approvalTask) {

@@ -973,7 +973,7 @@ func TestJsonrpcDispatcher_AdminSetRoleSettingsRequiresCompleteFinalPagePartitio
 			continue
 		}
 		switch page.Path {
-		case "/erp/dashboard", "/erp/task-board", "/erp/business-dashboard", "/erp/help-center":
+		case "/erp/dashboard", "/erp/task-board", "/erp/business-dashboard":
 			continue
 		default:
 			effectivePaths = append(effectivePaths, page.Path)
@@ -1038,7 +1038,7 @@ func TestJsonrpcDispatcher_AdminSetRoleSettingsRequiresCompleteFinalPagePartitio
 	}
 }
 
-func TestJsonrpcDispatcher_AdminLegacyRoleMutationMethodsAreRemoved(t *testing.T) {
+func TestJsonrpcDispatcher_AdminRetiredMethodsAreNotRegistered(t *testing.T) {
 	repo := newMemAdminManageRepoForData()
 	now := time.Now()
 	repo.admins[1] = &biz.AdminUser{
@@ -1063,10 +1063,18 @@ func TestJsonrpcDispatcher_AdminLegacyRoleMutationMethodsAreRemoved(t *testing.T
 		"set_role_permissions",
 		"set_role_data_scopes",
 		"set_role_navigation",
+		"help_content",
+		"help_chapter",
+		"help_supplement_save",
+		"help_supplement_publish",
+		"help_supplement_restore",
+		"help_feedback_create",
+		"help_feedback_respond",
+		"project_manuals",
 	} {
 		_, result, err := dispatcher.handleAdmin(ctx, method, "1", nil)
 		if err != nil || result.Code != errcode.UnknownMethod.Code {
-			t.Fatalf("legacy method %s = %#v err=%v", method, result, err)
+			t.Fatalf("retired method %s = %#v err=%v", method, result, err)
 		}
 	}
 }
@@ -1397,14 +1405,15 @@ func TestJsonrpcDispatcher_AdminSetERPAppearance(t *testing.T) {
 		}
 		return result
 	}
-	result := call(ctx, map[string]any{"accent": "purple", "theme_mode": "dark", "tableLines": "grid", "formDisplay": "section"})
+	result := call(ctx, map[string]any{"accent": "purple", "theme_mode": "dark", "tableLines": "grid", "formDisplay": "section", "listOperationLayout": "side"})
 	if result.Code != errcode.OK.Code {
 		t.Fatalf("ordinary account cannot save its own preference: %+v", result)
 	}
 	prefs := result.Data.AsMap()["erp_preferences"].(map[string]any)
 	appearance := prefs["appearance"].(map[string]any)
 	if appearance["density"] != "compact" || appearance["accent"] != "purple" ||
-		appearance["theme_mode"] != "dark" || appearance["tableLines"] != "grid" || appearance["formDisplay"] != "section" || len(prefs["column_orders"].(map[string]any)) != 1 ||
+		appearance["theme_mode"] != "dark" || appearance["tableLines"] != "grid" || appearance["formDisplay"] != "section" ||
+		appearance["listOperationLayout"] != "side" || len(prefs["column_orders"].(map[string]any)) != 1 ||
 		repo.admins[2].ERPPreferences.Appearance.Accent != "" {
 		t.Fatalf("preference scope or preserved fields incorrect: %+v", prefs)
 	}
@@ -1412,14 +1421,16 @@ func TestJsonrpcDispatcher_AdminSetERPAppearance(t *testing.T) {
 	if got := me.Data.AsMap()["erp_preferences"].(map[string]any)["appearance"]; !reflect.DeepEqual(got, appearance) {
 		t.Fatalf("next login/profile read loses saved appearance: %+v", got)
 	}
-	if got := call(ctx, map[string]any{"accent": "green"}).Data.AsMap()["erp_preferences"].(map[string]any)["appearance"]; got.(map[string]any)["tableLines"] != "grid" || got.(map[string]any)["formDisplay"] != "section" {
-		t.Fatalf("color update lost table lines: %+v", got)
+	got := call(ctx, map[string]any{"accent": "green"}).Data.AsMap()["erp_preferences"].(map[string]any)["appearance"].(map[string]any)
+	if got["tableLines"] != "grid" || got["formDisplay"] != "section" || got["listOperationLayout"] != "side" {
+		t.Fatalf("color update lost desktop preferences: %+v", got)
 	}
 	for _, invalid := range []map[string]any{
 		{}, {"id": 2, "accent": "blue"}, {"accent": "unknown"}, {"theme_mode": true},
 		{"density": nil}, {"accent": []any{"blue"}}, {"theme_mode": " dark "},
 		{"tableLines": nil}, {"tableLines": "bordered"}, {"tableLines": true},
 		{"formDisplay": nil}, {"formDisplay": "tabs"}, {"formDisplay": true}, {"formDisplay": " section "},
+		{"listOperationLayout": nil}, {"listOperationLayout": "left"}, {"listOperationLayout": true}, {"listOperationLayout": " side "},
 	} {
 		if got := call(ctx, invalid); got.Code != errcode.InvalidParam.Code {
 			t.Fatalf("invalid update accepted: %+v result=%+v", invalid, got)

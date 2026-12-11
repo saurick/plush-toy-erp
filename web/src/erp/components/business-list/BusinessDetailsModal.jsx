@@ -82,6 +82,13 @@ function useBusinessLineItems(config, open, record) {
     },
     pageStart,
     pageItems,
+    updateItem: (patch) => setLoadState((previous) => {
+      if (previous.record !== record || previous.status !== 'success') return previous
+      return {
+        ...previous,
+        items: previous.items.map((item) => (item.id === patch.id ? { ...item, ...patch } : item)),
+      }
+    }),
     retry: () => setRetryKey((value) => value + 1),
   }
 }
@@ -165,6 +172,7 @@ function BusinessLineItems({ config, record, state, contentRef }) {
 export default function BusinessDetailsModal({
   children,
   extraActions,
+  renderExtraActions,
   columns = [],
   description,
   descriptionInHelp = false,
@@ -173,6 +181,7 @@ export default function BusinessDetailsModal({
   open,
   record,
   renderAfterSummary,
+  subview,
   title = '记录详情',
   width = lineItems
     ? ERP_MODAL_WIDTHS.lineItems
@@ -180,7 +189,38 @@ export default function BusinessDetailsModal({
 }) {
   const lineItemsState = useBusinessLineItems(lineItems, open, record)
   const lineItemsRef = useRef(null)
+  const readingRef = useRef(null)
+  const [detailFooterHeight, setDetailFooterHeight] = useState(0)
   const SummarySection = lineItems ? BusinessFormSection : BusinessDetailsSection
+  const visibleTitle = subview ? `${title} · ${subview.title}` : title
+  const actions = renderExtraActions
+    ? renderExtraActions({
+        items: lineItemsState.loadState.record === record ? lineItemsState.loadState.items : EMPTY_LINE_ITEMS,
+        pageItems: lineItemsState.loadState.record === record ? lineItemsState.pageItems : EMPTY_LINE_ITEMS,
+        updateItem: lineItemsState.updateItem,
+        capturePosition: (trigger) => {
+          readingRef.current?.capturePosition(trigger)
+          setDetailFooterHeight(trigger?.closest('.ant-modal-footer')?.offsetHeight || 0)
+        },
+      })
+    : extraActions
+  const detailFooter = (
+    <>
+      {actions}
+      {lineItems && lineItemsState.loadState.status === 'success' && lineItemsState.loadState.items.length > 0 ? (
+        <BusinessDetailsPagination
+          current={lineItemsState.page}
+          pageSize={lineItemsState.pageSize}
+          total={lineItemsState.loadState.items.length}
+          onChange={lineItemsState.changePage}
+          contentRef={lineItemsRef}
+        />
+      ) : null}
+      <Button key="close" onClick={onClose}>
+        关闭
+      </Button>
+    </>
+  )
   const body = (
     <>
       {record || lineItems ? (
@@ -210,29 +250,28 @@ export default function BusinessDetailsModal({
       className="erp-business-details-modal"
       description={descriptionInHelp ? undefined : description}
       destroyOnHidden
+      closable={!subview?.busy}
+      maskClosable={!subview}
       footer={
         <>
-          {extraActions}
-          {lineItems && lineItemsState.loadState.status === 'success' && lineItemsState.loadState.items.length > 0 ? (
-            <BusinessDetailsPagination
-              current={lineItemsState.page}
-              pageSize={lineItemsState.pageSize}
-              total={lineItemsState.loadState.items.length}
-              onChange={lineItemsState.changePage}
-              contentRef={lineItemsRef}
-            />
+          {renderExtraActions ? (
+            <div className="erp-business-details-modal__detail-actions" hidden={Boolean(subview)}>{detailFooter}</div>
+          ) : detailFooter}
+          {subview ? (
+            <>
+              <Button onClick={subview.onBack} disabled={subview.busy}>{subview.backLabel || '返回详情'}</Button>
+              {subview.actions}
+            </>
           ) : null}
-          <Button key="close" onClick={onClose}>
-            关闭
-          </Button>
         </>
       }
       open={open}
-      title={descriptionInHelp ? <BusinessHelpLabel label={title} description={description} /> : title}
+      title={descriptionInHelp ? <BusinessHelpLabel label={visibleTitle} description={description} /> : visibleTitle}
+      styles={subview && detailFooterHeight ? { footer: { minBlockSize: detailFooterHeight } } : undefined}
       width={width}
-      onCancel={onClose}
+      onCancel={subview ? (subview.busy ? undefined : subview.onBack) : onClose}
     >
-      <BusinessDetailsReading key={record?.id} open={open}>{body}</BusinessDetailsReading>
+      <BusinessDetailsReading key={record?.id} ref={readingRef} open={open} subview={subview}>{body}</BusinessDetailsReading>
     </BusinessFormModal>
   )
 }

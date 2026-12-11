@@ -26,6 +26,7 @@ import {
   PRODUCTION_MATERIAL_REQUIREMENTS_STATE,
   PRODUCTION_ORDER_STATUS,
 } from '../../utils/productionOrderModel.mjs'
+import ProductionRouteHelp from './ProductionRouteHelp.jsx'
 import { PRODUCTION_WIP_ROUTE_CODE } from '../../utils/productionWipModel.mjs'
 import BusinessForm from '../business-list/BusinessForm.jsx'
 
@@ -376,7 +377,7 @@ function RowReference({
         <div className="erp-compact-field-table__supplement erp-production-order-line__supplement">
           <Form.Item
             name={[field.name, 'route_code']}
-            label={<BusinessHelpLabel label="生产路线" description="布料加工 → 车缝 → 手工 → 包装；车缝和手工分别决定本厂或外发。" />}
+            label={<BusinessHelpLabel label="生产路线" renderContent={() => <ProductionRouteHelp />} />}
             rules={[{ required: true, message: '请选择生产路线' }]}
           >
             <Select

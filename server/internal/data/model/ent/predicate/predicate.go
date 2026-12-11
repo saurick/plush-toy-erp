@@ -204,6 +204,9 @@ type RuntimeMarker func(*sql.Selector)
 // SalesOrder is the predicate function for salesorder builders.
 type SalesOrder func(*sql.Selector)
 
+// SalesOrderDeliveryChange is the predicate function for salesorderdeliverychange builders.
+type SalesOrderDeliveryChange func(*sql.Selector)
+
 // SalesOrderItem is the predicate function for salesorderitem builders.
 type SalesOrderItem func(*sql.Selector)
 

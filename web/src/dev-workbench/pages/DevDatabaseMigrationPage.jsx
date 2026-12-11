@@ -1,10 +1,12 @@
 import './delivery/delivery-workflow.css'
 import {
+  CopyOutlined,
   DatabaseOutlined,
   ReloadOutlined,
-  SafetyCertificateOutlined,
 } from '@ant-design/icons'
-import { Alert, Button, Space, Tag, Tooltip, Typography } from 'antd'
+import { Alert, Button, Space, Typography } from 'antd'
+import { copyTextToClipboard } from '@/common/utils/clipboard.mjs'
+import { message } from '@/common/utils/antdApp'
 import { useDatabaseMigration } from './delivery/migration/useDatabaseMigration.jsx'
 import { MigrationOperationDrawer } from './delivery/migration/MigrationOperationDrawer.jsx'
 import { MigrationConfirmation } from './delivery/migration/MigrationConfirmation.jsx'
@@ -22,6 +24,7 @@ import DevTaskNav from '../components/DevTaskNav.jsx'
 import DevStaticGuidance from '../components/DevStaticGuidance.jsx'
 import DevVerificationEvidence from '../components/DevVerificationEvidence.jsx'
 import {
+  buildDatabaseMigrationHandoff,
   createDatabaseMigrationIdempotencyKey,
   databaseMigrationRecoveryComplete,
 } from '../config/devDatabaseMigration.mjs'
@@ -55,7 +58,7 @@ function LocalDatabaseMigrationPage() {
     columns,
     confirmationOperation,
     confirmationText,
-    hasRunningOperation,
+    detailUnavailable,
     initialLoading,
     isLatest,
     loadError,
@@ -63,8 +66,14 @@ function LocalDatabaseMigrationPage() {
     operationDetail,
     operations,
     pathOperation,
+    currentExecutionVerified,
+    latestCandidateOperation,
     pendingFiles,
     performAction,
+    planStatus,
+    readbackId,
+    readbackOperation,
+    readingOperation,
     readOnly,
     readyOperation,
     recoveryActive,
@@ -84,6 +93,19 @@ function LocalDatabaseMigrationPage() {
     tools,
     upgradeState,
   } = useDatabaseMigration()
+
+  const copyHandoff = async () => {
+    const operation = operationDetail || (readbackId ? operations.find(({ id }) => id === readbackId) : pathOperation) || latestCandidateOperation
+    try {
+      await copyTextToClipboard(buildDatabaseMigrationHandoff({
+        summary, operation, summaryFresh, planStatus, readbackPending: Boolean(readbackId),
+      }))
+      message.success('已复制 Codex 排障交接')
+    } catch {
+      message.error('未能复制交接，请检查浏览器的剪贴板权限')
+    }
+  }
+  const start = (action) => performAction(action, { action, idempotencyKey: createDatabaseMigrationIdempotencyKey(action) })
 
   return (
     <div className="erp-dev-hub-page erp-dev-workspace-page erp-dev-tool-page erp-dev-database-migration-page erp-dev-delivery-workspace">
@@ -121,56 +143,18 @@ function LocalDatabaseMigrationPage() {
               >
                 刷新状态
               </Button>
+              <Button icon={<CopyOutlined aria-hidden="true" />} onClick={copyHandoff}>复制 Codex 排障交接</Button>
             </Space>
             <Text type="secondary" role="status" aria-live="polite">
               {refreshStatusText}
             </Text>
           </Space>
         }
-      >
-        {activeView === 'migration' && !(summaryFresh && isLatest) ? (
-          <Tooltip
-            title={
-              canPrepare
-                ? ''
-                : !summaryFresh
-                  ? '正在核对最新状态；上次结果只供查看'
-                  : isLatest
-                    ? '没有待执行迁移；如需重新核对，请使用“刷新状态”'
-                    : readOnly
-                      ? '局域网入口只读，请在运行开发服务的本机准备迁移'
-                      : tools?.status !== 'ready'
-                        ? '迁移准备环境未就绪，请按下方检查项处理后刷新'
-                        : hasRunningOperation
-                          ? '已有操作正在执行'
-                          : '当前目标或 migration 状态未通过检查'
-            }
-          >
-            <Button
-              type="primary"
-              icon={<SafetyCertificateOutlined aria-hidden="true" />}
-              disabled={!canPrepare}
-              loading={actionKey === 'prepare'}
-              onClick={() =>
-                performAction('prepare', {
-                  action: 'prepare',
-                  idempotencyKey: createDatabaseMigrationIdempotencyKey('prepare'),
-                })
-              }
-            >
-              {summaryFresh && isLatest
-                ? '无需迁移'
-                : readyOperation
-                  ? '重新检查并准备'
-                  : '检查并准备'}
-            </Button>
-          </Tooltip>
-        ) : null}
-      </DevPageHeader>
+      />
 
       <main className="erp-dev-hub-shell erp-dev-database-migration-shell">
         {recoveryActive ? (
-          summaryFresh && databaseMigrationRecoveryComplete(summary) ? (
+          summaryFresh && !readbackId && databaseMigrationRecoveryComplete(summary) ? (
             <Alert
               type="success"
               showIcon
@@ -234,43 +218,6 @@ function LocalDatabaseMigrationPage() {
             }
           />
         ) : null}
-        <section
-          className="erp-dev-workbench-toolbar"
-          aria-label="数据库迁移范围"
-        >
-
-          <dl className="erp-dev-delivery-facts erp-dev-workbench-toolbar__facts">
-            <div>
-              <dt>目标</dt>
-              <dd>
-                <Text strong>共享开发库</Text>
-              </dd>
-            </div>
-            <div>
-              <dt>当前版本</dt>
-              <dd>
-                <Text code>{target?.currentVersion || '未证明'}</Text>
-              </dd>
-            </div>
-            <div>
-              <dt>候选版本</dt>
-              <dd>
-                <Text code>{target?.latestVersion || '未证明'}</Text>
-              </dd>
-            </div>
-            <div>
-              <dt>待执行迁移</dt>
-              <dd>
-                <Tag color={isLatest ? 'success' : 'warning'}>
-                  {Number.isSafeInteger(pendingFiles)
-                    ? `${pendingFiles} 条`
-                    : '未证明'}
-                </Tag>
-              </dd>
-            </div>
-          </dl>
-        </section>
-
         {activeOperation && (activeView !== 'migration' || activeOperation !== pathOperation) ? (
           <div className="erp-dev-migration-pending" role="status">
             <Text strong>
@@ -294,11 +241,20 @@ function LocalDatabaseMigrationPage() {
           actionKey={actionKey}
           activeOperation={activeOperation}
           activeView={activeView}
-          isLatest={isLatest}
+          latestCandidateOperation={latestCandidateOperation}
+          canRestart={canRestart}
           canPrepare={canPrepare}
           migrationFlow={migrationFlow}
+          onPrepare={() => start('prepare')}
+          onRestart={() => start('restart')}
+          onReadback={readbackOperation}
           onViewRuntime={() => selectView('runtime')}
+          onViewOperation={setOperationDetail}
           pathOperation={pathOperation}
+          currentExecutionVerified={currentExecutionVerified}
+          planStatus={planStatus}
+          readbackId={readbackId}
+          readingOperation={readingOperation}
           readOnly={readOnly}
           readyOperation={readyOperation}
           setConfirmationOperation={setConfirmationOperation}
@@ -308,13 +264,9 @@ function LocalDatabaseMigrationPage() {
           upgradeState={upgradeState}
         />
         <MigrationRuntimePanel
-          actionKey={actionKey}
           activeView={activeView}
-          canRestart={canRestart}
           isLatest={isLatest}
           pendingFiles={pendingFiles}
-          performAction={performAction}
-          recoveryActive={recoveryActive}
           runtime={runtime}
           runtimeState={runtimeState}
           summaryFresh={summaryFresh}
@@ -328,6 +280,7 @@ function LocalDatabaseMigrationPage() {
           initialLoading={initialLoading}
           operations={operations}
         />
+        {detailUnavailable ? <Alert type="warning" showIcon message="这条操作记录暂不可读" action={<Button onClick={() => setOperationDetail(null)}>返回操作记录</Button>} /> : null}
 
         <DevStaticGuidance title="固定安全边界" hint="数据库目标与执行限制">
           仅允许开发服务的本机或内网 DEV 页面和登记的
@@ -341,6 +294,7 @@ function LocalDatabaseMigrationPage() {
         confirmationText={confirmationText}
         performAction={performAction}
         readOnly={readOnly}
+        readyOperation={readyOperation}
         setConfirmationOperation={setConfirmationOperation}
         setConfirmationText={setConfirmationText}
         summaryFresh={summaryFresh}

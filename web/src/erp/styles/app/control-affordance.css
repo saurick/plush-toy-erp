@@ -235,10 +235,45 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
   background: var(--erp-control-hover);
 }
 
+.erp-sliding-tab-list.erp-navigation-tabs--boxed {
+  max-width: 100%;
+  min-width: 0;
+  gap: 8px;
+}
+
+.erp-sliding-tab-list.erp-navigation-tabs--boxed > [role='tab'] {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  min-height: 29px;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 9px;
+  border: 1px solid var(--erp-control-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--erp-text);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 21px;
+  white-space: nowrap;
+}
+
+.erp-sliding-tab-list.erp-navigation-tabs--boxed > [role='tab'][aria-selected='true'] {
+  border-color: transparent;
+  color: var(--erp-control-selected-text);
+}
+
+.erp-sliding-tab-list.erp-navigation-tabs--boxed
+  > [role='tab']:where(:not([aria-selected='true'], :disabled):hover) {
+  background: var(--erp-control-hover);
+}
+
 @media (max-width: 767px) {
   .erp-sliding-segmented.ant-segmented .ant-segmented-item-label,
   .erp-sliding-tabs.ant-tabs > .ant-tabs-nav .ant-tabs-tab,
-  .erp-sliding-tab-list.erp-navigation-tabs > [role='tab'] {
+  .erp-sliding-tab-list.erp-navigation-tabs > [role='tab'],
+  .erp-sliding-tab-list.erp-navigation-tabs--boxed > [role='tab'] {
     min-height: 44px;
   }
 }

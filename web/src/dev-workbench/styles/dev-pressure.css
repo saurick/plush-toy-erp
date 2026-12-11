@@ -149,11 +149,11 @@
 }
 
 .erp-dev-pressure-bar--operations {
-  background: var(--erp-primary, #1677ff);
+  background: var(--erp-visual-info-text);
 }
 
 .erp-dev-pressure-bar--rpc {
-  background: #16826a;
+  background: var(--erp-visual-success-text);
 }
 
 .erp-dev-pressure-methods {

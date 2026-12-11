@@ -59,6 +59,14 @@ export function useCustomerConfigRoute() {
       if (next !== search) setParams(next, { state })
     },
     selectBaseline: (key) => update('baseline', key),
+    selectReviewChain: (key, step) => {
+      const next = new URLSearchParams(search)
+      next.set('reviewChain', key)
+      if (step) next.set('reviewStep', step)
+      else next.delete('reviewStep')
+      setParams(resolveCustomerConfigLocation(next).canonicalSearch, { state, preventScrollReset: true })
+    },
+    selectReviewStep: (key) => update('reviewStep', key, { preventScrollReset: true }),
     selectFieldScope: (scope) => update('fieldScope', scope, { replace: true }),
     searchFields: (query) => update('fieldQuery', query, { replace: true }),
     selectField: (field, section = route.activeSection) => {

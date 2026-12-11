@@ -1,5 +1,7 @@
 # yoyoosun 导入 dry-run fixtures / Yoyoosun Import Dry-run Fixtures
 
+本目录保留模拟客户的来源快照与现有模型样例，仅用于冻结校验和 dry-run 测试。
+
 These fixtures are synthetic samples for `scripts/import/customerImportDryRun.mjs`.
 They contain no real customer data and are only used to verify the dry-run tooling.
 
@@ -9,6 +11,8 @@ allowed. They exist only for the source snapshot freeze checker and dry-run
 evidence preparation flow.
 
 ## 文件 / Files
+
+<!-- dev-docs:overview -->
 
 | file | purpose |
 |---|---|

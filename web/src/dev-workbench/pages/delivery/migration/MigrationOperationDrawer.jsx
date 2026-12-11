@@ -1,4 +1,5 @@
-import { Alert, Descriptions, Drawer, List, Space, Typography } from 'antd'
+import { Alert, Descriptions, List, Space, Typography } from 'antd'
+import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import {
   StatusTag,
   operationUpdateAction,

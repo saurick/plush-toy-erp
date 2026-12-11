@@ -304,33 +304,6 @@ export function createInventoryPresentationScenarios(deps) {
       },
     },
     {
-      name: 'warehouse-design-layout-sync',
-      path: '/__dev/ui-design?page=workspace',
-      viewport: { width: 1920, height: 1080 },
-      deviceScaleFactor: 2,
-      verify: async (page) => {
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        const header = frame.locator('.module-tabs-row')
-        await frame.locator('#sidebar').getByRole('button', { name: '仓储管理', exact: true }).click()
-        await header.getByRole('tab', { name: '库存查询', exact: true }).waitFor()
-        for (const [group, views] of [
-          ['库存查询', ['库存余额', '库存批次', '库存变动记录']],
-          ['入库办理', ['采购收货', '成品入库', '委外回货', '工序回货']],
-          ['出库办理', ['销售出货', '生产领料', '委外发料', '库存预留']],
-        ]) {
-          await header.getByRole('tab', { name: group, exact: true }).click()
-          const navigation = frame.locator('.operation-surface .warehouse-navigation')
-          assert.deepEqual(await navigation.getByRole('tab').allTextContents(), views)
-          if (group === '库存查询') assert.equal(await frame.locator('.command-row').getByRole('button', { name: '新建库存操作', exact: true }).count(), 0, '查询工具栏不重复提供库存作业入口')
-          await navigation.getByRole('tab', { name: views.at(-1), exact: true }).click()
-          assert.equal(await frame.locator('.operation-surface .warehouse-navigation').getByRole('tab', { selected: true }).innerText(), views.at(-1))
-        }
-        assert.equal(await header.locator('.warehouse-navigation').count(), 0, '设计源主入口与内容分类分别组织')
-        assert.equal(await frame.locator('.command-row .warehouse-navigation').count(), 1, '设计源内容分类位于查询工具栏')
-        await page.screenshot({ path: path.join(outputDir, 'warehouse-design-sync-4k.png') })
-      },
-    },
-    {
       name: 'inventory-toolbar-density-responsive',
       path: '/erp/warehouse/inventory?view=balances',
       auth: 'admin',
@@ -461,6 +434,13 @@ export function createInventoryPresentationScenarios(deps) {
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
+        const quantityHelp = page.getByRole('button', { name: '查看未预留数量说明', exact: true })
+        await quantityHelp.click()
+        const quantityPopover = page.locator('.erp-supplemental-help-popover:visible')
+        await quantityPopover.getByRole('group', { name: '计算口径', exact: true }).waitFor()
+        assert.match(await quantityPopover.innerText(), /当前有效预留数量.*未预留 70 只/su)
+        await page.keyboard.press('Escape')
+        await quantityPopover.waitFor({ state: 'hidden' })
         const historyReads = []
         const navigateInventoryView = async (view, navigate) => {
           const method = view === 'lots' ? 'list_inventory_lots' : 'list_inventory_txns'

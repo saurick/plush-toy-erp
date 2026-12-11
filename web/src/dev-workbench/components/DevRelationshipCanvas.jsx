@@ -1,6 +1,6 @@
 import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import DiagramViewControls from '@/common/components/diagram/DiagramViewControls.jsx'
-import { fitNativeDiagramZoom } from '@/common/components/diagram/mermaidViewport.mjs'
+import { DEFAULT_DIAGRAM_ZOOM_MODE, fitNativeDiagramZoom } from '@/common/components/diagram/mermaidViewport.mjs'
 import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
 import AppModal from '@/common/components/modal/AppModal.jsx'
 import { layoutProjectGraph, projectGraphPreviewHeight } from '../config/devProjectGraphLayout.mjs'
@@ -11,7 +11,7 @@ import {
 
 const MIN_ZOOM = 0.16
 const MAX_ZOOM = 4
-const INITIAL_VIEW = { mode: 'fit-all' }
+const INITIAL_VIEW = { mode: DEFAULT_DIAGRAM_ZOOM_MODE }
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 const arrowKinds = ['base', 'active', 'reference', 'return']
 
@@ -345,18 +345,8 @@ function RelationshipViewport({
             })
           }
           onFit={(mode) => changeView({ mode })}
-          onZoomOut={() =>
-            changeView({
-              mode: 'manual',
-              scale: clamp(zoom * 0.8, MIN_ZOOM, MAX_ZOOM),
-            })
-          }
-          onZoomIn={() =>
-            changeView({
-              mode: 'manual',
-              scale: clamp(zoom * 1.25, MIN_ZOOM, MAX_ZOOM),
-            })
-          }
+          onZoom={(scale) => changeView({ mode: 'manual', scale })}
+          proportionalZoom
           onReset={() => changeView({ mode: 'reset' })}
           fullscreen={fullscreen}
           fullscreenButtonRef={fullscreenButtonRef}
@@ -384,7 +374,7 @@ function RelationshipViewport({
           }
         }}
       >
-        <div ref={stage} className="erp-dev-relations-plot__stage">
+        <div ref={stage} className="erp-dev-relations-plot__stage erp-diagram-canvas">
           <RelationshipPlot
             graph={graph}
             geometry={geometry}

@@ -40,7 +40,12 @@ export function createERPAntdTheme({ isDark, accent, density, mobile = false, wo
         paddingInlineLG: 16,
         primaryColor: isDark ? ERP_DARK_PALETTE.onAccent : accent.onPrimary,
       },
+      Pagination: {
+        itemBg: 'transparent',
+        itemActiveBg: 'var(--erp-interactive-bg-active)',
+      },
       Table: {
+        margin: 0, // The shared pagination footer owns its spacing.
         cellPaddingBlock,
         cellPaddingBlockMD: cellPaddingBlock,
         cellPaddingBlockSM: cellPaddingBlock,

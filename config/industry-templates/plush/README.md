@@ -1,15 +1,14 @@
 # 毛绒行业模板 / Plush Industry Template
 
-本目录是毛绒玩具行业模板的配置落点。
+毛绒行业模板把可复用的岗位、菜单和客户实施约定集中在 `templateConfig.mjs`。当前身份为 `candidate`，运行开关为 `runtimeEnabled=false`。
 
-当前 行业模板候选 已新增：
+<!-- dev-docs:overview -->
 
-- `templateConfig.mjs`：行业模板候选配置，覆盖默认角色、桌面菜单、岗位任务模式、字段显示、编号规则、导入模板、培训验收清单和 deferred 项。
-
-当前口径：
-
-- `templateConfig.mjs` 是 行业模板候选 行业模板沉淀产物。
-- 配置状态是 `candidate`，`runtimeEnabled=false`。
+| 配置组 | 评审内容 |
+| --- | --- |
+| 岗位与入口 | 默认角色、桌面菜单和岗位任务模式 |
+| 字段和标识 | 字段显示、编号规则与导入模板 |
+| 交付和验收 | 培训验收清单和暂缓项 |
 - yoyoosun 只能作为候选输入来源，不代表单客户样本已经成为行业默认。
 - 不创建运行时配置加载器。
 - 不改 seed。

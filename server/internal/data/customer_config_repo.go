@@ -31,9 +31,8 @@ func NewCustomerConfigRepo(d *Data, logger log.Logger) *customerConfigRepo {
 var _ biz.CustomerConfigRepo = (*customerConfigRepo)(nil)
 
 const (
-	customerConfigAuditActionActivate              = "customer_config.activate"
-	customerConfigAuditActionRollback              = "customer_config.rollback"
-	customerConfigAuditActionApprovalSettingsApply = "customer_config.approval_settings.apply"
+	customerConfigAuditActionActivate = "customer_config.activate"
+	customerConfigAuditActionRollback = "customer_config.rollback"
 	// customerConfigStatusBuilding is visible only inside the publication
 	// transaction. The repository inserts every projection before publishing the
 	// revision and is the only supported writer for these six tables.
@@ -386,7 +385,7 @@ WHERE customer_key = $1 AND revision = $2 AND status = $6`,
 	if err := writeCustomerConfigAudit(
 		ctx,
 		tx,
-		customerConfigAuditActionApprovalSettingsApply,
+		biz.ApprovalSettingsApplyAuditAction,
 		in.CustomerKey,
 		in.Revision,
 		actorID,

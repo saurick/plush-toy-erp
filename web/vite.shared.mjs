@@ -4,6 +4,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { createDevDocsMetadataPlugin } from './vite.docs.mjs'
+import { createERPDesignPreviewPagePlugin } from './dev-server/erpDesignPreviewPage.mjs'
 import { getAppDefinition } from './src/erp/config/appRegistry.mjs'
 import { normalizeDevRuntimeRecoveryMode } from './src/dev-workbench/config/devRuntimeRecovery.mjs'
 import { loadDevPorts } from '../scripts/dev-ports.mjs'
@@ -140,18 +141,6 @@ export const createDevLinkedDependencyAssets = () => ({
   },
 })
 
-export const createDevArchiveMarkdownAssets = () => ({
-  name: 'plush-dev-archive-markdown-assets',
-  apply: 'serve',
-  configResolved(config) {
-    const directory = resolve(PROJECT_ROOT, 'docs/archive')
-    if (!existsSync(directory) || realpathSync(directory) !== directory) return
-    // Lazy imports need admission before Vite has transformed the source module.
-    // Keep access scoped to the product's archive; Vite's deny rules still apply.
-    config.server.fs.allow = [...new Set([...config.server.fs.allow, directory])]
-  },
-})
-
 export function createERPViteConfig(appId) {
   const app = getAppDefinition(appId)
   const apiOrigin = normalizeAPIOrigin(
@@ -227,9 +216,9 @@ export function createERPViteConfig(appId) {
         isDev ? createDevLocalhostOriginNormalizer(serverPort) : null,
         isDev ? createDevResolvedPortGuard(serverPort) : null,
         isDev ? createDevLinkedDependencyAssets() : null,
-        isDev ? createDevArchiveMarkdownAssets() : null,
         isDev ? createDevDocsMetadataPlugin() : null,
         react(),
+        isDev && command === 'serve' ? createERPDesignPreviewPagePlugin() : null,
         ...devWorkbenchServePlugins,
       ].filter(Boolean),
       esbuild: {

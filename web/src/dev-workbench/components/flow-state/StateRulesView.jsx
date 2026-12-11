@@ -1,16 +1,14 @@
-import React, { useMemo } from 'react'
-import { InfoCircleOutlined } from '@ant-design/icons'
+import React, { useContext, useMemo } from 'react'
 import { Button, Dropdown, Tag } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
+import AppTable from '@/common/components/table/AppTable.jsx'
 import { PermissionLabel } from '@/common/consts/permissions.generated.mjs'
+import { businessChainRoleLabel } from '../../config/devBusinessChainNodeCatalog.mjs'
 import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
-import Select from '@/common/components/select/AppSelect'
-import {
-  DEFINITION_SELECT_CLASS_NAMES,
-  Text,
-  renderDefinitionSelectOption,
-} from './FlowStateShared.jsx'
+import { Text } from './FlowStateShared.jsx'
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
+import DefinitionSelect from './DefinitionSelect.jsx'
+import { FlowDiagramPrintContext } from './FlowDiagramPrintContext.mjs'
 import { FlowActionRules, MasterLifecycleRules } from './FlowRuleTables.jsx'
 import { buildStateDefinitionSelectOptions } from '../../pages/devFlowDefinitionSelectOptions.mjs'
 import {
@@ -29,72 +27,98 @@ function StateMeanings({ states, label }) {
     value: summary,
   }))
   return (
-    <section className="erp-dev-reading-section">
-      <h3>{label}</h3>
+    <details className="erp-dev-rule-reference" data-rule-disclosure={label}>
+      <summary>{label} · {states.length} 项</summary>
       <WorkbenchFacts items={items} />
-    </section>
+    </details>
   )
 }
 
-function StateTransitionCard({
-  flow,
-  index,
-  selectedStateKey,
-  stateByKey,
-  transition,
-}) {
-  const presentation = getDevFlowStateTransitionPresentation(flow, transition)
-  const actionCoveredByPathKind = presentation.pathKinds.some(
-    (item) =>
-      item.label.includes(presentation.actionLabel) ||
-      presentation.actionLabel.includes(item.label)
+function StateTransitionConditions({ id, catalog, flow, state, stateByKey, transition, onSelectState, onSelectTransition, onClear }) {
+  const printing = useContext(FlowDiagramPrintContext)
+  const roleNames = flow.key === 'fact.shipment_finance_release' ? [...new Set(
+    catalog.processDefinitions.flatMap(({ nodes }) => nodes
+      .filter(({ key, ownerPool }) => key === 'shipment_finance_approval' && ownerPool)
+      .map(({ ownerPool }) => businessChainRoleLabel(catalog, ownerPool)))
+  )] : []
+  const rows = flow.transitions.filter(({ key, from, to }) =>
+    transition ? key === transition.key : !state || from === state.key || to === state.key
+  ).map((item) => ({
+    ...item,
+    presentation: getDevFlowStateTransitionPresentation(flow, item),
+  }))
+  const selectionLink = (label, selected, onClick) => printing ? label : (
+    <Button type="link" size="small" className="erp-dev-flow-transition-link" aria-pressed={selected} onClick={onClick}>
+      {label}
+    </Button>
   )
-  const selectedRelated =
-    Boolean(selectedStateKey) &&
-    (transition.from === selectedStateKey || transition.to === selectedStateKey)
+  const stateLink = (key) => selectionLink(stateByKey.get(key)?.label || key, state?.key === key, () => onSelectState(key))
+  const columns = [
+    { title: '起始状态', dataIndex: 'from', width: '13%', render: stateLink },
+    {
+      title: '动作',
+      key: 'action',
+      width: '18%',
+      render: (_, { key, presentation }) => (
+        <div className="erp-dev-flow-transition-cell">
+          {selectionLink(presentation.actionLabel, transition?.key === key, () => onSelectTransition(key))}
+          {presentation.pathKinds.filter(({ label }) => !presentation.actionLabel.includes(label)).map(({ key, label }) => <Tag key={key}>{label}</Tag>)}
+        </div>
+      ),
+    },
+    { title: '目标状态', dataIndex: 'to', width: '13%', render: stateLink },
+    {
+      title: '前置条件',
+      key: 'condition',
+      render: (_, { guard, presentation }) => (
+        <div className="erp-dev-flow-transition-cell">
+          <span>{guard || '按对应领域合同校验。'}</span>
+          {presentation.condition ? <Text type="secondary">{presentation.condition}</Text> : null}
+        </div>
+      ),
+    },
+    {
+      title: '办理权限',
+      dataIndex: 'permission',
+      width: '24%',
+      render: (permissions) => (
+        <div className="erp-dev-flow-transition-cell">
+          {roleNames.length ? <strong>{roleNames.join('、')}</strong> : null}
+          {permissions.map((key) => <span key={key}>{PermissionLabel[key]} <code>{key}</code></span>)}
+          {permissions.length ? null : <span>按领域规则办理</span>}
+        </div>
+      ),
+    },
+  ]
   return (
-    <li
-      data-transition-key={transition.key}
-      data-path-group={presentation.groupKey}
-      data-exceptional={presentation.isExceptional ? 'true' : 'false'}
-      data-selected-related={selectedRelated ? 'true' : 'false'}
-      style={{
-        '--erp-dev-state-path-color': presentation.isExceptional ? 'var(--erp-warning-text)' : 'var(--erp-text-muted)',
-      }}
+    <WorkbenchSection
+      flat
+      title={`精确转换条件 · ${rows.length} 条`}
+      actions={state || transition ? <Button type="link" size="small" onClick={onClear}>恢复全部</Button> : <Text type="secondary">全部转换</Text>}
+      headingLevel={3}
+      id={id}
+      tabIndex={-1}
+      aria-label="精确转换条件"
     >
-      <header className="erp-dev-flow-transition-heading">
-        <span aria-hidden="true">{index + 1}</span>
-        <strong>
-          {stateByKey.get(transition.from)?.label || transition.from} →{' '}
-          {stateByKey.get(transition.to)?.label || transition.to}
-        </strong>
-        <span className="erp-dev-flow-transition-tags">
-          {!actionCoveredByPathKind ? (
-            <Tag>{presentation.actionLabel}</Tag>
-          ) : null}
-          {presentation.pathKinds.map((item) => (
-            <Tag key={item.key}>
-              {item.label}
-            </Tag>
-          ))}
-          {presentation.conditional ? <Tag color="gold">{transition.outcomeDimensionKey ? '结果另记' : '条件适用'}</Tag> : null}
-        </span>
-      </header>
-      <p>什么时候可以：{transition.guard || '按对应领域合同校验。'}</p>
-      {transition.permission.length > 0 ? (
-        <p>办理权限：{transition.permission.map((key) => PermissionLabel[key]).filter(Boolean).join('、')}</p>
-      ) : null}
-      {presentation.condition ? (
-        <p className="erp-dev-flow-transition-condition">
-          <InfoCircleOutlined />
-          <span>
-            <strong>{transition.outcomeDimensionKey ? '结束结果：' : '仅在以下条件归入该路径：'}</strong>
-            {presentation.condition}
-          </span>
-        </p>
-      ) : null}
-
-    </li>
+      <AppTable
+        className="erp-dev-flow-transition-table"
+        aria-label="状态转换条件"
+        size="small"
+        rowKey="key"
+        columns={columns}
+        dataSource={rows}
+        pagination={false}
+        tableLayout="fixed"
+        scroll={{ x: 530 }}
+        locale={{ emptyText: '当前状态没有登记的转换' }}
+        onRow={(row) => ({
+          'data-transition-key': row.key,
+          'data-path-group': row.presentation.groupKey,
+          'data-exceptional': row.presentation.isExceptional,
+          'data-selected-related': Boolean(state || transition),
+        })}
+      />
+    </WorkbenchSection>
   )
 }
 
@@ -103,9 +127,14 @@ function StateRulesView({
   projection,
   flow,
   state,
+  transition,
   onSelectFlow,
   onSelectState,
+  onSelectTransition,
   onOpenView,
+  relatedApprovals = [],
+  initialGraphViewport,
+  graphViewportRef,
   ruleTools,
   ruleAction,
   onSelectRuleAction,
@@ -119,112 +148,153 @@ function StateRulesView({
   return (
     <div className="erp-dev-flow-view-stack">
       <WorkbenchToolbar className="erp-dev-flow-definition-selector">
-        <Select
-          placeholder="选择状态对象"
+        <DefinitionSelect
           id="dev-flow-state-select"
-          aria-label="选择状态对象"
-          virtual={false}
-          popupMatchSelectWidth={false}
-          classNames={DEFINITION_SELECT_CLASS_NAMES}
+          label="选择状态对象"
           value={flow?.key}
-          labelRender={() => flow?.label}
-          options={options}
-          optionRender={renderDefinitionSelectOption}
+          selectedLabel={flow?.label}
+          groups={options}
+          stateObjects
           onChange={onSelectFlow}
         />
         {ruleTools}
+        {relatedApprovals.length ? (
+          <Dropdown
+            menu={{
+              items: relatedApprovals.map(({ key, label }) => ({ key, label })),
+              onClick: ({ key }) => onOpenView('processes', { process: key }, { returnFocusLabel: '关联审批' }),
+            }}
+            trigger={['click']}
+          >
+            <Button aria-label="关联审批">关联审批 · {relatedApprovals.length}</Button>
+          </Dropdown>
+        ) : null}
       </WorkbenchToolbar>
-      {flow ? <StateRuleDetail key={flow.key} catalog={catalog} flow={flow} state={state} onSelectState={onSelectState} onOpenView={onOpenView} ruleAction={ruleAction} onSelectRuleAction={onSelectRuleAction} /> : <Empty description="请选择状态对象" />}
+      {flow ? (
+        <StateRuleDetail
+          key={flow.key}
+          catalog={catalog}
+          flow={flow}
+          state={state}
+          transition={transition}
+          onSelectState={onSelectState}
+          onSelectTransition={onSelectTransition}
+          onOpenView={onOpenView}
+          initialGraphViewport={initialGraphViewport}
+          graphViewportRef={graphViewportRef}
+          ruleAction={ruleAction}
+          onSelectRuleAction={onSelectRuleAction}
+        />
+      ) : <Empty description="请选择状态对象" />}
     </div>
   )
 }
 
-function StateRuleDetail({ catalog, flow, state, onSelectState, onOpenView, ruleAction, onSelectRuleAction }) {
+function StateRuleDetail({ catalog, flow, state, transition, onSelectState, onSelectTransition, onOpenView, initialGraphViewport, graphViewportRef, ruleAction, onSelectRuleAction }) {
   const stateByKey = useMemo(
     () => new Map(flow.states.map((item) => [item.key, item])),
     [flow]
   )
-  const stateSummaries = useMemo(
-    () =>
-      new Map(
-        flow.states.map((item) => [
-          item.key,
-          buildDevFlowStateNodeSummary(flow, item),
-        ])
-      ),
-    [flow]
-  )
-  const selectedStateSummary = state ? stateSummaries.get(state.key) : null
-  const transitionOrder = useMemo(
-    () => new Map(flow.transitions.map((item, index) => [item.key, index])),
-    [flow]
-  )
+  const statePosition = state ? buildDevFlowStateNodeSummary(flow, state).positionLabel : null
   const graph = useMemo(() => buildDevFlowStateRuleGraph(flow), [flow])
-  const focusedTransitions = state ? flow.transitions.filter((item) => item.from === state.key || item.to === state.key) : []
+  const hasTransitions = flow.transitions.length > 0
+  const transitionId = `dev-flow-transitions-${flow.key}`
   const recordRelationship = useMemo(() => buildDevFlowRecordRelationship(flow), [flow])
+  const branchPoints = [...Map.groupBy(flow.transitions, ({ from }) => from).values()]
+    .filter((paths) => new Set(paths.map(({ to }) => to)).size > 1).length
+  const detailed = !recordRelationship && branchPoints > 1
   const related = useMemo(() => buildDevFlowStateRelatedViews(catalog, flow), [catalog, flow])
+  const selectState = (key) => onSelectState(key === state?.key ? null : key)
+  const selectTransition = (key) => onSelectTransition(key === transition?.key ? null : key)
+  const clear = () => state ? onSelectState(null) : onSelectTransition(null)
   const relatedItems = [
     ...related.facts.map((item) => ({ key: `fact:${item.factKey}`, label: `${item.label} · 事实规则`, view: 'facts', patch: { fact: item.factKey } })),
     ...related.chains.map((item) => ({ key: item.key, label: `${item.chainLabel} / ${item.nodeLabel}`, view: 'chain', patch: { chain: item.chainKey, node: item.nodeKey } })),
   ]
-
-  const renderTransitions = (items) => items.length ? (
-    <ol>{items.map((transition) => <StateTransitionCard key={transition.key} flow={flow} index={transitionOrder.get(transition.key) || 0} selectedStateKey={state?.key || ''} stateByKey={stateByKey} transition={transition} />)}</ol>
-  ) : <Empty description="当前状态没有登记的转换" />
+  const graphTitle = recordRelationship ? '记录引用关系图' : hasTransitions ? '状态转换图' : '状态分类图'
+  const legend = recordRelationship
+    ? '箭头表示记录引用；两条记录分别保留。'
+    : hasTransitions
+      ? `${graph.edges.some((edge) => edge.warning) ? '橙色虚线标出需留意的异常路径。' : ''}实线表示状态转换，虚线表示分支或纠正。贴形蓝色细环表示选中，「焦点」标记指示键盘位置。`
+      : '各节点表示已登记的状态分类。'
 
   return (
     <WorkbenchSection flat className="erp-dev-flow-state-rule" data-selected-flow={flow.key} data-record-reference={recordRelationship ? 'true' : undefined} aria-label={flow.label}>
-      <div className="erp-dev-rule-heading">
-        <h2>{flow.label}</h2>
-        <Tag>{recordRelationship ? '不可变记录' : flow.transitions.length ? '状态流转' : flow.lifecycleRules.length ? '启停规则' : '状态分类'}</Tag>
-        {relatedItems.length && onOpenView ? (
-          <Dropdown menu={{ items: relatedItems.map(({ key, label }) => ({ key, label })), onClick: ({ key }) => { const item = relatedItems.find((item) => item.key === key); onOpenView(item.view, item.patch) } }}>
-            <Button>关联查看</Button>
-          </Dropdown>
+      <header>
+        <div className="erp-dev-rule-heading">
+          <h2>{flow.label}</h2>
+          <Tag>{recordRelationship ? '不可变记录' : hasTransitions ? '状态流转' : flow.lifecycleRules.length ? '启停规则' : '状态分类'}</Tag>
+          {hasTransitions ? (
+            <Button type="link" onClick={() => document.getElementById(transitionId)?.focus()}>精确转换条件</Button>
+          ) : null}
+          {relatedItems.length && onOpenView ? (
+            <Dropdown menu={{ items: relatedItems.map(({ key, label }) => ({ key, label })), onClick: ({ key }) => { const item = relatedItems.find((item) => item.key === key); onOpenView(item.view, item.patch, { returnFocusLabel: '关联查看' }) } }}>
+              <Button>关联查看</Button>
+            </Dropdown>
+          ) : null}
+        </div>
+        <p className="erp-dev-rule-description">
+          {recordRelationship ? flow.guard : <>{flow.summary} {flow.guard}</>}
+        </p>
+      </header>
+      <div className="erp-dev-rule-layout">
+        {flow.lifecycleRules.length === 0 ? (
+          <BusinessFlowDiagram
+            relationships
+            detailed={detailed}
+            title={graphTitle}
+            flow={recordRelationship || graph}
+            label={`${flow.label}${graphTitle}`}
+            selectedKey={state?.key ?? null}
+            onSelect={selectState}
+            selectedEdgeKey={transition?.key}
+            onSelectEdge={hasTransitions ? selectTransition : undefined}
+            preserveReadingZoom
+            initialReadingViewport={initialGraphViewport}
+            readingViewportRef={graphViewportRef}
+            legend={legend}
+          />
         ) : null}
-      </div>
-      <p>{recordRelationship ? '纠正时另建反向记录，原记录保持不变。' : flow.guard}</p>
-      <StateMeanings states={flow.states} label="查看全部状态含义" />
-      <div className="erp-dev-rule-layout" data-split={flow.lifecycleRules.length === 0 || recordRelationship ? 'true' : undefined}>
-        <div className="erp-dev-rule-graph">
-          {recordRelationship ? (
-            <BusinessFlowDiagram relationships flow={recordRelationship} label={`${flow.label}记录引用关系图`} selectedKey={state?.key} onSelect={(key) => onSelectState(key === state?.key ? null : key)} legend="箭头表示记录引用；两条记录分别保留。" />
-      ) : flow.transitions.length > 0 ? (
-        <BusinessFlowDiagram relationships legend="实线：状态转换 · 虚线：分支或纠正 · 点选状态查看条件。" flow={graph} label={`${flow.label}状态转换图`} selectedKey={state?.key} onSelect={(key) => onSelectState(key === state?.key ? null : key)} />
-      ) : flow.lifecycleRules.length === 0 ? <BusinessFlowDiagram relationships flow={graph} label={`${flow.label}分类图`} selectedKey={state?.key} onSelect={(key) => onSelectState(key === state?.key ? null : key)} legend="节点仅表示已登记分类，不表示执行顺序或允许转换。" /> : null}
-        </div>
-        <div className="erp-dev-rule-inspection">
-          {recordRelationship ? (
-            <section className="erp-dev-flow-selected-state" aria-label="记录与纠正规则" aria-live="polite">
-              <h3>{state ? recordRelationship.nodes.find((node) => node.key === state.key)?.label : '记录与纠正'}</h3>
-              {state ? <p>{state.summary}</p> : null}
-              <WorkbenchFacts items={[
-            { label: '原记录', value: '已过账后继续留存，不能更新或删除。' },
-            { label: '纠正方式', value: '另建反向记录并引用原记录；不修改原行状态。' },
-            { label: '关联核对', value: '同时保留原记录、反向记录及所属账款的关联。' },
-          ]}
-              />
-            </section>
-      ) : (
-        <>
-          {flow.lifecycleRules.length === 0 ? (
-          state ? (
-            <section className="erp-dev-flow-selected-state" aria-live="polite">
-              <div><h3>{state.label}</h3><Text type="secondary">{selectedStateSummary?.positionLabel}</Text></div>
-              <div className="erp-dev-flow-selected-state__meaning"><p>{state.summary}</p></div>
-              {flow.transitions.length > 0 ? (
-                <section className="erp-dev-flow-transitions" aria-label="当前状态的转换条件">
-                  {renderTransitions(focusedTransitions)}
-                </section>
-              ) : null}
-            </section>
-          ) : flow.transitions.length > 0 ? <Text type="secondary">点选状态查看进入和离开的条件。</Text> : null
-      ) : null}
-          <FlowActionRules flow={flow} stateKey={state?.key || ''} selectedKey={ruleAction} onSelect={onSelectRuleAction} />
-          <MasterLifecycleRules flow={flow} selectedKey={ruleAction} onSelect={onSelectRuleAction} />
-        </>
-      )}
-        </div>
+        {recordRelationship ? (
+          <WorkbenchSection flat className="erp-dev-rule-record" aria-label="记录与纠正规则">
+            <WorkbenchFacts items={[
+              { label: '原记录', value: '已过账后继续留存，不能更新或删除。' },
+              { label: '纠正方式', value: '另建反向记录并引用原记录；不修改原行状态。' },
+              { label: '关联核对', value: '同时保留原记录、反向记录及所属账款的关联。' },
+            ]}
+            />
+          </WorkbenchSection>
+        ) : null}
+        {state || transition ? (
+          <section className="erp-dev-flow-selected-state" aria-live="polite">
+            <div>
+              <h3>{state?.label || getDevFlowStateTransitionPresentation(flow, transition).actionLabel}</h3>
+              <Text type="secondary">
+                {state ? statePosition : `${stateByKey.get(transition.from)?.label} → ${stateByKey.get(transition.to)?.label}`}
+              </Text>
+            </div>
+            <div className="erp-dev-flow-selected-state__meaning">
+              {state ? <p>{state.summary}</p> : <p>{transition.guard}</p>}
+            </div>
+            <Button type="link" size="small" onClick={clear}>清除选中</Button>
+          </section>
+        ) : null}
+        {hasTransitions ? (
+          <StateTransitionConditions
+            id={transitionId}
+            catalog={catalog}
+            flow={flow}
+            state={state}
+            stateByKey={stateByKey}
+            transition={transition}
+            onSelectState={selectState}
+            onSelectTransition={selectTransition}
+            onClear={clear}
+          />
+        ) : null}
+        <StateMeanings states={flow.states} label="查看全部状态含义" />
+        <FlowActionRules flow={flow} stateKey={state?.key || ''} selectedKey={ruleAction} onSelect={onSelectRuleAction} />
+        <MasterLifecycleRules flow={flow} selectedKey={ruleAction} onSelect={onSelectRuleAction} />
       </div>
       {flow.dimensions.length > 0 ? (
         <section aria-label="关联状态与结果" className="erp-dev-flow-rule-dimensions">
@@ -237,6 +307,12 @@ function StateRuleDetail({ catalog, flow, state, onSelectState, onOpenView, rule
             </div>
           ))}
         </section>
+      ) : null}
+      {flow.sourceRefs.length > 0 ? (
+        <details className="erp-dev-rule-reference" data-rule-disclosure="规则来源">
+          <summary>规则来源 · {flow.sourceRefs.length} 项</summary>
+          <ul>{flow.sourceRefs.map((ref) => <li key={ref}><code>{ref}</code></li>)}</ul>
+        </details>
       ) : null}
     </WorkbenchSection>
   )

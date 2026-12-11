@@ -16,7 +16,7 @@ const SERVER_CI_STATUS_COLORS = { passed: 'success', failed: 'error' }
 const JOB_CONCLUSION_COLORS = { success: 'success', failure: 'error' }
 
 const HISTORY_TITLE = '历史流水线记录（GitLab）'
-const HISTORY_BOUNDARY = '历史状态来自 GitLab；历史成功不能证明当前提交通过。'
+const HISTORY_BOUNDARY = '历史状态来自 GitLab。打开对应流水线查看其作业、时间和耗时。'
 const PIPELINE_RESULTS = {
   success: { label: '成功', color: 'success' },
   failed: { label: '失败', color: 'error' },
@@ -62,12 +62,12 @@ function CiJobsTable({ jobs, title, description, onJob, tools, groupFilter, onGr
     job.name.toLocaleLowerCase().includes(query) || ciJobStatusLabel(job, stale).toLocaleLowerCase().includes(query)
   )) : groupJobs
   if (!jobs.length && !description) return null
-  const groupControl = groups.length > 1 ? (
+  const groupControl = !onGroupFilter && groups.length > 1 ? (
     <FilterChipGroup
       aria-label="筛选作业分组"
       label="作业分组"
       value={filter}
-      onChange={onGroupFilter || setLocalFilter}
+      onChange={setLocalFilter}
       options={[{ value: 'all', label: '全部作业' }, ...groups.map((group) => ({ value: group, label: SERVER_JOB_GROUP[group] }))]}
     />
   ) : null
@@ -156,8 +156,8 @@ export function ServerCiEvidencePanel({ summary, showEmptyState = true, inlineHi
   const drawerFocus = useWorkbenchDrawerFocus()
   if (!evidence) return null
   const { reports } = evidence
-  const browserOnly = section === 'browser'
-  const testingReport = browserOnly || section === 'reports'
+  const browserOnly = section === 'browser' || jobGroup === 'browser'
+  const testingReport = section === 'browser' || section === 'reports'
   const docsOnly = testingReport && evidence.status === 'docs_passed' && (!reports || (reports.status === 'missing' && !reports.coverage.length))
   const statusLabel = SERVER_CI_STATUS[evidence.status] || 'CI 尚未证明'
   const statusColor = stale ? 'default' : SERVER_CI_STATUS_COLORS[evidence.status] || 'default'
@@ -173,12 +173,28 @@ export function ServerCiEvidencePanel({ summary, showEmptyState = true, inlineHi
   const guideButton = (
     <Button size="small" aria-label="流程与原理" onClick={(event) => openGuide('', event.currentTarget)}>流程与原理</Button>
   )
+  const jobScopes = [...new Set(evidence.jobs.map(serverJobFlowGroup))].filter((group) => group !== 'browser')
+  const jobScope = onJobGroup ? (
+    <FilterChipGroup
+      aria-label="筛选作业分组"
+      label="作业分组"
+      value={browserOnly ? 'browser' : jobScopes.includes(jobGroup) ? jobGroup : 'all'}
+      onChange={onJobGroup}
+      options={[
+        { value: 'all', label: '全部作业' },
+        ...jobScopes.map((group) => ({ value: group, label: SERVER_JOB_GROUP[group] })),
+        { value: 'browser', label: '浏览器作业' },
+      ]}
+    />
+  ) : null
   const browserResults = browserOnly ? (
     <CiJobsTable
       key={`browser-${evidence.pipeline?.id || 'empty'}`}
       jobs={evidence.jobs.filter(({ group }) => group === 'browser')}
       title="浏览器回归作业"
-      description={{ docs_passed: '本次仅运行文档检查。', running: '流水线进行中，浏览器回归作业尚未出现。' }[evidence.status] || '本次流水线没有浏览器回归作业。'}
+      description={evidence.pipeline ?
+        ({ docs_passed: '本次仅运行文档检查。', running: '流水线进行中，浏览器回归作业尚未出现。' }[evidence.status] || '本次流水线没有浏览器回归作业。')
+        : evidence.status === 'missing' ? '当前提交尚无流水线，暂无作业可核对。' : '尚未取得流水线，作业证据待核对。'}
       onJob={openGuide}
       stale={stale}
       tools={guideButton}
@@ -194,8 +210,8 @@ export function ServerCiEvidencePanel({ summary, showEmptyState = true, inlineHi
     <WorkbenchFacts items={[
       { label: 'CI 对应版本', value: <Text code title={evidence.gitSha}>{shortCommit(evidence.gitSha)}</Text> },
       { label: '结果', value: <Tag color={statusColor}>{stale ? `上次结果：${statusLabel}` : statusLabel}</Tag> },
-      ...(!browserOnly ? [{ label: '耗时', value: formatQualityGateDuration(evidence.pipeline.durationMs) }] : []),
-      ...(!browserOnly && (evidence.pipeline.finishedAt || evidence.pipeline.status === 'completed')
+      { label: '耗时', value: formatQualityGateDuration(evidence.pipeline.durationMs) },
+      ...(evidence.pipeline.finishedAt || evidence.pipeline.status === 'completed'
         ? [{ label: '完成时间', value: <DevTimestamp value={evidence.pipeline.finishedAt} missing="结束时间未记录" /> }]
         : []),
     ]}
@@ -226,7 +242,8 @@ export function ServerCiEvidencePanel({ summary, showEmptyState = true, inlineHi
           ) : <>{pipelineFacts}{pipelineLinks}</>}
           {renderReport(
             <>
-              {inlineHistory && !browserOnly && evidence.topology ? <CiDependencyEvidence evidence={evidence} commit={summary.repository.commit} stale={stale} onJob={openGuide} /> : null}
+              {inlineHistory ? <CiDependencyEvidence evidence={evidence} commit={summary.repository.commit} stale={stale} onJob={openGuide} /> : null}
+              {jobScope}
               {inlineHistory && !browserOnly ? <CiJobsTable key={evidence.pipeline.id} jobs={evidence.jobs} title={stale ? '上次流水线作业' : '当前流水线作业'} onJob={openGuide} groupFilter={jobGroup} onGroupFilter={onJobGroup} stale={stale} /> : null}
               {browserResults}
               {!docsOnly && !browserOnly ? (
@@ -252,11 +269,12 @@ export function ServerCiEvidencePanel({ summary, showEmptyState = true, inlineHi
           <Text strong>{stale ? '上次读取未取得流水线' : statusLabel}</Text>
           <div><Text type="secondary">{stale ? '本次状态尚未核实，可查看历史流水线。' : evidence.status === 'missing' ? '当前提交尚未产生执行结果，可查看历史流水线。' : '请刷新后重新核对；读取失败不代表没有流水线。'}</Text></div>
           {workspaceNote}
+          {jobScope}
           {renderReport(browserResults)}
-          {inlineHistory && !browserOnly && evidence.topology ? <CiDependencyEvidence evidence={evidence} commit={summary.repository.commit} stale={stale} onJob={openGuide} /> : null}
+          {inlineHistory && evidence.topology ? <CiDependencyEvidence evidence={evidence} commit={summary.repository.commit} stale={stale} onJob={openGuide} /> : null}
         </div>
       ) : null}
-      {browserOnly ? null : inlineHistory ? (
+      {inlineHistory ? (
         <WorkbenchSection flat title={HISTORY_TITLE} description={historyBoundary} tools={<>{allHistoryLink}{guideButton}</>}>
           {historyUnavailable ? (
             <WorkbenchNotice tone="warning" title="历史列表暂时读取失败" description="可在 GitLab 查看全部流水线。" />

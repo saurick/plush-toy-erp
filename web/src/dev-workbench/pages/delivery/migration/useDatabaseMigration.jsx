@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { MigrationPath } from './MigrationPath.jsx'
 import { buildMigrationColumns } from './buildMigrationColumns.jsx'
 import {
@@ -16,10 +16,13 @@ import {
   createDevDatabaseMigrationClient,
   databaseMigrationPathStatuses,
   databaseMigrationPreparationAvailable,
+  databaseMigrationReadyPlanStatus,
   databaseMigrationUpgradePresentation,
   isDatabaseMigrationOperationPolling,
+  isDatabaseMigrationOperationId,
   selectActiveDatabaseMigrationOperation,
   selectDatabaseMigrationPathOperation,
+  unresolvedDatabaseMigrationOperation,
 } from '../../../config/devDatabaseMigration.mjs'
 import {
   formatDevSummaryCheckedAt,
@@ -31,6 +34,7 @@ import { isDevDatabaseMigrationRecoveryActive } from '../../../config/devRuntime
 
 export function useDatabaseMigration() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const { state } = useLocation()
   const activeView = MIGRATION_VIEW_ITEMS.some(
     (item) => item.value === searchParams.get('view')
   )
@@ -40,8 +44,9 @@ export function useDatabaseMigration() {
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
       next.set('view', value)
+      next.delete('operation')
       return next
-    })
+    }, { state, preventScrollReset: true })
   const recoveryActive = isDevDatabaseMigrationRecoveryActive()
   const client = useMemo(() => createDevDatabaseMigrationClient(), [])
   const initialSnapshot = useMemo(
@@ -58,7 +63,10 @@ export function useDatabaseMigration() {
   const [actionKey, setActionKey] = useState('')
   const [confirmationOperation, setConfirmationOperation] = useState(null)
   const [confirmationText, setConfirmationText] = useState('')
-  const [operationDetail, setOperationDetail] = useState(null)
+  const [loadedDetail, setLoadedDetail] = useState(null)
+  const [submittedOperationId, setSubmittedOperationId] = useState('')
+  const [executeReadbackId, setExecuteReadbackId] = useState('')
+  const [readingOperation, setReadingOperation] = useState(false)
   const mutationInFlightRef = useRef(false)
   const refreshRequestRef = useRef(0)
 
@@ -111,6 +119,26 @@ export function useDatabaseMigration() {
   }, [refresh])
 
   const operations = summary?.operations || []
+  const requestedOperation = searchParams.get('operation')
+  const detailId = isDatabaseMigrationOperationId(requestedOperation) ? requestedOperation : ''
+  const knownDetail = operations.find(({ id }) => id === detailId)
+  useEffect(() => {
+    if (!detailId || knownDetail) return undefined
+    let cancelled = false
+    client.operation(detailId).then((operation) => {
+      if (!cancelled) setLoadedDetail({ id: detailId, operation })
+    }).catch(() => {
+      if (!cancelled) setLoadedDetail({ id: detailId, operation: null })
+    })
+    return () => { cancelled = true }
+  }, [client, detailId, knownDetail])
+  const setOperationDetail = (record) => setSearchParams((current) => {
+    const next = new URLSearchParams(current)
+    if (record) next.set('operation', record.id)
+    else next.delete('operation')
+    return next
+  }, { state, preventScrollReset: true })
+
   const activeOperation = selectActiveDatabaseMigrationOperation(operations)
   const pollingOperation = operations.find((operation) =>
     isDatabaseMigrationOperationPolling(operation.status)
@@ -160,6 +188,7 @@ export function useDatabaseMigration() {
     if (
       !summaryFresh ||
       summaryRef.current?.readOnly === true ||
+      readbackId ||
       mutationInFlightRef.current
     ) {
       return null
@@ -167,6 +196,7 @@ export function useDatabaseMigration() {
     mutationInFlightRef.current = true
     setSummaryFresh(false)
     setActionKey(key)
+    if (action.action === 'execute') setSubmittedOperationId(action.operationId)
     try {
       const operation = await client.act(action)
       updateSummary((current) =>
@@ -179,11 +209,11 @@ export function useDatabaseMigration() {
       )
       if (['blocked', 'failed', 'not_proven'].includes(operation.status)) {
         message.warning(issueText(operation.issues) || operation.message)
+      } else if (operation.status === 'passed') {
+        message.success(operation.message)
       } else {
-        message.success(
-          operation.status === 'passed'
-            ? operation.message
-            : action.action === 'prepare'
+        message.info(
+          action.action === 'prepare'
               ? '已开始检查、计划与备份恢复验证'
               : action.action === 'restart'
                 ? '已开始重启本地后端'
@@ -193,6 +223,13 @@ export function useDatabaseMigration() {
       refresh()
       return operation
     } catch (error) {
+      if (action.action === 'execute') {
+        setExecuteReadbackId(action.operationId)
+        setConfirmationOperation(null)
+        setConfirmationText('')
+        message.warning('执行请求的回执未取得，请先只读核对本次操作')
+        return null
+      }
       message.error(error?.message || '数据库迁移操作提交失败')
       await refresh()
       return null
@@ -212,18 +249,26 @@ export function useDatabaseMigration() {
   const isLatest = pendingFiles === 0
   const pathOperation = selectDatabaseMigrationPathOperation(summary)
   const pathStatuses = databaseMigrationPathStatuses(pathOperation)
-  const upgradeState = databaseMigrationUpgradePresentation(summary)
+  const upgradeState = executeReadbackId ? {
+    type: 'warning',
+    label: '执行结果待核对',
+    description: '执行请求的回执未取得，请先只读核对本次操作。',
+  } : databaseMigrationUpgradePresentation(summary)
   const hasRunningOperation = operations.some((operation) =>
     ['preparing', 'applying', 'restarting'].includes(operation.status)
   )
-  const readyOperation =
-    activeOperation?.status === 'ready' ? activeOperation : null
+  const planStatus = databaseMigrationReadyPlanStatus(summary, activeOperation)
+  const pendingReadback = unresolvedDatabaseMigrationOperation(summary)
+  const readbackId = executeReadbackId || pendingReadback?.id
+  const latestCandidateOperation = operations.find(({ kind }) => kind === 'migration')
+  const readyOperation = !readbackId && planStatus === 'current' ? activeOperation : null
   const canPrepare =
-    summaryFresh && !actionKey && databaseMigrationPreparationAvailable(summary)
+    summaryFresh && !actionKey && !readbackId && databaseMigrationPreparationAvailable(summary)
   const canRestart =
     summaryFresh &&
     !readOnly &&
     !actionKey &&
+    !readbackId &&
     summary?.status === 'success' &&
     (isLatest || runtime?.bundleId) &&
     !runtime?.available &&
@@ -240,6 +285,22 @@ export function useDatabaseMigration() {
           : '尚未取得可用状态'
 
   const columns = buildMigrationColumns({ setOperationDetail })
+
+  const readbackOperation = async () => {
+    if (!readbackId || readingOperation) return
+    setReadingOperation(true)
+    try {
+      const operation = await client.operation(readbackId)
+      updateSummary((current) => current && { ...current, operations: upsertOperation(current.operations, operation) })
+      setExecuteReadbackId('')
+      await refresh()
+      setOperationDetail(operation)
+    } catch {
+      message.warning('暂时无法读取本次操作；可在操作记录中继续核对')
+    } finally {
+      setReadingOperation(false)
+    }
+  }
 
   const migrationFlow = (
     <MigrationPath pathOperation={pathOperation} pathStatuses={pathStatuses} />
@@ -258,9 +319,16 @@ export function useDatabaseMigration() {
     isLatest,
     loadError,
     migrationFlow,
-    operationDetail,
+    operationDetail: knownDetail ?? (loadedDetail?.id === detailId ? loadedDetail.operation : null),
+    detailUnavailable: Boolean(detailId && !knownDetail && loadedDetail?.id === detailId && !loadedDetail.operation),
     operations,
     pathOperation,
+    currentExecutionVerified: pathOperation?.id === submittedOperationId && pathStatuses.at(-1) === 'finish',
+    latestCandidateOperation,
+    planStatus,
+    readbackId,
+    readbackOperation,
+    readingOperation,
     pendingFiles,
     performAction,
     readOnly,

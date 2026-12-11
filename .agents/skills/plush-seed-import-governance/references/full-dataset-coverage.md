@@ -2,24 +2,13 @@
 
 本引用回答两个问题：当前承诺范围内怎样算“造全”，以及代码变化后哪些数据需要复用、重验或重造。当前阶段名、数量和依赖以 `scripts/qa/manual-acceptance-dataset*.mjs`、业务链合同和测试为准，本文不保存会漂移的统计数字。
 
-仅在任务涉及登记整批 runner、共享阶段构造逻辑或既有模拟批次的复用/刷新时读取。独立单测 fixture、单模块 seed 和纯页面改动沿用各自流程；涉及页面验证时可复用已有数据，不因读取本引用而扩大造数范围。
-
-## 先读当前合同
-
-按本次目标只读取需要的真源：
-
-- 业务链、步骤、岗位、状态、Fact 与场景：`scripts/qa/manual-acceptance-business-chain-contract.mjs` 及其来源 catalog。
-- 造数阶段、registry、入口、逻辑指纹文件和回执：`scripts/qa/manual-acceptance-dataset.mjs`、`scripts/qa/manual-acceptance-dataset-runner.mjs`。
-- 页面数据前置与 readiness：`scripts/qa/manual-acceptance-page-data-contract.mjs`、`scripts/qa/manual-acceptance-readiness.mjs`。
-- profile、目标与长期/隔离批次边界：测试数据中心实现、目标 policy 和正式文档。
-
-如果这些真源与本文示例冲突，以代码、测试和当前运行回执为准。
-
 <a id="coverage-contract"></a>
 
 ## “造全”的完成标准
 
 “造全”只覆盖当前产品已经支持且纳入本轮验收的能力，不按通用 ERP 清单虚构模块。每条纳入范围的业务链至少要有一组能跨页面对账的场景，组合覆盖：
+
+<!-- dev-docs:overview -->
 
 | 维度 | 必须证明的内容 |
 | --- | --- |
@@ -51,6 +40,19 @@
 | 无权限、错误状态与幂等 | 用合法数据触发受控拒绝或重试，核对拒绝前后状态和事实未被改写；同一意图重复提交只产生一次有效结果。 |
 
 记录可搜索的单据或任务编号、前态、办理动作和后态。查询到某个结果状态只证明有该状态的数据；要证明异常恢复或纠正流程走通，须执行并读回前后变化。按实际区分不适用、未支持和未验证；已承诺但缺样例或证据的入口列为缺口。
+
+仅在任务涉及登记整批 runner、共享阶段构造逻辑或既有模拟批次的复用/刷新时读取。独立单测 fixture、单模块 seed 和纯页面改动沿用各自流程；涉及页面验证时可复用已有数据，不因读取本引用而扩大造数范围。
+
+## 先读当前合同
+
+按本次目标只读取需要的真源：
+
+- 业务链、步骤、岗位、状态、Fact 与场景：`scripts/qa/manual-acceptance-business-chain-contract.mjs` 及其来源 catalog。
+- 造数阶段、registry、入口、逻辑指纹文件和回执：`scripts/qa/manual-acceptance-dataset.mjs`、`scripts/qa/manual-acceptance-dataset-runner.mjs`。
+- 页面数据前置与 readiness：`scripts/qa/manual-acceptance-page-data-contract.mjs`、`scripts/qa/manual-acceptance-readiness.mjs`。
+- profile、目标与长期/隔离批次边界：测试数据中心实现、目标 policy 和正式文档。
+
+如果这些真源与本文示例冲突，以代码、测试和当前运行回执为准。
 
 ## 场景配方
 

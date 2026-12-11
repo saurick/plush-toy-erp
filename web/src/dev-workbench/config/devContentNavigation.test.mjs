@@ -25,15 +25,14 @@ const controlExampleDestinations = new Set([
   '/__dev/ui-design?view=specification&read=reference#business-toolbar-composition',
 ])
 const ruleDocuments = new Map([
-  ['components/DevBusinessRulesPanel.jsx', ['docs/product/自动化测试策略.md']],
+  ['components/DevBusinessRulesPanel.jsx', ['docs/engineering/testing/自动化测试策略.md']],
   ['components/DevCiWorkflowGuide.jsx', ['section.document']],
-  ['components/DevControlStandards.jsx', ['docs/product/ui-design/交互设计说明.md', 'docs/engineering/前端实现与交互约定.md']],
-  ['components/flow-state/BusinessChainStepVerification.jsx', ['docs/workflow/业务与协同流程地图.md', 'docs/product/ui-design/交互设计说明.md', 'docs/product/配置与权限策略.md']],
+  ['components/DevControlStandards.jsx', ['docs/design/ui-design/交互设计说明.md', 'docs/engineering/前端实现与交互约定.md']],
+  ['components/flow-state/BusinessChainStepVerification.jsx', ['docs/business/workflow/业务与协同流程地图.md', 'docs/design/ui-design/交互设计说明.md', 'docs/architecture/配置与权限策略.md']],
   ['components/quality-gates/QualityGateRulesView.jsx', ['flow.document', 'scripts/README.md']],
   ['components/quality-gates/ServerCiJobGuideDrawer.jsx', ['scripts/qa/README.md']],
 ])
 const contextualTargets = new Map([
-  ['components/DevIntegrationArchitecture.jsx', [/^`\$\{DEV_DEVELOPMENT_RESOURCES_ROUTE\}\?view=relationships&example=architecture`$/u]],
   ['components/DevWorkbenchJourney.jsx', ['step.detail.to']],
   ['components/DevWorkspaceSearchResults.jsx', ['to']],
   ['components/DevProjectRelationships.jsx', ['route']],
@@ -47,14 +46,10 @@ const contextualTargets = new Map([
   ['components/DevTestingStrategyGuide.jsx', ['buildDevDocsLocation({ path: DEV_TESTING_STRATEGY_SOURCE_PATH, headingId: selected.anchor })']],
   ['components/DevUIInputExamples.jsx', ['/__dev/ui-design?page=controls&control=source-picker&controlSection=usage']],
   ['components/DevUIPageLayoutGuide.jsx', ['area.example', 'area.rule']],
-  ['components/DevVisualizationCatalog.jsx', ['exampleLink(value, first.value)', 'exampleLink(value, id)']],
-  ['components/DevVisualizationDiagramExamples.jsx', [/^`\$\{DEV_DEVELOPMENT_RESOURCES_ROUTE\}\?view=relationships&example=architecture`$/u]],
-  ['components/DevVisualizationExamples.jsx', ['DEV_FLOW_EXPLORER_ROUTE']],
   ['components/WorkbenchPattern.jsx', ['item.to']],
   ['pages/DevBusinessChainAuditPage.jsx', ['DEV_QUALITY_ROUTE']],
-  ['pages/DevBusinessUsabilityPage.jsx', ['/__dev/business-usability?view=results']],
   ['pages/DevTestingPage.jsx', ['to', '/__dev/delivery?view=environments']],
-  ['pages/DevWorkbenchAreaPage.jsx', ['/__dev/visualization?type=relations&example=entities', '/__dev/testing?view=server&section=targets']],
+  ['pages/DevWorkbenchAreaPage.jsx', ['/__dev/integration?view=architecture&architecture=entities', '/__dev/testing?view=server&section=targets']],
   ['pages/customer-config/CustomerConfigImpact.jsx', [/^`\$\{DEV_TESTING_ROUTE\}\?view=coverage&coverage=business`$/u]],
 ])
 const navigationCallbacks = /\b(?:onOpenView|onOpenTopics|onExploreChain|onExploreStage|onExploreNode|onOpenRules|onOpenRecords|openRoleSettings|openChain|openDutyChain|onOpenRole|onOpenChain)\b/u
@@ -155,11 +150,6 @@ test('工作台内容区只保留受控对象关联、岗位配置和规则出�
           docProperties.some((item) => item.key.name === key && item.value.type === 'MemberExpression' &&
             item.value.object.name === 'table' && item.value.property.name === property)) &&
         attributes.some(({ name, value }) => name.name === 'target' && value?.value === '_blank')
-      const relationshipDictionaryLink = relative === 'components/DevVisualizationDiagramExamples.jsx' &&
-        docProperties.length === 2 && [['path', 'document'], ['headingId', 'anchor']].every(([key, property]) =>
-          docProperties.some((item) => item.key.name === key && item.value.type === 'MemberExpression' &&
-            item.value.object.name === 'node' && item.value.property.name === property)) &&
-        attributes.some(({ name, value }) => name.name === 'onClick' && value?.expression?.name === 'rememberReadingPosition')
       const skillSourceLink = relative === 'components/DevProjectSkillsExecutionGuide.jsx' &&
         docProperties.length === 2 &&
         docProperties.some(({ key, value }) => key?.name === 'path' && value?.name === 'sourcePath') &&
@@ -169,19 +159,10 @@ test('工作台内容区只保留受控对象关联、岗位配置和规则出�
         docProperties.length === 1 &&
         docProperties.some(({ key, value }) => key?.name === 'path' &&
           value?.type === 'MemberExpression' && value.object.name === 'selected' && value.property.name === 'sourcePath')
-      const container = node.parent.parent?.type === 'JSXFragment' ? node.parent.parent.parent : node.parent.parent
-      const headerTools = container?.type === 'JSXExpressionContainer' ? container.parent : null
-      const visualizationSourceLink = relative === 'pages/DevVisualizationPage.jsx' &&
-        headerTools?.type === 'JSXAttribute' && headerTools.name.name === 'tools' && headerTools.parent.name.name === 'DevPageHeader' &&
-        docProperties.length === 2 &&
-        docProperties.some(({ key, value, computed }) => !computed && key?.name === 'path' && value?.value === 'docs/engineering/可视化表达规范.md') &&
-        docProperties.some(({ key, value, computed }) => !computed && key?.name === 'headingId' && ['visualization-choices', 'workbench-visualization-entries'].includes(value?.value))
       const controlledReadingLink = relative === 'components/DevReadingNavigation.jsx' &&
         expression?.type === 'Identifier' && expression.name === 'to' &&
         source.includes('if (!isProductCoreReadingDestination(to) && !directoryReading) return')
-      const previewDeviceSupport = relative === 'components/DevUIDesignPreviewToolbar.jsx' &&
-        target === routes.DEV_TASK_HANDLING_ROUTE && source.includes("const supportLabel = '设备支持范围'")
-      const contextualLink = samePageState || contextualDestination || samePageExample || permissionLink || customerApprovalLink || ruleDocumentLink || actionDataDictionaryLink || relationshipDictionaryLink || skillSourceLink || skillSourceRecovery || visualizationSourceLink || controlledReadingLink || previewDeviceSupport
+      const contextualLink = samePageState || contextualDestination || samePageExample || permissionLink || customerApprovalLink || ruleDocumentLink || actionDataDictionaryLink || skillSourceLink || skillSourceRecovery || controlledReadingLink
       if (routerLinks.has(node.name.name) && !contextualLink) violations.push(`${relative}:${node.loc.start.line} 内容区路由链接`)
       if ((['Button', 'a'].includes(node.name.name) || routerLinks.has(node.name.name)) && destination && !attributes.some((item) => item.name.name === 'download') && /^\/(?:__dev|erp)(?:\/|\?|$)/u.test(target) && !contextualLink) violations.push(`${relative}:${node.loc.start.line} 内容区跨页地址`)
       const click = attributes.find((item) => item.name.name === 'onClick')

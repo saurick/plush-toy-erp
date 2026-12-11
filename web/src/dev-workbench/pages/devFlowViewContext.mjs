@@ -34,7 +34,7 @@ export function restoreDevFlowPrimaryContext(previous, current, { independentKey
     if (current.has(key)) next.set(key, current.get(key))
     else next.delete(key)
   }
-  if (changed) [keys.flow, keys.state, keys.ruleAction, keys.process, keys.fact].forEach((key) => next.delete(key))
+  if (changed) [keys.flow, keys.state, keys.transition, keys.ruleAction, keys.process, keys.processNode, keys.fact].forEach((key) => next.delete(key))
   return { searchParams: next, changed }
 }
 

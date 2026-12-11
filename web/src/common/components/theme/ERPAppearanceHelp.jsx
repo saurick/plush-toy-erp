@@ -6,14 +6,23 @@ const helpText = {
   density: {
     label: '表格密度',
     note: '紧凑减少行高和留白，同屏可显示更多记录。',
+    comparison: <><TableExample caption="标准" /><TableExample caption="紧凑" compact /></>,
   },
   lines: {
     label: '表格线条',
     note: '网格给列表和桌面编辑明细加列线；卡片、打印和固定版式保持原样。',
+    comparison: <><TableExample caption="简洁" /><TableExample caption="网格" grid /></>,
   },
   display: {
     label: '编辑页显示',
     note: '适用于长编辑页：目录整页展示并定位分区；页签按分区切换。',
+    comparison: <><FormExample /><FormExample tabs /></>,
+  },
+  listOperationLayout: {
+    label: '列表操作区',
+    note: '滚动时操作区和表头都吸顶。选择侧栏后，窄窗或短窗暂用顶部，空间恢复后自动切回侧栏。',
+    placement: 'top',
+    comparison: <><ListOperationExample /><ListOperationExample side /></>,
   },
 }
 
@@ -65,24 +74,37 @@ function FormExample({ tabs = false }) {
   )
 }
 
+function ListOperationExample({ side = false }) {
+  return (
+    <figure className="erp-appearance-help-example">
+      <figcaption>{side ? '侧栏操作区' : '顶部操作区'}</figcaption>
+      <div
+        className={`erp-appearance-help-list${side ? ' erp-appearance-help-list--side' : ''}`}
+        role="img"
+        aria-label={side ? '操作区在表格左侧，操作区和表头分别吸顶，记录上下滚动' : '操作区在表格上方，表头紧接操作区一起吸顶，记录上下滚动'}
+      >
+        <div className="erp-appearance-help-list__operations">操作区</div>
+        <div className="erp-appearance-help-list__results">
+          <div className="erp-appearance-help-list__header">表头</div>
+          <div className="erp-appearance-help-list__body"><span>记录滚动 ↕</span></div>
+        </div>
+      </div>
+    </figure>
+  )
+}
+
 export function ERPAppearanceHelpContent({ kind }) {
+  const { comparison, note } = helpText[kind]
   return (
     <>
-      <div className="erp-appearance-help-compare">
-        {kind === 'display' ? <><FormExample /><FormExample tabs /></> : (
-          <>
-            <TableExample caption={kind === 'density' ? '标准' : '简洁'} />
-            <TableExample caption={kind === 'density' ? '紧凑' : '网格'} compact={kind === 'density'} grid={kind === 'lines'} />
-          </>
-        )}
-      </div>
-      <p className="erp-appearance-help-note">{helpText[kind].note}</p>
+      <div className="erp-appearance-help-compare">{comparison}</div>
+      <p className="erp-appearance-help-note">{note}</p>
     </>
   )
 }
 
 export default function ERPAppearanceHelp({ kind, open, onOpenChange, triggerGroupRef }) {
-  const { label } = helpText[kind]
+  const { label, placement = 'rightTop' } = helpText[kind]
   return (
     <SupplementalHelp
       label={label}
@@ -90,7 +112,7 @@ export default function ERPAppearanceHelp({ kind, open, onOpenChange, triggerGro
       width={380}
       open={open}
       onOpenChange={onOpenChange}
-      placement="rightTop"
+      placement={placement}
       triggerGroupRef={triggerGroupRef}
       className="erp-appearance-help-trigger"
       popoverClassName="erp-appearance-help-popover"

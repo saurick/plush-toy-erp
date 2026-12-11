@@ -4,7 +4,7 @@ import { progressDeliveryDetails, progressQuantity } from '../../utils/businessP
 import ProgressMetricHint from './ProgressMetricHint.jsx'
 import ProgressSortHeader from './ProgressSortHeader.jsx'
 import { openWorkflowTaskRow } from '../../utils/workflowTaskEntry.mjs'
-import { ProgressDocumentNumber, ProgressLineProduct, ProgressLineRemaining, ProgressLineStatus, ProgressOpenButton } from './ProgressCompactContent.jsx'
+import { ProgressDocumentNumber, ProgressLineDueDate, ProgressLineProduct, ProgressLineRemaining, ProgressLineStatus, ProgressOpenButton } from './ProgressCompactContent.jsx'
 
 const labels = ['订单 / 客户', '产品', '交付日期', '订购数量', '实际出货', '剩余待交', '交付状态']
 
@@ -39,7 +39,7 @@ export default function ProgressDeliveryLines({ rows, snapshotAt, onOpen, select
               </div>
             </td>
             <td className="erp-progress-line-product"><ProgressLineProduct row={row} /></td>
-            <td data-label={labels[2]}>{row.due_date || '未排交期'}</td>
+            <td data-label={labels[2]}><ProgressLineDueDate row={row} /></td>
             <td className="erp-progress-quantity-cell" data-label={labels[3]}>{progressQuantity(row.ordered_quantity)} {row.unit}</td>
             <td className="erp-progress-quantity-cell" data-label={labels[4]}><ProgressMetricHint row={row} metric={progressDeliveryDetails(row)}>{row.shipped_quantity == null ? '待核对' : `${progressQuantity(row.shipped_quantity)} ${row.unit}`}</ProgressMetricHint></td>
             <td className="erp-progress-quantity-cell" data-label={labels[5]}><ProgressLineRemaining row={row} /></td>

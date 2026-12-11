@@ -147,36 +147,5 @@ export function createBusinessFormFullscreenScenarios({ assert, outputDir }, sce
         await page.locator('.erp-admin-sider').waitFor({ state: 'visible' })
       },
     },
-    {
-      name: 'dev-ui-design-form-fullscreen',
-      path: '/__dev/ui-design',
-      viewport: { width: 1920, height: 1080 },
-      verify: async page => {
-        await page.getByRole('heading', { name: '交互设计', exact: true }).waitFor()
-        await page.getByRole('button', { name: /全屏预览/u }).click()
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        await frame.locator('#dashboard-summary-search').waitFor()
-        await frame.locator('.nav-item[data-page="purchase"]').click()
-        await frame.locator('[data-action="new-record"]').click()
-        const form = frame.locator('.form-view')
-        await form.waitFor()
-        const note = form.locator('[data-form-field="remark"]')
-        await note.fill('全屏切换保留设计示例内容')
-        const handle = await note.elementHandle()
-        await form.getByRole('button', { name: '全屏编辑', exact: true }).click()
-        const actual = await form.evaluate(node => {
-          const rect = node.getBoundingClientRect()
-          return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, viewport: [innerWidth, innerHeight] }
-        })
-        assert.ok(Math.abs(actual.x) <= 1 && Math.abs(actual.y) <= 1, JSON.stringify(actual))
-        assert.ok(Math.abs(actual.width - actual.viewport[0]) <= 1, JSON.stringify(actual))
-        assert.ok(Math.abs(actual.height - actual.viewport[1]) <= 1, JSON.stringify(actual))
-        assert.equal(await handle.evaluate(node => node.isConnected), true)
-        assert.equal(await note.inputValue(), '全屏切换保留设计示例内容')
-        await form.getByRole('button', { name: '退出全屏', exact: true }).press('Escape')
-        await form.getByRole('button', { name: '全屏编辑', exact: true }).waitFor()
-        assert.equal(await note.inputValue(), '全屏切换保留设计示例内容')
-      },
-    },
   ]
 }

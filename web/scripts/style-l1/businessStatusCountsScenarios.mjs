@@ -214,33 +214,6 @@ export function createBusinessStatusCountsScenarios({ assert, customerRuntimeEff
       },
     },
     {
-      name: 'business-status-counts-design',
-path: '/__dev/ui-design',
-viewport: { width: 1440, height: 900 },
-      verify: async (page) => {
-        await page.getByRole('heading', { name: '交互设计', exact: true }).waitFor()
-        await page.getByRole('button', { name: /全屏预览/ }).click()
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        await frame.getByRole('button', { name: '销售管理', exact: true }).click()
-        const filter = frame.getByRole('group', { name: '状态筛选', exact: true })
-        await filter.waitFor()
-        const labels = () => filter.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')))
-        const before = await labels()
-        assert(before.some((text) => text.startsWith('已生效，')))
-        assert(!before.some((text) => /工程中|生产中|已阻塞/u.test(text)))
-        const counts = before.map((text) => Number(text.match(/共 (\d+) 张$/u)?.[1]))
-        assert.equal(counts[0], counts.slice(1).reduce((sum, value) => sum + value, 0))
-        await filter.getByRole('button', { name: /^草稿，/u }).click()
-        assert.deepEqual(await labels(), before)
-        await frame.locator('#list-search').fill('SO-20260925-001')
-        await frame.locator('#list-search').press('Enter')
-        await filter.getByRole('button', { name: '不限状态，共 1 张', exact: true }).waitFor()
-        assert((await labels()).includes('已生效，共 1 张'))
-        assert((await labels()).includes('草稿，共 0 张'))
-        await assertNoHorizontalOverflow(page, 'business-status-counts-design')
-      },
-    },
-    {
       ...shared,
 name: 'business-status-counts-query',
 viewport: { width: 1440, height: 900 },

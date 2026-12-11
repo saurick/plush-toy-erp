@@ -1,6 +1,14 @@
 import { Remarkable } from 'remarkable'
-import { extractMarkdownHeadings } from '../../common/components/markdown/anchors.mjs'
+import { extractMarkdownAnchorIds, extractMarkdownHeadings } from '../../common/components/markdown/anchors.mjs'
 import { WORK_CENTER_DESIGN_TOPICS } from './devWorkCenterDesign.mjs'
+
+export const TASK_FULFILLMENT_CHAPTER = '全端任务与成品入库--task-fulfillment'
+
+export const TASK_FILTER_QUESTIONS = [
+  { value: 'clear', label: '清空筛选', anchor: 'task-filter-clear' },
+  { value: 'calendar', label: '日历日期', anchor: 'task-filter-calendar' },
+  { value: 'conflict', label: '截止条件冲突', anchor: 'task-filter-conflict' },
+]
 
 const workCenterRules = {
   'task-cards': '任务卡片的条件差异',
@@ -134,34 +142,35 @@ function locateHeadings(source, lines, tokens, levels) {
 export function readUIDesignChapters(source = '') {
   const lines = source.split('\n')
   const parser = new Remarkable()
-  const headings = locateHeadings(source, lines, parser.parse(source, {}), [2])
+  const headings = locateHeadings(source, lines, parser.parse(source, {}), [1, 2, 3, 4, 5, 6])
   const parts = [
     { id: 'introduction', title: '阅读入口', aliases: [], start: 0 },
-    ...headings,
+    ...headings.filter(({ level }) => level === 2),
   ]
   return parts
     .map((part, index) => {
-      const content = lines
-        .slice(part.start, parts[index + 1]?.start ?? lines.length)
-        .join('\n')
-        .trim()
-      const contentLines = content.split('\n')
-      const tokens = parser.parse(content, {})
-      const headingsInChapter = locateHeadings(content, contentLines, tokens, [1, 2, 3, 4, 5, 6])
-      const anchors = headingsInChapter.flatMap((heading) => [heading.id, ...heading.aliases])
+      const chapterEnd = parts[index + 1]?.start ?? lines.length
+      const headingsInChapter = headings.filter(({ start }) => start >= part.start && start < chapterEnd)
+      const firstSection = headingsInChapter.findIndex(({ level }) => level > 2)
+      const content = lines.slice(part.start, chapterEnd).join('\n').trim()
+      const excerpt = lines.slice(part.start, headingsInChapter[firstSection]?.start ?? chapterEnd).join('\n').trim()
       const sections = headingsInChapter.flatMap((heading, index) => {
         if (heading.level <= 2) return []
         const end = headingsInChapter.slice(index + 1).find(({ level }) => level <= heading.level)?.start
+        const excerpt = lines.slice(heading.start, headingsInChapter[index + 1]?.start ?? chapterEnd).join('\n').trim()
         return [{
           id: heading.id,
           aliases: heading.aliases,
           chapterId: part.id,
+          level: heading.level,
           title: heading.title.split(' / ')[0].replace(/^\d+\.\s+/u, ''),
-          searchContent: contentLines.slice(heading.start, headingsInChapter[index + 1]?.start).join('\n'),
-          content: contentLines.slice(heading.start, end).join('\n').trim(),
+          excerpt,
+          excerptHeadings: [heading],
+          anchors: extractMarkdownAnchorIds(excerpt),
+          content: lines.slice(heading.start, end ?? chapterEnd).join('\n').trim(),
         }]
       })
-      const diagrams = tokens
+      const diagrams = parser.parse(content, {})
         .filter(
           (token) => token.type === 'fence' && token.params.trim() === 'mermaid'
         )
@@ -171,8 +180,10 @@ export function readUIDesignChapters(source = '') {
         title: part.title.split(' / ')[0],
         aliases: part.aliases,
         content,
-        searchContent: contentLines.slice(0, headingsInChapter.find(({ level }) => level > 2)?.start).join('\n'),
-        anchors,
+        headings: headingsInChapter,
+        excerpt,
+        excerptHeadings: firstSection === -1 ? headingsInChapter : headingsInChapter.slice(0, firstSection),
+        anchors: extractMarkdownAnchorIds(excerpt),
         sections,
         diagrams,
       }
@@ -181,9 +192,8 @@ export function readUIDesignChapters(source = '') {
 }
 
 export function findUIDesignChapter(chapters, value) {
-  return chapters.find(
-    (chapter) => chapter.id === value || chapter.anchors.includes(value)
-  )
+  const rule = findUIDesignRule(chapters, value)
+  return rule?.chapterId ? chapters.find(({ id }) => id === rule.chapterId) : rule
 }
 
 export function getUIDesignTopics(view, chapters) {
@@ -199,25 +209,38 @@ export function findUIDesignRule(chapters, value) {
     const [chapterId, sectionId] = value.split('/')
     return chapters.find(({ id }) => id === chapterId)?.sections.find(({ id }) => id === sectionId)
   }
-  const chapter = findUIDesignChapter(chapters, value)
-  return chapter?.sections.find(({ id, aliases }) => id === value || aliases.includes(value)) || chapter
+  const entries = chapters.flatMap((chapter) => [chapter, ...chapter.sections])
+  return entries.find(({ id, aliases }) => id === value || aliases.includes(value)) ??
+    entries.find(({ anchors }) => anchors.has(value))
 }
 
-export function resolveUIDesignReading(chapters, topics, params, hash) {
-  const chapterParam = params.get('read') !== 'guide' ? params.get('chapter') : null
+export function resolveUIDesignReading(chapters, topics, params, hash, view = 'specification') {
+  const read = params.get('read')
+  const chapterParam = read !== 'guide' ? params.get('chapter') : null
   const anchorRule = findUIDesignRule(chapters, hash)
-  const linkedRule = anchorRule || findUIDesignRule(chapters, chapterParam)
+  const pinnedRule = findUIDesignRule(chapters, chapterParam)
+  const linkedRule = anchorRule || pinnedRule
   const requestedTopic = topics.find(({ key }) => key === params.get('topic'))
 
   // Bookmarks from the former chapter switch can still select the focused rule of that topic.
-  const scopedRule = linkedRule && !anchorRule && !params.has('ruleOnly') && requestedTopic?.rule?.chapterId === linkedRule.id
+  const scopedRule = linkedRule && !anchorRule && !['full', 'rule', 'search-rule'].includes(read) &&
+    !params.has('ruleOnly') && requestedTopic?.rule?.chapterId === linkedRule.id
     ? requestedTopic.rule
     : linkedRule
-  const topic = scopedRule
-    ? requestedTopic?.rule === scopedRule ? requestedTopic : topics.find(({ rule }) => rule === scopedRule)
-    : requestedTopic || topics.find(({ key }) => key === (params.get('page') === 'task-handling' ? 'task-handling' : 'task-cards')) || topics[0]
-  const defaultRule = params.get('read') === 'reference' && !chapterParam && !hash ? topic?.rule : undefined
-  return { topic, rule: scopedRule || defaultRule }
+  const defaultChapter = view === 'specification' && !read && !params.has('topic') && !chapterParam && !hash && params.get('page') !== 'task-handling'
+    ? findUIDesignChapter(chapters, TASK_FULFILLMENT_CHAPTER)
+    : undefined
+  const fallbackTopic = topics.find(({ key }) => key === (params.get('page') === 'task-handling' ? 'task-handling' : 'task-cards')) || topics[0]
+  const rule = scopedRule || defaultChapter || (read === 'reference' && !chapterParam && !hash ? (requestedTopic || fallbackTopic)?.rule : undefined)
+  const chapter = rule?.chapterId ? chapters.find(({ id }) => id === rule.chapterId) : rule
+  const topic = rule
+    ? requestedTopic?.rule === rule ? requestedTopic : topics.find((entry) => entry.rule === rule)
+    : requestedTopic || fallbackTopic
+  const mode = read === 'full' && chapter ? 'full'
+    : rule && rule === chapter && chapter.sections.length && !['rule', 'search-rule'].includes(read) &&
+      (!hash || hash === chapter.id || chapter.aliases.includes(hash)) && !topic ? 'chapter'
+    : rule ? 'rule' : 'topic'
+  return { topic, rule, chapter, mode }
 }
 
 export const getUIDesignRuleKey = (rule) => rule.chapterId ? `${rule.chapterId}/${rule.id}` : rule.id
@@ -227,7 +250,7 @@ export function filterUIDesignRules(chapters, query) {
   if (!terms.length) return []
   return chapters.flatMap((chapter) => [chapter, ...chapter.sections].flatMap((rule) => {
     const title = [rule.title, chapter.title, rule.id, ...rule.aliases].join(' ').toLocaleLowerCase()
-    const text = `${title} ${rule.searchContent.toLocaleLowerCase()}`
+    const text = `${title} ${rule.excerpt.toLocaleLowerCase()}`
     if (!terms.every((term) => text.includes(term))) return []
     return [{
       key: getUIDesignRuleKey(rule),

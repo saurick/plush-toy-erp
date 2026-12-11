@@ -189,9 +189,7 @@ export function createSidebarNavigationScenarios({
       verify: async (page) => {
         const menu = page.locator('.erp-admin-sider .erp-admin-menu')
         await menu.getByRole('menuitem', { name: '历史记录中心', exact: true }).waitFor()
-        assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), ['历史记录中心', '帮助中心'])
-        await menu.getByRole('menuitem', { name: '帮助中心', exact: true }).click()
-        await page.waitForURL('**/erp/help-center')
+        assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), ['历史记录中心'])
       },
     },
     {

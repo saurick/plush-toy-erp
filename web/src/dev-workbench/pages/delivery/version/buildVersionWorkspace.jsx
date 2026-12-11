@@ -1,6 +1,7 @@
-import { Alert, Button, Card, Tag, Typography } from 'antd'
+import { Alert, Button, Space, Tag, Typography } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SearchInput from '@/common/components/SearchInput'
+import { DevReadingLink } from '../../../components/DevReadingNavigation.jsx'
 import {
   OPEN_OPERATION_STATUSES,
   OPERATION_HISTORY_RESULT_OPTIONS,
@@ -24,14 +25,20 @@ import {
   DEV_VERSION_CENTER_VIEW_PIPELINE,
   DEV_VERSION_CENTER_VIEW_VERSIONS,
   deliveryReadOnlyReleasePresentation,
+  deliveryReleaseEvidenceDescription,
   formatDeliveryDuration,
+  shortGitSha,
 } from '../../../config/devDelivery.mjs'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import FilterSelect from '@/common/components/select/FilterSelect.jsx'
-import { WorkbenchSection, WorkbenchToolbar } from '../../../components/WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from '../../../components/WorkbenchPattern.jsx'
 import { versionRetention } from '../../../config/devRetention.mjs'
+import { buildDevRecoveryOverview } from '../../../config/devRecovery.mjs'
+import { DEV_DRILL_RECOVERY_ROUTE, DEV_TESTING_ROUTE } from '../../../config/devRoutes.mjs'
 
 const { Text, Link } = Typography
+
+const VERSION_ARTIFACTS_ID = 'version-release-artifacts'
 
 export function buildVersionWorkspace({
   activeView,
@@ -39,7 +46,8 @@ export function buildVersionWorkspace({
   changeTablePage,
   clearOperationHistoryFilters,
   databaseRebuildPanel,
-  deploymentTopology,
+  environmentSearch,
+  recoverySearch,
   deliveryProviderName,
   filteredHistoryOperations,
   hasOperationHistoryFilters,
@@ -55,9 +63,12 @@ export function buildVersionWorkspace({
   operationHistoryPresentation,
   operationHistoryState,
   operations,
+  selectedTargetDefinition,
   setHistoryPage,
   setVersionPage,
   summary,
+  summaryFresh,
+  target,
   updateOperationHistoryFilter,
   versionColumns,
   versionOverview,
@@ -70,57 +81,126 @@ export function buildVersionWorkspace({
   )
   const sharedReleaseHistory =
     operationHistoryFilters.target.endsWith('-release')
+  const versionRows = versions.map((version) => ({ ...version, retention: versionRetention(version, summary) }))
+  const repository = summary?.repository
+  const candidate = repository?.dirty === false
+    ? versionRows.find(({ gitSha }) => gitSha === repository.commit)
+    : null
+  const candidateAction = candidate && versionColumns.find(({ key }) => key === 'actions')?.render(null, candidate)
+  const runtime = target?.remote?.runtime
+  const recovery = summary && buildDevRecoveryOverview(summary)
+  const recoveryDrill = recovery?.target.key === selectedTargetDefinition.key
+    ? recovery.drills.find(({ key }) => key === 'backup-restore-isolated')
+    : null
+  const recoveryLink = recoverySearch ? (
+    <DevReadingLink to={`${DEV_DRILL_RECOVERY_ROUTE}?${recoverySearch}`} fromLabel="版本与部署">查看恢复回执</DevReadingLink>
+  ) : null
   return [
     {
       key: DEV_VERSION_CENTER_VIEW_VERSIONS,
       label: '版本与部署',
       children: (
         <section
-          ref={versionTableRef}
           className="erp-dev-version-tab erp-dev-version-tab--versions"
           aria-label="版本与部署"
         >
           {activeView === DEV_VERSION_CENTER_VIEW_VERSIONS ? notices : null}
-          {deploymentTopology}
-          <Card
-            title="版本与制品"
-            className="erp-dev-version-table-card"
-            extra={
-              <Text type="secondary">制品保留最近 7 份 · 历史记录保留</Text>
-            }
+          <WorkbenchSection
+            title="当前候选与目标"
+            id="version-deployment-topology"
+            description={summary && !summaryFresh ? '上次读回 · 正在等待最新核对' : undefined}
+            tools={(
+              <>
+                {candidateAction}
+                {environmentSearch ? <DevReadingLink to={`${DEV_TESTING_ROUTE}?${environmentSearch}`} fromLabel="版本与部署">核对环境</DevReadingLink> : null}
+                <Link href={`#${VERSION_ARTIFACTS_ID}`}>查看版本与部署操作</Link>
+              </>
+            )}
           >
-            <Table
-              rowKey="gitSha"
-              columns={versionColumns}
-              dataSource={versions.map((version) => ({
-                ...version,
-                retention: versionRetention(version, summary),
-              }))}
-              loading={initialLoading}
-              pagination={{
-                ...DEV_PAGINATION,
-                current: versionPage,
-                pageSize: DEV_VERSION_CENTER_VERSION_PAGE_SIZE,
-                hideOnSinglePage: true,
-                onChange: (nextPage) =>
-                  changeTablePage(setVersionPage, versionTableRef, nextPage),
-              }}
-              locale={{
-                emptyText: (
-                  <Empty
-                    description={
-                      loadError && !summary
-                        ? '版本读取失败，请刷新重试'
-                        : summary?.releaseVersionPolicy
-                          ? `尚无完整${deliveryProviderName}不可变发布版本`
-                          : deliveryReadOnlyReleasePresentation(summary).title
-                    }
-                  />
-                ),
-              }}
-              scroll={{ x: 980 }}
+            <WorkbenchFacts
+              className="erp-dev-delivery-summary"
+              items={[
+              {
+                label: '工作区源码',
+                value: repository?.commit ? (
+                  <><code title={repository.commit}>{shortGitSha(repository.commit)}</code>{repository.dirty ? ' · 含未提交改动' : null}</>
+                ) : '尚未读回',
+              },
+              {
+                label: '对应制品',
+                value: candidate ? (
+                  <><Link href={candidate.url} target="_blank" rel="noopener noreferrer">{candidate.version}</Link>{' · '}{candidate.retention?.state === 'cleaned' ? '制品文件已清理' : deliveryReleaseEvidenceDescription(candidate)}</>
+                ) : repository?.dirty ? '当前工作区与固定制品未绑定'
+                  : summary ? '尚未取得同提交制品' : '尚未读回',
+              },
+              {
+                label: selectedTargetDefinition.label,
+                value: runtime?.serverSha ? <code title={runtime.serverSha}>{shortGitSha(runtime.serverSha)}</code> : '运行版本尚未读回',
+              },
+              { label: '目标库结构', value: runtime?.migrationVersion || '尚未读回' },
+            ]}
             />
-          </Card>
+          </WorkbenchSection>
+          {activeView === DEV_VERSION_CENTER_VIEW_VERSIONS ? (
+            <WorkbenchSection flat title="准备条件清单" description="按所选部署环境查看证据，执行资格以正式门禁为准。">
+              <div className="erp-dev-tool-table-wrap">
+                <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="准备条件清单">
+                  <thead><tr><th scope="col">核对项</th><th scope="col">现有证据</th><th scope="col">查阅</th></tr></thead>
+                  <tbody>
+                    <tr><th scope="row">成套备份与隔离恢复</th><td>{initialLoading ? '正在核对' : !summaryFresh && recoveryDrill ? '上次读回，待重新核对' : recoveryDrill?.evidenceState.note || '尚未取得此目标的隔离恢复回执'}</td><td>{recoveryLink}</td></tr>
+                    <tr><th scope="row">期初库存与未结账款</th><td>承接真实存量时另行对账，当前未接入对账回执。</td><td>待取证</td></tr>
+                    <tr><th scope="row">岗位验收与签收</th><td>以固定版本的客户岗位实办与签收记录为准。</td><td>待取证</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </WorkbenchSection>
+          ) : null}
+          {activeView === DEV_VERSION_CENTER_VIEW_VERSIONS ? (
+            <DevStaticGuidance title="候选版本资格">
+              {versionOverview}
+              {databaseRebuildPanel}
+            </DevStaticGuidance>
+          ) : null}
+          <div ref={versionTableRef} id={VERSION_ARTIFACTS_ID} tabIndex={-1} className="erp-dev-version-artifacts">
+            <WorkbenchSection
+              title="版本与制品"
+              className="erp-dev-version-table-card"
+              tools={
+                <Space size={[12, 4]} wrap>
+                  <Text type="secondary">制品保留最近 7 份 · 历史记录保留</Text>
+                </Space>
+              }
+            >
+              <Table
+                rowKey="gitSha"
+                columns={versionColumns}
+                dataSource={versionRows}
+                loading={initialLoading}
+                pagination={{
+                  ...DEV_PAGINATION,
+                  current: versionPage,
+                  pageSize: DEV_VERSION_CENTER_VERSION_PAGE_SIZE,
+                  hideOnSinglePage: true,
+                  onChange: (nextPage) =>
+                    changeTablePage(setVersionPage, versionTableRef, nextPage),
+                }}
+                locale={{
+                  emptyText: (
+                    <Empty
+                      description={
+                        loadError && !summary
+                          ? '版本读取失败，请刷新重试'
+                          : summary?.releaseVersionPolicy
+                            ? `尚无完整${deliveryProviderName}不可变发布版本`
+                            : deliveryReadOnlyReleasePresentation(summary).title
+                      }
+                    />
+                  ),
+                }}
+                scroll={{ x: 980 }}
+              />
+            </WorkbenchSection>
+          </div>
           {!operations.some((operation) =>
             OPEN_OPERATION_STATUSES.has(operation.status)
           ) ? (
@@ -146,8 +226,7 @@ export function buildVersionWorkspace({
           aria-label="发布检查"
         >
           {activeView === DEV_VERSION_CENTER_VIEW_OVERVIEW ? notices : null}
-          {versionOverview}
-          {databaseRebuildPanel}
+          {activeView === DEV_VERSION_CENTER_VIEW_OVERVIEW ? <>{versionOverview}{databaseRebuildPanel}</> : null}
         </section>
       ),
     },
@@ -160,15 +239,14 @@ export function buildVersionWorkspace({
           aria-label="发布与部署耗时"
         >
           {activeView === DEV_VERSION_CENTER_VIEW_PIPELINE ? notices : null}
-          <DevPipelineStatusStrip
-            timings={summary?.timings}
-            versions={versions}
-            operations={operations}
-          />
-          <DevPipelineTimingPanel
-            timings={summary?.timings}
-            versions={versions}
-          />
+          <WorkbenchSection flat title="发布与部署耗时">
+            <DevPipelineStatusStrip
+              timings={summary?.timings}
+              versions={versions}
+              operations={operations}
+            />
+            <DevPipelineTimingPanel timings={summary?.timings} />
+          </WorkbenchSection>
         </section>
       ),
     },

@@ -19,6 +19,7 @@ export default function DevTaskHandlingPage() {
   const location = useLocation()
   const view = params.get('view') === 'rules' ? 'rules' : 'list'
   const listScrollTop = useRef(null)
+  const focusListSearch = useRef(false)
   const error = validateTaskHandlingSearch(params, DEV_FLOW_STATE_CATALOG)
   const showList = view === 'list'
   const changeView = (next) => {
@@ -37,11 +38,14 @@ export default function DevTaskHandlingPage() {
       listScrollTop.current = null
       return undefined
     }
-    if (listScrollTop.current === null) return undefined
-    const top = showList ? listScrollTop.current : 0
+    if (listScrollTop.current === null && !focusListSearch.current) return undefined
+    const top = showList ? listScrollTop.current ?? 0 : 0
     // Restore the scroll position once the newly visible pane has its full height.
     const frame = window.requestAnimationFrame(() => {
-      if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' })
+      if (showList && focusListSearch.current) {
+        focusListSearch.current = false
+        document.getElementById(DEV_TASK_HANDLING_PANELS.list.panelId)?.querySelector('input[aria-label="搜索办理事项"]')?.focus()
+      } else if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' })
     })
     return () => window.cancelAnimationFrame(frame)
   }, [error, showList])
@@ -56,10 +60,11 @@ export default function DevTaskHandlingPage() {
             岗位与任务
           </Typography.Title>
         }
-        onWorkspaceViewChange={({ search }, active) => {
-          if (!active) changeView(search ? 'rules' : 'list')
+        onWorkspaceViewChange={() => {
+          if (!showList) changeView('list')
           return true
         }}
+        tools={showList ? <Button type="link" onClick={() => changeView('rules')}>通用办理规则</Button> : null}
       >
         <DevReadingReturn />
       </DevPageHeader>
@@ -71,12 +76,10 @@ export default function DevTaskHandlingPage() {
             action={<Button onClick={() => setParams({})}>重新选择</Button>}
           />
         ) : (
-          <WorkbenchSection>
-            <div id={DEV_TASK_HANDLING_PANELS.list.panelId} role="tabpanel" aria-labelledby={DEV_TASK_HANDLING_PANELS.list.tabId} hidden={!showList}>
-              <TaskHandlingMatrix businessCatalog={DEV_FLOW_STATE_CATALOG} />
-            </div>
-            <div id={DEV_TASK_HANDLING_PANELS.rules.panelId} role="tabpanel" aria-labelledby={DEV_TASK_HANDLING_PANELS.rules.tabId} hidden={showList}>
-              {!showList && <TaskHandlingRules />}
+          <WorkbenchSection flat>
+            <div id={DEV_TASK_HANDLING_PANELS.list.panelId} role="tabpanel" aria-labelledby={DEV_TASK_HANDLING_PANELS.list.tabId}>
+              <div hidden={!showList}><TaskHandlingMatrix businessCatalog={DEV_FLOW_STATE_CATALOG} /></div>
+              {!showList && <TaskHandlingRules onBrowseTasks={() => { focusListSearch.current = true; changeView('list') }} />}
             </div>
           </WorkbenchSection>
         )}

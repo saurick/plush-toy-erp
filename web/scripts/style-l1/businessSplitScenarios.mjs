@@ -335,7 +335,7 @@ inputStyle = getComputedStyle(input)
           const left = page.locator('.erp-split-pane--left')
           const right = page.locator('.erp-split-pane--right')
           const name = await left.getByLabel('名称', { exact: true }).elementHandle()
-          for (const label of ['模板打印中心', '帮助中心', '工作台']) {
+          for (const label of ['模板打印中心', '工作台']) {
             await right.locator('.erp-split-page-title:visible .ant-select-selector').click()
             await page.locator('.ant-select-dropdown:visible').getByText(label, { exact: true }).click()
             await right.getByRole('heading', { name: label, exact: true }).waitFor()

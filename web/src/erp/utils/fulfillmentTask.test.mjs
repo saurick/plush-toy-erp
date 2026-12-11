@@ -131,7 +131,7 @@ test('handoff registry, navigation and living process document stay aligned', ()
     'utf8'
   )
   const document = readFileSync(
-    new URL('../../../../docs/workflow/业务与协同流程地图.md', import.meta.url),
+    new URL('../../../../docs/business/workflow/业务与协同流程地图.md', import.meta.url),
     'utf8'
   )
   const specs = [

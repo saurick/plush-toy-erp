@@ -95,8 +95,7 @@ test('object navigation drops document filters on the phone and preserves deskto
   assert.deepEqual(mobileBusinessPath({ pathname: '/erp/task-board', search: '?tracking=visible&track_source_id=7' }, 'sales'), { pathname: '/m/sales/tasks', search: '?tracking=visible&track_source_id=7', hash: '' })
   assert.equal(mobileBusinessPath('/erp', 'warehouse'), '/m/warehouse/tasks')
   assert.deepEqual(mobileBusinessPath({ search: '?tab=history' }, 'sales'), { search: '?tab=history' })
-  const state = { workflowTaskNavigation: { taskID: 1, adminID: 2, entryPath: '/m/sales/handle/help-center#terms', returnPath: '/m/sales/tasks' } }
-  assert.equal(readWorkflowTaskNavigation(state, '/m/sales/handle/help-center', 2)?.taskID, 1)
+  assert.equal(mobileBusinessPath('/erp/help-center?view=reference#terms', 'sales'), '/m/sales/tasks')
 })
 
 test('a mobile document return cannot use a desktop return URL or jump back to desktop history', () => {

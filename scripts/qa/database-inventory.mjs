@@ -302,7 +302,6 @@ export function findEvidenceReferences(repoRoot, databaseName) {
       databaseName,
       "--",
       ".",
-      ":(exclude)docs/archive/**",
       ":(exclude)tmp/**",
       ":(exclude)output/**",
     ],

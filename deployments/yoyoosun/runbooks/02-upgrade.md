@@ -4,6 +4,8 @@
 
 ## 升级检查
 
+<!-- dev-docs:overview -->
+
 | 检查 | 标准 |
 | --- | --- |
 | 目标 | 显式选择 registry 中的目标；默认 demo/test 不带入 production |
@@ -22,4 +24,4 @@
 
 客户配置使用正式 validate / publish / transition check / activate / effective-session 链路；不直写数据库。真实数据导入、数据重建及备份恢复不包含在普通升级中。生产不得调用固定测试凭据轮换或测试数据重建。
 
-证据范围与命令入口见[证据说明](../evidence/README.md)、[发布脚本](../../../scripts/deploy/README.md)和[部署约定](../../../docs/部署约定.md)。
+证据范围与命令入口见[证据说明](../evidence/README.md)、[发布脚本](../../../scripts/deploy/README.md)和[部署约定](../../../docs/engineering/部署约定.md)。

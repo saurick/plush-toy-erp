@@ -8,6 +8,8 @@ server/deploy/compose/prod
 
 ## 当前目录
 
+<!-- dev-docs:overview -->
+
 | 路径 | 当前用途 |
 | --- | --- |
 | `yoyoosun/` | 当前真实客户的运行与凭据合同、env 和反向代理示例、运维适配、runbook、checklist 与 evidence |

@@ -4,6 +4,8 @@
 
 ## 当前文件
 
+<!-- dev-docs:overview -->
+
 | 文件 | 用途 | 边界 |
 | --- | --- | --- |
 | `customerPackageCatalog.mjs` | 登记模块、能力、页面、字段、责任池、策略和命令 key | 只做配置包 lint / preview；不写数据库、不派生权限、不驱动流程 |

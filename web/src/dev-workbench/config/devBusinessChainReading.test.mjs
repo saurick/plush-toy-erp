@@ -6,6 +6,9 @@ import { arrangeBusinessChainMap, showBusinessChainWhole, projectBusinessChainMa
 import { CHAIN_DESIGN_NODE_SIZE, businessChainEdgeLabel, orientBusinessChainPoint, placeBusinessChainLabel, routeBusinessChainEdges } from './devBusinessChainDesignView.mjs'
 import {
   CHAIN_READING_LAYERS,
+  businessChainBaseLayer,
+  businessChainCanvasLayers,
+  businessChainReadingFit,
   businessChainStepLayer,
   businessChainRelationLayer,
   describeBusinessChainReading,
@@ -24,6 +27,31 @@ import {
 } from './devBusinessChainReading.mjs'
 
 const library = buildBusinessChainDesignLibrary(catalog)
+
+test('单链只在全量难以读清且主关系层确实能减少内容时折叠', () => {
+  const check = (chainKey, viewportSize) => {
+    const layout = 'lanes'
+    const graph = projectBusinessChainMap(showBusinessChainWhole(emptyBusinessChainDraft(), library, chainKey), library, 'all', { automaticLayout: true })
+    const allLayers = businessChainCanvasLayers(graph, library, businessChainHandoffs(catalog, chainKey), true).map(({ value }) => value)
+    const baseLayers = [businessChainBaseLayer(library.chainDefinitions.get(chainKey))]
+    const { focus } = businessChainReadingFit(graph, library, {
+      baseLayers,
+      allLayers,
+      layout,
+      direction: 'LR',
+      viewportSize,
+    })
+    const reading = projectBusinessChainReading(graph, library, {
+      scope: 'whole', mode: 'all', layout, layers: focus ? baseLayers : allLayers,
+    })
+    return [focus, reading.nodes.length, reading.edges.length]
+  }
+  for (const viewport of [{ width: 1686, height: 680 }, { width: 1046, height: 580 }]) {
+    assert.deepEqual(check('finance_payment_and_reversal', viewport), [true, 16, 18])
+    assert.deepEqual(check('purchase_quality_disposition', viewport), [false, 9, 8])
+  }
+  assert.deepEqual(check('finance_payment_and_reversal', { width: 3900, height: 2400 }), [false, 23, 30])
+})
 
 test('全图按视口换行，分区次序、链内节点坐标和关系保持一致', () => {
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'all')

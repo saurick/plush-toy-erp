@@ -81,3 +81,19 @@ test('keyframe steps and font faces are not component selectors', () => {
   const css = '@keyframes fade { from { opacity: 0; } to { opacity: 1; } } @font-face { font-family: Sample; src: url(example.woff2); }'
   assert.deepEqual(findCrossFileStyleDeclarations([{ file: 'a.css', css }, { file: 'b.css', css }]), [])
 })
+
+test('workbench styles cannot duplicate ERP date popup declarations even through shorthand', () => {
+  const selector = '.erp-filter-date-popover .ant-popover-inner'
+  const erp = {
+    file: 'src/erp/components/business-list/filterDateRangePicker.css',
+    css: `${selector} { padding-inline: 12px; }`,
+  }
+  const workbench = {
+    file: 'src/dev-workbench/styles/dev-product-core-changes.css',
+    css: `.erp-dev-product-changes-toolbar, ${selector} { padding-inline-start: 6px; }`,
+  }
+  const [conflict, ...other] = findCrossFileStyleDeclarations([erp, workbench])
+  assert.deepEqual(other, [])
+  assert.equal(conflict?.property, 'padding-inline-start')
+  assert.deepEqual(conflict?.locations.map(({ file }) => file), [erp.file, workbench.file])
+})

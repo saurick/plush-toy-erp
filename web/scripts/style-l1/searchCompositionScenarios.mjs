@@ -10,51 +10,27 @@ export function createSearchCompositionScenarios({ assert, assertNoHorizontalOve
     { name: 'definitions', path: '/__dev/status-flows?view=chain&chain=all', label: '本页 5 个视图的定义总索引，不属于当前 Tab；不搜索具体任务、运行实例或真实业务记录' },
     { name: 'tools', path: '/__dev?view=tools', label: '搜索全部开发工具', queryKey: 'q' },
     { name: 'integration', path: '/__dev/integration', label: '搜索接口名称、方法名或用途', queryKey: 'q' },
-    { name: 'product', path: '/__dev/product-core', label: '搜索产品能力', queryKey: 'q' },
+    { name: 'product', path: '/__dev/product-core?catalog=list', label: '搜索产品能力', queryKey: 'q' },
     { name: 'usability', path: '/__dev/business-usability', label: '搜索页面说明', queryKey: 'q' },
     { name: 'commands', path: '/__dev/testing?view=commands', label: '搜索命令、来源、验收词', queryKey: 'q' },
     { name: 'presets', path: '/__dev/testing?view=guide&guide=presets', label: '搜索常用检查', queryKey: 'q' },
     { name: 'rules', path: '/__dev/testing?view=coverage&coverage=rules', label: '搜索关键规则', queryKey: 'ruleQuery' },
     { name: 'quality', path: '/__dev/quality-gates?view=governance', label: '搜索门禁名称或风险', queryKey: 'q' },
     { name: 'version-history', path: '/__dev/version-center?view=history', label: '搜索版本、SHA 或操作 ID', queryKey: 'history_q' },
-    { name: 'prototype-tools', path: '/__dev/ui-design?page=workbench', inputSelector: '#dev-design-search' },
-    { name: 'prototype-integration', path: '/__dev/ui-design?page=workbench', inputSelector: '[data-dev-integration-search]' },
-    { name: 'prototype-help', path: '/__dev/ui-design?page=help', inputSelector: '#rh-manualSearch' },
-    { name: 'prototype-statistics', path: '/__dev/ui-design', inputSelector: '#statistics-search' },
-    { name: 'prototype-visual', path: '/__dev/ui-design', inputSelector: '#visual-search' },
-    { name: 'prototype-submitted', path: '/__dev/ui-design', inputSelector: '#list-search' },
   ]
-  return cases.map(({ name, label, inputSelector, queryKey, width = 1920, ...options }) => ({
+  return cases.map(({ name, label, queryKey, width = 1920, ...options }) => ({
     ...options,
     name: `search-ime-${name}`,
     viewport: { width, height: 1080 },
     deviceScaleFactor: 2,
     verify: async (page) => {
       if (name === 'definitions') await page.getByRole('button', { name: '搜索定义', exact: true }).click()
-      const frame = inputSelector ? page.frameLocator('iframe[title="ERP 最新可交互设计"]') : null
-      if (frame) {
-        await frame.locator('.app').waitFor()
-        if (name === 'prototype-integration') await frame.getByRole('table', { name: '开发工具对照' }).getByRole('button', { name: '接口与集成', exact: true }).click()
-        if (name === 'prototype-statistics') {
-          await frame.locator('[data-action="nav"][data-page="progress"]').click()
-          await frame.getByRole('tab', { name: '经营统计', exact: true }).click()
-        }
-        if (['prototype-visual', 'prototype-submitted'].includes(name)) {
-          await frame.locator('[data-action="nav"][data-page="sales"]').click()
-          if (name === 'prototype-visual') await frame.locator('[data-action="sales-view"][data-value="delivery"]').click()
-        }
-      }
-      const input = frame ? frame.locator(inputSelector) : page.getByRole('textbox', { name: label, exact: true })
+      const input = page.getByRole('textbox', { name: label, exact: true })
       await input.waitFor()
-      const submittedRows = name === 'prototype-submitted' ? frame.locator('.table-wrap [data-action="select-row"]') : null
-      const initialRowCount = submittedRows ? await submittedRows.count() : 0
-      if (submittedRows) assert(initialRowCount > 0)
       await input.click()
       const scope = name === 'controls'
         ? page.getByRole('tooltip').filter({ hasText: '可搜索：组件代码名' })
-        : name === 'prototype-integration'
-          ? frame.getByRole('tooltip').filter({ hasText: '接口名称' })
-          : null
+        : null
       if (scope) {
         await scope.waitFor({ state: 'visible' })
         assert.equal(await input.getAttribute('title'), null, '搜索范围只使用聚焦浮层，不重复原生 title')
@@ -97,12 +73,9 @@ export function createSearchCompositionScenarios({ assert, assertNoHorizontalOve
         await client.send('Input.insertText', { text: '选择' })
         assert.equal(await input.inputValue(), '下拉选择菜单', 'editing in the middle preserves the remaining text')
         await assertQuery('')
-        if (submittedRows) assert.equal(await submittedRows.count(), initialRowCount, 'candidate confirmation changes only the draft')
         await searchButton.click()
         if (scope) await scope.waitFor({ state: 'hidden' })
         await assertQuery('下拉选择菜单')
-        if (submittedRows) assert.equal(await submittedRows.count(), 0, 'the search button applies the Chinese query')
-        if (name === 'prototype-help') await frame.locator('#rh-manualResults').getByRole('heading', { name: '搜索“下拉选择菜单”' }).waitFor()
         if (queryKey) {
           await page.reload()
           await input.waitFor()
@@ -112,7 +85,6 @@ export function createSearchCompositionScenarios({ assert, assertNoHorizontalOve
         await assertQuery('下拉选择菜单')
         await input.press('Enter')
         await assertQuery('')
-        if (submittedRows) assert.equal(await submittedRows.count(), initialRowCount, 'Enter applies an empty draft')
         await input.click()
         await compose('zhong')
         await client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
@@ -125,7 +97,6 @@ export function createSearchCompositionScenarios({ assert, assertNoHorizontalOve
         await assertQuery('')
         await input.press('Enter')
         await assertQuery('中文搜索恢复')
-        if (name === 'prototype-help') await frame.locator('#rh-manualResults').getByRole('heading', { name: '搜索“中文搜索恢复”' }).waitFor()
         await input.fill('放弃草稿')
         await input.press('Escape')
         assert.equal(await input.inputValue(), '中文搜索恢复')
@@ -140,9 +111,9 @@ export function createSearchCompositionScenarios({ assert, assertNoHorizontalOve
         await assertNoHorizontalOverflow(page, `search-ime-${name}`)
         const geometry = await input.evaluate((node) => {
           const box = node.getBoundingClientRect()
-          const control = node.closest('.erp-search-input, .search, .manual-search')
+          const control = node.closest('.erp-search-input')
           const bounds = control.getBoundingClientRect()
-          const button = control.querySelector('.erp-search-submit, .demo-search-submit').getBoundingClientRect()
+          const button = control.querySelector('.erp-search-submit').getBoundingClientRect()
           return { width: box.width, controlHeight: bounds.height, withinBounds: button.right <= bounds.right + 1, noOverlap: box.right <= button.left + 1 }
         })
         assert(geometry.width >= 80 && geometry.controlHeight >= 30 && geometry.withinBounds && geometry.noOverlap, `usable input and button geometry: ${JSON.stringify(geometry)}`)

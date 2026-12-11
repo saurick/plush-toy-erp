@@ -223,6 +223,16 @@ export function ProgressLineRemaining({ row }) {
     : `${progressQuantity(row.line.remaining_quantity)} ${row.unit}`
 }
 
+export function ProgressLineDueDate({ row }) {
+  const due = row.line.delivery_date_requires_review ? '交期待核对' : row.due_date || '未排交期'
+  const original = row.line.original_due_date
+  const notes = [
+    original && original !== row.due_date ? `原承诺 ${original}` : '',
+    row.line.delivery_change_pending ? '改期待确认' : '',
+  ].filter(Boolean).join(' · ')
+  return <span>{due}{notes ? <small className="erp-progress-line-due-note">{notes}</small> : null}</span>
+}
+
 export function ProgressLineStatus({ row, snapshotAt }) {
   return <VisualizationStatus status={progressLineStatus(row, snapshotAt)} />
 }

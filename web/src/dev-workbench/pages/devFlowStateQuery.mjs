@@ -13,8 +13,10 @@ export const DEV_FLOW_STATE_QUERY_KEYS = Object.freeze({
   node: 'node',
   flow: 'flow',
   state: 'state',
+  transition: 'transition',
   ruleAction: 'rule_action',
   process: 'process',
+  processNode: 'process_node',
   fact: 'fact',
   financeFact: 'finance_fact_id',
   financeRule: 'finance_rule',
@@ -77,6 +79,7 @@ export const DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS = Object.freeze({
     DEV_FLOW_STATE_QUERY_KEYS.chain,
     DEV_FLOW_STATE_QUERY_KEYS.node,
     DEV_FLOW_STATE_QUERY_KEYS.process,
+    DEV_FLOW_STATE_QUERY_KEYS.processNode,
   ]),
   tracking: Object.freeze([
     DEV_FLOW_STATE_QUERY_KEYS.chain,
@@ -105,6 +108,7 @@ export const DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS = Object.freeze({
     DEV_FLOW_STATE_QUERY_KEYS.node,
     DEV_FLOW_STATE_QUERY_KEYS.flow,
     DEV_FLOW_STATE_QUERY_KEYS.state,
+    DEV_FLOW_STATE_QUERY_KEYS.transition,
     DEV_FLOW_STATE_QUERY_KEYS.ruleAction,
   ]),
 })
@@ -114,8 +118,10 @@ export const DEV_FLOW_STATE_SELECTION_QUERY_KEYS = Object.freeze([
   DEV_FLOW_STATE_QUERY_KEYS.node,
   DEV_FLOW_STATE_QUERY_KEYS.flow,
   DEV_FLOW_STATE_QUERY_KEYS.state,
+  DEV_FLOW_STATE_QUERY_KEYS.transition,
   DEV_FLOW_STATE_QUERY_KEYS.ruleAction,
   DEV_FLOW_STATE_QUERY_KEYS.process,
+  DEV_FLOW_STATE_QUERY_KEYS.processNode,
   DEV_FLOW_STATE_QUERY_KEYS.fact,
 ])
 

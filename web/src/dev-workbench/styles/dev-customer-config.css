@@ -99,8 +99,7 @@
 }
 
 .erp-dev-customer-workspace {
-  max-width: var(--customer-reading-width);
-  margin: 0 auto;
+  min-width: 0;
   overflow: clip;
   border: 1px solid var(--customer-line);
   border-radius: 10px;

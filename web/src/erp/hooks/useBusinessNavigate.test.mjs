@@ -24,13 +24,14 @@ async function mount(t, { entries, target, options = {} }) {
   return { container, observed: () => observed, click: () => act(async () => container.querySelector('button').click()), followLink: () => act(async () => container.querySelector('a').dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))) }
 }
 
-test('mobile reference links carry the task return context along with a phone href', async (t) => {
+test('retired help links stay within the mobile task entry', async (t) => {
   const navigation = { taskID: 9, adminID: 1, entryPath: '/m/sales/handle/warehouse/shipments', returnPath: '/m/sales/tasks' }
   const page = await mount(t, { entries: [{ pathname: navigation.entryPath, state: { workflowTaskNavigation: navigation } }], target: '/erp/help-center?view=reference&page=shipments#status', options: { state: { fromHelp: true } } })
   await page.followLink()
-  assert.equal(page.observed().pathname, '/m/sales/handle/help-center')
-  assert.equal(page.observed().state.workflowTaskNavigation.entryPath, '/m/sales/handle/help-center?view=reference&page=shipments#status')
-  assert.equal(page.observed().state.workflowTaskNavigation.returnPath, '/m/sales/tasks')
+  assert.equal(page.observed().pathname, '/m/sales/tasks')
+  assert.equal(page.observed().search, '')
+  assert.equal(page.observed().hash, '')
+  assert.equal(page.observed().state.workflowTaskNavigation, undefined)
   assert.equal(page.observed().state.fromHelp, true)
 })
 

@@ -8,6 +8,11 @@ import {
 import { validateBusinessConsistencyEvidence } from '../../../../scripts/qa/lib/business-consistency-evidence.mjs'
 
 export { BUSINESS_RULES, BUSINESS_RULE_CATEGORIES, BUSINESS_RULE_DIAGRAMS }
+export const BUSINESS_RULE_GATE_LABELS = Object.freeze({
+  server: 'Go 后端单元与合同',
+  web: 'Node.js 前端回归',
+  postgres: '隔离 PostgreSQL',
+})
 
 export function normalizeBusinessRuleEvidence(value) {
   const ids = new Set(businessRuleTests('postgres').map(businessTestKey))
@@ -47,12 +52,14 @@ export const BUSINESS_RULE_STATUS = Object.freeze({
   blocked: ['验证受阻', 'red'],
   skipped: ['已跳过', 'gold'],
   stale: ['历史证据', 'gold'],
+  pending: ['待核对', 'default'],
+  unavailable: ['读取失败', 'red'],
   missing: ['未验证', 'default'],
 })
 
 export function summarizeBusinessRuleStatus(statuses) {
   return (
-    ['failed', 'blocked', 'skipped', 'missing', 'stale'].find((status) =>
+    ['pending', 'unavailable', 'failed', 'blocked', 'skipped', 'missing', 'stale'].find((status) =>
       statuses.includes(status)
     ) ||
     (statuses.length > 0 && statuses.every((status) => status === 'passed')
@@ -81,6 +88,8 @@ export function buildBusinessRuleRows({
   report,
   reportCurrent = false,
   evidence,
+  reportReadStatus = 'ready',
+  databaseReadStatus = 'ready',
 } = {}) {
   const unitScenarios = (report?.businessCoverage?.domains || []).flatMap(
     (entry) => entry.scenarios || []
@@ -101,13 +110,18 @@ export function buildBusinessRuleRows({
   )
   return BUSINESS_RULES.map((rule) => {
     const tests = rule.tests.map((test) => {
+      const readStatus = test.gate === 'postgres' ? databaseReadStatus : reportReadStatus
+      const id = businessTestKey(test)
+      if (readStatus === 'pending') return { ...test, id, status: 'pending', executionStatus: 'pending', evidenceStatus: 'pending' }
       let status = 'missing'
-      const fastMatch = consistencyTests.get(businessTestKey(test))
+      let executionStatus = 'missing'
+      const fastMatch = consistencyTests.get(id)
       if (test.gate !== 'postgres' && fastMatch) {
         status = fastMatch.status
+        executionStatus = status
         if (
           status !== 'missing' &&
-          (!reportCurrent || consistency.current !== true)
+          (!reportCurrent || readStatus === 'failed' || consistency.current !== true)
         )
           { status = 'stale' }
         if (status === 'passed' && consistency.status !== 'passed')
@@ -122,10 +136,11 @@ export function buildBusinessRuleRows({
         )
         if (match) {
           status = BUSINESS_RULE_STATUS[match.status] ? match.status : 'missing'
-          if (status !== 'missing' && !reportCurrent) status = 'stale'
+          executionStatus = status
+          if (status !== 'missing' && (!reportCurrent || readStatus === 'failed')) status = 'stale'
         }
       } else if (test.gate === 'postgres') {
-        const match = databaseTests.get(businessTestKey(test))
+        const match = databaseTests.get(id)
         if (match && BUSINESS_RULE_STATUS[match.status]) {
           status = match.status
           if (
@@ -138,7 +153,8 @@ export function buildBusinessRuleRows({
           ) {
             status = 'missing'
           }
-          if (status !== 'missing' && evidence.current !== true) {
+          executionStatus = status
+          if (status !== 'missing' && (readStatus === 'failed' || evidence.current !== true)) {
             status = 'stale'
           }
           if (
@@ -150,7 +166,17 @@ export function buildBusinessRuleRows({
           }
         }
       }
-      return { ...test, id: businessTestKey(test), status }
+      if (readStatus === 'failed' && status === 'missing') return { ...test, id, status: 'unavailable', executionStatus: 'unavailable', evidenceStatus: 'unavailable' }
+      const evidenceStatus = status === 'stale' ? 'historical'
+        : status === 'missing' ? 'missing'
+          : status === 'blocked' && executionStatus === 'passed' ? 'incomplete' : 'current'
+      return {
+        ...test,
+        id,
+        status,
+        executionStatus: executionStatus === 'stale' ? 'missing' : executionStatus,
+        evidenceStatus,
+      }
     })
     return {
       ...rule,

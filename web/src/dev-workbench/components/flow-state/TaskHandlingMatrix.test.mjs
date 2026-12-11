@@ -103,7 +103,7 @@ test('工程筛选直接说明编制、自动送审与审批交接，不出现�
   await v.choose('办理岗位', '工程')
   const rows = [...v.root.querySelectorAll('.erp-dev-task-catalog .ant-table-row')]
   assert.equal(rows.length, 2)
-  assert.match(v.root.textContent, /本次办理.*审批与交接/u)
+  assert.match(v.root.textContent, /办理条件与输入.*结果与交接/u)
   assert(rows.every((row) => row.children[1]?.textContent === '工程'))
   assert.match(rows.find((row) => row.textContent.includes('工程资料修订与自动送审')).textContent,
     /修改原工程资料并点击“完成工程资料”.*自动送审.*退回后继续修订原资料.*老板审核.*另一位财务复核/u)

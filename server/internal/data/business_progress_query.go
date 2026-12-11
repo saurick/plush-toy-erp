@@ -111,15 +111,31 @@ shipment_mismatch AS (
  WHERE s.status='SHIPPED' AND (s.sales_order_id IS NULL OR l.sales_order_id<>s.sales_order_id)
 ),
 sales_delivery_base AS (
- SELECT l.*, COALESCE(l.planned_delivery_date,s.planned_delivery_date) AS due_at,
+ SELECT l.*, COALESCE(l.planned_delivery_date,s.planned_delivery_date) AS original_due_at,
+ CASE WHEN s.lifecycle_status='active' AND l.line_status='open' AND COALESCE(d.quantity,0)<l.ordered_quantity
+ THEN a.new_delivery_date END AS revised_due_at,
+ a.reviewed_at AS change_reviewed_at,a.reviewed_remaining_quantity AS approved_remaining,
+ EXISTS(SELECT 1 FROM sales_order_delivery_changes c WHERE c.sales_order_item_id=l.id AND c.status='pending') AS delivery_change_pending,
  COALESCE(d.quantity,0) AS shipped_quantity,
  COALESCE(NULLIF(l.product_name_snapshot,''),NULLIF(l.requested_product_name,''),p.name,'未填写产品') AS product_label,
  u.name AS unit_name FROM sales_order_items l JOIN sales_orders s ON s.id=l.sales_order_id
  LEFT JOIN products p ON p.id=l.product_id JOIN units u ON u.id=l.unit_id
  LEFT JOIN shipped d ON d.sales_order_item_id=l.id
+ LEFT JOIN sales_order_delivery_changes a ON a.id=(
+ SELECT c.id FROM sales_order_delivery_changes c WHERE c.sales_order_item_id=l.id AND c.status='confirmed' ORDER BY c.id DESC LIMIT 1)
+),
+sales_delivery_checked AS (
+ SELECT l.*, CASE WHEN revised_due_at IS NOT NULL AND (
+ ordered_quantity-shipped_quantity>approved_remaining OR
+ EXISTS(SELECT 1 FROM shipment_mismatch m WHERE m.order_id=l.sales_order_id) OR
+ EXISTS(SELECT 1 FROM shipment_items i JOIN shipments s ON s.id=i.shipment_id
+ WHERE i.sales_order_item_id=l.id AND s.sales_order_id=l.sales_order_id AND s.status='CANCELLED'
+ AND s.shipped_at<=l.change_reviewed_at AND s.updated_at>=l.change_reviewed_at))
+ THEN 1 ELSE 0 END AS delivery_date_requires_review FROM sales_delivery_base l
 ),
 sales_delivery_lines AS (
- SELECT *,CASE WHEN ordered_quantity>shipped_quantity THEN ordered_quantity-shipped_quantity ELSE 0 END AS remaining_quantity FROM sales_delivery_base
+ SELECT *,CASE WHEN delivery_date_requires_review=0 THEN COALESCE(revised_due_at,original_due_at) END AS due_at,
+ CASE WHEN ordered_quantity>shipped_quantity THEN ordered_quantity-shipped_quantity ELSE 0 END AS remaining_quantity FROM sales_delivery_checked
 ),
 sales_lines AS (
  SELECT * FROM sales_delivery_lines WHERE line_status<>'canceled'
@@ -133,7 +149,8 @@ sales_summary AS (
  COUNT(DISTINCT l.product_id) AS linked_product_count,
  COALESCE(MAX(CASE WHEN product_rank=1 THEN product_id END),0) AS product_id,
  MIN(CASE WHEN line_status='open' AND shipped_quantity<ordered_quantity THEN due_at END) AS open_due,
- MIN(due_at) AS any_due, COUNT(DISTINCT unit_id) AS unit_count, MIN(unit_name) AS unit_name,
+ MAX(delivery_date_requires_review) AS delivery_date_requires_review,
+ MIN(original_due_at) AS any_due, COUNT(DISTINCT unit_id) AS unit_count, MIN(unit_name) AS unit_name,
  SUM(CASE WHEN ordered_quantity>0 AND shipped_quantity>=ordered_quantity THEN 1 ELSE 0 END) AS delivered_lines,
  SUM(remaining_quantity) AS remaining_quantity, SUM(ordered_quantity) AS ordered_quantity, SUM(shipped_quantity) AS shipped_quantity,
  SUM(CASE WHEN line_status='open' AND shipped_quantity<ordered_quantity THEN 1 ELSE 0 END) AS unfulfilled,
@@ -193,7 +210,9 @@ func progressBase(q biz.BusinessProgressQuery) string {
  COALESCE(a.product,'未填写产品') AS product,COALESCE(a.product_count,0) AS product_count,
  COALESCE(a.linked_product_count,0) AS linked_product_count,
  COALESCE(a.product_id,0) AS product_id,a.delivered_lines,
- COALESCE(s.sales_owner,'') AS sales_owner,COALESCE(a.open_due,a.any_due,s.planned_delivery_date) AS due_at,s.updated_at,
+ COALESCE(s.sales_owner,'') AS sales_owner,
+ CASE WHEN COALESCE(a.delivery_date_requires_review,0)=1 THEN a.open_due
+ ELSE COALESCE(a.open_due,a.any_due,s.planned_delivery_date) END AS due_at,s.updated_at,
  CASE WHEN ` + progressActiveSQL(q.View) + ` THEN 1 ELSE 0 END AS active,0 AS unlinked,
  CASE WHEN a.unit_count=1 THEN a.unit_name ELSE '' END AS unit_name,
  CASE WHEN a.unit_count=1 THEN a.ordered_quantity END AS ordered_quantity,

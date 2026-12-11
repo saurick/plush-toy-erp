@@ -146,6 +146,8 @@ type Tx struct {
 	RuntimeMarker *RuntimeMarkerClient
 	// SalesOrder is the client for interacting with the SalesOrder builders.
 	SalesOrder *SalesOrderClient
+	// SalesOrderDeliveryChange is the client for interacting with the SalesOrderDeliveryChange builders.
+	SalesOrderDeliveryChange *SalesOrderDeliveryChangeClient
 	// SalesOrderItem is the client for interacting with the SalesOrderItem builders.
 	SalesOrderItem *SalesOrderItemClient
 	// Shipment is the client for interacting with the Shipment builders.
@@ -371,6 +373,7 @@ func (tx *Tx) init() {
 	tx.RuntimeAuditEvent = NewRuntimeAuditEventClient(tx.config)
 	tx.RuntimeMarker = NewRuntimeMarkerClient(tx.config)
 	tx.SalesOrder = NewSalesOrderClient(tx.config)
+	tx.SalesOrderDeliveryChange = NewSalesOrderDeliveryChangeClient(tx.config)
 	tx.SalesOrderItem = NewSalesOrderItemClient(tx.config)
 	tx.Shipment = NewShipmentClient(tx.config)
 	tx.ShipmentItem = NewShipmentItemClient(tx.config)

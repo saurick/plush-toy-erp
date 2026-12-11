@@ -1,4 +1,5 @@
-import { chooseUIDesignMode, chooseUIDesignScene, visibleUIDesignFrame } from './devUIDesignNavigation.mjs'
+import { chooseUIDesignMode, chooseUIDesignReading } from './devUIDesignNavigation.mjs'
+import { erpPreviewExpectedConsoleErrors } from './devERPDesignPreviewScenarios.mjs'
 import { DESIGN_TASKS, WORK_CENTER_DESIGN_TOPICS } from '../../src/dev-workbench/config/devWorkCenterDesign.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { assertTaskCopy } from './taskCopyAssertions.mjs'
@@ -23,7 +24,7 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
         const guide = page.getByRole('region', { name: '工作中心界面说明', exact: true })
         await guide.waitFor()
         const headerTabs = page.locator('.erp-dev-ui-design-header').getByRole('tablist').getByRole('tab')
-        assert.deepEqual(await headerTabs.allTextContents(), ['可交互设计', '组件样例', '设计说明', '设计依据'])
+        assert.deepEqual(await headerTabs.allTextContents(), ['可交互设计', '组件样例', '设计规范'])
         assert.equal(await page.getByRole('tab', { name: '字段图解', exact: true }).count(), 0)
         assert.equal(await page.locator('iframe').count(), 0)
         for (const topic of WORK_CENTER_DESIGN_TOPICS) {
@@ -106,6 +107,7 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
       name: 'dev-ui-design-work-center-reading',
       path: '/__dev/ui-design?page=mobile-tasks&view=specification&topic=task-cards',
       viewport: { width: 1440, height: 1000 },
+      expectedConsoleErrorPatterns: erpPreviewExpectedConsoleErrors,
       beforeNavigate: watchBusinessRequests,
       verify: async (page) => {
         const guide = page.getByRole('region', { name: '工作中心界面说明', exact: true })
@@ -127,19 +129,19 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
         await guide.locator('[data-design-point="attention"].is-selected').first().waitFor()
         await page.goForward()
         await guide.locator('[data-design-point="identity"].is-selected').first().waitFor()
-        await page.getByRole('tab', { name: '设计依据', exact: true }).click()
+        await chooseUIDesignReading(page, '设计依据')
         await page.getByRole('region', { name: '设计依据', exact: true }).waitFor()
         assert.equal(new URL(page.url()).searchParams.get('page'), 'mobile-tasks', '依据阅读保留原设备上下文')
         await page.goBack()
         await guide.waitFor()
         assert.equal(await guide.getAttribute('data-design-device'), 'mobile')
-        await page.getByRole('tab', { name: '交互原稿', exact: true }).click()
+        await page.getByRole('tab', { name: '可交互设计', exact: true }).click()
         await page.getByLabel('设计预览界面', { exact: true }).getByRole('radio', { name: '手机版', exact: true, checked: true }).waitFor({ state: 'attached' })
-        await page.frameLocator(visibleUIDesignFrame).locator('.role-mobile-device').waitFor()
+        await page.frameLocator('iframe.erp-dev-erp-design-frame').getByTestId('mobile-role-nav-tasks').waitFor()
         await chooseUIDesignMode(page, '桌面 ERP')
-        await page.getByRole('tab', { name: '设计说明', exact: true }).click()
+        await chooseUIDesignReading(page, '设计说明')
         await guide.waitFor()
-        const header = '.erp-dev-ui-design-header .ant-tabs'
+        const header = '[aria-label="设计与组件视图"]'
         const titles = await page.locator(header).getByRole('tab').allTextContents()
         for (const name of ['可交互设计', '设计说明']) {
           const index = titles.indexOf(name)
@@ -152,47 +154,6 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
         await guide.locator('[data-design-point="identity"].is-selected').first().waitFor()
         await assertNoHorizontalOverflow(page, '界面说明恢复阅读')
         assert.deepEqual(businessRequests.get(page), [], '刷新与前进后退不请求业务数据')
-      },
-    },
-    {
-      name: 'dev-ui-design-compact-task-items',
-      path: '/__dev/ui-design?page=mobile-tasks',
-      viewport: { width: 1920, height: 1080 },
-      deviceScaleFactor: 2,
-      verify: async (page) => {
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        const phone = frame.locator('.role-mobile-device')
-        await phone.getByRole('tablist', { name: '任务状态', exact: true }).waitFor()
-        await chooseUIDesignScene(page, '预览身份', '超级管理员')
-        const trigger = phone.getByRole('button', { name: '查看3 款产品', exact: true })
-        await trigger.click()
-        const list = frame.getByRole('dialog', { name: '任务关联内容', exact: true })
-        await list.getByText('冬日长耳兔', { exact: true }).waitFor()
-        assert.equal(await list.locator('.rm-card-body').count(), 3)
-        await list.getByRole('button', { name: '查看冬日围巾小熊大图', exact: true }).click()
-        await frame.getByRole('button', { name: '关闭图片预览', exact: true }).click()
-        await list.getByText('冬日长耳兔', { exact: true }).waitFor()
-        await list.getByRole('button', { name: '关闭关联清单', exact: true }).click()
-        await list.waitFor({ state: 'hidden' })
-        assert.equal(await trigger.evaluate((node) => node === document.activeElement), true)
-        for (let index = 0; index < 2 && !await phone.getByText('未关联产品／物料', { exact: true }).isVisible(); index++) {
-          const more = phone.locator('.rm-more')
-          if (await more.isVisible()) await more.click()
-        }
-        const empty = phone.locator('.rm-task-card[data-id="M14"]')
-        await empty.getByText('未关联产品／物料', { exact: true }).waitFor()
-        await empty.getByText('未设置截止', { exact: true }).waitFor()
-        assert.equal(await empty.locator('.task-association-reference').count(), 0)
-        const [product, noProduct] = await phone.locator('.rm-task-card[data-id="M01"], .rm-task-card[data-id="M14"]').evaluateAll((nodes) => nodes.map((node) => ({
-          height: node.getBoundingClientRect().height,
-          body: node.querySelector('.rm-card-body').getBoundingClientRect().height,
-        })))
-        assert.equal(noProduct.body, 64, '无产品的关联区保留标准图片高度')
-        assert(product.body > noProduct.body, '多行关联资料完整占用所需高度')
-        assert.equal(product.height - product.body, noProduct.height - noProduct.body, '两张卡片使用相同的标题、底部和边距')
-        const imageSizes = await phone.locator('.rm-task-card .product-thumb, .rm-task-card .rm-card-image').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().width))
-        assert(imageSizes.length > 0 && imageSizes.every((size) => size === 64), `交互稿实图和缺图占位尺寸一致：${JSON.stringify(imageSizes)}`)
-        await assertNoHorizontalOverflow(page)
       },
     },
   ]

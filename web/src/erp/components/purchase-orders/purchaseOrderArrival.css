@@ -162,6 +162,17 @@
     width: 100%;
     text-align: left;
   }
+
+  .mobile-task-action-footer .erp-purchase-arrival__footer-actions {
+    flex: 1 0 100%;
+    flex-wrap: nowrap;
+    margin-inline-start: 0;
+  }
+
+  .mobile-task-action-footer .erp-purchase-arrival__footer-actions > .ant-btn-primary {
+    flex: 1 1 auto;
+    white-space: nowrap;
+  }
 }
 
 .erp-purchase-arrival__receipt[data-stacked] {

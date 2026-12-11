@@ -26,6 +26,14 @@
   flex: 0 1 auto;
 }
 
+[data-erp-list-operation-rail] .erp-business-selection-action-bar__copy {
+  max-width: 100%;
+}
+
+[data-erp-list-operation-rail] .erp-business-selection-action-bar__actions--responsive {
+  justify-content: flex-start;
+}
+
 .erp-business-selection-action-bar__compact-context {
   display: flex;
   min-width: 0;

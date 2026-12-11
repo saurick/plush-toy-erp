@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { ESLint } from 'eslint'
@@ -42,26 +41,6 @@ test('Select 的底层导入只允许共享入口，页面使用 AppSelect', asy
     { filePath: 'src/erp/pages/SelectGuardFixture.jsx' }
   )
   assert.equal(shared.messages.filter(({ ruleId }) => ruleId === 'no-restricted-imports').length, 0)
-})
-
-test('downloadable prototype uses one dropdown implementation including help', () => {
-  const source = readFileSync(
-    path.resolve(web, '../docs/product/ui-design/index.html'),
-    'utf8'
-  )
-  assert.doesNotMatch(source, /<select\b/iu)
-  assert.match(source, /customElements\.define\('ui-select', UIDesignSelect\)/u)
-  assert.match(source, /<ui-select id="mobile-preview-role"/u)
-  assert.match(
-    source,
-    /byId\(id\)\.setOptions\(pickerOptions\(id\), pickerValue\(id\)\)/u
-  )
-  for (const tag of source.matchAll(/<ui-select\b[^>]*>/gu)) {
-    if (/history-source|data-mobile-sort|data-dev-project-example|id="rh-/u.test(tag[0])) {
-      assert.doesNotMatch(tag[0], /data-required-selection/u, tag[0])
-    }
-  }
-  assert.match(source, /<ui-select\b[^>]*\bdata-dev-project-catalog\b[^>]*\bdata-required-selection\b/u)
 })
 
 test('关闭清空须就地说明操作参数为什么没有合法空态', async () => {

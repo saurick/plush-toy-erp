@@ -1,4 +1,4 @@
-import { diagramIconLabel } from '../../common/components/diagram/diagramSemantics.mjs'
+import { diagramIconLabel, diagramNodeFillClass } from '../../common/components/diagram/diagramSemantics.mjs'
 import {
   ADMIN_ACCOUNT_STATUS,
   getAdminAccountStatus,
@@ -132,6 +132,17 @@ export function buildPermissionRelationshipTargetOptions({
     .sort((left, right) => left.label.localeCompare(right.label, 'zh-CN'))
 }
 
+export function resolvePermissionRelationshipTarget(options, requestedTarget, preferredTarget) {
+  const option = requestedTarget == null
+    ? options.find(({ value }) => value === preferredTarget) || options[0]
+    : options.find(({ value }) => value === requestedTarget)
+  return {
+    key: requestedTarget ?? option?.value ?? '',
+    label: option?.label || '',
+    missing: Boolean(requestedTarget && !option),
+  }
+}
+
 export function buildPermissionRelationshipModuleOptions(permissions = []) {
   const modules = new Map()
   normalizeList(permissions).forEach((permission) => {
@@ -164,13 +175,18 @@ function createGraphBuilder() {
   const edges = []
   let sequence = 0
 
-  const addNode = (label, className, nodeType) => {
+  const addNode = (label, className, nodeType, caption = '') => {
     sequence += 1
     const id = `N${sequence}`
     const type = nodeType === undefined ? { account: 'account', inactive: 'account', role: 'role', source: 'rule', scope: 'scope', approval: 'task', system: 'system' }[className] : nodeType
     const tone = { inactive: 'diagramMuted', effective: 'diagramSuccess', blocked: 'diagramWarning' }[className]
-    lines.push(`  ${id}["${diagramIconLabel(graphLabel(label), type)}"]${tone ? `:::${tone}` : ''}`)
-    nodes.push({ id, key: id, label, description: label })
+    const fill = diagramNodeFillClass(type || (className === 'effective' || className === 'blocked' ? 'result' : null))
+    const title = diagramIconLabel(graphLabel(label), type)
+    const content = caption ? `${title}<br/><span class='erp-mermaid-node-caption'>${graphLabel(caption)}</span>` : title
+    lines.push(`  ${id}["${content}"]${tone ? `:::${tone}` : ''}`)
+    if (fill) lines.push(`  class ${id} ${fill}`)
+    const fullLabel = caption ? `${label}｜${caption}` : label
+    nodes.push({ id, key: id, label: fullLabel, description: fullLabel })
     return id
   }
 
@@ -760,21 +776,23 @@ export function buildPermissionRelationshipModel({
       selectedAccount?.is_super_admin === true ||
       getAdminAccountStatus(selectedAccount) === ADMIN_ACCOUNT_STATUS.ACTIVE
     accountNode = graph.addNode(
-      `账号：${accountName(selectedAccount)}｜${accountStatus(
-        selectedAccount
-      )}`,
+      `账号：${accountName(selectedAccount)}`,
       selectedAccount?.is_super_admin === true
         ? 'system'
         : enabled
           ? 'account'
-          : 'inactive'
+          : 'inactive',
+      undefined,
+      accountStatus(selectedAccount)
     )
     relatedAccountKeys.add(accountKey(selectedAccount))
 
     if (selectedAccount?.is_super_admin === true) {
       const systemNode = graph.addNode(
-        '系统保留：全部权限｜不由岗位汇总',
-        'system'
+        '系统保留：全部权限',
+        'system',
+        undefined,
+        '不由岗位汇总'
       )
       graph.addEdge(accountNode, systemNode, '系统保护')
       addRow({
@@ -818,9 +836,10 @@ export function buildPermissionRelationshipModel({
     const blockedReason = context.blocked ? context.blockedReason : '岗位已停用'
     const roleDisabled = role?.disabled === true
     const roleNode = graph.addNode(
-      `岗位：${roleName}${roleDisabled ? '｜已停用' : ''}`,
+      `岗位：${roleName}`,
       roleDisabled ? 'inactive' : 'role',
-      'role'
+      'role',
+      roleDisabled ? '已停用' : ''
     )
     relatedRoleKeys.add(roleKey)
 
@@ -851,9 +870,11 @@ export function buildPermissionRelationshipModel({
         associatedAccounts.length > 0
           ? `关联账号（${associatedAccounts.length}）：${accountNames}${
               associatedAccounts.length > 3 ? '等' : ''
-            }｜可用 ${usableAccountCount}`
+            }`
           : '关联账号：暂无',
-        associatedAccounts.length > 0 ? 'account' : 'source'
+        associatedAccounts.length > 0 ? 'account' : 'source',
+        undefined,
+        associatedAccounts.length > 0 ? `可用 ${usableAccountCount}` : ''
       )
       graph.addEdge(accountSummaryNode, roleNode, '分配')
       associatedAccounts.forEach((account) => {
@@ -929,9 +950,10 @@ export function buildPermissionRelationshipModel({
         }
         const effective = !blocked && decision?.effective === true
         const permissionNode = graph.addNode(
-          `功能：${detail.name}｜${effective ? '最终可用' : '当前受限'}`,
+          `功能：${detail.name}`,
           effective ? 'effective' : 'blocked',
-          'permission'
+          'permission',
+          effective ? '最终可用' : '当前受限'
         )
         graph.addEdge(roleNode, permissionNode, '最终结果')
         if (effective) {
@@ -983,9 +1005,10 @@ export function buildPermissionRelationshipModel({
             '相关页面'
           const pageEffective = !blocked && pageDecision?.effective === true
           const pageNode = graph.addNode(
-            `页面：${pageName}｜${pageEffective ? '可进入' : '不可进入'}`,
+            `页面：${pageName}`,
             pageEffective ? 'effective' : 'blocked',
-            null
+            null,
+            pageEffective ? '可进入' : '不可进入'
           )
           graph.addEdge(permissionNode, pageNode, '影响')
           if (pageEffective) {
@@ -1039,9 +1062,10 @@ export function buildPermissionRelationshipModel({
       )
       if (moduleSummaries.length > 0) {
         const moduleNode = graph.addNode(
-          `功能汇总：${moduleSummaries.length} 个模块｜可用 ${moduleEffectiveTotal} / 已选 ${moduleTotal}`,
+          `功能汇总：${moduleSummaries.length} 个模块`,
           moduleEffectiveTotal > 0 ? 'effective' : 'blocked',
-          'permission'
+          'permission',
+          `可用 ${moduleEffectiveTotal} / 已选 ${moduleTotal}`
         )
         graph.addEdge(roleNode, moduleNode, '汇总')
       }
@@ -1080,9 +1104,10 @@ export function buildPermissionRelationshipModel({
               .map(getApprovalSettingsBlockerLabel)
               .join('、')
         const approvalNode = graph.addNode(
-          `审批责任：${approvalName}｜${approvalBlocked ? '当前受限' : '已配置'}`,
+          `审批责任：${approvalName}`,
           approvalBlocked ? 'blocked' : 'approval',
-          'task'
+          'task',
+          approvalBlocked ? '当前受限' : '已配置'
         )
         graph.addEdge(roleNode, approvalNode, '承担')
         approvalKeys.add(normalizeText(item?.approval_key) || approvalName)

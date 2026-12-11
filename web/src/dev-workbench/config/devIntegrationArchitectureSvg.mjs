@@ -1,0 +1,146 @@
+import { DIAGRAM_NODE_FILLS } from '../../common/components/diagram/diagramSemantics.mjs'
+
+const escape = (value) => String(value).replace(/[&<>"']/gu, (character) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;',
+})[character])
+
+const nodeRoles = { source: 'source', inventory: 'record', quality: 'process', finance: 'result' }
+const nodeFills = Object.entries(nodeRoles).map(([tone, role]) => `
+  .ia-svg .ia-${tone} { --ia-fill: ${DIAGRAM_NODE_FILLS.light[role]}; }
+  :root[data-erp-theme='dark'] .ia-svg .ia-${tone} { --ia-fill: ${DIAGRAM_NODE_FILLS.dark[role]}; }`).join('')
+
+const svgStyle = `
+  .ia-svg { color: var(--integration-graph-text, #25302d); font-family: system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+  .ia-svg text { fill: currentColor; font-size: 13px; }
+  .ia-svg .ia-label { font-size: 14px; font-weight: 600; }
+  .ia-svg .ia-minor { font-size: 12px; }
+  .ia-svg .ia-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; }
+  ${nodeFills}
+  .ia-svg .ia-source { --ia-stroke: var(--integration-graph-blue-line, #95b0c5); }
+  .ia-svg .ia-inventory { --ia-stroke: var(--integration-graph-green-line, #a6c3b5); }
+  .ia-svg .ia-quality { --ia-stroke: var(--integration-graph-purple-line, #bbabcc); }
+  .ia-svg .ia-finance { --ia-stroke: var(--integration-graph-gold-line, #ccbb8a); }
+  .ia-svg .ia-lane { --ia-fill: var(--integration-graph-lane, #f0f5fb); --ia-stroke: var(--integration-graph-blue-line, #a8bccc); }
+  .ia-svg .ia-rect { fill: var(--ia-fill); stroke: var(--ia-stroke); }
+  .ia-svg .ia-group-title { font-weight: 600; fill: var(--integration-graph-muted, #3f514b); }
+  .ia-svg .ia-line { stroke: var(--integration-graph-line, #6d8078); stroke-width: 1.25; fill: none; }
+  .ia-svg .ia-life { stroke: var(--integration-graph-life, #aabbb6); stroke-width: 1; stroke-dasharray: 5 4; }
+  .ia-svg .ia-dashed { stroke-dasharray: 5 4; }
+  .ia-svg .ia-edge-quality .ia-line { stroke: var(--integration-graph-purple-line, #8f7aa6); }
+  .ia-svg .ia-edge-finance .ia-line { stroke: var(--integration-graph-gold-line, #a58f5e); }
+  .ia-svg .ia-badge { fill: var(--integration-graph-badge, #fff); stroke: var(--integration-graph-border, #d4dfdc); }
+  .ia-svg .ia-arrow { fill: var(--integration-graph-line, #6d8078); }
+  .ia-svg .ia-port { fill: var(--integration-graph-badge, #fff); stroke: var(--ia-stroke, #aabbb6); }
+  .ia-svg .ia-transaction { fill: var(--integration-graph-activation, #d8e8f7); stroke: var(--integration-graph-blue-line, #91a9c0); }
+  .ia-svg .ia-hit { fill: transparent; }
+  .ia-svg .ia-edge-hit { fill: none; stroke: transparent; stroke-width: 16; }
+  .ia-svg [data-architecture-item] { cursor: pointer; outline: none; }
+  .ia-svg [data-architecture-item]:focus-visible .ia-selectable,
+  .ia-svg [data-architecture-item][aria-pressed='true'] .ia-selectable { stroke: var(--integration-graph-active, #1b65ab); stroke-width: 2; }
+  .ia-svg [data-architecture-item]:hover .ia-hit,
+  .ia-svg [data-architecture-item]:focus-visible .ia-hit { fill: var(--integration-graph-hover, #b6d1e950); }
+  .ia-svg [data-architecture-item]:hover .ia-line,
+  .ia-svg [data-architecture-item]:focus-visible .ia-line { stroke-width: 2; }
+`
+
+function rect(x, y, width, height, className, radius = 0) {
+  return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" class="${className}"/>`
+}
+
+function text(x, y, label, className = '', anchor = 'start') {
+  return `<text x="${x}" y="${y}" text-anchor="${anchor}" class="${className}">${escape(label)}</text>`
+}
+
+function target(item, label, content, className = '', relation = false) {
+  const id = escape(item.key)
+  const relationMarker = relation ? ` data-architecture-relation="${id}"` : ''
+  return `<g role="button" tabindex="0" aria-label="${escape(label)}" aria-haspopup="dialog" class="${className}" data-architecture-item="${id}"${relationMarker}><title>${escape(label)}</title>${content}</g>`
+}
+
+function arrow(points, marker, className = '') {
+  const path = points.map(([x, y], index) => `${index ? 'L' : 'M'} ${x} ${y}`).join(' ')
+  return `<path d="${path}" class="ia-edge-hit"/><path d="${path}" marker-end="url(#${marker})" class="ia-line ia-selectable ${className}"/>`
+}
+
+function sequence(diagram, marker) {
+  const life = diagram.lanes.map(({ x, label }) => (
+    `<g class="ia-lane"><path d="M${x} 65 V 529" class="ia-life"/>${rect(x - 82, 23, 164, 40, 'ia-rect', 6)}${text(x, 48, label, '', 'middle')}</g>`
+  )).join('')
+  const transaction = diagram.activation
+  const activeX = diagram.lanes[transaction.lane].x
+  const activation = rect(activeX - 8, transaction.y, 16, transaction.end - transaction.y, 'ia-transaction')
+  const actions = diagram.messages.map((message) => {
+    const x1 = diagram.lanes[message.from].x
+    const x2 = diagram.lanes[message.to].x
+    const start = Math.min(x1, x2)
+    const contents = rect(start + 6, message.y - 24, Math.abs(x1 - x2) - 12, 20, 'ia-hit ia-selectable', 3) +
+      arrow([[x1, message.y], [x2, message.y]], marker, message.returned ? 'ia-dashed' : '') +
+      text(start + 16, message.y - 8, `${message.number} ${message.label}`)
+    return target(message, `${message.number} ${message.label}`, contents)
+  }).join('')
+  const outcomes = diagram.outcomes.map(({ title, copy, y }) => (
+    `<g class="ia-lane" data-architecture-outcome="${escape(title)}">${rect(936, y, 134, 43, 'ia-rect', 5)}${text(946, y + 16, title, 'ia-minor')}${text(946, y + 33, copy, 'ia-minor')}</g>`
+  )).join('')
+  return life + activation + actions + outcomes
+}
+
+function relation(diagram, item, marker) {
+  const from = diagram.nodes.find(({ key }) => key === item.from)
+  const to = diagram.nodes.find(({ key }) => key === item.to)
+  const [x, y] = item.route.at(-1)
+  const points = item.route.slice(0, -1)
+  const physical = diagram.key === 'entities'
+  const label = `${from.label} → ${to.label} · ${item.label}`
+  const badgeWidth = [...item.label].reduce((width, c) => width + (/\p{Script=Han}/u.test(c) ? 12 : 7), 14)
+  const badge = item.quiet ? '' : rect(x - badgeWidth / 2, y - 12, badgeWidth, 23, 'ia-badge ia-selectable', 6) + text(x, y + 4, item.label, 'ia-minor', 'middle')
+  const sockets = physical && !item.dashed ? [points[0], points.at(-1)]
+    .map(([px, py]) => `<circle cx="${px}" cy="${py}" r="4" class="ia-port"/>`).join('') : ''
+  const line = item.path
+    ? `<path d="${escape(item.path)}" class="ia-edge-hit"/><path d="${escape(item.path)}" marker-end="url(#${marker})" class="ia-line ia-selectable${item.dashed ? ' ia-dashed' : ''}"/>`
+    : arrow(points, marker, item.dashed ? 'ia-dashed' : '')
+  return target(item, label, line + sockets + badge, `ia-edge-${item.tone}`, true)
+}
+
+function entityCard(item) {
+  const { x, y, width, height } = item
+  const title = target(item, `${item.label}，查看详情`, `${rect(x, y, width, height, 'ia-rect ia-selectable', 2)
+    }<path d="M${x} ${y + 36} H${x + width}" class="ia-rect"/>${
+    text(x + width / 2, y + 24, item.label, 'ia-label', 'middle')}`)
+  const rows = item.visibleFields.map((field, index) => {
+    const ym = y + 51 + index * 23
+    const prefix = field.primary ? 'PK ' : field.foreign ? 'FK ' : ''
+    const value = `${prefix}${field.name} : ${field.type}${field.nullable ? '?' : ''}`
+    const description = `${item.label} ${field.name} ${field.type}，${field.nullable ? '可空' : '非空'}，查看字段`
+    return target({ key: `field:${item.key}.${field.name}` }, description, rect(x + 2, ym - 15, width - 4, 21, 'ia-hit ia-selectable', 2) + text(x + 12, ym, value, 'ia-code'))
+  }).join('')
+  return `<g class="ia-${item.tone}" data-architecture-entity="${item.key}">${title}${rows}</g>`
+}
+
+function lineageCard(item) {
+  const { x, y, width, height } = item
+  return target(item, `${item.label}，查看详情`, rect(x, y, width, height, 'ia-rect ia-selectable', 5) +
+    text(x + width / 2, y + 26, item.label, 'ia-label', 'middle') +
+    text(x + width / 2, y + 48, item.copy, 'ia-minor', 'middle'), `ia-${item.tone}`)
+}
+
+function systemCard(item) {
+  const { x, y, width, height } = item
+  const right = x + width
+  const bottom = y + height
+  const shape = item.shape === 'cylinder' ? (
+    `<path d="M${x} ${y + 8} C${x} ${y - 8} ${right} ${y - 8} ${right} ${y + 8} V${bottom - 8} C${right} ${bottom + 8} ${x} ${bottom + 8} ${x} ${bottom - 8} Z" class="ia-rect ia-selectable"/>` +
+    `<path d="M${x} ${y + 8} C${x} ${y + 24} ${right} ${y + 24} ${right} ${y + 8}" class="ia-line"/>`
+  ) : rect(x, y, width, height, 'ia-rect ia-selectable', 5)
+  return target(item, `${item.label}，查看详情`, shape + text(x + width / 2, y + height / 2 + 5, item.label, 'ia-label', 'middle'), `ia-${item.tone}`)
+}
+
+export function renderIntegrationArchitectureSvg(diagram) {
+  const marker = `integration-${diagram.key}-arrow`
+  const definitions = `<defs><marker id="${marker}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L8 4 L0 8 Z" class="ia-arrow"/></marker></defs>`
+  const groups = (diagram.groups || []).map((group) => `<g class="ia-${group.tone}" data-architecture-group="${escape(group.label)}">${rect(group.x, group.y, group.width, group.height, 'ia-rect', 3)}${text(group.x + 12, group.y + 22, group.label, 'ia-group-title')}</g>`).join('')
+  const edges = (diagram.relations || []).map((item) => relation(diagram, item, marker)).join('')
+  const card = diagram.kind === 'system' ? systemCard : diagram.key === 'entities' ? entityCard : lineageCard
+  const shapes = diagram.messages ? sequence(diagram, marker) : diagram.nodes.map(card).join('')
+  const contents = diagram.offset ? `<g transform="translate(${diagram.offset} ${diagram.offset})">${groups}${edges}${shapes}</g>` : groups + edges + shapes
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="ia-svg" role="group" aria-label="${escape(diagram.title)}图" viewBox="0 0 ${diagram.width} ${diagram.height}" width="${diagram.width}" height="${diagram.height}"><title>${escape(diagram.title)}</title><desc>${escape(diagram.legend)}</desc>${definitions}<style>${svgStyle}</style>${contents}</svg>`
+}

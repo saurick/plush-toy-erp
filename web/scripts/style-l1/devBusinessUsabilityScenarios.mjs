@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+
 export function createDevBusinessUsabilityScenarios({
   assert,
   assertNoHorizontalOverflow,
@@ -9,31 +11,41 @@ export function createDevBusinessUsabilityScenarios({
       path: '/__dev/business-usability?status=unknown&role=unknown&legacy=1',
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
-        await expectHeading(page, '页面说明检查')
+        await expectHeading(page, '文档与规范')
         await page.waitForURL((url) => url.search === '')
-        assert.match(
-          await page
-            .locator('.erp-dev-workspace-nav__route[href="/__dev/quality"]')
-            .getAttribute('class'),
-          /erp-dev-workspace-nav__route--context/u,
-          '页面说明检查应归属测试验证'
-        )
-        assert.equal(
-          await page
-            .locator(
-              '.erp-dev-workspace-nav__secondary-route[href="/__dev/business-usability"]'
-            )
-            .count(),
-          0,
-          '辅助检查通过测试执行进入，不再占据常驻导航'
-        )
+        const engineering = page.getByRole('tablist', { name: '工程规范内容' })
+        const resultsTab = engineering.getByRole('tab', { name: '说明检查结果', exact: true })
+        assert.equal(await resultsTab.getAttribute('aria-selected'), 'true')
+        const manualSummary = page.getByRole('region', { name: '人工核对摘要' })
+        assert.deepEqual(await manualSummary.locator('dd').allTextContents(), ['8', '0', '8'])
+        const manualResults = page.getByRole('region', { name: '人工核对结果' })
+        const identity = page.getByRole('region', { name: '记录身份' })
+        await identity.getByText('尚无记录', { exact: true }).waitFor()
+        await engineering.getByRole('tab', { name: '页面说明检查', exact: true }).click()
+        const scope = page.getByRole('region', { name: '页面说明检查范围' })
+        const checklist = scope.getByRole('checkbox')
+        const firstCheck = scope.getByRole('checkbox', { name: '页面目标清晰 已人工核对' })
+        await firstCheck.waitFor()
+        assert.equal(await checklist.count(), 8)
+        await firstCheck.check()
+        await scope.getByRole('link', { name: '查看检查结果', exact: true }).click()
+        await manualResults.getByRole('row', { name: /页面目标清晰.*已人工核对/u }).waitFor()
+        assert.deepEqual(await manualSummary.locator('dd').allTextContents(), ['8', '1', '7'])
+        await page.reload()
+        await manualResults.getByRole('row', { name: /页面目标清晰.*已人工核对/u }).waitFor()
+        const modifiedAt = await identity.locator('time').getAttribute('datetime')
+        const [download] = await Promise.all([
+          page.waitForEvent('download'),
+          identity.getByRole('button', { name: '导出检查记录', exact: true }).click(),
+        ])
+        assert.equal(download.suggestedFilename(), '页面说明检查记录.json')
+        const record = JSON.parse(await readFile(await download.path(), 'utf8'))
+        assert.equal(record.recordType, 'manual_design_review')
+        assert.equal(record.updatedAt, modifiedAt)
+        assert.deepEqual(record.summary, { total: 8, checked: 1, pending: 7 })
+        assert.deepEqual(record.items.filter((item) => item.checked).map((item) => item.label), ['页面目标清晰'])
         await page
-          .locator('.erp-dev-business-usability-boundary > summary')
-          .click()
-        await page
-          .getByText('推荐岗位不是权限，覆盖状态也不是客户验收。', {
-            exact: true,
-          })
+          .getByText('覆盖状态反映页面说明是否齐全。推荐岗位来自岗位帮助，实际操作以权限为准，客户验收以验收回执为准。', { exact: true })
           .waitFor()
         assert.equal(
           await page.locator('.erp-dev-environment-evidence').count(),
@@ -99,6 +111,13 @@ export function createDevBusinessUsabilityScenarios({
         await search.fill('可用量')
         await search.press('Enter')
         await page.getByText('当前显示 1 个页面', { exact: true }).waitFor()
+        await manualResults.getByRole('link', { name: '返回检查范围', exact: true }).click()
+        assert.equal(await firstCheck.isChecked(), true)
+        await firstCheck.uncheck()
+        await scope.getByRole('link', { name: '查看检查结果', exact: true }).click()
+        await manualResults.getByRole('row', { name: /页面目标清晰.*待核对/u }).waitFor()
+        assert.deepEqual(await manualSummary.locator('dd').allTextContents(), ['8', '0', '8'])
+        assert.equal(new URL(page.url()).searchParams.get('q'), '可用量')
         assert.equal(
           await page
             .locator(
@@ -124,6 +143,13 @@ export function createDevBusinessUsabilityScenarios({
         await assertNoHorizontalOverflow(page, '工作台分页翻页、筛选与空结果恢复')
         assert.equal(await page.getByRole('link', { name: '工作中心设计说明', exact: true }).count(), 0, '说明覆盖清单沿用常驻目录，不重复提供跨页入口')
         assert.equal(await table.getByRole('columnheader', { name: '岗位帮助推荐', exact: true }).count(), 1, '只读清单保留岗位帮助的实际来源')
+
+        await page.setViewportSize({ width: 390, height: 844 })
+        await assertNoHorizontalOverflow(page, '窄屏说明检查结果')
+        await manualResults.getByRole('link', { name: '返回检查范围', exact: true }).click()
+        await firstCheck.check()
+        await assertNoHorizontalOverflow(page, '窄屏页面说明检查')
+        assert(await scope.locator('.ant-table-content').evaluate((element) => element.scrollWidth <= element.clientWidth), '窄屏同时显示检查项、标准与勾选状态')
       },
     },
   ]

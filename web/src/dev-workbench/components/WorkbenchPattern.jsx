@@ -108,9 +108,9 @@ export function WorkbenchToolbar({
   )
 }
 
-export function WorkbenchFacts({ items, className = '', ...props }) {
+export function WorkbenchFacts({ items, className = '', layout, ...props }) {
   return (
-    <dl {...props} className={`erp-workbench-facts ${className}`}>
+    <dl {...props} data-layout={layout} className={`erp-workbench-facts ${className}`}>
       {items.map(({ key, label, value }) => (
         <div key={key || label}>
           <dt>{label}</dt>

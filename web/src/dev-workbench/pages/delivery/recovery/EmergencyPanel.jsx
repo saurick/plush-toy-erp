@@ -1,4 +1,3 @@
-import { SafetyCertificateOutlined } from '@ant-design/icons'
 import { Button, Typography } from 'antd'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
@@ -66,8 +65,7 @@ export function EmergencyPanel({
       className="erp-dev-recovery-support"
     >
       <WorkbenchSection
-        flat
-        title="应急检查清单"
+        title="选择故障现象"
         tools={(
           <>
             <AppSelect
@@ -80,17 +78,16 @@ export function EmergencyPanel({
             <Button onClick={download}>导出检查清单</Button>
           </>
         )}
-      >
+      />
+      <WorkbenchSection title={`${scenario.label} · 应急检查清单`} className="erp-dev-recovery-emergency__content">
         <ol>{scenario.checks.map((check) => <li key={check}>{check}</li>)}</ol>
         <DevSourceReference path={INCIDENT_RUNBOOK} label="正式故障处理指引" />
       </WorkbenchSection>
-      <section className="erp-dev-recovery-emergency">
-        <h2>疑似入侵或勒索时的处置</h2>
-        <div className="erp-dev-recovery-emergency__content">
-          <DeliveryTaskPath
-            columns={2}
-            ariaLabel="安全事件处置顺序"
-            items={[
+      <WorkbenchSection title="疑似入侵或勒索时的处置">
+        <DeliveryTaskPath
+          columns={2}
+          ariaLabel="安全事件处置顺序"
+          items={[
               {
                 title: '保全证据与隔离',
                 description:
@@ -111,27 +108,21 @@ export function EmergencyPanel({
                   '核对丢失数据、漏洞修复与业务入口，批准恢复方案后再切回。',
               },
             ]}
-          />
-        </div>
-      </section>
+        />
+      </WorkbenchSection>
 
-      <section className="erp-dev-reading-section erp-dev-recovery-emergency">
-        <h3>
-          <SafetyCertificateOutlined aria-hidden="true" /> AI 不可用时的应急接管
-        </h3>
-        <div className="erp-dev-recovery-emergency__content">
-          <Paragraph>
-            继续使用 clean exact SHA、GitLab
-            CI、不可变版本、固定目标和结果读回；不复制容易漂移的命令清单。
-          </Paragraph>
-          <Paragraph type="secondary">
-            新服务器必须先登记目标。禁止对当前试用或正式环境临时注入故障。
-          </Paragraph>
-          <Paragraph type="secondary">
-            演练结果须有正式回执；普通成功部署不自动算作演练。
-          </Paragraph>
-        </div>
-      </section>
+      <WorkbenchSection title="AI 不可用时的应急接管" className="erp-dev-recovery-emergency__content">
+        <Paragraph>
+          继续使用 clean exact SHA、GitLab
+          CI、不可变版本、固定目标和结果读回；不复制容易漂移的命令清单。
+        </Paragraph>
+        <Paragraph type="secondary">
+          新服务器必须先登记目标。禁止对当前试用或正式环境临时注入故障。
+        </Paragraph>
+        <Paragraph type="secondary">
+          演练结果须有正式回执；普通成功部署不自动算作演练。
+        </Paragraph>
+      </WorkbenchSection>
     </section>
   )
 }

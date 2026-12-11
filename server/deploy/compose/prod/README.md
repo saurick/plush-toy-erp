@@ -1,29 +1,30 @@
 # Compose 部署说明
 
-本目录是仓库内唯一的单宿主机 Compose 部署真源：
-
-- `compose.yml`：PostgreSQL、SeaweedFS 私有对象存储、Jaeger、业务服务与单一 Web 入口。
-- `jaeger-v2.yml`：Jaeger v2 的 OTLP / Jaeger / Zipkin 接收、Badger 持久 Trace 存储、查询 UI、健康端点与外部 Prometheus 查询配置。
-- `compose.demo-133.yml`：`demo-133` 的固定 Compose project 覆盖。
-- `compose.customer-test-133.yml`：`customer-test-133` 的固定 Compose project 覆盖。
-- `compose.production-133.yml`：正式目标的固定 Compose project 覆盖，仓库定义不代表已部署。
-- `compose.observability.yml` 与 `observability/`：独立的 Alloy / Loki / Grafana 日志工作台；启动、范围、保留和恢复见[集中日志接入与运维](../../../../docs/observability/集中日志接入与运维.md)。业务 Compose 不自动启动这套服务。
-- `.env.example`：运行环境变量示例，不保存真实凭据。
-- `migrate_online.sh`：按登记目标执行受控 Atlas migration，并在附件外置维护窗口完成导出与校验。
-- `attachment_raid_preflight.sh`：只读检查附件目录实际使用指定本机 RAID5 挂载。
-- `validate_target_compose_override.sh`：预检、迁移和管理员初始化共用的只读 override 合同；生产仅允许两个私有 `/28` IPAM 网络，其余目标仅允许登记 project 名称，CIDR 数值只保留在 Compose 文件。
-
-仓库登记 demo、test 和 production 三个固定目标；现有服务是否运行以实时读回为准。生产首次部署和开入口必须另有明确授权；根域跳转不会启用生产目标。`admin.yoyoosun.net` 不属于任何登记环境。
+按唯一生产 Compose 与登记目标运行。演示、客户测试和生产的用途、身份与数据边界各自核对。
 
 ## 目标矩阵
 
+<!-- dev-docs:overview -->
+
+| 目标 | 业务用途 |
+| --- | --- |
+| 演示 | 项目方造数、演练、培训与回归。允许受控重建。 |
+| 甲方测试 | 甲方测试与验收。普通部署保留数据，需要时独立重建。 |
+| 生产 | 正式业务。仓库支持不代表已启用。 |
+
+### 技术身份与端口
+
 所有精确身份以 [`scripts/deploy/deployment-targets.json`](../../../../scripts/deploy/deployment-targets.json) 为唯一真源，浏览器或命令行不能临时覆盖。
 
-| target              | 业务用途                                         | 公网入口            | Compose project         | 数据库                       | PostgreSQL / API / Web |
-| --- | --- | --- | --- | --- | --- |
-| `demo-133`          | 项目方造数、演练、培训与回归；允许受控重建       | `demo.yoyoosun.net` | `plush-toy-erp-demo-v1` | `plush_erp_demo_v1`          | `55436 / 8325 / 5195`  |
-| `customer-test-133` | 甲方测试与验收；普通部署保留数据，需要时独立重建 | `test.yoyoosun.net` | `plush-toy-erp-test-v1` | `plush_erp_customer_test_v1` | `55437 / 8335 / 5205`  |
-| `production-133` | 正式业务；仓库支持不代表已启用 | `erp.yoyoosun.net` | `plush-toy-erp-production` | `plush_erp_production` | `55438 / 8345 / 5215` |
+| 登记项 | 演示 | 甲方测试 | 生产 |
+| --- | --- | --- | --- |
+| `target` | `demo-133` | `customer-test-133` | `production-133` |
+| 公网入口 | `demo.yoyoosun.net` | `test.yoyoosun.net` | `erp.yoyoosun.net` |
+| Compose project | `plush-toy-erp-demo-v1` | `plush-toy-erp-test-v1` | `plush-toy-erp-production` |
+| 数据库 | `plush_erp_demo_v1` | `plush_erp_customer_test_v1` | `plush_erp_production` |
+| PostgreSQL 端口 | `55436` | `55437` | `55438` |
+| API 端口 | `8325` | `8335` | `8345` |
+| Web 端口 | `5195` | `5205` | `5215` |
 
 同批交付使用同一不可变 release digest，三个环境，但数据库、上传、Compose project、端口、runtime env、数据目录、migration 锁、备份、回滚点、operation 与 smoke 必须完全独立。demo 造数不能进入 test；test 的普通 promotion 不执行 rebuild 或 seed，保留全部既有数据；显式重建或清理不能影响 demo。
 
@@ -31,11 +32,26 @@ Jaeger 只发布 `jaeger-v2.yml` 实际启用的 OTLP、Jaeger、Zipkin 与查�
 
 `customer-trial-133` 仍是 demo 内部模拟数据合同的 target key，不是独立部署环境。它只能在 `demo-133` 的受控数据准备链中使用。
 
+本目录是仓库内唯一的单宿主机 Compose 部署真源：
+
+- `compose.yml`：PostgreSQL、SeaweedFS 私有对象存储、Jaeger、业务服务与单一 Web 入口。
+- `jaeger-v2.yml`：Jaeger v2 的 OTLP / Jaeger / Zipkin 接收、Badger 持久 Trace 存储、查询 UI、健康端点与外部 Prometheus 查询配置。
+- `compose.demo-133.yml`：`demo-133` 的固定 Compose project 覆盖。
+- `compose.customer-test-133.yml`：`customer-test-133` 的固定 Compose project 覆盖。
+- `compose.production-133.yml`：正式目标的固定 Compose project 覆盖，仓库定义不代表已部署。
+- `compose.observability.yml` 与 `observability/`：独立的 Alloy / Loki / Grafana 日志工作台；启动、范围、保留和恢复见[集中日志接入与运维](../../../../docs/engineering/observability/集中日志接入与运维.md)。业务 Compose 不自动启动这套服务。
+- `.env.example`：运行环境变量示例，不保存真实凭据。
+- `migrate_online.sh`：按登记目标执行受控 Atlas migration，并在附件外置维护窗口完成导出与校验。
+- `attachment_raid_preflight.sh`：只读检查附件目录实际使用指定本机 RAID5 挂载。
+- `validate_target_compose_override.sh`：预检、迁移和管理员初始化共用的只读 override 合同；生产仅允许两个私有 `/28` IPAM 网络，其余目标仅允许登记 project 名称，CIDR 数值只保留在 Compose 文件。
+
+仓库登记 demo、test 和 production 三个固定目标；现有服务是否运行以实时读回为准。生产首次部署和开入口必须另有明确授权；根域跳转不会启用生产目标。`admin.yoyoosun.net` 不属于任何登记环境。
+
 ## Trace 保留与资源 / Trace Retention
 
 业务请求默认使用 `TRACE_RATIO=0.1`；`ParentBased` 保留已有父链路的采样决定。后台 ProcessRuntime 对账根 Trace 至多采样 10%，无父上下文的 health / ready / runtime identity 探针不导出，SQL 仅跟随有效操作上下文。比例采样不保证所有失败都有 Trace，完成日志、错误指标与数据库审计保持各自合同。
 
-开发业务请求默认全采样，配置真源和接入范围见[服务端观测说明](../../../../docs/observability/日志链路追踪与审计.md)。
+开发业务请求默认全采样，配置真源和接入范围见[服务端观测说明](../../../../docs/engineering/observability/日志链路追踪与审计.md)。
 
 Jaeger 使用每个 Compose project 独立的 `jaeger-data` named volume，挂载到镜像的可写 `/tmp`，Badger key / value 数据位于 `/tmp/badger/`，以镜像非 root 用户运行。Trace TTL 为 `168h`，重建容器和普通停止保留历史；不得在停用、升级或回滚时删除 volume。TTL 限制可查询跨度，实际磁盘回收由存储清理完成，磁盘容量仍需主机监控。
 
@@ -109,7 +125,7 @@ APP_ADMIN_PASSWORD='<ephemeral-secret>' \
 
 该重建的恢复检查只证明 PostgreSQL，不自动切换附件 bucket，也不证明附件已恢复。需要成套恢复保证时，按[备份恢复手册](../../../../deployments/yoyoosun/runbooks/04-backup-restore.md)对同批 PG 与全部登记附件完成隔离恢复、对象校验和临时资源清理，单独保留回执。
 
-fresh demo 须按[全页面试用验收数据](../../../../docs/engineering/全页面试用验收数据.md#全页面试用验收数据)先用临时管理员准备完整 formal 岗位账号，再激活客户配置、bootstrap core、轮换凭据，并按显式来源规模执行 runner；这些步骤不属于普通 promotion 的隐含阶段。
+fresh demo 须按[全页面试用验收数据](../../../../docs/engineering/testing/全页面试用验收数据.md#全页面试用验收数据)先用临时管理员准备完整 formal 岗位账号，再激活客户配置、bootstrap core、轮换凭据，并按显式来源规模执行 runner；这些步骤不属于普通 promotion 的隐含阶段。
 
 ## customer-test 干净基线
 

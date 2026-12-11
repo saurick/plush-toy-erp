@@ -410,7 +410,7 @@ test("trial account RBAC docs keep preflight and real evidence boundary", () => 
     [
       "automation test strategy",
       readFileSync(
-        path.join(repoRoot, "docs/product/自动化测试策略.md"),
+        path.join(repoRoot, "docs/engineering/testing/自动化测试策略.md"),
         "utf8",
       ),
     ],

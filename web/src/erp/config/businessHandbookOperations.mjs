@@ -485,7 +485,7 @@ export const BUSINESS_HANDBOOK_OPERATIONS = {
       ],
       [
         '确认材料入库',
-        '确认当前合格且尚未入库的明细，同单待检或拒收行继续保留，已入库行不重复确认。每行都已入库或完成拒收处置后才交财务按实际入库来源生成应付；缺价先由采购补齐。',
+        '仓库确认收货单，系统只过账合格或获让步接收且尚未入库的可办行。同单待检、拒收未处置的行留原单继续办理。每行已入库或完成拒收处置且整单有实际入库后，财务按正式来源生成应付草稿。缺价先由采购补齐。',
       ],
       [
         '拒收、退货与调整',
@@ -1010,6 +1010,9 @@ export const BUSINESS_HANDBOOK_OPERATIONS = {
   },
   payables: {
     sources: [
+      'web/src/erp/pages/PurchaseReceiptsPage.jsx',
+      'web/src/erp/components/outsourcing-orders/OutsourcingReturnRecordsModal.jsx',
+      'web/src/erp/components/outsourcing-orders/useOutsourcingSourceFacts.jsx',
       'web/src/erp/pages/OperationalFactsPage.jsx',
       'web/src/erp/components/finance/FinanceBusinessSourceModal.jsx',
       'web/src/erp/components/finance/FinanceWorkspace.jsx',
@@ -1017,11 +1020,11 @@ export const BUSINESS_HANDBOOK_OPERATIONS = {
       'web/src/erp/components/finance/FinanceSourceAdjustmentsPanel.jsx',
     ],
     before:
-      '准备已过账采购入库，或已过账且完成合格 / 允许让步质检的委外回货；确认本笔应付尚未重复生成。',
+      '先核对来源条件和已有应付。生成与确认须有应付确认权限，查阅原单据须有相应读取权限。',
     fields: [
       [
         '来源与往来方',
-        '核对采购入库或委外回货来源、供应商 / 加工厂、币种和金额，不用采购合同批准代替实际来源。',
+        '核对原单据编号、供应商或加工厂及系统带出的币种和金额。工序委外的发生时间取最后一批有效工序的验收完成时间。',
       ],
       [
         '付款条件与余额',
@@ -1031,18 +1034,26 @@ export const BUSINESS_HANDBOOK_OPERATIONS = {
     actions: [
       [
         '生成与确认',
-        '选择符合条件的来源生成应付草稿，核对业务编号、发生时间和金额后使用“确认应付账款”。',
+        '在对应来源生成草稿，到应付管理核对业务编号、发生时间和金额，再点“确认应付账款”过账。',
       ],
       [
         '付款与更正',
         '真实付款在“收付款与核销”登记并核销；“账款调整”查询完整调整记录、登记红冲或冲回。“采购待调整”确认已过账退货或入库数量变化形成的应付差额。',
       ],
-      ['取消', '按状态与依赖检查取消，不抹掉原入库、回货或已发生的实际付款。'],
+      ['取消', '按状态和关联记录检查取消，保留原入库、委外回货或合同及实际付款。'],
     ],
     problems: [
       [
-        '委外回货不可选',
-        '核对已过账状态、本次质检是否合格 / 允许让步及该来源是否已被使用。',
+        '采购入库不能生成应付',
+        '检查收货单还有没有未入库或未完成拒收处置的行，并确认有实际入库。',
+      ],
+      [
+        '普通委外回货不可选',
+        '核对回货过账、有效质检结论和已有应付。',
+      ],
+      [
+        '工序委外合同不能生成应付',
+        '核对关联工序的验收和履约数量、冻结合同金额，以及该合同或回货是否已有有效应付。',
       ],
       [
         '账期或金额空白',

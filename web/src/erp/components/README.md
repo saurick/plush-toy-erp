@@ -2,15 +2,9 @@
 
 本文是 `web/src/erp/components/` 的目录入口。前端整体结构、登录、主题和构建说明仍先看 [web/README.md](../../../README.md)；业务对象、状态和事实边界仍以当前代码、后端 usecase、JSON-RPC、正式产品 / 架构文档和测试为准。
 
-新增或调整组件时，先按[组件复用与使用入口](../../../../docs/engineering/前端实现与交互约定.md#组件复用与使用入口--shared-component-entrypoints)核对当前任务的正式入口、已有封装与允许底层使用的边界，再阅读本目录职责与对应实现。
-
-空提示使用通用层的 [`AppEmpty`](../../common/components/empty/AppEmpty.jsx)；业务明细通过 `BusinessLineItemsEmpty` 选用文本规格，详情、来源选择与工作台沿用同一呈现入口。规格见[空提示与读取反馈](../../../../docs/product/ui-design/交互设计说明.md#empty-states)。
-
-## 目录职责
-
-`web/src/erp/components/` 放 ERP 桌面后台的共享壳层、业务列表组件、领域表单 / 列配置、打印工作台和 Workflow 动作抽屉。组件负责展示、收集输入、调用既有 action 或 hook；不在前端补造库存、出货、质检、财务或 Workflow 事实。
-
 ## 主要分组
+
+<!-- dev-docs:overview -->
 
 | 分组             | 典型路径                                                                       | 职责                                                           |
 | ---------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------- |
@@ -39,6 +33,14 @@
 | Workflow 展示与动作 | `workflow/*` | 任务动作抽屉、提交前解释合同消费；`WorkflowTaskIdentity.jsx` 及其 `WorkflowTaskAssociation` 共用关联区、无关联语义占位、按种类计数与完整清单；`WorkflowTaskTiming.jsx` 与 `workflowTaskTiming.mjs` 统一有值、缺失和无效时间；列表、日历、详情、回执、关联任务和复制摘要保留适用的核心缺值提示；`WorkflowTaskCurrentSummary.jsx` 供电脑和手机共用当前责任、原因与时间摘要，当前责任优先呈现，前序步骤及记录默认展开并保留手动收起；`WorkflowTaskCalendar.jsx` 供两端共用待办月历与任务结果，电脑端“任务截止”筛选和日历共用 [`useWorkflowTaskCalendarData`](../hooks/useWorkflowTaskCalendarData.js) 读取的服务端统计 |
 | 进度总览与详情 | `business-visualizations/ProgressCompactContent.jsx`、`BusinessProgressDrawer.jsx` | 桌面与手机共用单据身份、快照交期、实际数量及当前关注；完整环节和图片按需下钻 |
 
+新增或调整组件时，先按[组件复用与使用入口](../../../../docs/engineering/前端实现与交互约定.md#组件复用与使用入口--shared-component-entrypoints)核对当前任务的正式入口、已有封装与允许底层使用的边界，再阅读本目录职责与对应实现。
+
+空提示使用通用层的 [`AppEmpty`](../../common/components/empty/AppEmpty.jsx)；业务明细通过 `BusinessLineItemsEmpty` 选用文本规格，详情、来源选择与工作台沿用同一呈现入口。规格见[空提示与读取反馈](../../../../docs/design/ui-design/交互设计说明.md#empty-states)。
+
+## 目录职责
+
+`web/src/erp/components/` 放 ERP 桌面后台的共享壳层、业务列表组件、领域表单 / 列配置、打印工作台和 Workflow 动作抽屉。组件负责展示、收集输入、调用既有 action 或 hook；不在前端补造库存、出货、质检、财务或 Workflow 事实。
+
 ## 边界
 
 - 共享组件改动默认按影响面评估：触达 `business-list/*`、`ERPLayout.jsx`、打印壳或通用状态展示时，至少检查受影响页面和 `style:l1` 场景。
@@ -56,7 +58,7 @@
 
 ### 明细分组与滚动
 
-- `BusinessLineItemsTable` 保持同一表头与滚动区域；`BusinessLineItemGroupHeading` 统一提供整条标题点击、箭头状态及键盘展开收起，保留标题内图片预览的独立操作。出货页用它归组相邻产品身份，`BusinessLineItemRow` 仍逐条维护字段、序号与浮层焦点，不改变 `Form.List` 的顺序和 key。业务归组适用范围见[编辑页归组](../../../../docs/product/ui-design/交互设计说明.md#editor-line-grouping)。
+- `BusinessLineItemsTable` 保持同一表头与滚动区域；`BusinessLineItemGroupHeading` 统一提供整条标题点击、箭头状态及键盘展开收起，保留标题内图片预览的独立操作。出货页用它归组相邻产品身份，`BusinessLineItemRow` 仍逐条维护字段、序号与浮层焦点，不改变 `Form.List` 的顺序和 key。业务归组适用范围见[编辑页归组](../../../../docs/design/ui-design/交互设计说明.md#editor-line-grouping)。
 - 明细标题、组数、批量展开、横向查看和来源操作统一交给 `BusinessLineItemsHeader`；`BusinessGroupedLineItems` 通过 `title`、`headerActions` 接入，BOM 与采购到货保留自身字段结构并复用同一标题组件。滚动入口仅挂入所属明细工具栏，布局与恢复合同见[明细录入](../../../../docs/engineering/前端实现与交互约定.md#明细录入)。
 - 明细与底栏直接放在 `BusinessFormSection` 正文时，由 `businessFormSections.css` 统一提供单列布局；底栏间距与已有容器的复用边界见同一[明细录入合同](../../../../docs/engineering/前端实现与交互约定.md#明细录入)。
 - 非 BOM 明细通过 `business-list/BusinessLineEditor.jsx` 提供独立 form 范围的单行选择及顶部操作槽，`BusinessLineEditorRowControls` 将原按钮投射到该槽，保持权限、确认与回调；`actions` 只放行操作，业务字段留在 `cells` 或资料区。桌面选择与输入焦点分开，切换选中对象会重建动作浮层而不重建业务字段；手机与窄区域保留就近操作。`BusinessCompactFieldTable` 用列的 `actions: true` 标记操作列，宽区域不再显示该列；固定来源无动作时不增加选择。多个来源表可用 `scrollControlsInToolbar` 共用顶部横向查看入口，`stickyHeader` 单独决定是否吸顶列名。
@@ -98,8 +100,8 @@
 - 任务来源资料共用 `business-list/BusinessRecordDetails.jsx`。`taskDetailRole` 将单据身份、状态和图片分组，`taskDetailOrder` 排列其他字段。确认来源和显示单号都相同后，单号由任务摘要展示。`taskDetailValue` 可提供概况未覆盖的单据产品资料，图集通过共享单据类型和单据 ID 核对来源。字段和内容左右对应，容器宽度决定每行显示几组。复制、图片预览和业务入口沿用原实现。普通选填空值省略，来源列的 `taskDetailEmptyValue(record)` 在真实缺值时返回提示、已有原因和 `tone`，有值时返回 `null`。缺值使用同字号、中等字重的原位文字，需补齐或确认用深橙色，暂未生成和历史未记录用灰色。详见[前端实现约定](../../../../docs/engineering/前端实现与交互约定.md)。
 - 列配置、表单默认值、来源选择、导出 / 打印字段涉及业务字段链路时，必须检查新建、编辑、切换来源、清空来源、列表、详情、打印 / 导出和旧数据回补路径。
 - 打印组件只负责预览和模板渲染；打印留档、合同事实、采购 / 委外 / 出货 / 财务状态仍由后端和正式文档定义。
-- 打印模板与 Excel 格式图示共用 [`DocumentGuide.jsx`](DocumentGuide.jsx) 的编号、范围线、短引线和点击联动；可选 `summary` 展示在说明列顶部。打印中心将模板名与缩放工具条合为一行，启用 `fill`，默认按可用宽高适合整页，提供 25%–150% 页内缩放、比例显示与自动适配恢复，放大后只滚动纸面区域，切换模板保留缩放模式；纸面上下留白各 16px，窄屏说明移到下方，其他图示保持自然布局与原有留白。几何测量与窄图编号避让由 [`documentGuideGeometry.mjs`](documentGuideGeometry.mjs) 维护，标注样式只在 `documentGuide.css` 定义。边界见[图示标注规则](../../../../docs/engineering/可视化表达规范.md#验证与维护--validation)。
-- 合同条款共用 `print/ContractClauseTools.jsx`，支持分组增删、名称编辑与排序，以及组内条目操作；分组名称的左侧和纸面入口写入同一份有序草稿。明细和工程行共用 `PrintWorkspaceTools.jsx` 的调序与清空工具。结构操作只修改窗口草稿，清空保留条目，删除才移除条目；空组标题及编号规则见[打印字段与编辑清单](../../../../docs/打印模板字段与编辑行为清单.md#条目编辑)。工具和留白导航不进入纸面输出。
+- 打印模板与 Excel 格式图示共用 [`DocumentGuide.jsx`](DocumentGuide.jsx) 的编号、范围线、短引线和点击联动；可选 `summary` 展示在说明列顶部。打印中心将模板名与缩放工具条合为一行，启用 `fill`，默认按可用宽高适合整页，提供 25%–150% 页内缩放、比例显示与自动适配恢复，放大后只滚动纸面区域，切换模板保留缩放模式；纸面上下留白各 16px，窄屏说明移到下方，其他图示保持自然布局与原有留白。几何测量与窄图编号避让由 [`documentGuideGeometry.mjs`](documentGuideGeometry.mjs) 维护，标注样式只在 `documentGuide.css` 定义。边界见[图示标注规则](../../../../docs/design/可视化表达规范.md#验证与维护--validation)。
+- 合同条款共用 `print/ContractClauseTools.jsx`，支持分组增删、名称编辑与排序，以及组内条目操作；分组名称的左侧和纸面入口写入同一份有序草稿。明细和工程行共用 `PrintWorkspaceTools.jsx` 的调序与清空工具。结构操作只修改窗口草稿，清空保留条目，删除才移除条目；空组标题及编号规则见[打印字段与编辑清单](../../../../docs/design/打印模板字段与编辑行为清单.md#条目编辑)。工具和留白导航不进入纸面输出。
 - Workflow 组件只消费 `explain_action_access`、`explain_task_assignment` 和受控 action API；不能重新直连 raw workflow 写入口或把 task done 当成 Fact posted。
 
 ## 展示说明的按需查看
@@ -108,7 +110,7 @@
 
 自定义说明通过 `renderContent(closeHelp)` 复用相同的 ⓘ、悬停、键盘和点按行为。关闭动作调用 `closeHelp` 并回到 ⓘ。任务详情的 [WorkflowTaskScopeHelp](workflow/WorkflowTaskScopeHelp.jsx) 分别说明本次流程、任务进度和处理记录的范围。整单说明用短文介绍阶段和可见范围，记录说明用范围图展示两档记录。进度区的 ⓘ 紧跟标题，流程和任务进度保持各自入口。
 
-[WorkflowTaskInformation](workflow/WorkflowTaskInformation.jsx) 在电脑抽屉和手机详情中从任务概况开始排布正文，已确认无关联的分区在标题旁显示对应状态。两端共用 [WorkflowTaskHandlingChain](workflow/WorkflowTaskHandlingChain.jsx)。[WorkflowBusinessChain](workflow/WorkflowBusinessChain.jsx) 将关联任务和所选单据的任务按 ID 合并，保留两路读取状态。默认展开本任务所在阶段，其他阶段保留状态数量。展开的阶段、其他任务、历史及岗位资料可在关联任务返回后继续查看。组件样例从[整页任务场景](../../../../docs/product/ui-design/README.md#task-fulfillment)进入。
+[WorkflowTaskInformation](workflow/WorkflowTaskInformation.jsx) 在电脑抽屉和手机详情中从任务概况开始排布正文，已确认无关联的分区在标题旁显示对应状态。两端共用 [WorkflowTaskHandlingChain](workflow/WorkflowTaskHandlingChain.jsx)。[WorkflowBusinessChain](workflow/WorkflowBusinessChain.jsx) 将关联任务和所选单据的任务按 ID 合并，保留两路读取状态。默认展开本任务所在阶段，其他阶段保留状态数量。展开的阶段、其他任务、历史及岗位资料可在关联任务返回后继续查看。组件样例从[整页任务场景](../../../../docs/design/ui-design/README.md#task-fulfillment)进入。
 
 采购明细通过 `BusinessLineItemsSection.headerActions` 复用现有标题操作区；原手工添加、页脚统计和其他调用方的标题内容保持原合同。
 
@@ -136,11 +138,6 @@ STYLE_L1_SCENARIOS=business-core-pages-desktop pnpm --dir web style:l1
 
 ## 页面职责拆分
 
-- `help/HelpScenarioContent` 生成岗位帮助的办理概览与说明切换，并直接显示完成标准、交接和常见问题；`HelpScenarioIllustration` 只展示标明的操作样例。
-
-  `HelpHandbookChapter` 同源渲染通用与业务章节，使用统一正文卡片与按需展开的章内导航，详细办理内容来自 `businessHandbookOperations.mjs`；`HelpReferenceContent` 保留完整词条深链；首页推荐、账号阅读范围、办理入口权限、地址恢复与离线下载由 `HelpCenterPage` 管理。
-
-  `HelpDirectory.jsx` 用共享 `Directory` 展示办事场景与三册章节，`HelpProjectManualContent` 安全渲染受控的管理与运维 Markdown。三册手册入口见[项目手册](../../../../docs/manuals/README.md)。
 - `permission-center/` 的 `usePermissionCenterData` 负责账号与岗位加载，`usePermissionRoleSettings` 负责岗位草稿和权限预览，`PermissionAdminAccounts` 自持账号表单与弹窗；页面只协调页签与未保存提醒。
 - `workflow/useSourceOrderWorkflowActions.mjs` 供来源单据的“任务协作”入口统一办理 Workflow 动作；入口提供场景标识。
 - `workflow/WorkflowTaskDocumentFilter.jsx` 用共享页签展示模块，所选模块的单据类型按钮自然换行，高度随行数变化。名称与归属使用同源单据目录，查询与分页由任务管理页面和服务端承接。

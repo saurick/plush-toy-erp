@@ -1,6 +1,6 @@
-.erp-dev-permission-relationships-header,
 .erp-dev-permission-relationships-shell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .erp-permission-relationship {
@@ -11,16 +11,6 @@
   border: 1px solid var(--erp-border);
   border-radius: 10px;
   background: var(--erp-surface-bg);
-}
-.erp-permission-relationship__toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.erp-permission-relationship__toolbar > .ant-select {
-  flex: 0 1 320px;
-  min-width: 220px;
 }
 .erp-dev-permission-lookups {
   display: flex;
@@ -67,10 +57,96 @@
   width: 320px;
   max-width: 100%;
 }
+.erp-permission-relationship__toolbar > .erp-workbench-toolbar__controls > .ant-select {
+  flex: 0 1 320px;
+  min-width: min(220px, 100%);
+}
 .erp-permission-relationship__graph {
   min-width: 0;
 }
-.erp-dev-permission-search > .ant-input-affix-wrapper {
+.erp-dev-permission-matrix__role-filter {
+  min-inline-size: 7rem;
+}
+.erp-dev-permission-matrix__scope-filter {
+  min-inline-size: 11rem;
+}
+.erp-dev-permission-matrix__search {
+  flex: 0 1 20rem;
+  max-inline-size: 100%;
+}
+.erp-dev-permission-matrix__count {
+  margin: 0 0 8px;
+  color: var(--erp-text-muted);
+}
+.erp-dev-permission-matrix__scroll {
+  max-block-size: min(60vh, 620px);
+  overflow-y: auto;
+}
+.erp-dev-permission-matrix__table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.erp-dev-permission-matrix__table:not([data-role-compare]) {
+  width: min(100%, 56rem);
+  min-width: 36rem;
+  table-layout: fixed;
+}
+.erp-dev-permission-matrix__table :is(th, td) {
+  min-inline-size: 6rem;
+}
+.erp-dev-permission-matrix__table thead th {
+  position: sticky;
+  z-index: 2;
+  inset-block-start: 0;
+  background: var(--erp-surface-bg-soft);
+}
+.erp-dev-permission-matrix__table th:first-child {
+  position: sticky;
+  z-index: 1;
+  inset-inline-start: 0;
+  min-inline-size: 12rem;
+  background: var(--erp-surface-bg);
+}
+.erp-dev-permission-matrix__table thead th:first-child {
+  z-index: 3;
+  background: var(--erp-surface-bg-soft);
+}
+.erp-dev-permission-matrix__table:not([data-role-compare]) thead th:nth-child(2) {
+  width: 42%;
+}
+.erp-dev-permission-matrix__table:not([data-role-compare]) thead th:last-child {
+  width: 20%;
+}
+.erp-dev-permission-duty__links,
+.erp-dev-permission-duty__permissions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 16px;
+}
+.erp-dev-permission-duty__links {
+  margin-block-start: 12px;
+}
+.erp-dev-permission-duty__evidence,
+.erp-dev-permission-duty__permissions {
+  display: grid;
+  gap: 12px;
+}
+.erp-dev-permission-duty__evidence p,
+.erp-dev-permission-duty__permissions {
+  margin: 0;
+}
+.erp-dev-permission-duty__permissions {
+  padding-inline-start: 0;
+}
+.erp-dev-permission-duty__permissions li {
+  padding: 8px 0;
+  border-block-end: 1px solid var(--erp-border);
+}
+.erp-dev-permission-duty__permissions code {
+  overflow-wrap: anywhere;
+}
+.erp-dev-permission-search > .erp-search-input {
   max-width: 420px;
   flex: 1 1 240px;
 }

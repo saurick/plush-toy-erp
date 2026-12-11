@@ -11,13 +11,9 @@ export function createFlowExplorerApprovalScenario({ assert }) {
     verify: async (page) => {
       const layerMenu = page.locator('button[data-picker="layers"]')
       await page.locator('[data-design-node]').first().waitFor()
-      const setExceptions = async (enabled) => {
-        if (await layerMenu.isVisible()) await layerMenu.click()
-        await page.getByRole('checkbox', { name: '异常与回接', exact: true }).setChecked(enabled)
-        const closeLayers = page.getByRole('button', { name: '关闭显示内容', exact: true })
-        if (await closeLayers.isVisible()) await closeLayers.click()
-      }
-      await setExceptions(true)
+      // Keep the export and route geometry checks on the horizontal swimlane layout.
+      await chooseLayout(page, '业务泳道')
+      await page.getByRole('checkbox', { name: '异常与回接', exact: true }).check()
       const viewport = page.getByRole('region', { name: '流程探索画布', exact: true })
       const fit = page.getByRole('button', { name: '适应画布全图', exact: true })
       const surface = viewport.locator('.erp-chain-design__surface')
@@ -190,7 +186,7 @@ export function createFlowExplorerApprovalScenario({ assert }) {
           pathData: routes.map(({ paint }) => paint.getAttribute('d')),
         }
       })
-      assert.equal(reviewRoutes.crossings.length, 5)
+      assert.equal(reviewRoutes.crossings.length, 4)
       assert(reviewRoutes.endpoints && reviewRoutes.review === 0, JSON.stringify(reviewRoutes))
       assert(reviewRoutes.crossings.every(({ picked, painted }) => picked === 2 && painted === 1), JSON.stringify(reviewRoutes.crossings))
       assert(reviewRoutes.main[0] === reviewRoutes.engineering[0] && reviewRoutes.main[1] < reviewRoutes.engineering[1])
@@ -254,7 +250,11 @@ export function createFlowExplorerApprovalScenario({ assert }) {
 
       await page.goto(new URL('/__dev/flow-explorer?chain=inventory_adjustment', page.url()).href)
       await expect(viewport.locator('[data-outlet-label="通过"]')).toBeVisible()
-      await setExceptions(false)
+      await layerMenu.click()
+      const layers = page.getByRole('dialog', { name: '显示内容', exact: true })
+      await layers.getByRole('checkbox', { name: '异常与回接', exact: true }).uncheck()
+      await layers.getByRole('button', { name: '关闭显示内容', exact: true }).click()
+      await expect(layers).toBeHidden()
       await chooseGranularity(page, '节点明细')
       await chooseLayout(page, '阶段排布')
       await chooseLayout(page, '业务泳道')

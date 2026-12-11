@@ -28,6 +28,7 @@ import {
 } from './devBusinessChainAudit.mjs'
 import { requestWorkbenchJson } from './devWorkbenchRequest.mjs'
 import { inspectBusinessChainRuleResults } from '../../../../scripts/qa/lib/business-chain-rule-contract.mjs'
+import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
 
 const approvalKeyForProcess = {
   sales_order_acceptance: 'sales_order',
@@ -131,6 +132,8 @@ export function chainStepRuleRows(step, evidence = {}) {
         status: result.status === 'missing' || evidence.ruleResult.current
           ? result.status
           : 'stale',
+        executionStatus: result.status,
+        evidenceStatus: result.status === 'missing' ? 'missing' : evidence.ruleResult.current ? 'current' : 'historical',
       } : test
     })
     return { ...rule, tests, status: summarizeBusinessRuleStatus(tests.map((test) => test.status)) }
@@ -170,14 +173,26 @@ label: '链路实测',
   return layers
 }
 
-export function chainStepAuditURL(chainKey, stepKey, batch = '') {
+export function findChainAcceptanceScenario(chainKey, kind) {
+  return DEV_FLOW_STATE_CATALOG.businessChains.find(({ key }) => key === chainKey)
+    ?.acceptanceScenarios.find((scenario) => scenario.kind === kind)
+}
+
+export function chainStepAuditURL(chainKey, stepKey, batch = '', scenarioKind = '', stepFocus = '') {
   const query = new URLSearchParams({ chain: chainKey })
   if (stepKey) query.set('step', stepKey)
+  if (scenarioKind) query.set('scenario', scenarioKind)
+  if (stepFocus) query.set('stepFocus', stepFocus)
   if (batch) {
     if (!CHAIN_AUDIT_BATCH_PATTERN.test(batch)) throw new Error('链路批次无效')
     query.set('batch', batch)
   }
   return `${DEV_BUSINESS_CHAIN_AUDIT_ROUTE}?${query}`
+}
+
+export function chainScenarioStepAuditLink(audit, chainKey, stepKey, scenarioKind = '') {
+  const record = audit?.report.chains.find(({ key }) => key === chainKey)?.steps.find(({ key }) => key === stepKey)
+  return { record, to: chainStepAuditURL(chainKey, stepKey, record ? audit.batch : '', scenarioKind) }
 }
 
 export function chainRuleTestingURL(ruleId) {

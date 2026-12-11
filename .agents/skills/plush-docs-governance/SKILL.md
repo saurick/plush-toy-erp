@@ -3,16 +3,26 @@ name: plush-docs-governance
 description: 项目文档治理（plush-toy-erp）。Use to review or maintain plush Markdown, README, docs indexes, AGENTS rules, and progress records.
 ---
 
-# Plush Docs Governance
+<a id="plush-docs-governance"></a>
+
+# 项目文档治理 / Plush Docs Governance
 
 维护 plush 文档的真源、读者路径和项目命名。按目标选择分支，不把普通文案修订扩展为业务或运行改造。
+
+<!-- dev-docs:overview -->
+
+| 要处理的事 | 对应的结果 |
+| --- | --- |
+| 写法与职责 | 读者据首段和主块可找到下一步，正式规则留所属文档 |
+| 文件或入口变化 | 清单、真实链接和消费者能读到同一来源 |
+| 保留证据 | 历史从 Git 查，发布、恢复和验收从受控回执核对 |
 
 <a id="docs-scope"></a>
 
 ## Scope and Truth
 
 - 范围、文档职责或读者入口不清时，按需读取 `docs/当前真源与交接顺序.md` 及相关目录 README；范围明确时直接检查目标文档、消费者与 scoped diff。已读且未变化的入口不重复加载。
-- 正式 docs 描述合同；当前实现核对代码、Ent schema、Atlas migration 和测试；目标交付需运行证据。`progress.md`、`docs/archive/**`、外部规划和客户样本不能替代当前真源。
+- 正式 docs 描述合同；当前实现核对代码、Ent schema、Atlas migration 和测试；目标交付需运行证据。当前待办查 `progress.md`，历史过程查 Git，固定发布、恢复和验收查对应证据。
 - 外部 GPT / 其他项目原文不进入产品仓；采纳结论先核实，再写成项目自身合同。客户原件与私密 manifest 继续留受控私有存储。
 - 普通文档维护不编辑 AGENTS；用户明确要求治理长期规则时直接在授权范围内完成，保留 Workflow / Fact、RBAC、迁移、隐私、Git 与恢复门禁。
 - 本次目标确实需要行为修改时，切换对应领域、页面或 operations 分支并继续已授权工作；只对新增范围或缺少授权的动作暂停。
@@ -22,9 +32,9 @@ description: 项目文档治理（plush-toy-erp）。Use to review or maintain p
 ## Writing and Organization
 
 - 结论、读者、范围、当前状态和主路径前置。业务文档用岗位语言；T0-T8 是验证层级，L/内部状态键不作普通业务摘要。
-- 按[文档写法](../../../docs/README.md#文档写法--writing-rules)选择短文、并列清单、编号步骤、对照表或 Mermaid。修订时从读者需要找的答案回查正文，核对条件、例外与来源是否仍在对应位置。
+- 按[文档阅读与维护规范](../../../docs/engineering/文档阅读与维护规范.md)组织正文、入口和验收。修订时从读者需要找的答案回查条件、例外、权限、恢复与可核对依据。
 - 不新增重模板、平行 metadata、过程目录或重复负面清单。frontmatter 仅在真实 viewer / generator / index 消费时使用；命令注明工作目录和有用的成功信号。
-- 长期文档默认中文文件名、中文主体及 English anchor；README / AGENTS / CHANGELOG、archive、生成和外部稳定路径例外，不机械改名。
+- 长期文档默认中文文件名、中文主体及 English anchor；README / AGENTS / CHANGELOG、生成和外部稳定路径例外，不机械改名。
 - AGENTS 留长期项目特例，业务事实进专题，机械门禁留现有 QA，按需 SOP 进 Skills。删改规则须有具体影响依据，授权语义变化单列说明；体积治理不删除有效保护。
 
 <a id="docs-sync"></a>
@@ -34,8 +44,8 @@ description: 项目文档治理（plush-toy-erp）。Use to review or maintain p
 - 新增、删除、重命名、重分类长期 Markdown 或改变标题 / 职责时，同步 `docs/文档清单.md`、目录 README、入口、锚点与引用；仅改正文通常不动清单。
 - 一级目录 / 长期子系统变化才同步相关结构导航。行为、配置、接口、使用方式变化时同步对应专题；普通缺陷、样式或测试补强不更新能力台账。
 - 能力边界 / 产品状态 / 关键阻塞实质变化才更新能力台账；客户启用、发布或验收状态变化才更新客户矩阵；主路径入口变化才更新当前真源索引。
-- progress 严格按 AGENTS 的跨会话、阻塞 / 风险、schema / migration、发布 / 回滚、重大决策或用户要求条件更新；先检查 600 行 / 80 KiB，达到后显式归档并保留活跃事项和索引。
-- 文档被 DEV viewer、帮助页、原型索引或生成脚本消费时，同步实际消费者与必要测试，不建第二份真源。
+- 按 AGENTS 的适用条件更新 `progress.md`。活跃事项保留风险、下一步和可追溯证据，已完成过程由 Git 查阅。旧评审仍有效的理由核实后归入架构决策，技术发布、恢复和客户验收留对应受控入口。
+- 文档被 DEV viewer、帮助页、原型索引或生成脚本消费时，同步实际消费者与必要测试。工作台按[收录与披露](../../../docs/engineering/文档阅读与维护规范.md#workbench-document-admission)核对登记路径与授权。
 
 <a id="docs-validation"></a>
 
@@ -55,12 +65,15 @@ description: 项目文档治理（plush-toy-erp）。Use to review or maintain p
 flowchart LR
   scope["核对职责"]
   edit["修订正文"]
-  sync["同步入口"]
-  progress["判断过程<br/>记录"]
+  sync{"同步入口？"}
+  progress["更新必要<br/>过程记录"]
+  validation["进入验证"]
 
   scope --> edit
   edit --> sync
-  sync -->|需要过程记录| progress
+  sync -->|触发过程记录| progress
+  sync -->|无需过程记录| validation
+  progress --> validation
 ```
 
 - `scope` [核对职责](#docs-scope)
@@ -75,14 +88,20 @@ flowchart LR
   - 失败处理：缺证据时保留待核对，不把推断写成已实现或已发布。
 - `sync` [同步入口](#docs-sync)
   - 前置条件：已知道本次是否改变文件、职责、接口或用法。
-  - 具体操作：增删改名、重分类或职责变化同步文档清单、README、入口和锚点；只改正文通常不动清单。
+  - 具体操作：按变动判定同步项。增删改名、重分类或职责变化才同步相关清单、README、入口和锚点。仅改正文时直接检查其实际消费者和引用。
   - 完成标准：受影响导航与消费者齐全，无失效旧路径。
   - 失败处理：发现引用漂移时修正正式入口；无关目录与台账保持原范围。
 - `progress` [判断过程记录](#docs-sync)
   - 前置条件：改动涉及跨会话、阻塞、重大决策、迁移发布，或用户要求记录。
-  - 具体操作：仅在适用时更新 progress；达到 600 行或 80 KiB 先显式归档并保留活跃事项与索引。
+  - 具体操作：仅在适用时更新 progress，保留活跃事项、风险、下一步与证据入口。
   - 完成标准：需要的过程有记录，当前事实仍归正式专题。
-  - 失败处理：无法确认历史归属时保留原事实，不清空或让 hook 自动改写。
+  - 失败处理：核对原文可从 Git 读取，独有的回执保留所在受控入口；证据缺失时写清待核实项。
+
+- `validation` [进入消费者与验证专题](#docs-validation)
+  - 前置条件：正文与必要引用已更新，实际触发的入口或过程记录已处理。
+  - 具体操作：在「消费者与验证」专题按当前文档的阅读者和程序消费者选检查。
+  - 完成标准：普通正文用定向检查，可视化、生成指引等有实际消费证据。
+  - 失败处理：发现漂移时回到受影响来源修正后复验。
 
 ### 消费者与验证 / validate
 

@@ -4,6 +4,24 @@
 
 客户、供应商、产品、物料、工序、仓库、单位和 BOM 等复用主数据。
 
+<!-- dev-docs:overview -->
+
+| 本分域的表 | 用途 |
+| --- | --- |
+| [`bom_headers`](#table-bom-headers) | 保存产品 BOM 的版本、有效期、状态及工程资料头信息。 |
+| [`bom_items`](#table-bom-items) | 保存材料在各部位的单位用量、损耗、片数和工艺资料；界面按材料分组复用主数据。 |
+| [`contacts`](#table-contacts) | 保存客户或供应商联系人、联系方式、主联系人标记和启用状态。 |
+| [`customers`](#table-customers) | 保存销售、出货和应收等业务引用的客户主档。 |
+| [`materials`](#table-materials) | 保存可复用材料名称、厂商、厂商料号、色号、规格、默认单位、库存类别和默认入库仓。 |
+| [`payment_method_preferences`](#table-payment-method-preferences) | 维护公司共用付款方式选项、启用状态、单向使用保护和并发版本。 |
+| [`processes`](#table-processes) | 保存可复用生产工序、路线位置绑定、内制或委外能力和质检要求。 |
+| [`product_skus`](#table-product-skus) | 保存产品下的规格、颜色、尺码、条码和客户 SKU 等显式库存粒度。 |
+| [`products`](#table-products) | 保存产品或款号主档，供 SKU、BOM、订单、生产、库存和出货引用。 |
+| [`supplier_process_capabilities`](#table-supplier-process-capabilities) | 保存供应商或加工厂能够承接哪些生产工序的多对多关系。 |
+| [`suppliers`](#table-suppliers) | 保存采购、委外和应付引用的供应商或加工厂主档。 |
+| [`units`](#table-units) | 保存物料、产品、BOM、订单、库存和事实共用的计量单位。 |
+| [`warehouses`](#table-warehouses) | 保存库存、入库、调拨、出货和数据范围引用的仓库主档。 |
+
 本文中的结构来自当前 Ent generated migration descriptor；表用途、边界、生命周期和写入方来自人工审查 catalog。本文不表示 PostgreSQL 已存在同名 `COMMENT`，也不替代目标库结构读回。
 
 - [返回数据字典总入口](README.md)
@@ -12,7 +30,7 @@
 - [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
 - [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
 - [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/product/业务数据生命周期与页面动作规则.md)
+- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
 
 本分域共 13 张应用表。
 
@@ -83,7 +101,7 @@ status IN ('DRAFT', 'ACTIVE', 'ARCHIVED')
 - [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
 - [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
 - [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/product/业务数据生命周期与页面动作规则.md)
+- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
 
 <a id="table-bom-items"></a>
 
@@ -159,7 +177,7 @@ quantity > 0
 - [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
 - [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
 - [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/product/业务数据生命周期与页面动作规则.md)
+- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
 
 <a id="table-contacts"></a>
 
@@ -228,7 +246,7 @@ owner_type IN ('CUSTOMER', 'SUPPLIER')
 - [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
 - [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
 - [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/product/业务数据生命周期与页面动作规则.md)
+- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
 
 <a id="table-customers"></a>
 
@@ -294,7 +312,7 @@ owner_type IN ('CUSTOMER', 'SUPPLIER')
 - [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
 - [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
 - [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/product/业务数据生命周期与页面动作规则.md)
+- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
 
 <a id="table-materials"></a>
 
@@ -367,7 +385,7 @@ stock_category IN ('MAIN', 'AUXILIARY', 'PACKAGING', 'OTHER', 'UNCLASSIFIED')
 - [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
 - [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
 - [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/product/业务数据生命周期与页面动作规则.md)
+- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
 
 <a id="table-payment-method-preferences"></a>
 
@@ -428,7 +446,7 @@ version > 0
 - [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
 - [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
 - [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/product/业务数据生命周期与页面动作规则.md)
+- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
 
 <a id="table-processes"></a>
 
@@ -503,7 +521,7 @@ sort_order >= 0
 - [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
 - [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
 - [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/product/业务数据生命周期与页面动作规则.md)
+- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
 
 <a id="table-product-skus"></a>
 
@@ -584,7 +602,7 @@ unit_net_weight_g IS NULL OR default_unit_id IS NOT NULL
 - [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
 - [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
 - [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/product/业务数据生命周期与页面动作规则.md)
+- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
 
 <a id="table-products"></a>
 
@@ -651,7 +669,7 @@ unit_net_weight_g IS NULL OR unit_net_weight_g > 0
 - [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
 - [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
 - [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/product/业务数据生命周期与页面动作规则.md)
+- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
 
 <a id="table-supplier-process-capabilities"></a>
 
@@ -702,7 +720,7 @@ unit_net_weight_g IS NULL OR unit_net_weight_g > 0
 - [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
 - [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
 - [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/product/业务数据生命周期与页面动作规则.md)
+- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
 
 <a id="table-suppliers"></a>
 
@@ -784,7 +802,7 @@ supplier_type IS NULL OR supplier_type IN ('material', 'outsourcing', 'service',
 - [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
 - [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
 - [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/product/业务数据生命周期与页面动作规则.md)
+- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
 
 <a id="table-units"></a>
 
@@ -841,7 +859,7 @@ precision BETWEEN 0 AND 6
 - [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
 - [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
 - [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/product/业务数据生命周期与页面动作规则.md)
+- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
 
 <a id="table-warehouses"></a>
 
@@ -899,4 +917,4 @@ type IN ('MAIN_MATERIAL', 'AUXILIARY_MATERIAL', 'PACKAGING_MATERIAL', 'OTHER_MAT
 - [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
 - [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
 - [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/product/业务数据生命周期与页面动作规则.md)
+- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)

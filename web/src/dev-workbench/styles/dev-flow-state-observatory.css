@@ -85,11 +85,6 @@
   line-height: 1.55;
 }
 
-.erp-dev-flow-header__icon {
-  color: var(--erp-primary);
-  font-size: 26px;
-}
-
 .erp-dev-flow-readonly {
   display: flex;
   flex: 0 0 auto;
@@ -249,9 +244,7 @@
   z-index: 12;
 }
 
-.erp-dev-flow-global-search > .erp-search-input,
-.erp-dev-flow-global-search > .ant-input-affix-wrapper,
-.erp-dev-flow-global-search > label {
+.erp-dev-flow-global-search > .erp-search-input {
   width: 100%;
 }
 
@@ -386,7 +379,7 @@
   scrollbar-gutter: stable;
 }
 
-.erp-dev-flow-search-results > .ant-empty {
+.erp-dev-flow-search-results > .erp-empty {
   margin-block: 20px;
 }
 
@@ -900,8 +893,7 @@
 .erp-dev-flow-evidence,
 .erp-dev-flow-cross-cutting,
 .erp-dev-flow-node-relations details,
-.erp-dev-flow-process-definition > details:not(.erp-dev-flow-guidance),
-.erp-dev-flow-transitions details {
+.erp-dev-flow-process-definition > details:not(.erp-dev-flow-guidance) {
   min-width: 0;
   border-top: 1px solid var(--erp-border);
   padding-top: 9px;
@@ -928,8 +920,7 @@
 .erp-dev-flow-specialist-summary dl,
 .erp-dev-flow-responsibility dl,
 .erp-dev-flow-runtime-instance > dl,
-.erp-dev-flow-unlinked-task > dl,
-.erp-dev-flow-transitions details dl {
+.erp-dev-flow-unlinked-task > dl {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
@@ -941,8 +932,7 @@
 .erp-dev-flow-specialist-summary dl > div,
 .erp-dev-flow-responsibility dl > div,
 .erp-dev-flow-runtime-instance > dl > div,
-.erp-dev-flow-unlinked-task > dl > div,
-.erp-dev-flow-transitions details dl > div {
+.erp-dev-flow-unlinked-task > dl > div {
   min-width: 0;
   padding: 9px;
   border-radius: 8px;
@@ -979,8 +969,7 @@
   font-weight: 600;
 }
 
-.erp-dev-flow-task-finder__controls > .erp-search-input,
-.erp-dev-flow-task-finder__controls > .ant-input-affix-wrapper {
+.erp-dev-flow-task-finder__controls > .erp-search-input {
   width: 100%;
 }
 
@@ -1019,8 +1008,7 @@
 }
 
 .erp-dev-flow-events ol,
-.erp-dev-flow-runtime-nodes,
-.erp-dev-flow-transitions ol {
+.erp-dev-flow-runtime-nodes {
   display: grid;
   gap: 8px;
   padding: 0;
@@ -1347,10 +1335,6 @@
   background: var(--erp-surface-bg-soft);
 }
 
-.erp-dev-flow-selected-state > .erp-dev-flow-transitions {
-  grid-column: 1 / -1;
-}
-
 .erp-dev-flow-selected-state h3,
 .erp-dev-flow-selected-state p {
   margin: 0;
@@ -1445,57 +1429,6 @@
   color: var(--erp-text-muted);
 }
 
-.erp-dev-flow-transitions li {
-  --erp-dev-state-path-color: var(--erp-primary);
-
-  display: grid;
-  gap: 9px;
-  padding: 12px;
-  border: 1px solid var(--erp-border);
-  border-radius: 9px;
-  background: var(--erp-surface-bg-soft);
-}
-
-.erp-dev-flow-transitions li[data-selected-related='true'] {
-  background: color-mix(
-    in srgb,
-    var(--erp-dev-state-path-color) 6%,
-    var(--erp-surface-bg-soft)
-  );
-}
-
-.erp-dev-flow-transition-heading {
-  display: grid;
-  grid-template-columns: 28px minmax(180px, auto) minmax(0, 1fr);
-  gap: 7px 9px;
-  align-items: center;
-}
-
-.erp-dev-flow-transition-heading > span:first-child {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  border: 1px solid var(--erp-dev-state-path-color);
-  border-radius: 999px;
-  color: var(--erp-dev-state-path-color);
-  font-size: var(--erp-font-caption);
-  font-weight: 700;
-}
-
-.erp-dev-flow-transition-tags {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 5px;
-}
-
-.erp-dev-flow-transition-tags .ant-tag {
-  margin-inline-end: 0;
-  white-space: normal;
-}
-
 .erp-dev-flow-transition-explanation {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1521,23 +1454,6 @@
   line-height: 1.55;
 }
 
-.erp-dev-flow-transition-condition {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 7px;
-  align-items: start;
-  padding: 8px 9px;
-  margin: 0;
-  border-radius: 7px;
-  color: #8a4b00;
-  background: #fff7e6;
-  line-height: 1.5;
-}
-
-.erp-dev-flow-transition-condition > .anticon {
-  margin-top: 3px;
-}
-
 .erp-dev-flow-key-copy {
   display: inline-flex;
   min-width: 0;
@@ -1548,11 +1464,6 @@
 
 [data-erp-theme='dark'] .erp-dev-flow-state-page :where(h1, h2, h3, strong) {
   color: var(--erp-text);
-}
-
-[data-erp-theme='dark'] .erp-dev-flow-transition-condition {
-  color: #ffd591;
-  background: #2b2113;
 }
 
 .erp-dev-flow-customer-review-print {
@@ -1991,8 +1902,7 @@
   .erp-dev-flow-responsibility dl,
   .erp-dev-flow-runtime-instance > dl,
   .erp-dev-flow-fact-detail > dl,
-  .erp-dev-flow-unlinked-task > dl,
-  .erp-dev-flow-transitions details dl {
+  .erp-dev-flow-unlinked-task > dl {
     grid-template-columns: 1fr;
   }
 
@@ -2064,15 +1974,6 @@
 
   .erp-dev-flow-state-related-actions .ant-btn {
     width: 100%;
-  }
-
-  .erp-dev-flow-transition-heading {
-    grid-template-columns: 28px minmax(0, 1fr);
-  }
-
-  .erp-dev-flow-transition-tags {
-    grid-column: 2;
-    justify-content: flex-start;
   }
 
   .erp-dev-flow-task-finder__controls > .ant-btn,

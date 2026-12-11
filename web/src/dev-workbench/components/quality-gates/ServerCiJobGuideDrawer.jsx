@@ -2,12 +2,12 @@ import React from 'react'
 import {
   Button,
   Descriptions,
-  Drawer,
   Space,
   Tag,
   Typography,
 } from 'antd'
 import { Link } from 'react-router-dom'
+import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import DevCiWorkflowGuide from '../DevCiWorkflowGuide.jsx'
 

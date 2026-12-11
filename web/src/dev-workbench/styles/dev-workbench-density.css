@@ -14,7 +14,8 @@ body:has(.erp-dev-workspace-page) {
 
 .erp-dev-workspace-page {
   --dev-workbench-section-gap: 8px;
-  --dev-workbench-panel-padding: 10px 12px;
+  --dev-workbench-panel-padding-inline: 12px;
+  --dev-workbench-panel-padding: 10px var(--dev-workbench-panel-padding-inline);
   min-height: 100vh;
   gap: var(--dev-workbench-section-gap) 12px;
   padding: 0 12px 12px 0;
@@ -223,13 +224,16 @@ body:has(.erp-dev-workspace-page) .ant-typography code {
   color: var(--erp-text-muted);
 }
 
-.erp-dev-static-guidance > h3 {
+.erp-dev-static-guidance__heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0 8px;
+  padding-inline: var(--dev-workbench-panel-padding-inline);
+  overflow-wrap: anywhere;
 }
 
-.erp-dev-static-guidance > h3 small {
+.erp-dev-static-guidance__hint {
   color: var(--erp-text-muted);
   font-weight: 400;
 }
@@ -237,8 +241,9 @@ body:has(.erp-dev-workspace-page) .ant-typography code {
 .erp-dev-static-guidance__content {
   margin: 0;
   border-top: 1px solid var(--erp-border);
-  padding: 10px 12px;
+  padding: var(--dev-workbench-panel-padding);
   font-size: var(--erp-font-small);
+  overflow-wrap: anywhere;
 }
 
 .erp-dev-workspace-page
@@ -284,7 +289,6 @@ body:has(.erp-dev-workspace-page) .ant-typography code {
 }
 
 .erp-dev-workspace-page :is(
-  .erp-dev-product-core-inventory,
   .erp-dev-docs-sidebar,
   .erp-permission-relationship,
   .erp-dev-delivery-decision,
@@ -292,7 +296,6 @@ body:has(.erp-dev-workspace-page) .ant-typography code {
   .erp-dev-quality-status-banner,
   .erp-dev-overview-guide-intro,
   .erp-dev-area-tools__heading,
-  .erp-dev-data-shell,
   .erp-dev-flow-task-finder,
   .erp-dev-flow-main,
   .erp-dev-fulfillment-guide,
@@ -300,10 +303,6 @@ body:has(.erp-dev-workspace-page) .ant-typography code {
   .erp-dev-customer-panel
 ) {
   padding: var(--dev-workbench-panel-padding);
-}
-
-.erp-dev-workspace-page .erp-dev-product-core-filters {
-  margin: 0;
 }
 
 .erp-dev-workbench-toolbar {

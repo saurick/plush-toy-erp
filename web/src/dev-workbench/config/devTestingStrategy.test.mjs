@@ -4,7 +4,7 @@ import test from 'node:test'
 import { parseDevTestingStrategyGuide } from './devTesting.mjs'
 
 const strategy = readFileSync(
-  new URL('../../../../docs/product/自动化测试策略.md', import.meta.url),
+  new URL('../../../../docs/engineering/testing/自动化测试策略.md', import.meta.url),
   'utf8'
 )
 const methodsTable = (rows, headers = '测试方式 | 适用场景 | 当前入口 | 结果边界') => `

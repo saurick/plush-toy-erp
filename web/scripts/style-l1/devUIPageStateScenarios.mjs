@@ -1,6 +1,4 @@
-import { UI_DESIGN_MOBILE_STATES } from '../../src/dev-workbench/config/devUIDesign.mjs'
-import { chooseUIDesignMode, chooseUIDesignState as simulate, visibleUIDesignFrame as frameSelector } from './devUIDesignNavigation.mjs'
-
+import { chooseUIDesignReading } from './devUIDesignNavigation.mjs'
 async function choosePageState(page, label) {
   await page.locator('.erp-page-state-examples .ant-select-selector').click()
   await page.locator('.ant-select-dropdown:visible').getByText(label, { exact: true }).click()
@@ -21,71 +19,6 @@ export function createDevUIPageStateScenarios({ assert, assertNoHorizontalOverfl
   }
   const shared = { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 }
   return [
-    {
-      ...shared,
-      name: 'dev-ui-design-state-select',
-      path: '/__dev/ui-design',
-      verify: async (page) => {
-        const requests = watchBusinessRequests(page)
-        const frame = page.frameLocator(frameSelector)
-        const select = page.locator('.erp-dev-ui-design-state-select:visible')
-        const input = select.getByRole('combobox', { name: '状态模拟', exact: true })
-        await input.waitFor()
-        await frame.getByRole('button', { name: '销售管理', exact: true }).click()
-        assert.equal(await select.locator('.ant-select-selection-placeholder').innerText(), '状态模拟')
-        await simulate(page, '读取失败')
-        await frame.getByRole('button', { name: '重新读取', exact: true }).waitFor()
-        assert.equal(await select.locator('.app-select__label').innerText(), '状态模拟')
-        assert.equal(await select.locator('.ant-select-selection-item').innerText(), '读取失败')
-        await select.locator('.ant-select-selector').click()
-        const popup = page.locator('.ant-select-dropdown:visible')
-        await popup.locator('.ant-select-item-option-content').first().waitFor()
-        assert.equal(await popup.locator('.ant-select-item-option-selected').innerText(), '读取失败')
-        await input.press('Escape')
-        await popup.waitFor({ state: 'hidden' })
-        await frame.getByRole('button', { name: '重新读取', exact: true }).click()
-        await select.locator('.ant-select-selection-item').filter({ hasText: '正常' }).waitFor()
-        await simulate(page, '空结果')
-        await frame.getByText('当前筛选没有记录', { exact: true }).waitFor()
-        await select.locator('.ant-select-clear').click()
-        await frame.locator('.data-surface').waitFor()
-        assert.equal(await select.locator('.ant-select-selection-placeholder').innerText(), '状态模拟')
-        assert.equal(await select.locator('.ant-select-clear').count(), 0)
-        await simulate(page, '无权限')
-        await frame.getByText('当前账号无权查看此页面', { exact: true }).waitFor()
-        await page.getByRole('tab', { name: '设计说明', exact: true }).click()
-        await page.getByRole('tab', { name: '交互原稿', exact: true }).click()
-        assert.equal(await select.locator('.ant-select-selection-item').innerText(), '无权限')
-        await chooseUIDesignMode(page, '手机版')
-        await page.locator(`${frameSelector}:not([aria-hidden])`).waitFor()
-        await simulate(page, '尚无记录')
-        await chooseUIDesignMode(page, '桌面 ERP')
-        assert.equal(await select.locator('.ant-select-selection-item').innerText(), '无权限')
-        await chooseUIDesignMode(page, '手机版')
-        assert.equal(await select.locator('.ant-select-selection-item').innerText(), '尚无记录')
-        await chooseUIDesignMode(page, '桌面 ERP')
-        await page.getByRole('button', { name: /全屏预览/ }).click()
-        await simulate(page, '正常')
-        await select.locator('.ant-select-selector').click()
-        await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').first().waitFor()
-        await input.press('Escape')
-        await page.getByRole('dialog', { name: '交互设计全屏预览', exact: true }).waitFor()
-        await page.getByRole('button', { name: /退出全屏/ }).click()
-        await page.getByRole('button', { name: /重置演示/ }).click()
-        await frame.getByRole('heading', { name: '工作台', exact: true }).waitFor()
-        assert.equal(await select.locator('.ant-select-selection-placeholder').innerText(), '状态模拟')
-        for (const width of [1440, 1280]) {
-          await page.setViewportSize({ width, height: 900 })
-          await simulate(page, '读取失败')
-          assert(await select.locator('.ant-select-selection-item').evaluate((node) => node.scrollWidth <= node.clientWidth + 1), '状态名称不被用途和清空入口截断')
-          await assertNoHorizontalOverflow(page)
-          await select.locator('.ant-select-clear').click()
-        }
-        await page.setViewportSize({ width: 1920, height: 1080 })
-        await screenshot(page, 'ui-design-state-select')
-        assert.deepEqual(requests, [])
-      },
-    },
     {
       ...shared,
       name: 'dev-ui-page-states-controls',
@@ -202,88 +135,13 @@ export function createDevUIPageStateScenarios({ assert, assertNoHorizontalOverfl
         await desktop.getByText('销售订单已就绪', { exact: true }).waitFor()
         assert.deepEqual(requests, [], '共享组件样例不得请求业务接口')
         assert.equal(await page.getByRole('link', { name: '查看图解说明', exact: true }).count(), 0)
-        await page.getByRole('tab', { name: '设计说明', exact: true }).click()
+        await chooseUIDesignReading(page, '设计说明')
         await page.getByRole('button', { name: '状态与异常恢复', exact: true }).click()
         await page.getByRole('group', { name: '当前图解的规范来源' })
           .getByRole('button', { name: '读取与失败恢复', exact: true }).click()
         await page.getByRole('heading', { name: '读取与失败恢复', exact: true }).waitFor()
         await page.getByRole('row').filter({ hasText: '同一查询刷新' }).filter({ hasText: '保留上次成功内容、选择与滚动位置' }).waitFor()
         await screenshot(page, 'page-states-design-specification')
-      },
-    },
-    {
-      ...shared,
-      name: 'dev-ui-page-states-mobile-preview',
-      path: '/__dev/ui-design?page=mobile-tasks',
-      verify: async (page) => {
-        const requests = watchBusinessRequests(page)
-        const frame = page.frameLocator(frameSelector)
-        await frame.locator('.rm-task-card').first().waitFor()
-        const navigation = await frame.locator('.rm-view-tabs[aria-label="任务状态"]').elementHandle()
-        const controlsBox = await frame.locator('.rm-list-controls').boundingBox()
-        for (const { key, label } of UI_DESIGN_MOBILE_STATES) {
-          await simulate(page, label)
-          const cards = frame.locator('.rm-task-card:not(.rm-task-skeleton)')
-          assert.equal(await frame.locator('.rm-task-list').getAttribute('aria-busy'), String(['loading', 'switching', 'refreshing'].includes(key)))
-          if (key === 'loading') {
-            assert.equal(await frame.locator('.rm-task-skeleton').count(), 4)
-            assert.equal(await frame.locator('.rm-task-skeleton button').count(), 0)
-          } else if (['data', 'refreshing', 'refresh-error'].includes(key)) {
-            assert(await cards.count() > 0)
-          } else {
-            assert.equal(await cards.count(), 0)
-          }
-          assert.equal(await navigation.evaluate((node) => node.isConnected), true)
-          assert.deepEqual(await frame.locator('.rm-list-controls').boundingBox(), controlsBox)
-          assert(await frame.locator('.role-mobile-device').evaluate((node) => node.scrollWidth <= node.clientWidth), '手机预览不得横向溢出')
-          await screenshot(page, `preview-mobile-${key}`)
-          if (key.includes('error')) {
-            await frame.getByRole('button', { name: '重新读取', exact: true }).click()
-            await cards.first().waitFor()
-            assert.equal(await frame.getByRole('alert').count(), 0)
-          }
-          if (key === 'filtered') {
-            await frame.getByRole('button', { name: '清除条件', exact: true }).click()
-            await cards.first().waitFor()
-          }
-        }
-        const card = await frame.locator('.rm-task-card').first().elementHandle()
-        await simulate(page, '刷新已有内容')
-        assert.equal(await card.evaluate((node) => node.isConnected), true)
-        await simulate(page, '刷新失败')
-        assert.equal(await card.evaluate((node) => node.isConnected), true)
-        await frame.getByRole('button', { name: '重新读取', exact: true }).click()
-        assert.equal(await card.evaluate((node) => node.isConnected), true)
-        assert.deepEqual(requests, [])
-        assert.equal(await page.getByRole('link', { name: '页面状态样例', exact: true }).count(), 0)
-        await page.getByRole('tab', { name: '组件样例', exact: true }).click()
-        await page.locator('.erp-control-library-directory').getByRole('button', { name: /^页面状态/u }).click()
-        await page.getByRole('heading', { name: '页面状态', exact: true }).waitFor()
-      },
-    },
-    {
-      ...shared,
-      name: 'dev-ui-page-states-desktop-preview',
-      path: '/__dev/ui-design?page=workspace',
-      verify: async (page) => {
-        const requests = watchBusinessRequests(page)
-        const frame = page.frameLocator(frameSelector)
-        await frame.locator('#view table').first().waitFor()
-        await simulate(page, '切页等待')
-        await frame.getByText('正在打开工作台', { exact: true }).waitFor()
-        await screenshot(page, 'preview-desktop-route-loading')
-        await frame.getByRole('button', { name: '销售管理', exact: true }).click()
-        await frame.getByRole('heading', { name: '销售订单', exact: true }).waitFor()
-        await frame.locator('#view table').first().waitFor()
-        assert.equal(await frame.getByText('正在打开工作台', { exact: true }).count(), 0)
-        await screenshot(page, 'preview-desktop-navigation-restored')
-        await simulate(page, '读取失败')
-        await frame.getByRole('button', { name: '重新读取', exact: true }).click()
-        await frame.getByRole('heading', { name: '销售订单', exact: true }).waitFor()
-        await frame.locator('#view table').first().waitFor()
-        await page.getByRole('button', { name: /重置演示/ }).click()
-        await frame.getByRole('heading', { name: '工作台', exact: true }).waitFor()
-        assert.deepEqual(requests, [])
       },
     },
   ]

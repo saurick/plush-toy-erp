@@ -3,6 +3,7 @@ import { Helmet } from 'react-helmet-async'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Loading } from '@/common/components/loading'
 import { DevWorkspaceNavigation } from './components/DevPageNav.jsx'
+import DevWorkspaceDocuments from './components/DevWorkspaceDocuments.jsx'
 import {
   DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
   DEV_BUSINESS_RULES_ROUTE,
@@ -35,6 +36,7 @@ import {
   resolveDevPageTitle,
 } from './config/devRoutes.mjs'
 import { createDevLazyRoute } from './config/devRouteModules.mjs'
+import { resolveDevWorkspaceTool } from './config/devWorkspaceTools.mjs'
 import './styles/index.css'
 
 function applyDevWorkbenchFavicon(documentRef, href) {
@@ -174,7 +176,10 @@ function DevRouteLoadingFallback({ title = '正在加载研发效能工作台' }
 export default function DevWorkbenchRoutes() {
   const location = useLocation()
   const appTitle = import.meta.env.VITE_APP_TITLE || '毛绒玩具管理系统'
-  const documentTitle = resolveDevPageTitle(location.pathname, appTitle)
+  const workspaceTool = resolveDevWorkspaceTool(location.pathname, location.search, location.hash)?.tool
+  const documentTitle = [DEV_WORKBENCH_AREA_KEYS.productEngineering, DEV_WORKBENCH_AREA_KEYS.quality].includes(workspaceTool?.areaKey)
+    ? `${workspaceTool.label} · ${appTitle}`
+    : resolveDevPageTitle(location.pathname, appTitle)
 
   useEffect(() => {
     applyDevWorkbenchFavicon(document, DEV_WORKBENCH_FAVICON_HREF)
@@ -219,13 +224,12 @@ export default function DevWorkbenchRoutes() {
           <Route path="task-handling" element={<DevTaskHandlingPage />} />
           <Route path="business-rules" element={<DevBusinessRulesPage />} />
           <Route path="integration" element={<DevIntegrationPage />} />
-          <Route
-            path="business-usability"
-            element={<DevBusinessUsabilityPage />}
-          />
-          <Route path="docs" element={<DevDocsPage />} />
-          <Route path="project-skills" element={<DevProjectSkillsPage />} />
-          <Route path="visualization" element={<DevVisualizationPage />} />
+          <Route element={<DevWorkspaceDocuments />}>
+            <Route path="business-usability" element={<DevBusinessUsabilityPage />} />
+            <Route path="docs" element={<DevDocsPage />} />
+            <Route path="project-skills" element={<DevProjectSkillsPage />} />
+            <Route path="visualization" element={<DevVisualizationPage />} />
+          </Route>
           <Route element={<DevTestingPage />}>
             <Route path="quality" />
             <Route path="testing" />

@@ -1,6 +1,7 @@
-import { Button, Drawer } from 'antd'
+import { Button } from 'antd'
 import { useLayoutEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
+import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import { useDevTestingReading, useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
 import { useWorkbenchDrawerFocus } from './WorkbenchPattern.jsx'
 import '../styles/dev-testing-simplicity.css'

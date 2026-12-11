@@ -1,13 +1,12 @@
 import {
   businessChainNeighbors,
   businessChainPathKey,
-  arrangeBusinessChainGraph,
   expandBusinessChainView,
   isBusinessChainStep,
   layoutBusinessChainDraft,
   projectBusinessChainDraft,
 } from './devBusinessChainDesignView.mjs'
-import { arrangeBusinessChainOverview, arrangeBusinessChainReading, businessChainOverviewMainRelations, businessChainOverviewPositions, businessChainRelationLayer } from './devBusinessChainReading.mjs'
+import { arrangeBusinessChainOverview, arrangeBusinessChainReading, businessChainOverviewMainRelations, businessChainOverviewPositions, businessChainRelationLayer, DEFAULT_BUSINESS_CHAIN_LAYOUT } from './devBusinessChainReading.mjs'
 
 const pair = ({ from, to }) => JSON.stringify([from, to])
 const unique = (values) => [...new Set(values)]
@@ -208,9 +207,7 @@ export function focusBusinessChainMap(
   }
   const focused = expandBusinessChainMap(next, library, id, 'both')
   const graph = projectBusinessChainMap(focused, library, readingMode)
-  const positions = draft.presentation?.layout
-    ? arrangeBusinessChainReading(graph, library, draft.presentation.layout)
-    : arrangeBusinessChainGraph(graph)
+  const positions = arrangeBusinessChainReading(graph, library, draft.presentation?.layout)
   return extendFocusPositions(withFocusPositions(focused, positions), library)
 }
 
@@ -517,7 +514,7 @@ export function projectBusinessChainMap(draft, library, mode = 'mainline', { aut
     return arrangeBusinessChainOverview(graph, library.overview)
   }
   const readingWholeChain = automaticLayout && map.scope === 'whole' && map.chainKey !== 'all' && mode !== 'overview'
-  const layout = draft.presentation?.layout || (readingWholeChain ? 'flow' : undefined)
+  const layout = draft.presentation?.layout ?? (readingWholeChain ? DEFAULT_BUSINESS_CHAIN_LAYOUT : undefined)
   if (layout && (readingWholeChain || graph.salesAcceptance) && !draft.nodes.some((node) => node.manual && map.visibleIds.includes(node.id))) {
     // Use the finest graph as the coordinate source across granularities, including restored drafts.
     const full = mode === 'all' ? graph : projectVisibleBusinessChainMap(draft, library, map, 'all')
@@ -605,12 +602,10 @@ export function removeBusinessChainMapNode(draft, library, id) {
   }
 }
 
-export function arrangeBusinessChainMap(draft, library, mode, layout) {
+export function arrangeBusinessChainMap(draft, library, mode, layout = draft.presentation?.layout ?? DEFAULT_BUSINESS_CHAIN_LAYOUT) {
   const map = businessChainMapState(draft, library)
-  const graph = projectBusinessChainMap(draft, library, layout && mode !== 'overview' ? 'all' : mode)
-  const positions = layout
-    ? arrangeBusinessChainReading(graph, library, layout)
-    : arrangeBusinessChainGraph(graph)
+  const graph = projectBusinessChainMap(draft, library, mode === 'overview' ? mode : 'all')
+  const positions = arrangeBusinessChainReading(graph, library, layout)
   if (map.focusPositions) {
     return withFocusPositions(
       draft,

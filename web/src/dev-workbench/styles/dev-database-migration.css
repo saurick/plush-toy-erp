@@ -7,7 +7,7 @@
   background: transparent;
 }
 
-.erp-dev-database-migration-shell [role='tabpanel'] {
+.erp-dev-database-migration-shell [role='tabpanel']:not([hidden]) {
   display: grid;
   gap: 12px;
 }
@@ -22,8 +22,9 @@
   height: 100%;
 }
 
-.erp-dev-database-migration-ready {
-  margin-top: 20px;
+.erp-dev-migration-details > summary {
+  cursor: pointer;
+  margin-block-end: 8px;
 }
 
 .erp-dev-database-migration-flow {

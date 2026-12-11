@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect } from 'playwright/test'
+import { buildDevDocsLocation } from '../../src/dev-workbench/pages/devDocsNavigation.mjs'
 import { expectDiagramControlTooltip } from './diagramViewControlsAssertions.mjs'
 import { openERPAppearance } from './themeAssertions.mjs'
 
@@ -48,12 +49,11 @@ async function checkDuringRedraw(exportButton, change) {
 export function createMermaidSvgExportScenario({ assert, assertNoHorizontalOverflow }) {
   return {
     name: 'dev-visualization-mermaid-svg-export',
-    path: '/__dev/visualization?type=flow&example=branch',
+    path: '/__dev/business-rules?view=facts&fact=fact.purchase_receipt',
     viewport: { width: 1166, height: 984 },
     verify: async (page) => {
-      const title = '采购收货：规则允许怎么走？'
-      const example = page.getByRole('region', { name: '当前图例', exact: true })
-      const graph = example.locator('.erp-markdown-mermaid:visible')
+      const title = '采购入库来源与纠正规则图'
+      const graph = page.getByRole('region', { name: title, exact: true }).locator('.erp-markdown-mermaid')
       const svg = graph.locator('.erp-markdown-mermaid__canvas > svg')
       const controls = graph.getByRole('group', { name: /视图操作$/u })
       const exportButton = controls.getByRole('button', { name: '导出 SVG', exact: true })
@@ -61,6 +61,9 @@ export function createMermaidSvgExportScenario({ assert, assertNoHorizontalOverf
       const viewport = graph.locator('.erp-markdown-mermaid__viewport')
       await expect(exportButton).toBeEnabled()
       await expect(graph).toHaveAttribute('data-mermaid-direction', 'LR')
+      const selected = graph.getByRole('button', { name: '采购入库', exact: true })
+      await selected.press('Enter')
+      await expect(selected).toHaveAttribute('aria-pressed', 'true')
       await exportButton.hover()
       await expectDiagramControlTooltip(controls, '导出 SVG')
       await page.mouse.move(1, 1)
@@ -76,14 +79,17 @@ export function createMermaidSvgExportScenario({ assert, assertNoHorizontalOverf
 
       await page.setViewportSize({ width: 390, height: 660 })
       await assertNoHorizontalOverflow(page, 'SVG 导出工具栏 390')
+      await expect(controls.locator('[data-diagram-zoom-action="fit-all"]')).toHaveAttribute('aria-pressed', 'true')
+      await expect.poll(() => viewport.evaluate((area) => area.scrollWidth <= area.clientWidth + 1)).toBe(true)
+      await controls.locator('[data-diagram-zoom-action="reset"]').click()
+      await controls.locator('[data-diagram-zoom-action="zoom-in"]').click()
       await expect.poll(() => viewport.evaluate((node) => {
         node.scrollLeft = node.scrollWidth
         return node.scrollLeft
       })).toBeGreaterThan(0)
-      const selected = graph.getByRole('button', { name: '仓库确认入库', exact: true })
       await expect(selected).toHaveAttribute('aria-pressed', 'true')
       const horizontal = await svg.evaluate(diagramContent)
-      assert.equal(horizontal.nodes.length, 6)
+      assert.equal(horizontal.nodes.length, 5)
       assert(horizontal.icons > 0 && horizontal.breaks > 0 && horizontal.markersResolve)
       const folder = await mkdtemp(join(tmpdir(), 'plush-mermaid-export-'))
       const detached = await page.context().newPage()
@@ -152,19 +158,33 @@ export function createMermaidSvgExportScenario({ assert, assertNoHorizontalOverf
         })
         assert.equal(darkFill, await graph.evaluate((root) => getComputedStyle(root).backgroundColor))
         await expect(graph.getByRole('alert')).toHaveCount(0)
-        await exit.press('Escape')
+        const inspection = graph.getByRole('status', { name: '图形说明', exact: true })
+        const correction = graph.getByRole('button', { name: '查看条件：按所属规则纠正', exact: true })
+        await correction.press('Enter')
+        await expect(inspection).toContainText('按所属规则纠正')
+        await expect(graph).toHaveAttribute('data-mermaid-fullscreen', 'true')
+        const voucher = graph.getByRole('button', { name: '结果凭证', exact: true })
+        await voucher.press('Enter')
+        await expect(voucher).toHaveAttribute('aria-pressed', 'true')
+        await expect(graph).toHaveAttribute('data-mermaid-fullscreen', 'true')
+        await page.keyboard.press('Escape')
+        await expect(inspection).toHaveText('')
+        await expect(voucher).toBeFocused()
+        await expect(graph).toHaveAttribute('data-mermaid-fullscreen', 'true')
+        await page.keyboard.press('Escape')
         await expect(fullscreen).toBeFocused()
 
-        const sequenceTitle = '重复确认入库的执行时序'
-        const sequenceLabel = '再次确认后读回'
-        await example.getByRole('tab', { name: '时序图', exact: true }).click()
-        await expect(svg.getByText(sequenceLabel, { exact: true })).toBeVisible()
-        const sequenceExport = example.getByRole('group', { name: `${sequenceTitle}视图操作`, exact: true })
-          .getByRole('button', { name: '导出 SVG', exact: true })
+        const { pathname, search } = buildDevDocsLocation({ path: 'docs/design/打印模板实现原理.md' })
+        await page.goto(new URL(pathname + search, page.url()).href)
+        const sequenceTitle = '独立窗口怎样读回打印草稿'
+        const sequenceLabel = '返回独立草稿'
+        const sequenceGraph = page.locator('.erp-dev-docs-markdown .erp-markdown-mermaid').filter({ hasText: sequenceLabel })
+        await expect(sequenceGraph.locator('svg > title')).toHaveText(sequenceTitle)
+        const sequenceExport = sequenceGraph.getByRole('button', { name: '导出 SVG', exact: true })
         await expect(sequenceExport).toBeEnabled()
-        const sequence = await openDownload(`${sequenceTitle}.svg`, () => sequenceExport.press('Enter'))
+        const sequence = await openDownload('Mermaid 图表.svg', () => sequenceExport.press('Enter'))
         await expect(sequence).toContainText(sequenceLabel)
-        await expect(sequence).not.toContainText('仓库确认入库')
+        await expect(sequence).not.toContainText('按所属规则纠正')
         await page.emulateMedia({ media: 'print' })
         await expect(sequenceExport).toBeHidden()
         await page.emulateMedia({ media: 'screen' })

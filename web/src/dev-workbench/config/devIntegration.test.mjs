@@ -8,7 +8,6 @@ import {
   filterIntegrationEntries,
   integrationContractLocation,
   integrationPermissions,
-  parseIntegrationSearch,
   readIntegrationScenarios,
   readIntegrationEvidence,
   INTEGRATION_EVIDENCE_API,
@@ -20,6 +19,7 @@ import {
   readIntegrationRelationshipExamples,
   buildIntegrationCurl,
 } from './devIntegration.mjs'
+import { parseIntegrationSearch } from './devIntegrationQuery.mjs'
 import { RpcInspection } from './rpcInspection.generated.mjs'
 import { buildIntegrationDomainSelectOptions } from './devCatalogSelectOptions.mjs'
 

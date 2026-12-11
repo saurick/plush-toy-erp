@@ -1,16 +1,19 @@
 import React, {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react'
+import { Button } from 'antd'
 import DiagramViewControls from './DiagramViewControls.jsx'
 import useDiagramPan from './useDiagramPan.js'
 import { canRestoreOverlayFocus, useOverlayScope } from '../overlay/OverlayScopeContext.mjs'
 import { isolateOverlaySiblings, lockOverlayScroll } from '../overlay/ScopedOverlayDialog.jsx'
 import {
+  DEFAULT_DIAGRAM_ZOOM_MODE,
   MERMAID_ZOOM,
   normalizeMermaidZoom,
   getMermaidDirection,
@@ -20,7 +23,7 @@ import {
 } from './mermaidViewport.mjs'
 import './mermaid.css'
 import { bindMermaidNodeActions } from './mermaidNodeActions.mjs'
-import { getMermaidTheme } from './mermaidTheme.mjs'
+import { getMermaidTheme, usesDetailedMermaidStyle } from './mermaidTheme.mjs'
 import { prepareMermaidSource } from './mermaidSemantics.mjs'
 import { downloadMermaidSvg, parseMermaidSvg } from './mermaidSvg.mjs'
 
@@ -75,19 +78,24 @@ function useCurrentERPAppearance() {
 export function MermaidDiagram({
   chart,
   label = 'Mermaid 图表',
+  heading,
   showSourceOnError = true,
   themeMode,
   flowchartHtmlLabels = true,
+  detailed,
   printSize = false,
   nativeSize = false,
-  startAtNativeSize = false,
   preserveReadingZoom = false,
+  initialReadingViewport,
+  readingEntryKey,
+  readingViewportRef,
   interactiveNodes,
   interactiveEdges,
-  inspectSequenceMessages = false,
   selectedNodeId,
   onNodeSelect,
   onNodeInspect,
+  getFullscreenNodeAction,
+  onFullscreenNodeOpen,
   onStatusChange,
 }) {
   const [inspection, setInspection] = useState(null)
@@ -96,24 +104,34 @@ export function MermaidDiagram({
   overlayRef.current = overlay
   const fullscreenVisible = overlay?.visible !== false
   const inspectionContent = useRef(null)
+  const inspectionActionButton = useRef(null)
   const appearance = useCurrentERPAppearance()
-  const fixedTheme = themeMode === 'light' || themeMode === 'dark'
-  const theme = fixedTheme ? themeMode : appearance.mode
+  const fixedMode = printSize ? 'light' : themeMode
+  const fixedTheme = fixedMode === 'light' || fixedMode === 'dark'
+  const theme = fixedTheme ? fixedMode : appearance.mode
   const accent = fixedTheme ? null : appearance.accent
-  const useFlowchartHtmlLabels = flowchartHtmlLabels !== false
-  const initialZoomMode = printSize || startAtNativeSize ? 'manual' : 'fit-all'
+  const useFlowchartHtmlLabels = !printSize && flowchartHtmlLabels !== false
+  const reserveInteractionSpace = Boolean(onNodeSelect && interactiveNodes?.length)
+  const initialZoomMode = printSize ? 'manual' : DEFAULT_DIAGRAM_ZOOM_MODE
   const displayLabel = String(label || '').trim() || '图表'
   const diagramId = useMemo(() => {
     mermaidRenderSequence += 1
     return `erp-markdown-mermaid-${mermaidRenderSequence}`
   }, [])
-  const [zoom, setZoom] = useState(MERMAID_ZOOM.defaultValue)
-  const [zoomMode, setZoomMode] = useState(initialZoomMode)
+  const [zoom, setZoom] = useState(() => initialReadingViewport?.zoom ?? MERMAID_ZOOM.defaultValue)
+  const [zoomMode, setZoomMode] = useState(() => initialReadingViewport?.zoomMode ?? initialZoomMode)
   const [fullscreenOpen, setFullscreenOpen] = useState(false)
   const [fullscreenPlaceholder, setFullscreenPlaceholder] = useState(null)
   const [inlineViewportHeight, setInlineViewportHeight] = useState()
-  const [direction, setDirection] = useState('')
-  const activeDirection = direction || getMermaidDirection(chart)
+  const [direction, setDirection] = useState(() => initialReadingViewport?.direction ?? '')
+  const sourceDirection = getMermaidDirection(chart)
+  const detailedFlowchart = usesDetailedMermaidStyle({
+    direction: sourceDirection,
+    detailed,
+    interactive: Boolean(interactiveNodes?.length || interactiveEdges?.length),
+    printSize,
+  })
+  const activeDirection = direction || sourceDirection
   const nextDirection = toggleMermaidDirection(activeDirection)
   const renderedChart = withMermaidDirection(chart, direction)
   const diagramRef = useRef(null)
@@ -122,45 +140,68 @@ export function MermaidDiagram({
   const fullscreenOpenRef = useRef(null)
   const fullscreenExitRef = useRef(null)
   const fullscreenReturnFocusRef = useRef(null)
+  const shouldRestoreFullscreenFocus = useRef(true)
   const viewportRef = useRef(null)
   const canvasRef = useRef(null)
+  const [readingRestore, setReadingRestore] = useState(initialReadingViewport)
+  const previousChart = useRef({ chart, initialZoomMode, readingEntryKey })
   const [renderState, setRenderState] = useState({
     status: 'loading',
     svg: '',
     error: '',
   })
   const [exportFailed, setExportFailed] = useState(false)
+  useImperativeHandle(readingViewportRef, () => ({
+    read() {
+      const viewport = viewportRef.current
+      if (!viewport) return undefined
+      return { direction, zoom, zoomMode, top: viewport.scrollTop, left: viewport.scrollLeft }
+    },
+    focusFullscreenControl() {
+      if (!fullscreenOpen || !fullscreenExitRef.current) return false
+      fullscreenExitRef.current.focus({ preventScroll: true })
+      return true
+    },
+  }), [direction, zoom, zoomMode, fullscreenOpen])
   const canExport = renderState.status === 'rendered' &&
     renderState.chart === chart && renderState.source === renderedChart &&
-    renderState.theme === theme && renderState.htmlLabels === useFlowchartHtmlLabels
-  const hasInspection = !printSize && (!onNodeInspect || fullscreenOpen) && (
-    inspectSequenceMessages ||
-    (typeof onNodeSelect === 'function' && interactiveNodes?.length > 0 &&
-      (interactiveNodes.some(hasDescription) || interactiveEdges?.some(hasDescription)))
-  )
+    renderState.theme === theme && renderState.htmlLabels === useFlowchartHtmlLabels &&
+    renderState.detailed === detailedFlowchart
+  const diagramStatus = renderState.status === 'rendered' && !canExport ? 'loading' : renderState.status
+  const svg = renderState.chart === chart ? renderState.svg : ''
+  const hasInspection = !printSize && (!onNodeInspect || fullscreenOpen) &&
+    typeof onNodeSelect === 'function' && interactiveNodes?.length > 0 &&
+    (interactiveNodes.some(hasDescription) || interactiveEdges?.some(hasDescription))
   const isCurrentDescription = ({ id, key, label, description }) => (
     id === inspection.item.id && key === inspection.item.key &&
     label === inspection.item.label && description === inspection.item.description
   )
   const activeInspection = hasInspection && fullscreenVisible && canExport &&
     inspection?.renderState === renderState &&
-    (inspectSequenceMessages || interactiveNodes?.some(isCurrentDescription) || interactiveEdges?.some(isCurrentDescription))
+    (interactiveNodes?.some(isCurrentDescription) || interactiveEdges?.some(isCurrentDescription))
     ? inspection
     : null
   const activeInspectionRef = useRef(null)
   activeInspectionRef.current = activeInspection
   const inspectedItem = activeInspection?.item
+  const fullscreenNodeId = activeInspection?.pinned ? inspectedItem.id : undefined
+  const fullscreenAction = fullscreenNodeId ? getFullscreenNodeAction?.(fullscreenNodeId) : null
   const inspect = useCallback((item, trigger, input) => {
     if (onNodeInspect && !fullscreenOpen) {
       onNodeInspect(item?.id || null, trigger)
       return
     }
-    setInspection((current) => hasInspection && item && hasDescription(item) ? {
-      item,
-      trigger,
-      renderState,
-      input: input === 'hover' && current?.input === 'focus' && current.item.id === item.id ? 'focus' : input,
-    } : null)
+    setInspection((current) => {
+      if (!hasInspection || !item || !hasDescription(item)) return null
+      if (current?.pinned && (input === 'hover' || input === 'focus')) return current
+      const keepFocus = input === 'hover' && current?.input === 'focus' && current.item.id === item.id
+      return {
+        item,
+        trigger,
+        renderState,
+        input: keepFocus || input === 'keyboard' ? 'focus' : input,
+      }
+    })
   }, [fullscreenOpen, hasInspection, onNodeInspect, renderState])
   const dismissInspection = useCallback(() => {
     const { current } = activeInspectionRef
@@ -180,8 +221,11 @@ export function MermaidDiagram({
   useLayoutEffect(() => {
     if (inspectionContent.current) inspectionContent.current.scrollTop = 0
   }, [inspectedItem?.id, inspectedItem?.description])
+  useLayoutEffect(() => {
+    if (activeInspection?.pinned) inspectionActionButton.current?.focus({ preventScroll: true })
+  }, [activeInspection])
   useEffect(() => {
-    if (!activeInspection) return undefined
+    if (!activeInspection || activeInspection.pinned) return undefined
     const { trigger, input } = activeInspection
     const owner = trigger.ownerDocument
     const contains = (element, target) => target instanceof owner.defaultView.Node && element?.contains(target)
@@ -202,7 +246,8 @@ export function MermaidDiagram({
     const pointerOut = (event) => {
       if (input !== 'touch' && event.pointerType !== 'touch') exit(event)
     }
-    const outsidePress = (event) => { if (!inside(event.target)) dismiss() }
+    // Let the outside control receive its click before the inspection row can move it.
+    const outsideClick = (event) => { if (!inside(event.target)) dismiss() }
     const escape = (event) => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
         event.preventDefault()
@@ -211,14 +256,14 @@ export function MermaidDiagram({
     }
     owner.addEventListener('pointerout', pointerOut, true)
     owner.addEventListener('focusout', exit, true)
-    owner.addEventListener('pointerdown', outsidePress, true)
+    owner.addEventListener('click', outsideClick, true)
     owner.addEventListener('keydown', escape)
     if (input !== 'touch' && !isReading()) closeAfterGap()
     return () => {
       window.clearTimeout(closeTimer)
       owner.removeEventListener('pointerout', pointerOut, true)
       owner.removeEventListener('focusout', exit, true)
-      owner.removeEventListener('pointerdown', outsidePress, true)
+      owner.removeEventListener('click', outsideClick, true)
       owner.removeEventListener('keydown', escape)
     }
   }, [activeInspection, dismissInspection])
@@ -235,7 +280,7 @@ export function MermaidDiagram({
 
   const zoomPercent = Math.round(zoom * 100)
   const setNextZoom = useCallback((nextZoom, { mode = 'manual' } = {}) => {
-    setInspection(null)
+    setInspection((current) => current?.pinned ? current : null)
     setZoomMode(mode)
     setZoom(normalizeMermaidZoom(nextZoom))
   }, [])
@@ -298,9 +343,26 @@ export function MermaidDiagram({
   )
 
   useLayoutEffect(() => {
+    const previous = previousChart.current
+    const entryChanged = previous.readingEntryKey !== readingEntryKey
+    if (!entryChanged && previous.chart === chart && previous.initialZoomMode === initialZoomMode) return
+    previousChart.current = { chart, initialZoomMode, readingEntryKey }
+    const restored = entryChanged ? initialReadingViewport : undefined
+    setReadingRestore(restored)
+    setZoom(restored?.zoom ?? MERMAID_ZOOM.defaultValue)
+    if (restored || !fullscreenOpen) setDirection(restored?.direction ?? '')
+    if (!fullscreenOpen) setInlineViewportHeight(undefined)
+    setZoomMode(restored?.zoomMode ?? initialZoomMode)
+    setInspection(null)
+    if (!restored) viewportRef.current?.scrollTo(0, 0)
+    resetPan()
+  }, [chart, initialZoomMode, readingEntryKey, initialReadingViewport, fullscreenOpen, resetPan])
+
+  useLayoutEffect(() => {
     if (
       renderState.status !== 'rendered' ||
       renderState.source !== renderedChart ||
+      readingRestore ||
       (zoomMode === 'manual' || zoomMode === 'reset')
     ) {
       return undefined
@@ -329,16 +391,15 @@ export function MermaidDiagram({
     zoomMode,
     fitToView,
     preserveReadingZoom,
+    readingRestore,
   ])
 
-  useEffect(() => {
-    setZoom(MERMAID_ZOOM.defaultValue)
-    setFullscreenOpen(false)
-    setInlineViewportHeight(undefined)
-    setDirection('')
-    setZoomMode(initialZoomMode)
-    resetPan()
-  }, [chart, initialZoomMode, resetPan])
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current
+    if (!readingRestore || !viewport || !canExport) return
+    viewport.scrollTo({ top: readingRestore.top, left: readingRestore.left, behavior: 'instant' })
+    setReadingRestore(undefined)
+  }, [canExport, readingRestore])
 
   useLayoutEffect(() => {
     if (!fullscreenOpen || !fullscreenVisible) return undefined
@@ -378,7 +439,7 @@ export function MermaidDiagram({
       window.clearTimeout(focusTimer)
       releases.toReversed().forEach((release) => release())
       document.removeEventListener('keydown', closeOnEscape, true)
-      restoreFullscreenFocus(returnFocusElement)
+      if (shouldRestoreFullscreenFocus.current) restoreFullscreenFocus(returnFocusElement)
     }
   }, [fullscreenOpen, fullscreenVisible, overlay, restoreFullscreenFocus, closeFullscreen, dismissInspection])
 
@@ -407,7 +468,7 @@ export function MermaidDiagram({
           const { mermaidIconPack } = await import('./mermaidIcons.jsx')
           mermaid.registerIconPacks([{ name: 'fa', icons: mermaidIconPack }])
         }
-        const renderTheme = getMermaidTheme({ mode: theme })
+        const renderTheme = getMermaidTheme({ mode: theme, detailed: detailedFlowchart })
         const { svg } = await enqueueMermaidRender(async () => {
           mermaid.initialize({
             startOnLoad: false,
@@ -416,11 +477,16 @@ export function MermaidDiagram({
             flowchart: {
               htmlLabels: useFlowchartHtmlLabels,
               curve: 'basis',
+              diagramPadding: reserveInteractionSpace ? 30 : 16,
             },
             ...renderTheme,
           })
           const renderId = `${diagramId}-${theme}-${useFlowchartHtmlLabels ? 'html' : 'svg'}-${Date.now()}`
-          return mermaid.render(renderId, prepareMermaidSource(source, { mode: theme, htmlLabels: useFlowchartHtmlLabels }))
+          return mermaid.render(renderId, prepareMermaidSource(source, {
+            mode: theme,
+            htmlLabels: useFlowchartHtmlLabels,
+            detailed: detailedFlowchart,
+          }))
         })
         if (!cancelled) {
           const svgElement = parseMermaidSvg(svg)
@@ -434,6 +500,7 @@ export function MermaidDiagram({
             status: 'rendered',
             theme,
             htmlLabels: useFlowchartHtmlLabels,
+            detailed: detailedFlowchart,
             chart,
             source: renderedChart,
             svg,
@@ -457,41 +524,55 @@ export function MermaidDiagram({
     return () => {
       cancelled = true
     }
-  }, [chart, renderedChart, diagramId, theme, useFlowchartHtmlLabels])
+  }, [chart, renderedChart, diagramId, theme, useFlowchartHtmlLabels, detailedFlowchart, reserveInteractionSpace])
 
   useEffect(() => {
-    if (renderState.chart !== chart || (!interactiveNodes?.length && !inspectSequenceMessages)) {
+    if (renderState.chart !== chart || !interactiveNodes?.length) {
       return undefined
     }
     return bindMermaidNodeActions(
       canvasRef.current,
       interactiveNodes,
-      onNodeSelect ? (id) => {
-        onNodeSelect?.(id)
-        if (fullscreenOpen) closeFullscreen()
-        else if (!preserveReadingZoom) setZoomMode('fit-all')
+      onNodeSelect ? (id, item, trigger) => {
+        if (fullscreenOpen && getFullscreenNodeAction?.(id)) {
+          setInspection({ item, trigger, renderState, pinned: true })
+          return
+        }
+        if (fullscreenOpen && onFullscreenNodeOpen) {
+          trigger.focus({ preventScroll: true })
+          shouldRestoreFullscreenFocus.current = false
+          onFullscreenNodeOpen(id, trigger)
+          closeFullscreen()
+          return
+        }
+        const focused = trigger.ownerDocument.activeElement
+        onNodeSelect(id)
+        if (!fullscreenOpen && !preserveReadingZoom) setZoomMode(DEFAULT_DIAGRAM_ZOOM_MODE)
+        if (fullscreenOpen && diagramRef.current?.contains(focused) &&
+          !diagramRef.current.contains(trigger.ownerDocument.activeElement)) focused.focus({ preventScroll: true })
       } : undefined,
-      selectedNodeId,
-      { edges: interactiveEdges, inspectSequenceMessages, onInspect: inspect }
+      fullscreenNodeId ?? selectedNodeId,
+      { edges: interactiveEdges, onInspect: inspect }
     )
   }, [
     chart,
-    renderState.chart,
-    renderState.svg,
+    renderState,
     interactiveNodes,
     interactiveEdges,
-    inspectSequenceMessages,
     inspect,
     selectedNodeId,
     onNodeSelect,
     preserveReadingZoom,
     fullscreenOpen,
+    getFullscreenNodeAction,
+    fullscreenNodeId,
     closeFullscreen,
+    onFullscreenNodeOpen,
   ])
 
-  useEffect(() => { onStatusChange?.(renderState.status) }, [onStatusChange, renderState.status])
+  useEffect(() => { onStatusChange?.(diagramStatus) }, [onStatusChange, diagramStatus])
 
-  if (renderState.status === 'empty') {
+  if (diagramStatus === 'empty' && !fullscreenOpen) {
     return null
   }
 
@@ -517,6 +598,7 @@ export function MermaidDiagram({
   }
 
   const openFullscreen = () => {
+    shouldRestoreFullscreenFocus.current = true
     fullscreenReturnFocusRef.current =
       typeof document === 'undefined' ? null : document.activeElement
     setZoomMode('fit-all')
@@ -541,34 +623,36 @@ export function MermaidDiagram({
       ]
         .filter(Boolean)
         .join(' ')}
-      data-mermaid-status={renderState.status}
+      data-mermaid-status={diagramStatus}
       data-mermaid-theme={renderState.theme || theme}
       data-mermaid-accent={accent || 'fixed'}
       data-mermaid-html-labels={useFlowchartHtmlLabels ? 'true' : 'false'}
+      data-mermaid-detailed={detailedFlowchart || undefined}
       data-mermaid-direction={activeDirection || undefined}
       data-mermaid-fullscreen={fullscreenOpen ? 'true' : 'false'}
       data-mermaid-native-size={nativeSize || undefined}
       data-mermaid-zoom-mode={zoomMode}
       popover={fullscreenOpen ? 'manual' : undefined}
-      aria-busy={renderState.status === 'loading'}
+      aria-busy={diagramStatus === 'loading'}
       role={fullscreenOpen ? 'dialog' : undefined}
       aria-modal={fullscreenOpen ? overlay?.enabled ? 'false' : 'true' : undefined}
       aria-label={fullscreenOpen ? `${displayLabel}全屏查看` : undefined}
     >
-      {renderState.status === 'loading' ? (
+      {diagramStatus === 'loading' ? (
         <div
-          className={`erp-markdown-mermaid__loading${renderState.svg ? ' erp-markdown-mermaid__loading--overlay' : ''}`}
+          className={`erp-markdown-mermaid__loading${svg ? ' erp-markdown-mermaid__loading--overlay' : ''}`}
           role="status"
         >
           {`正在渲染 ${displayLabel}...`}
         </div>
       ) : null}
-      {renderState.svg ? (
+      {svg || fullscreenOpen ? (
         <>
           <div
             className="erp-markdown-mermaid__toolbar"
             aria-label={`${displayLabel}工具`}
           >
+            {heading ? <div className="erp-markdown-mermaid__heading">{heading}</div> : null}
             <DiagramViewControls
               label={displayLabel}
               zoom={zoom}
@@ -578,39 +662,22 @@ export function MermaidDiagram({
               onFit={fitToView}
               nextLayoutDirection={nextDirection}
               onSwitchLayout={switchLayout}
-              onZoomOut={() => setNextZoom(zoom - MERMAID_ZOOM.step)}
-              onZoomIn={() => setNextZoom(zoom + MERMAID_ZOOM.step)}
+              onZoom={setNextZoom}
               onReset={() => setNextZoom(MERMAID_ZOOM.defaultValue, { mode: 'reset' })}
-              onExportSvg={printSize ? undefined : exportSvg}
-              exportDisabled={!canExport}
+              exportAction={printSize ? undefined : { onClick: exportSvg, disabled: !canExport }}
               fullscreen={fullscreenOpen}
               fullscreenButtonRef={fullscreenOpen ? fullscreenExitRef : fullscreenOpenRef}
               onFullscreen={fullscreenOpen ? closeFullscreen : openFullscreen}
+              disabled={!svg}
             />
             {canExport && exportFailed ? (
               <div className="erp-markdown-mermaid__error" role="alert">SVG 导出失败，请重试。</div>
             ) : null}
           </div>
           {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- 说明区内的长文字需要键盘滚动。 */}
-          {hasInspection ? (
-            <div
-              ref={inspectionContent}
-              className="erp-markdown-mermaid__inline-inspection"
-              role="status"
-              aria-label="图形说明"
-              tabIndex={inspectedItem ? 0 : undefined}
-            >
-              {inspectedItem ? (
-                <>
-                  <strong>{inspectedItem.label}</strong>
-                  {inspectedItem.description !== inspectedItem.label ? <> · {inspectedItem.description}</> : null}
-                </>
-              ) : null}
-            </div>
-          ) : null}
           <div
             ref={viewportRef}
-            className="erp-markdown-mermaid__viewport"
+            className={`erp-markdown-mermaid__viewport${detailedFlowchart || fullscreenOpen ? ' erp-diagram-canvas' : ''}`}
             data-scroll-edges="off"
             role="region"
             aria-label={`${displayLabel}画布`}
@@ -622,7 +689,7 @@ export function MermaidDiagram({
                 : undefined,
             }}
             {...pointerHandlers}
-            onScroll={() => setInspection(null)}
+            onScroll={() => setInspection((current) => current?.pinned ? current : null)}
           >
             <div
               ref={canvasRef}
@@ -637,9 +704,37 @@ export function MermaidDiagram({
                     : undefined,
               }}
               // Mermaid returns the rendered SVG; securityLevel=strict is set above.
-              dangerouslySetInnerHTML={{ __html: renderState.svg }}
+              dangerouslySetInnerHTML={{ __html: svg }}
             />
           </div>
+          {hasInspection ? (
+            <div
+              ref={inspectionContent}
+              className="erp-markdown-mermaid__inline-inspection"
+              data-active={inspectedItem ? true : undefined}
+              tabIndex={inspectedItem ? 0 : undefined}
+            >
+              <span role="status" aria-label="图形说明">
+                {inspectedItem ? (
+                  <>
+                    <strong>{inspectedItem.label}</strong>
+                    {inspectedItem.description !== inspectedItem.label ? <> · {inspectedItem.description}</> : null}
+                  </>
+                ) : null}
+              </span>
+              {fullscreenAction ? (
+                <Button
+                  ref={inspectionActionButton}
+                  className="erp-markdown-mermaid__inspection-action"
+                  type="link"
+                  size="small"
+                  onClick={fullscreenAction.onClick}
+                >
+                  {fullscreenAction.label}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
           {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
         </>
       ) : null}

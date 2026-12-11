@@ -1,3 +1,4 @@
+import { chooseUIDesignReading } from './devUIDesignNavigation.mjs'
 import { writeFile } from 'node:fs/promises'
 import { expect } from 'playwright/test'
 import { assertAntdModalCentered } from './modalAssertions.mjs'
@@ -31,6 +32,22 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
   }
   const waitFocus = (page, selector) => page.waitForFunction((value) => document.activeElement?.matches(value), selector)
   const save = (dialog) => dialog.getByRole('button', { name: '保存说明', exact: true })
+  const verifyDangerConfirm = async (page, stage) => {
+    const danger = stage.getByRole('button', { name: '危险操作确认', exact: true })
+    const dialog = page.locator('.ant-modal-confirm:visible')
+    const draft = stage.getByRole('status')
+    await danger.click()
+    await page.waitForFunction(() => document.activeElement?.textContent.replace(/\s/gu, '') === '保留草稿')
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal(await draft.innerText(), '样例草稿：未生效')
+    await danger.click()
+    await dialog.getByRole('button', { name: '作废草稿', exact: true }).click()
+    await stage.getByText('样例草稿：已作废', { exact: true }).waitFor()
+    assert(await danger.isDisabled())
+    await stage.getByRole('button', { name: '重置草稿', exact: true }).click()
+    assert.equal(await draft.innerText(), '样例草稿：未生效')
+  }
 
   return [
     {
@@ -53,6 +70,12 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
         await expect(draft).toBeHidden()
         await expect(createDraft).toBeFocused()
       },
+    },
+    {
+      name: 'dev-shared-danger-confirm',
+      path: '/__dev/ui-design?page=controls&control=danger-confirm',
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => verifyDangerConfirm(page, page.getByRole('region', { name: '交互样例', exact: true })),
     },
     {
       name: 'dev-ui-feedback',
@@ -211,20 +234,7 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
         const examples = directory.getByRole('button', { name: '组合样例', exact: true })
         if (await examples.getAttribute('aria-expanded') === 'false') await examples.click()
         await choose('危险操作确认')
-        const danger = stage.getByRole('button', { name: '危险操作确认', exact: true })
-        const dangerDialog = page.locator('.ant-modal-confirm:visible')
-        const draft = stage.getByRole('status')
-        await danger.click()
-        await page.waitForFunction(() => document.activeElement?.textContent.replace(/\s/gu, '') === '保留草稿')
-        await page.keyboard.press('Escape')
-        await dangerDialog.waitFor({ state: 'hidden' })
-        assert.equal(await draft.innerText(), '样例草稿：未生效')
-        await danger.click()
-        await dangerDialog.getByRole('button', { name: '作废草稿', exact: true }).click()
-        await stage.getByText('样例草稿：已作废', { exact: true }).waitFor()
-        assert(await danger.isDisabled())
-        await stage.getByRole('button', { name: '重置草稿', exact: true }).click()
-        assert.equal(await draft.innerText(), '样例草稿：未生效')
+        await verifyDangerConfirm(page, stage)
 
         await choose('抽屉内查看附件')
         await stage.getByRole('button', { name: '打开上下文抽屉', exact: true }).click()
@@ -303,7 +313,7 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
         await page.keyboard.press('ArrowRight')
         await page.getByText('讲解：调整正文留白（28px）', { exact: true }).waitFor()
         await page.getByRole('button', { name: '恢复当前桌面值' }).click()
-        await page.getByRole('tab', { name: '设计说明', exact: true }).click()
+        await chooseUIDesignReading(page, '设计说明')
         await page.getByRole('heading', { name: '内容区如何表现', exact: true }).waitFor()
         await page.goBack()
         await page.getByRole('slider', { name: '讲解正文留白' }).waitFor()
@@ -392,7 +402,7 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
         assert.equal(await directory.isVisible(), false)
         await page.getByRole('button', { name: '展开目录', exact: true }).click()
         await directory.waitFor()
-        await page.getByRole('tab', { name: '设计依据', exact: true }).click()
+        await chooseUIDesignReading(page, '设计依据')
         for (const [title, chapter] of [
           ['Toast 与反馈选择', '反馈持续时间的取舍'],
           ['提交与恢复', '保留上下文与确认结果'],

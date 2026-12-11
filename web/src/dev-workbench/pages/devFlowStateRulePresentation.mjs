@@ -1,3 +1,5 @@
+import { warningDestinationKeys } from '../../common/components/diagram/mermaidGraph.mjs'
+
 const PATH_GROUP_ORDER = Object.freeze([
   'normal',
   'outcome',
@@ -145,6 +147,21 @@ function unique(values) {
   return [...new Set(values)]
 }
 
+const APPROVAL_OBJECT_KEYS = Object.freeze({
+  sales_order: 'source.sales_order',
+  purchase_order: 'source.purchase_order',
+  finance_payment: 'fact.finance_payment',
+  inventory_operation: 'fact.inventory_operation',
+  production_exception_decision: 'source.production_exception_decision',
+})
+
+export function findDevFlowApprovalState(flows, definition) {
+  const objectKey = definition.businessRefType === 'shipment' && definition.variantKey === 'shipment_finance_approval'
+    ? 'fact.shipment_finance_release'
+    : APPROVAL_OBJECT_KEYS[definition.businessRefType]
+  return flows.find((flow) => flow.key === objectKey)
+}
+
 function getDevFlowStateHumanCondition(value) {
   const condition = cleanText(value)
   const mappings = new Map([
@@ -280,27 +297,33 @@ export function getDevFlowStateTransitionDiagramLabel(transition) {
   if (pathKinds.length === 0) return actionLabel
   if (cleanText(transition.pathKindWhen)) return `${actionLabel}（${pathKinds.map((item) => item.label).join('、')}按条件）`
 
-  const labels = pathKinds.map((item) => item.diagramLabel)
-  if (!labels.some((label) => label.includes(actionLabel))) {
-    labels.unshift(actionLabel)
-  }
-  return unique(labels).join(' · ')
+  const qualifiers = pathKinds.flatMap(({ diagramLabel }) => diagramLabel.split(' · '))
+    .filter((label) => !actionLabel.includes(label))
+  return unique([actionLabel, ...qualifiers]).join(' · ')
 }
 
+const STATE_RULE_CAUTION_PATHS = new Set(['blocked', 'rejected', 'cancelled', 'reversed', 'reopened', 'rework'])
+
 export function buildDevFlowStateRuleGraph(flow) {
+  const edges = flow.transitions.map((transition) => ({
+    ...transition,
+    label: getDevFlowStateTransitionDiagramLabel(transition),
+    condition: transition.guard,
+    branch: hasExceptionalPath(transition),
+    warning: !hasStandardPath(transition) && asArray(transition.pathKinds).some((kind) => STATE_RULE_CAUTION_PATHS.has(kind)),
+  }))
+  const warningDestinations = warningDestinationKeys(edges, flow.initialStates)
   return {
     direction: flow.transitions.length > 0 ? 'LR' : 'TB',
     curve: 'basis',
+    rankSpacing: 52,
+    edgeLabelWidth: 30,
     nodes: flow.states.map((state) => ({
       ...state,
       kind: flow.terminalStates.includes(state.key) ? 'terminal' : 'state',
+      risk: warningDestinations.has(state.key),
     })),
-    edges: flow.transitions.map((transition) => ({
-      ...transition,
-      label: getDevFlowStateTransitionDiagramLabel(transition),
-      condition: transition.guard,
-      branch: getDevFlowStateTransitionPresentation(flow, transition).isExceptional,
-    })),
+    edges,
   }
 }
 

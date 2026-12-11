@@ -1,7 +1,5 @@
 package biz
 
-import "strings"
-
 // PermissionBackendMethod identifies a protected JSON-RPC operation. The
 // registry is explanatory metadata; handlers remain the authorization boundary.
 type PermissionBackendMethod struct {
@@ -184,15 +182,6 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 		usage.BackendOnly = true
 		out[permissionKey] = usage
 	}
-	for _, permissionKey := range []string{PermissionHelpBusinessEdit, PermissionHelpAdministrationEdit, PermissionHelpOperationsEdit, PermissionHelpBusinessPublish, PermissionHelpAdministrationPublish, PermissionHelpOperationsPublish} {
-		methods := permissionMethods("admin", "help_chapter", "help_feedback_respond")
-		if strings.HasSuffix(permissionKey, ".edit") {
-			methods = append(methods, permissionMethods("admin", "help_supplement_save", "help_supplement_restore")...)
-		} else {
-			methods = append(methods, permissionMethods("admin", "help_supplement_publish")...)
-		}
-		add(permissionKey, explicitPermissionSurface("help-center", "帮助中心", "/erp/help-center", "enterprise-supplement", "企业补充", permissionKey, "维护企业补充", "button", "按对应手册维护企业补充和处理纠错", methods, nil, nil, []string{"仍须具备所在章节阅读权限；正式手册正文不受编辑影响"}))
-	}
 	addMenu := func(
 		permissionKey string,
 		menuKey string,
@@ -340,8 +329,10 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	// Sales orders.
 	salesOrderReadMethods := append(permissionMethods("sales_order", "get_sales_order", "list_sales_orders", "export_sales_orders"), permissionMethods("customer_config", "get_sales_order_acceptance_process", "start_sales_order_acceptance_process")...)
 	salesDeliverySurface := menuPermissionSurface("sales-orders", "sales-order-actions", "销售订单", "sales-delivery-progress", "查看交付进度", permissionControlSection, "核对本单实际出货、待交和办理记录", permissionMethods("sales_order", "get_delivery_progress"), []string{"销售订单模块可读，同时具备销售订单与明细读取权限"})
+	salesDeliveryChangeHistory := menuPermissionSurface("sales-orders", "sales-order-actions", "销售订单", "sales-delivery-change-history", "查看余量改期记录", permissionControlSection, "查看本单明细的申请、结果和确认依据", permissionMethods("sales_order", "list_delivery_changes"), []string{"销售订单模块可读，同时具备销售订单与明细读取权限"})
 	add(PermissionSalesOrderRead,
 		salesDeliverySurface,
+		salesDeliveryChangeHistory,
 		menuPermissionSurface("global-dashboard", "workbench-summary", "工作台汇总", "sales-order-summary", "销售订单产品明细汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options"), businessUsageConditions),
 		menuPermissionSurface("sales-orders", "sales-orders", "销售订单", "sales-order-list", "销售订单列表和详情", permissionControlPage, "允许进入并查看", salesOrderReadMethods, businessUsageConditions),
 		menuPermissionSurface("shipments", "shipment-source", "销售订单来源", "shipment-source-order-reference", "出货单可导入的销售订单", permissionControlSection, "允许查看", permissionMethods("operational_fact", "list_shipment_source_candidates", "create_shipment_with_items"), businessUsageConditions),
@@ -355,7 +346,11 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	addMenu(PermissionEngineeringMaterialFinanceApprove, "sales-orders", "sales-order-actions", "销售订单", "engineering-material-finance_approve", "审核批准工程采购", permissionControlForm, "审核批准工程采购", permissionMethods("sales_order", "finance_review_engineering_material_request"), businessUsageConditions)
 	addMenu(PermissionSalesOrderEngineeringUpdate, "sales-orders", "sales-order-actions", "销售订单", "sales-order-engineering", "工程资料", permissionControlForm, "显示并允许维护工程资料并完成 BOM", permissionMethods("sales_order", "save_sales_order_engineering"), businessUsageConditions)
 	addMenu(PermissionSalesOrderCreate, "sales-orders", "sales-orders", "销售订单", "create-sales-order", "新建销售订单和表单", permissionControlButton, "显示并允许创建", permissionMethods("sales_order", "save_sales_order_with_items"), businessUsageConditions)
-	addMenu(PermissionSalesOrderUpdate, "sales-orders", "sales-orders", "销售订单", "edit-sales-order", "编辑销售订单和表单", permissionControlForm, "显示并允许编辑", permissionMethods("sales_order", "save_sales_order_with_items"), businessUsageConditions)
+	add(PermissionSalesOrderUpdate,
+		menuPermissionSurface("sales-orders", "sales-orders", "销售订单", "edit-sales-order", "编辑销售订单和表单", permissionControlForm, "显示并允许编辑", permissionMethods("sales_order", "save_sales_order_with_items"), businessUsageConditions),
+		menuPermissionSurface("sales-orders", "sales-order-actions", "销售订单", "sales-delivery-change-request", "申请余量改期", permissionControlForm, "为已生效明细的待交余量提交改期申请", permissionMethods("sales_order", "request_delivery_change"), []string{"销售订单模块启用，同时具备订单与明细读取权限"}),
+	)
+	addMenu(PermissionSalesDeliveryChangeConfirm, "sales-orders", "sales-order-actions", "销售订单", "sales-delivery-change-confirm", "确认余量改期", permissionControlButton, "由与申请人不同的经办人核对待交余量并确认", permissionMethods("sales_order", "confirm_delivery_change"), []string{"销售订单模块启用，同时具备订单与明细读取权限"})
 	salesOrderSubmitMethods := append(permissionMethods("sales_order", "submit_sales_order"), permissionMethods("customer_config", "start_sales_order_acceptance_process", "execute_sales_order_acceptance_submit")...)
 	addMenu(PermissionSalesOrderSubmit, "sales-orders", "sales-order-actions", "订单动作", "submit-sales-order", "提交销售订单", permissionControlButton, "显示并允许提交", salesOrderSubmitMethods, businessUsageConditions)
 	addMenu(PermissionSalesOrderActivate, "sales-orders", "sales-order-actions", "订单动作", "activate-sales-order", "生效销售订单", permissionControlButton, "显示并允许生效", permissionMethods("sales_order", "activate_sales_order"), businessUsageConditions)
@@ -363,6 +358,7 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	addMenu(PermissionSalesOrderCancel, "sales-orders", "sales-order-actions", "订单动作", "cancel-sales-order", "取消销售订单", permissionControlButton, "显示并允许取消", permissionMethods("sales_order", "cancel_sales_order"), businessUsageConditions)
 	add(PermissionSalesOrderItemRead,
 		salesDeliverySurface,
+		salesDeliveryChangeHistory,
 		menuPermissionSurface("global-dashboard", "workbench-summary", "工作台汇总", "sales-order-summary-items", "销售订单产品明细汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options"), businessUsageConditions),
 		menuPermissionSurface("sales-orders", "sales-order-items", "订单明细", "sales-order-item-list", "销售订单明细", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_items"), businessUsageConditions),
 		menuPermissionSurface("shipments", "shipment-source", "销售订单来源", "shipment-source-item-reference", "出货单可导入的销售订单行", permissionControlSection, "允许查看", permissionMethods("operational_fact", "list_shipment_source_candidates", "create_shipment_with_items"), businessUsageConditions),

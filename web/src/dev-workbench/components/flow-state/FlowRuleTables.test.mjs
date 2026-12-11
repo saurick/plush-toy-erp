@@ -80,7 +80,7 @@ test('材料启停关联到 BOM 原文和测试，切换对象与清空后不残
   assert.equal(links.length, 2)
   const document = new URL(links[0].getAttribute('href'), 'http://localhost')
   assert.equal(document.pathname, '/__dev/docs')
-  assert.equal(document.searchParams.get('path'), 'docs/product/ui-design/交互设计说明.md')
+  assert.equal(document.searchParams.get('path'), 'docs/design/ui-design/交互设计说明.md')
   assert.equal(document.hash, '#bom-material-selection')
   const testing = new URL(links[1].getAttribute('href'), 'http://localhost')
   assert.equal(testing.pathname, '/__dev/testing')

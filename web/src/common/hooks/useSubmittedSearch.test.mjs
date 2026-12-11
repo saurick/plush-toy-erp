@@ -50,6 +50,21 @@ test('cancel restores submitted text; clear resets exactly once even during comp
   assert.deepEqual(h.calls, [''])
 })
 
+test('opt-in clear submits empty drafts after composition and keeps other drafts explicit', async (t) => {
+  const h = await harness(t, { value: '节点', submitOnClear: true })
+  await act(async () => h.search.onChange(input('新查询')))
+  assert.deepEqual(h.calls, [])
+  await act(async () => h.search.onChange(input(' \t ')))
+  assert.equal(h.search.value, '')
+  assert.deepEqual(h.calls, [''])
+
+  await act(async () => h.search.submit('架构'))
+  await act(async () => { h.search.onCompositionStart(); h.search.onChange(input('')) })
+  assert.deepEqual(h.calls, ['', '架构'])
+  await act(async () => h.search.onCompositionEnd(input('')))
+  assert.deepEqual(h.calls, ['', '架构', ''])
+})
+
 test('a parent acknowledgement preserves newer typing; navigation restores external state', async (t) => {
   const h = await harness(t, { value: '' })
   await act(async () => h.search.submit('已提交'))

@@ -1,0 +1,653 @@
+.erp-doc-diagram {
+  container: dev-doc-diagram / inline-size;
+  min-width: 0;
+  margin: 16px 0 24px;
+  color: var(--erp-text);
+  font-size: var(--erp-font-body);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.erp-doc-diagram > figcaption {
+  margin-block-end: 10px;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.erp-doc-diagram :where(ul, ol) {
+  margin: 0;
+  padding-inline-start: 1.25em;
+}
+
+.erp-doc-diagram__details > li {
+  margin-inline-start: 0.6em;
+}
+
+.erp-doc-diagram__shared .erp-doc-diagram__details > li {
+  margin-inline-start: 0;
+}
+
+.erp-dev-docs-markdown .erp-doc-diagram li {
+  line-height: inherit;
+}
+
+.erp-dev-docs-markdown .erp-doc-diagram li + li {
+  margin-top: 0;
+}
+
+.erp-doc-diagram :is(.erp-doc-diagram__groups, .erp-doc-diagram__layers, .erp-doc-diagram__path, .erp-doc-diagram__entries) {
+  padding-inline-start: 0;
+}
+
+.erp-doc-diagram :is(.erp-doc-diagram__groups, .erp-doc-diagram__layers, .erp-doc-diagram__path, .erp-doc-diagram__entries) > li::marker,
+.erp-doc-diagram__shared > .erp-doc-diagram__details > li::marker,
+.erp-doc-diagram__entry-path li:only-child::marker {
+  color: transparent;
+}
+
+.erp-doc-diagram__architecture,
+.erp-doc-diagram__groups,
+.erp-doc-diagram__layers,
+.erp-doc-diagram__path,
+.erp-doc-diagram__details,
+.erp-doc-diagram__entries {
+  display: grid;
+  gap: 8px;
+}
+
+.erp-doc-diagram__architecture-notes {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 8px;
+}
+
+.erp-doc-diagram__layer-order,
+.erp-doc-diagram__scope {
+  margin-block-end: 6px;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+}
+
+.erp-doc-diagram__group[data-layer-group='interaction'],
+.erp-doc-diagram__stage[data-node-stage='input'],
+.erp-doc-diagram__entry[data-entry-type='human'] {
+  --erp-doc-tone: var(--erp-doc-interaction-tone);
+}
+
+.erp-doc-diagram__group[data-layer-group='operation'],
+.erp-doc-diagram__stage[data-node-stage='operation'],
+.erp-doc-diagram__shared,
+.erp-doc-diagram__entry[data-entry-type='system'] {
+  --erp-doc-tone: var(--erp-doc-operation-tone);
+}
+
+.erp-doc-diagram__group[data-layer-group='data'],
+.erp-doc-diagram__stage[data-node-stage='output'],
+.erp-doc-diagram__entry-path > [data-path-field='output'] {
+  --erp-doc-tone: var(--erp-doc-data-tone);
+}
+
+.erp-doc-diagram__side,
+.erp-doc-diagram__related {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--erp-border);
+  border-radius: 8px;
+  background: var(--erp-surface-bg-soft);
+}
+
+.erp-doc-diagram__group,
+.erp-doc-diagram__stage,
+.erp-doc-diagram__shared,
+.erp-doc-diagram__entry {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--erp-doc-tone) 42%, var(--erp-border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--erp-doc-tone) 12%, var(--erp-surface-bg));
+}
+
+.erp-doc-diagram__group-title {
+  display: block;
+  margin-block-end: 2px;
+  font-size: var(--erp-font-emphasis);
+  font-weight: 700;
+}
+
+.erp-doc-diagram__group > .erp-doc-diagram__layers {
+  margin: 0;
+  padding: 0;
+  gap: 0;
+}
+
+.erp-doc-diagram__layer {
+  display: grid;
+  grid-template-columns: minmax(4.6em, max-content) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 6px;
+}
+
+.erp-doc-diagram__layer + .erp-doc-diagram__layer {
+  border-block-start: 1px solid var(--erp-border);
+}
+
+.erp-doc-diagram__layer[data-emphasis] {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--erp-primary) 8%, transparent);
+}
+
+.erp-doc-diagram__layer[data-selected] {
+  outline: 1px solid var(--erp-primary);
+  outline-offset: 1px;
+}
+
+.erp-doc-diagram__layer-examples,
+.erp-doc-diagram__layer-examples > ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+
+.erp-doc-diagram__layer-examples {
+  margin-block-start: 3px;
+}
+
+.erp-doc-diagram__layer-examples > ul {
+  padding-inline-start: 0;
+  list-style-position: inside;
+}
+
+.erp-doc-diagram__layer-examples > span {
+  color: var(--erp-text-muted);
+}
+
+.erp-doc-diagram__architecture[data-integration] {
+  position: relative;
+  align-items: start;
+  gap: 10px;
+  font-size: var(--erp-font-small);
+}
+
+.erp-doc-diagram__architecture[data-integration] .erp-doc-diagram__architecture-notes {
+  display: contents;
+}
+
+.erp-doc-diagram__layer:has(> .erp-doc-diagram__layer-control) {
+  display: block;
+  padding: 0;
+}
+
+.erp-doc-diagram__layer-control,
+button.erp-doc-diagram__exchange-choice,
+button.erp-doc-diagram__domain-endpoint {
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.erp-doc-diagram__layer-control {
+  display: grid;
+  grid-template-columns: minmax(4.6em, max-content) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px 10px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: start;
+}
+
+.erp-doc-diagram__layer-control:hover,
+.erp-doc-diagram__layer-control[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--erp-primary) 12%, transparent);
+}
+
+.erp-doc-diagram__layer-control small,
+.erp-doc-diagram__exchange-flow small {
+  display: block;
+  color: var(--erp-text-muted);
+}
+
+.erp-doc-diagram__exchange {
+  display: grid;
+  gap: 6px;
+  background: color-mix(in srgb, var(--erp-primary) 5%, var(--erp-surface-bg));
+}
+
+.erp-doc-diagram__exchange .erp-doc-diagram__scope {
+  margin-block-end: 0;
+}
+
+.erp-doc-diagram__exchange-paths {
+  display: grid;
+  gap: 5px;
+}
+
+.erp-doc-diagram__exchange-choice {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  padding: 5px 7px;
+  border: 1px solid var(--erp-border);
+  border-radius: 5px;
+  background: var(--erp-surface-bg);
+  text-align: start;
+}
+
+button.erp-doc-diagram__exchange-choice:hover,
+.erp-doc-diagram__exchange-choice[aria-pressed='true'] {
+  border-color: var(--erp-primary);
+  background: color-mix(in srgb, var(--erp-primary) 12%, var(--erp-surface-bg));
+}
+
+.erp-doc-diagram__exchange-label,
+.erp-doc-diagram__exchange-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+button.erp-doc-diagram__exchange-choice .erp-doc-diagram__exchange-label strong::before {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-inline-end: 6px;
+  border: 1px solid var(--erp-text-muted);
+  border-radius: 50%;
+  content: '';
+  vertical-align: -0.05em;
+}
+
+.erp-doc-diagram__exchange-choice[aria-pressed='true'] .erp-doc-diagram__exchange-label strong::before {
+  border-color: var(--erp-primary);
+  background: radial-gradient(circle, var(--erp-primary) 36%, transparent 40%);
+}
+
+.erp-doc-diagram__exchange-status {
+  padding: 0 4px;
+  border: 1px solid var(--erp-border);
+  border-radius: 4px;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  font-weight: 400;
+}
+
+.erp-doc-diagram__exchange-status[data-future] {
+  color: var(--erp-warning-text);
+}
+
+.erp-doc-diagram__exchange-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.erp-doc-diagram__exchange-flow > :is(span:first-child, span:last-child, div, button) {
+  min-width: 0;
+  padding: 3px 5px;
+  border: 1px solid var(--erp-border);
+  border-radius: 4px;
+  background: var(--erp-surface-bg-soft);
+}
+
+.erp-doc-diagram__exchange-flow[data-controlled] > * {
+  grid-row: 1;
+}
+
+.erp-doc-diagram__controlled-interface {
+  grid-column: 3;
+}
+
+.erp-doc-diagram__exchange-flow[data-controlled] > span {
+  grid-column: 2;
+}
+
+.erp-doc-diagram__domain-endpoint {
+  grid-column: 1;
+  background: color-mix(in srgb, var(--erp-doc-data-tone) 15%, var(--erp-surface-bg));
+}
+
+.erp-doc-diagram__domain-endpoint[aria-pressed='true'] {
+  border-color: var(--erp-primary);
+}
+
+.erp-doc-diagram__exchange-join,
+.erp-doc-diagram__exchange-target,
+.erp-doc-diagram__exchange-footer {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+}
+
+.erp-doc-diagram__exchange-join {
+  text-align: center;
+}
+
+.erp-doc-diagram__exchange-target {
+  display: none;
+  margin: 0;
+}
+
+.erp-doc-diagram__exchange-evidence {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding-block-start: 4px;
+  border-block-start: 1px solid var(--erp-border);
+  font-size: var(--erp-font-small);
+}
+
+.erp-doc-diagram__exchange-evidence > div {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px;
+}
+
+.erp-doc-diagram__exchange-evidence dt {
+  font-weight: 700;
+}
+
+.erp-doc-diagram__exchange-evidence dd {
+  margin: 0;
+  color: var(--erp-text-muted);
+}
+
+.erp-doc-diagram__architecture[data-integration] .erp-doc-diagram__crosscutting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.erp-doc-diagram__architecture[data-integration] .erp-doc-diagram__crosscutting .erp-doc-diagram__scope {
+  margin: 0;
+}
+
+:where(.erp-doc-diagram__architecture[data-integration]) .erp-doc-diagram__crosscutting > ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+}
+
+.erp-doc-diagram__exchange-connector {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--erp-primary);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+@container dev-doc-diagram (min-width: 45rem) {
+  .erp-doc-diagram__architecture[data-integration] {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  }
+
+  .erp-doc-diagram__architecture[data-integration] .erp-doc-diagram__crosscutting {
+    grid-column: 1 / -1;
+  }
+}
+
+@container dev-doc-diagram (width < 45rem) {
+  .erp-doc-diagram__architecture[data-integration] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .erp-doc-diagram__exchange-target {
+    display: block;
+  }
+}
+
+.erp-doc-diagram__node-title > strong {
+  color: var(--erp-primary-strong);
+  font-size: var(--erp-font-emphasis);
+}
+
+.erp-doc-diagram__stage-title,
+.erp-doc-diagram__entry > div > strong {
+  font-size: var(--erp-font-emphasis);
+}
+
+.erp-doc-diagram__layer[data-emphasis] > strong {
+  color: var(--erp-primary-strong);
+}
+
+.erp-doc-diagram__related {
+  margin-block-start: 10px;
+  border-style: dashed;
+}
+
+.erp-doc-diagram__path {
+  gap: 20px;
+}
+
+.erp-doc-diagram__stage {
+  position: relative;
+}
+
+.erp-doc-diagram__node {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+.erp-doc-diagram__path[data-entry-paths] {
+  --erp-doc-fork-gap: 18px;
+  --erp-doc-connector: var(--erp-text-muted);
+}
+
+.erp-doc-diagram__path[data-entry-paths] .erp-doc-diagram__node {
+  row-gap: var(--erp-doc-fork-gap);
+}
+
+.erp-doc-diagram__node-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.erp-doc-diagram__entries,
+.erp-doc-diagram__details {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+}
+
+.erp-doc-diagram__shared > .erp-doc-diagram__details {
+  padding-inline-start: 0;
+}
+
+.erp-doc-diagram__entry :is(strong, span) {
+  display: block;
+}
+
+.erp-doc-diagram__entry-type {
+  color: var(--erp-text-muted);
+  font-weight: 600;
+}
+
+.erp-doc-diagram__entries[data-entry-path-count] {
+  /* The side rail connects each narrow card to the shared node above. */
+  --erp-doc-fork-inset: 10px;
+  --erp-doc-fork-target: 20px;
+  --erp-doc-branch-gap: 10px;
+
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--erp-doc-branch-gap);
+  padding-inline-start: calc(2 * var(--erp-doc-fork-inset));
+}
+
+.erp-doc-diagram__entries[data-entry-path-count] > .erp-doc-diagram__entry {
+  position: relative;
+}
+
+.erp-doc-diagram__entries[data-entry-path-count]::before,
+.erp-doc-diagram__entries[data-entry-path-count] > .erp-doc-diagram__entry::before,
+.erp-doc-diagram__entries[data-entry-path-count] > .erp-doc-diagram__entry:where(:not(:last-child))::after {
+  position: absolute;
+  background: var(--erp-doc-connector);
+  content: '';
+  pointer-events: none;
+}
+
+.erp-doc-diagram__entries[data-entry-path-count]::before {
+  inset-block-start: calc(-1 * var(--erp-doc-fork-gap));
+  inset-inline-start: var(--erp-doc-fork-inset);
+  inline-size: 1px;
+  block-size: calc(var(--erp-doc-fork-gap) + var(--erp-doc-fork-target) + 1px);
+}
+
+.erp-doc-diagram__entries[data-entry-path-count] > .erp-doc-diagram__entry::before {
+  inset-block-start: var(--erp-doc-fork-target);
+  inset-inline-end: 100%;
+  inline-size: calc(var(--erp-doc-fork-inset) + 1px);
+  block-size: 1px;
+}
+
+.erp-doc-diagram__entries[data-entry-path-count] > .erp-doc-diagram__entry:where(:not(:last-child))::after {
+  inset-block-start: var(--erp-doc-fork-target);
+  inset-block-end: calc(-1 * (var(--erp-doc-branch-gap) + var(--erp-doc-fork-target) + 2px));
+  inset-inline-end: calc(100% + var(--erp-doc-fork-inset));
+  inline-size: 1px;
+}
+
+.erp-doc-diagram__entry-path {
+  margin: 10px 0 0;
+}
+
+.erp-doc-diagram__entry-path > div {
+  display: grid;
+  grid-template-columns: fit-content(4.5em) minmax(0, 1fr);
+  gap: 4px 10px;
+  padding-block: 6px;
+  border-block-start: 1px solid var(--erp-border);
+}
+
+.erp-doc-diagram__entry-path > [data-path-field='output'] {
+  padding-inline: 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--erp-doc-tone) 13%, var(--erp-surface-bg));
+}
+
+.erp-doc-diagram__entry-path dt {
+  font-weight: 600;
+}
+
+.erp-doc-diagram__entry-path dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.erp-doc-diagram__entry-path ul:has(> li:only-child) {
+  padding-inline-start: 0;
+}
+
+@supports (grid-template-rows: subgrid) {
+  .erp-doc-diagram__path[data-entry-paths] .erp-doc-diagram__entry,
+  .erp-doc-diagram__path[data-entry-paths] .erp-doc-diagram__entry-path {
+    display: grid;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+
+  .erp-doc-diagram__path[data-entry-paths] .erp-doc-diagram__entry {
+    grid-row: span 5;
+  }
+
+  .erp-doc-diagram__path[data-entry-paths] .erp-doc-diagram__entry-path {
+    grid-row: span 4;
+  }
+}
+
+.erp-doc-diagram__transaction {
+  border-block-start: 1px solid var(--erp-border);
+  padding-block-start: 6px;
+}
+
+.erp-doc-diagram__next {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-start: 50%;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--erp-primary);
+  border-bottom: 2px solid var(--erp-primary);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+@container dev-doc-diagram (width < 37rem) {
+  .erp-doc-diagram__side > ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr));
+    gap: 3px 12px;
+  }
+}
+
+@container dev-doc-diagram (max-width: 16rem) {
+  .erp-doc-diagram__layer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container dev-doc-diagram (min-width: 37rem) {
+  .erp-doc-diagram__architecture {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  }
+
+  .erp-doc-diagram__side:last-child {
+    display: grid;
+    flex: 1;
+    align-content: center;
+  }
+
+  .erp-doc-diagram__entries[data-entry-path-count='2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-inline-start: 0;
+  }
+
+  .erp-doc-diagram__entries[data-entry-path-count='2']::before {
+    inset-inline-start: 50%;
+    block-size: calc(var(--erp-doc-fork-gap) / 2);
+  }
+
+  .erp-doc-diagram__entries[data-entry-path-count='2'] > .erp-doc-diagram__entry::before {
+    inset-block-start: calc(-1 * (var(--erp-doc-fork-gap) / 2 + 1px));
+    inset-inline-start: 50%;
+    inline-size: calc(50% + var(--erp-doc-branch-gap) / 2);
+  }
+
+  .erp-doc-diagram__entries[data-entry-path-count='2'] > .erp-doc-diagram__entry:last-child::before {
+    inset-inline: auto 50%;
+  }
+
+  .erp-doc-diagram__entries[data-entry-path-count='2'] > .erp-doc-diagram__entry::after {
+    position: absolute;
+    inset-block: calc(-1 * (var(--erp-doc-fork-gap) / 2 + 1px)) 100%;
+    inset-inline: 50% auto;
+    inline-size: 1px;
+    background: var(--erp-doc-connector);
+    content: '';
+    pointer-events: none;
+  }
+
+  .erp-doc-diagram__path:not([data-entry-paths]) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .erp-doc-diagram__path:not([data-entry-paths]) .erp-doc-diagram__next {
+    inset-block-start: 20px;
+    inset-inline-start: calc(100% + 9px);
+    transform: translate(-50%, -50%) rotate(-45deg);
+  }
+}

@@ -46,38 +46,6 @@ function choosePlacementOutsideHelpGroup(group, trigger, box, { space, maxWidth,
   return { side: peers.some((rect) => rect.bottom <= box.top) ? 'bottom' : 'top', extraOffset: 0 }
 }
 
-function measureGroupedHelp({ group, trigger, box, bounds, maxWidth, arrowGap, content }) {
-  if (!group) return null
-  const clearance = arrowGap + POPOVER_INSET
-  const space = {
-    top: box.top - bounds.top - clearance,
-    bottom: bounds.bottom - box.bottom - clearance,
-    left: box.left - bounds.left - clearance,
-    right: bounds.right - box.right - clearance,
-  }
-  const grouped = choosePlacementOutsideHelpGroup(group, trigger, box, { space, maxWidth, arrowGap })
-  if (!grouped) return null
-
-  const { side, extraOffset } = grouped
-  const horizontal = side === 'left' || side === 'right'
-  const horizontalBottom = horizontal ? clipToAncestors(trigger, bounds).bottom : bounds.bottom
-  const popup = content?.closest('.ant-popover')
-  const frameHeight = popup ? popup.offsetHeight - content.offsetHeight : 64
-  const height = horizontal ? horizontalBottom - bounds.top - 2 * POPOVER_INSET : space[side]
-  const maxHeight = Math.max(1, Math.min(500, Math.floor(height - frameHeight)))
-  const crossSize = horizontal
-    ? Math.min((content?.scrollHeight ?? 400) + frameHeight, maxHeight + frameHeight)
-    : Math.min(maxWidth, popup?.offsetWidth || maxWidth)
-  const center = horizontal ? box.top + box.height / 2 : box.left + box.width / 2
-  const start = center - crossSize / 2
-  const minStart = (horizontal ? bounds.top : bounds.left) + POPOVER_INSET
-  const maxStart = (horizontal ? horizontalBottom : bounds.right) - POPOVER_INSET - crossSize
-  const crossOffset = Math.min(Math.max(start, minStart), maxStart) - start
-  const gap = arrowGap + extraOffset
-  const mainOffset = side === 'left' || side === 'top' ? -gap : gap
-  return { side, maxHeight, offset: horizontal ? [mainOffset, crossOffset] : [crossOffset, mainOffset] }
-}
-
 export default function SupplementalHelp({
   label,
   disabled = false,
@@ -111,7 +79,8 @@ export default function SupplementalHelp({
   const id = useId()
   const { token } = theme.useToken()
   const arrowGap = token.marginXXS + token.sizePopupArrow / 2
-  const [layout, setLayout] = useState({ placement, maxHeight: 400, maxWidth: 420, narrow: false, groupOffset: null })
+  const preferredSide = placement.match(/^(top|bottom|left|right)/u)?.[0] || 'top'
+  const [layout, setLayout] = useState({ side: preferredSide, maxHeight: 400, maxWidth: 420, crossOffset: 0, extraOffset: 0 })
 
   const changeOpen = useCallback((nextOpen) => {
     if (!controlled) setLocalOpen(nextOpen)
@@ -136,32 +105,65 @@ export default function SupplementalHelp({
     if (!trigger) return
     const box = trigger.getBoundingClientRect()
     const pane = scope?.enabled ? scope.host.getBoundingClientRect() : null
-    const bounds = clipToAncestors(getPopupContainer?.(trigger), {
+    const viewport = {
       left: Math.max(0, pane?.left || 0),
       right: Math.min(window.innerWidth, pane?.right ?? window.innerWidth),
       top: Math.max(0, pane?.top || 0),
       bottom: Math.min(window.innerHeight, pane?.bottom ?? window.innerHeight),
-    })
-    const narrow = bounds.right - bounds.left <= 767
-    const below = bounds.bottom - box.bottom - 16
-    const above = box.top - bounds.top - 16
-    const maxWidth = Math.max(160, Math.min(width || 420, bounds.right - bounds.left - 32))
-    const grouped = measureGroupedHelp({
-      group: triggerGroupRef?.current, trigger, box, bounds, maxWidth, arrowGap, content: contentRef.current,
-    })
-    const next = {
-      placement: grouped?.side ?? (narrow ? (below >= above ? 'bottom' : 'top') : placement),
-      maxHeight: grouped?.maxHeight ?? Math.max(80, Math.min(500, (narrow ? Math.max(above, below) : bounds.bottom - bounds.top - 32) - 64)),
-      maxWidth,
-      narrow,
-      groupOffset: grouped?.offset ?? null,
     }
-    setLayout((previous) => previous.placement === next.placement && previous.maxHeight === next.maxHeight
-      && previous.maxWidth === next.maxWidth && previous.narrow === next.narrow
-      && previous.groupOffset?.[0] === next.groupOffset?.[0] && previous.groupOffset?.[1] === next.groupOffset?.[1]
+    const bounds = clipToAncestors(getPopupContainer?.(trigger), viewport)
+    const availableWidth = bounds.right - bounds.left
+    if (box.width > 0 && box.height > 0 &&
+      (box.right <= bounds.left || box.left >= bounds.right || box.bottom <= bounds.top || box.top >= bounds.bottom)) {
+      dismiss()
+      return
+    }
+
+    const requiredClearance = arrowGap + POPOVER_INSET
+    const space = {
+      top: box.top - bounds.top - requiredClearance,
+      bottom: bounds.bottom - box.bottom - requiredClearance,
+      left: box.left - bounds.left - requiredClearance,
+      right: bounds.right - box.right - requiredClearance,
+    }
+    const maxWidth = Math.max(1, Math.min(width || 420, availableWidth - 32))
+    const content = contentRef.current
+    const popup = content?.closest('.ant-popover')
+    const frameHeight = popup ? popup.offsetHeight - content.offsetHeight : 64
+    const contentHeight = (content?.scrollHeight ?? 400) + frameHeight
+    const roomyVerticalSide = space.top > space.bottom ? 'top' : 'bottom'
+    const groupedPlacement = choosePlacementOutsideHelpGroup(triggerGroupRef?.current, trigger, box, { space, maxWidth, arrowGap })
+    const extraOffset = groupedPlacement?.extraOffset ?? 0
+
+    // Choose the side before alignment so shifting cannot move the surface across its trigger.
+    let side = groupedPlacement?.side ?? roomyVerticalSide
+    if (!groupedPlacement && availableWidth > 767) {
+      if (preferredSide === 'left' || preferredSide === 'right') {
+        const opposite = preferredSide === 'left' ? 'right' : 'left'
+        if (space[preferredSide] >= maxWidth) side = preferredSide
+        else if (space[opposite] >= maxWidth) side = opposite
+      } else if (space[preferredSide] >= contentHeight) {
+        side = preferredSide
+      }
+    }
+    const horizontal = side === 'left' || side === 'right'
+    const horizontalBottom = horizontal && groupedPlacement ? clipToAncestors(trigger, bounds).bottom : bounds.bottom
+    const height = horizontal
+      ? horizontalBottom - bounds.top - 2 * POPOVER_INSET
+      : space[side]
+    const maxHeight = Math.max(1, Math.min(500, Math.floor(height - frameHeight)))
+    const crossSize = horizontal
+      ? Math.min(contentHeight, maxHeight + frameHeight)
+      : Math.min(maxWidth, popup?.offsetWidth || maxWidth)
+    const center = horizontal ? box.top + box.height / 2 : box.left + box.width / 2
+    const start = center - crossSize / 2
+    const minStart = (horizontal ? bounds.top : bounds.left) + POPOVER_INSET
+    const maxStart = (horizontal ? horizontalBottom : bounds.right) - POPOVER_INSET - crossSize
+    const crossOffset = Math.min(Math.max(start, minStart), maxStart) - start
+    setLayout((previous) => previous.side === side && previous.maxHeight === maxHeight && previous.maxWidth === maxWidth && previous.crossOffset === crossOffset && previous.extraOffset === extraOffset
       ? previous
-      : next)
-  }, [arrowGap, getPopupContainer, placement, scope?.enabled, scope?.host, triggerGroupRef, width])
+      : { side, maxHeight, maxWidth, crossOffset, extraOffset })
+  }, [arrowGap, dismiss, getPopupContainer, preferredSide, scope?.enabled, scope?.host, triggerGroupRef, width])
   const show = () => {
     updateLayout()
     changeOpen(true)
@@ -183,14 +185,26 @@ export default function SupplementalHelp({
     window.addEventListener('resize', updateLayout)
     window.addEventListener('scroll', updateLayout, true)
     const observer = new ResizeObserver(updateLayout)
-    if (contentRef.current) observer.observe(contentRef.current)
+    const trigger = triggerRef.current
+    // The trigger can be clipped by a scroll container that does not contain the popup.
+    const visibilityObserver = typeof window.IntersectionObserver === 'function'
+      ? new window.IntersectionObserver(([entry]) => {
+        if (entry && (!entry.isIntersecting || entry.intersectionRatio === 0)) dismiss()
+      })
+      : null
+    if (trigger) visibilityObserver?.observe(trigger)
+    const portalContainer = getPopupContainer?.(trigger)
+    for (const node of new Set([contentRef.current, portalContainer, scope?.host])) {
+      if (node) observer.observe(node)
+    }
     return () => {
       window.removeEventListener('resize', updateLayout)
       window.removeEventListener('scroll', updateLayout, true)
       observer.disconnect()
+      visibilityObserver?.disconnect()
       if (activeHelp === dismiss) activeHelp = null
     }
-  }, [open, updateLayout, dismiss])
+  }, [open, updateLayout, dismiss, getPopupContainer, scope?.host])
 
   useEffect(() => {
     if (!open) return undefined
@@ -212,20 +226,19 @@ export default function SupplementalHelp({
     }
   }, [open, close, dismiss])
 
-  const horizontal = layout.placement === 'left' || layout.placement === 'right'
-  const align = useOverlayPopupAlign(layout.groupOffset ? {
-    offset: layout.groupOffset,
-    overflow: { adjustX: false, adjustY: false, shiftX: !horizontal, shiftY: horizontal },
-  } : layout.narrow ? {
-    offset: [0, arrowGap * (layout.placement === 'top' ? -1 : 1)],
-    overflow: { shiftX: true, shiftY: true },
-  } : undefined)
+  const horizontalSide = layout.side === 'left' || layout.side === 'right'
+  const mainGap = arrowGap + layout.extraOffset
+  const mainOffset = layout.side === 'left' || layout.side === 'top' ? -mainGap : mainGap
+  const align = useOverlayPopupAlign({
+    offset: horizontalSide ? [mainOffset, layout.crossOffset] : [layout.crossOffset, mainOffset],
+    overflow: { adjustX: false, adjustY: false, shiftX: !horizontalSide, shiftY: horizontalSide },
+  })
   return (
     <Popover
       open={open}
       trigger="hover"
       destroyOnHidden
-      placement={layout.placement}
+      placement={layout.side}
       align={align}
       classNames={{ root: `erp-supplemental-help-popover ${popoverClassName}`.trim() }}
       styles={{ root: { width, maxWidth: layout.maxWidth } }}
@@ -240,6 +253,8 @@ export default function SupplementalHelp({
         <div
           ref={contentRef}
           id={id}
+          tabIndex={-1}
+          aria-label={ariaLabel || label}
           className={`erp-supplemental-help-content ${contentClassName}`.trim()}
           style={{ maxHeight: layout.maxHeight }}
           onBlur={(event) => {
@@ -247,7 +262,7 @@ export default function SupplementalHelp({
           }}
           onKeyDown={(event) => {
             const first = event.currentTarget.querySelector('a[href], button:not(:disabled), [tabindex="0"]')
-            if (event.key === 'Tab' && event.shiftKey && event.target === first) {
+            if (event.key === 'Tab' && event.shiftKey && (event.target === first || event.target === event.currentTarget)) {
               event.preventDefault()
               event.stopPropagation()
               triggerRef.current?.focus({ preventScroll: true })
@@ -285,8 +300,14 @@ export default function SupplementalHelp({
             explicitlyClosed.current = false
             event.stopPropagation()
           } else if (event.key === 'Tab' && !event.shiftKey && open) {
-            const first = contentRef.current?.querySelector('a[href], button:not(:disabled), [tabindex="0"]')
-            if (first) { event.preventDefault(); first.focus() }
+            const content = contentRef.current
+            const next = content && content.scrollHeight > content.clientHeight + 1
+              ? content
+              : content?.querySelector('a[href], button:not(:disabled), [tabindex="0"]')
+            if (next) {
+              event.preventDefault()
+              next.focus({ preventScroll: true })
+            }
           }
         }}
         onClick={(event) => {

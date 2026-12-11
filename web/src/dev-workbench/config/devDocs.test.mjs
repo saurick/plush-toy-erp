@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createServer as createHTTPServer } from 'node:http'
@@ -8,13 +8,10 @@ import test from 'node:test'
 import { build, createServer } from 'vite'
 import { createDevDocsMetadataPlugin } from '../../../vite.docs.mjs'
 import { extractMarkdownHeadings } from '../../common/components/markdown/anchors.mjs'
+import { DOCUMENT_INVENTORY_PATH, listInventoryMarkdownPaths } from '../../../../scripts/docs/workbench-documents.mjs'
 
 import {
   DEV_DOCS_HOME_PATH,
-  DEV_DOCS_LIFECYCLE_ARCHIVE,
-  DEV_DOCS_LIFECYCLE_CURRENT,
-  DEV_DOCS_LIFECYCLE_REVIEW,
-  DEV_DOCS_LIFECYCLE_STORAGE_KEY,
   DEV_DOCS_ROUTE,
   DEV_DOCS_SEARCH_SCOPE_ALL,
   DEV_DOCS_SEARCH_SCOPE_TITLE,
@@ -23,13 +20,12 @@ import {
   applyDevDocsSourceState,
   buildDevDocsItems,
   buildDevDocsTree,
-  filterDevDocsByLifecycle,
+  buildDevDocsDirectoryGraph,
   filterDevDocsItems,
-  getDevDocsLifecycle,
   getDevDocsDisplayTitle,
+  resolveDevDocsDirectory,
   getDefaultDevDocsPinnedPaths,
   isDevDocsEnabled,
-  normalizeDevDocsLifecycle,
   normalizeDevDocsPinnedPaths,
   normalizeDevDocsSelectedPath,
   sortDevDocsItemsByPinned,
@@ -53,10 +49,39 @@ test('devDocs: 新访客先读任务入口，目录保留路径且完整标题�
   assert.equal(getDevDocsDisplayTitle('产品 / SKU / BOM 边界'), '产品 / SKU / BOM 边界')
   assert.equal(getDevDocsDisplayTitle('API / RPC'), 'API / RPC')
   const folder = buildDevDocsTree(docs).find((node) => node.path === 'docs')
-  assert.equal(folder.label, '项目文档')
+  assert.equal(folder.label, 'docs/ · 项目文档')
   assert.equal(folder.children[0].path, DEV_DOCS_HOME_PATH)
-  assert.equal(folder.children.find((node) => node.path === 'docs/engineering').label, '开发与交付')
+  assert.equal(folder.children.find((node) => node.path === 'docs/engineering').label, 'engineering/ · 开发与交付')
   assert.equal(normalizeDevDocsSelectedPath('README.md', docs), 'README.md')
+})
+
+test('devDocs: 目录结构图沿同一真实树展开，保留全局和同级分支', () => {
+  const tree = buildDevDocsTree(buildDevDocsItems({
+    'README.md': '# 仓库入口',
+    'docs/README.md': '# 文档入口',
+    'docs/architecture/README.md': '# 架构',
+    'docs/engineering/README.md': '# 工程',
+    'docs/engineering/testing/README.md': '# 测试',
+    'web/README.md': '# 前端',
+  }))
+  const initial = resolveDevDocsDirectory(tree, null)
+  assert.deepEqual(initial, { path: 'docs', unavailable: false })
+  const overview = buildDevDocsDirectoryGraph(tree, initial.path)
+  assert.deepEqual(new Set(overview.nodes.map(({ key }) => key)), new Set([
+    'dir:', 'dir:docs', 'dir:docs/architecture', 'dir:docs/engineering', 'dir:web',
+    'doc:README.md', 'doc:docs/README.md',
+  ]))
+  assert.equal(overview.nodes.find(({ key }) => key === 'dir:docs').summary, 'docs/ · 4 篇')
+  const branch = buildDevDocsDirectoryGraph(tree, 'docs/engineering')
+  assert(branch.edges.some(({ from, to }) => from === 'dir:docs' && to === 'dir:docs/architecture'))
+  assert(branch.edges.some(({ from, to }) => from === 'dir:docs/engineering' && to === 'dir:docs/engineering/testing'))
+  assert(branch.edges.some(({ from, to }) => from === 'dir:docs/engineering' && to === 'doc:docs/engineering/README.md'))
+  const filtered = buildDevDocsDirectoryGraph(tree, 'docs/engineering', new Set(['doc:docs/engineering/README.md']))
+  assert.deepEqual(filtered.nodes.filter(({ type }) => type === 'document').map(({ key }) => key), ['doc:docs/engineering/README.md'])
+  assert.deepEqual(filtered.nodes.filter(({ type }) => type === 'directory'), branch.nodes.filter(({ type }) => type === 'directory'))
+  assert.deepEqual(resolveDevDocsDirectory(tree, ''), { path: '', unavailable: false })
+  assert.deepEqual(resolveDevDocsDirectory(tree, 'docs/engineering/retired'), { path: 'docs/engineering', unavailable: true })
+  assert.deepEqual(resolveDevDocsDirectory(tree, 'docs/engineering/README.md'), { path: 'docs/engineering', unavailable: true })
 })
 
 test('devDocs: 同路径文档热更新后使用新正文，其他文档保留已加载的内容', () => {
@@ -85,9 +110,7 @@ test('devDocs: 同路径文档热更新后使用新正文，其他文档保留�
   assert.equal(filterDevDocsItems(updated, '新正文', DEV_DOCS_SEARCH_SCOPE_ALL)[0]?.path, changingPath)
 })
 
-test('devDocs: document build excludes customer input memos while retaining public documents', async (t) => {
-  const declaration = devDocsPageSource.match(/const currentMarkdownModules = import\.meta\.glob\([\s\S]*?\n\)/u)?.[0]
-  assert(declaration, 'the document build entry must remain inspectable')
+test('devDocs: Vite serves registered documents and withholds controlled and unlisted material', async (t) => {
   const publicPath = 'docs/engineering/public.md'
   const publicSource = [
     '<a id="日志审计与-trace--log-audit-and-trace"></a>',
@@ -97,15 +120,37 @@ test('devDocs: document build excludes customer input memos while retaining publ
     'unique-body-payload-sentinel',
     '',
   ].join('\n\n')
-  const root = await mkdtemp(path.join(tmpdir(), 'plush-docs-distribution-'))
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'plush-docs-distribution-')))
+  const webRoot = path.join(root, 'web')
+  const entryPath = 'web/src/dev-workbench/pages/entry.mjs'
+  const withheldPaths = [
+    'docs/customers/example/甲方反馈记录.md',
+    'docs/customers/example/raw-source-files/attachment.md',
+    'deployments/example/env/secrets.required.md',
+    'deployments/example/evidence/releases/2026-06-29/report.md',
+    'docs/archive/history.md',
+  ]
+  const unlisted = 'docs/engineering/draft-local.md'
+  const aliased = 'docs/engineering/aliased.md'
+  const approvedPaths = [
+    publicPath,
+    'progress.md',
+    'config/README.md',
+    'server/internal/biz/README.md',
+    'deployments/example/evidence/releases/release-evidence-template.md',
+    '.agents/skills/plush-example/SKILL.md',
+    '.agents/skills/plush-example/references/detail.md',
+  ]
+  const registered = [...approvedPaths, ...withheldPaths, aliased, 'docs/customers/export-ignored/README.md']
   let server
   let httpServer
   try {
     for (const [file, source] of Object.entries({
-      'web/src/dev-workbench/pages/entry.mjs': `${declaration}\nexport default currentMarkdownModules;\n`,
+      [entryPath]: "export { default } from 'virtual:plush-workbench-documents'\n",
+      [DOCUMENT_INVENTORY_PATH]: registered.map((file) => `| \`${file}\` | title |`).join('\n'),
+      ...Object.fromEntries(approvedPaths.map((file) => [file, '# Registered document\n'])),
       [publicPath]: publicSource,
-      'docs/customers/example/甲方反馈记录.md': '# synthetic-private-memo\n',
-      'docs/archive/history.md': '# Deferred archive\n',
+      ...Object.fromEntries([...withheldPaths, unlisted].map((file) => [file, '# fictitious-withheld-source\n'])),
       '.agents/skills/plush-example/SKILL.md': '# Skill contract\n\n[Detail](references/detail.md#scope)\n',
       '.agents/skills/plush-example/references/detail.md': '# Detail\n\n## Scope\n',
     })) {
@@ -113,8 +158,9 @@ test('devDocs: document build excludes customer input memos while retaining publ
       await mkdir(path.dirname(target), { recursive: true })
       await writeFile(target, source)
     }
+    await symlink(path.join(root, unlisted), path.join(root, aliased))
     server = await createServer({
-      root,
+      root: webRoot,
       plugins: [createDevDocsMetadataPlugin()],
       configFile: false,
       logLevel: 'silent',
@@ -122,21 +168,15 @@ test('devDocs: document build excludes customer input memos while retaining publ
         middlewareMode: true,
         hmr: false,
         watch: null,
-        fs: {
-          allow: [
-            'web',
-            publicPath,
-            '.agents/skills/plush-example/SKILL.md',
-            '.agents/skills/plush-example/references/detail.md',
-          ].map((file) => path.join(root, file)),
-        },
+        fs: { allow: [root] },
       },
     })
-    const modules = await server.ssrLoadModule('/web/src/dev-workbench/pages/entry.mjs')
+    const modules = await server.ssrLoadModule('/src/dev-workbench/pages/entry.mjs')
+    assert.deepEqual(Object.keys(modules.default).sort(), [...approvedPaths].sort())
     const skillDocs = buildDevDocsItems(modules.default)
     assert.equal(skillDocs.find((item) => item.path === '.agents/skills/plush-example/SKILL.md')?.title, 'Skill contract')
     assert.equal(skillDocs.find((item) => item.path === '.agents/skills/plush-example/references/detail.md')?.title, 'Detail')
-    const publicDoc = modules.default[`../../../../${publicPath}`]
+    const publicDoc = modules.default[publicPath]
     assert.equal(publicDoc.title, 'Public contract')
     assert.equal(typeof publicDoc.loadSource, 'function')
     const items = buildDevDocsItems(modules.default)
@@ -168,20 +208,22 @@ test('devDocs: document build excludes customer input memos while retaining publ
       [publicPath]: { status: 'ready', source: loadedSource, loadSource: publicDoc.loadSource },
     })
     assert.equal(filterDevDocsItems(loadedItems, '日志、审计与 Trace', DEV_DOCS_SEARCH_SCOPE_TITLE)[0]?.path, publicPath)
-    const privateResponse = await fetch(`/@fs/${path.join(root, 'docs/customers/example/甲方反馈记录.md')}`)
-    assert.equal(privateResponse.status, 403, 'excluded private files do not gain filesystem permission')
-    assert.equal(Object.keys(modules.default).some((file) => file.endsWith('/甲方反馈记录.md')), false)
-    assert.equal(Object.values(modules.default).some((item) => JSON.stringify(item).includes('synthetic-private-memo')), false)
-    assert.equal(Object.keys(modules.default).some((file) => file.endsWith('/history.md')), false)
+    for (const file of [...withheldPaths, unlisted, aliased]) {
+      for (const query of ['', '?import&dev-doc-meta']) {
+        const response = await fetch(`/@fs/${path.join(root, file)}${query}`)
+        assert.equal(response.status, 403, `${file}${query}`)
+        assert.equal(await response.text(), '')
+      }
+    }
     const result = await build({
-      root,
+      root: webRoot,
       configFile: false,
       logLevel: 'silent',
       plugins: [createDevDocsMetadataPlugin()],
       build: {
         write: false,
         minify: false,
-        lib: { entry: path.join(root, 'web/src/dev-workbench/pages/entry.mjs'), formats: ['es'] },
+        lib: { entry: path.join(root, entryPath), formats: ['es'] },
       },
     })
     const output = [result].flat().flatMap((item) => item.output)
@@ -190,7 +232,7 @@ test('devDocs: document build excludes customer input memos while retaining publ
     assert(entry)
     assert.equal(entry.code.includes('unique-body-payload-sentinel'), false, 'document bodies stay out of the eager index')
     assert(output.some((item) => item.type === 'asset' && String(item.source).includes('unique-body-payload-sentinel')))
-    assert(output.every((item) => !String(item.code || item.source).includes('synthetic-private-memo')))
+    assert(output.every((item) => !String(item.code || item.source).includes('fictitious-withheld-source')))
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve))
     try { await server?.close() } finally { await rm(root, { recursive: true, force: true }) }
@@ -218,73 +260,50 @@ test('devDocs: 只通过开发态独立路径暴露', () => {
   assert.equal(isDevDocsEnabled({ DEV: false }), false)
   assert.equal(isDevDocsEnabled({}), false)
   assert(!DEV_DOCS_ROUTE.startsWith('/erp/'))
-  assert.match(devDocsPageSource, /config\/customers\/\*\*\/\*\.md/u)
-  assert.match(devDocsPageSource, /'\.\.\/\.\.\/\.\.\/scripts\/README\.md'/u)
-  assert.match(
-    devDocsPageSource,
-    /'\.\.\/\.\.\/\.\.\/\.\.\/server\/deploy\/README\.md'/u
-  )
-  assert.match(
-    devDocsPageSource,
-    /'\.\.\/\.\.\/\.\.\/\.\.\/server\/deploy\/compose\/prod\/README\.md'/u
-  )
-  assert.match(
-    devDocsPageSource,
-    /!\.\.\/\.\.\/\.\.\/\.\.\/docs\/archive\/\*\*\/\*\.md/u
-  )
-  assert.match(
-    devDocsPageSource,
-    /const archiveMarkdownModules = import\.meta\.glob/u
-  )
-  assert.doesNotMatch(
-    devDocsPageSource.match(
-      /const archiveMarkdownModules = import\.meta\.glob\([\s\S]*?\n\)/u
-    )?.[0] || '',
-    /eager: true/u
-  )
+  assert.match(devDocsPageSource, /from 'virtual:plush-workbench-documents'/u)
   assert.match(
     devDocsPageSource,
     /aria-current=\{active \? 'true' : undefined\}/u
   )
 })
 
-test('devDocs: 搜索空结果不保留越界选中项或阅读动作', () => {
+test('devDocs: 目录范围和搜索不改变已选正文的有效入口', () => {
   assert.match(
     devDocsPageSource,
     /const isSearching = trimmedKeyword\.length > 0/u
   )
   assert.match(
     devDocsPageSource,
-    /\(isSearching \? visibleDocs : lifecycleDocs\)\.find\(/u
+    /const selectedDoc = documentUnavailable \|\| bookmarkTarget \? undefined :/u
   )
   assert.match(
     devDocsPageSource,
-    /isSearching \? undefined : visibleDocs\[0\] \|\| lifecycleDocs\[0\]/u
+    /const candidates = isSearching \? docsWithPinnedState : directoryDocs/u
   )
-  assert.match(devDocsPageSource, /<DevPageNav \/>/u)
-  assert.doesNotMatch(devDocsPageSource, /<DevPageNav sourcePath=/u)
   assert.match(
     devDocsPageSource,
     /\{selectedDoc && !mapOpen \? \([\s\S]*?erp-dev-docs-reader__toolbar[\s\S]*?\) : null\}/u
   )
   assert.match(
     devDocsPageSource,
-    /description="没有匹配的文档，阅读操作已隐藏"/u
+    /description=\{fullTextSearchPending \? '正在检索完整正文' : emptySearchDescription\}/u
   )
 })
 
 test('devDocs: 合并后的专题和操作说明仍能在查看器内查阅', () => {
+  const registered = listInventoryMarkdownPaths(readFileSync(path.join(repoRoot, DOCUMENT_INVENTORY_PATH), 'utf8'))
   for (const source of [
-    '../../../../server/docs/**/*.md',
-    '../../../../server/deploy/gitlab/README.md',
-    '../../../../scripts/qa/README.md',
-    '../../../../scripts/deploy/README.md',
-    '../../../../scripts/import/README.md',
-    '../../../../deployments/*/runbooks/*.md',
-    '../../../../deployments/*/checklists/*.md',
+    'server/docs/api.md',
+    'server/deploy/gitlab/README.md',
+    'server/deploy/compose/prod/README.md',
+    'scripts/qa/README.md',
+    'scripts/deploy/README.md',
+    'scripts/import/README.md',
+    'deployments/yoyoosun/runbooks/01-first-deploy.md',
+    'deployments/yoyoosun/checklists/smoke-test-checklist.md',
   ]) {
     assert(
-      devDocsPageSource.includes(source),
+      registered.includes(source),
       `missing documentation source: ${source}`
     )
   }
@@ -296,7 +315,6 @@ test('devDocs: 合并后的专题和操作说明仍能在查看器内查阅', ()
     '../../../../deployments/yoyoosun/runbooks/08-daily-ops.md': '# 日常巡检',
   })
   assert.equal(items.length, 5)
-  assert(items.every((item) => item.lifecycle === DEV_DOCS_LIFECYCLE_CURRENT))
   assert(items.some((item) => item.path === 'server/docs/api.md'))
   assert(
     items.some(
@@ -313,8 +331,7 @@ test('devDocs: 当前工作区项目文档列表不恢复产品内文档 registr
     '../../../scripts/README.md': '# Web 脚本说明',
     '../../../../docs/当前真源与交接顺序.md': '# 当前真源与交接顺序',
     '../../../../docs/product/产品完成路线图.md': '# 产品完成路线图',
-    '../../../../docs/archive/progress-2026-06-02-before-print-template-defer.md':
-      '# 过程记录归档',
+    '../../../../docs/business/README.md': '# 工厂业务规则',
     '../../../../docs/customers/yoyoosun/README.md': '# 永绅客户资料边界',
     '../../../../config/customers/yoyoosun/README.md':
       '# 永绅 yoyoosun 客户配置',
@@ -337,32 +354,13 @@ test('devDocs: 当前工作区项目文档列表不恢复产品内文档 registr
   assert(paths.includes('server/deploy/README.md'))
   assert(paths.includes('server/deploy/compose/prod/README.md'))
   assert(paths.includes('docs/当前真源与交接顺序.md'))
-  assert(
-    paths.includes(
-      'docs/archive/progress-2026-06-02-before-print-template-defer.md'
-    )
-  )
+  assert(paths.includes('docs/business/README.md'))
   assert(paths.includes('docs/customers/yoyoosun/README.md'))
   assert(paths.includes('config/customers/yoyoosun/README.md'))
   assert(paths.includes('docs/product/产品完成路线图.md'))
   assert(!paths.some((path) => path.startsWith('web/src/erp/docs/')))
   assert(!paths.some((path) => path.includes('docs.mjs')))
-  assert.equal(
-    docs.find(
-      (item) =>
-        item.path ===
-        'docs/archive/progress-2026-06-02-before-print-template-defer.md'
-    )?.group,
-    '归档'
-  )
-  assert.equal(
-    docs.find(
-      (item) =>
-        item.path ===
-        'docs/archive/progress-2026-06-02-before-print-template-defer.md'
-    )?.lifecycle,
-    DEV_DOCS_LIFECYCLE_ARCHIVE
-  )
+  assert.equal(docs.find((item) => item.path === 'docs/business/README.md')?.group, '业务')
   assert.equal(
     docs.find((item) => item.path === 'docs/customers/yoyoosun/README.md')
       ?.group,
@@ -381,55 +379,27 @@ test('devDocs: 当前工作区项目文档列表不恢复产品内文档 registr
   )
 })
 
-test('devDocs: 默认按当前、评审参考和历史三层分流', async () => {
-  const loadArchive = async () => '# 历史过程记录'
+test('devDocs: 交互设计资料进入同一目录和搜索', () => {
+  const designPath = 'docs/design/ui-design'
+  const spec = `${designPath}/交互设计说明.md`
+  const rationale = `${designPath}/设计依据.md`
   const docs = buildDevDocsItems({
-    '../../../../docs/当前真源与交接顺序.md': '# 当前真源',
-    '../../../../docs/product/ui-design/README.md': '# 交互设计入口',
-    '../../../../docs/product/ui-design/交互设计说明.md': '# 交互设计说明',
-    '../../../../docs/reference/外部输入.md': '# 外部输入参考',
-    '../../../../docs/archive/progress-2026-06.md': loadArchive,
+    '../../../../docs/当前真源与交接顺序.md': '# 当前真源\n\n书签定位',
+    [`../../../../${designPath}/README.md`]: '# 交互设计入口',
+    [`../../../../${spec}`]: '# 交互设计说明\n\n书签定位',
+    [`../../../../${rationale}`]: '# 设计依据\n\n书签定位',
   })
 
-  assert.equal(DEV_DOCS_LIFECYCLE_STORAGE_KEY, 'plush_erp_dev_docs_lifecycle')
-  assert.equal(getDevDocsLifecycle('docs/当前真源与交接顺序.md'), 'current')
-  assert.equal(
-    getDevDocsLifecycle('docs/product/ui-design/README.md'),
-    'current'
-  )
-  assert.equal(
-    getDevDocsLifecycle('docs/product/ui-design/交互设计说明.md'),
-    'review'
-  )
-  assert.equal(getDevDocsLifecycle('docs/reference/外部输入.md'), 'review')
-  assert.equal(
-    getDevDocsLifecycle('docs/archive/progress-2026-06.md'),
-    'archive'
-  )
-  assert.equal(normalizeDevDocsLifecycle('unknown'), DEV_DOCS_LIFECYCLE_CURRENT)
+  const designDirectory = findDirectory(buildDevDocsTree(docs), designPath)
+  assert.equal(designDirectory.label, 'ui-design/ · 交互设计')
   assert.deepEqual(
-    filterDevDocsByLifecycle(docs, DEV_DOCS_LIFECYCLE_CURRENT)
-      .map((item) => item.path)
-      .sort(),
-    ['docs/product/ui-design/README.md', 'docs/当前真源与交接顺序.md']
+    designDirectory.children.map((item) => item.path).sort(),
+    [`${designPath}/README.md`, spec, rationale].sort()
   )
   assert.deepEqual(
-    filterDevDocsByLifecycle(docs, DEV_DOCS_LIFECYCLE_REVIEW)
-      .map((item) => item.path)
-      .sort(),
-    ['docs/product/ui-design/交互设计说明.md', 'docs/reference/外部输入.md']
+    filterDevDocsItems(docs, '书签定位', DEV_DOCS_SEARCH_SCOPE_ALL).map((item) => item.path).sort(),
+    ['docs/当前真源与交接顺序.md', spec, rationale].sort()
   )
-  const archive = filterDevDocsByLifecycle(docs, DEV_DOCS_LIFECYCLE_ARCHIVE)
-  assert.equal(archive.length, 1)
-  assert.equal(archive[0].source, '')
-  assert.equal(archive[0].loadSource, loadArchive)
-  assert.equal(await archive[0].loadSource(), '# 历史过程记录')
-  assert.match(devDocsPageSource, /const selectLifecycle = \(value\) =>/u)
-  assert.match(
-    devDocsPageSource,
-    /filterDevDocsByLifecycle\(\s*docsWithPinnedState,\s*nextLifecycle\s*\)\[0\]/u
-  )
-  assert.match(devDocsPageSource, /onChange=\{selectLifecycle\}/u)
 })
 
 test('devDocs: 按仓库路径生成目录树', () => {
@@ -439,7 +409,7 @@ test('devDocs: 按仓库路径生成目录树', () => {
     '../../../../docs/customers/yoyoosun/导入策略.md': '# yoyoosun 导入策略',
     '../../../../docs/customers/yoyoosun/客户配置草案.md':
       '# yoyoosun 客户配置',
-    '../../../../docs/archive/progress-2026-06.md': '# 过程归档',
+    '../../../../docs/business/README.md': '# 工厂业务规则',
   })
 
   const tree = buildDevDocsTree(docs)
@@ -447,6 +417,8 @@ test('devDocs: 按仓库路径生成目录树', () => {
   const productDir = findDirectory(tree, 'docs/product')
   const customerDir = findDirectory(tree, 'docs/customers/yoyoosun')
 
+  assert.equal(productDir?.label, 'product/ · 产品与路线')
+  assert.equal(customerDir?.label, 'yoyoosun/')
   assert.equal(docsDir?.docCount, 4)
   assert.equal(productDir?.docCount, 1)
   assert.equal(customerDir?.docCount, 2)
@@ -466,7 +438,7 @@ test('devDocs: 支持在全部与仅标题范围之间筛选', () => {
       path: 'docs/当前真源与交接顺序.md',
       source: 'Current Source Of Truth',
     },
-    { title: '测试策略', path: 'docs/product/自动化测试策略.md' },
+    { title: '测试策略', path: 'docs/engineering/testing/自动化测试策略.md' },
     {
       title: '路线图',
       path: 'docs/product/产品完成路线图.md',
@@ -500,24 +472,12 @@ test('devDocs: 支持在全部与仅标题范围之间筛选', () => {
   )
 })
 
-test('devDocs: 搜索范围切换有明确名称和无结果恢复提示', () => {
-  assert.match(devDocsPageSource, /aria-label="项目文档层级"/u)
+test('devDocs: 搜索方式和目录范围各有可见名称', () => {
+  assert.match(devDocsPageSource, /label="搜索方式"\s+aria-label="项目文档搜索方式"/u)
+  assert.match(devDocsPageSource, /label="目录范围"\s+aria-label="项目文档目录范围"/u)
   assert.match(
     devDocsPageSource,
-    /\{ label: '当前', value: DEV_DOCS_LIFECYCLE_CURRENT \}/u
-  )
-  assert.match(
-    devDocsPageSource,
-    /\{ label: '评审与参考', value: DEV_DOCS_LIFECYCLE_REVIEW \}/u
-  )
-  assert.match(
-    devDocsPageSource,
-    /\{ label: '历史', value: DEV_DOCS_LIFECYCLE_ARCHIVE \}/u
-  )
-  assert.match(devDocsPageSource, /aria-label="项目文档搜索范围"/u)
-  assert.match(
-    devDocsPageSource,
-    /\{ label: '全部', value: DEV_DOCS_SEARCH_SCOPE_ALL \}/u
+    /\{ label: '全文搜索', value: DEV_DOCS_SEARCH_SCOPE_ALL \}/u
   )
   assert.match(
     devDocsPageSource,
@@ -525,7 +485,7 @@ test('devDocs: 搜索范围切换有明确名称和无结果恢复提示', () =>
   )
   assert.match(
     devDocsPageSource,
-    /标题中没有匹配文档，可切换到“全部”搜索路径和正文/u
+    /标题中没有匹配文档，可切换到全文搜索查路径和正文/u
   )
 })
 
@@ -535,7 +495,7 @@ test('devDocs: 支持本地置顶路径归一化和排序', () => {
     '../../../../AGENTS.md': '# 协作约定',
     '../../../../docs/当前真源与交接顺序.md': '# 当前真源与交接顺序',
     '../../../../docs/product/产品完成路线图.md': '# 产品完成路线图',
-    '../../../../docs/archive/progress-2026-06.md': '# 过程归档',
+    '../../../../docs/business/README.md': '# 工厂业务规则',
   })
 
   assert.deepEqual(getDefaultDevDocsPinnedPaths(docs), [
@@ -558,7 +518,7 @@ test('devDocs: 支持本地置顶路径归一化和排序', () => {
   )
 
   const docsWithPinned = applyDevDocsPinnedState(docs, [
-    'docs/archive/progress-2026-06.md',
+    'docs/business/README.md',
     'docs/当前真源与交接顺序.md',
   ])
   const sortedPaths = sortDevDocsItemsByPinned(docsWithPinned).map(
@@ -566,7 +526,7 @@ test('devDocs: 支持本地置顶路径归一化和排序', () => {
   )
 
   assert.deepEqual(sortedPaths.slice(0, 2), [
-    'docs/archive/progress-2026-06.md',
+    'docs/business/README.md',
     'docs/当前真源与交接顺序.md',
   ])
 })
@@ -575,7 +535,7 @@ test('devDocs: 支持刷新后恢复当前文档路径', () => {
   const docs = buildDevDocsItems({
     '../../../../README.md': '# 仓库 README',
     '../../../../docs/当前真源与交接顺序.md': '# 当前真源与交接顺序',
-    '../../../../docs/product/自动化测试策略.md': '# 自动化测试策略',
+    '../../../../docs/engineering/testing/自动化测试策略.md': '# 自动化测试策略',
   })
 
   assert.equal(
@@ -583,8 +543,8 @@ test('devDocs: 支持刷新后恢复当前文档路径', () => {
     'plush_erp_dev_docs_selected_path'
   )
   assert.equal(
-    normalizeDevDocsSelectedPath('docs/product/自动化测试策略.md', docs),
-    'docs/product/自动化测试策略.md'
+    normalizeDevDocsSelectedPath('docs/engineering/testing/自动化测试策略.md', docs),
+    'docs/engineering/testing/自动化测试策略.md'
   )
   assert.equal(
     normalizeDevDocsSelectedPath('docs/product/missing.md', docs),
@@ -604,7 +564,6 @@ test('devDocs: workbench name changes preserve bookmarked section anchors', () =
     ['交付运行总览-__devdelivery', '交付运维总览'],
   ]
   const sources = [
-    ['docs/engineering/研发效能工作台与CI-CD设计.md', workbenchBookmarks],
     ['docs/engineering/研发效能工作台设计.md', workbenchBookmarks],
     ['docs/architecture/业务链与运行轨迹边界.md', [
       ['业务链观察的页面合同', '业务链路的页面合同'],
@@ -612,7 +571,7 @@ test('devDocs: workbench name changes preserve bookmarked section anchors', () =
     ['web/src/dev-workbench/pages/delivery/README.md', [
       ['交付运行页面', '交付运维页面'],
     ]],
-    ['docs/product/移动端岗位任务页改版.md', [
+    ['docs/design/移动端岗位任务页改版.md', [
       ['ui-交互设计', '交互设计'],
     ]],
   ]

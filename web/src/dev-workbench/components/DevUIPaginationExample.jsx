@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useState } from 'react'
 import { Button } from 'antd'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
-import AppPagination from '@/common/components/pagination/AppPagination'
+import AppPagination, { AppAdjacentPagination } from '@/common/components/pagination/AppPagination'
 import AppTable from '@/common/components/table/AppTable'
 import MobileTaskListContent from '@/erp/mobile/components/MobileTaskListContent.jsx'
 
@@ -34,10 +34,13 @@ export default function DevUIPaginationExample({ usageExample }) {
     }
   }, [usageExample])
   const mobile = placement === 'mobile'
+  const adjacent = placement === 'adjacent'
   const showRangeContext = ['pagination-ready', 'pagination-placement'].includes(usageExample)
   const records = scope === 'empty' ? [] : scope === 'few' ? RECORDS.slice(0, 7) : RECORDS
   const rows = records.slice((current - 1) * pageSize, current * pageSize)
   const loading = state === 'loading'
+  const hasNext = current * pageSize < records.length
+  const showArrows = current > 1 || hasNext
   const pagination = {
     current,
     pageSize,
@@ -63,6 +66,7 @@ export default function DevUIPaginationExample({ usageExample }) {
           options={[
             { value: 'table', label: '表格内分页' },
             { value: 'standalone', label: '独立分页' },
+            { value: 'adjacent', label: '仅上下页' },
             { value: 'mobile', label: '手机续取' },
           ]}
         />
@@ -136,6 +140,14 @@ export default function DevUIPaginationExample({ usageExample }) {
           {placement === 'standalone' && (
           <AppPagination {...pagination} aria-label="示例独立分页" />
         )}
+          {adjacent && (
+            <AppAdjacentPagination
+              label="示例上下页"
+              statusText={`本页 ${rows.length} 项`}
+              previous={showArrows ? { disabled: loading || current === 1, onClick: () => setCurrent(current - 1) } : undefined}
+              next={showArrows ? { disabled: loading || !hasNext, onClick: () => setCurrent(current + 1) } : undefined}
+            />
+          )}
         </div>
       )}
       <div className="erp-control-example-row">
@@ -143,7 +155,7 @@ export default function DevUIPaginationExample({ usageExample }) {
         <output aria-label="分页示例结果" data-sample-part="pager-summary">
             {loading ? '正在读取，保留当前内容' : (
               <>
-                {rows.length && showRangeContext ? `第 ${current} 页 · 共 ${records.length} 条 · ` : ''}
+                {rows.length && showRangeContext && !adjacent ? `第 ${current} 页 · 共 ${records.length} 条 · ` : ''}
                 {rows.length ? `当前页首项：${rows[0].name}` : '当前没有记录'}
               </>
             )}

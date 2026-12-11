@@ -12,7 +12,6 @@ const SKIP_PARTS = new Set([
   "build",
   "web/build-workbench",
   "coverage",
-  "docs/archive",
   "docs/customers/yoyoosun/raw-source-files",
   "output",
   "server/bin",

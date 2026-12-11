@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../config/devFlowStateCatalog.mjs'
-import { devFlowExplorerChainURL } from '../config/devRoutes.mjs'
+import { devFlowExplorerChainURL, devFlowExplorerFocusURL, devFlowExplorerLibraryURL } from '../config/devRoutes.mjs'
 import { arrangeBusinessChainMap, projectBusinessChainMap, showBusinessChainWhole } from '../config/devBusinessChainMap.mjs'
 import {
   buildBusinessChainDesignLibrary,
@@ -56,6 +56,24 @@ test('显式空白入口独立于链路定位，不提供含糊的组合参数',
   )
 })
 
+test('节点目录兼容全库入口，地图和登记节点定位使用有效的独立范围', () => {
+  const library = buildBusinessChainDesignLibrary(catalog)
+  const resolve = (url) => resolveDevFlowExplorerEntry(new URL(url, 'http://localhost').searchParams, catalog, library)
+  const nodeId = 'step:purchase_approval:creates_fact_draft:purchase_receipt'
+  assert.deepEqual(resolve(devFlowExplorerLibraryURL({ chain: 'purchase_to_inventory', node: nodeId, q: '采购', page: 2 })), {
+    entry: null, nodeDirectory: true,
+  })
+  assert.ok(resolve('/__dev/flow-explorer?library=all&node=a&node=b').error)
+  assert.ok(resolve(devFlowExplorerFocusURL('missing')).error)
+  const focus = resolve(devFlowExplorerFocusURL(nodeId)).entry
+  const draft = applyDevFlowExplorerEntry(emptyBusinessChainDraft(), library, focus)
+  assert.equal(draft.map.chainKey, 'purchase_to_inventory')
+  assert.equal(draft.map.focusId, nodeId)
+  const overview = applyDevFlowExplorerEntry(draft, library, resolve(devFlowExplorerChainURL('all')).entry)
+  assert.equal(overview.map.chainKey, 'all')
+  assert.equal(overview.presentation.mode, 'overview')
+})
+
 test('来源节点按现有目录展开分支，保留手动位置', () => {
   const library = buildBusinessChainDesignLibrary(catalog)
   const draft = {
@@ -96,14 +114,14 @@ test('动作核验仅恢复同一链路内的正式动作', () => {
   ]) assert.ok(resolveDevFlowExplorerEntry(invalid, catalog).error)
 })
 
-test('异常与纠正的直达入口加载该范围及其业务分支', () => {
+test('异常与纠正的直达入口加载节点明细，由画布选择关系层', () => {
   const library = buildBusinessChainDesignLibrary(catalog)
   const draft = { ...emptyBusinessChainDraft(), presentation: { mode: 'overview', layers: ['mainline'] } }
-  for (const [key, layer] of [['purchase_quality_disposition', 'exception'], ['purchase_posting_corrections', 'correction']]) {
+  for (const key of ['purchase_quality_disposition', 'purchase_posting_corrections']) {
     const result = applyDevFlowExplorerEntry(draft, library, { chainKey: key })
     assert.equal(result.map.chainKey, key)
-    assert.equal(result.presentation.mode, 'mainline')
-    assert.ok(result.presentation.layers.includes(layer))
+    assert.equal(result.presentation.mode, 'all')
+    assert.equal(result.presentation.layers, undefined)
     assert.ok(result.map.visibleIds.length)
   }
 })
@@ -111,23 +129,39 @@ test('异常与纠正的直达入口加载该范围及其业务分支', () => {
 test('单链直达和概览进入采用相同的自动坐标，保留手工位置', () => {
   const library = buildBusinessChainDesignLibrary(catalog)
   const chainKey = 'production_to_inventory'
-  for (const layout of ['lanes', 'flow']) {
+  for (const savedLayout of [undefined, 'lanes', 'flow']) {
+    const layout = savedLayout ?? 'lanes'
     const overview = arrangeBusinessChainMap(showBusinessChainWhole(emptyBusinessChainDraft(), library, 'all'), library, 'overview', layout)
-    const draft = { ...overview, presentation: { mode: 'overview', layout, layers: ['mainline'], highlightedRoles: [] } }
+    const draft = { ...overview, presentation: { mode: 'overview', layout: savedLayout, layers: ['mainline'], highlightedRoles: [] } }
     const scoped = showBusinessChainWhole(draft, library, chainKey)
-    const expected = arrangeBusinessChainMap(scoped, library, 'mainline', layout)
+    const expected = arrangeBusinessChainMap(scoped, library, 'all', layout)
     const opened = applyDevFlowExplorerEntry(draft, library, { chainKey })
     assert.deepEqual(opened.nodes, expected.nodes)
     assert.deepEqual(opened.edges, expected.edges)
-    assert.deepEqual(opened.presentation, { ...draft.presentation, mode: 'mainline' })
+    assert.deepEqual(opened.presentation, { ...draft.presentation, mode: 'all', layers: undefined })
     const stale = { ...scoped, presentation: { ...draft.presentation, mode: 'all' } }
     const stored = structuredClone(stale)
     const restored = projectBusinessChainMap(stale, library, 'all', { automaticLayout: true })
-    assert.deepEqual(restored, projectBusinessChainMap(opened, library, 'all'))
+    assert.deepEqual(restored, projectBusinessChainMap(expected, library, 'all'))
     assert.deepEqual(stale, stored, '读取旧自动坐标不修改已保存内容')
     const id = scoped.map.visibleIds[0]
     const manual = { id, x: 617, y: 193, manual: true }
     const edited = { ...draft, nodes: draft.nodes.map((node) => node.id === id ? manual : node) }
     assert.deepEqual(applyDevFlowExplorerEntry(edited, library, { chainKey }).nodes.find((node) => node.id === id), manual)
   }
+})
+
+test('节点直达默认按业务泳道定位，并遵循已保存的阶段排布', () => {
+  const library = buildBusinessChainDesignLibrary(catalog)
+  const entry = { chainKey: 'purchase_to_inventory', nodeKey: 'purchase_receipt' }
+  const open = (layout) => applyDevFlowExplorerEntry({
+    ...emptyBusinessChainDraft(), presentation: { mode: 'overview', highlightedRoles: [], layout, direction: 'TB' },
+  }, library, entry)
+  const draft = open()
+  const lanes = open('lanes')
+  const stage = open('flow')
+  assert.deepEqual(draft.map.focusPositions, lanes.map.focusPositions)
+  assert.notDeepEqual(draft.map.focusPositions, stage.map.focusPositions)
+  assert.equal(stage.presentation.layout, 'flow')
+  assert.equal(draft.presentation.direction, 'TB')
 })

@@ -2,6 +2,7 @@ import {
   extractMarkdownHeadings,
   slugifyMarkdownHeading,
 } from '../../common/components/markdown/anchors.mjs'
+import { isCoreWorkbenchDocumentPath } from '../../../../scripts/docs/workbench-documents.mjs'
 
 export { DEV_DOCS_ROUTE } from './devRoutes.mjs'
 
@@ -13,30 +14,31 @@ export const PINNED_DEV_DOC_PATHS = Object.freeze([
   'AGENTS.md',
   'web/README.md',
   'docs/当前真源与交接顺序.md',
-  'docs/项目治理地图.md',
-  'docs/product/模块实施治理.md',
+  'docs/engineering/文档阅读与维护规范.md',
+  'docs/engineering/项目治理地图.md',
+  'docs/engineering/模块实施治理.md',
   'docs/product/产品完成路线图.md',
   'docs/product/产品能力进度台账.md',
-  'docs/product/自动化测试策略.md',
+  'docs/engineering/testing/自动化测试策略.md',
 ])
 
 const DIRECTORY_LABELS = Object.freeze({
   docs: '项目文档',
   'docs/manuals': '使用与实施手册',
-  'docs/product': '产品与业务规则',
-  'docs/product/ui-design': '交互设计',
+  'docs/product': '产品与路线',
+  'docs/business': '工厂业务规则',
+  'docs/design': '交互与打印设计',
+  'docs/design/ui-design': '交互设计',
   'docs/architecture': '架构与领域边界',
   'docs/engineering': '开发与交付',
-  'docs/workflow': '工作流与协同',
-  'docs/roles': '角色与权限',
-  'docs/warehouse': '仓库与品质',
-  'docs/finance': '财务',
-  'docs/observability': '日志与审计',
-  'docs/security': '安全与隐私',
+  'docs/engineering/testing': '测试与验收',
+  'docs/business/workflow': '工作流与协同',
+  'docs/business/roles': '角色与权限',
+  'docs/business/warehouse': '仓库与品质',
+  'docs/business/finance': '财务',
+  'docs/engineering/observability': '日志与审计',
+  'docs/engineering/security': '安全与隐私',
   'docs/customers': '客户实施资料',
-  'docs/archive': '历史归档',
-  'docs/archive/architecture-history': '架构历史',
-  'docs/archive/customer-evidence': '客户历史证据',
   server: '后端',
   'server/docs': '后端专题',
   'server/docs/database': '数据字典',
@@ -54,25 +56,16 @@ export function getDevDocsDisplayTitle(title = '') {
   const value = String(title || '')
   // 中英对照标题保留完整检索值，导航只显示中文主标题。
   return value.replace(/^(.*[\u3400-\u9fff].*?)\s+\/\s+[A-Za-z][\x20-\x7e]*$/u, '$1')
+    .replace(/^[A-Za-z][\x20-\x7e]*?\s+\/\s+(.+[\u3400-\u9fff].*)$/u, '$1')
 }
 
 export const DEV_DOCS_PINNED_STORAGE_KEY = 'plush_erp_dev_docs_pinned_paths'
 export const DEV_DOCS_SELECTED_PATH_STORAGE_KEY =
   'plush_erp_dev_docs_selected_path'
 export const DEV_DOCS_EXPANDED_DIRS_STORAGE_KEY = 'plush_erp_dev_docs_expanded_dirs'
-export const DEV_DOCS_LIFECYCLE_STORAGE_KEY = 'plush_erp_dev_docs_lifecycle'
 
 export const DEV_DOCS_SEARCH_SCOPE_ALL = 'all'
 export const DEV_DOCS_SEARCH_SCOPE_TITLE = 'title'
-
-export const DEV_DOCS_LIFECYCLE_CURRENT = 'current'
-export const DEV_DOCS_LIFECYCLE_REVIEW = 'review'
-export const DEV_DOCS_LIFECYCLE_ARCHIVE = 'archive'
-export const DEV_DOCS_LIFECYCLES = Object.freeze([
-  DEV_DOCS_LIFECYCLE_CURRENT,
-  DEV_DOCS_LIFECYCLE_REVIEW,
-  DEV_DOCS_LIFECYCLE_ARCHIVE,
-])
 
 export function isDevDocsEnabled(env = import.meta.env) {
   return env?.DEV === true
@@ -134,39 +127,6 @@ export function getDevDocsTitleMetadata(source = '', path = '') {
   }
 }
 
-export function getDevDocsLifecycle(path = '') {
-  const normalizedPath = String(path || '')
-  if (normalizedPath.startsWith('docs/archive/')) {
-    return DEV_DOCS_LIFECYCLE_ARCHIVE
-  }
-  if (
-    normalizedPath.startsWith('docs/reference/') ||
-    (normalizedPath.startsWith('docs/product/ui-design/') &&
-      normalizedPath !== 'docs/product/ui-design/README.md')
-  ) {
-    return DEV_DOCS_LIFECYCLE_REVIEW
-  }
-  return DEV_DOCS_LIFECYCLE_CURRENT
-}
-
-export function normalizeDevDocsLifecycle(
-  lifecycle = DEV_DOCS_LIFECYCLE_CURRENT
-) {
-  return DEV_DOCS_LIFECYCLES.includes(lifecycle)
-    ? lifecycle
-    : DEV_DOCS_LIFECYCLE_CURRENT
-}
-
-export function filterDevDocsByLifecycle(
-  items = [],
-  lifecycle = DEV_DOCS_LIFECYCLE_CURRENT
-) {
-  const normalizedLifecycle = normalizeDevDocsLifecycle(lifecycle)
-  return items.filter(
-    (item) => normalizeDevDocsLifecycle(item.lifecycle) === normalizedLifecycle
-  )
-}
-
 function groupForPath(path = '') {
   if (
     [
@@ -183,7 +143,7 @@ function groupForPath(path = '') {
     [
       'docs/README.md',
       'docs/当前真源与交接顺序.md',
-      'docs/项目治理地图.md',
+      'docs/engineering/项目治理地图.md',
       'docs/文档清单.md',
     ].includes(path)
   ) {
@@ -193,12 +153,15 @@ function groupForPath(path = '') {
   if (path.startsWith('docs/architecture/')) return '架构'
   if (path.startsWith('docs/customers/')) return '客户'
   if (path.startsWith('config/customers/')) return '客户配置'
-  if (path.startsWith('docs/workflow/')) return 'Workflow'
-  if (path.startsWith('docs/warehouse/')) return '仓库'
-  if (path.startsWith('docs/finance/')) return '财务'
-  if (path.startsWith('docs/roles/')) return '角色'
-  if (path.startsWith('docs/observability/')) return '可观测'
-  if (path.startsWith('docs/archive/')) return '归档'
+  if (path.startsWith('docs/business/workflow/')) return 'Workflow'
+  if (path.startsWith('docs/business/warehouse/')) return '仓库'
+  if (path.startsWith('docs/business/finance/')) return '财务'
+  if (path.startsWith('docs/business/roles/')) return '角色'
+  if (path.startsWith('docs/business/')) return '业务'
+  if (path.startsWith('docs/design/')) return '设计'
+  if (path.startsWith('docs/manuals/')) return '手册'
+  if (path.startsWith('docs/engineering/observability/')) return '可观测'
+  if (path.startsWith('docs/engineering/')) return '工程'
   if (path.startsWith('docs/')) return '文档'
   return '其他'
 }
@@ -246,8 +209,9 @@ export function buildDevDocsItems(markdownModules = {}) {
       filename: filenameForPath(path),
       path,
       group: groupForPath(path),
-      lifecycle: getDevDocsLifecycle(path),
+      core: isCoreWorkbenchDocumentPath(path),
       defaultPinned: PINNED_DEV_DOC_PATHS.includes(path),
+      bookmarks: moduleValue?.bookmarks || null,
       source,
       loadSource,
     })
@@ -362,11 +326,12 @@ export function buildDevDocsTree(items = []) {
         (child) => child.type === 'directory' && child.path === dirPath
       )
       if (!directory) {
+        const topic = DIRECTORY_LABELS[dirPath]
         directory = {
           type: 'directory',
           key: `dir:${dirPath}`,
           name: segment,
-          label: DIRECTORY_LABELS[dirPath] || segment,
+          label: topic ? `${segment}/ · ${topic}` : `${segment}/`,
           path: dirPath,
           children: [],
           docCount: 0,
@@ -409,6 +374,76 @@ export function buildDevDocsTree(items = []) {
 
   sortAndCount(root)
   return root.children
+}
+
+export function getDevDocsDirectoryTrail(path = '') {
+  return path.split('/').filter(Boolean).map((name, index, parts) => ({
+    name,
+    path: parts.slice(0, index + 1).join('/'),
+  }))
+}
+
+export function getDevDocsParentDirectory(path = '') {
+  return path.split('/').slice(0, -1).join('/')
+}
+
+export function resolveDevDocsDirectory(tree, requestedPath) {
+  if (requestedPath === null) {
+    return { path: tree.find((node) => node.type === 'directory' && node.path === 'docs')?.path ?? '', unavailable: false }
+  }
+  let siblings = tree
+  let path = ''
+  for (const part of getDevDocsDirectoryTrail(requestedPath)) {
+    const folder = siblings.find((node) => node.type === 'directory' && node.path === part.path)
+    if (!folder) break
+    path = folder.path
+    siblings = folder.children
+  }
+  return { path, unavailable: requestedPath !== path }
+}
+
+export function buildDevDocsDirectoryGraph(tree, folder, matchingDocumentKeys) {
+  const root = {
+    key: 'dir:',
+    path: '',
+    type: 'directory',
+    label: '仓库文档',
+    accessibleLabel: '查看仓库根目录',
+    summary: `${tree.reduce((total, node) => total + (node.docCount ?? 1), 0)} 篇`,
+    shape: 'terminal',
+  }
+  const nodes = [root]
+  const edges = []
+  const expanded = new Set(getDevDocsDirectoryTrail(folder).map(({ path }) => path))
+
+  function visit(children, parentKey, showDocuments) {
+    for (const node of children) {
+      if (node.type === 'directory') {
+        nodes.push({
+          key: node.key,
+          path: node.path,
+          type: node.type,
+          label: `${node.label}\n${node.docCount} 篇`,
+          accessibleLabel: `查看目录 ${node.path}/`,
+          summary: `${node.path}/ · ${node.docCount} 篇`,
+        })
+      } else {
+        if (!showDocuments || (matchingDocumentKeys && !matchingDocumentKeys.has(node.key))) continue
+        nodes.push({
+          key: node.key,
+          type: node.type,
+          label: getDevDocsDisplayTitle(node.item.title),
+          accessibleLabel: `打开文档 ${node.item.title}`,
+          summary: node.path,
+        })
+      }
+      edges.push({ from: parentKey, to: node.key })
+      if (expanded.has(node.path)) visit(node.children, node.key, node.path === folder)
+    }
+  }
+
+  visit(tree, root.key, true)
+  return { nodes, edges }
 }
 
 export function filterDevDocsItems(

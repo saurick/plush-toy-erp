@@ -132,7 +132,7 @@ export const ROLE_HELP_GUIDES = Object.freeze([
       '先核对供应商付款 / 开票默认值、材料和单位；绑定厂商的材料只能向该厂商采购。',
       '创建采购订单，核对付款方式、是否需要发票、收货地址和到货日期后提交审核。',
       '已审核单可单独“维护交期”，无需先补价；通过“采购跟进”跟催，实际到货交仓库登记、检验交品质办理。',
-      '入库过账后再衔接应付；委外回货要先完成合格或让步判定。',
+      '收货各行办结且有实际入库后交财务办理应付。普通委外回货应先完成合格或让步判定。',
     ],
     completion:
       '采购订单、供应商、材料、数量、付款 / 开票条件、收货地址和到货日期可查，提交状态明确；到料后已形成可供品质和仓库核对的来源记录。',
@@ -142,7 +142,7 @@ export const ROLE_HELP_GUIDES = Object.freeze([
       title: '来料不合格或实收不符',
       trigger: '首次来料检验不合格，或实收数量、材料规格与采购来源不一致时。',
       steps: [
-        '停止确认本次入库，不用修改来源数量掩盖差异。',
+        '暂缓受影响行入库，保留来源数量供核对。同单其他符合入库条件的行仍可由仓库确认。',
         '与品质确认判定，与仓库确认实收和隔离数量。',
         '记录退厂、补货或换货方向，并跟进新的到料结果。',
       ],
@@ -277,7 +277,7 @@ export const ROLE_HELP_GUIDES = Object.freeze([
       },
       {
         title: '跟进应付',
-        description: '从已入库采购或合格委外回货生成应付。',
+        description: '核对采购入库、普通委外回货及工序委外合同对应的应付。',
         path: '/erp/finance/payables',
         actionLabel: '打开应付管理',
       },
@@ -297,17 +297,17 @@ export const ROLE_HELP_GUIDES = Object.freeze([
     workflow: [
       '在材料汇总中核对部位用料，审核通过后按应需数量、按厂商自动生成采购订单。',
       '先核对来源单号、往来方、金额和业务状态。',
-      '从符合条件的入库、委外回货或出货记录生成财务记录。',
+      '按已出货来源办理应收和发票。按对应的收货、普通回货或工序委外合同来源办理应付。',
       '确认无误后过账；应收应付通过正式收付款核销或红冲派生结清，不能直接改成已结清。',
       '发现差异时到对账页面记录并退回来源岗位核对。',
     ],
     completion:
       '应收、应付或发票记录的来源、往来方、金额和状态可查；这不等于银行收付款或税控开票已经完成。',
     handoff:
-      '采购与仓库提供已入库来源，业务与仓库提供已出货来源；金额或往来方异常先退回来源岗位核对。',
+      '采购与仓库提供已入库来源，委外经办人提供回货或合同来源，业务与仓库提供已出货来源。金额或往来方异常退回所属岗位核对。',
     exception: {
       title: '往来方、币种、金额或来源不一致',
-      trigger: '财务记录与采购入库、委外回货或出货来源无法一一核对时。',
+      trigger: '财务记录与采购入库、委外回货、工序委外合同或出货来源无法一一核对时。',
       steps: [
         '停止过账，不通过修改财务金额掩盖来源差异。',
         '记录差异项目、金额和来源单号。',
@@ -563,25 +563,4 @@ export function getRoleHelpGuidesForProfile(adminProfile = {}) {
     .filter(Boolean)
 
   return guides.length > 0 ? guides : [GENERIC_HELP_GUIDE]
-}
-
-export function filterRoleHelpPriorities(
-  guide,
-  { allowedMenuPaths = [], isSuperAdmin = false } = {}
-) {
-  const allowedPathSet = new Set(
-    (Array.isArray(allowedMenuPaths) ? allowedMenuPaths : [])
-      .map((path) => String(path || '').trim())
-      .filter(Boolean)
-  )
-  return (Array.isArray(guide?.priorities) ? guide.priorities : []).map(
-    (priority) => ({
-      ...priority,
-      available: isSuperAdmin || allowedPathSet.has(priority.path),
-    })
-  )
-}
-
-export function getDesktopHelpRoleOrder() {
-  return [...DESKTOP_HELP_ROLE_ORDER]
 }

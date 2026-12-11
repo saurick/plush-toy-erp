@@ -162,7 +162,7 @@
   }
 
   .erp-dev-docs-reader {
-    height: max(360px, 75dvh);
+    height: max(360px, 100dvh);
   }
 
   .erp-dev-ui-design-shell {
@@ -213,7 +213,6 @@
 
   .erp-dev-hub-header,
   .erp-dev-hub-shell,
-  .erp-dev-docs-header,
   .erp-dev-docs-sidebar,
   .erp-dev-docs-reader,
   .erp-dev-ui-design-header,
@@ -224,33 +223,12 @@
   }
 
   .erp-dev-hub-header,
-  .erp-dev-hub-toolbar,
-  .erp-dev-testing-reader__toolbar,
   .erp-dev-ui-design-header,
   .erp-dev-ui-design-reader__toolbar,
   .erp-dev-ui-design-reader__info,
   .erp-dev-ui-design-fullscreen__bar {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .erp-dev-hub-toolbar .ant-input-search {
-    width: 100%;
-    max-width: none;
-  }
-
-  .erp-dev-hub-group-filter.ant-segmented {
-    width: 100%;
-  }
-
-  .erp-dev-hub-group-filter .ant-segmented-group {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: 100%;
-  }
-
-  .erp-dev-hub-group-filter .ant-segmented-item-label {
-    white-space: normal;
   }
 
   .erp-dev-hub-card {
@@ -275,25 +253,6 @@
     grid-template-columns: 1fr;
     width: 100%;
     min-width: 0;
-  }
-
-  .erp-dev-testing-reader__toolbar .ant-segmented {
-    width: 100%;
-  }
-
-  .erp-dev-testing-reader__toolbar .ant-segmented-group {
-    display: grid;
-    width: 100%;
-  }
-
-  .erp-dev-testing-reader__toolbar .ant-segmented-item-label {
-    display: flex;
-    min-height: 44px;
-    align-items: center;
-    justify-content: center;
-    padding: 4px 6px;
-    line-height: 1.25;
-    white-space: normal;
   }
 
   .erp-dev-testing-coverage-actions {
@@ -354,10 +313,6 @@
     width: 100%;
   }
 
-  .erp-dev-docs-controls {
-    flex-basis: 100%;
-  }
-
   .erp-dev-docs-markdown {
     padding: 14px;
   }
@@ -393,25 +348,12 @@
     flex-direction: column;
   }
 
-  .erp-dev-customer-view-switch {
-    width: 100%;
-  }
-
   .erp-dev-customer-selector {
     align-items: stretch;
   }
 
   .erp-dev-customer-selector .ant-select {
     width: 100%;
-  }
-
-  .erp-dev-customer-view-switch .ant-segmented-group {
-    width: 100%;
-  }
-
-  .erp-dev-customer-view-switch .ant-segmented-item {
-    flex: 1 1 0;
-    min-width: 0;
   }
 
   .erp-dev-customer-source {
@@ -443,18 +385,6 @@
   .erp-dev-testing-page *,
   .erp-dev-ui-design-page * {
     min-width: 0;
-  }
-
-  .erp-dev-hub-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .erp-dev-hub-toolbar .ant-input-search,
-  .erp-dev-hub-group-filter {
-    flex: 0 0 auto;
-    width: 100%;
-    max-width: none;
   }
 
   .erp-dev-hub-grid,
@@ -537,22 +467,6 @@
     flex-direction: column;
   }
 
-  .erp-dev-customer-view-switch .ant-segmented-item-label {
-    padding-inline: 8px;
-    white-space: normal;
-    word-break: break-word;
-  }
-
-  .erp-dev-customer-view-switch .ant-segmented-group {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
-  }
-
-  .erp-dev-customer-view-switch .ant-segmented-item {
-    min-width: 0;
-  }
-
   .erp-dev-customer-panel__head,
   .erp-dev-customer-review-item__head,
   .erp-dev-customer-source-ref,
@@ -579,20 +493,11 @@
 }
 
 /* 工作台页面的主题变体。 */
-[data-erp-theme='dark'] .erp-dev-docs-title.ant-typography {
-  color: var(--erp-text);
-}
-
-[data-erp-theme='dark'] .erp-dev-docs-summary.ant-typography {
-  color: var(--erp-text-muted);
-}
-
 [data-erp-theme='dark'] .erp-dev-docs-list__path,
 [data-erp-theme='dark'] .erp-dev-docs-tree__doc-path {
   color: var(--erp-text-subtle);
 }
 
-[data-erp-theme='dark'] .erp-dev-docs-header,
 [data-erp-theme='dark'] .erp-dev-docs-sidebar,
 [data-erp-theme='dark'] .erp-dev-docs-reader {
   border-color: var(--erp-border);
@@ -611,15 +516,6 @@
   border-color: var(--erp-border);
   background: var(--erp-surface-bg-soft);
   color: var(--erp-text);
-}
-
-[data-erp-theme='dark'] .erp-dev-docs-lifecycle {
-  border-color: var(--erp-border);
-  background: var(--erp-surface-bg-soft);
-}
-
-[data-erp-theme='dark'] .erp-dev-docs-lifecycle > .ant-typography {
-  color: var(--erp-text-muted);
 }
 
 [data-erp-theme='dark'] .erp-dev-docs-sidebar__section-head,
@@ -645,16 +541,8 @@
   color: var(--erp-primary);
 }
 
-[data-erp-theme='dark'] .erp-dev-docs-markdown h1,
-[data-erp-theme='dark'] .erp-dev-docs-markdown h2,
-[data-erp-theme='dark'] .erp-dev-docs-markdown h3 {
-  color: var(--erp-text);
-}
-
 [data-erp-theme='dark'] .erp-dev-docs-markdown p,
 [data-erp-theme='dark'] .erp-dev-docs-markdown li,
-[data-erp-theme='dark'] .erp-dev-docs-markdown td,
-[data-erp-theme='dark'] .erp-dev-docs-markdown th,
 [data-erp-theme='dark'] .erp-dev-docs-markdown blockquote {
   color: var(--erp-text-muted);
 }
@@ -812,10 +700,6 @@
   color: var(--erp-text);
 }
 
-[data-erp-theme='dark'] .erp-dev-customer-command .ant-btn {
-  color: var(--erp-primary-strong);
-}
-
 [data-erp-theme='dark'] .erp-dev-hub-page {
   background: var(--erp-page-bg);
   color: var(--erp-text);
@@ -830,10 +714,6 @@
   box-shadow:
     0 1px 2px rgb(0 0 0 / 0.18),
     0 14px 32px rgb(0 0 0 / 0.26);
-}
-
-[data-erp-theme='dark'] .erp-dev-hub-toolbar {
-  border-bottom-color: var(--erp-border);
 }
 
 [data-erp-theme='dark'] .erp-dev-hub-pinned {
@@ -858,7 +738,6 @@
 }
 
 [data-erp-theme='dark'] .erp-dev-hub-summary,
-[data-erp-theme='dark'] .erp-dev-hub-toolbar__note,
 [data-erp-theme='dark'] .erp-dev-hub-card__route,
 [data-erp-theme='dark'] .erp-dev-hub-card__source,
 [data-erp-theme='dark'] .erp-dev-hub-card__foot {
@@ -899,7 +778,6 @@
     0 14px 32px rgb(0 0 0 / 0.26);
 }
 
-[data-erp-theme='dark'] .erp-dev-testing-reader__toolbar,
 [data-erp-theme='dark'] .erp-dev-testing-validation {
   border-color: var(--erp-border);
   background: var(--erp-surface-bg-soft);

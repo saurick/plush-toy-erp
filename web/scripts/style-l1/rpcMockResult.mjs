@@ -1,3 +1,5 @@
+export const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
 export function unsupportedRpcMethod(domain, method) {
   return {
     __style_l1_unsupported_method: {
@@ -23,7 +25,8 @@ export function stylePaginatedRpcData(
   records,
   recordKey,
   params = {},
-  defaultLimit = 100
+  defaultLimit = 100,
+  maxLimit = 200
 ) {
   const allRecords = (Array.isArray(records) ? records : []).filter((record) =>
     (!Array.isArray(params.ids) || params.ids.includes(record.id)) &&
@@ -33,7 +36,7 @@ export function stylePaginatedRpcData(
   const limit =
     Number.isSafeInteger(requestedLimit) &&
     requestedLimit > 0 &&
-    requestedLimit <= 200
+    requestedLimit <= maxLimit
       ? requestedLimit
       : defaultLimit
   const requestedOffset = Number(params.offset ?? 0)

@@ -1,6 +1,8 @@
 # 客户配置页面模块
 
-[客户配置入口](../DevCustomerConfigPage.jsx)负责客户范围和三个一级页签「配置核对」「本地验证」「发布交接」。默认打开配置核对。
+[客户配置入口](../DevCustomerConfigPage.jsx)管理客户范围和三个一级页签「配置与差异」「校验与影响」「发布交接」。默认打开配置与差异。
+
+<!-- dev-docs:overview -->
 
 | 模块 | 责任 |
 | --- | --- |
@@ -10,7 +12,8 @@
 | `customerConfigDeclarationExport.mjs`、`customerConfigDeclarationPreview.mjs` | 生成标准 JSON，并从同一份声明生成表格和行内注释 |
 | `AssetsPanel.jsx`、`ReviewEvidence.jsx` | 界面预览、包内来源、校验、评审和字段指南 |
 | `CustomerStrategyReview.jsx`、`CustomerExtensionRegistry.jsx` | 已选流程、策略草案、扩展登记和各自的只读依据 |
-| `ValidationPanel.jsx`、`ReleasePanel.jsx` | 并列的本地验证入口、发布检查和执行器交接 |
+| `ValidationPanel.jsx`、`CustomerConfigImpact.jsx` | 工作区预检、本地验证及三段影响图 |
+| `ReleasePanel.jsx`、`CustomerConfigPath.jsx` | 证据批次、目标、检查结果及交接清单 |
 | `CustomerDraftDialog.jsx` | 下载标准模板、创建独立草稿及反馈结果 |
 | `useCustomerConfigOperations.mjs`、`useCustomerConfigTestApply.mjs` | 开发 Bridge 会话、操作历史、试跑、发布检查、本地身份校验与有效配置读回 |
 | `customer-config-workflow.css` | 客户配置区内的布局、对比表及响应式展示 |
@@ -31,7 +34,7 @@ JSONC 视图保留源文件路径、键、值和层级。默认在对应字段�
 
 ## 试跑、发布与历史证据
 
-打开「本地验证」即可运行样本试跑或应用本地配置。试跑生成报告，时间、结果摘要和报告入口就近显示。应用在显式确认后写入登记开发库并读回。历史报告与本次结果各有标记。发布交接按已登记批次检查，切换批次立即清除旧成功状态。本次检查通过后可取得执行器模板。
+打开「校验与影响」先查工作区预检、样本试跑和本地读回，下方影响图连接配置变化、运行影响与发布交接。应用在显式确认后写入登记开发库并读回，历史报告与本次结果各有标记。「发布交接」按登记批次和目标展示检查、执行器交接及服务器版本办理入口。切换批次清除旧成功状态，本次检查通过后可取得对应的执行器计划命令。
 
 `view=preflight&section=flow|extensions` 恢复核对页签，`detail=preview|evidence|strategy|export` 恢复预览、校验与来源、策略依据或配置 JSON。`view=import` 打开本地验证，带 `action=test-apply` 时定位本地应用。`view=import&action=release` 打开发布交接，可带 `release` 批次。切回同一客户包的配置核对时保留核对页签与字段筛选。
 

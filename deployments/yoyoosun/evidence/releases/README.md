@@ -1,5 +1,16 @@
 # yoyoosun 发布记录 / Release Evidence
 
+发布回执按目标和发布类型准备。普通发布与客户试用分别核对同一固定版本的必要证据。
+
+选择一个 profile，并在 collect、status、closeout、smoke 和 gate 全程保持一致：
+
+<!-- dev-docs:overview -->
+
+| profile | 适用场景 | 额外门禁 |
+| --- | --- | --- |
+| `base-release` | 普通发布和客户配置激活前底线 | 保留当前备份和回滚路径；按迁移及恢复流程变更决定是否演练，不要求客户签收 |
+| `customer-trial-acceptance` | 客户试用或交付前 | 恢复与回滚演练、签收、凭据轮换、岗位登录、SMS、PDF；`demo-133` 还要客户配置读回 |
+
 每次发布创建一个日期目录：
 
 ```text
@@ -9,13 +20,6 @@ evidence/releases/<YYYY-MM-DD>/
 新建的 `release-evidence.md` 必须声明 `evidenceContract=plush.release-evidence/v1`。该字段只标识整套发布证据的解析合同，不再叠加单独的 schema / gate 版本。没有该字段的既有目录按 `legacy` 历史记录保留，status 不会用当前门禁反向判它缺文件；不得为了通过新门禁改写旧证据，需要再次发布时创建新目录。
 
 声明未知合同的目录标记为 `unsupported-contract`，等待对应工具支持。
-
-选择一个 profile，并在 collect、status、closeout、smoke 和 gate 全程保持一致：
-
-| profile | 适用场景 | 额外门禁 |
-| --- | --- | --- |
-| `base-release` | 普通发布和客户配置激活前底线 | 保留当前备份和回滚路径；按迁移及恢复流程变更决定是否演练，不要求客户签收 |
-| `customer-trial-acceptance` | 客户试用或交付前 | 恢复与回滚演练、签收、凭据轮换、岗位登录、SMS、PDF；`demo-133` 还要客户配置读回 |
 
 ## 普通发布所需回执
 

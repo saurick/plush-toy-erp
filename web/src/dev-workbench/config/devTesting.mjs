@@ -1,7 +1,7 @@
 import { DEV_QUALITY_ROUTE, DEV_TESTING_NAV_ITEMS, DEV_TESTING_ROUTE } from './devRoutes.mjs'
 
 export { DEV_TESTING_ROUTE }
-export const DEV_TESTING_STRATEGY_SOURCE_PATH = 'docs/product/自动化测试策略.md'
+export const DEV_TESTING_STRATEGY_SOURCE_PATH = 'docs/engineering/testing/自动化测试策略.md'
 export const DEV_TESTING_COVERAGE_API_PATH = '/__dev/api/qa/coverage'
 export const DEV_TESTING_COVERAGE_SNAPSHOT_API_PATH = `${DEV_TESTING_COVERAGE_API_PATH}/snapshot`
 export const DEV_TESTING_COVERAGE_REPORT_SCHEMA =
@@ -12,7 +12,8 @@ export const DEV_TESTING_COVERAGE_SECTION_QUERY_KEY = 'coverage'
 export const DEV_TESTING_FULL_ACCEPTANCE_VIEW = 'full-acceptance'
 
 const TESTING_REPORT_VIEWS = new Set([
-  'archive', 'coverage', 'pressure', 'server', 'guide', 'closeout', DEV_TESTING_FULL_ACCEPTANCE_VIEW,
+  'archive', 'coverage', 'pressure', 'server', 'guide', 'closeout',
+  'source-cases', 'acceptance-matrix', DEV_TESTING_FULL_ACCEPTANCE_VIEW,
 ])
 
 function isLegacyBrowserCiLink(search, hash) {

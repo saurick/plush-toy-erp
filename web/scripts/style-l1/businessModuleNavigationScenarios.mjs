@@ -88,35 +88,6 @@ export function createBusinessModuleNavigationScenarios({
   path,
 }) {
   return [
-    {
-      name: 'module-design-navigation',
-      path: '/__dev/ui-design',
-      viewport: { width: 1440, height: 900 },
-      verify: async (page) => {
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        const sidebar = frame.locator('#sidebar')
-        await sidebar.getByRole('button', { name: '基础资料', exact: true }).waitFor()
-        assert.deepEqual(await sidebar.locator('.nav-label').allTextContents(), [
-          '工作中心', '业务模块', '工具与查询', '系统与帮助',
-        ])
-        assert.equal(await sidebar.locator('.nav-group').nth(1).locator('.nav-item').count(), 10)
-        for (const [moduleName, first, second] of [
-          ['基础资料', '客户档案', '材料档案'],
-          ['产品工程', '物料清单（BOM）', '加工环节'],
-          ['仓储管理', '入库办理', '库存查询'],
-          ['财务管理', '应收', '对账'],
-        ]) {
-          await sidebar.getByRole('button', { name: moduleName, exact: true }).click()
-          const tabs = frame.getByRole('tablist', { name: moduleName, exact: true })
-          await tabs.getByRole('tab', { name: first, selected: true, exact: true }).waitFor()
-          await tabs.getByRole('tab', { name: second, exact: true }).click()
-          await tabs.getByRole('tab', { name: second, selected: true, exact: true }).waitFor()
-        }
-        await sidebar.getByRole('button', { name: '委外管理', exact: true }).click()
-        assert.equal(await frame.locator('.module-tabs-row').count(), 0)
-        await assertNoHorizontalOverflow(page)
-      },
-    },
     ...[
       ['master', '/erp/master/partners/customers', ['客户档案', '供应商与加工厂', '产品档案', '材料档案'], '客户档案', '供应商与加工厂'],
       ['engineering', '/erp/purchase/material-bom', ['物料清单（BOM）', '加工环节'], '物料清单（BOM）', '加工环节'],
@@ -210,7 +181,7 @@ export function createBusinessModuleNavigationScenarios({
             }
           })
           assert(metrics.peers && metrics.businessGroup === '业务模块', JSON.stringify(metrics))
-          assert.deepEqual(metrics.areas, ['工作中心', '业务模块', '工具与查询', '系统与帮助'])
+          assert.deepEqual(metrics.areas, ['工作中心', '业务模块', '工具与查询', '系统管理'])
           assert.deepEqual(metrics.modules, ['基础资料', '销售管理', '产品工程', '采购管理', '委外管理', '生产管理', '库存管理', '质检管理', '出货管理', '财务管理'])
           assert(
             metrics.widths.every(

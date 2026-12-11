@@ -82,9 +82,9 @@ const AREAS = [
     key: 'chart',
     title: '可视化',
     description: '想比较各状态各有几笔订单时，把数量图放在同一批明细旁或下方。只需逐笔查单时，保留表格即可。',
-    example: `${DEV_VISUALIZATION_ROUTE}?type=charts&example=bars`,
-    exampleLabel: '柱形图样例',
-    rule: buildDevDocsLocation({ path: 'docs/engineering/可视化表达规范.md', headingId: 'visualization-choices' }),
+    example: DEV_VISUALIZATION_ROUTE,
+    exampleLabel: '工作台图形目录',
+    rule: buildDevDocsLocation({ path: 'docs/design/可视化表达规范.md', headingId: 'visualization-choices' }),
     ruleLabel: '选择图或表的依据',
   },
   {

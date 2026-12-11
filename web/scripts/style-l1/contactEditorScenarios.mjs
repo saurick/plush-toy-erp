@@ -41,38 +41,6 @@ async function measureContacts(editor, narrow = false) {
   return metrics
 }
 
-async function measureDesignContacts(editor, narrow = false) {
-  const metrics = await editor.evaluate((node) => ({
-    width: node.clientWidth,
-    contentWidth: node.scrollWidth,
-    height: node.getBoundingClientRect().height,
-    rows: [...node.querySelectorAll('.compact-contact-fields')].map((row) => ({
-      height: row.getBoundingClientRect().height,
-      fields: [...row.querySelectorAll('input:not([type="radio"])')].map(
-        (input) => {
-          const control = input.closest('.ant-input-affix-wrapper') || input
-            const { x, y, width, height } = control.getBoundingClientRect()
-          return { x, y, width, height }
-        }
-      ),
-    })),
-  }))
-  assert.ok(metrics.contentWidth <= metrics.width + 1, JSON.stringify(metrics))
-  for (const row of metrics.rows) {
-    assert.equal(row.fields.length, 5)
-    assert.ok(
-      row.fields.every((field) => field.width >= 90 && field.height >= 34),
-      JSON.stringify(metrics)
-    )
-    if (!narrow) {
-      assert.ok(row.height <= 80, JSON.stringify(metrics))
-      assert.ok(
-        row.fields.every((field) => Math.abs(field.y - row.fields[0].y) <= 1)
-      )
-    }
-  }
-  return metrics
-}
 
 export function createContactEditorScenarios({
   outputDir,
@@ -302,78 +270,5 @@ export function createContactEditorScenarios({
     },
   }))
 
-  const design = {
-    name: 'contact-editor-design',
-    path: '/__dev/ui-design',
-    viewport: { width: 1920, height: 1000 },
-    verify: async (page) => {
-      const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-      await frame.getByRole('button', { name: '基础资料', exact: true }).click()
-      await frame.getByRole('tab', { name: '客户档案', exact: true }).click()
-      await frame.getByRole('button', { name: '新建客户', exact: true }).click()
-      const editor = frame.locator('.compact-contacts')
-      await frame
-        .locator('[data-form-field="party"]')
-        .fill('紧凑联系人试用客户')
-      await editor.locator('#contact-0-name').fill('小陈')
-      await editor
-        .getByRole('button', { name: '添加联系人', exact: true })
-        .click()
-      await editor.locator('#contact-1-name').fill('小周')
-      await editor
-        .getByRole('radio', { name: '设为主联系人 2', exact: true })
-        .check()
-      await editor.locator('#contact-0-note').fill('工作日联系\n先电话确认')
-      await editor
-        .getByRole('button', { name: '复制联系人 1', exact: true })
-        .click()
-      await editor
-        .getByRole('button', { name: '移除联系人 1', exact: true })
-        .click()
-      assert.equal(await editor.locator('#contact-0-name').inputValue(), '小陈')
-      assert.equal(
-        await editor
-          .getByRole('radio', { name: '设为主联系人 2', exact: true })
-          .isChecked(),
-        true
-      )
-      await frame.getByRole('button', { name: '保存资料', exact: true }).click()
-      await frame.getByRole('button', { name: '返回列表', exact: true }).click()
-      await frame.locator('#list-search').fill('紧凑联系人试用客户')
-      await frame.locator('#list-search').press('Enter')
-      await frame
-        .getByRole('row')
-        .filter({ hasText: '紧凑联系人试用客户' })
-        .dblclick()
-      await editor.waitFor()
-      assert.equal(await editor.locator('#contact-0-name').inputValue(), '小陈')
-      assert.equal(
-        await editor
-          .getByRole('radio', { name: '设为主联系人 2', exact: true })
-          .isChecked(),
-        true
-      )
-      assert.ok(
-        (
-          await editor.locator('#contact-0-note').inputValue()
-        ).includes('先电话确认')
-      )
-      await waitForFiniteAnimations(page)
-      const metrics = await measureDesignContacts(editor)
-      assert.ok(metrics.rows.every((row) => row.height <= 80), JSON.stringify(metrics))
-      await editor.screenshot({
-        path: `${outputDir}/contact-editor-design-compact.png`,
-      })
-      await page.setViewportSize({ width: 1120, height: 1000 })
-      await measureDesignContacts(editor, true)
-      assert.equal(
-        await editor.locator('#contact-0-note').inputValue(),
-        '工作日联系\n先电话确认'
-      )
-      await editor.screenshot({
-        path: `${outputDir}/contact-editor-design-narrow.png`,
-      })
-    },
-  }
-  return [...pages, ...roundTrips, design]
+  return [...pages, ...roundTrips]
 }

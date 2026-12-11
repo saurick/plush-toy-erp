@@ -4,6 +4,20 @@
 
 本目录提供当前 Product Core 应用表的可读投影：机械结构来自 Ent 生成的 `migrate.Tables`，业务用途、边界和生命周期来自 `table-catalog.json`。它不连接数据库、不写 PostgreSQL `COMMENT`，也不能证明某个目标库已执行到当前 Atlas revision。
 
+## 分域入口
+
+<!-- dev-docs:overview -->
+
+| 文档 | 表数 | 职责 |
+| --- | ---: | --- |
+| [账号、权限与配置](账号权限与配置.md) | 16 | 后台账号、RBAC、客户配置版本及其运行时投影。 |
+| [主数据与 BOM](主数据与BOM.md) | 13 | 客户、供应商、产品、物料、工序、仓库、单位和 BOM 等复用主数据。 |
+| [销售与采购](销售与采购.md) | 8 | 销售订单与采购订单的来源单据聚合及其行项目。 |
+| [库存与质检](库存与质检.md) | 15 | 采购收退货、库存作业、批次、余额、流水、预留与质量判定。 |
+| [生产与委外](生产与委外.md) | 15 | 生产订单、冻结需求与路线、WIP、生产事实、委外合同和委外事实。 |
+| [出货与财务](出货与财务.md) | 6 | 销售出货、财务事实、收付款、核销和红冲。 |
+| [流程运行时、协同与审计](流程运行时.md) | 9 | ProcessRuntime、Workflow task、协同状态、运行标记、审计和跨业务附件证据。 |
+
 ## 真源与更新方式
 
 - 数据结构真源仍是 [`server/internal/data/model/schema`](../../internal/data/model/schema) 与 [Atlas migration](../../internal/data/model/migrate)；本目录是生成投影，不是第三套 schema。
@@ -22,24 +36,12 @@ go run ./cmd/schema-doc --write
 
 | 项目 | 数量 |
 | --- | ---: |
-| 应用表 | 81 |
-| 字段 | 1338 |
-| 外键 | 163 |
-| 显式索引 | 355 |
-| 其中 partial index | 34 |
-| 命名 / 表级 CHECK | 329 |
-
-## 分域入口
-
-| 文档 | 表数 | 职责 |
-| --- | ---: | --- |
-| [账号、权限与配置](账号权限与配置.md) | 16 | 后台账号、RBAC、客户配置版本及其运行时投影。 |
-| [主数据与 BOM](主数据与BOM.md) | 13 | 客户、供应商、产品、物料、工序、仓库、单位和 BOM 等复用主数据。 |
-| [销售与采购](销售与采购.md) | 7 | 销售订单与采购订单的来源单据聚合及其行项目。 |
-| [库存与质检](库存与质检.md) | 15 | 采购收退货、库存作业、批次、余额、流水、预留与质量判定。 |
-| [生产与委外](生产与委外.md) | 15 | 生产订单、冻结需求与路线、WIP、生产事实、委外合同和委外事实。 |
-| [出货与财务](出货与财务.md) | 6 | 销售出货、财务事实、收付款、核销和红冲。 |
-| [流程运行时、协同与审计](流程运行时.md) | 9 | ProcessRuntime、Workflow task、协同状态、运行标记、审计和跨业务附件证据。 |
+| 应用表 | 82 |
+| 字段 | 1352 |
+| 外键 | 164 |
+| 显式索引 | 358 |
+| 其中 partial index | 35 |
+| 命名 / 表级 CHECK | 333 |
 
 ## 全表索引
 
@@ -53,9 +55,9 @@ go run ./cmd/schema-doc --write
 | [`admin_users`](账号权限与配置.md#table-admin-users) | 管理员账号 | Config / 配置 | 保存后台登录身份、认证版本、超级管理员标记和账号状态。 |
 | [`customer_config_revisions`](账号权限与配置.md#table-customer-config-revisions) | 客户配置版本 | Config / 配置 | 保存规范化客户配置的版本、哈希、编译快照和发布状态。 |
 | [`deployment_module_states`](账号权限与配置.md#table-deployment-module-states) | 模块状态投影 | Derived / 派生投影 | 保存客户配置版本编译出的模块 enabled、read_only 或 disabled 状态。 |
-| [`help_feedbacks`](账号权限与配置.md#table-help-feedbacks) | 帮助章节纠错 | Source Document / 源单据 | 保存员工对可读章节的纠错、所读版本和维护人员处理回复。 |
-| [`help_supplement_revisions`](账号权限与配置.md#table-help-supplement-revisions) | 企业补充修订记录 | Fact / 事实 | 不可变保存每次草稿保存、发布和历史恢复的正文、说明、来源身份及操作者。 |
-| [`help_supplements`](账号权限与配置.md#table-help-supplements) | 章节企业补充 | Config / 配置 | 保存章节的当前草稿、并发版本和已发布修订指向。 |
+| [`help_feedbacks`](账号权限与配置.md#table-help-feedbacks) | 帮助章节历史纠错 | Source Document / 源单据 | 留存员工对章节的纠错、所读版本和维护回复。 |
+| [`help_supplement_revisions`](账号权限与配置.md#table-help-supplement-revisions) | 企业补充历史修订 | Fact / 事实 | 留存原草稿、发布和恢复操作的不可变记录、正文、说明、来源身份及操作者。 |
+| [`help_supplements`](账号权限与配置.md#table-help-supplements) | 章节企业补充归档 | Config / 配置 | 留存章节的最后草稿、版本和已发布修订指向。 |
 | [`permissions`](账号权限与配置.md#table-permissions) | 权限目录 | Config / 配置 | 保存系统正式 RBAC capability key、模块和动作描述。 |
 | [`role_data_scopes`](账号权限与配置.md#table-role-data-scopes) | 角色数据范围 | Config / 配置 | 保存角色对 warehouse 等资源的 ALL、ASSIGNED 或 NONE 数据范围。 |
 | [`role_permissions`](账号权限与配置.md#table-role-permissions) | 角色权限绑定 | Config / 配置 | 保存角色和正式权限目录之间的多对多绑定。 |
@@ -90,6 +92,7 @@ go run ./cmd/schema-doc --write
 | [`engineering_material_requests`](销售与采购.md#table-engineering-material-requests) | 工程用料审批 | Source Document / 源单据 | 保存订单用料汇总的提交、老板审核、财务审核、退回和不可改写的来源快照。 |
 | [`purchase_order_items`](销售与采购.md#table-purchase-order-items) | 采购订单明细 | Source Document / 源单据 | 保存采购订单的物料、数量、单位、价格和预计到货信息。 |
 | [`purchase_orders`](销售与采购.md#table-purchase-orders) | 采购订单 | Source Document / 源单据 | 保存向供应商采购物料的业务承诺、日期、交付和结算条件。 |
+| [`sales_order_delivery_changes`](销售与采购.md#table-sales-order-delivery-changes) | 销售订单余量改期 | Source Document / 源单据 | 保存销售订单明细改期申请及办理结果，确认后作为待交余量的当前交期依据。 |
 | [`sales_order_items`](销售与采购.md#table-sales-order-items) | 销售订单明细 | Source Document / 源单据 | 保存客户需求、客户款号、新单或返单、订单数量、船头样和工程产品关联；产品可在接单后补建。 |
 | [`sales_orders`](销售与采购.md#table-sales-orders) | 销售订单 | Source Document / 源单据 | 保存客户订单承诺、交付计划、付款方式和销售责任信息。 |
 | [`source_order_lifecycle_events`](销售与采购.md#table-source-order-lifecycle-events) | 来源订单生命周期回执 | Source Document / 源单据 | 追加保存销售、采购和委外订单强动作，以及采购补价的版本、经办人、幂等意图与逐行结果。 |

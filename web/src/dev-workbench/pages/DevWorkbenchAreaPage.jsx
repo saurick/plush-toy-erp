@@ -21,7 +21,9 @@ import {
   DEV_PAGE_TITLE_BY_ROUTE,
   DEV_DELIVERY_ROUTE,
   DEV_DEVELOPMENT_RESOURCES_ROUTE,
+  DEV_INTEGRATION_TITLE,
   DEV_PRODUCT_ENGINEERING_ROUTE,
+  DEV_VERSION_GUIDE_ROUTE,
   DEV_WORKBENCH_AREA_KEYS,
 } from '../config/devRoutes.mjs'
 import { getDevWorkspaceAreaTools } from '../config/devWorkspaceTools.mjs'
@@ -79,9 +81,12 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
   if (!presentation) {
     throw new Error(`unknown dev workbench area: ${String(areaKey || '')}`)
   }
-  const title = isDelivery
-    ? (activeView === 'prepare' ? '交付准备' : '版本与环境')
-    : (isDevelopmentResources && resourceView === 'relationships' ? '接口与数据' : presentation.title)
+  let { title } = presentation
+  if (isDelivery) title = activeView === 'prepare' ? '交付准备' : '版本与环境'
+  if (isDevelopmentResources && resourceView === 'relationships') {
+    title = DEV_INTEGRATION_TITLE
+  }
+  const heading = <Title level={1} className="erp-dev-hub-title">{title}</Title>
 
   return (
     <div
@@ -105,6 +110,7 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
       />
       <DevPageHeader
         className="erp-dev-hub-header"
+        tools={isDelivery && activeView === 'prepare' ? <Link className="erp-dev-reading-link" to={DEV_VERSION_GUIDE_ROUTE}>发布指引</Link> : null}
         title={
           <div className="erp-dev-hub-header__copy">
             {isDevelopmentResources ? (
@@ -125,9 +131,7 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
             <span className="erp-dev-hub-header__icon" aria-hidden="true">
               {presentation.icon}
             </span>
-            <Title level={1} className="erp-dev-hub-title">
-              {title}
-            </Title>
+            {heading}
           </div>
         }
       >
@@ -173,7 +177,7 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
             id="dev-development-resources-panel-relationships"
             aria-label="架构与数据"
           >
-            <Link className="erp-dev-reading-link" to="/__dev/visualization?type=relations&example=entities">采购表关系</Link>
+            <Link className="erp-dev-reading-link" to="/__dev/integration?view=architecture&architecture=entities">采购表关系</Link>
             <DevProjectRelationships active={resourceView === 'relationships'} />
           </section>
         ) : null}
@@ -185,7 +189,7 @@ export default function DevWorkbenchAreaPage({ areaKey }) {
           >
             {activeView === 'environments' ? (
               <>
-                <Link className="erp-dev-reading-link" to="/__dev/testing?view=server&section=targets">核对目标环境</Link>
+                <Link className="erp-dev-reading-link" to={`/__dev/testing?${new URLSearchParams({ ...Object.fromEntries(searchParams), view: 'server', section: 'targets' })}`}>返回环境核验</Link>
                 <DevEnvironmentEvidencePanel />
               </>
             ) : null}

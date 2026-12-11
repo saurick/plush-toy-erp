@@ -16,6 +16,9 @@ const messages = stylelint.utils.ruleMessages(ruleName, {
   selectedText:
     '单选值的裁剪与换行由 control-foundation.css 维护；选项浮层与多选标签独立处理',
   singleLine: '单选值必须保持单行省略；完整名称通过标题或展开选项读取',
+  dateRange: '范围触发器、日期面板和浮层由 filterDateRangePicker.css 维护；页面只分配控件位置与可用宽度',
+  datePickerPopup: '日期输入的日历尺寸与排版由 business-tables.css 维护，主题与分栏浮层只管理各自属性',
+  search: '搜索统一使用 SearchInput，不保留 Ant Design Input.Search 选择器',
   page: '模块打印必须使用命名 @page，避免修改其他页面的纸张设置',
   controls:
     'Tab、筛选与移动搜索的外观由 control-affordance.css 维护；页面只定义布局和尺寸',
@@ -71,6 +74,11 @@ const selectedTextProperties =
   /^(?:white-space|text-overflow|overflow(?:-x|-y)?|overflow-wrap|word-break)$/u
 const rhythmFile = 'src/erp/styles/app/business-control-rhythm.css'
 const foundationFile = 'src/erp/styles/app/control-foundation.css'
+const dateRangeFile = 'src/erp/components/business-list/filterDateRangePicker.css'
+const datePickerPopupFile = 'src/erp/styles/app/business-tables.css'
+const dateRangePart = /^erp-filter-date-/u
+const datePickerPopupPart = /^(?:erp-business-date-(?:time-)?picker-(?:dropdown|quick-options)(?:__.*)?|ant-picker-(?:dropdown|panel-container))$/u
+const dateRangeOuterLayout = /^(?:flex(?:-(?:basis|grow|shrink))?|(?:align|justify)-self|order|grid-(?:area|(?:row|column)(?:-(?:start|end))?)|(?:min-|max-)?(?:width|inline-size)|margin(?:-.+)?)$/u
 
 function targetsNode(selector, matches) {
   const lastCompound = selector.nodes.slice(
@@ -89,12 +97,17 @@ function targetsClass(selector, classPattern) {
   return targetsNode(selector, (node) => node.type === 'class' && classPattern.test(node.value))
 }
 
-function hasPositiveClass(selector, classPattern) {
+function hasPositiveClass(selector, classPattern, matchAny = false) {
   return selector.nodes.some((node) =>
     (node.type === 'class' && classPattern.test(node.value)) ||
     (node.type === 'pseudo' && [':is', ':where'].includes(node.value) &&
-      node.nodes.length > 0 && node.nodes.every((child) => hasPositiveClass(child, classPattern)))
+      node.nodes.length > 0 && node.nodes[matchAny ? 'some' : 'every']((child) => hasPositiveClass(child, classPattern, matchAny)))
   )
+}
+
+function stylesPart(selector, classPattern) {
+  const sibling = selector.nodes.findLastIndex((part) => part.type === 'combinator' && ['+', '~'].includes(part.value.trim()))
+  return hasPositiveClass({ nodes: selector.nodes.slice(sibling + 1) }, classPattern, true)
 }
 
 function targetsControlGeometry(selector) {
@@ -176,6 +189,23 @@ const rule = (enabled) => (root, result) => {
       return
     }
     const selectors = selectorParser().astSync(node.selector)
+    if (selectors.nodes.some((selector) => stylesPart(selector, /^ant-input-search(?:-|$)/u))) {
+      report(node, messages.search)
+    }
+    const rangeTargets = selectors.nodes.filter((selector) => stylesPart(selector, dateRangePart))
+    const pickerPopup = selectors.nodes.some((selector) => stylesPart(selector, datePickerPopupPart))
+    for (const declaration of node.nodes.filter(({ type }) => type === 'decl')) {
+      const prop = declaration.prop.startsWith('--') ? declaration.prop : declaration.prop.toLowerCase()
+      if (/^--erp-control-usage-(?:color|offset)$/u.test(prop)) continue
+      if (relative !== dateRangeFile && rangeTargets.some((selector) =>
+        !targetsClass(selector, /^erp-filter-date-control$/u) || stylesPart(selector, /^erp-filter-date-(?!control$)/u) || !dateRangeOuterLayout.test(prop)
+      )) report(declaration, messages.dateRange)
+      if (relative !== datePickerPopupFile && pickerPopup) {
+        const theme = relative === 'src/erp/styles/app/theme-overrides.css' && /^(?:background(?:-color)?|color)$/u.test(prop)
+        const scope = relative === 'src/common/components/overlay/overlay-scope.css' && /^(?:(?:min-|max-)?width|overflow(?:-[xy])?)$/u.test(prop)
+        if (!theme && !scope) report(declaration, messages.datePickerPopup)
+      }
+    }
     let mobileControl = false
     selectors.walkClasses((part) => {
       if (

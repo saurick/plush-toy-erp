@@ -65,7 +65,7 @@ export function buildFactRuleGraph(fact) {
         to: 'correction',
         label: '按所属规则纠正',
         condition: fact.correction,
-        branch: true,
+        warning: true,
       },
     ],
   }

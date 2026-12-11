@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/parser"
 	"go/token"
 	"path/filepath"
 	"reflect"
@@ -50,7 +51,11 @@ func newRPCShapeReader(root string) (*rpcShapeReader, error) {
 		root: root, positions: token.NewFileSet(), sourceFiles: map[*token.File]rpcSourceFile{},
 		types: map[string]ast.Expr{}, functions: map[string]rpcShapeFunction{}, constants: map[string]ast.Expr{}, busy: map[string]int{},
 	}
-	for _, directory := range []string{"service", "biz", "buildinfo", "projectmanuals", "core/qualitycheck"} {
+	directories, err := rpcShapeDirectories(root)
+	if err != nil {
+		return nil, err
+	}
+	for _, directory := range directories {
 		pkg := filepath.Base(directory)
 		paths, err := filepath.Glob(filepath.Join(root, "server/internal", directory, "*.go"))
 		if err != nil {
@@ -90,6 +95,38 @@ func newRPCShapeReader(root string) (*rpcShapeReader, error) {
 		}
 	}
 	return r, nil
+}
+
+func rpcShapeDirectories(root string) ([]string, error) {
+	// RPC handlers may project types from internal packages that differ across
+	// snapshots. Index direct package imports without walking generated ORM trees.
+	directories := []string{"service", "biz", "buildinfo", "core/qualitycheck"}
+	seen := map[string]bool{"service": true, "biz": true, "buildinfo": true}
+	handlers, err := filepath.Glob(filepath.Join(root, "server/internal/service/jsonrpc*.go"))
+	if err != nil {
+		return nil, err
+	}
+	for _, handler := range handlers {
+		if strings.HasSuffix(handler, "_test.go") {
+			continue
+		}
+		source, err := parser.ParseFile(token.NewFileSet(), handler, nil, parser.ImportsOnly)
+		if err != nil {
+			return nil, err
+		}
+		for _, spec := range source.Imports {
+			importPath, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				return nil, err
+			}
+			relative, ok := strings.CutPrefix(importPath, "server/internal/")
+			if ok && filepath.IsLocal(relative) && filepath.Base(relative) == relative && !seen[relative] {
+				directories = append(directories, relative)
+				seen[relative] = true
+			}
+		}
+	}
+	return directories, nil
 }
 
 func (r *rpcShapeReader) goType(e ast.Expr, pkg string) string {

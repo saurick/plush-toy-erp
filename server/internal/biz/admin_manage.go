@@ -557,6 +557,8 @@ func runtimeAuditActionLabelAndRisk(eventKey string) (string, string) {
 		return "客户配置发布", "high"
 	case "customer_config.activate":
 		return "客户配置激活", "high"
+	case ApprovalSettingsApplyAuditAction:
+		return "审批责任保存并生效", "high"
 	case "customer_config.rollback":
 		return "客户配置回滚", "high"
 	case workflowBreakGlassEventKey:
@@ -629,6 +631,8 @@ func runtimeAuditSummary(event RuntimeAuditEvent) string {
 		return actor + " 发布了客户配置 " + target
 	case "customer_config.activate":
 		return actor + " 激活了客户配置 " + target
+	case ApprovalSettingsApplyAuditAction:
+		return actor + " 保存并生效了审批责任配置 " + target
 	case "customer_config.rollback":
 		return actor + " 回滚了客户配置 " + target
 	case workflowBreakGlassEventKey:

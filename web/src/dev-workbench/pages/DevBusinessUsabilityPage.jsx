@@ -1,23 +1,20 @@
 import React, { useEffect, useMemo } from 'react'
 import { CheckCircleOutlined } from '@ant-design/icons'
 import { Card, Space, Tag, Typography } from 'antd'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Table from '@/common/components/table/AppTable'
 import SearchInput from '@/common/components/SearchInput'
+import FilterSelect from '@/common/components/select/FilterSelect.jsx'
 import {
   BUSINESS_HELP_TYPE_PRESENTATION,
   BUSINESS_USABILITY_CATALOG,
   BUSINESS_USABILITY_STATUS,
   BUSINESS_USABILITY_STATUS_PRESENTATION,
 } from '../../erp/config/businessUsabilityCatalog.mjs'
-import DevPageHeader from '../components/DevPageHeader.jsx'
-import DevPageNav from '../components/DevPageNav.jsx'
-import DevWorkspaceDocumentNav from '../components/DevWorkspaceDocumentNav.jsx'
-import { WorkbenchSection } from '../components/WorkbenchPattern.jsx'
+import DevBusinessUsabilityReview from '../components/DevBusinessUsabilityReview.jsx'
 import DevTestingEnvironment from '../components/DevTestingEnvironment.jsx'
 import { DEV_PAGINATION } from '../config/devPagination.mjs'
-import { DEV_BUSINESS_USABILITY_ROUTE, DEV_PAGE_TITLE_BY_ROUTE } from '../config/devRoutes.mjs'
 import {
   DEV_BUSINESS_USABILITY_PAGE_SIZE,
   DEV_BUSINESS_USABILITY_ROLE_OPTIONS,
@@ -29,7 +26,6 @@ import {
   parseDevBusinessUsabilitySearch,
 } from '../config/devBusinessUsability.mjs'
 import '../styles/dev-business-usability.css'
-import FilterSelect from '@/common/components/select/FilterSelect.jsx'
 
 const { Text, Title } = Typography
 
@@ -148,114 +144,80 @@ export default function DevBusinessUsabilityPage() {
   )
 
   return (
-    <div className="erp-dev-business-usability-page erp-dev-workspace-page erp-dev-tool-page">
-      <DevPageNav />
-
-      <DevPageHeader
-        className="erp-dev-business-usability-header"
-        navigation={<DevWorkspaceDocumentNav engineering value={view} />}
-        title={
-          <div className="erp-dev-business-usability-heading">
-            <Title level={1}>
-              {DEV_PAGE_TITLE_BY_ROUTE[DEV_BUSINESS_USABILITY_ROUTE]}
-            </Title>
-          </div>
-        }
-      >
-        {view === 'results' ? (
-          <div className="erp-dev-business-usability-filters">
-            <SearchInput
-              allowClear
-              value={keyword}
-              placeholder="搜页面或任务"
-              searchHint="可搜索：页面、任务、公式、来源、岗位"
-              aria-label="搜索页面说明"
-              onSearch={(value) => updateQuery({ keyword: value })}
-            />
-            <FilterSelect
-              allowClear
-              emptyValue="all"
-              label="说明覆盖状态"
-              value={status}
-              options={DEV_BUSINESS_USABILITY_STATUS_OPTIONS}
-              aria-label="按说明覆盖状态筛选"
-              onChange={(value) => updateQuery({ status: value })}
-            />
-            <FilterSelect
-              allowClear
-              emptyValue="all"
-              label="岗位帮助"
-              value={role}
-              options={DEV_BUSINESS_USABILITY_ROLE_OPTIONS}
-              aria-label="按岗位帮助推荐筛选"
-              showSearch
-              onChange={(value) => updateQuery({ role: value })}
-            />
-            <Text type="secondary">当前显示 {filteredEntries.length} 个页面</Text>
-          </div>
-        ) : null}
-      </DevPageHeader>
-
-      <main className="erp-dev-business-usability-shell">
-        <DevTestingEnvironment view="usability" />
-        {view === 'scope' ? (
-          <WorkbenchSection flat title="页面说明检查范围">
-            <p>从已登记的 {summary.total} 个业务页面核对说明覆盖、岗位帮助和对应入口。</p>
-            <ul>{Object.values(BUSINESS_HELP_TYPE_PRESENTATION).map(({ label }) => <li key={label}>{label}</li>)}</ul>
-            <Link to="/__dev/business-usability?view=results">查看说明检查结果</Link>
-          </WorkbenchSection>
-        ) : (
-          <>
-            <section
-              className="erp-dev-business-usability-summary"
-              aria-label="页面说明覆盖摘要"
-            >
-              {[
-            ['业务页面', summary.total],
-            ['已完整覆盖', summary.covered],
-            ['待补齐', summary.total - summary.covered],
-          ].map(([label, value]) => (
-            <div key={label} className="erp-dev-business-usability-summary__item">
-              <Text type="secondary">{label}</Text>
-              <strong>{value}</strong>
+    <main className="erp-dev-business-usability-shell">
+      <DevBusinessUsabilityReview view={view} />
+      {view === 'results' ? (
+        <Card className="erp-dev-business-usability-table-card">
+          <div className="erp-dev-business-usability-table-head">
+            <div>
+              <CheckCircleOutlined aria-hidden="true" />
+              <Title level={2}>页面说明覆盖</Title>
             </div>
-          ))}
-            </section>
-
-            <Card className="erp-dev-business-usability-table-card">
-              <div className="erp-dev-business-usability-table-head">
-                <div>
-                  <CheckCircleOutlined aria-hidden="true" />
-                  <Title level={2}>页面说明覆盖</Title>
+          </div>
+          <div className="erp-dev-business-usability-catalog">
+            <DevTestingEnvironment view="usability" />
+            <p className="erp-dev-business-usability-boundary" aria-label="检查说明与边界">
+              覆盖状态反映页面说明是否齐全。推荐岗位来自岗位帮助，实际操作以权限为准，客户验收以验收回执为准。
+            </p>
+            <section className="erp-dev-business-usability-summary" aria-label="页面说明覆盖摘要">
+              {[
+                ['业务页面', summary.total],
+                ['已完整覆盖', summary.covered],
+                ['待补齐', summary.total - summary.covered],
+              ].map(([label, value]) => (
+                <div key={label} className="erp-dev-business-usability-summary__item">
+                  <Text type="secondary">{label}</Text>
+                  <strong>{value}</strong>
                 </div>
-              </div>
-              <p className="erp-dev-business-usability-boundary" aria-label="检查说明与边界">
-                覆盖状态反映页面说明是否齐全。推荐岗位来自岗位帮助，实际操作以权限为准，客户验收以验收回执为准。
-              </p>
-              <Table
-                key={buildDevBusinessUsabilitySearch(parsedSearch)}
-                rowKey="key"
-                size="small"
-                columns={columns}
-                dataSource={filteredEntries}
-                pagination={{
+              ))}
+            </section>
+            <div className="erp-dev-business-usability-filters">
+              <SearchInput
+                allowClear
+                value={keyword}
+                placeholder="搜页面或任务"
+                searchHint="可搜索：页面、任务、公式、来源、岗位"
+                aria-label="搜索页面说明"
+                onSearch={(value) => updateQuery({ keyword: value })}
+              />
+              <FilterSelect
+                allowClear
+                emptyValue="all"
+                label="说明覆盖状态"
+                value={status}
+                options={DEV_BUSINESS_USABILITY_STATUS_OPTIONS}
+                aria-label="按说明覆盖状态筛选"
+                onChange={(value) => updateQuery({ status: value })}
+              />
+              <FilterSelect
+                allowClear
+                emptyValue="all"
+                label="岗位帮助"
+                value={role}
+                options={DEV_BUSINESS_USABILITY_ROLE_OPTIONS}
+                aria-label="按岗位帮助推荐筛选"
+                showSearch
+                onChange={(value) => updateQuery({ role: value })}
+              />
+              <Text type="secondary">当前显示 {filteredEntries.length} 个页面</Text>
+            </div>
+          </div>
+          <Table
+            key={buildDevBusinessUsabilitySearch(parsedSearch)}
+            rowKey="key"
+            size="small"
+            columns={columns}
+            dataSource={filteredEntries}
+            pagination={{
               ...DEV_PAGINATION,
               pageSize: DEV_BUSINESS_USABILITY_PAGE_SIZE,
               hideOnSinglePage: true,
             }}
-                scroll={{ x: 1280 }}
-                locale={{
-              emptyText: (
-                <Empty
-                  description="没有符合当前条件的页面"
-                />
-              ),
-            }}
-              />
-            </Card>
-          </>
-        )}
-      </main>
-    </div>
+            scroll={{ x: 1280 }}
+            locale={{ emptyText: <Empty description="没有符合当前条件的页面" /> }}
+          />
+        </Card>
+      ) : null}
+    </main>
   )
 }

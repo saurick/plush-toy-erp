@@ -7,6 +7,7 @@ import {
   buildFactDefinitionSelectOptions,
   buildProcessDefinitionSelectOptions,
   buildStateDefinitionSelectOptions,
+  filterDefinitionSelectOptions,
 } from './devFlowDefinitionSelectOptions.mjs'
 
 function flattenOptions(options) {
@@ -116,5 +117,30 @@ test('definition select grouping fails closed when Fact group metadata is missin
         factDefinitionGroups: [],
       }),
     /do not exactly cover/u
+  )
+})
+
+test('分组候选按名称和技术键即时取交集，恢复原组及数量', () => {
+  const states = buildStateDefinitionSelectOptions(DEV_FLOW_STATE_CATALOG)
+  assert.equal(flattenOptions(states).length, 34)
+  assert.equal(states.length, 10)
+  assert.deepEqual(filterDefinitionSelectOptions(states, '', ''), states)
+  assert.deepEqual(
+    flattenOptions(filterDefinitionSelectOptions(states, 'SOURCE.SALES_ORDER', 'source_document')).map(({ value }) => value),
+    ['source.sales_order']
+  )
+  assert.deepEqual(filterDefinitionSelectOptions(states, '销售订单', 'fact_ledger'), [])
+  assert.deepEqual(
+    filterDefinitionSelectOptions(states, '', 'fact_ledger').map(({ label }) => label),
+    ['Fact / Ledger · 采购与质量 · 5', 'Fact / Ledger · 生产与库存 · 6', 'Fact / Ledger · 委外与返工 · 2', 'Fact / Ledger · 出货与财务 · 6']
+  )
+  const processes = buildProcessDefinitionSelectOptions(DEV_FLOW_STATE_CATALOG)
+  const sales = filterDefinitionSelectOptions(processes, 'sales_order_acceptance', '')
+  assert.equal(sales.length, 1)
+  assert.equal(sales[0].options.length, 2)
+  const facts = buildFactDefinitionSelectOptions(DEV_FLOW_STATE_CATALOG)
+  assert.deepEqual(
+    flattenOptions(filterDefinitionSelectOptions(facts, '库存批次', '')).map(({ value }) => value),
+    ['fact.inventory_lot']
   )
 })

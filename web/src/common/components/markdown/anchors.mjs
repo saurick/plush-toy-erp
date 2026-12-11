@@ -1,6 +1,10 @@
-const SUPPORTED_ANCHOR_LINE =
-  /^\s*<a\s+(?:id|name)=["']([\p{L}\p{N}][\p{L}\p{M}\p{N}._:-]*)["']\s*><\/a>\s*$/iu
+const SUPPORTED_ANCHOR_PREFIX =
+  /^\s*<a\s+(?:id|name)=["']([\p{L}\p{N}][\p{L}\p{M}\p{N}._:-]*)["']\s*><\/a>/iu
 const COLLAPSE_MARKER = '<!-- dev-docs:collapse -->'
+const SKILL_MANIFEST = /^---\r?\nname:[ \t]+[a-z0-9-]+[ \t]*\r?\ndescription:[ \t]+[^\r\n]+\r?\n---(?:\r?\n|$)/u
+const WORKBENCH_DOC_METADATA = /^(?:(?:Doc Type \/ 文档类型|Status \/ 状态|Runtime Source of Truth \/ 运行时真源|Schema Source of Truth \/ Schema 真源):[^\r\n]+\r?\n)+\r?\n/u
+const DOCUMENT_COMMENT_LINE = /^ {0,3}<!--(?![ \t]*dev-docs:)(?:(?!-->)[^\r\n])*-->[ \t]*$/u
+export const MARKDOWN_OVERVIEW_MARKER = '<!-- dev-docs:overview -->'
 
 function readFenceStart(line = '') {
   const match = /^(`{3,}|~{3,})/u.exec(String(line).trim())
@@ -21,13 +25,19 @@ function closesFence(line, fence) {
 }
 
 function explicitAnchorId(line = '') {
-  return SUPPORTED_ANCHOR_LINE.exec(String(line))?.[1] || ''
+  const match = readMarkdownAnchorPrefix(line)
+  return match && !line.slice(match.length).trim() ? match.id : ''
+}
+
+export function readMarkdownAnchorPrefix(text = '') {
+  const match = SUPPORTED_ANCHOR_PREFIX.exec(text)
+  return match ? { id: match[1], length: match[0].length } : null
 }
 
 function anchorsFollowingHeading(lines, anchorIndex) {
   for (let index = anchorIndex + 1; index < lines.length; index += 1) {
     const trimmed = lines[index].trim()
-    if (!trimmed || explicitAnchorId(lines[index]) || lines[index].trimEnd() === COLLAPSE_MARKER) continue
+    if (!trimmed || explicitAnchorId(lines[index]) || lines[index].trimEnd() === COLLAPSE_MARKER || DOCUMENT_COMMENT_LINE.test(lines[index])) continue
     return /^(#{1,6})\s+(.+?)\s*$/u.test(trimmed)
   }
   return false
@@ -61,9 +71,12 @@ export function slugifyMarkdownHeading(rawTitle = '') {
   return slug
 }
 
-export function stripMarkdownReaderDirectives(markdown = '') {
+export function stripMarkdownReaderDirectives(markdown = '', { keepOverview = false, hideSkillManifest = false } = {}) {
   let fence = null
-  const lines = String(markdown || '').split(/\r?\n/u)
+  let source = String(markdown || '')
+  if (hideSkillManifest) source = source.replace(SKILL_MANIFEST, '')
+  if (keepOverview) source = source.replace(WORKBENCH_DOC_METADATA, '')
+  const lines = source.split(/\r?\n/u)
   return lines
     .map((line, index) => {
       if (fence) {
@@ -76,6 +89,8 @@ export function stripMarkdownReaderDirectives(markdown = '') {
         return line
       }
       if (line.trimEnd() === COLLAPSE_MARKER) return ''
+      if (DOCUMENT_COMMENT_LINE.test(line)) return ''
+      if (!keepOverview && line === MARKDOWN_OVERVIEW_MARKER) return ''
       return explicitAnchorId(line) && anchorsFollowingHeading(lines, index)
         ? ''
         : line
@@ -83,7 +98,7 @@ export function stripMarkdownReaderDirectives(markdown = '') {
     .join('\n')
 }
 
-export function extractMarkdownHeadings(source = '', levels = [2]) {
+export function extractMarkdownHeadings(source = '', levels = [2], { includeSourceLine = false } = {}) {
   const normalizedLevels = new Set(
     levels
       .map((level) => Number(level || 0))
@@ -94,8 +109,9 @@ export function extractMarkdownHeadings(source = '', levels = [2]) {
   let headingOrdinal = 0
   let fence = null
   let pendingAliases = []
+  let firstAliasLine = null
 
-  for (const line of String(source || '').split(/\r?\n/u)) {
+  for (const [sourceLine, line] of String(source || '').split(/\r?\n/u).entries()) {
     if (fence) {
       if (closesFence(line, fence)) fence = null
       continue
@@ -105,14 +121,16 @@ export function extractMarkdownHeadings(source = '', levels = [2]) {
     if (nextFence) {
       fence = nextFence
       pendingAliases = []
+      firstAliasLine = null
       continue
     }
 
-    if (line.trimEnd() === COLLAPSE_MARKER) continue
+    if (line.trimEnd() === COLLAPSE_MARKER || DOCUMENT_COMMENT_LINE.test(line)) continue
 
     const anchorId = explicitAnchorId(line)
     if (anchorId) {
       if (!pendingAliases.includes(anchorId)) pendingAliases.push(anchorId)
+      firstAliasLine ??= sourceLine
       continue
     }
 
@@ -121,6 +139,7 @@ export function extractMarkdownHeadings(source = '', levels = [2]) {
     if (!heading) {
       if (trimmed) {
         pendingAliases = []
+        firstAliasLine = null
       }
       continue
     }
@@ -130,6 +149,7 @@ export function extractMarkdownHeadings(source = '', levels = [2]) {
     const title = stripMarkdownHeading(heading[2])
     if (!title) {
       pendingAliases = []
+      firstAliasLine = null
       continue
     }
 
@@ -138,10 +158,13 @@ export function extractMarkdownHeadings(source = '', levels = [2]) {
     headingCounts.set(baseId, duplicateCount + 1)
     const id = duplicateCount > 0 ? `${baseId}-${duplicateCount}` : baseId
     const aliases = pendingAliases.filter((alias) => alias !== id)
+    const blockStart = firstAliasLine ?? sourceLine
     pendingAliases = []
+    firstAliasLine = null
 
     if (normalizedLevels.has(level)) {
       const section = { aliases, id, level, title }
+      if (includeSourceLine) section.sourceLine = blockStart
       headings.push(section)
     }
   }
@@ -154,6 +177,28 @@ export function extractMarkdownAnchorIds(markdown = '') {
   for (const heading of extractMarkdownHeadings(markdown, [1, 2, 3, 4, 5, 6])) {
     ids.add(heading.id)
     heading.aliases.forEach((alias) => ids.add(alias))
+  }
+  let fence = null
+  let inTable = false
+  const lines = String(markdown || '').split(/\r?\n/u)
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    if (fence) {
+      if (closesFence(line, fence)) fence = null
+      continue
+    }
+    fence = readFenceStart(line)
+    const row = /^ {0,3}\|(.+)/u.exec(line)
+    if (!row) {
+      inTable = false
+      continue
+    }
+    if (inTable) {
+      const anchor = readMarkdownAnchorPrefix(row[1])
+      if (anchor) ids.add(anchor.id)
+    } else if (/^ {0,3}\|(?:\s*:?-+:?\s*\|)+\s*$/u.test(lines[index + 1] || '')) {
+      inTable = true
+    }
   }
   return ids
 }

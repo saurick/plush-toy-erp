@@ -1,11 +1,21 @@
 ---
 name: plush-git-conflict-coordination
-description: 已授权本地提交遇到混合改动、跨会话依赖或入口冲突时，由当前提交会话核清、验证并串行提交。Use for local Git conflict resolution without messaging other chats.
+description: 本地提交冲突协调（plush-toy-erp）。已授权本地提交遇到混合改动、跨会话依赖或入口冲突时，由当前提交会话核清、验证并串行提交。Use for local Git conflict resolution without messaging other chats.
 ---
 
-# Plush Git Conflict Coordination
+<a id="plush-git-conflict-coordination"></a>
+
+# 本地提交冲突协调 / Plush Git Conflict Coordination
 
 当前提交会话负责读差异、核清依赖、验证候选和报告结果。即使另一会话仍在运行，提交过程也不联系、唤醒或等待它。入口、互斥与错误含义见[本地提交入口](../../../scripts/README.md#git-commit-entry)。无冲突时直接使用该入口。
+
+<!-- dev-docs:overview -->
+
+| 现场 | 继续条件 |
+| --- | --- |
+| 锁冲突或同时写入 | 先从本会话只读核对索引、当前基线和写入者 |
+| 有混合或依赖改动 | 按精确 hunk 核对归属，验证可独立的候选 |
+| 确认可提交的候选 | 在已授权范围通过现有提交入口，回读版本和剩余差异 |
 
 <a id="host-capabilities"></a>
 
@@ -58,15 +68,19 @@ flowchart LR
   identity["读取冲突<br/>现场"]
   handoff["只读核对<br/>已有交接"]
   candidate["划定完整<br/>候选"]
+  hold(["保留现场"])
 
   authority -->|已授权| identity
-  identity -->|本地证据足够| candidate
+  authority -->|未授权或本组暂缓| hold
+  identity -->|本地证据足够且可分离| candidate
   identity -->|归属或依赖待核| handoff
-  handoff -->|仅纳入已核清部分| candidate
+  identity -->|活动锁或索引异常| hold
+  handoff -->|能安全分离| candidate
+  handoff -->|仍有不可分依赖| hold
 ```
 
 - `authority` [核对提交授权](#git-authority)
-  - 前置条件：当前目标已获本地提交授权。
+  - 前置条件：本轮请求涉及本地提交或已触发项目冲突诊断。
   - 具体操作：核对当前目标的 commit 授权、精确批次和 HOLD；实现、验证绿色与交接都不产生提交或 push 授权。
   - 完成标准：允许与暂缓范围明确，无冲突目标可走正式提交入口。
   - 失败处理：未授权或暂缓内容保持原状；只有用户能补授权或解除 HOLD。
@@ -85,6 +99,12 @@ flowchart LR
   - 具体操作：按实现、调用方、测试、文档和必要生成物形成最小完整依赖，排除无关与暂缓 hunk，进入候选验证专题。
   - 完成标准：候选可解释、边界明确；作者 ready 不替代授权。
   - 失败处理：不能分离 HOLD 或归属不明的依赖时只暂停对应目标，不回退或暂存他人内容。
+
+- `hold` [保留受影响现场](#git-authority)
+  - 前置条件：授权未取得、暂缓未解除、写入冲突仍在，或存在不可分离的依赖。
+  - 具体操作：保持受影响片段及共享 index 的状态，保存当前证据。只继续有授权且能独立验证的目标。
+  - 完成标准：具体阻断原因、路径和保留范围可回查。
+  - 失败处理：锁或索引状态仍未知时沿全局 Git 流程核验，保持相关提交暂停。
 
 ### 候选验证与提交 / commit
 

@@ -2,6 +2,12 @@
 
 `service` 层负责协议适配，不负责落业务规则。
 
+<!-- dev-docs:overview -->
+
+1. 接到 JSON-RPC 请求后分发 URL 和 method，核对身份、入口权限与参数。
+2. 调用对应 `biz` 用例，由领域和数据层处理规则、事务和业务结果。
+3. 把结果或已登记错误映射为协议响应，按日志关联查本次调用。
+
 当前仓库里它的职责比较薄：
 
 - 接收 JSON-RPC 请求
@@ -19,8 +25,6 @@ JSON-RPC dispatcher 继续按职责拆文件维护：
 - `jsonrpc_dispatch_auth.go`：登录、短信登录、`auth.me` 和鉴权错误映射。
 - `jsonrpc_dispatch_guards.go`：登录态、管理员身份和当前管理员一致性校验。
 - `jsonrpc_dispatch_admin.go`：后台管理员、角色、权限和控制面审计入口。
-- `jsonrpc_project_manuals.go`：按当前有效账号读取受控的管理与运维手册，正文和访问规则见[项目手册包](../projectmanuals/README.md)。
-- `jsonrpc_help_content.go`：适配帮助章节、企业补充及纠错接口；三册阅读、编辑和发布分离，实际授权、版本和写入由 `HelpContentUsecase` 与 repository 承接，合同见[项目手册维护](../../../docs/manuals/README.md#在线纠错与企业补充--help-contributions)。
 - `jsonrpc_dispatch_helpers.go`：协议参数解析、敏感参数脱敏和 `structpb` 包装 helper。
 
 `jsonrpc_customer_config.go` 保留客户配置统一入口与 method 分发；销售受理、材料供应和成品流转分别在同名前缀的 `_sales_acceptance.go`、`_material_supply.go`、`_finished_goods.go` 中解析协议并调用业务入口。流程实例的固定 revision 与领域命令边界由既有 usecase 校验。

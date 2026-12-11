@@ -1,5 +1,5 @@
 // 由 `node scripts/gen-public-contracts.mjs` 生成；请勿手改。
-// 真源：server/internal/core/value/text.go、server/internal/biz/business_pagination.go、server/internal/biz/work_center_pagination.go、server/internal/biz/admin_password.go、server/internal/biz/bom_source_snapshot.go、server/internal/biz/help_content.go、server/internal/biz/sales_order_export.go、server/internal/server/template_pdf.go、server/internal/server/template_pdf_security.go。
+// 真源：server/internal/core/value/text.go、server/internal/biz/business_pagination.go、server/internal/biz/work_center_pagination.go、server/internal/biz/admin_password.go、server/internal/biz/bom_source_snapshot.go、server/internal/biz/sales_order_export.go、server/internal/biz/sales_order_delivery_change.go、server/internal/server/template_pdf.go、server/internal/server/template_pdf_security.go。
 export const AdminPasswordPolicy = Object.freeze({
   maxBytes: 72,
   maxCharacters: 20,
@@ -23,15 +23,6 @@ export const BusinessTextPolicy = Object.freeze({
   noteMaxCharacters: 2000,
 })
 
-export const HelpContentPolicy = Object.freeze({
-  feedbackMaxCharacters: 3000,
-  feedbackMinCharacters: 5,
-  markdownMaxCharacters: 20000,
-  quoteMaxCharacters: 2000,
-  responseMaxCharacters: 1000,
-  summaryMaxCharacters: 300,
-})
-
 export const PrintPolicy = Object.freeze({
   fontBytes: 262144,
   fontCount: 128,
@@ -40,6 +31,11 @@ export const PrintPolicy = Object.freeze({
   imageBytes: 5242880,
   imageCount: 32,
   imageTotalBytes: 16777216,
+})
+
+export const SalesDeliveryChangePolicy = Object.freeze({
+  evidenceMaxCharacters: 1000,
+  reasonMaxCharacters: 500,
 })
 
 export const SalesOrderExportPolicy = Object.freeze({

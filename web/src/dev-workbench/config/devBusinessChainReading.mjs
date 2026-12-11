@@ -7,7 +7,11 @@ import {
   isBusinessChainStep,
   orientBusinessChainPoint,
   projectBusinessChainDraft,
+  routeBusinessChainEdges,
 } from './devBusinessChainDesignView.mjs'
+
+export const DEFAULT_BUSINESS_CHAIN_LAYOUT = 'lanes'
+export const MIN_READABLE_BUSINESS_CHAIN_SCALE = 0.8
 
 export const CHAIN_READING_LAYERS = Object.freeze([
   { value: 'mainline', label: '主线', shortLabel: '主线', kinds: ['continues'] },
@@ -251,12 +255,59 @@ export function businessChainStepLayer(node, library) {
   return 'mainline'
 }
 
+export function businessChainCanvasLayers(graph, library, handoffs, detailLayers) {
+  const available = new Set(handoffs.map(businessChainRelationLayer))
+  if (detailLayers) {
+    for (const { id } of graph.nodes) available.add(businessChainStepLayer(library.byId.get(id), library))
+  }
+  return CHAIN_READING_LAYERS.filter(({ value }) => available.has(value))
+}
+
+export function fitBusinessChainBounds(bounds, { width, height }, mode, maxPadding = 28) {
+  const left = Math.min(...bounds.map((box) => box.x))
+  const top = Math.min(...bounds.map((box) => box.y))
+  const right = Math.max(...bounds.map((box) => box.x + box.width))
+  const bottom = Math.max(...bounds.map((box) => box.y + box.height))
+  const padding = Math.min(maxPadding, width / 16, height / 16)
+  const fitWidth = (width - 2 * padding) / (right - left)
+  const fitHeight = mode === 'fit-width' ? 1 : (height - 2 * padding) / (bottom - top)
+  const scale = Math.min(1, fitWidth, fitHeight)
+  const x = (width - (right + left) * scale) / 2
+  const y = mode === 'fit-width' ? padding - top * scale : (height - (bottom + top) * scale) / 2
+  // SVG bounds have subpixel noise as labels reflow. Align the origin without rounding the fit scale.
+  return {
+    scale,
+    mode,
+    x: Math.round(x * 2) / 2,
+    y: Math.round(y * 2) / 2,
+  }
+}
+
+export function businessChainReadingFit(graph, library, { baseLayers, allLayers, layout, direction, viewportSize }) {
+  if (!viewportSize.width || !viewportSize.height || !graph.nodes.length) return { scale: 1, focus: false }
+  const project = (layers) => projectBusinessChainReading(graph, library, { scope: 'whole', mode: 'all', layout, layers, direction })
+  const full = project(allLayers)
+  if (!full.nodes.length) return { scale: 1, focus: false }
+  const size = CHAIN_DESIGN_NODE_SIZE
+  const bounds = full.nodes.map((node) => ({ ...orientBusinessChainPoint(node, direction, size), ...size }))
+  if (layout === 'lanes') bounds.push(...businessChainLaneBands(full, library, direction))
+  for (const route of routeBusinessChainEdges(full, direction)) {
+    for (const { start, end } of route.segments) {
+      bounds.push({ x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), width: Math.abs(start.x - end.x), height: Math.abs(start.y - end.y) })
+    }
+  }
+  const { scale } = fitBusinessChainBounds(bounds, viewportSize, 'fit-all')
+  if (scale >= MIN_READABLE_BUSINESS_CHAIN_SCALE || !baseLayers || allLayers.every((layer) => baseLayers.includes(layer))) return { scale, focus: false }
+  const primary = project(baseLayers)
+  return { scale, focus: full.nodes.length > primary.nodes.length || full.edges.length > primary.edges.length }
+}
+
 export function projectBusinessChainReading(graph, library, { scope, mode, layout, layers, expandedNodes = [], selection, pathIds = [], viewportSize, direction } = {}) {
   if ((mode !== 'all' && mode !== 'mainline') || (scope !== 'whole' && !layers)) return graph
   const nodeLayer = new Map(graph.nodes.map(({ id }) => [id, businessChainStepLayer(library.byId.get(id), library)]))
   const enabled = new Set(layers || ['mainline'])
   const context = new Set([...expandedNodes, ...pathIds])
-  const selected = !selection?.detailsOnly && selection?.nodeId
+  const selected = !selection?.detailsOnly && (selection?.nodeId || (selection?.edgeKey && selection?.anchorId))
   if (selected) context.add(selected)
   // In the finest view a connected document, record or result follows its visible paths.
   // An isolated loaded node can still be read by its own category.
@@ -386,7 +437,7 @@ function arrangeReadingSections(regions, { width = 3, height = 2 } = {}, directi
 }
 
 // Whole-map detail has its own reading coordinates. Saved local and manual layouts remain in the draft.
-function layoutWholeChainSections(graph, library, { layout = 'flow', viewportSize, direction }) {
+function layoutWholeChainSections(graph, library, { layout = DEFAULT_BUSINESS_CHAIN_LAYOUT, viewportSize, direction }) {
   const chainOf = (id) => library.byId.get(id).chainKey
   // Reserve a heading band on the displayed vertical axis in both orientations.
   const heading = orientBusinessChainPoint({ x: 0, y: sectionHeadingSpace }, direction)
@@ -502,7 +553,7 @@ function arrangeStagePaths(graph, library, primary) {
 
 // The existing graph determines order. Same-domain steps can share a column;
 // lanes preserve those columns and separate responsibility without inventing edges.
-export function arrangeBusinessChainReading(graph, library, layout = 'flow') {
+export function arrangeBusinessChainReading(graph, library, layout = DEFAULT_BUSINESS_CHAIN_LAYOUT) {
   if (graph.nodes.length && graph.nodes.every((node) => node.summary)) {
     const positions = businessChainOverviewPositions(library.overview)
     return new Map(graph.nodes.map(({ id, x, y }) => [id, positions.get(id) || { x, y }]))

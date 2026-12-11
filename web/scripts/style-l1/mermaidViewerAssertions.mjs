@@ -566,6 +566,7 @@ export async function verifyMermaidViewer(page, diagram, assert) {
     const button = diagram.locator('[data-diagram-zoom-action="zoom-in"]')
     if (await button.isEnabled()) await button.click()
   }
+  const zoomBeforeDrag = await canvas.getAttribute('data-mermaid-zoom')
   await viewport.scrollIntoViewIfNeeded()
   const bounds = await viewport.boundingBox()
   const before = await viewport.evaluate((node) => ({
@@ -587,6 +588,7 @@ export async function verifyMermaidViewer(page, diagram, assert) {
     x: node.scrollLeft,
     y: node.scrollTop,
   }))
+  assert.equal(await canvas.getAttribute('data-mermaid-zoom'), zoomBeforeDrag, '滚动正文和拖拽时必须保留图示缩放')
   assert(
     after.x > before.x + 20 || after.y > before.y + 20,
     '拖拽必须移动放大后的画布'

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
+import { buildBusinessFlowMermaid } from "../../web/src/common/components/diagram/mermaidGraph.mjs";
 import { DEV_WORKSPACE_TOOLS } from "../../web/src/dev-workbench/config/devWorkspaceTools.mjs";
 
 import {
@@ -18,6 +19,7 @@ import {
   DEV_FLOW_STATE_QUERY_KEYS,
   canonicalizeDevFlowStateSearchParams,
 } from "../../web/src/dev-workbench/pages/devFlowStateQuery.mjs";
+import { buildDevFlowStateRuleGraph } from "../../web/src/dev-workbench/pages/devFlowStateRulePresentation.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const read = (path) => readFileSync(resolve(ROOT, path), "utf8");
@@ -188,7 +190,8 @@ test("dev flow state observatory: business chains, facts, and states retain thei
   assert.match(page, /buildStateDefinitionSelectOptions\(scopedCatalog\)/u);
   assert.match(page, /buildProcessDefinitionSelectOptions\(scopedCatalog\)/u);
   assert.match(page, /optionRender=\{renderDefinitionSelectOption\}/u);
-  assert.match(page, /options=\{definitionOptions\}/u);
+  assert.match(page, /groups=\{definitionOptions\}/u);
+  assert.match(page, /filterDefinitionSelectOptions\(groups, keyword, scopeKey\)/u);
 });
 
 test("dev flow state observatory: English anchors stay paired with the concept layers", () => {
@@ -289,8 +292,10 @@ test("dev flow state observatory: deep links clear stale selections, fail closed
     "node",
     "flow",
     "state",
+    "transition",
     "rule_action",
     "process",
+    "process_node",
     "fact",
     "finance_fact_id",
     "finance_rule",
@@ -509,49 +514,32 @@ test("dev flow state observatory: Runtime completion never promotes Workflow or 
 });
 
 test("dev flow state observatory: state rules explain exceptional paths without becoming a state writer", () => {
-  const page = readObservatorySource();
-  const presentation = read(
-    "web/src/dev-workbench/pages/devFlowStateRulePresentation.mjs",
-  );
-  for (const copy of [
-    "什么时候可以", "点选状态查看进入和离开的条件",
-  ]) {
-    assert(page.includes(copy), `missing state-rule detail: ${copy}`);
-  }
-  assert.match(page, /data-exceptional=/u);
-  assert.match(page, /data-path-group=/u);
-  assert.match(page, /<BusinessFlowDiagram/u);
-  assert.match(page, /buildDevFlowStateRuleGraph\(flow\)/u);
-  assert.match(page, /<BusinessFlowDiagram[^>]*\bflow=\{graph\}/u);
-  assert.match(presentation, /label: getDevFlowStateTransitionDiagramLabel\(transition\)/u);
-  assert.match(page, /--erp-dev-state-path-color/u);
-  assert.match(presentation, /buildDevFlowStateRelatedViews/u);
-  const focusedRules = read("web/src/dev-workbench/components/flow-state/FlowRuleTables.jsx");
-  for (const label of ["办理规则", "办理条件", "受阻时", "结果与纠正", "纠正与恢复"]) assert(focusedRules.includes(label));
-  assert.doesNotMatch(page, /data-all-transitions/u);
-  assert.match(presentation, /nodes: flow\.states\.map/u);
-  assert.match(presentation, /edges: flow\.transitions\.map/u);
-  assert.doesNotMatch(page, /状态转换筛选|聚焦状态|定位状态|transitionFilter/u);
-  assert.doesNotMatch(page, /生命周期转换/u);
+  const view = read("web/src/dev-workbench/components/flow-state/StateRulesView.jsx");
+  assert.match(view, /buildDevFlowStateRuleGraph\(flow\)/u);
+  assert.match(view, /<BusinessFlowDiagram[^>]*\bflow=\{recordRelationship \|\| graph\}/u);
+  assert.match(view, /<BusinessFlowDiagram[^>]*\bonSelectEdge=\{hasTransitions \? selectTransition : undefined\}/u);
+  assert.match(view, /<StateTransitionConditions[^>]*\btransition=\{transition\}/u);
+  assert.match(view, /flow\.transitions\.filter/u);
+  assert.match(view, /<FlowActionRules\b/u);
+  assert.match(view, /buildDevFlowStateRelatedViews\(catalog, flow\)/u);
+  assert.doesNotMatch(view, /状态转换筛选|聚焦状态|定位状态|transitionFilter|data-all-transitions|生命周期转换/u);
 
-  for (const group of [
-    "正常推进",
-    "暂停与恢复",
-    "不通过与终止",
-    "纠正与退回",
-    "返工与再处理",
-  ]) {
-    assert(presentation.includes(group), `missing path group: ${group}`);
-  }
-  assert.doesNotMatch(presentation, /DEV_FLOW_STATE_TRANSITION_FILTERS|filterDevFlowStateTransitions/u);
-  assert.match(presentation, /按登记规则转换/u);
-  assert.match(presentation, /direction: flow\.transitions\.length > 0 \? 'LR' : 'TB'/u);
-  assert.match(presentation, /branch: getDevFlowStateTransitionPresentation\(flow, transition\)\.isExceptional/u);
-  const diagram = read("web/src/dev-workbench/components/flow-state/BusinessFlowDiagram.jsx");
-  assert.match(diagram, /buildBusinessFlowMermaid\(/u);
-  const renderer = read("web/src/common/components/diagram/mermaidGraph.mjs");
-  assert.match(renderer, /edge\.branch/u);
-  assert.match(renderer, /branch \? '-\.->' : '-->'/u);
+  const flow = DEV_FLOW_STATE_CATALOG.flows.find(({ key }) => key === "fact.shipment_finance_release");
+  assert(flow);
+  const graph = buildDevFlowStateRuleGraph(flow);
+  const diagram = buildBusinessFlowMermaid(graph);
+  assert.deepEqual(graph.nodes.map(({ key }) => key), flow.states.map(({ key }) => key));
+  assert.deepEqual(
+    diagram.edges.map(({ key, from, to, description }) => ({ key, from, to, guard: description })),
+    flow.transitions.map(({ key, from, to, guard }) => ({ key, from, to, guard })),
+  );
+
+  const approved = diagram.edges.find(({ key }) => key === "PENDING->APPROVED");
+  const rejected = diagram.edges.find(({ key }) => key === "PENDING->REJECTED");
+  assert.equal(approved?.branch, false);
+  assert.equal(rejected?.branch, true);
+  assert(diagram.chart.includes(` ${approved.id}@-->`));
+  assert(diagram.chart.includes(` ${rejected.id}@-.->`));
 });
 
 test("dev flow state observatory: evidence is directly readable and no risky business write is imported", () => {

@@ -92,21 +92,21 @@ async function assertSidebarScrollRestoration(page, nav, assert) {
   assert(before.topGap >= 0 && before.bottomGap >= 0, '手动滚动后报告入口已完整可见')
   // locator.click() scrolls the target into view before clicking.
   await page.mouse.click(before.x, before.y)
-  await heading('本地覆盖报告').waitFor()
+  await heading('用例与覆盖').waitFor()
   assert.equal((await sidebarItemGeometry(current(coverage))).scrollTop, before.scrollTop, '跨页保留可见目录项的手动滚动位置')
 
   await page.goBack()
   await heading('版本发布').waitFor()
   assert.equal((await sidebarItemGeometry(current(version))).scrollTop, before.scrollTop, '后退到可见目录项时保留原位')
   await page.goForward()
-  await heading('本地覆盖报告').waitFor()
+  await heading('用例与覆盖').waitFor()
   assert.equal((await sidebarItemGeometry(current(coverage))).scrollTop, before.scrollTop, '前进到可见目录项时保留原位')
-  const tabs = page.getByRole('tablist', { name: '本地覆盖报告视图', exact: true })
-  await tabs.getByRole('tab', { name: '业务场景', exact: true }).click()
-  await tabs.getByRole('tab', { name: '业务场景', selected: true, exact: true }).waitFor()
+  const tabs = page.getByRole('tablist', { name: '用例与覆盖视图', exact: true })
+  await tabs.getByRole('tab', { name: '业务覆盖', exact: true }).click()
+  await tabs.getByRole('tab', { name: '业务覆盖', selected: true, exact: true }).waitFor()
   assert.equal((await sidebarItemGeometry(current(coverage))).scrollTop, before.scrollTop, '专题切签时持续使用同一目录位置')
   await page.goBack()
-  await tabs.getByRole('tab', { name: '代码覆盖', selected: true, exact: true }).waitFor()
+  await tabs.getByRole('tab', { name: '用例规则', selected: true, exact: true }).waitFor()
   assert.equal((await sidebarItemGeometry(current(coverage))).scrollTop, before.scrollTop, '从页签返回仍使用同一目录位置')
 
   await link(execution).evaluate((item) => {
@@ -116,13 +116,13 @@ async function assertSidebarScrollRestoration(page, nav, assert) {
   const clipped = await sidebarItemGeometry(link(execution))
   assert(clipped.topGap > 0 && clipped.bottomGap < 0 && clipped.bottomGap > -clipped.height, '同路由的完整回归入口被底边部分裁剪')
   await page.mouse.click(clipped.x, clipped.y)
-  await heading('链路实测报告').waitFor()
+  await heading('执行与证据').waitFor()
   const revealed = await sidebarItemGeometry(current(execution))
   assert(revealed.bottomGap >= 0 && revealed.bottomGap <= 1, '同路由切换仅滚动到刚好可见')
   assert(Math.abs(revealed.scrollTop - (clipped.scrollTop - clipped.bottomGap)) <= 1, '最小滚动量等于被裁剪高度')
 
   await page.goBack()
-  await heading('本地覆盖报告').waitFor()
+  await heading('用例与覆盖').waitFor()
   await routes.evaluate((scroller) => { scroller.scrollTop = 0 })
   const outside = await sidebarItemGeometry(link(version))
   assert(outside.bottomGap < -outside.height, '后退目标位于目录可见区下方')
@@ -157,7 +157,7 @@ export function createDevWorkbenchDensityScenarios({
         const routes = Object.keys(DEV_PAGE_TITLE_BY_ROUTE)
         const withNavigation = new Set([
           '/__dev', '/__dev/development-resources', '/__dev/delivery',
-          '/__dev/customer-config', '/__dev/testing', '/__dev/business-chain-audit',
+          '/__dev/customer-config', '/__dev/business-chain-audit',
           '/__dev/quality-gates', '/__dev/data-preparation', '/__dev/drill-recovery',
           '/__dev/integration', '/__dev/ui-design', '/__dev/status-flows',
           '/__dev/version-center', '/__dev/version-center/guide', '/__dev/database-migration',
@@ -223,9 +223,6 @@ export function createDevWorkbenchDensityScenarios({
             if (route === DEV_PRODUCT_CORE_ROUTE) {
               assert.deepEqual(await nav.getByRole('tab').allTextContents(), ['能力目录', '需求变更'])
             }
-            if (route === '/__dev/version-center/guide') {
-              assert.deepEqual(await nav.getByRole('tab').allTextContents(), ['操作指引', 'CI/CD 原理'])
-            }
             const current = await nav.getByRole('tab', { selected: true }).innerText()
             const other = nav.locator('[role="tab"]:not([aria-selected="true"]):not([disabled])').first()
             const strip = await nav.elementHandle()
@@ -243,7 +240,7 @@ export function createDevWorkbenchDensityScenarios({
             await assertNoHorizontalOverflow(page, `${route}页签往返`)
             if (route === DEV_PRODUCT_CORE_ROUTE) {
               await page.setViewportSize({ width: 1024, height: 800 })
-              const tabSelector = '.erp-dev-product-core-page > header [aria-label="产品能力视图"]'
+              const tabSelector = '.erp-dev-product-core-page > header [aria-label="能力与变更视图"]'
               await verifySlidingMotion(page, assert, tabSelector, 1)
               await verifySlidingMotion(page, assert, tabSelector, 0, true)
             }
@@ -287,10 +284,10 @@ export function createDevWorkbenchDensityScenarios({
         const groups = nav.getByRole('group', { name: /工作入口$/u })
         const testing = nav.getByRole('group', { name: '质量验证工作入口', exact: true })
         const testingPrimary = nav.getByRole('link', { name: '验证总览', exact: true })
-        const testingViews = page.getByRole('tablist', { name: '测试总览视图', exact: true })
-        const testingOverview = testingViews.getByRole('tab', { name: '链路与覆盖', exact: true, selected: true })
+        const testingViews = page.getByRole('tablist', { name: '验证总览视图', exact: true })
+        const testingOverview = testingViews.getByRole('tab', { name: '质量概览', exact: true, selected: true })
         const testingReports = testing.getByRole('link', { name: '用例与覆盖', exact: true })
-        const coverageHeading = page.getByRole('heading', { name: '本地覆盖报告', exact: true, level: 1 })
+        const coverageHeading = page.getByRole('heading', { name: '用例与覆盖', exact: true, level: 1 })
         await page.getByRole('heading', { name: '工作总览', exact: true }).waitFor()
         assert.deepEqual(await testing.getByRole('link').allTextContents(), getDevWorkspaceAreaTools(DEV_WORKBENCH_AREA_KEYS.quality).map(({ label }) => label), '首次打开总览时可直接进入测试区工具')
         assert.equal((await assertSidebarSelection(page, assert)).label, '工作总览')
@@ -368,7 +365,7 @@ export function createDevWorkbenchDensityScenarios({
         await assertSidebarSelection(page, assert)
         await assertExpandedMenu('刷新其他责任区后保留完整二级菜单')
         for (const [label, heading] of [
-          ['接口与数据', '接口与集成'], ['交付准备', '交付实施'], ['工作总览', '工作总览'], ['能力与变更', '产品能力'],
+          ['接口与数据', '接口与数据'], ['交付准备', '交付实施'], ['工作总览', '工作总览'], ['能力与变更', '产品能力'],
         ]) {
           await nav.getByRole('link', { name: label, exact: true }).click()
           await page.getByRole('heading', { name: heading, exact: true }).waitFor()
@@ -517,7 +514,9 @@ export function createDevWorkbenchDensityScenarios({
             )
           }
           if (route === '/__dev/product-core') {
-            assert.equal(await root.locator('header > .erp-dev-product-core-toolbar').count(), 1, '能力筛选与标题共用页头')
+            assert.equal(await root.locator('header .erp-dev-product-core-toolbar').count(), 0, '页头与能力筛选各自服务相应范围')
+            await page.getByRole('tab', { name: '能力清单', exact: true }).click()
+            assert.equal(await root.locator('main .erp-dev-product-core-toolbar:visible').count(), 1, '能力筛选位于能力清单正文')
           }
           if (route === '/__dev/project-skills') {
             await assertPlainDirectory(page, '.erp-dev-skills__item', assert)

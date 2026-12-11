@@ -563,7 +563,7 @@ export function createBusinessPageContractScenarios({
           '出货管理',
           '财务管理',
           '工具与查询',
-          '系统与帮助',
+          '系统管理',
         ]) {
           await expectAdminMenuText(page, group)
         }
@@ -587,7 +587,6 @@ export function createBusinessPageContractScenarios({
           '应收管理',
           '模板打印中心',
           '权限管理',
-          '帮助中心',
         ]) {
           await (await findVisibleBusinessPage(page, entry)).waitFor({ state: 'visible' })
         }
@@ -604,7 +603,7 @@ export function createBusinessPageContractScenarios({
         await page.locator('.erp-admin-menu').evaluate((node) => {
           node.scrollTop = node.scrollHeight
         })
-        await expectAdminMenuText(page, '系统与帮助')
+        await expectAdminMenuText(page, '系统管理')
         const menu = page.locator('.erp-admin-menu')
         assert.equal(
           await menu.getByText('异常处理', { exact: true }).count(),

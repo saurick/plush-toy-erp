@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { emptyBusinessChainDraft, parseBusinessChainDraft } from '../../config/devBusinessChainDesign.mjs'
-import { showBusinessChainWhole, arrangeBusinessChainMap } from '../../config/devBusinessChainMap.mjs'
-import { businessChainBaseLayer } from '../../config/devBusinessChainReading.mjs'
+import { showBusinessChainWhole, arrangeAutomaticBusinessChainMap, arrangeBusinessChainMap } from '../../config/devBusinessChainMap.mjs'
+import { DEFAULT_BUSINESS_CHAIN_LAYOUT } from '../../config/devBusinessChainReading.mjs'
 
 export const CHAIN_DESIGN_WORKING_KEY = 'plush-workbench:business-chain-design:working'
 export const CHAIN_EXPLORER_READING_KEY = 'plush-workbench:business-chain-design:reading'
@@ -11,20 +11,15 @@ const equal = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b)
 function blankDraft() {
   return {
     ...emptyBusinessChainDraft(),
-    presentation: { mode: 'mainline', highlightedRoles: [], layout: 'lanes', layers: ['mainline'] },
+    presentation: { mode: 'mainline', highlightedRoles: [], layout: DEFAULT_BUSINESS_CHAIN_LAYOUT, layers: ['mainline'] },
   }
 }
 
 export function createBusinessChainReadingDraft(library, range = 'all') {
-  const draft = blankDraft()
-  if (!range) return draft
-  const mode = range === 'all' ? 'overview' : 'mainline'
-  const baseLayer = range === 'all' ? 'mainline' : businessChainBaseLayer(library.chainDefinitions.get(range))
-  const layers = [...new Set(['mainline', baseLayer])]
-  return {
-    ...arrangeBusinessChainMap(showBusinessChainWhole(draft, library, range), library, mode, draft.presentation.layout),
-    presentation: { ...draft.presentation, mode, layers },
-  }
+  if (!range) return blankDraft()
+  const mode = range === 'all' ? 'overview' : 'all'
+  const draft = { ...emptyBusinessChainDraft(), presentation: { mode, highlightedRoles: [] } }
+  return arrangeBusinessChainMap(showBusinessChainWhole(draft, library, range), library, mode)
 }
 
 export function useBusinessChainReadingDraft(library, range = 'all', storageKey = CHAIN_EXPLORER_READING_KEY) {
@@ -32,7 +27,15 @@ export function useBusinessChainReadingDraft(library, range = 'all', storageKey 
     if (range === 'all') {
       try {
         const saved = window.sessionStorage.getItem(storageKey)
-        if (saved !== null) return parseBusinessChainDraft(saved, library)
+        if (saved !== null) {
+          const draft = parseBusinessChainDraft(saved, library)
+          if (!draft.map?.focusPositions || draft.presentation?.layout) return draft
+          const next = arrangeAutomaticBusinessChainMap(draft, library, 'all')
+          return {
+            ...next,
+            presentation: { mode: 'mainline', highlightedRoles: [], ...next.presentation, layout: DEFAULT_BUSINESS_CHAIN_LAYOUT },
+          }
+        }
       } catch {
         // A stale reading position can be rebuilt from the current catalog.
       }

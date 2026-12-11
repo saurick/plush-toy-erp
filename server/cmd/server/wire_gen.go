@@ -78,10 +78,9 @@ func wireApp(confServer *conf.Server, confData *conf.Data, logger log.Logger, tr
 	businessProgressUsecase := biz.NewBusinessProgressUsecase(businessProgressRepo)
 	businessStatisticsRepo := data.NewBusinessStatisticsRepo(dataData)
 	businessStatisticsUsecase := biz.NewBusinessStatisticsUsecase(businessStatisticsRepo)
-	helpContentRepo := data.NewHelpContentRepo(dataData)
 	partnerReadRepo := data.NewPartnerReadRepo(dataData)
 	partnerReadUsecase := biz.NewPartnerReadUsecase(partnerReadRepo)
-	jsonrpcService := service.NewJsonrpcService(confData, logger, adminAuthUsecase, adminManageUsecase, workflowUsecase, processRuntimeUsecase, debugUsecase, masterDataUsecase, salesOrderUsecase, purchaseOrderUsecase, productionOrderUsecase, productionWIPUsecase, outsourcingOrderUsecase, inventoryUsecase, inventoryOperationUsecase, bomUsecase, operationalFactUsecase, businessAttachmentUsecase, customerConfigUsecase, adminAuthRepo, businessProgressUsecase, businessStatisticsUsecase, helpContentRepo, partnerReadUsecase)
+	jsonrpcService := service.NewJsonrpcService(confData, logger, adminAuthUsecase, adminManageUsecase, workflowUsecase, processRuntimeUsecase, debugUsecase, masterDataUsecase, salesOrderUsecase, purchaseOrderUsecase, productionOrderUsecase, productionWIPUsecase, outsourcingOrderUsecase, inventoryUsecase, inventoryOperationUsecase, bomUsecase, operationalFactUsecase, businessAttachmentUsecase, customerConfigUsecase, adminAuthRepo, businessProgressUsecase, businessStatisticsUsecase, partnerReadUsecase)
 	httpServer := server.NewHTTPServer(confServer, logger, jsonrpcService, tracerProvider, dataData, customerConfigUsecase, adminAuthUsecase, confData)
 	app := newApp(logger, httpServer, processRuntimeUsecase)
 	return app, func() {

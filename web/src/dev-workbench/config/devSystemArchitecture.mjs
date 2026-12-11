@@ -3,6 +3,7 @@ import {
   DEV_DATABASE_MIGRATION_ROUTE,
   DEV_DRILL_RECOVERY_ROUTE,
   DEV_INTEGRATION_ROUTE,
+  DEV_INTEGRATION_TITLE,
   DEV_PERMISSION_RELATIONSHIPS_ROUTE,
   DEV_VERSION_CENTER_ROUTE,
 } from './devRoutes.mjs'
@@ -13,15 +14,15 @@ export const DEV_SYSTEM_ARCHITECTURE_KEY = 'architecture'
 export const DEV_SYSTEM_ARCHITECTURE_SOURCES = Object.freeze({
   entry: { label: '正式前端入口', path: 'docs/当前真源与交接顺序.md' },
   layers: { label: '后端分层', path: 'server/README.md' },
-  rpc: { label: '接口与集成', route: DEV_INTEGRATION_ROUTE },
-  permissions: { label: '权限关系', route: DEV_PERMISSION_RELATIONSHIPS_ROUTE },
-  configuration: { label: '客户配置与权限策略', path: 'docs/product/配置与权限策略.md' },
+  rpc: { label: DEV_INTEGRATION_TITLE, route: DEV_INTEGRATION_ROUTE },
+  permissions: { label: '权限关系', route: `${DEV_PERMISSION_RELATIONSHIPS_ROUTE}?tab=graph` },
+  configuration: { label: '客户配置与权限策略', path: 'docs/architecture/配置与权限策略.md' },
   domain: { label: '主数据、源单据与事实边界', path: 'docs/architecture/主数据源单据事实边界评审.md' },
   capabilities: { label: '产品能力进度台账', path: 'docs/product/产品能力进度台账.md' },
   workflow: { label: '状态、Workflow 与 Fact 边界', path: 'docs/architecture/状态工作流事实边界.md' },
   rules: { label: '业务规则', route: DEV_BUSINESS_RULES_ROUTE },
   compose: { label: '生产部署与附件存储', path: 'server/deploy/compose/prod/README.md' },
-  trace: { label: '日志、链路追踪与审计', path: 'docs/observability/日志链路追踪与审计.md' },
+  trace: { label: '日志、链路追踪与审计', path: 'docs/engineering/observability/日志链路追踪与审计.md' },
   workbench: { label: '研发效能工作台设计', path: 'docs/engineering/研发效能工作台设计.md', headingId: 'development-resources' },
   delivery: { label: '持续交付设计', path: 'docs/engineering/持续交付设计.md' },
   migration: { label: '数据库迁移', route: DEV_DATABASE_MIGRATION_ROUTE },
@@ -181,15 +182,24 @@ export const DEV_SYSTEM_ARCHITECTURE_FULL = Object.freeze({
 })
 
 export const DEV_DEPLOYMENT_TOPOLOGY = Object.freeze({
+  groups: [
+    { label: '使用端', nodeKeys: ['desktop', 'mobile'] },
+    { label: '应用目标边界', nodeKeys: ['public', 'web', 'application'] },
+    { label: '持久层与恢复', nodeKeys: ['postgres', 'attachments', 'backup'] },
+  ],
   nodes: [
-    node('public', '应用入口', '公网入口按登记的环境和部署版本读回；容器健康和公网可达性分别检查。', 'entry', 'delivery'),
-    DEV_SYSTEM_ARCHITECTURE_FULL.nodes.find(({ id }) => id === 'web'),
+    { ...desktop, label: '电脑 ERP' },
+    mobile,
+    node('public', '公网访问入口', '登记域名经外层反向代理进入所选目标。按该目标分别核对 HTTPS、公网可达性和运行版本。', 'compose', 'delivery'),
+    node('web', 'Web 静态制品', '目标内的单一 Web 容器提供电脑与手机页面，并将业务请求代理给 Go 服务。', 'compose', 'entry'),
     DEV_SYSTEM_ARCHITECTURE_SUMMARY.nodes.find(({ id }) => id === 'application'),
     database,
-    storage,
+    { ...storage, description: '保存图片和业务附件。Go 按目标配置访问受管或外部 S3 存储，PostgreSQL 记录对象键和业务关联。' },
     DEV_SYSTEM_ARCHITECTURE_FULL.nodes.find(({ id }) => id === 'backup'),
   ],
   edges: [
+    edge('desktop', 'public', '查看与办理业务'),
+    edge('mobile', 'public', '查看与办理任务'),
     edge('public', 'web', '访问页面'),
     edge('web', 'application', '代理业务请求'),
     edge('application', 'postgres', '业务事务'),

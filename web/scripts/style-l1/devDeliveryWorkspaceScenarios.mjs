@@ -1,9 +1,14 @@
 import { readFile } from 'node:fs/promises'
 import { validateDatabaseMigrationSummary } from '../../src/dev-workbench/config/devDatabaseMigration.mjs'
 import { DEV_DATABASE_MIGRATION_RECOVERY_GLOBAL } from '../../src/dev-workbench/config/devRuntimeRecovery.mjs'
-import { installDataPreparationContractFailureRoute } from './devVersionCenterScenarios.mjs'
+import { installDataPreparationContractFailureRoute, installDeliverySummaryRoute } from './devVersionCenterScenarios.mjs'
+import { createQualityGateStyleSummary } from './devQualityGateScenarios.mjs'
+import { installDrillRecoveryRoutes } from './devDrillRecoveryScenarios.mjs'
+import { assertMermaidEdgeLabelContrast } from './mermaidViewerAssertions.mjs'
 import { verifyMobileNavigationMotion as verifySlidingMotion } from './slidingMotionAssertions.mjs'
 import { chooseSelectOption } from './selectControlActions.mjs'
+import { verifyDevStaticGuidance } from './devStaticGuidanceAssertions.mjs'
+import { styleRpcResult } from './rpcMockResult.mjs'
 
 const OPERATION_ID = '11111111-1111-4111-8111-111111111111'
 const LONG_RELEASE_BATCH = 'review-b-configuration-configuration-configuration-configuration-archive'
@@ -80,6 +85,7 @@ async function installMigrationRoutes(page, fixture) {
       fixture.actions.push(action)
       if (action.action !== 'prepare') throw new Error('浏览器布局回归不能执行迁移或重启')
       fixture.summary.operations = [fixture.operation]
+      fixture.summary.readyPlan = { operationId: fixture.operation.id, status: 'current' }
       return json({ operation: fixture.operation })
     }
     if (pathname.endsWith(`/operations/${OPERATION_ID}`)) return json({ operation: fixture.operation })
@@ -95,9 +101,118 @@ export async function installDatabaseMigrationFixture(page) {
 
 export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontalOverflow, expectHeading }) {
   let migration
+  let checklistEvidence
   let finishDryRun
   let dryRunRequests = 0
   return [
+    {
+      name: 'dev-delivery-workspace-views-desktop',
+      path: '/__dev/delivery',
+      viewport: { width: 1920, height: 818 },
+      beforeNavigate: async (page) => {
+        await installDrillRecoveryRoutes(page)
+        await installDatabaseMigrationFixture(page)
+        await page.route('**/__dev/api/customer-config/release-batches*', (route) => route.fulfill({ json: { batches: ['review-a'] } }))
+        await page.route('**/__dev/api/customer-config/operations*', (route) => route.fulfill({ json: { operations: [] } }))
+      },
+      verify: async (page) => {
+        const origin = new URL(page.url()).origin
+        const views = [
+          ['客户配置', '/__dev/customer-config', '对照与证据'],
+          ['客户配置', '/__dev/customer-config?view=import', '配置预检与本地验证'],
+          ['客户配置', '/__dev/customer-config?view=import&action=release', '发布交接清单'],
+          ['交付准备', '/__dev/delivery', '当前候选'],
+          ['交付准备', '/__dev/database-migration', '升级范围'],
+          ['交付准备', '/__dev/version-center/guide', '章节目录'],
+          ['版本与环境', '/__dev/version-center', '当前候选与目标'],
+          ['版本与环境', '/__dev/version-center?view=overview', '发布状态摘要', 'table'],
+          ['版本与环境', '/__dev/testing?view=server&section=targets', '环境读回'],
+          ['版本与环境', '/__dev/version-center?view=pipeline', '发布与部署耗时'],
+          ['安全与恢复', '/__dev/drill-recovery', '安全检查'],
+          ['安全与恢复', '/__dev/drill-recovery?view=drills', '当前演练建议'],
+          ['安全与恢复', '/__dev/drill-recovery?view=backups', '备份保留记录'],
+          ['安全与恢复', '/__dev/drill-recovery?view=emergency', '选择故障现象'],
+        ]
+        const measured = []
+        const navigate = (path) => page.goto(new URL(path, origin).href)
+        for (const [menu, path, task, role = 'heading'] of views) {
+          await page.setViewportSize({ width: 1920, height: 818 })
+          await navigate(path)
+          const entry = page.getByRole(role, { name: task, exact: true })
+          await entry.waitFor()
+          const sidebar = page.getByRole('navigation', { name: '开发页面导航' })
+          assert.equal(await sidebar.getByRole('link', { name: menu, exact: true }).getAttribute('aria-current'), 'page')
+          const layout = await entry.boundingBox()
+          assert(layout && layout.y >= 0 && layout.y < 818, `${menu} · ${task} 应在首屏可见`)
+          measured.push([task, Math.round(layout.y)])
+          await page.setViewportSize({ width: 1024, height: 768 })
+          await assertNoHorizontalOverflow(page, `${menu} · ${task} 1024px`)
+        }
+        assert.equal(measured.length, 14)
+        console.info(`[style:l1] delivery primary view y=${JSON.stringify(measured)}`)
+
+        await page.setViewportSize({ width: 1440, height: 900 })
+        await navigate('/__dev/customer-config?view=import')
+        const preflight = page.getByRole('region', { name: '配置预检与本地验证', exact: true })
+        const impact = page.getByRole('region', { name: '候选配置影响图', exact: true })
+        await impact.locator('[data-mermaid-status="rendered"] .erp-markdown-mermaid__canvas > svg').waitFor()
+        const [checks, graph] = await Promise.all([preflight.boundingBox(), impact.boundingBox()])
+        assert(checks && graph && checks.y + checks.height <= graph.y && Math.abs(checks.width - graph.width) <= 1)
+        await impact.getByRole('button', { name: '岗位与责任池', exact: true }).click()
+        await impact.getByRole('button', { name: '查配置关系与岗位矩阵', exact: true }).waitFor()
+        await impact.getByRole('button', { name: '新建流程实例', exact: true }).click()
+        await impact.getByRole('status').getByText(/新实例按生效配置使用登记变体/u).waitFor()
+        await impact.getByRole('button', { name: '冻结在途实例', exact: true }).click()
+        await impact.getByRole('status').getByText(/冻结的流程版本和任务上下文.*追溯审计/u).waitFor()
+        await impact.getByRole('link', { name: '查冻结流程与责任', exact: true }).waitFor()
+
+        await navigate('/__dev/customer-config?customer=yoyoosun&view=import&action=release')
+        await page.getByRole('button', { name: '回查配置与差异', exact: true }).click()
+        await page.getByRole('region', { name: '对照与证据', exact: true }).waitFor()
+        assert.equal(new URL(page.url()).searchParams.get('customer'), 'yoyoosun')
+
+        await navigate('/__dev/database-migration')
+        const migrationViews = page.getByRole('tablist', { name: '数据库迁移视图' })
+        await migrationViews.getByRole('tab', { name: '运行检查', exact: true }).click()
+        await page.locator('#dev-migration-panel-runtime').waitFor()
+        await migrationViews.getByRole('tab', { name: '操作记录', exact: true }).click()
+        await page.locator('#dev-migration-panel-history').waitFor()
+        await migrationViews.getByRole('tab', { name: '数据库升级', exact: true }).click()
+        await page.getByText('查看事务边界与恢复图', { exact: true }).click()
+        await page.getByRole('region', { name: '数据库完整升级流程图画布', exact: true }).locator('svg.flowchart').waitFor()
+
+        await navigate('/__dev/version-center/guide')
+        const guide = page.getByRole('navigation', { name: '发布指引章节目录', exact: true })
+        await guide.locator('a[href="#dev-version-guide-ci"]').click()
+        await page.waitForURL((url) => url.hash.startsWith('#dev-version-guide-ci'))
+        await page.getByRole('heading', { name: '手动操作顺序', exact: true }).waitFor()
+        const manualLinks = page.getByRole('navigation', { name: '发布顺序相关入口', exact: true })
+        assert.deepEqual(await manualLinks.getByRole('link').allTextContents(), ['版本与部署', '发布核验', '数据迁移', '环境核验', '安全与恢复'])
+        assert.match(await manualLinks.getByRole('link', { name: '环境核验', exact: true }).getAttribute('href'), /^\/__dev\/testing\?view=server&section=targets$/u)
+
+        await navigate('/__dev/version-center?view=pipeline')
+        const records = page.getByRole('tablist', { name: '耗时与记录内容', exact: true })
+        await records.getByRole('tab', { name: '操作记录', exact: true }).click()
+        await page.getByRole('search', { name: '筛选发布与部署记录', exact: true }).waitFor()
+        await records.getByRole('tab', { name: '发布与部署耗时', exact: true }).click()
+        await page.getByRole('heading', { name: '发布与部署耗时', exact: true }).waitFor()
+
+        await navigate('/__dev/testing?view=server&section=targets')
+        const results = page.getByRole('table', { name: '目标服务器验证结果', exact: true })
+        const topology = page.getByRole('region', { name: '部署拓扑', exact: true })
+        const [resultBox, topologyBox] = await Promise.all([results.boundingBox(), topology.boundingBox()])
+        assert(resultBox && topologyBox && resultBox.y + resultBox.height <= topologyBox.y, '环境读回先于拓扑')
+        await navigate('/__dev/version-center')
+        await topology.getByRole('button', { name: '手机岗位端', exact: true }).waitFor()
+        const versionUrl = page.url()
+        await topology.getByRole('button', { name: '手机岗位端', exact: true }).click()
+        await topology.getByRole('link', { name: '核对所选环境', exact: true }).click()
+        await page.waitForURL((url) => url.searchParams.get('target') === 'demo-133' && url.searchParams.get('section') === 'targets')
+        await page.getByRole('button', { name: '返回 版本与环境', exact: true }).click()
+        await page.waitForURL(versionUrl)
+        await topology.locator('.erp-workbench-facts').getByText('手机岗位端', { exact: true }).waitFor()
+      },
+    },
     {
       name: 'dev-recovery-menu-navigation-desktop',
       path: '/__dev/database-migration',
@@ -140,33 +255,150 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
     },
     {
       name: 'dev-delivery-task-navigation-desktop',
-path: '/__dev/delivery',
-viewport: { width: 1440, height: 900 },
-      beforeNavigate: installDataPreparationContractFailureRoute,
+      path: '/__dev/delivery',
+      viewport: { width: 1280, height: 720 },
+      expectedConsoleErrorPatterns: [
+        /console error.*status of 503.*\/__dev\/api\/qa\/quality-gates:0:0$/u,
+        /console error.*status of 503.*\/__dev\/api\/delivery\/summary:0:0$/u,
+      ],
+      beforeNavigate: async (page) => {
+        const summary = await installDeliverySummaryRoute(page)
+        const demo = summary.targets.find(({ key }) => key === 'demo-133')
+        const receipt = summary.operations.find(({ target, status }) => target === demo.key && status === 'passed')
+        const migrationVersion = '20261023044447'
+        Object.assign(demo.preflight.remote.runtime, { serverSha: receipt.gitSha, webSha: receipt.gitSha, migrationVersion })
+        demo.preflight.remote.publicEntry.gitSha = receipt.gitSha
+        receipt.evidence = {
+          status: 'passed',
+          contract: 'browser-verification-layout',
+          receiptSha256: 'c'.repeat(64),
+          finishedAt: receipt.updatedAt,
+          checks: {},
+          migration: { required: migrationVersion, readback: migrationVersion, readbackStatus: 'passed', applyStarted: false },
+        }
+        checklistEvidence = { initialCi: Promise.withResolvers(), refresh: null, fail: false, serverStatus: 'passed' }
+        await page.route('**/__dev/api/delivery/summary', async (route) => {
+          await checklistEvidence.refresh?.promise
+          if (checklistEvidence.fail) return route.fulfill({ status: 503, json: {} })
+          return route.fallback()
+        })
+        await page.route('**/__dev/api/qa/quality-gates', async (route) => {
+          await checklistEvidence.initialCi.promise
+          await checklistEvidence.refresh?.promise
+          if (checklistEvidence.fail) return route.fulfill({ status: 503, json: {} })
+          return route.fulfill({ json: createQualityGateStyleSummary('passed', { serverStatus: checklistEvidence.serverStatus }) })
+        })
+        await installDatabaseMigrationFixture(page)
+        await installDataPreparationContractFailureRoute(page)
+      },
       verify: async (page) => {
-        await expectHeading(page, '交付实施')
-        const tasks = page.getByRole('region', { name: '交付运维任务' })
-        assert.equal(await tasks.locator('article').count(), 4)
-        assert.equal(await tasks.getByRole('link').count(), 4)
+        await expectHeading(page, '交付准备')
+        const checklist = page.getByRole('table', { name: '交付准备清单', exact: true })
+        const checklistRegion = page.getByRole('region', { name: '交付准备清单', exact: true })
+        const checklistRow = (name) => checklist.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) })
+        const settled = () => checklistRegion.and(page.locator('[aria-busy="false"]')).waitFor()
+        const gate = checklistRow('质量门禁')
+        const candidate = checklistRow('固定版本与制品')
+        const gateFallback = gate.getByRole('link', { name: '服务器 CI', exact: true })
+        const gatePipeline = gate.getByRole('link', { name: 'GitLab 流水线 #41', exact: true })
+        try {
+          await gate.getByText('读取中', { exact: true }).waitFor()
+          await gate.getByText('尚未取得证据', { exact: true }).waitFor()
+          assert.equal(await gateFallback.getAttribute('href'), '/__dev/quality-gates?view=server')
+          await candidate.getByText('已核验', { exact: true }).waitFor()
+        } finally {
+          checklistEvidence.initialCi.resolve()
+        }
+        await settled()
+        const checklistUrl = page.url()
+        await gate.getByText('待证明', { exact: true }).waitFor()
+        await gate.getByText(/该流水线通过，当前交付范围待证明/u).waitFor()
+        const ci = createQualityGateStyleSummary('passed').serverEvidence
+        assert.equal(await gate.locator('code').getAttribute('title'), ci.gitSha)
+        assert.equal(await gatePipeline.getAttribute('href'), ci.pipeline.url)
+        assert.equal(await gatePipeline.getAttribute('target'), '_blank')
+        assert.match(await gatePipeline.getAttribute('rel'), /noopener/u)
+        await checklistRow('数据结构与迁移').getByRole('link', { name: '结构 20261023044447', exact: true }).click()
+        await page.waitForURL((url) => url.searchParams.get('target') === 'demo-133' && url.searchParams.get('testingDetail') === 'verification-receipt-demo-133')
+        await page.getByRole('dialog', { name: 'demo 环境 · 执行回执', exact: true }).getByText(/实际读回：20261023044447/u).waitFor()
+        await page.goBack()
+        await page.waitForURL(checklistUrl)
+        await settled()
+
+        const refresh = checklistRegion.getByRole('button', { name: '重新核对证据', exact: true })
+        const warning = checklistRegion.getByText('有证据尚未读取', { exact: true })
+        checklistEvidence.fail = true
+        checklistEvidence.refresh = Promise.withResolvers()
+        try {
+          await refresh.click()
+          await gate.getByText('上次读取 · 核对中', { exact: true }).waitFor()
+          await candidate.getByText('上次读取 · 核对中', { exact: true }).waitFor()
+        } finally {
+          checklistEvidence.refresh.resolve()
+        }
+        await settled()
+        await gate.getByText('上次读取 · 读取失败', { exact: true }).waitFor()
+        await candidate.getByText('上次读取 · 读取失败', { exact: true }).waitFor()
+        assert.equal(await gatePipeline.getAttribute('href'), ci.pipeline.url)
+        await warning.waitFor()
+        checklistEvidence.fail = false
+        checklistEvidence.serverStatus = 'missing'
+        await refresh.click()
+        await warning.waitFor({ state: 'detached' })
+        await gatePipeline.waitFor({ state: 'detached' })
+        await gateFallback.waitFor()
+        await candidate.getByText('已核验', { exact: true }).waitFor()
+        checklistEvidence.serverStatus = 'passed'
+        assert.deepEqual(await checklist.getByRole('columnheader').allTextContents(), ['核对项', '核验要求', '证据状态', '现有证据', '查看入口'])
+        assert.deepEqual(await checklist.getByRole('rowheader').allTextContents(), [
+          '客户配置', '本地校验', '质量门禁', '固定版本与制品', '数据结构与迁移', '目标环境', '备份与恢复', '发布回执',
+        ])
+        const candidateCells = candidate.getByRole('cell')
+        assert.match(await candidateCells.nth(0).innerText(), /同一提交的固定版本/u)
+        assert.equal(await candidateCells.nth(1).innerText(), '已核验')
+        assert.match(await candidateCells.nth(2).innerText(), /^2026\.08\.08-14 · 七项制品/u)
+        assert.equal(await candidateCells.nth(3).getByRole('link').getAttribute('href'), '/__dev/version-center?customer=yoyoosun')
+        for (const [label, href] of [
+          ['配置与差异', '/__dev/customer-config?customer=yoyoosun'],
+          ['校验与影响', '/__dev/customer-config?view=import&customer=yoyoosun'],
+          ['环境核验', '/__dev/testing?view=server&section=targets'],
+          ['恢复演练', '/__dev/drill-recovery?view=drills&customer=yoyoosun'],
+          ['操作记录', '/__dev/version-center?view=history&customer=yoyoosun'],
+        ]) {
+          assert.equal(await checklist.getByRole('link', { name: label, exact: true }).getAttribute('href'), href)
+        }
         const guide = page.getByRole('region', { name: '发布上线的顺序' })
-        assert.equal(await guide.isVisible(), false, '总览先展示任务入口，发布教程按需阅读')
-        await page.getByText('发布顺序', { exact: true }).click()
+        assert.equal(await guide.isVisible(), false, '准备清单默认直接可读，发布顺序按需展开')
+        const candidateOverview = page.getByRole('region', { name: '当前候选', exact: true })
+        const requirements = candidateOverview.getByRole('link', { name: '正式证据要求', exact: true })
+        const evidenceUrl = new URL(await requirements.getAttribute('href'), checklistUrl)
+        assert.equal(evidenceUrl.searchParams.get('path'), 'docs/engineering/部署约定.md')
+        assert.equal(decodeURIComponent(evidenceUrl.hash), '#固定版本交付路径--delivery-flow')
+        await candidateOverview.getByRole('link', { name: '查看发布顺序', exact: true }).click()
+        await page.waitForURL((url) => url.hash === '#delivery-release-sequence')
+        await guide.waitFor()
         assert.equal(await guide.getByRole('listitem').count(), 3)
-        const releaseCheck = page.getByRole('link', { name: '查看发布检查', exact: true })
+        const releaseCheck = page.getByRole('link', { name: '查看发布核验', exact: true })
         assert.match(await releaseCheck.getAttribute('href'), /^\/__dev\/version-center\?.*\bview=overview/u)
         await page.getByText('发布顺序', { exact: true }).click()
-        await page.setViewportSize({ width: 1100, height: 900 })
-        await assertNoHorizontalOverflow(page, 'dev-delivery-narrow-desktop')
-        await page.setViewportSize({ width: 1440, height: 900 })
-        for (const link of await tasks.getByRole('link').all()) assert.match(await link.getAttribute('href'), /customer=yoyoosun/u)
-        await tasks.getByRole('link', { name: '检查数据库升级', exact: false }).click()
-        await expectHeading(page, '数据库迁移')
-        assert.equal(new URL(page.url()).searchParams.get('customer'), 'yoyoosun')
         await page.goBack()
-        await expectHeading(page, '交付实施')
-        await verifySlidingMotion(page, assert, '.erp-dev-delivery-taskbar', 1)
+        await page.waitForURL(checklistUrl)
+        await page.setViewportSize({ width: 1024, height: 768 })
+        await assertNoHorizontalOverflow(page, 'dev-delivery-narrow-desktop')
+        await page.setViewportSize({ width: 1280, height: 720 })
+        await checklist.getByRole('link', { name: '本地运行检查', exact: true }).click()
+        await expectHeading(page, '数据库迁移')
+        assert.equal(new URL(page.url()).searchParams.get('view'), 'runtime')
+        await page.goBack()
+        await page.waitForURL(checklistUrl)
+        await checklist.waitFor()
+
+        const environmentUrl = new URL(checklistUrl)
+        environmentUrl.searchParams.set('view', 'environments')
+        await page.goto(environmentUrl.href)
+        await expectHeading(page, '版本与环境')
         await page.locator('.erp-dev-environment-evidence').waitFor({ state: 'visible' })
-        assert.equal(await tasks.isVisible(), false)
+        assert.equal(await checklist.isVisible(), false)
         const environmentTable = page.getByRole('table', { name: '环境证据对照表' })
         const environments = environmentTable.locator('tr[data-environment]')
         assert.equal(await environments.count(), 4)
@@ -189,9 +421,8 @@ viewport: { width: 1440, height: 900 },
         assert.equal(new URL(page.url()).searchParams.has('evidenceTarget'), false)
         assert.equal(await detailButton.getAttribute('aria-expanded'), 'false')
         await assertNoHorizontalOverflow(page, 'dev-delivery-environment-evidence')
-        await verifySlidingMotion(page, assert, '.erp-dev-delivery-taskbar', 0, true)
-        await tasks.getByRole('link', { name: '检查客户配置' }).click()
-        await expectHeading(page, '客户配置')
+        await page.goto(checklistUrl)
+        await checklistRegion.and(page.locator('[aria-busy="false"]')).waitFor()
       },
     },
     {
@@ -233,7 +464,9 @@ viewport: { width: 1440, height: 900 },
         }
 
         const filter = page.getByRole('checkbox', { name: '只看客户单独设置', exact: true })
-        await filter.uncheck()
+        await filter.click()
+        await page.waitForURL((url) => url.searchParams.get('fieldScope') === 'all')
+        await page.getByRole('checkbox', { name: '只看客户单独设置', exact: true, checked: false }).waitFor()
         await trigger.click()
         await table.waitFor()
         assert.equal(new URL(page.url()).searchParams.get('detail'), 'export')
@@ -331,6 +564,85 @@ viewport: { width: 1440, height: 900 },
       },
     },
     {
+      name: 'dev-customer-chain-review',
+      path: '/__dev/customer-config?view=preflight&section=flow&reviewChain=purchase_quality_disposition',
+      viewport: { width: 1280, height: 720 },
+      auth: 'admin',
+      mockAdminRpc: true,
+      beforeNavigate: async (page) => {
+        await page.route('**/rpc/customer_config', async (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (!['get_effective_session', 'explain_process_definition'].includes(method)) {
+            throw new Error(`链路核对只允许正式读回：${method}`)
+          }
+          assert.equal(params.customer_key, 'yoyoosun')
+          const configRevision = 'workbench-isolated-config-revision'
+          const configHash = 'a'.repeat(64)
+          const data = method === 'get_effective_session' ? { session: {
+            customer: { key: params.customer_key }, source: 'active_customer_config_revision',
+            configRevision, configHash, configTarget: 'isolated',
+          } } : { process_definition: {
+            customer_key: params.customer_key, process_key: params.process_key, config_revision: configRevision, config_hash: configHash,
+            variant_key: 'exception_decision_approval', process_version: 'v1', business_ref_type: 'production_exception_decision',
+            can_start_runtime: true, can_execute_runtime_commands: true,
+          } }
+          await route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
+        })
+      },
+      verify: async (page) => {
+        const review = page.getByRole('region', { name: '链路配置与核对', exact: true })
+        const chain = review.getByRole('combobox', { name: '核对的业务链路', exact: true })
+        const branch = review.getByRole('combobox', { name: '分支预演', exact: true })
+        const check = review.getByRole('button', { name: '核对当前环境生效配置', exact: true })
+        const evidence = review.getByRole('link', { name: '查看本动作的校验依据', exact: true })
+        await page.getByRole('button', { name: '生成客户包流程候选', exact: true }).waitFor()
+        await review.getByText(/^固定领域规则/u).waitFor()
+        assert.equal(await review.getByText('候选校验', { exact: true }).count(), 0)
+        await review.getByText('过账退供应商处置，不扣减库存', { exact: true }).waitFor()
+        await chooseSelectOption(branch, { label: '仓库确认补换实点并生成新待收' })
+        await review.getByText('补换实点确认后建立逐行 IQC', { exact: true }).waitFor()
+        const selectedStep = new URL(page.url()).searchParams.get('reviewStep')
+        await evidence.click()
+        const rules = page.getByRole('dialog', { name: '规则与验证', exact: true })
+        await rules.waitFor()
+        assert.equal(new URL(page.url()).searchParams.get('step'), selectedStep)
+        await rules.getByRole('button', { name: '返回 流程配置与核对', exact: true }).click()
+        await evidence.waitFor()
+        await page.waitForFunction(() => document.activeElement?.textContent === '查看本动作的校验依据')
+        assert.equal(new URL(page.url()).searchParams.get('reviewStep'), selectedStep)
+        await check.click()
+        await review.getByText('workbench-isolated-config-revision', { exact: true }).waitFor()
+        assert.equal(await review.getByText('同版本流程', { exact: true }).count(), 0)
+
+        await chooseSelectOption(chain, { label: '生产异常决策与执行' })
+        await review.getByText('拒绝或取消后结束，不进入执行', { exact: true }).waitFor()
+        assert.equal(await review.getByText('workbench-isolated-config-revision', { exact: true }).count(), 0)
+        await chooseSelectOption(branch, { label: '报废已执行，原批终止' })
+        await review.getByText(/生产在制批次为“已取消”/u).waitFor()
+        await review.getByRole('button', { name: '核对本链候选', exact: true }).click()
+        const candidate = page.getByRole('dialog', { name: '生成客户包流程候选', exact: true })
+        await candidate.getByRole('button', { name: '校验候选', exact: true }).click()
+        await candidate.getByText('流程候选已通过登记合同校验', { exact: true }).waitFor({ timeout: 30000 })
+        await candidate.getByRole('button', { name: 'Close', exact: true }).press('Escape')
+        await candidate.waitFor({ state: 'hidden' })
+        await review.getByText(/已通过登记合同校验/u).waitFor()
+        await check.click()
+        await review.getByText('已生效走法与所选流程相同', { exact: true }).waitFor()
+
+        await chooseSelectOption(chain, { label: '采购入库的退货、调整与冲正' })
+        await review.getByText(/^固定领域规则/u).waitFor()
+        assert.equal(await review.getByText('候选校验', { exact: true }).count(), 0)
+        await chooseSelectOption(branch, { label: '采购入库调整 · 正式冲正恢复原影响' })
+        await review.getByText(/原事实引用 · 已过账采购入库/u).waitFor()
+        await review.getByText(/采购入库调整为“已过账”/u).waitFor()
+        assert.equal(await review.getByRole('button', { name: '核对本链候选', exact: true }).count(), 0)
+        await check.click()
+        await review.getByText('workbench-isolated-config-revision', { exact: true }).waitFor()
+        await page.setViewportSize({ width: 390, height: 844 })
+        await assertNoHorizontalOverflow(page, '链路配置与核对 390px')
+      },
+    },
+    {
       name: 'dev-customer-config-workspace-desktop',
       path: '/__dev/customer-config',
       viewport: { width: 1440, height: 900 },
@@ -341,7 +653,8 @@ viewport: { width: 1440, height: 900 },
         dryRunRequests = 0
         await page.route('**/__dev/api/customer-config/**', async (route) => {
           const { pathname } = new URL(route.request().url())
-          const batch = route.request().postDataJSON()?.releaseBatch
+          const request = route.request().postDataJSON()
+          const batch = request?.releaseBatch
           const missing = batch === LONG_RELEASE_BATCH
             ? Array.from({ length: 10 }, (_, index) => `缺少发布证据 ${index + 1}`)
             : []
@@ -349,8 +662,18 @@ viewport: { width: 1440, height: 900 },
             ? { kind: 'plush.dev-customer-config-session', csrfToken: 'browser-config-csrf-token-fixture-32' }
             : pathname.endsWith('/release-batches') ? { batches: ['review-a', LONG_RELEASE_BATCH] }
               : pathname.endsWith('/release-readiness')
-                ? { status: missing.length > 0 ? 'blocked' : 'ready', releaseBatch: batch, missing, generatedAt: '2026-10-17T02:00:00Z', summary: {} }
-                : { operations: [{ action: 'release-readiness', status: 'passed', result: { releaseBatch: 'review-a', generatedAt: '2026-10-16T02:00:00Z' } }] }
+                ? {
+                    status: missing.length > 0 ? 'blocked' : 'ready',
+                    customerKey: request.customerKey,
+                    deploymentTarget: request.deploymentTarget,
+                    releaseBatch: batch,
+                    manifestPath: 'output/customer-config/browser-fixture/config-manifest.json',
+                    evidenceDir: 'output/customer-config/browser-fixture',
+                    missing,
+                    generatedAt: '2026-10-17T02:00:00Z',
+                    summary: {},
+                  }
+                : { operations: [{ action: 'release-readiness', status: 'passed', result: { releaseBatch: 'review-a', deploymentTarget: 'demo-133', generatedAt: '2026-10-16T02:00:00Z' } }] }
           await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
         })
         await page.route('**/__dev/api/customer-import/dry-run', async (route) => {
@@ -381,7 +704,7 @@ viewport: { width: 1440, height: 900 },
           await page.locator('.erp-dev-customer-dialog .ant-modal-wrap:visible').waitFor({ state: 'hidden' })
         }
         const customerSelector = page.getByRole('combobox', { name: '客户包选择' })
-        assert.deepEqual(await nav.getByRole('tab').allTextContents(), ['配置核对', '本地验证', '发布交接'])
+        assert.deepEqual(await nav.getByRole('tab').allTextContents(), ['配置与差异', '校验与影响', '发布交接'])
         assert.deepEqual(await sections.getByRole('tab').allTextContents(), ['配置字段', '流程与策略', '扩展登记'])
         assert.equal(await page.getByRole('region', { name: '样本试跑', exact: true }).count(), 0)
         const fields = page.getByRole('table', { name: '配置字段及影响', exact: true })
@@ -427,7 +750,9 @@ viewport: { width: 1440, height: 900 },
         await filterPopup.waitFor({ state: 'hidden' })
         await valuePopup.waitFor({ state: 'hidden' })
         assert.equal(await overrides.isChecked(), true)
-        await overrides.uncheck()
+        await overrides.click()
+        await page.waitForURL((url) => url.searchParams.get('fieldScope') === 'all')
+        await page.getByRole('checkbox', { name: '只看客户单独设置', exact: true, checked: false }).waitFor()
         const productionRow = fields.getByRole('row').filter({ hasText: 'production_orders' })
         const productionLocation = productionRow.locator(locationCellSelector)
         assert.deepEqual(await productionLocation.locator('code').allTextContents(), ['moduleStates[].state', 'moduleKey', 'production_orders'])
@@ -477,13 +802,14 @@ viewport: { width: 1440, height: 900 },
         await validation.getByRole('table', { name: '配置校验明细' }).waitFor()
         const guide = validation.getByRole('region', { name: '配置字段说明', exact: true })
         const moduleFields = guide.getByRole('table', { name: '模块运行设置', exact: true })
-        await moduleFields.getByRole('button', { name: '运行状态的来源与清单', exact: true }).click()
-        const fieldTrace = guide.getByRole('region', { name: '配置来源与使用位置' })
+        const fieldTrace = moduleFields.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^运行状态/u }) })
+          .getByRole('region', { name: '配置来源与使用位置' })
         await fieldTrace.getByText('module_states[].state', { exact: true }).waitFor()
         await fieldTrace.getByText('config/customers/yoyoosun/customerPackage.mjs', { exact: true }).waitFor()
         await chooseSelectOption(guide.getByRole('combobox', { name: '配置字段分类' }), { label: '列表与导出字段' })
-        await guide.getByRole('button', { name: '原因的来源与清单', exact: true }).click()
-        await fieldTrace.getByText('不进入发布清单', { exact: true }).waitFor()
+        const reason = guide.getByRole('table', { name: '列表与导出字段', exact: true }).getByRole('row')
+          .filter({ has: page.getByRole('rowheader', { name: /^原因/u }) })
+        await reason.getByRole('region', { name: '配置来源与使用位置' }).getByText('不进入发布清单', { exact: true }).waitFor()
         await closeDialog(validation)
         await page.getByRole('button', { name: '界面预览', exact: true }).click()
         const preview = page.getByRole('dialog', { name: '界面预览', exact: true })
@@ -507,10 +833,13 @@ viewport: { width: 1440, height: 900 },
         }
         const printButton = preview.getByRole('button', { name: '加工合同字段依据', exact: true })
         await printButton.click()
-        await preview.getByRole('region', { name: '加工合同字段依据', exact: true }).waitFor()
+        const printDetails = page.getByRole('dialog', { name: '打印模板字段依据', exact: true })
+        await printDetails.getByRole('region', { name: '加工合同字段依据', exact: true }).waitFor()
+        await printDetails.getByRole('button', { name: '关闭', exact: true }).click()
+        await printDetails.waitFor({ state: 'hidden' })
         await closeDialog(preview)
 
-        await verifySlidingMotion(page, assert, '[aria-label="客户配置工作任务"]', 1)
+        await verifySlidingMotion(page, assert, '[aria-label="客户配置视图"]', 1)
         await validationPanel.waitFor()
         assert.equal(await sections.count(), 0)
         assert.equal(await validationPanel.getByRole('tab').count(), 0)
@@ -542,7 +871,7 @@ viewport: { width: 1440, height: 900 },
         assert.equal(await report.locator('.ant-typography-copy').count(), 2)
         await closeDialog(report)
         assert.equal(dryRunRequests, 2, '查阅报告不重复试跑')
-        await verifySlidingMotion(page, assert, '[aria-label="客户配置工作任务"]', 0, true)
+        await verifySlidingMotion(page, assert, '[aria-label="客户配置视图"]', 0, true)
         await fields.waitFor()
         assert.equal(await overrides.isChecked(), false)
         await validationTab.click()
@@ -562,13 +891,14 @@ viewport: { width: 1440, height: 900 },
         await confirmation.waitFor({ state: 'hidden' })
         await nav.getByRole('tab', { name: '发布交接', exact: true }).click()
         const batchSelect = page.getByRole('combobox', { name: '选择发布证据批次' })
-        const releasePath = page.getByRole('list', { name: '发布检查与交接路径', exact: true })
-        const executor = page.getByRole('button', { name: '复制配置执行器模板', exact: true })
+        const releasePath = page.getByRole('table', { name: '发布检查与交接路径', exact: true })
+        const executor = page.getByRole('button', { name: '复制已检查清单的计划命令', exact: true })
         assert.equal(await executor.count(), 0)
         await batchSelect.press('ArrowDown')
         await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText('review-a', { exact: true }).click()
+        await chooseSelectOption(page.getByRole('combobox', { name: '选择发布目标', exact: true }), { label: 'demo 环境' })
         await page.getByText('所选批次有历史检查记录，请重新检查当前工作区。', { exact: true }).waitFor()
-        assert.match(await releasePath.innerText(), /历史检查，待复核.*待通过本次检查/su)
+        assert.match(await releasePath.innerText(), /历史检查，待复核.*待取得本次检查清单/su)
         assert.equal(await executor.count(), 0, '历史成功不能开放当前执行器输入')
         await page.getByRole('button', { name: '重新检查发布条件', exact: true }).click()
         await page.getByText('选定批次的发布门禁已通过', { exact: true }).waitFor()
@@ -580,7 +910,7 @@ viewport: { width: 1440, height: 900 },
         await page.getByRole('button', { name: '检查发布条件', exact: true }).click()
         await page.getByText('发布门禁未通过', { exact: true }).waitFor()
         await page.getByText('缺少发布证据 10', { exact: true }).waitFor()
-        assert.match(await releasePath.innerText(), /条件未通过.*待通过本次检查/su)
+        assert.match(await releasePath.innerText(), /条件未通过.*待取得本次检查清单/su)
         assert.equal(await executor.count(), 0, '缺证据时不能交接执行器')
         await assertNoHorizontalOverflow(page, 'dev-customer-config-release')
         await page.route('**/__dev/api/customer-config/release-batches*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ batches: [] }) }))
@@ -682,6 +1012,11 @@ viewport: { width: 1440, height: 900 },
       expectedConsoleErrorPatterns: [/Failed to load resource:.*503/u],
       beforeNavigate: async (page) => {
         migration = migrationFixture()
+        await page.addInitScript(() => {
+          Object.defineProperty(navigator, 'clipboard', {
+            value: { writeText: async (text) => { window.copiedMigrationHandoff = text } },
+          })
+        })
         migration.summary.tools.status = 'blocked'
         migration.summary.tools.checks[1] = { key: 'atlas', label: 'Atlas', status: 'blocked', message: '迁移工具暂不可用，请先修复工具' }
         await installMigrationRoutes(page, migration)
@@ -691,19 +1026,30 @@ viewport: { width: 1440, height: 900 },
         const header = page.locator('.erp-dev-page-header')
         const scope = page.getByRole('region', { name: '数据库迁移范围' })
         await scope.getByText('共享开发库', { exact: true }).waitFor()
+        await verifyDevStaticGuidance(page, {
+          title: '固定安全边界', hint: '数据库目标与执行限制', narrowWidth: 1100,
+        })
         const navigationBox = await header.getByRole('tablist', { name: '数据库迁移视图' }).boundingBox()
         const headerBox = await header.boundingBox()
         assert(navigationBox && headerBox && navigationBox.x >= headerBox.x && navigationBox.x + navigationBox.width <= headerBox.x + headerBox.width && Math.abs(navigationBox.y + navigationBox.height / 2 - headerBox.y - headerBox.height / 2) <= 1, '迁移页签在共享页头内垂直居中且不溢出')
         const prepare = page.getByRole('button', { name: '检查并准备', exact: true })
         await page.waitForFunction(() => document.querySelector('header [role=status]')?.textContent.includes('已核对'))
         assert.equal(await prepare.isDisabled(), true)
-        const boundaries = page.getByText('查看事务与恢复边界', { exact: true })
+        const boundaries = page.getByText('查看事务边界与恢复图', { exact: true })
         const diagram = page.getByRole('region', { name: '数据库完整升级流程图画布', exact: true, includeHidden: true })
         const guide = page.getByRole('region', { name: '数据库升级步骤' })
         assert.equal(await guide.getByRole('listitem').count(), 6)
         assert.equal(await guide.locator('li[data-status="guide"]').count(), 6, '没有操作记录时，所有步骤只作示意')
         assert.equal(await boundaries.isVisible(), true)
         assert.equal(await diagram.count(), 0, '默认不挂载补充流程图')
+        await boundaries.click()
+        const viewer = diagram.locator('..')
+        await diagram.locator('svg.flowchart .nodes g.node text').first().waitFor()
+        assert.equal(await viewer.getAttribute('data-mermaid-detailed'), 'true')
+        assert.equal(await viewer.getAttribute('data-mermaid-html-labels'), 'false')
+        assert.equal(await diagram.locator('.edgeLabel rect.background').first().evaluate((node) => getComputedStyle(node).opacity), '1')
+        await assertMermaidEdgeLabelContrast(viewer, assert)
+        await boundaries.click()
         await verifySlidingMotion(page, assert, '.erp-dev-delivery-taskbar', 1)
         await page.getByText('迁移工具暂不可用，请先修复工具', { exact: true }).waitFor()
         await assertNoHorizontalOverflow(page, 'dev-migration-tools-blocked')
@@ -750,6 +1096,43 @@ viewport: { width: 1440, height: 900 },
         await dialog.getByRole('button', { name: '取消', exact: true }).click()
         await dialog.waitFor({ state: 'hidden' })
         assert.deepEqual(migration.actions.map((action) => action.action), ['prepare'])
+        migration.summary.readyPlan = { operationId: OPERATION_ID, status: 'unverified' }
+        await page.getByRole('button', { name: '刷新状态', exact: true }).click()
+        await page.getByText('计划状态待核对', { exact: true }).waitFor()
+        assert.equal(await confirm.isVisible(), false)
+        migration.summary.readyPlan.status = 'stale'
+        await page.getByRole('button', { name: '刷新状态', exact: true }).click()
+        await page.getByText('候选或目标发生变化，旧计划已失效', { exact: true }).waitFor()
+        assert.equal(await confirm.isVisible(), false)
+        assert.equal(await page.getByRole('button', { name: '重新检查并准备', exact: true }).isEnabled(), true)
+        migration.summary.readyPlan = null
+        migration.operation = { ...readyReceipt, status: 'applying', confirmationPrompt: null }
+        migration.summary.operations = [migration.operation]
+        await page.getByRole('button', { name: '刷新状态', exact: true }).click()
+        await page.getByText('执行已受理，正在升级', { exact: true }).waitFor()
+        assert.equal(await confirm.isVisible(), false)
+        migration.operation = {
+          ...migration.operation,
+          status: 'not_proven',
+          issues: [{ code: 'migration_outcome_unknown', severity: 'blocked', message: '夹具原始原因 SECRET-MARKER' }],
+        }
+        migration.summary.operations = [migration.operation]
+        migration.summary.target = { ...migration.summary.target, currentVersion: migration.summary.target.latestVersion, pendingFiles: 0 }
+        await page.getByRole('button', { name: '刷新状态', exact: true }).click()
+        const readback = page.getByRole('button', { name: '只读核对本次执行', exact: true })
+        await readback.waitFor()
+        await page.getByRole('button', { name: '复制 Codex 排障交接', exact: true }).click()
+        const handoff = await page.evaluate(() => window.copiedMigrationHandoff)
+        assert.match(handoff, /共享开发库 \(shared-dev\).*本次读取/u)
+        assert(handoff.includes(`/__dev/database-migration?view=history&operation=${OPERATION_ID}`))
+        assert.doesNotMatch(handoff, /SECRET-MARKER|CSRF|确认文本|idempotencyKey|登记的隔离浏览器夹具/iu)
+        assert.equal(await confirm.isVisible(), false)
+        await readback.click()
+        const receipt = page.getByRole('dialog', { name: '数据库迁移 Operation', exact: true })
+        await receipt.waitFor()
+        await receipt.getByText(OPERATION_ID, { exact: true }).waitFor()
+        await page.keyboard.press('Escape')
+        await receipt.waitFor({ state: 'hidden' })
         migration.summary.operations = [{ ...migration.operation, status: 'passed', terminal: true }]
         migration.summary.target = { ...migration.summary.target, currentVersion: migration.summary.target.latestVersion, pendingFiles: 0 }
         await page.getByRole('button', { name: '刷新状态', exact: true }).click()
@@ -788,9 +1171,12 @@ viewport: { width: 1440, height: 900 },
         migration.summary.runtime.ready = { status: 'unavailable', httpCode: null }
         await page.getByRole('button', { name: '刷新状态', exact: true }).click()
         await page.getByText(/迁移已完成，服务尚未恢复/u).waitFor()
-        await page.getByRole('tab', { name: '运行检查', exact: true }).click()
         const restart = page.getByRole('button', { name: '恢复已验证后端', exact: true })
         assert.equal(await restart.isDisabled(), false)
+        await page.getByRole('tab', { name: '运行检查', exact: true }).click()
+        await page.locator('#dev-migration-panel-runtime').waitFor({ state: 'visible' })
+        assert.equal(await restart.isVisible(), false)
+        await page.getByRole('tab', { name: '数据库升级', exact: true }).click()
         migration.failReads = true
         await page.getByRole('button', { name: '刷新状态', exact: true }).click()
         await page.getByText('最新状态核对失败', { exact: true }).waitFor()
@@ -800,8 +1186,8 @@ viewport: { width: 1440, height: 900 },
         migration.summary.readOnly = true
         await page.reload()
         await page.getByText('局域网只读查看', { exact: true }).waitFor()
-        assert.equal(await page.getByRole('tab', { name: '运行检查', exact: true }).getAttribute('aria-selected'), 'true')
-        assert.equal(await restart.isDisabled(), true)
+        assert.equal(await page.getByRole('tab', { name: '数据库升级', exact: true }).getAttribute('aria-selected'), 'true')
+        assert.equal(await restart.isVisible(), false)
         assert.deepEqual(migration.actions.map((action) => action.action), ['prepare'])
       },
     },

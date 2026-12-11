@@ -3,7 +3,9 @@ name: plush-capability-evidence-audit
 description: 已有证据的只读能力审计（plush-toy-erp），不执行实时目标核验或运维。Use to assess implementation, QA coverage, delivery/recovery evidence and acceptance gaps.
 ---
 
-# Plush Capability Evidence Audit
+<a id="plush-capability-evidence-audit"></a>
+
+# 能力与证据审计 / Plush Capability Evidence Audit
 
 只读回答“现在做到哪里、还缺什么、能不能使用或交付”。只核对当前问题需要的证据类型，不为简单状态题展开固定层级、全仓扫描或新建第二份台账。
 
@@ -11,13 +13,13 @@ description: 已有证据的只读能力审计（plush-toy-erp），不执行实
 
 ## 按问题选真源
 
-1. 范围或仓库入口不清时，才用 `README.md` 与 `docs/当前真源与交接顺序.md` 定位；能力已明确时直接从 `docs/product/产品能力进度台账.md` 进入对应专题、代码、migration 和测试。
-2. Workflow / ProcessRuntime 问题补读台账聚合能力行和 `docs/architecture/状态工作流事实边界.md`。
-3. 客户状态问题读取对应客户受控资料和当前目标证据；历史 changes、`progress.md`、聊天和截图只作辅助。
+范围或仓库入口不清时，用 `README.md` 与 `docs/当前真源与交接顺序.md` 定位。能力已明确时直接从 `docs/product/产品能力进度台账.md` 下钻。Workflow / ProcessRuntime 问题补读台账聚合能力行和 `docs/architecture/状态工作流事实边界.md`，客户状态回到对应的受控资料和当前目标证据。历史 changes、`progress.md`、聊天和截图只作辅助。
 
 <a id="audit-evidence"></a>
 
 ## 按问题选择证据
+
+<!-- dev-docs:overview -->
 
 | 证据类型 | 什么时候需要 | 典型依据 |
 | --- | --- | --- |
@@ -43,7 +45,7 @@ description: 已有证据的只读能力审计（plush-toy-erp），不执行实
 
 ## 停止条件
 
-- 需要生产凭据、真实写入、migration apply、发布、恢复演练或签收时，核对当前任务已有授权并切 `$plush-operations-governance`；缺少时只暂停对应动作，已授权范围不重复询问。
+- 仅审已有证据时，读完本题所需的已获准材料即可下结论，缺实时证据标为 `not checked`。本轮另有实时核验、运行写入或发布恢复任务及对应授权时，再切 `$plush-operations-governance`。需要客户签收时交给有权确认的业务负责人，并记录实际回执。
 - 需要修业务真源、schema/API/RBAC 时切 `$plush-domain-boundary-governance`；需要补测试时切 `$plush-test-governance`。
 - 无法取得目标或客户证据时准确写 `not checked`，不根据旧记忆或本地绿色补齐。
 
@@ -69,7 +71,7 @@ flowchart LR
   scope --> identity
   identity --> collect
   collect --> compare
-  compare -->|需要补证| collect
+  compare -->|已有且获准补读| collect
 ```
 
 - `scope` [界定问题](#audit-question)
@@ -106,7 +108,8 @@ flowchart LR
 
   classify -->|证据完整| report
   classify -->|存在缺口| gap
-  gap --> handoff
+  gap -->|当前仅审已有证据| report
+  gap -->|本轮另有已授权动作| handoff
   handoff --> report
 ```
 
@@ -121,12 +124,12 @@ flowchart LR
   - 完成标准：下一步具体可执行，不把所有问题都归为继续开发。
   - 失败处理：无法区分时回查唯一真源；不自动访问生产、造数据或变更运行状态。
 - `handoff` [核对下一步](#audit-stop)
-  - 前置条件：已找到需要实现、测试或运维的后续动作。
+  - 前置条件：已找到后续动作，且本轮任务包含该动作并具备相应授权。
   - 具体操作：核对当前授权；业务真源改动交领域治理，补测交测试治理，实时核验、发布或恢复交运行治理。
   - 完成标准：授权内动作有明确入口；未授权动作和客户确认保持待处理。
   - 失败处理：缺少授权只暂停相应动作，保留证据；不以审计结论代替写入或签收授权。
 - `report` [交付结论](#audit-output)
-  - 前置条件：证据、缺口和下一步已核清。
+  - 前置条件：现有证据已核对。必要缺口及其影响可说明。
   - 具体操作：先给结论，再列 current revision、实际检查、未检查项与最小下一步；只有需要比较时才列证据表。
   - 完成标准：读者能区分已实现、已验证、已发布和已验收，来源可回查。
   - 失败处理：发现表述超出证据时修正对应结论，不修改原始历史回执。

@@ -11,7 +11,6 @@ const entries = [
   { key: 'production-execution', path: '/erp/production/progress?display=process' },
   { key: 'production-exceptions', path: '/erp/production/exceptions' },
   { key: 'history', path: '/erp/history' },
-  { key: 'help', path: '/erp/help-center' },
 ]
 const narrowKeys = new Set([
   'global-dashboard', 'task-board', 'business-dashboard', 'customers',

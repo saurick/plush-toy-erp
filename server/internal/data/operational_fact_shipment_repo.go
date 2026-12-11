@@ -1102,6 +1102,13 @@ func (r *operationalFactRepo) shipShipment(
 			return commitShipment(ctx, tx, parent, actorID)
 		}
 		cancelledShippedFact = parent.Status == biz.ShipmentStatusShipped
+		if cancelledShippedFact && parent.SalesOrderID != nil {
+			// Serialize changes to actual shipped quantities with sales delivery
+			// commitment decisions before writing the cancellation timestamp.
+			if err := lockOperationalFactRow(ctx, tx, "sales_orders", *parent.SalesOrderID, biz.ErrShipmentSourceMismatch); err != nil {
+				return nil, err
+			}
+		}
 		if err := validateShipmentCancellationDependencies(ctx, tx, parent.ID); err != nil {
 			return nil, err
 		}

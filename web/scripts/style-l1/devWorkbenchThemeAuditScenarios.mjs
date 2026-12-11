@@ -13,6 +13,7 @@ import { installDeliverySummaryRoute } from './devVersionCenterScenarios.mjs'
 import { createDataPreparationBrowserFixture, installDataPreparationBrowserRoutes } from './devDataPreparationScenarios.mjs'
 
 const graphPath = '/__dev/development-resources?view=relationships'
+const mermaidGraphPath = '/__dev/integration?view=guide&guideMaterials=1'
 const viewport = { width: 1920, height: 1080 }
 
 async function installReadFixtures(page) {
@@ -55,6 +56,7 @@ export function createDevWorkbenchThemeAuditScenarios({ assertNoHorizontalOverfl
               await page.waitForFunction(({ mode, accent }) => document.documentElement.dataset.erpTheme === mode && document.documentElement.dataset.erpAccent === accent, { mode, accent })
               const tags = await page.locator('.erp-dev-accent-tag:visible').count()
               if (tags) await assertPaint(page, '.erp-dev-accent-tag:visible', { color: '--erp-primary-strong', backgroundColor: '--erp-primary-soft' })
+              if (route === graphPath) await assertPaint(page, '[data-project-graph-classification]', { color: '--erp-primary-strong', backgroundColor: '--erp-primary-soft' })
               if (route === '/__dev/customer-config?view=assets') {
                 await assertPaint(page, '.erp-dev-customer-brand-mark', { backgroundColor: '--erp-primary', color: '--erp-on-accent' })
               }
@@ -72,27 +74,27 @@ export function createDevWorkbenchThemeAuditScenarios({ assertNoHorizontalOverfl
     },
     {
       name: 'dev-workbench-mermaid-accent',
-      path: graphPath,
+      path: mermaidGraphPath,
       viewport,
       deviceScaleFactor: 2,
+      beforeNavigate: installIntegrationWorkspaceMock,
       verify: async (page) => {
         const evidence = []
         for (const mode of ['light', 'dark']) {
           for (const accent of Object.keys(ERP_ACCENTS)) {
             await selectAppearance(page, mode, accent)
-            const diagram = `[data-mermaid-status="rendered"][data-mermaid-theme="${mode}"][data-mermaid-accent="${accent}"]`
+            const diagram = `[data-mermaid-status="rendered"][data-mermaid-theme="${mode}"][data-mermaid-accent="${accent}"][data-mermaid-detailed="true"]`
             await page.locator(diagram).waitFor()
             await assertPaint(page, `${diagram} g.node .label-container`, { stroke: '--erp-text-muted' })
             const labels = await assertMermaidEdgeLabelContrast(page.locator(diagram), assert)
             evidence.push({ mode, accent, labels: labels.length, minimumContrast: Math.min(...labels.map(({ ratio }) => ratio)) })
-            await assertPaint(page, '[data-project-graph-classification]', { color: '--erp-primary-strong', backgroundColor: '--erp-primary-soft' })
             if (accent === 'blue') await page.screenshot({ path: `${outputDir}/mermaid-label-${mode}.png` })
           }
         }
         await page.getByRole('button', { name: '全屏查看项目关系图', exact: true }).click()
         await page.locator('.erp-markdown-mermaid--fullscreen').waitFor()
         await assertPaint(page, '.erp-markdown-mermaid--fullscreen g.node .label-container', { stroke: '--erp-text-muted' })
-        const viewer = page.locator('.erp-markdown-mermaid')
+        const viewer = page.locator('.erp-dev-integration__graph .erp-markdown-mermaid')
         await assertMermaidEdgeLabelContrast(viewer, assert)
         await switchMermaidLayout(page, viewer, assert)
         await assertMermaidEdgeLabelContrast(viewer, assert)

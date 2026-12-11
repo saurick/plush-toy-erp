@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react'
 import { Navigate, useLocation, useNavigationType } from 'react-router-dom'
-import { canonicalBusinessPath, mobileBusinessPath, mobileBusinessRole } from '../utils/businessTaskRoute.mjs'
+import { mobileBusinessPath, mobileBusinessRole } from '../utils/businessTaskRoute.mjs'
 import { workflowTaskNavigationState } from '../utils/workflowTaskNavigation.mjs'
 
 export default function MobileNavigationBoundary({ children }) {
@@ -30,13 +30,13 @@ export default function MobileNavigationBoundary({ children }) {
   }, [desktopLogin, isLoginRoute, location, mobileRole])
 
   // Keep ordinary links, redirects and browser history within the phone flow.
-  const phoneDocument = mobileRole && location.pathname.includes('/handle/') && canonicalBusinessPath(location.pathname) !== '/erp/help-center'
+  const phoneDocument = mobileRole && location.pathname.includes('/handle/')
   if (phoneDocument || (!desktopLogin && mobileRoleRef.current && /^\/erp(?:\/|$)/u.test(location.pathname))) {
     const role = mobileRole || mobileRoleRef.current
     const mapped = mobileBusinessPath(`${location.pathname}${location.search}${location.hash}`, role)
     const mappedPath = mapped.split(/[?#]/u)[0]
-    const target = canonicalBusinessPath(mappedPath) === '/erp/help-center' || mappedPath === `/m/${role}/tasks`
-      ? mapped : `/m/${role}/tasks`
+    const tasksPath = `/m/${role}/tasks`
+    const target = mappedPath === tasksPath ? mapped : tasksPath
     return <Navigate replace to={target} state={workflowTaskNavigationState(location.state, location.state?.workflowTaskNavigation || taskNavigationRef.current, target)} />
   }
 

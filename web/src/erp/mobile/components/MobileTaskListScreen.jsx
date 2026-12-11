@@ -9,7 +9,6 @@ import {
   KeyOutlined,
   InboxOutlined,
   LogoutOutlined,
-  QuestionCircleOutlined,
   ReloadOutlined,
   RightOutlined,
   SafetyCertificateOutlined,
@@ -77,7 +76,6 @@ import {
 } from '../utils/mobileRoleTaskModel.mjs'
 
 import WorkflowTaskCalendar from '../../components/workflow/WorkflowTaskCalendar.jsx'
-import useBusinessNavigate from '../../hooks/useBusinessNavigate.js'
 
 const MOBILE_MAIN_TAB_ITEMS = [
   { key: 'tasks', label: '任务管理', Icon: InboxOutlined },
@@ -168,7 +166,6 @@ export default function MobileTaskListScreen({
   visibleListLimitsByKey,
   setVisibleListLimitsByKey,
 }) {
-  const navigate = useBusinessNavigate()
   const navigationId = useId()
   const navigationCounts = useMobileNavigationCounts({
     adminProfile,
@@ -723,23 +720,6 @@ export default function MobileTaskListScreen({
         <section className="mobile-mine-card">
           <h2>入口与安全</h2>
           <div className="mobile-mine-actions">
-            <button
-              type="button"
-              className="mobile-mine-action"
-              onClick={() => navigate('/erp/help-center', {
-                state: { mobileRoleTasksReturn: {
-                  adminID: adminProfile?.id,
-                  returnListState: {
-                    ...Object.fromEntries(Object.entries(window.history.state || {}).filter(([key]) => key.startsWith('mobileRoleTasks'))),
-                    mobileRoleTasksScrollTop: Number(scrollContainerRef.current?.scrollTop || 0),
-                  },
-                } },
-              })}
-            >
-              <QuestionCircleOutlined aria-hidden="true" />
-              <span>帮助与手册</span>
-              <RightOutlined aria-hidden="true" />
-            </button>
             <button
               type="button"
               className="mobile-mine-action"

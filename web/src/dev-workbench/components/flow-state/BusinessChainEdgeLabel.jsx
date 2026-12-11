@@ -105,7 +105,11 @@ export function positionBusinessChainEdgeLabels(surface, routes, options = {}) {
     obstacles.push(placed)
     return true
   }
-  const deferred = measured.filter(([label, text]) => !place(label, text, true))
-  // Reserve inline positions before placing callouts, independent of zoom.
-  for (const [label, text] of deferred) place(label, text, false)
+  const contextual = ([label]) => label.closest('[data-contextual-label]') !== null
+  // Reserve positions for the labels that persist on the map before placing
+  // explanatory text that appears while inspecting a relation.
+  for (const group of [measured.filter((item) => !contextual(item)), measured.filter(contextual)]) {
+    const deferred = group.filter(([label, text]) => !place(label, text, true))
+    for (const [label, text] of deferred) place(label, text, false)
+  }
 }

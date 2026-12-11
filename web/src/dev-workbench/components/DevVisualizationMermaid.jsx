@@ -19,8 +19,8 @@ export default function DevVisualizationMermaid(props) {
 
   return (
     <div ref={surface}>
-      <MermaidDiagram {...props} showSourceOnError={false} nativeSize={compact} startAtNativeSize={compact} preserveReadingZoom />
-      {compact ? <p>图内可以滑动查看。需要总览时，可选「适应全图」。</p> : null}
+      <MermaidDiagram {...props} showSourceOnError={false} nativeSize={compact} preserveReadingZoom />
+      {compact ? <p>可放大或选「适配宽度」查看细节。</p> : null}
     </div>
   )
 }

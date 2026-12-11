@@ -989,6 +989,13 @@ export function createBusinessFormPagesScenarios(deps) {
           } else {
             deps.assert(layout.top[1] > layout.top[0], '窄屏生产字段自然换行')
           }
+          const routeHelp = first.getByRole('button', { name: '查看生产路线说明', exact: true })
+          await routeHelp.click()
+          const routeSteps = page.getByRole('list', { name: '生产路线工序顺序' })
+          await routeSteps.waitFor()
+          deps.assert.deepEqual(await routeSteps.locator('strong').allTextContents(), ['布料加工', '车缝', '手工', '包装'])
+          await page.keyboard.press('Escape')
+          await routeSteps.waitFor({ state: 'hidden' })
           const note = first.getByLabel('明细备注', { exact: true })
           await note.fill(
             '第一行生产要求\n第二行生产要求\n第三行生产要求\n第四行生产要求\n第五行生产要求'

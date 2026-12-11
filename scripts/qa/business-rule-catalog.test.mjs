@@ -65,7 +65,7 @@ test("critical rules resolve to real named tests in the existing gate partitions
 
 test("rule diagrams stay identical in the strategy and workbench", () => {
   const strategy = readFileSync(
-    path.join(root, "docs/product/自动化测试策略.md"),
+    path.join(root, "docs/engineering/testing/自动化测试策略.md"),
     "utf8",
   );
   for (const diagram of Object.values(BUSINESS_RULE_DIAGRAMS)) {

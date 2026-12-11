@@ -230,9 +230,8 @@ export default function DevVerificationEvidence({ compact = false, targetsOnly =
   )
   return (
     <WorkbenchSection
-      flat={targetsOnly}
       className="erp-dev-verification-evidence"
-      title={targetsOnly ? undefined : '服务器测试与交付证据'}
+      title={targetsOnly ? '环境读回' : '服务器测试与交付证据'}
       aria-label="服务器测试与交付证据"
       aria-busy={loading}
       tools={targetsOnly ? undefined : refresh}
@@ -265,6 +264,7 @@ export default function DevVerificationEvidence({ compact = false, targetsOnly =
           }
         />
       ) : null}
+      {details}
       {targetsOnly ? (
         <DevDeploymentTopology
           target={topology.target}
@@ -284,7 +284,6 @@ export default function DevVerificationEvidence({ compact = false, targetsOnly =
           )}
         />
       ) : null}
-      {details}
     </WorkbenchSection>
   )
 }

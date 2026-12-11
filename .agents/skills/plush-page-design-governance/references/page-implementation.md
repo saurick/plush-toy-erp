@@ -2,13 +2,21 @@
 
 布局、主题、表单、键盘行为或运行交互变化时读取。代码块以当前任务仓库根为工作目录；仅选择受影响场景。
 
-DEV 工作台沿用 `docs/product/自动化测试策略.md` 的浅色桌面 smoke：核对受影响页面的渲染、关键交互和页面级横向溢出；不增加暗色、移动端、通用键盘流程或每次成功截图门禁。业务岗位移动端的既有合同保持有效。
+<!-- dev-docs:overview -->
+
+| 改动 | 应看到的结果 |
+| --- | --- |
+| 布局、主题与密度 | 关键内容清楚可见，长文本或窄窗口不越界 |
+| 表单、选择与导航 | 操作、焦点、切换和返回保持同一任务上下文 |
+| 验收交互和边界 | 在实际受影响入口读回成功、失败及恢复 |
+
+DEV 工作台沿用 `docs/engineering/testing/自动化测试策略.md` 的浅色桌面 smoke：核对受影响页面的渲染、关键交互和页面级横向溢出；不增加暗色、移动端、通用键盘流程或每次成功截图门禁。业务岗位移动端的既有合同保持有效。
 
 <a id="workbench-patterns"></a>
 
 ## 工作台页面组合 / Workbench Patterns
 
-1. 写出本页的使用任务、判断和下一步，按[工作台页面组合](../../../../docs/product/ui-design/交互设计说明.md#workbench-patterns)选择目录与检索、执行与诊断、结果与核验或阅读与关系。打开对应的真实示例，核对受影响页面和既有有效能力。
+1. 写出本页的使用任务、判断和下一步，按[工作台页面组合](../../../../docs/design/ui-design/交互设计说明.md#workbench-patterns)选择目录与检索、执行与诊断、结果与核验或阅读与关系。打开对应的真实示例，核对受影响页面和既有有效能力。
 2. 查看 `web/src/dev-workbench/components/WorkbenchPattern.jsx` 和该类型已有消费者，复用组合并连接当前页面数据及动作。通用能力不足时扩展共享组合，领域逻辑留在原页。不创建平行主题、第二套状态判定或以继续叠 CSS 代替父子布局修复。
 3. 核对默认范围、结果 / 阻断、下一步是否容易找到，删除重复说明和空壳，再处理间距。详细尺度与状态规则只在正式设计维护，不复制到 Skill。
 4. 按改动运行实际使用页面的浏览器场景，新消费者同步 `scripts/qa/affected.mjs` 的定向映射。完成实际任务路径，并按正式设计核对延迟、刷新失败保留、范围切换、历史恢复、长文本与桌面收缩。涉及独立模式时按[制品浏览器验收](../../../../server/deploy/workbench/README.md#artifact-browser-acceptance)验证实际构建产物。静态检查和布局测量作为辅助证据，交付说明实际验证范围。
@@ -18,13 +26,13 @@ DEV 工作台沿用 `docs/product/自动化测试策略.md` 的浅色桌面 smok
 ## 流程探索走线核对 / Flow Explorer Routing
 
 1. 打开实际流程探索，按[画布与恢复规则](../../../../docs/engineering/研发效能工作台设计.md#business-chain-design-draft)核对生效的目录、默认显示层和已保存偏好。链路级交接核对登记的两端与条件，步骤级走线核对原始路径。
-2. 按[走线与标注规范](../../../../docs/engineering/可视化表达规范.md#flow-explorer-routing)比较同一范围、粒度、布局和方向的原始路径及交叉。区分走线的几何改善和画面上的交叉断口，同时量走线长度并检查箭头、短条件和人工坐标。检查同侧接线时，分别核对两条原始路径的末段、箭头落点和交叉。
+2. 按[走线与标注规范](../../../../docs/design/可视化表达规范.md#flow-explorer-routing)比较同一范围、粒度、布局和方向的原始路径及交叉。区分走线的几何改善和画面上的交叉断口，同时量走线长度并检查箭头、短条件和人工坐标。检查同侧接线时，分别核对两条原始路径的末段、箭头落点和交叉。
 3. 在全图和受影响的单链实测按需展开、一键显示全部、节点直接关系、返回与导出。回归复用 `dev-flow-explorer-*` 场景，按实际影响覆盖另一方向、紧凑视口、主题及编辑草稿。
 
 ## Implement with the existing design system.
    - 样式修改先按[共享控件样式边界](../../../../docs/engineering/前端实现与交互约定.md#共享控件样式边界--shared-control-style-boundary)定位全局基线、属性维护文件、模块布局和 portal 根。按属性检索所有写入位置，核对实际命中规则；删除竞争声明后修改唯一维护位置，不把“新增覆盖且截图正常”当作治理完成。
    - 修改共用控件时区分外框、真实输入、选中值、浮层选项与多行组件。只读/禁用、表格位置和导入长值属于状态组合，不能成为跳过高度/溢出断言的理由；模块尺寸差异使用已有组件规格或共享层消费的变量。全局治理才扩大到全仓扫描，普通修复按影响面处理。
-   - 下拉已选值或多列明细显示不全时，按[长值与多列合同](../../../../docs/product/ui-design/交互设计说明.md#select-overflow)区分名称与必要业务编号，复用 `AppSelect` 的结构化名称展示和共享明细滚动。选中后以名称为主，详细识别信息保留在候选项，不另加编码行、页内 tooltip 或复制表单。核对普通字段、筛选与多选、可编辑及锁定长值、清空／替换残值、窄区域和列增长；工作台 `control=select-overflow` 与 `selectOverflowScenarios.mjs` 是当前演示与回归入口。
+   - 下拉已选值或多列明细显示不全时，按[长值与多列合同](../../../../docs/design/ui-design/交互设计说明.md#select-overflow)区分名称与必要业务编号，复用 `AppSelect` 的结构化名称展示和共享明细滚动。选中后以名称为主，详细识别信息保留在候选项，不另加编码行、页内 tooltip 或复制表单。核对普通字段、筛选与多选、可编辑及锁定长值、清空／替换残值、窄区域和列增长；工作台 `control=select-overflow` 与 `selectOverflowScenarios.mjs` 是当前演示与回归入口。
    - Reuse current page shells, shared business-page components, theme tokens, CSS variables, and existing interaction patterns before adding new abstractions.
    - Keep the themes actually supported by the changed page readable. Printing/PDF previews remain fixed light unless a separate design explicitly changes screen preview behavior.
    - 新增或调整页面、表格及自定义组件时，按[全局外观合同](../../../../docs/engineering/前端实现与交互约定.md#主题模式--theme-mode)核对本次涉及的主题、密度、表格线条等偏好在组件及实际调用页面生效；专用版式的例外沿用正式合同，并按影响验证切换、恢复和响应式行为。
@@ -53,14 +61,14 @@ DEV 工作台沿用 `docs/product/自动化测试策略.md` 的浅色桌面 smok
    - For visible layout or interaction changes, verify the exact changed state and relevant boundaries in the real browser. Use named screenshots or Playwright artifacts for visual review or failure diagnosis; fix and recheck affected states when they expose a product defect.
    - Select visual evidence by state and risk rather than screenshot count. Cover default, changed interaction, recovery, relevant boundary and affected adjacent geometry; add print/PDF, mobile/dark or editor states only when touched. Reuse unchanged evidence for the same candidate.
    - Check DOM/box metrics for layout-sensitive changes: bounding boxes, overflow, scrollWidth/clientWidth, offsetHeight/clientHeight/scrollHeight, wrapping, and neighboring overlap.
-   - 变更组件样例的[检查项标注](../../../../docs/product/ui-design/交互设计说明.md#sample-usage-annotation)时，同时核对裁剪祖先、相邻元素与浮层的实际绘制。用稳定画面的像素或仅隐藏标注笔画的截图差分证明各边可见，保留正常键盘焦点。长目标从可滚动的两端核对。至少保留一条 computed style 正常、实际笔画被裁或被盖时仍会失败的浏览器回归。
+   - 变更组件样例的[检查项标注](../../../../docs/design/ui-design/交互设计说明.md#sample-usage-annotation)时，同时核对裁剪祖先、相邻元素与浮层的实际绘制。用稳定画面的像素或仅隐藏标注笔画的截图差分证明各边可见，保留正常键盘焦点。长目标从可滚动的两端核对。至少保留一条 computed style 正常、实际笔画被裁或被盖时仍会失败的浏览器回归。
    - Include long text, many tags, and wide numbers when the changed area can receive variable data. Add mobile or dark cases only when the page supports them and the change affects them.
    - Treat anti-aliasing, subpixel, font-rendering, or screenshot compression differences as rendering noise unless readability, geometry, interaction, or print output changes. Treat overlap, clipping, wrong focus, wrong row/cell selection, stale artifacts, missing text, or misleading business UI as product defects.
    - For field chain changes, validate relevant stale/missing value paths: new value replaces old value, source switching clears or replaces old values, missing truth is not fabricated, snapshot gaps fall back only by documented rules, and historical records do not display incorrect values.
    - For interactive controls, validate focus, keyboard, disabled/loading, and accessible-name behavior in the changed surface.
    - 改动涉及固定底栏、吸顶区域或表单滚动时，在受影响的窄视口用 `Tab` 和 `Shift+Tab` 实测，确认当前控件及焦点标记在滚动后仍清楚可见。
-   - 下拉浮层位置或宽度变化时，按[候选宽度与展开合同](../../../../docs/product/ui-design/交互设计说明.md#select-overflow)选测。记录打开前的触发框和邻区，从浮层首个可见帧到稳定逐帧核对位置、尺寸和展开方向；即使最终归位也要捕捉中途跳动。涉及异步候选时，核对慢响应、取消后不再展开、失败后重试。通过 affected 查当前相关浏览器场景。
-   - 默认列或列配置变化时，按[列设置合同](../../../../docs/product/ui-design/交互设计说明.md#3-列设置选择保存恢复)同时核对新默认、旧配置缺列、已保存的列序和显隐。字段权限优先；按影响检查详情、导出与列表个人偏好的边界。
+   - 下拉浮层位置或宽度变化时，按[候选宽度与展开合同](../../../../docs/design/ui-design/交互设计说明.md#select-overflow)选测。记录打开前的触发框和邻区，从浮层首个可见帧到稳定逐帧核对位置、尺寸和展开方向；即使最终归位也要捕捉中途跳动。涉及异步候选时，核对慢响应、取消后不再展开、失败后重试。通过 affected 查当前相关浏览器场景。
+   - 默认列或列配置变化时，按[列设置合同](../../../../docs/design/ui-design/交互设计说明.md#3-列设置选择保存恢复)同时核对新默认、旧配置缺列、已保存的列序和显隐。字段权限优先；按影响检查详情、导出与列表个人偏好的边界。
    - For changed tabs or view switches, verify at least one real intermediate indicator position, stable tab-strip box metrics before/after switching, the final active state, and zero-duration behavior under reduced motion. A computed transition declaration alone is not evidence because a remounted indicator can still jump directly to its destination.
    - 页签、分段和筛选切换的稳定性须在实际调用页面逐帧核对。同一视口且可见内容相同时，导航、搜索和相邻操作的节点、位置及尺寸保持稳定（允许 1 CSS px 舍入差异），选中状态不得回跳。覆盖全部到少量结果、空结果、清除及往返切换，核对数量、重置按钮、选中字重、滚动条与换行的影响。稳定占位或现有组件能解决时不增加延迟、局部动效参数或整页最小高度。结果内容可自然增减，目录列宽保持稳定。反复出现的抖动补到对应页面浏览器回归，以实际切换过程检验节点和几何。
    - 筛选内容宽度变化时，按[工具栏布局合同](../../../../docs/engineering/前端实现与交互约定.md#search-filter-toolbar)核对自然伸缩。选实际可达的多位数字和长标签，分别测宽区、刚好能同排及需要换行的容器。同排量最后一个可见按钮到搜索框外缘，并核对搜索框右缘及固定操作位置。换行核对实际占宽和裁切，恢复后复量相邻间距。

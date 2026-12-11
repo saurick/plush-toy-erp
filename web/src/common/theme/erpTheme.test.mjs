@@ -39,6 +39,7 @@ const savedAppearance = {
   density: 'standard',
   tableLines: 'simple',
   formDisplay: 'all',
+  listOperationLayout: 'top',
 }
 const profile = (id, appearance = savedAppearance) => ({
   user_id: id,
@@ -165,6 +166,7 @@ test('appearance: unsaved accounts use compact grid and saved accounts retain st
       density: 'compact',
       tableLines: 'grid',
       formDisplay: 'all',
+      listOperationLayout: 'top',
     }
     assert.deepEqual(runtime.theme.appearance, newDefault)
     await settle(() => signIn(1, {}))
@@ -177,6 +179,7 @@ test('appearance: unsaved accounts use compact grid and saved accounts retain st
       density: 'standard',
       tableLines: 'simple',
       formDisplay: 'all',
+      listOperationLayout: 'top',
     })
     assert.equal(document.documentElement.dataset.erpDensity, 'standard')
     assert.equal(document.documentElement.dataset.erpTableLines, 'simple')
@@ -195,15 +198,15 @@ test('appearance: unsaved accounts use compact grid and saved accounts retain st
 test('appearance: workbench preferences never inherit or update ERP guest and account preferences', async () => {
   localStorage.clear()
   localStorage.setItem('plush_erp_theme_mode', 'dark')
-  const guest = JSON.stringify({ accent: 'orange', density: 'standard', tableLines: 'simple', formDisplay: 'all' })
+  const guest = JSON.stringify({ accent: 'orange', density: 'standard', tableLines: 'simple', formDisplay: 'all', listOperationLayout: 'top' })
   localStorage.setItem('plush_erp_appearance', guest)
   signIn(1, { ...savedAppearance, accent: 'pink' })
   const accountBefore = getAuthMeta(AUTH_SCOPE.ADMIN, 'erp_preferences')
   const runtime = await mount({ browserStorageKey: WORKBENCH_APPEARANCE_STORAGE_KEY })
-  const chosen = { theme_mode: 'light', accent: 'teal', density: 'standard', tableLines: 'simple', formDisplay: 'all' }
+  const chosen = { theme_mode: 'light', accent: 'teal', density: 'standard', tableLines: 'simple', formDisplay: 'all', listOperationLayout: 'top' }
   try {
     assert.equal(runtime.theme.themeMode, 'system')
-    assert.deepEqual(runtime.theme.appearance, { accent: 'blue', density: 'compact', tableLines: 'grid', formDisplay: 'all' })
+    assert.deepEqual(runtime.theme.appearance, { accent: 'blue', density: 'compact', tableLines: 'grid', formDisplay: 'all', listOperationLayout: 'top' })
     await settle(() => runtime.theme.setThemeMode(chosen.theme_mode))
     await settle(() => runtime.theme.setAppearance(chosen))
     assert.deepEqual(JSON.parse(localStorage.getItem(WORKBENCH_APPEARANCE_STORAGE_KEY)), chosen)
@@ -224,7 +227,7 @@ test('appearance: workbench preferences never inherit or update ERP guest and ac
   const restored = await mount({ browserStorageKey: WORKBENCH_APPEARANCE_STORAGE_KEY })
   try {
     assert.equal(restored.theme.themeMode, chosen.theme_mode)
-    assert.deepEqual(restored.theme.appearance, { accent: 'teal', density: 'standard', tableLines: 'simple', formDisplay: 'all' })
+    assert.deepEqual(restored.theme.appearance, { accent: 'teal', density: 'standard', tableLines: 'simple', formDisplay: 'all', listOperationLayout: 'top' })
     assert.equal(restored.requests.length, 0)
   } finally {
     await restored.close()
@@ -235,7 +238,7 @@ test('appearance: workbench storage synchronization accepts only its own namespa
   localStorage.clear()
   signIn(1)
   const runtime = await mount({ browserStorageKey: WORKBENCH_APPEARANCE_STORAGE_KEY })
-  const chosen = { theme_mode: 'dark', accent: 'purple', density: 'standard', tableLines: 'simple', formDisplay: 'all' }
+  const chosen = { theme_mode: 'dark', accent: 'purple', density: 'standard', tableLines: 'simple', formDisplay: 'all', listOperationLayout: 'top' }
   const storageEvent = (key) => window.dispatchEvent(new window.StorageEvent('storage', { key }))
   try {
     localStorage.setItem(WORKBENCH_APPEARANCE_STORAGE_KEY, JSON.stringify(chosen))
@@ -248,7 +251,7 @@ test('appearance: workbench storage synchronization accepts only its own namespa
     localStorage.removeItem(WORKBENCH_APPEARANCE_STORAGE_KEY)
     await settle(() => storageEvent(WORKBENCH_APPEARANCE_STORAGE_KEY))
     assert.equal(runtime.theme.themeMode, 'system')
-    assert.deepEqual(runtime.theme.appearance, { accent: 'blue', density: 'compact', tableLines: 'grid', formDisplay: 'all' })
+    assert.deepEqual(runtime.theme.appearance, { accent: 'blue', density: 'compact', tableLines: 'grid', formDisplay: 'all', listOperationLayout: 'top' })
     assert.equal(runtime.requests.length, 0)
   } finally {
     await runtime.close()
@@ -262,7 +265,7 @@ test('appearance: invalid workbench storage uses defaults without reading the ER
   const runtime = await mount({ browserStorageKey: WORKBENCH_APPEARANCE_STORAGE_KEY })
   try {
     assert.equal(runtime.theme.themeMode, 'system')
-    assert.deepEqual(runtime.theme.appearance, { accent: 'blue', density: 'compact', tableLines: 'grid', formDisplay: 'all' })
+    assert.deepEqual(runtime.theme.appearance, { accent: 'blue', density: 'compact', tableLines: 'grid', formDisplay: 'all', listOperationLayout: 'top' })
     assert.equal(runtime.requests.length, 0)
   } finally {
     await runtime.close()
@@ -305,7 +308,7 @@ test('appearance: failed local saves retain the selection and recover through th
 test('appearance: switching to browser preferences isolates pending ERP responses and restores each scope', async () => {
   localStorage.clear()
   signIn(1, { ...savedAppearance, accent: 'pink' })
-  const chosen = { theme_mode: 'dark', accent: 'teal', density: 'compact', tableLines: 'grid', formDisplay: 'all' }
+  const chosen = { theme_mode: 'dark', accent: 'teal', density: 'compact', tableLines: 'grid', formDisplay: 'all', listOperationLayout: 'top' }
   localStorage.setItem(WORKBENCH_APPEARANCE_STORAGE_KEY, JSON.stringify(chosen))
   const runtime = await mount()
   try {
@@ -339,6 +342,7 @@ test('appearance: logout retains the last theme locally and login restores each 
         density: 'compact',
         tableLines: 'grid',
         formDisplay: 'all',
+        listOperationLayout: 'top',
       })
     )
     assert.equal(runtime.requests.length, 0)
@@ -348,6 +352,7 @@ test('appearance: logout retains the last theme locally and login restores each 
       density: 'standard',
       tableLines: 'simple',
       formDisplay: 'all',
+      listOperationLayout: 'top',
     })
     assert.equal(runtime.theme.themeMode, 'dark')
     await settle(() => logout())
@@ -356,6 +361,7 @@ test('appearance: logout retains the last theme locally and login restores each 
       density: 'compact',
       tableLines: 'grid',
       formDisplay: 'all',
+      listOperationLayout: 'top',
     })
     assert.equal(runtime.theme.themeMode, 'dark')
     assert.equal(getToken(AUTH_SCOPE.ADMIN), '')
@@ -366,6 +372,7 @@ test('appearance: logout retains the last theme locally and login restores each 
       density: 'compact',
       tableLines: 'grid',
       formDisplay: 'all',
+      listOperationLayout: 'top',
     })
     await runtime.close()
     runtime = await mount()
@@ -380,6 +387,7 @@ test('appearance: logout retains the last theme locally and login restores each 
       density: 'standard',
       tableLines: 'simple',
       formDisplay: 'all',
+      listOperationLayout: 'top',
     })
     assert.equal(runtime.theme.themeMode, 'system')
     await settle(() => logout())
@@ -480,6 +488,7 @@ test('appearance: rapid edits serialize changed fields and preserve independentl
         density: 'compact',
         tableLines: 'grid',
         formDisplay: 'all',
+        listOperationLayout: 'top',
       })
     )
     const saved = getAuthMeta(AUTH_SCOPE.ADMIN, 'erp_preferences')
@@ -591,6 +600,7 @@ test('appearance: a fresh browser cache restores server defaults and saved choic
       density: 'standard',
       tableLines: 'grid',
       formDisplay: 'all',
+      listOperationLayout: 'top',
     })
     assert.equal(
       document.documentElement.style.getPropertyValue('--erp-accent'),

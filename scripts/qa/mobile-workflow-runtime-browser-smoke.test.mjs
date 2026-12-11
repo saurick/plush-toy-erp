@@ -1060,7 +1060,7 @@ test("mobile workflow runtime browser smoke docs keep no-write and report bounda
   );
   assert.match(webReadme, /scripts\/qa\/README\.md/u, "web README must route detailed smoke instructions to QA");
   const testStrategyDoc = await readFile(
-    path.join(repoRoot, "docs/product/自动化测试策略.md"),
+    path.join(repoRoot, "docs/engineering/testing/自动化测试策略.md"),
     "utf8",
   );
   for (const [source, context] of [

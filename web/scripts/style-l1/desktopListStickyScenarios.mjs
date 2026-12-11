@@ -34,7 +34,6 @@ const extraViews = [
   { key: 'permission-page-access', path: '/erp/system/permissions?tab=navigation', tab: '页面访问' },
   { key: 'permission-role-impact', path: '/erp/system/permissions?tab=navigation', tab: '页面访问', impact: true },
   { key: 'history', path: '/erp/history' },
-  { key: 'help', path: '/erp/help-center' },
   { key: 'task-exceptions', path: '/erp/task-board?view=exceptions', readySelector: '.workflow-exceptions__overview' },
 ]
 

@@ -24,11 +24,13 @@ func TestSeedBuiltinRBACPrunesStaleBuiltinPermissions(t *testing.T) {
 		`INSERT INTO permissions (id, permission_key, name, module, action, resource, builtin) VALUES
 			(1, 'stale.feature.delete', '删除失效功能', 'stale', 'delete', 'stale.feature', true),
 			(2, 'erp.help_center.read', '查看帮助中心', 'erp', 'read', 'erp.help_center', true),
-			(3, 'custom.local.debug', '本地自定义调试', 'custom', 'read', 'custom.local', false)`,
+			(3, 'custom.local.debug', '本地自定义调试', 'custom', 'read', 'custom.local', false),
+			(4, 'help.business.edit', '编辑业务手册企业补充', 'help', 'edit', 'business', true)`,
 		`INSERT INTO role_permissions (role_id, permission_id) VALUES
 			(9001, 1),
 			(9001, 2),
-			(9001, 3)`,
+			(9001, 3),
+			(9001, 4)`,
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("exec stmt failed: %v\n%s", err, stmt)
@@ -41,11 +43,13 @@ func TestSeedBuiltinRBACPrunesStaleBuiltinPermissions(t *testing.T) {
 
 	assertPermissionRowCount(t, ctx, db, "stale.feature.delete", 0)
 	assertPermissionRowCount(t, ctx, db, "erp.help_center.read", 0)
+	assertPermissionRowCount(t, ctx, db, "help.business.edit", 0)
 	assertPermissionRowCount(t, ctx, db, "custom.local.debug", 1)
 	assertPermissionRowCount(t, ctx, db, biz.PermissionERPWorkbenchRead, 1)
 	assertPermissionBindingCount(t, ctx, db, 1, 0)
 	assertPermissionBindingCount(t, ctx, db, 2, 0)
 	assertPermissionBindingCount(t, ctx, db, 3, 1)
+	assertPermissionBindingCount(t, ctx, db, 4, 0)
 }
 
 func TestListPermissionsHidesRowsOutsideRBACSource(t *testing.T) {

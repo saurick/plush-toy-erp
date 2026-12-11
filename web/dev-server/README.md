@@ -6,6 +6,8 @@
 
 ### 开发入口与客户配置
 
+<!-- dev-docs:overview -->
+
 | 模块 | 职责 |
 | --- | --- |
 | `devWorkbenchPlugins.mjs` | 聚合 development-serve 插件，供 `web/vite.shared.mjs` 单点注册 |
@@ -75,7 +77,9 @@
 
 ### 迁移准备与失败恢复
 
+- 迁移计划先对存量执行一次只读审计，再生成预览。审计通过后独立留证，之后的预览失败仍能查到同一次审计结果。原库执行前按停写后的状态重新检查。
 - `devDatabaseMigrationRuntime.mjs` 的 source identity 包含迁移 Bridge、高层 CLI 与安全真源；路径或内容变化后，既有迁移 plan 必须失效并重新准备，不保留旧路径兼容。execute 在 apply 前还必须重新验证 operation 绑定的备份文件身份。
+- `GET /__dev/api/database-migration/summary` 在有待确认操作时用公开操作编号返回 `readyPlan`。它通过当前候选指纹和登记目标状态判断有效、失效或待核对。候选待核对时要先刷新读取，完成的确认仍须经过执行前的服务端复核。操作记录可用公开编号定位，Codex 交接只复制白名单字段及只读查证路径。
 - 数据库迁移准备先检查能力而非绑定操作系统或桌面产品：固定需要兼容 `docker` CLI/socket 的容器运行环境、Atlas v1.3.0、PostgreSQL 18 客户端及备份恢复基础命令。Docker Engine、Docker Desktop、Colima、Rancher Desktop、OrbStack 或提供兼容入口的 Podman 均可；环境不完整时不得先停止后端。
 - 待迁移时，旧后端的健康状态只证明旧版本可用，不阻断重新准备，也不解除恢复模式。工具检查失败直接显示在升级页；核对 Vite 进程实际使用的 `atlas version`，不能以另一个终端临时修改的 PATH 代替。修改开发服务模块后须重新启动对应前端进程，再核对接口返回。
 - 执行阶段包含停写、备份与正式迁移。失败回执保存 `readback.applyStarted` 和 `readback.noWritesProven`，页面和 CLI 据此区分未写库与结果未知；不能仅凭 `applying` 状态或错误码推断原库已写入。结果未知保留阻断，不自动重试。
@@ -119,7 +123,7 @@ DEV 桥接共用 `devServerSecurity.mjs` 的 loopback / same-origin 校验和有
 
 项目 Skill 使用固定 `GET /__dev/api/project-skills`，只读取当前仓库 `.agents/skills/`，不接受查询参数、请求体或写方法。
 
-`devProjectSkillsPlugin.mjs` 复用 `skill-health.mjs` 的 validator 和 metadata parser，返回名称、适用范围、摘要、正文路径以及带时间的结构诊断；引用有效性仍由同一 validator 检查，不另行提取引用清单或把正文提及的 Skill 生成导航。只在打开页面或显式刷新时检查，不执行 Skill、命令或业务写入，也不采集会话、调用次数或全局 Skill。
+`devProjectSkillsPlugin.mjs` 复用 `skill-health.mjs` 检查目录、元数据及引用，结果在 `health`。打开页面或显式刷新时同次解析各 Skill 原文的流程专题，返回 `flowHealth` 汇总及每个专题的 `check`，包含节点数、连线数、可达数及来源错误。路径推演和完整图消费这份结果，条件选择只更新本地阅读位置，读取服务只访问登记在当前仓库的项目 Skill。
 
 源文件继续在仓库维护，正文阅读复用项目文档查看器。
 

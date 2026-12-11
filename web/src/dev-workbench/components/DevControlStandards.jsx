@@ -2,10 +2,14 @@ import React, { Suspense, cloneElement, useCallback, useContext, useId, useLayou
 import { Button, ConfigProvider, Typography } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import { Link, useLocation, useNavigationType, useSearchParams, useSubmit } from 'react-router-dom'
+import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SlidingTabs from '@/common/components/navigation/SlidingTabs'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
+import WorkflowTaskStepNavigation, { workflowTaskStepPanelId } from '@/erp/components/workflow/WorkflowTaskStepNavigation.jsx'
+import { getWorkflowTaskActionStepAvailability, WORKFLOW_TASK_ACTION_STEPS } from '@/erp/utils/workflowTaskActionFlow.mjs'
+import { WORKFLOW_TASK_RECEIPT_OUTCOMES } from '@/erp/utils/workflowTaskReceipt.mjs'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll'
@@ -101,6 +105,36 @@ const SEARCH_ALIASES = {
   filters: '高亮命中词 手机列表搜索',
 }
 const DIRECT_COLUMN_USAGE = { example: 'toolbar-columns', anchors: [] }
+const MERMAID_SAMPLE = `flowchart LR
+  draft["填写申请"] --> review["审核资料"]
+  review -->|通过| complete(["确认完成"])
+  review rejected@-.->|"退回"| revise["补充资料"]
+  review stopped@-.->|"终止"| closed(["本次申请结束"])
+  revise --> review
+  class rejected,stopped diagramWarningWire
+  class revise diagramBranch
+  class closed diagramBranchTerminal`
+
+const MERMAID_SAMPLE_NODES = [
+  { id: 'draft', label: '填写申请' },
+  { id: 'review', label: '审核资料' },
+  { id: 'complete', label: '确认完成', terminal: true },
+  { id: 'revise', label: '补充资料' },
+  { id: 'closed', label: '本次申请结束', terminal: true },
+]
+
+function MermaidSelectionSample() {
+  const [selected, setSelected] = useState('complete')
+  return (
+    <MermaidDiagram
+      chart={MERMAID_SAMPLE}
+      label="示例审核流程"
+      interactiveNodes={MERMAID_SAMPLE_NODES}
+      selectedNodeId={selected}
+      onNodeSelect={(id) => setSelected((current) => current === id ? null : id)}
+    />
+  )
+}
 
 const TOPICS = [
   {
@@ -169,7 +203,7 @@ const TOPICS = [
       ['宽度与附加动作', 'optional', '按内容选择宽度，只呈现当前任务所需的动作。', 'body'],
     ],
     checks: ['打开采购摘要，核对标题和内容。', '按 Esc 关闭，核对焦点和来源状态。'],
-    consumer: { ...TASK_PAGE, task: '从任务列表打开一项任务，核对抽屉内容和关闭后的来源状态。' },
+    consumer: { title: '任务管理、质量门禁', task: '打开任务详情或「服务器 CI → 流程与原理」，核对关闭后保留当前页面和焦点。' },
   },
   {
     key: 'alert-dialog',
@@ -248,6 +282,18 @@ const TOPICS = [
     variants: [
       { value: 'form', label: '表单编辑' },
       {
+        value: 'adaptive-details',
+        label: '明细补充区',
+        keywords: '字段宽度 自适应布局 长名称 窄栏 采购明细 出货明细',
+        description: '在同一行组填写编码、名称、颜色和备注，核对长短字段的宽度和窄栏换行。',
+        checks: [
+          '编辑颜色与长材料名称，核对名称可换行、备注可连续输入。',
+          '缩窄窗口，核对字段按录入顺序换行。',
+          '清空主行材料名称后保存，核对定位到错误字段，补齐后再保存。',
+        ],
+        consumer: { ...PURCHASE_PAGE, task: '打开采购明细核对下单资料与产品来源。出货明细使用同一布局组织追溯、箱号、包装说明和备注。' },
+      },
+      {
         value: 'wide-lines',
         label: '多列明细',
         keywords: '长值与多列 横向滚动 BusinessLineItemsTable',
@@ -265,6 +311,7 @@ const TOPICS = [
     usageRules: [
       ['整页编辑', 'required', '保留输入、分区和返回上下文，局部专项动作使用业务编辑弹窗。'],
       ['草稿明细', 'conditional', '有明细时复用分组、增删与错误定位。来源、校验和保存由调用方负责。'],
+      ['明细补充区', 'conditional', '按字段内容划分宽度，窄栏按顺序换行。部位、包装和来源等字段由业务模块提供。'],
       ['多列明细', 'conditional', '按任务分配最小列宽，列数增加时让明细区域横向滚动。'],
       ['明细表头', 'default', '普通明细、紧凑明细与联系人共用表头、必填标记和表框。'],
       ['行操作', 'optional', '按权限及业务状态提供复制或移除，沿用共享描边和危险色。'],
@@ -432,10 +479,11 @@ const TOPICS = [
     title: '分页',
     component: 'AppPagination',
     summary: '翻页、条数与读取恢复',
-    description: '表格内分页与独立分页使用同一套控件；切换样例数据和读取状态，核对当前记录与分页结果。',
+    description: '切换表格内分页、独立分页或仅上下页，核对当前记录、条数与读取状态。',
     usageRules: [
       ['当前页、总数与读取', 'required', '提供与已显示结果对应的页码和总数，并处理翻页。'],
       ['页码与记录范围', 'default', '表格内和独立分页共用翻页、范围文案与窄屏模式。'],
+      ['仅上下页', 'conditional', '来源仅返回是否还有下一页时，显示本页条数和可用方向。可从基础资料的客户或供应商列表打开「管理付款方式」核对。'],
       ['每页条数', 'optional', '允许改变批次时显示条数选择。条数或查询范围变化后回到第一页。'],
       ['加载与失败', 'conditional', '等待时避免重复读取。失败保留上次结果和页码，提供重试入口。'],
       ['手机任务', 'conditional', '沿用任务列表的分批续取方式。'],
@@ -504,14 +552,16 @@ const TOPICS = [
     summary: '信息图标、悬停、键盘与点按',
     description: '直接操作统一说明气泡，比较短说明、效果示意与完整页面帮助。',
     usageRules: [
-      ['帮助对象与正文', 'required', '明确说明对应的字段、选项、口径或范围。'],
+      ['帮助对象与正文', 'required', '字段含义、输入格式等单一信息用一句短说明，紧邻对应控件。'],
       ['打开与收起', 'default', '悬停或键盘聚焦查看，点击固定。再次点击、外部点击或 Esc 收起。'],
-      ['效果示意', 'optional', '需要比较时在同一气泡内加入效果示意。'],
-      ['页面帮助与警告', 'conditional', '保留完整帮助和警告的入口。按 Esc 先收起补充说明，表单可继续编辑。'],
+      ['流程顺序', 'optional', '需要判断先后时用短步骤。办理方式附在对应步骤。'],
+      ['计算口径', 'conditional', '需要核对数值时展示口径或公式、来源和单位，必要时给出例子与适用边界。'],
+      ['效果示意', 'optional', '有需要区别的选项或效果时，在同一气泡中对照。'],
+      ['页面帮助与警告', 'conditional', '影响当前办理的条件和错误在字段或操作旁直接给出原因与下一步。完整页面帮助沿用独立入口。'],
     ],
     checks: [
       '悬停或 Tab 聚焦备注旁的 ⓘ，点击固定后再点一次收起。',
-      '切换查看密度示意；在弹窗中打开说明，按 Esc，核对弹窗和草稿保留。',
+      '核对生产路线、库存口径和密度对照。在弹窗中打开说明，按 Esc 核对弹窗与草稿。',
       '打开页面帮助，核对完整内容；警告不随说明开关隐藏。',
     ],
     componentRefs: ['SupplementalHelp', 'BusinessHelpLabel', 'ERPAppearanceHelp'],
@@ -619,7 +669,7 @@ const TOPICS = [
       ['禁用或校验失败', 'conditional', '禁用时保留已选日期，校验失败在字段旁说明原因。'],
     ],
     checks: ['选一个日期，核对当前值。', '清空，再试错误和禁用状态。'],
-    consumer: { ...PURCHASE_PAGE, task: '编辑采购交期，核对选日和清空。' },
+    consumer: { title: '采购订单、需求变更、财务口径', task: '编辑采购交期、需求变更的收到日期或生效日期，或操作财务口径日期示例，核对选日和清空。' },
   },
   {
     key: 'inherited-date',
@@ -657,12 +707,12 @@ const TOPICS = [
     component: 'DateRangeFilter',
     description: '按下单或交货日期筛选，核对日期范围生效与倒置校验。',
     usageRules: [
-      ['按日期口径缩小结果', 'default', '快捷范围立即生效。手选起止日期后点应用，起止倒置时显示提示。'],
+      ['按日期口径缩小结果', 'default', '快捷范围立即生效。输入开始日期、结束日期或两者后点应用，起止倒置时显示提示。'],
       ['日期口径与条件', 'required', '显示所用业务日期和已应用的范围。'],
       ['口径切换与快捷范围', 'optional', '有多个业务日期时提供口径选择，常用范围可配快捷项。'],
     ],
     checks: ['切换交货日期，设置起止日并应用。', '查看倒置范围，再清空或重置。'],
-    consumer: { ...PURCHASE_PAGE, task: '按采购日期查询并清除日期范围。' },
+    consumer: { title: '采购订单、需求变更', task: '从采购订单的筛选面板选日期类型，或在需求变更工具栏直接按更新日期筛选，核对取消、应用和清除。' },
   },
   {
     key: 'directory',
@@ -687,6 +737,32 @@ const TOPICS = [
     checks: ['切换一级目录，核对条目对齐，并点选条目定位正文。', '在分级目录点选小节，再收起所在分支，核对正文位置和主章高亮。'],
     componentRefs: ['DirectoryHeader', 'DirectoryItem', 'DirectoryGroup'],
     consumer: { title: '项目文档、版本发布', task: '在项目文档核对分支开合和章节定位。在版本发布的操作记录详情中核对一级目录跳转和滚动高亮。' },
+  },
+  {
+    key: 'mermaid-diagram',
+    directoryGroup: 'navigation',
+    title: 'Mermaid 图表',
+    component: 'MermaidDiagram',
+    description: '用一张示例流程图查看办理顺序、分支和退回后的步骤。',
+    usageRules: [
+      ['图表名称与方向', 'required', '提供清楚的图表名称，在流程图源码中明确初始方向。'],
+      ['默认适应全图', 'default', '首次按画布可用空间显示整张图。流程图切换布局后重新适应全图。'],
+      ['交互图与详细样式', 'conditional', '可查看节点或关系的流程图默认采用详细样式。节点名称优先，已有对象类型和岗位可作为辅助文字，关系标签随图导出。短图解和打印图采用简洁样式。'],
+      ['异常用色与线型', 'conditional', '用带动作文字的橙色虚线标记异常路径，异常终态用闭合的橙色轮廓。'],
+      ['选中与键盘焦点', 'conditional', '点选节点查看贴形细环。用 Tab 移动焦点，按 Enter 或空格切换选中，焦点标记仍指向当前节点。'],
+      ['查看细节', 'optional', '可适配宽度、缩放或全屏查看。退出全屏后重新适应全图，焦点回到全屏入口。'],
+      ['导出 SVG', 'optional', '以当前布局和配色导出完整 SVG。'],
+    ],
+    checks: [
+      '首次打开核对完整流程。切换横向与纵向布局，核对节点和连线。',
+      '依次点「适配宽度」「放大」「重置 100%」，观察比例变化。',
+      '进入全屏后按 Esc，核对适应全图和焦点恢复。',
+      '导出 SVG，再打开文件核对整张图。',
+    ],
+    consumer: {
+      title: '业务规则 · 状态流转',
+      task: '悬停或聚焦工程材料申请的节点和连线，在画布下方查说明。',
+    },
   },
   {
     key: 'tabs',
@@ -715,6 +791,19 @@ const TOPICS = [
     ],
     checks: ['用左右方向键切换视图。', '切换二级页签，核对标题与内容。'],
     consumer: { ...TASK_PAGE, task: '在任务管理切换待我处理和任务查询，核对内容和选中指示。' },
+  },
+  {
+    key: 'task-steps',
+    directoryGroup: 'navigation',
+    title: '任务处理三步',
+    component: 'WorkflowTaskStepNavigation',
+    description: '桌面任务抽屉和手机任务页共用步骤、锁定提示及键盘切换。',
+    usageRules: [
+      ['步骤与正文对应', 'required', '保持步骤条挂载，每个步骤对应自己的正文。'],
+      ['回执开放条件', 'required', '只有实际提交反馈或已结束任务才能进入结果回执。'],
+    ],
+    checks: ['用方向键切换前两步。', '模拟取得办理结果后查看回执。'],
+    consumer: { ...TASK_PAGE, task: '从任务管理打开待办，核对任务信息、办理和结果回执。' },
   },
   {
     key: 'segmented',
@@ -1685,6 +1774,7 @@ const SELECT_DEMOS = {
 
 const BUSINESS_FORM_DEMOS = {
   form: <DevUIBusinessExamples discardOnLeave />,
+  'adaptive-details': <DevUIBusinessExamples discardOnLeave adaptiveDetails />,
   'wide-lines': <DevSelectValueExample />,
 }
 const SOURCE_PICKER_DEMOS = {
@@ -1704,6 +1794,34 @@ function SampleVariants({ variant, examples, usageExample, active, onDialogClose
       {cloneElement(examples[key], { usageExample: key === variant ? usageExample : undefined, active: active && key === variant, onDialogClose })}
     </div>
   ))
+}
+
+function TaskStepsExample() {
+  const prefix = useId()
+  const [step, setStep] = useState('context')
+  const [receiptOutcome, setReceiptOutcome] = useState(null)
+  return (
+    <>
+      <div className="erp-task-action-drawer__guide">
+        <WorkflowTaskStepNavigation
+          value={step}
+          availability={getWorkflowTaskActionStepAvailability({ receiptOutcome })}
+          onChange={setStep}
+          panelPrefix={prefix}
+        />
+      </div>
+      {Object.keys(WORKFLOW_TASK_ACTION_STEPS).map((key) => {
+        const id = workflowTaskStepPanelId(prefix, key)
+        return (
+          <section key={key} hidden={key !== step} role="tabpanel" id={id} aria-labelledby={`${id}-tab`}>
+            {key === 'context' ? <p>样例任务：核对采购资料</p> : null}
+            {key === 'action' ? <Button onClick={() => setReceiptOutcome(WORKFLOW_TASK_RECEIPT_OUTCOMES.CONFIRMED)}>模拟取得办理结果</Button> : null}
+            {key === 'confirm' && receiptOutcome ? <p>样例回执：已核对采购资料。</p> : null}
+          </section>
+        )
+      })}
+    </>
+  )
 }
 
 const SAMPLE_COMPONENTS = {
@@ -1740,9 +1858,11 @@ const SAMPLE_COMPONENTS = {
   'date-time': ({ usageExample }) => <DateInputExample field="time" usageExample={usageExample} />,
   'date-range': ({ usageExample }) => <DateInputExample field="range" usageExample={usageExample} />,
   directory: DevUIDirectoryExample,
+  'mermaid-diagram': () => <MermaidSelectionSample />,
   navigation: NavigationExample,
   tabs: ({ usageExample }) => <NavigationExample only="tabs" usageExample={usageExample} />,
   'tab-list': ControlledTabListExample,
+  'task-steps': TaskStepsExample,
   segmented: ({ usageExample }) => <NavigationExample only="segmented" usageExample={usageExample} />,
   'filter-chip': CountedFilterExample,
   'filter-chip-group': ({ usageExample }) => <NavigationExample only="filter-chip-group" usageExample={usageExample} />,
@@ -2193,7 +2313,7 @@ export default function DevControlStandards({ active, revision }) {
                 44px。页面只安排位置，外观与动效沿用共享样式；样例不写业务数据或外观偏好。
               </p>
               {current.ruleHeading ? (
-                <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/product/ui-design/交互设计说明.md', headingId: current.ruleHeading })}>
+                <Link target="_blank" rel="noopener noreferrer" to={buildDevDocsLocation({ path: 'docs/design/ui-design/交互设计说明.md', headingId: current.ruleHeading })}>
                   查看本控件的使用规则
                 </Link>
               ) : (

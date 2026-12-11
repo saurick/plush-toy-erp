@@ -1,4 +1,3 @@
-import { setTimeout as delay } from 'node:timers/promises'
 import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { WorkCenterPaginationPolicy } from '../../src/common/consts/policies.generated.mjs'
 import { ShipmentFinanceReleaseStatus } from '../../src/common/consts/statuses.generated.mjs'
@@ -20,6 +19,7 @@ import {
 import { buildWorkflowWorkbenchMock, buildWorkflowTaskBoardMock, buildWorkflowTaskDocumentPageMock, matchesWorkflowTaskMockListFilters, workflowTaskMockNumberKeyword } from '../../src/mocks/workflowTaskBoardMock.mjs'
 import { purchaseReceiptMutationSignature } from '../../src/erp/utils/purchaseReceiptMutation.mjs'
 import {
+  delay,
   stylePaginatedRpcData,
   styleRpcResult,
   unsupportedRpcMethod,
@@ -3363,4 +3363,5 @@ stock_count: 1,
       }),
     })
   })
+  return workflowTasks
 }

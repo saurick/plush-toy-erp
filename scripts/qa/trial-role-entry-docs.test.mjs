@@ -45,7 +45,7 @@ test("trial role docs cover all current role demo accounts and mobile task paths
   const webReadme = read("web/README.md");
   const webScriptsReadme = read("web/scripts/README.md");
   const serverConfigDoc = read("server/docs/config.md");
-  const testStrategyDoc = read("docs/product/自动化测试策略.md");
+  const testStrategyDoc = read("docs/engineering/testing/自动化测试策略.md");
   const fastQa = read("scripts/qa/fast.sh");
   const strictQa = read("scripts/qa/strict.sh");
   const trialAccountAuditTest = read("scripts/qa/trial-account-rbac.test.mjs");

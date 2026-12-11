@@ -1,5 +1,9 @@
+import path from 'node:path'
+import fs from 'node:fs/promises'
 import { expect } from 'playwright/test'
 import { DEV_PERMISSION_RELATIONSHIPS_API } from '../../src/dev-workbench/config/devPermissionRelationshipApi.mjs'
+import { TASK_HANDLING_ROWS } from '../../src/dev-workbench/config/devTaskHandling.mjs'
+import { getMobileRolePermissionKey } from '../../src/erp/utils/mobileRolePermissions.mjs'
 
 const roles = [
   {
@@ -88,6 +92,465 @@ export async function installPermissionRelationshipMock(page) {
   )
 }
 
+function financeResponsibilityFixture() {
+  const snapshot = structuredClone(permissionRelationshipFixture())
+  const finance = snapshot.roles.find(({ role_key }) => role_key === 'finance')
+  const permissions = [
+    ['finance.receivable.read', '查看应收', 'finance', '财务管理', true],
+    ['finance.receivable.confirm', '确认应收', 'finance', '财务管理', false],
+    ['engineering.material.finance_approve', '工程用料财务复核', 'engineering', '工程管理', true],
+    [getMobileRolePermissionKey('finance'), '手机财务岗位入口', 'mobile', '手机入口', true],
+  ]
+  finance.permissions = permissions.map(([key]) => key)
+  snapshot.permissions.push(...permissions.map(([permission_key, name, module, module_name]) => ({
+    permission_key, name, module, module_name,
+  })))
+  snapshot.accounts.push({ id: 21, display_name: '模拟财务', username: 'fixture-finance', account_status: 'active', roles: [finance] })
+  snapshot.access_by_role_key.finance = {
+    ...snapshot.access_by_role_key.finance,
+    config_revision: 'fixture-role-navigation',
+    permissions: permissions.map(([permission_key, , , , effective]) => ({
+      permission_key, effective, rbac_granted: true,
+      reasons: effective ? [] : [{ label: '模拟配置未开放确认应收' }],
+    })),
+    pages: [{
+      key: 'receivables',
+      label: '应收管理',
+      path: '/erp/finance/receivables',
+      rbac_granted: true,
+      effective: true,
+    }],
+  }
+  return snapshot
+}
+
+function permissionContextFixture({ restrictFinance = false, remove = '' } = {}) {
+  const snapshot = financeResponsibilityFixture()
+  const finance = snapshot.roles.find(({ role_key }) => role_key === 'finance')
+  const sales = snapshot.roles.find(({ role_key }) => role_key === 'sales')
+  sales.permission_policy = {
+    registered: true,
+    template_key: 'sales',
+    default_permissions: sales.permissions,
+    assignable_permissions: sales.permissions,
+  }
+  finance.permission_policy = {
+    registered: true,
+    template_key: 'finance',
+    default_permissions: ['finance.receivable.read'],
+    assignable_permissions: finance.permissions,
+  }
+  if (restrictFinance) {
+    const access = snapshot.access_by_role_key.finance
+    access.permissions.find(({ permission_key }) => permission_key === 'finance.receivable.read').effective = false
+    access.pages[0].effective = false
+  }
+  const warehouse = { role_key: 'warehouse', name: '仓库', version: 1, permissions: ['warehouse.inventory.read'] }
+  if (remove !== 'role') {
+    snapshot.roles.push(warehouse)
+    snapshot.access_by_role_key.warehouse = {
+      ...snapshot.access_by_role_key.finance,
+      role_key: 'warehouse',
+      permissions: [{ permission_key: 'warehouse.inventory.read', effective: true, rbac_granted: true }],
+      pages: [{ key: 'inventory', label: '库存台账', path: '/erp/warehouse/inventory', effective: true, rbac_granted: true }],
+    }
+  }
+  snapshot.permissions.push({
+    permission_key: 'warehouse.inventory.read', name: '查看库存', module: 'warehouse', module_name: '仓储',
+  })
+  if (remove !== 'account') {
+    snapshot.accounts.push({ id: 22, display_name: '模拟仓库', username: 'fixture-warehouse', account_status: 'active', roles: [warehouse] })
+  }
+  return snapshot
+}
+
+async function choosePermissionTarget(page, type, label) {
+  const input = page.getByRole('combobox', { name: '选择要查看的' + type, exact: true })
+  await page.locator('.ant-select').filter({ has: input }).locator('.ant-select-selector').click()
+  await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content')
+    .filter({ hasText: label }).click()
+}
+
+function holdPermissionReply(state, reply) {
+  let release
+  state.pending = new Promise((resolve) => { release = resolve })
+  return () => {
+    state.reply = reply
+    state.pending = null
+    release(reply)
+  }
+}
+
+function createPermissionContextScenarios() {
+  const states = new WeakMap()
+  const beforeNavigate = async (page) => {
+    const state = { reply: { json: permissionContextFixture() } }
+    states.set(page, state)
+    await page.route('**' + DEV_PERMISSION_RELATIONSHIPS_API, async (route) =>
+      route.fulfill(await (state.pending || state.reply)))
+  }
+  return [
+    {
+      name: 'permission-peer-view-context-desktop',
+      path: '/__dev/permission-relationships?target=finance&tab=details',
+      viewport: { width: 1280, height: 900 },
+      beforeNavigate,
+      verify: async (page) => {
+        const tab = (name) => page.getByRole('tab', { name, exact: true })
+        const search = page.getByRole('textbox', { name: '搜索岗位职责', exact: true })
+        const hasQuery = (url) => url.searchParams.get('dutyQuery') === '汇总的用料'
+        await search.fill('汇总的用料')
+        await page.getByRole('group', { name: '岗位职责工具', exact: true }).getByRole('button', { name: '搜索', exact: true }).click()
+        await expect(page.getByRole('status').filter({ hasText: '财务 · 1 / 8 项职责' })).toBeVisible()
+        await expect(page.getByRole('table', { name: '岗位与办理事项' }).getByRole('rowheader')).toHaveText(['另一位财务复核'])
+        await expect(page).toHaveURL(hasQuery)
+        const financeCell = page.getByRole('button', { name: '查看 财务 另一位财务复核', exact: true })
+        await financeCell.press('Enter')
+        await expect(page).toHaveURL((url) => hasQuery(url) && url.searchParams.get('panel') === 'duty')
+        await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click()
+        await expect(financeCell).toBeFocused()
+        await expect(page).toHaveURL(hasQuery)
+        await tab('有效权限').click()
+        await expect(page).toHaveURL((url) => hasQuery(url) && url.searchParams.get('tab') === 'menu')
+        await page.getByRole('button', { name: '核对岗位配置', exact: true }).click()
+        await page.getByRole('dialog').getByRole('region', { name: '职责配置检查' }).getByRole('button', { name: '业务', exact: true }).click()
+        await expect(page).toHaveURL((url) => url.searchParams.get('target') === 'sales' &&
+          url.searchParams.get('dutyRole') === 'finance' && url.searchParams.get('dutyQuery') === '汇总的用料')
+        await tab('可见菜单').click()
+        await choosePermissionTarget(page, '岗位', '仓库')
+        const desktop = page.getByRole('region', { name: '实际侧栏 / 可用菜单', exact: true })
+        await expect(desktop).toContainText('仓库')
+        await tab('岗位职责').click()
+        await expect(search).toHaveValue('汇总的用料')
+        await expect(financeCell).toHaveAttribute('aria-pressed', 'true')
+        await expect(page).toHaveURL((url) => url.searchParams.get('target') === 'warehouse' &&
+          url.searchParams.get('dutyRole') === 'finance')
+        await tab('有效权限').click()
+        await expect(desktop).toContainText('仓库')
+        await page.getByRole('button', { name: '核对岗位配置', exact: true }).click()
+        await page.getByRole('dialog').getByRole('button', { name: '查看岗位功能', exact: true }).click()
+        await expect(tab('授权明细')).toHaveAttribute('aria-selected', 'true')
+        await tab('岗位职责').click()
+        await expect(financeCell).toHaveAttribute('aria-pressed', 'true')
+        await choosePermissionTarget(page, '岗位', '业务')
+        await expect(search).toHaveValue('')
+        await expect(page).toHaveURL((url) => url.searchParams.get('dutyRole') === 'sales')
+        await tab('有效权限').click()
+        await expect(tab('授权明细')).toHaveAttribute('aria-selected', 'true')
+        await expect(page).toHaveURL((url) => url.searchParams.get('target') === 'warehouse')
+        await expect(page.getByRole('region', { name: '功能与可用结果' })).toContainText('查看库存')
+      },
+    },
+    {
+      name: 'permission-role-settings-refresh-desktop',
+      path: '/__dev/permission-relationships?target=finance&tab=menu',
+      viewport: { width: 1280, height: 900 },
+      expectedConsoleErrorPatterns: [/503.*Service Unavailable|Failed to load resource.*503/u],
+      beforeNavigate,
+      verify: async (page) => {
+        const state = states.get(page)
+        const open = page.getByRole('button', { name: '核对岗位配置', exact: true })
+        const refresh = page.getByRole('button', { name: '刷新结果', exact: true })
+        const drawer = page.getByRole('dialog', { name: '财务 · 岗位配置核对', exact: true })
+        const permission = drawer.locator('.erp-dev-role-responsibilities__core > div').filter({ hasText: '查看应收' })
+        await open.click()
+        await expect(permission).toContainText('可用')
+        await drawer.getByRole('button', { name: '关闭', exact: true }).click()
+        await expect(drawer).toBeHidden()
+
+        let release = holdPermissionReply(state, { json: permissionContextFixture({ restrictFinance: true }) })
+        try {
+          await refresh.click()
+          await open.click()
+          await expect(drawer.getByText('正在读取权限结果', { exact: true })).toBeVisible()
+          await expect(permission).toHaveCount(0)
+        } finally {
+          release()
+        }
+        await expect(permission).toContainText('受限')
+        await expect(permission).not.toContainText('可用')
+        await drawer.getByRole('button', { name: '关闭', exact: true }).click()
+        await expect(drawer).toBeHidden()
+
+        release = holdPermissionReply(state, { status: 503, json: { message: 'fixture unavailable' } })
+        try {
+          await refresh.click()
+          await open.click()
+          await expect(drawer.getByText('正在读取权限结果', { exact: true })).toBeVisible()
+          await expect(permission).toHaveCount(0)
+        } finally {
+          release()
+        }
+        await expect(drawer.getByText('权限结果读取失败', { exact: true })).toBeVisible()
+        await expect(permission).toHaveCount(0)
+        release = holdPermissionReply(state, { json: permissionContextFixture() })
+        try {
+          await drawer.getByRole('button', { name: '重试', exact: true }).click()
+          await expect(drawer.getByText('正在读取权限结果', { exact: true })).toBeVisible()
+          await expect(permission).toHaveCount(0)
+        } finally {
+          release()
+        }
+        await expect(permission).toContainText('可用')
+      },
+    },
+    {
+      name: 'permission-snapshot-removed-target-desktop',
+      path: '/__dev/permission-relationships?target=warehouse&tab=menu',
+      viewport: { width: 1280, height: 900 },
+      beforeNavigate,
+      verify: async (page) => {
+        const state = states.get(page)
+        const origin = new URL(page.url()).origin
+        const desktop = page.getByRole('region', { name: '实际侧栏 / 可用菜单', exact: true })
+        const refresh = page.getByRole('button', { name: '刷新结果', exact: true })
+        for (const { mode, id, kind, type, display, alternate, alternateID } of [
+          { mode: null, id: 'warehouse', kind: 'role', type: '岗位', display: '仓库', alternate: '财务', alternateID: 'finance' },
+          { mode: 'account', id: '22', kind: 'account', type: '员工', display: '模拟仓库', alternate: '模拟财务', alternateID: '21' },
+        ]) {
+          state.reply = { json: permissionContextFixture() }
+          const query = new URLSearchParams({ tab: 'menu', target: id })
+          if (mode) query.set('mode', mode)
+          await page.goto(new URL('/__dev/permission-relationships?' + query, origin).href)
+          await expect(desktop).toContainText(display)
+          const activeTarget = (url, target) => url.searchParams.get('target') === target && url.searchParams.get('mode') === mode
+          const release = holdPermissionReply(state, { json: permissionContextFixture({ remove: kind }) })
+          try {
+            await refresh.click()
+            await expect(page.getByText('正在读取权限结果', { exact: true })).toBeVisible()
+            await expect(desktop).toHaveCount(0)
+            await expect(page).toHaveURL((url) => activeTarget(url, id))
+          } finally {
+            release()
+          }
+          await expect(page.getByText('登记开发库未读到所选' + type, { exact: true })).toBeVisible()
+          await expect(page).toHaveURL((url) => activeTarget(url, id))
+          await expect(desktop).toHaveCount(0)
+          const access = page.getByRole('tab', { name: '授权明细', exact: true })
+          await access.click()
+          await expect(page.getByRole('region', { name: '功能与可用结果' })).toHaveCount(0)
+          await page.getByRole('tab', { name: '可见菜单', exact: true }).click()
+          if (mode) {
+            state.reply = { json: permissionContextFixture() }
+            await refresh.click()
+            await expect(desktop).toContainText(display)
+            await expect(page).toHaveURL((url) => activeTarget(url, id))
+          }
+          await choosePermissionTarget(page, type, alternate)
+          await expect(desktop).toContainText(alternate)
+          await expect(page).toHaveURL((url) => activeTarget(url, alternateID))
+          const select = page.locator('.ant-select').filter({
+            has: page.getByRole('combobox', { name: '选择要查看的' + type, exact: true }),
+          })
+          await select.hover()
+          await select.locator('.ant-select-clear').click()
+          await expect(page.getByText('请选择要查看的岗位或员工', { exact: true })).toBeVisible()
+          await expect(page).toHaveURL((url) => activeTarget(url, ''))
+          await expect(desktop).toHaveCount(0)
+        }
+      },
+    },
+  ]
+}
+
+function createFinanceResponsibilityScenario({ assert, assertNoHorizontalOverflow }) {
+  const fixtures = new WeakMap()
+  return {
+    name: 'finance-duty-menu-separation-desktop',
+    path: '/__dev/permission-relationships?target=finance&tab=details',
+    viewport: { width: 1920, height: 1080 },
+    deviceScaleFactor: 2,
+    themeMode: 'light',
+    expectedConsoleErrorPatterns: [/503.*Service Unavailable|Failed to load resource.*503/u],
+    beforeNavigate: async (page) => {
+      const state = { failed: false, methods: [] }
+      fixtures.set(page, state)
+      await page.route('**' + DEV_PERMISSION_RELATIONSHIPS_API, async (route) => {
+        state.methods.push(route.request().method())
+        if (state.pending) await state.pending
+        return route.fulfill(state.failed
+          ? { status: 503, json: { message: 'fixture unavailable' } }
+          : { json: financeResponsibilityFixture() })
+      })
+    },
+    verify: async (page) => {
+      const state = fixtures.get(page)
+      const origin = new URL(page.url()).origin
+      const goto = (route) => page.goto(new URL(route, origin).href)
+      const tab = (name) => page.getByRole('tab', { name, exact: true })
+      const capture = async (name) => {
+        const folder = process.env.STYLE_L1_OUTPUT_DIR
+        if (!folder) return
+        await page.evaluate(() => document.fonts.ready)
+        await page.screenshot({ path: path.join(folder, name), scale: 'device', animations: 'disabled' })
+      }
+      const scope = page.getByRole('combobox', { name: '办理事项范围', exact: true })
+      const search = page.getByRole('textbox', { name: '搜索岗位职责', exact: true })
+      const matrix = page.getByRole('table', { name: '岗位与办理事项', exact: true })
+      const keys = () => matrix.locator('tbody tr').evaluateAll((rows) => rows.map(({ dataset }) => dataset.dutyRow))
+      const rows = TASK_HANDLING_ROWS.filter(({ roleKeys }) => roleKeys.includes('finance'))
+      await expect(tab('岗位职责')).toHaveAttribute('aria-selected', 'true')
+      await expect(matrix.getByRole('columnheader')).toHaveText(['办理事项', '业务范围', '财务'])
+      await expect.poll(keys).toEqual(rows.map(({ key }) => key))
+      assert.equal(new Set(await keys()).size, rows.length)
+      await expect(page.getByRole('region', { name: '功能与可用结果' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '岗位职责', exact: true })).toHaveCount(0)
+      const scopeBox = await scope.boundingBox()
+      const searchBox = await search.boundingBox()
+      assert(scopeBox && searchBox && Math.abs(scopeBox.y + scopeBox.height / 2 - searchBox.y - searchBox.height / 2) <= 8,
+        '1920 下筛选和搜索在同一行')
+      await capture('finance-a-role-responsibility-matrix.png')
+      const [exported] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: '导出矩阵', exact: true }).click(),
+      ])
+      const csv = await fs.readFile(await exported.path(), 'utf8')
+      assert(csv.includes('办理事项') && rows.every(({ label }) => csv.includes(label)), '矩阵导出含同一组 8 个财务事项')
+
+      await search.fill('汇总的用料')
+      await search.press('Enter')
+      const cell = matrix.getByRole('button', { name: '查看 财务 另一位财务复核', exact: true })
+      await expect.poll(keys).toEqual(['source/sales_order/finance_review'])
+      await cell.press('Enter')
+      const drawer = page.getByRole('dialog', { name: '财务 · 另一位财务复核', exact: true })
+      await expect(drawer.getByText('办理条件与输入', { exact: true })).toBeVisible()
+      await drawer.getByRole('tab', { name: '权限依据', exact: true }).click()
+      await expect(drawer.getByText('engineering.material.finance_approve', { exact: true })).toBeVisible()
+      await expect(drawer.getByText('已生效', { exact: true })).toBeVisible()
+      await expect(page.getByRole('dialog')).toHaveCount(1)
+      assert((await drawer.boundingBox()).width <= 650, '单事项办理依据使用窄抽屉')
+      await capture('finance-c-responsibility-permission-evidence.png')
+      await drawer.press('Escape')
+      await expect(drawer).toBeHidden()
+      await expect(cell).toBeFocused()
+      await expect(cell).toHaveAttribute('aria-pressed', 'true')
+      await expect(search).toHaveValue('汇总的用料')
+      await cell.press('Enter')
+      await drawer.getByRole('link', { name: '查看任务办理', exact: true }).click()
+      await expect(page).toHaveURL((url) => url.pathname === '/__dev/task-handling' && url.searchParams.get('role') === 'finance')
+      await page.getByRole('button', { name: '返回 岗位职责', exact: true }).click()
+      await expect(drawer).toBeVisible()
+      await drawer.getByRole('button', { name: '关闭', exact: true }).click()
+      await expect(cell).toBeFocused()
+
+      await page.getByText('职责图', { exact: true }).click()
+      const graphDuty = page.getByRole('button', { name: '查看 财务 另一位财务复核 的办理要求', exact: true })
+      await expect(graphDuty).toBeVisible()
+      const expandDutyGraph = page.getByRole('button', { name: '全屏查看岗位与办理事项关系', exact: true })
+      await expandDutyGraph.click()
+      const fullscreenDutyGraph = page.getByRole('dialog', { name: '岗位与办理事项关系全屏查看', exact: true })
+      await expect(fullscreenDutyGraph).toBeVisible()
+      await graphDuty.click()
+      await expect(fullscreenDutyGraph).toHaveCount(0)
+      await drawer.getByRole('button', { name: '关闭', exact: true }).click()
+      await expect(graphDuty).toBeFocused()
+      await expandDutyGraph.click()
+      await expect(fullscreenDutyGraph).toBeVisible()
+      await graphDuty.press('Enter')
+      await expect(fullscreenDutyGraph).toHaveCount(0)
+      await drawer.getByRole('button', { name: '关闭', exact: true }).click()
+      await expect(graphDuty).toBeFocused()
+      await graphDuty.press('Enter')
+      await drawer.getByRole('link', { name: '查看业务流程', exact: true }).click()
+      await expect(page).toHaveURL((url) => url.pathname === '/__dev/status-flows' &&
+        url.searchParams.get('flow_role') === 'finance' && url.searchParams.get('flow_stage') === 'sales_order')
+      await page.getByRole('button', { name: '返回 岗位职责', exact: true }).click()
+      await drawer.getByRole('button', { name: '关闭', exact: true }).click()
+      await expect(graphDuty).toBeFocused()
+      await expect(search).toHaveValue('汇总的用料')
+
+      await tab('有效权限').click()
+      const menu = page.getByRole('region', { name: '实际侧栏 / 可用菜单', exact: true })
+      const device = (name) => page.getByRole('radio', { name, exact: true })
+      const phone = page.locator('.ant-segmented').filter({ has: device('手机') }).getByText('手机', { exact: true })
+      await expect(menu).toBeVisible()
+      await expect(device('电脑')).toBeChecked()
+      await expect(phone).toBeVisible()
+      await expect(tab('授权明细')).toBeVisible()
+      await expect(tab('权限关系图')).toBeVisible()
+      const headerControls = await Promise.all([
+        page.getByRole('combobox', { name: '选择要查看的岗位', exact: true }).boundingBox(),
+        page.getByRole('button', { name: '查看依据', exact: true }).boundingBox(),
+        page.getByRole('button', { name: '刷新结果', exact: true }).boundingBox(),
+      ])
+      const controlCenters = headerControls.map((box) => box.y + box.height / 2)
+      assert(Math.max(...controlCenters) - Math.min(...controlCenters) <= 8, '1920 菜单对象、依据和刷新同排')
+      await capture('finance-b-desktop-menu-results.png')
+      await phone.click()
+      await expect(device('手机')).toBeChecked()
+      const mobile = page.getByRole('table', { name: '手机入口授权', exact: true })
+      await expect(mobile).toContainText('mobile.finance.access')
+      await expect(mobile).toContainText('已生效')
+      await tab('授权明细').click()
+      const access = page.getByRole('region', { name: '功能与可用结果', exact: true })
+      await expect(access.getByRole('columnheader')).toHaveText(['功能', '结果', '授权类别', '关联'])
+      await page.getByRole('button', { name: '只看受限', exact: true }).click()
+      await expect(access).toContainText('模拟配置未开放确认应收')
+      await page.getByText('按员工', { exact: true }).click()
+      const accountSelector = page.locator('.ant-select').filter({ has: page.getByRole('combobox', { name: '选择要查看的员工' }) })
+      await accountSelector.locator('.ant-select-selector').click()
+      await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content')
+        .filter({ hasText: '模拟财务' }).click()
+      await tab('授权明细').click()
+      await tab('岗位职责').click()
+      await expect(page.getByRole('combobox', { name: '选择要查看的员工' })).toHaveCount(0)
+      await expect(page).toHaveURL((url) => url.searchParams.get('dutyRole') === 'finance' &&
+        url.searchParams.get('matrixRole') === 'finance' && url.searchParams.get('dutyView') === 'graph')
+      await expect(graphDuty).toHaveAttribute('aria-pressed', 'true')
+      await tab('有效权限').click()
+      await expect(tab('授权明细')).toHaveAttribute('aria-selected', 'true')
+      await expect(page).toHaveURL((url) => url.searchParams.get('mode') === 'account' && url.searchParams.get('target') === '21')
+      await expect(accountSelector).toContainText('模拟财务')
+
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await goto('/__dev/permission-relationships?target=finance&tab=details&dutyRole=all')
+      const viewport = page.getByRole('region', { name: '可滚动的岗位办理责任矩阵' })
+      await expect.poll(() => viewport.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
+      await expect(matrix.locator('tbody th').first()).toHaveCSS('position', 'sticky')
+      await assertNoHorizontalOverflow(page, '1280 全部岗位职责')
+      await viewport.evaluate((node) => { node.scrollLeft = 160; node.scrollTop = 100 })
+      const visibleDuty = matrix.getByRole('button', { name: '查看 财务 应收登记', exact: true })
+      await visibleDuty.press('Enter')
+      const openDetail = page.getByRole('dialog', { name: '财务 · 应收登记' })
+      await expect(openDetail).toBeVisible()
+      const scrolled = await viewport.evaluate((node) => ({ left: node.scrollLeft, top: node.scrollTop }))
+      await openDetail.getByRole('button', { name: '关闭', exact: true }).click()
+      await expect(visibleDuty).toBeFocused()
+      assert.deepEqual(await viewport.evaluate((node) => ({ left: node.scrollLeft, top: node.scrollTop })), scrolled)
+      await goto('/__dev/permission-relationships?target=unregistered&tab=details')
+      await expect(page.getByRole('region', { name: '岗位办理责任矩阵' }).getByText('未读到所选岗位', { exact: true })).toBeVisible()
+      await expect(page).toHaveURL((url) => url.searchParams.get('target') === 'unregistered')
+      state.failed = true
+      await goto('/__dev/permission-relationships?target=finance&tab=details')
+      await expect.poll(keys).toEqual(rows.map(({ key }) => key))
+      await cell.press('Enter')
+      await drawer.getByRole('tab', { name: '权限依据', exact: true }).click()
+      await expect(drawer.getByText('暂不能读取岗位的实际授权', { exact: true })).toBeVisible()
+      state.failed = false
+      await drawer.getByRole('button', { name: '刷新结果', exact: true }).click()
+      await expect(drawer.getByText('已生效', { exact: true })).toBeVisible()
+      await drawer.getByRole('button', { name: '关闭', exact: true }).click()
+      await tab('有效权限').click()
+      await expect(menu).toBeVisible()
+      let release
+      state.pending = new Promise((resolve) => { release = resolve })
+      try {
+        await page.getByRole('button', { name: '刷新结果', exact: true }).click()
+        await tab('岗位职责').click()
+        await cell.press('Enter')
+        await drawer.getByRole('tab', { name: '权限依据', exact: true }).click()
+        await expect(drawer.getByText('正在读取实际授权', { exact: true })).toBeVisible()
+        await expect(drawer.getByText('已生效', { exact: true })).toHaveCount(0)
+      } finally {
+        state.pending = null
+        release()
+      }
+      await expect(drawer.getByText('已生效', { exact: true })).toBeVisible()
+      assert(state.methods.length && state.methods.every((method) => method === 'GET'))
+    },
+  }
+}
+
 async function selectGraphModule(page, label) {
   const control = page
     .locator('.ant-select')
@@ -139,9 +602,11 @@ export function createPermissionRelationshipScenarios({
   let readCount = 0
   let emptyModuleReadCount = 0
   return [
+    createFinanceResponsibilityScenario({ assert, assertNoHorizontalOverflow }),
+    ...createPermissionContextScenarios(),
     {
       name: 'permission-relationship-empty-module-desktop',
-      path: '/__dev/permission-relationships?target=sales&module=debug',
+      path: '/__dev/permission-relationships?target=sales&module=debug&tab=graph',
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       beforeNavigate: async (page) => {
@@ -208,7 +673,7 @@ export function createPermissionRelationshipScenarios({
         await graph.getByText(/功能：查看库存/u).waitFor()
         assert.match(await graph.innerText(), /当前受限/u)
         assert.equal(emptyModuleReadCount, 1, '范围切换复用同一权限快照')
-        await page.getByRole('tab', { name: '明细核对', exact: true }).click()
+        await page.getByRole('tab', { name: '授权明细', exact: true }).click()
         const results = page.getByRole('region', {
           name: '功能与可用结果',
           exact: true,
@@ -233,13 +698,13 @@ export function createPermissionRelationshipScenarios({
         await search.fill('调试能力')
         await search.press('Enter')
         await results.getByText('未授予', { exact: true }).waitFor()
-        await page.getByRole('tab', { name: '实际菜单', exact: true }).click()
+        await page.getByRole('tab', { name: '可见菜单', exact: true }).click()
         await page
           .getByRole('region', { name: '实际侧栏 / 可用菜单' })
           .waitFor()
-        await page.getByRole('tab', { name: '明细核对', exact: true }).click()
+        await page.getByRole('tab', { name: '授权明细', exact: true }).click()
         assert.equal(await search.inputValue(), '调试能力')
-        await page.getByRole('tab', { name: '关系图', exact: true }).click()
+        await page.getByRole('tab', { name: '权限关系图', exact: true }).click()
         await selectGraphModule(page, '仓储')
         const control = page
           .locator('.ant-select')
@@ -279,7 +744,7 @@ export function createPermissionRelationshipScenarios({
     },
     {
       name: 'permission-relationship-target-clear',
-      path: '/__dev/permission-relationships?target=sales',
+      path: '/__dev/permission-relationships?target=sales&tab=graph',
       viewport: { width: 1440, height: 900 },
       beforeNavigate: installPermissionRelationshipMock,
       verify: async (page) => {
@@ -356,7 +821,7 @@ export function createPermissionRelationshipScenarios({
           await navigation
             .locator('.erp-permission-navigation__group-head strong')
             .allTextContents(),
-          ['工作中心', '业务模块', '工具与查询', '系统与帮助']
+          ['工作中心', '业务模块', '工具与查询', '系统管理']
         )
         assert.equal(
           await navigation.getByText('常用工作', { exact: true }).count(),
@@ -376,7 +841,7 @@ export function createPermissionRelationshipScenarios({
     },
     {
       name: 'permission-relationship-consistency-desktop',
-      path: '/__dev/permission-relationships?target=sales&tab=details',
+      path: '/__dev/permission-relationships?target=sales&tab=access',
       viewport: { width: 1440, height: 900 },
       beforeNavigate: async (page) => {
         readCount = 0
@@ -417,7 +882,7 @@ export function createPermissionRelationshipScenarios({
           .click()
         await page.getByText(/最终页面结果尚未完整读取/u).waitFor()
         assert.equal(await results.count(), 0)
-        await page.getByRole('tab', { name: '实际菜单', exact: true }).click()
+        await page.getByRole('tab', { name: '可见菜单', exact: true }).click()
         assert.equal(
           await page.locator('.erp-permission-navigation__items').count(),
           0
@@ -521,7 +986,7 @@ export function createPermissionRelationshipScenarios({
     },
     {
       name: 'permission-relationship-mermaid-tools-desktop',
-      path: '/__dev/permission-relationships?target=sales',
+      path: '/__dev/permission-relationships?target=sales&tab=graph',
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       beforeNavigate: installPermissionRelationshipMock,
@@ -531,6 +996,18 @@ export function createPermissionRelationshipScenarios({
           exact: true,
         })
         await graph.locator('.erp-markdown-mermaid__canvas > svg').waitFor()
+        const viewer = graph.locator('.erp-markdown-mermaid')
+        const canvas = graph.getByRole('region', { name: '权限生效关系图画布', exact: true })
+        await expect(viewer).toHaveAttribute('data-mermaid-detailed', 'true')
+        await expect(canvas).toHaveCSS('background-image', /radial-gradient/u)
+        await expect(canvas.locator('.edgeLabel p').first()).toHaveCSS('border-top-left-radius', '5px')
+        await expect(canvas.locator('g.node.diagramSuccess.diagramResult')).toBeVisible()
+        await expect(canvas.locator('g.node .erp-mermaid-node-caption').first()).toBeVisible()
+        assert.equal(await viewer.evaluate((element) => {
+          const tools = element.querySelector('.erp-markdown-mermaid__toolbar').getBoundingClientRect()
+          const view = element.querySelector('.erp-markdown-mermaid__viewport').getBoundingClientRect()
+          return view.top - tools.bottom
+        }), 10)
         const layout = graph.getByRole('button', {
           name: /切换权限生效关系图为.*布局/u,
         })
@@ -540,6 +1017,15 @@ export function createPermissionRelationshipScenarios({
           await layout.getAttribute('aria-label'),
           initialLayoutLabel
         )
+        await expect(viewer).toHaveAttribute('data-mermaid-status', 'rendered')
+        await expect(viewer).toHaveAttribute('data-mermaid-direction', 'TB')
+        const [exported] = await Promise.all([
+          page.waitForEvent('download'),
+          graph.getByRole('button', { name: '导出 SVG', exact: true }).click(),
+        ])
+        const image = await fs.readFile(await exported.path(), 'utf8')
+        assert.match(image, /diagramSuccess diagramResult/u)
+        assert.match(image, /erp-mermaid-node-caption/u)
         await graph
           .getByRole('button', { name: '放大权限生效关系图', exact: true })
           .click()
@@ -560,7 +1046,7 @@ export function createPermissionRelationshipScenarios({
         await page.getByRole('dialog').waitFor({ state: 'hidden' })
         assert.equal(
           await page
-            .getByRole('tab', { name: '关系图', exact: true })
+            .getByRole('tab', { name: '权限关系图', exact: true })
             .getAttribute('aria-selected'),
           'true'
         )
@@ -583,7 +1069,7 @@ export function createPermissionRelationshipScenarios({
     },
     {
       name: 'permission-relationship-responsibilities-desktop',
-      path: '/__dev/permission-relationships?target=sales&module=sales',
+      path: '/__dev/permission-relationships?target=sales&module=sales&tab=graph',
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       beforeNavigate: async (page) => {
@@ -610,7 +1096,7 @@ export function createPermissionRelationshipScenarios({
           .locator('.erp-markdown-mermaid__canvas > svg')
           .waitFor()
         await page
-          .getByRole('button', { name: '岗位职责', exact: true })
+          .getByRole('button', { name: '核对岗位配置', exact: true })
           .click()
         const drawer = page.getByRole('dialog')
         await drawer.getByText('预设功能 · 1 项', { exact: true }).waitFor()
@@ -650,11 +1136,11 @@ export function createPermissionRelationshipScenarios({
         )
         assert.equal(
           await page
-            .getByRole('button', { name: '业务链路', exact: true })
+            .getByRole('link', { name: '业务链路', exact: true })
             .count(),
           0
         )
-        await page.getByRole('tab', { name: '关系图', exact: true }).click()
+        await page.getByRole('tab', { name: '权限关系图', exact: true }).click()
         await page
           .getByRole('region', { name: '权限生效关系图', exact: true })
           .locator('.erp-markdown-mermaid__canvas > svg')

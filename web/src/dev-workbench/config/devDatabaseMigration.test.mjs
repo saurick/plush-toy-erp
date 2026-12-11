@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  buildDatabaseMigrationHandoff,
   createDevDatabaseMigrationClient,
   databaseMigrationPathStatuses,
   databaseMigrationDataScopeText,
   databaseMigrationExecutionText,
   databaseMigrationPreparationAvailable,
+  databaseMigrationReadyPlanStatus,
   databaseMigrationRecoveryComplete,
   databaseMigrationUpgradePresentation,
   databaseMigrationStatusPresentation,
@@ -104,10 +106,60 @@ test('a rejected preparation leaves the completed upgrade path visible without h
   value.operations = [rejected, unknown, completed]
   assert.equal(selectDatabaseMigrationPathOperation(value), unknown)
   value.target.pendingFiles = 1
-  assert.equal(selectDatabaseMigrationPathOperation(value), rejected)
+  assert.equal(selectDatabaseMigrationPathOperation(value), unknown)
   value.target.latestVersion = '20260928120000'
   value.operations = [completed]
   assert.equal(selectDatabaseMigrationPathOperation(value), null)
+})
+
+test('only a matching freshly checked plan remains eligible for confirmation', () => {
+  const value = summary()
+  const planned = operation()
+  value.operations = [planned]
+  assert.equal(databaseMigrationReadyPlanStatus(value, planned), 'unverified')
+  value.readyPlan = { operationId: OPERATION_ID, status: 'current' }
+  assert.equal(databaseMigrationReadyPlanStatus(value, planned), 'current')
+  assert.equal(validateDatabaseMigrationSummary(value), value)
+  value.readyPlan.operationId = '22222222-2222-4222-8222-222222222222'
+  assert.equal(databaseMigrationReadyPlanStatus(value, planned), 'unverified')
+  value.readyPlan = { operationId: OPERATION_ID, status: 'unverified' }
+  assert.equal(databaseMigrationReadyPlanStatus(value, planned), 'unverified')
+  value.readyPlan.status = 'stale'
+  assert.equal(databaseMigrationReadyPlanStatus(value, planned), 'stale')
+  assert.match(databaseMigrationUpgradePresentation(value).label, /旧计划已失效/u)
+  value.readyPlan.status = 'current'
+  value.target.latestVersion = '20260730000000'
+  assert.equal(databaseMigrationReadyPlanStatus(value, planned), 'stale')
+  assert.throws(() => validateDatabaseMigrationSummary({ ...value, readyPlan: OPERATION_ID }), /返回结构无效/u)
+  assert.throws(() => validateDatabaseMigrationSummary({ ...value, readyPlan: { operationId: 'bad', status: 'current' } }), /返回结构无效/u)
+})
+
+test('an unknown execution stays open after a fresh read shows the latest structure', () => {
+  const value = summary()
+  value.target = { ...value.target, currentVersion: value.target.latestVersion, pendingFiles: 0 }
+  value.operations = [operation('not_proven')]
+  assert.equal(databaseMigrationUpgradePresentation(value).label, '执行结果待核对')
+  assert.equal(databaseMigrationRecoveryComplete(value), false)
+  value.target.pendingFiles = 1
+  assert.equal(databaseMigrationPreparationAvailable(value), false)
+})
+
+test('Codex handoff copies only fixed read-only routes and allowlisted fields', () => {
+  const value = summary()
+  const current = operation('not_proven')
+  value.target.safeTarget = 'postgresql://user:secret@host/customer@example.com'
+  value.target.currentVersion = 'ATLAS-SECRET-TOKEN'
+  value.csrfToken = 'secret-value'
+  current.confirmationPrompt = 'APPLY_DEV_MIGRATIONS:secret'
+  current.issues = [{ code: 'backup_restore_failed', message: 'raw-log-secret' }, { code: 'customer_secret', message: 'secret' }]
+  current.idempotencyKey = 'internal-operation-secret'
+  const text = buildDatabaseMigrationHandoff({ summary: value, operation: current, summaryFresh: true, readbackPending: true })
+  assert.match(text, /共享开发库 \(shared-dev\).*本次读取/u)
+  assert.match(text, /库结构 未证明 · 工作区候选 20260729043852/u)
+  assert.match(text, /备份或隔离恢复、其他阻断，查原操作记录、执行结果待核对/u)
+  assert(text.includes(`/__dev/database-migration?view=history&operation=${OPERATION_ID}`))
+  assert.match(text, /\/__dev\/database-migration\?view=runtime/u)
+  assert.doesNotMatch(text, /secret|customer_secret|token|postgresql:|example.com|APPLY_DEV_MIGRATIONS/iu)
 })
 
 test('busy requests are shown as not started while real blockers retain the blocked label', () => {

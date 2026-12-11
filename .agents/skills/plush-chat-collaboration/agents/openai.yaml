@@ -1,4 +1,4 @@
 interface:
   display_name: "Plush Chat Collaboration"
-  short_description: "为已有网页 Chat 或项目内新开的 Chat 整理本地改动与实测结果，按授权协作"
-  default_prompt: "使用 $plush-chat-collaboration 准备本轮给 Chat 的材料，逐字保留我的原话，分别列出代码差异、实测结果和 Codex 建议。按我指定的方式续接已有网页 Chat，或在 plush-toy-erp 项目内新开网页 Chat。"
+  short_description: "前后端实施和验收默认本地，按请求用网页普通 Chat 讨论、评审、出稿或验收"
+  default_prompt: "使用 $plush-chat-collaboration 按本轮任务分流。按请求送网页 Chat 讨论、评审或出稿。实施、修复、测试和验收默认本地。明确交办网页验收时，必要本地验证通过后集中送验。网页协作使用「plush-toy-erp｜Codex 协作」，按授权从「plush-toy-erp｜个人讨论」取背景。"

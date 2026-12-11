@@ -1,21 +1,27 @@
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { createQualityGateStyleSummary } from './devQualityGateScenarios.mjs'
 import { installDeliverySummaryRoute } from './devVersionCenterScenarios.mjs'
 import { DEV_FLOW_STATE_CATALOG } from '../../src/dev-workbench/config/devFlowStateCatalog.mjs'
 import { QUALITY_GATE_HOOK_FILES } from '../../src/dev-workbench/config/devQualityGateGuide.mjs'
+import { ciCriticalPath } from '../../src/dev-workbench/config/devCiCriticalPath.mjs'
+import { projectCiTopology } from '../../dev-server/devCiTopology.mjs'
 
 const testingMap = (page) => page.getByRole('region', { name: '全项目测试流程', exact: true })
 export const testingCategory = (page, label) => testingMap(page).getByRole('button', { name: label, exact: true })
 export const testingMenu = (page) => page.getByRole('group', { name: '质量验证工作入口', exact: true })
 export const testingPageTabs = (page, title) => page.getByRole('tablist', { name: `${title}视图`, exact: true })
-export const testingGuideTab = (page, name) => testingPageTabs(page, '测试指引').getByRole('tab', { name, exact: true })
+export const testingGuideTab = (page, name) => page.getByRole('tablist', { name: '测试指引内容', exact: true }).getByRole('tab', { name, exact: true })
 export async function openTestingGuide(page) {
-  const views = page.getByRole('navigation', { name: '验证总览视图', exact: true })
-  if (!(await views.isVisible())) {
+  const entry = page.locator('header.erp-dev-testing-header').getByRole('link', { name: '测试指引', exact: true })
+  if (!(await entry.isVisible())) {
     await testingMenu(page).getByRole('link', { name: '验证总览', exact: true }).click()
   }
-  await views.getByRole('link', { name: '测试指引', exact: true }).click()
+  await entry.click()
+  await page.waitForURL((url) => url.pathname === '/__dev/testing' && url.searchParams.get('view') === 'guide')
+  await page.getByRole('region', { name: '测试指引', exact: true }).waitFor()
 }
 export const testingTree = (page) => testingMap(page).getByRole('group', { name: '测试流程脑图', exact: true })
 
@@ -269,10 +275,56 @@ function testingCiFixture() {
   return summary
 }
 
-export async function installTestingCiFixtures(page) {
+export async function installTestingCiFixtures(page, { withTopology = false } = {}) {
   const summary = testingCiFixture()
+  if (withTopology) {
+    const { serverEvidence } = summary
+    const source = await readFile(new URL('../../../.gitlab-ci.yml', import.meta.url), 'utf8')
+    serverEvidence.topology = projectCiTopology(source, serverEvidence.jobs.map(({ name }) => name))
+    const path = ciCriticalPath(serverEvidence.topology, serverEvidence.jobs)
+    if (!path) throw new Error('所登记的 CI 浏览器夹具需具备完整依赖和耗时')
+    serverEvidence.pipeline.durationMs = Math.max(serverEvidence.pipeline.durationMs, path.durationMs)
+  }
   await page.route('**/__dev/api/qa/quality-gates', (route) => route.fulfill({ json: summary }))
   await page.route('**/__dev/api/qa/coverage{,/snapshot}', (route) => route.fulfill({ json: { status: 'missing' } }))
+  return summary
+}
+
+export async function verifyDefaultTestingCiPath(page, summary, assert, assertNoHorizontalOverflow) {
+  const { topology, jobs } = summary.serverEvidence
+  const { chain } = ciCriticalPath(topology, jobs)
+  const path = page.getByRole('list', { name: 'GitLab CI 关键路径作业', exact: true })
+  const tabs = page.getByRole('tablist', { name: '流水线图表', exact: true })
+  await tabs.getByRole('tab', { name: '关键路径', selected: true }).waitFor()
+  await path.getByRole('button').last().waitFor()
+  assert.deepEqual(await path.getByRole('button').evaluateAll((nodes) => nodes.map((node) => node.title)), chain)
+  const viewport = page.viewportSize()
+  for (const [width, height] of [[1920, 818], [1024, 768]]) {
+    await page.setViewportSize({ width, height })
+    const allVisible = await path.getByRole('button').evaluateAll((nodes) => nodes.every((node) => {
+      const box = node.getBoundingClientRect()
+      const name = node.querySelector('strong')
+      return box.bottom <= window.innerHeight && name.scrollWidth <= name.clientWidth + 1 && name.scrollHeight <= name.clientHeight + 1
+    }))
+    assert(allVisible, `${width}×${height} 的默认首屏显示关键路径全部可读作业`)
+    await assertNoHorizontalOverflow(page, 'CI 关键路径首屏')
+    if (width === 1920 && process.env.STYLE_L1_OUTPUT_DIR) {
+      await page.screenshot({ path: join(process.env.STYLE_L1_OUTPUT_DIR, 'quality-ci-key-path-fixture-1920x818.png'), animations: 'disabled' })
+    }
+  }
+  await path.getByRole('button').first().click()
+  const guide = page.getByRole('dialog')
+  await guide.waitFor()
+  await guide.getByRole('button', { name: '关闭', exact: true }).click()
+  await guide.waitFor({ state: 'hidden' })
+  await tabs.getByRole('tab', { name: '作业依赖图', exact: true }).click()
+  await tabs.getByRole('tab', { name: '作业依赖图', exact: true, selected: true }).waitFor()
+  const dependencyCanvas = page.getByRole('region', { name: 'GitLab CI 作业依赖图画布', exact: true })
+  await dependencyCanvas.locator('g.node.diagramFocus').first().waitFor()
+  assert.equal(await dependencyCanvas.locator('g.node.diagramFocus').count(), chain.length)
+  await tabs.getByRole('tab', { name: '等待与执行耗时', exact: true }).click()
+  await page.getByRole('table', { name: 'CI 作业等待与耗时', exact: true }).waitFor()
+  await page.setViewportSize(viewport)
 }
 
 export async function verifyTestingCiResults(page, assert, assertNoHorizontalOverflow) {

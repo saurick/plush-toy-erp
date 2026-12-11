@@ -16,7 +16,6 @@ import { createBOMMaterialMatchingScenarios, installBOMMaterialMatchingMocks } f
 import { createBOMMaterialDropdownStabilityScenarios } from './bomMaterialDropdownStabilityScenarios.mjs'
 import { createBOMImportPreviewScenarios } from './bomImportPreviewScenarios.mjs'
 import { assertBOMEditorDensity, isBOMVersionReadOnly } from './bomEditorDensityAssertions.mjs'
-import { chooseSelectOption } from './selectControlActions.mjs'
 import { assertTableStickyHeaderAlignment } from './tableStickyHeaderAssertions.mjs'
 
 async function chooseImportedReference(page, control, query, label) {
@@ -1203,45 +1202,6 @@ export function createBOMMaterialGroupsScenarios(deps) {
         await editor.locator('.erp-business-form-page__body').evaluate((node) => { node.scrollTop = 0 })
         await page.screenshot({ path: `${deps.outputDir}/bom-editor-density-4k.png` })
         await closeBusinessFormPage(page, editor)
-      },
-    },
-    {
-      name: 'dev-ui-design-bom-editor-density',
-      path: '/__dev/ui-design',
-      viewport: { width: 1920, height: 1080 },
-      deviceScaleFactor: 2,
-      verify: async (page) => {
-        await page.getByRole('button', { name: /全屏预览/u }).click()
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        await frame.locator('.nav-item[data-page="engineering-hub"]').click()
-        await frame.locator('[data-action="new-record"]').click()
-        const editor = frame.locator('.bom-form-view')
-        await editor.waitFor()
-        await chooseSelectOption(editor.locator('[data-form-field="party"]'), '节庆毛绒礼盒')
-        await editor.locator('[data-form-field="order-qty"]').fill('2400')
-        const parts = editor.locator('tr[data-bom-part]')
-        if (!(await parts.count())) await editor.locator('[data-action="add-material-group"]').first().click()
-        const before = await parts.count()
-        const groupCount = await editor.locator('tbody[data-bom-material-group]').count()
-        await parts.first().locator('td:not(.bom-material-cell)').first().click()
-        await editor.getByRole('group', { name: 'BOM 选中对象操作', exact: true }).getByRole('button', { name: '复制部位', exact: true }).click()
-        deps.assert.equal(await parts.count(), before + 1, '设计稿复制部位保留材料列与合并单元格')
-        deps.assert.equal(await editor.locator('tbody[data-bom-material-group]').count(), groupCount)
-        await chooseSelectOption(editor.locator('[data-bom-group-field="material"]').first(), '黑色塑料眼')
-        deps.assert.equal(await editor.locator('tbody[data-bom-material-group]').count(), 1, '同材料和单位的示例部位合并展示')
-        await editor.locator('.bom-material-cell').nth(1).click()
-        await editor.getByRole('group', { name: 'BOM 选中对象操作', exact: true }).getByRole('button', { name: '添加部位', exact: true }).click()
-        deps.assert.equal(await parts.count(), before + 2)
-        deps.assert.equal(await editor.locator('[data-form-field="order-qty"]').inputValue(), '2400')
-        deps.assert.equal(await editor.locator('.line-items thead th').count(), 12)
-        const geometry = await editor.evaluate((root) => ({
-          navRight: root.querySelector('.anchor-nav').getBoundingClientRect().right,
-          contentLeft: root.querySelector('.form-scroll').getBoundingClientRect().left,
-          overflow: root.scrollWidth - root.clientWidth,
-        }))
-        deps.assert.ok(Math.abs(geometry.navRight - geometry.contentLeft) <= 1, JSON.stringify(geometry))
-        deps.assert.equal(geometry.overflow, 0)
-        await page.screenshot({ path: `${deps.outputDir}/bom-design-density-4k.png` })
       },
     },
     {

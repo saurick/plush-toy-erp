@@ -172,43 +172,5 @@ export function createPermissionAccessLayoutScenarios() {
         assert.equal(await rows.count(), count)
       },
     },
-    {
-      name: 'permission-center-page-access-design',
-      path: '/__dev/ui-design',
-      viewport: { width: 1440, height: 1000 },
-      verify: async (page) => {
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        await frame
-          .getByRole('button', { name: '权限管理', exact: true })
-          .click()
-        await frame.getByRole('tab', { name: '岗位导航', exact: true }).click()
-        await frame.getByRole('tab', { name: '页面访问', exact: true }).click()
-        const filters = frame.getByRole('group', { name: '筛选页面访问' })
-        await filters.getByRole('button', { name: /^不可进入/u }).click()
-        const blockedRows = await frame
-          .locator('.permission-access-table tbody tr:has(td)')
-          .allTextContents()
-        assert(
-          blockedRows.length > 0 &&
-            blockedRows.every((row) => row.includes('不可进入'))
-        )
-        await filters.getByRole('button', { name: /^全部/u }).click()
-        await frame.getByRole('group', { name: '筛选业务模块' }).getByRole('button', { name: /^基础资料/u }).click()
-        assert.equal(await frame.locator('.permission-access-group').count(), 1)
-        await frame.getByRole('group', { name: '筛选业务模块' }).getByRole('button', { name: '不限', exact: true }).click()
-        await frame.locator('.permission-access-help summary').click()
-        assert.equal(
-          await frame.locator('.permission-access-help').getAttribute('open'),
-          ''
-        )
-        await frame.locator('.permission-access-help summary').click()
-        const results = frame.getByRole('region', { name: '页面访问结果' })
-        const geometry = await results.evaluate((node) => ({
-          height: node.clientHeight,
-          overflow: getComputedStyle(node).overflowY,
-        }))
-        assert(geometry.height >= 160 && geometry.overflow === 'auto')
-      },
-    },
   ]
 }

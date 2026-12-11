@@ -3,9 +3,19 @@ name: plush-page-design-governance
 description: 项目页面治理（plush-toy-erp）。Use to assess or change ERP and engineering workbench pages, shared page patterns, tasks, fields, actions, layout, and browser acceptance; customer print sources and PDF fidelity use print governance.
 ---
 
-# Plush Page Design Governance
+<a id="plush-page-design-governance"></a>
+
+# 页面设计治理 / Plush Page Design Governance
 
 从当前任务的 checkout / Worktree 内用 `git rev-parse --show-toplevel` 核对仓库根；下文命令以该根目录为工作目录，仓库内引用也相对它解析。
+
+<!-- dev-docs:overview -->
+
+| 核对点 | 期望结果 |
+| --- | --- |
+| 任务与上下文 | 用户看得见该判断的字段、动作、结果与反馈 |
+| 结构与共享实现 | 复用同任务组合，权限和业务结果回到正式入口 |
+| 真正可操作 | 用实际页面查默认、异常、恢复与受影响设备 |
 
 让页面的岗位任务、字段、动作和反馈清楚可用，并保持后端能力、Workflow / Fact、RBAC 与菜单真源一致。评估按用户要求交付结论、图示或交互原型；实现请求连续完成当前授权范围及必要验证。
 
@@ -14,12 +24,13 @@ description: 项目页面治理（plush-toy-erp）。Use to assess or change ERP
 ## Project Page Gates
 
 - 每个受影响元素都应支持岗位判断、动作或反馈。先按[信息密度与减法](references/page-semantics.md#density-and-subtraction)检查删除、合并和按需查看，保留已有好用布局与交互，再按[页面正文与记录查阅](../../../docs/engineering/前端实现与交互约定.md#content-visibility)选择内容组织方式。
-- 工作台和 ERP 的图、表、步骤和短说明先读[选择表达](../../../docs/engineering/可视化表达规范.md#visualization-choices)，按读者任务和可用证据选用；展示与返回按[页内理解与上下文](../../../docs/engineering/可视化表达规范.md#页内理解与上下文--in-context-reading)核对。
-- 新增或修改 Mermaid 与交互关系图时，按[布局方向](../../../docs/engineering/可视化表达规范.md#diagram-direction)核对首屏取景和标签可读性。
+- 工作台和 ERP 的图、表、步骤和短说明先读[选择表达](../../../docs/design/可视化表达规范.md#visualization-choices)，按读者任务和可用证据选用；展示与返回按[页内理解与上下文](../../../docs/design/可视化表达规范.md#页内理解与上下文--in-context-reading)核对。
+- 新增或修改 Mermaid 与交互关系图时，按[布局方向](../../../docs/design/可视化表达规范.md#diagram-direction)核对首屏取景和标签可读性。
   - 宽屏中的业务流程优先横向（`LR`），在源码或图模型中显式声明方向。纵向更便于阅读主线和分支时采用纵向。
-  - 数据血缘与 ERD 按[画布适配规则](../../../docs/engineering/可视化表达规范.md#工作台画布与工具栏)，用实际可用画布的宽高比较两种布局并选择初始方向。
+  - 数据血缘与 ERD 按[画布适配规则](../../../docs/design/可视化表达规范.md#工作台画布与工具栏)，用实际可用画布的宽高比较两种布局并选择初始方向。
   - 支持两向布局的交互图通过共享工具栏保留横竖切换，核对切换后取景和标签可读性。订单阶段导航、手机帮助与打印沿用各自的阅读约定。
-- 涉及可视化时按[图形关键信息](../../../docs/engineering/可视化表达规范.md#chart-inspection)落实 hover、键盘 focus 与手机点按的同等提示；核验数值／单位／口径、权限边界、关闭和原有下钻，避免只给桌面悬停。
+- 生成或调整 Mermaid 时按[节点配色](../../../docs/design/可视化表达规范.md#mermaid-node-colors)核对图源的节点类别、中性色是否符合读图目的，以及实际渲染的底色和状态标记。
+- 涉及可视化时按[图形关键信息](../../../docs/design/可视化表达规范.md#chart-inspection)落实 hover、键盘 focus 与手机点按的同等提示；核验数值／单位／口径、权限边界、关闭和原有下钻，避免只给桌面悬停。
 - 页面不能补造业务事实、掩盖后端或权限缺口，也不能以局部字段映射替代共享真源。
 - 新增或改动 ERP 页面及字段时，按[复制与身份展示](../../../docs/engineering/前端实现与交互约定.md#business-field-copy)核对岗位怎样复用这些值。常用单项就近复制，经常一起使用的资料整组复制，批量使用导出。检查当前页面已有入口及本次新增项，并在实际入口验收复制内容、按钮位置和缺值行为。
 - 任务详情、流程/异常追踪及 ERP 桌面与手机一致性，按 [任务聚焦与两端一致](references/page-semantics.md#task-focus-and-cross-device-parity) 核对信息层级、入口和实际结果。
@@ -48,7 +59,7 @@ description: 项目页面治理（plush-toy-erp）。Use to assess or change ERP
 1. Establish the page state and truth source.
    - 写组件前按[组件复用与使用入口](../../../docs/engineering/前端实现与交互约定.md#组件复用与使用入口--shared-component-entrypoints)核对职责、正式入口及真实调用；先复用或扩展现有实现，确需独立实现时说明不能合理共用的原因。检查同时覆盖组件与调用页面，不以组件单测通过推定页面已正确复用。
    - 分开核对设计意图与当前代码、测试及运行证据，不以设计稿存在推定已实现。
-   - 范围或页面入口不清时，用 `docs/当前真源与交接顺序.md` 与 `web/README.md` 定位；涉及交互设计时才读 `docs/product/ui-design/README.md` 与相关页面族说明。
+   - 范围或页面入口不清时，用 `docs/当前真源与交接顺序.md` 与 `web/README.md` 定位；涉及交互设计时才读 `docs/design/ui-design/README.md` 与相关页面族说明。
    - Inspect the real runtime page and existing components when the task touches layout, density, spacing, styles, interactions, or visible page structure.
 
 2. 根据影响面读取上表的语义或实现分支，在现有组件、helper 和真实后端能力上修改。样式变更按实现分支核对属性归属、竞争声明及模块/portal 作用域，并使用现有静态边界和浏览器断言守住。
@@ -72,11 +83,17 @@ flowchart LR
   runtime["读取真实<br/>页面"]
   design["选择现有<br/>组合"]
   prototype["验证方案<br/>取舍"]
+  review["交付评估<br/>或定稿"]
+  implement["进入实施<br/>专题"]
 
   task --> runtime
   runtime --> design
-  design -->|需要比较| prototype
+  design -->|存在实质取舍或明确要求原型| prototype
+  design -->|只读评估且方向明确| review
+  design -->|方向明确且已有实施授权| implement
   prototype -->|需调整| design
+  prototype -->|评审或原型交付| review
+  prototype -->|方向明确且已有实施授权| implement
 ```
 
 - `task` [明确页面任务](#page-gates)
@@ -95,10 +112,21 @@ flowchart LR
   - 完成标准：方向能复用既有设计语言，新增复杂度有具体收益。
   - 失败处理：共享能力不足时说明缺口并扩展正确归属层，不按页面复制样式。
 - `prototype` [验证方案取舍](#page-gates)
-  - 前置条件：布局、导航或流程存在实质取舍。
+  - 前置条件：布局、导航或流程存在实质取舍，或用户明确要求可点原型。
   - 具体操作：做能操作的方案比较，验证主要动作、失败恢复与返回；方向明确的小修正直接进入实施专题。
   - 完成标准：取舍及保留能力清楚，原型与正式运行证据分开。
   - 失败处理：原型通道或交互不可用时报告具体缺口，不能把静态图当可交互结果。
+
+- `review` [交付评估或定稿](#page-output)
+  - 前置条件：要求评估、出稿或先确认方向。
+  - 具体操作：交付结论、可核对证据和适用的可交互原型；记录需要用户决定的取舍。
+  - 完成标准：评估或交付稿可按目标查阅，结果的适用范围明确。
+  - 失败处理：页面、浏览器或交付宿主缺证据时，保留可交付内容并说明具体缺口。
+- `implement` [进入实施与浏览器验收](#page-workflow)
+  - 前置条件：实施目标、方向和范围已经明确，且本轮已有实施授权。
+  - 具体操作：转到「实现与浏览器验收」专题，沿真实消费者完成修改与定向检查。
+  - 完成标准：候选行为和浏览器证据对应已确认方向。
+  - 失败处理：实施受业务真源或范围变化阻断时核对对应依赖，继续独立的已授权工作。
 
 ### 实现与浏览器验收 / implement
 

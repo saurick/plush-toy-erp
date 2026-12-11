@@ -3,10 +3,36 @@ import test from 'node:test'
 import { PERMISSION_RELATIONSHIP_VIEW_MODE } from './devPermissionRelationshipGraph.mjs'
 import {
   PERMISSION_NAVIGATION_STATE,
+  buildPermissionMobileEntries,
   buildPermissionRelationshipNavigationModel,
 } from './devPermissionNavigation.mjs'
 import { yoyoosunMenuConfig } from '../../../../config/customers/yoyoosun/menuConfig.mjs'
 import { getUtilityNavigationSections } from '../../erp/config/seedData.mjs'
+import { getMobileRolePermissionKey } from '../../erp/utils/mobileRolePermissions.mjs'
+
+test('mobile entry reports only the formal role key and current decision', () => {
+  const permissionKey = getMobileRolePermissionKey('finance')
+  const role = { role_key: 'finance', name: '财务', version: 3 }
+  const entry = (overrides = {}, permission = {}) => buildPermissionMobileEntries({
+    targetKey: 'finance',
+    roles: [role],
+    accessByRoleKey: {
+      finance: {
+        role_key: 'finance',
+role_version: 3,
+is_final: true,
+        permissions: [{ permission_key: permissionKey, effective: true, rbac_granted: true, ...permission }],
+        ...overrides,
+      },
+    },
+  })
+  assert.deepEqual(entry(), [{ key: 'finance', label: '财务', permissionKey, status: '已生效' }])
+  assert.equal(entry({ is_preview: true })[0].status, '待核对')
+  assert.equal(entry({ role_version: 4 })[0].status, '待核对')
+  assert.equal(entry({ permissions: [] })[0].status, '待核对')
+  assert.equal(entry({}, { effective: false })[0].status, '受限')
+  assert.equal(entry({}, { effective: false, rbac_granted: false })[0].status, '未授予')
+})
 
 const guidedMenuConfig = { desktopMenu: { presentation: 'role_guided' } }
 const groupItems = (model, key) =>
@@ -72,19 +98,6 @@ const navigationSections = [
         key: 'reconciliation',
         label: '财务对账',
         path: '/erp/finance/reconciliation',
-      },
-    ],
-  },
-  {
-    key: 'help',
-    title: '使用帮助',
-    items: [
-      {
-        key: 'help-center',
-        sidebarArea: 'system',
-        label: '帮助中心',
-        path: '/erp/help-center',
-        access: 'authenticated',
       },
     ],
   },
@@ -186,10 +199,9 @@ test('explicit role-guided presentation shows complete recommended navigation', 
     ]),
     [
       ['业务模块', ['仓储管理']],
-      ['系统与帮助', ['帮助中心']],
     ]
   )
-  assert.equal(model.totalItemCount, 6)
+  assert.equal(model.totalItemCount, 5)
 })
 
 test('role menu projection preserves a saved custom layout and appends remaining effective pages', () => {
@@ -223,7 +235,7 @@ test('role menu projection preserves a saved custom layout and appends remaining
     otherSections(model).flatMap((section) =>
       section.items.map((item) => item.label)
     ),
-    ['基础资料', '出货管理', '帮助中心']
+    ['基础资料', '出货管理']
   )
 })
 
@@ -263,10 +275,7 @@ test('employee menu projection merges multiple active roles once', () => {
       .length,
     1
   )
-  assert.deepEqual(
-    model.sections.at(-1).items.map((item) => item.label),
-    ['帮助中心']
-  )
+  assert.equal(model.sections.some((section) => section.key === 'system'), false)
 })
 
 test('menu projection fails closed for partial access instead of showing a partial sidebar', () => {
@@ -394,11 +403,10 @@ test('default sectioned presentation ignores saved role layout and uses current 
     [
       ['工作中心', ['工作台']],
       ['业务模块', ['基础资料', '销售管理', '出货管理', '仓储管理']],
-      ['系统与帮助', ['帮助中心']],
     ]
   )
   assert.equal(model.effectivePageCount, 5)
-  assert.equal(model.totalItemCount, 6)
+  assert.equal(model.totalItemCount, 5)
   for (const section of model.sections) {
     assert.deepEqual(
       section.items.map((item) => item.order),
@@ -430,7 +438,7 @@ test('sectioned employee projection merges authorized modules without restoring 
     false
   )
   assert.equal(model.effectivePageCount, 7)
-  assert.equal(model.totalItemCount, 7)
+  assert.equal(model.totalItemCount, 6)
 })
 
 test('route-only pages remain in access counts but never create sidebar entries or default targets', () => {
@@ -524,14 +532,14 @@ test('current customer configuration projects four sidebar areas and keeps page 
   assert.equal(model.modeLabel, '按业务模块')
   assert.deepEqual(
     model.sections.map((section) => section.title),
-    ['工作中心', '业务模块', '工具与查询', '系统与帮助']
+    ['工作中心', '业务模块', '工具与查询']
   )
   assert.deepEqual(
     groupItems(model, 'business').map((item) => item.label),
     ['基础资料', '销售管理', '生产管理', '仓储管理', '质检管理', '出货管理']
   )
   assert.equal(model.effectivePageCount, 12)
-  assert.equal(model.totalItemCount, 11)
+  assert.equal(model.totalItemCount, 10)
   assert.deepEqual(
     groupItems(model, 'tools').map((item) => item.label),
     ['模板打印中心', '历史记录中心']
@@ -554,5 +562,5 @@ test('current customer configuration projects four sidebar areas and keeps page 
     false
   )
   assert.equal(hiddenSales.effectivePageCount, 12)
-  assert.equal(hiddenSales.totalItemCount, 10)
+  assert.equal(hiddenSales.totalItemCount, 9)
 })

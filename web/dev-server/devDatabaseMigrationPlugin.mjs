@@ -423,7 +423,7 @@ export function createDevDatabaseMigrationService({
     error,
     fallbackStatus = 'blocked',
     fallbackCode = 'operation_blocked',
-    executionReadback = null
+    failureReadback = null
   ) => {
     logFailure(operationId, error)
     const issue = publicIssue(error, fallbackCode)
@@ -444,11 +444,11 @@ export function createDevDatabaseMigrationService({
               ? '数据库升级已完成，后端恢复未完成；修正启动问题后只需重启后端'
               : previous.status === 'preparing'
                 ? `${previous.message.replace(/^正在/u, '')}未完成，操作已停止`
-                : executionReadback?.noWritesProven
+                : failureReadback?.noWritesProven
                   ? '升级已停止，已确认本次未写入原库'
                 : '操作被安全停止',
-      readback: executionReadback
-        ? { ...previous.readback, ...executionReadback }
+      readback: failureReadback
+        ? { ...previous.readback, ...failureReadback }
         : previous.readback,
       issues: [issue],
       now: now().toISOString(),
@@ -457,10 +457,12 @@ export function createDevDatabaseMigrationService({
 
   const runPrepare = async (operationId) => {
     let failureCode = 'migration_workspace_check_failed'
-    const progress = (message) =>
+    let auditReadback
+    const progress = (message, readback) =>
       transitionDatabaseMigrationOperation(store, operationId, {
         status: 'preparing',
         message,
+        readback,
         now: now().toISOString(),
       })
     try {
@@ -532,24 +534,25 @@ export function createDevDatabaseMigrationService({
       }
       failureCode = 'migration_data_audit_failed'
       progress('正在只读检查存量数据')
-      await runtime.audit()
-      if ((await runtime.sourceIdentity()).fingerprint !== source.fingerprint) {
-        throw new DatabaseMigrationActionError(
-          '后端、配置或迁移执行文件在存量数据检查期间发生变化，请重新准备',
-          { code: 'migration_source_changed' }
-        )
-      }
-      transitionDatabaseMigrationOperation(store, operationId, {
-        status: 'preparing',
-        message: '存量数据只读审计已通过',
-        readback: { dataAuditPassed: true },
-        now: now().toISOString(),
-      })
-      failureCode = 'migration_plan_failed'
-      progress('正在只读生成迁移计划；当前服务继续运行')
-      const plan = await runtime.plan(initialTarget.targetConfirmation)
+      let auditPassed = false
+      const plan = await runtime
+        .plan(initialTarget.targetConfirmation, () => {
+          auditPassed = true
+          failureCode = 'migration_plan_failed'
+          progress('正在只读生成迁移计划；当前服务继续运行')
+        })
+        .finally(async () => {
+          if (!auditPassed) return
+          if ((await runtime.sourceIdentity()).fingerprint !== source.fingerprint) {
+            throw new DatabaseMigrationActionError(
+              '后端、配置或迁移执行文件在审计及计划生成期间发生变化，请重新准备',
+              { code: 'migration_source_changed' }
+            )
+          }
+          auditReadback = { dataAuditPassed: true }
+        })
       failureCode = 'backup_restore_failed'
-      progress('正在验证备份与隔离恢复')
+      progress('正在验证备份与隔离恢复', auditReadback)
       const backup = await runtime.backup(operationId, initialTarget, progress)
       failureCode = 'migration_recheck_failed'
       progress('正在复核迁移文件、目标状态和备份证据')
@@ -598,7 +601,7 @@ export function createDevDatabaseMigrationService({
         now: now().toISOString(),
       })
     } catch (error) {
-      transitionFailure(operationId, error, 'blocked', failureCode)
+      transitionFailure(operationId, error, 'blocked', failureCode, auditReadback)
     } finally {
       releaseDatabaseMigrationExecutionLock(store, operationId)
     }
@@ -848,6 +851,21 @@ export function createDevDatabaseMigrationService({
         logFailure('summary-preflight', error)
         issues.push(publicIssue(error, 'local_runtime_preflight_failed'))
       }
+      const ready = operations.find(({ kind, status }) => kind === 'migration' && status === 'ready')
+      let readyPlan = null
+      if (ready) {
+        readyPlan = { operationId: ready.id, status: 'unverified' }
+        if (target && issues.length === 0) {
+          try {
+            const source = await runtime.sourceIdentity()
+            const sameTarget = ['key', 'safeTarget', 'currentVersion', 'latestVersion', 'pendingFiles']
+              .every((field) => target[field] === ready.target?.[field])
+            readyPlan.status = sameTarget && source.fingerprint === ready.source?.fingerprint ? 'current' : 'stale'
+          } catch (error) {
+            logFailure('summary-ready-plan', error)
+          }
+        }
+      }
       return {
         kind: 'plush.dev-database-migration-summary',
         status: issues.length > 0 ? 'blocked' : 'success',
@@ -855,6 +873,7 @@ export function createDevDatabaseMigrationService({
         runtime: runtimeReadback,
         tools,
         operations,
+        readyPlan,
         issues,
         boundary: {
           targetKey: 'shared-dev',

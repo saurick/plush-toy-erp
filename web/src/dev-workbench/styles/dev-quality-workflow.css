@@ -1,10 +1,44 @@
 /* stylelint-disable no-descending-specificity -- selectors are intentionally scoped to separate DEV-only pages. */
 /* Quality workbench: task-first reading order with technical evidence on demand. */
 
-.erp-dev-data-page .erp-dev-hub-header,
-.erp-dev-data-page .erp-dev-hub-shell,
-.erp-dev-testing-shell {
-  max-width: 1120px;
+.erp-dev-ci-critical {
+  display: grid;
+  gap: 8px;
+}
+
+.erp-dev-ci-critical p {
+  margin: 0;
+}
+
+.erp-dev-ci-critical__path {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.erp-dev-ci-critical__path .ant-btn {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  min-height: 54px;
+  padding: 6px 8px;
+  border: 1px solid var(--erp-border);
+  border-radius: 6px;
+  background: var(--erp-primary-softer);
+  color: var(--erp-primary-strong);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.erp-dev-ci-critical__path .ant-btn span {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
 }
 
 .erp-dev-testing-validation__eyebrow,
@@ -35,6 +69,7 @@
 
 .erp-dev-testing-shell {
   height: auto;
+  max-width: 1120px;
 }
 
 .erp-dev-testing-primary-nav,
@@ -1125,10 +1160,6 @@
   .erp-dev-testing-validation__action-intro {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .erp-dev-testing-reader__toolbar .ant-segmented-group {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .erp-dev-testing-validation-plan__map,

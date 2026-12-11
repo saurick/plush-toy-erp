@@ -2,6 +2,14 @@
 
 `data` 层负责数据库、外部依赖和 repo 适配，不承载业务决策或 JSON-RPC 分发。
 
+<!-- dev-docs:overview -->
+
+| 适配职责 | 从哪里核对 |
+| --- | --- |
+| 数据结构和连接 | Ent schema、Atlas 和[数据库字典](../../docs/database/README.md) |
+| 持久化与外部依赖 | repo 实现事务和读写，业务用例通过它保存结果 |
+| 联调失败与恢复 | 从运行配置、数据库状态和相关 repo 测试核对 |
+
 当前仓库默认保留：
 
 - PostgreSQL 初始化与重试
@@ -26,4 +34,4 @@ BOM、采购和质检的持久化约束错误在 repo 返回边界统一转换�
 
 - `server/docs/ent.md`
 - `server/docs/config.md`
-- `docs/observability/日志链路追踪与审计.md`
+- `docs/engineering/observability/日志链路追踪与审计.md`

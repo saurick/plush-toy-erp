@@ -6,6 +6,8 @@
 
 先按任务选择入口，再阅读对应的执行和写入边界。
 
+<!-- dev-docs:overview -->
+
 | 任务 | 主要入口 | 说明 |
 | --- | --- | --- |
 | 源码单元与合同测试 | `pnpm test` / `runUnitTests.mjs` | [自动发现、筛选与覆盖率](#源码测试--unit-tests) |
@@ -157,7 +159,7 @@ Workflow 计划还核对老板阻塞 / 完成 / 退回、跨角色催办、reaso
 - 新增浏览器级页面回归时，优先复用 `style-l1/` 下已有 mock、assertion 和 scenario 拆分。
 - 修改 API shape、页面字段映射或业务页主路径时，同步更新对应 mock 和页面级浏览器回归场景（Style L1），避免脚本继续验证旧前端契约。
 - `styleL1.mjs` 只维护服务与浏览器生命周期、场景调度和报告；页面断言放在 `style-l1/*Assertions.mjs`，新增检查按对应职责维护。
-- 脚本说明保持在本文件和 `web/README.md`，测试分层和选择口径仍以 `docs/product/自动化测试策略.md` 为准。
+- 脚本说明保持在本文件和 `web/README.md`，测试分层和选择口径仍以 `docs/engineering/testing/自动化测试策略.md` 为准。
 
 ## Style L1 场景组织
 
@@ -177,7 +179,7 @@ Workflow 计划还核对老板阻塞 / 完成 / 退回、跨角色催办、reaso
 
 `dev-ui-component-directory-search` 核对组件样例默认进入目录、中文用途直达样例或规则，以及返回时的关键词、位置和焦点。`dev-ui-shared-component-catalog` 核对组件目录中的样例链接、真实消费者名称和核对任务、规范文档读取及查询返回恢复；目录与控件说明按工作台规范保留上下文，不附加业务快捷跳转。`dev-ui-shared-consumer-entry` 通过 `getBusinessPagePresentation` 取得采购正式路由，独立验证新建页的来源选择与取消，不依赖设计目录中的业务链接，也不提交业务数据。共享明细表、补充资料、联系人及行操作的依赖精确登记到样例闭包，并覆盖非法导入、业务 I/O 与存储注入。
 
-`help-manual-design-prototype` 同时核对客户、供应商、销售和采购的付款帮助，确认共用目录选择规则实际可读，并与 `project-manuals.mjs --check` 和完整帮助快照合同一起防止过期说明回到原型。缩窄窗口时保持阅读及目录返回可用，严格检查 WebKit 的 ResizeObserver 错误；目录重绘由下一帧合并执行，单元检查同时覆盖通知合并、隐藏与移除。
+`dev-project-handbooks` 核对工作台三册的目录、书名搜索和章节书签。`business-page-help-all-pages-desktop-light` 与 `business-page-help-mobile-dark` 核对业务页就地说明。`project-manuals.mjs --check` 核对业务手册生成正文。
 
 独立工作台的 `test:workbench` 同时执行 `dev-ui-toolbar-composition`，核对固定构建制品中的按需加载、四业务组合、详情、列设置和本地下载；普通 Vite 验证与制品浏览器证据分别保留。
 
@@ -191,9 +193,9 @@ Workflow 计划还核对老板阻塞 / 完成 / 退回、跨角色催办、reaso
 
 `printWorkspaceGroupScenarios.mjs` 覆盖采购、加工与采购批量窗口的自定义分组新增、双向改名、调序、删除、空组恢复及全部删空后的刷新恢复，并核对名称留白、条目留白、纸面顺序导航、长名称换行和批量隔离。输出请求与打印入口同样使用受控探针；真实 PDF 服务、下载落盘及打印页面内容另行验证。
 
-帮助目录的岗位范围由 `help-manual-role-filter-desktop-light` 覆盖，包括切岗搜索、深链恢复和手机章节选择；侧栏、模块页签、账号底部和权限边界由 `sidebarNavigationScenarios.mjs` 覆盖，试用浏览器流程通过 `businessNavigation.mjs` 沿真实导航逐页核对获准页面。
+`mobile-entry-task-only-contract` 核对手机工作入口、任务办理和旧链接返回。侧栏、模块页签、账号底部和权限边界由 `sidebarNavigationScenarios.mjs` 覆盖，试用浏览器流程通过 `businessNavigation.mjs` 沿真实导航逐页核对获准页面。
 
-移动导航在短屏下实际滚动菜单后核对底部账号位置，再恢复标准手机视口检查模块与页签跳转；导航与岗位预期按[菜单与正式入口合同](../../docs/product/菜单与正式入口合同.md)和当前配置维护。
+移动导航在短屏下实际滚动菜单后核对底部账号位置，再恢复标准手机视口检查模块与页签跳转；导航与岗位预期按[菜单与正式入口合同](../../docs/design/菜单与正式入口合同.md)和当前配置维护。
 
 ### 测试运行时与组件边界
 
@@ -221,7 +223,7 @@ happy-dom 的文本框 computed style 会将 `none` / `hidden` 边框宽度保�
 
 `global-scroll-edges-table-desktop` / `-dark` / `-short` / `-mobile` 复用实际出货列表及现有表格滚动回归，验证横纵滚动提示与表格导航共存；桌面截图为 `1920×1080`、DPR `2` 的原生 `3840×2160`。这些浏览器场景使用模拟 RPC 数据，不证明真实数据库、发布或客户验收。
 
-`dev-page-docs-desktop-light` 与 `inventory-visible-copy-desktop` 另在实际页面逐帧检查选中后不被旧 URL 拉回、指示条不反向、页签条持续挂载及位置和尺寸稳定，并覆盖深链、刷新和前进后退。库存窄屏切换由 `inventory-compact-header-dark-mobile` 覆盖；业务记录查询 hook 的同名测试检查有效与未启用视图及来源参数保留。这些检查使用模拟接口，不写业务数据。
+`dev-workbench-document-unified-search` 核对统一目录、标题和正文搜索、书签、刷新与前进后退。`dev-page-docs-desktop-light` 核对文档布局、清空搜索与图文阅读。`inventory-visible-copy-desktop` 逐帧检查选中响应、指示条滑动方向、页签条持续挂载以及位置与尺寸稳定。库存窄屏切换由 `inventory-compact-header-dark-mobile` 覆盖；业务记录查询 hook 的同名测试检查有效与未启用视图及来源参数保留。这些检查使用模拟接口，不写业务数据。
 
 `global-table-alignment-light` / `global-table-alignment-dark` / `global-table-alignment-mobile` 使用 `test/TableAlignmentFixture.html` 和真实共用表格、材料汇总表、单据编辑明细，验证表头及单元格的对齐、独立序号、长文本、排序、列顺序、复制、展开与收起、明细数量输入及空表恢复；使用模拟数据，不调用业务写入。输出同名 JSON 几何证据与材料表截图。
 

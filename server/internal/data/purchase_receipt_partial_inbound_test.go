@@ -9,6 +9,7 @@ import (
 
 	"server/internal/biz"
 	"server/internal/data/model/ent"
+	"server/internal/data/model/ent/financefact"
 	"server/internal/data/model/ent/inventorytxn"
 	"server/internal/data/model/ent/purchasereceiptitem"
 	"server/internal/data/model/ent/workflowtask"
@@ -185,6 +186,109 @@ func TestPurchaseReceiptPendingLineCanPassAndPostAfterPartialInbound(t *testing.
 	if _, err = facts.CreatePayableFromPurchaseReceipt(t.Context(), &biz.FinanceFactFromPurchaseReceiptCreate{FactNo: "AP-COMPLETE", PurchaseReceiptID: f.receipt.ID, IdempotencyKey: "ap-complete"}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestPurchaseReceiptPostgresSingleReceiptHandoff(t *testing.T) {
+	ctx := t.Context()
+	data, client := openPurchaseReceiptPostgresTestData(t)
+	pg := createPurchaseReceiptPostgresFixtures(t, ctx, client)
+	f := partialInboundFixtureWithData(t, data, client, inventoryTestFixtures{
+		unitID: pg.unitID, materialID: pg.materialID, warehouseID: pg.warehouseID,
+	}, "PILOT-"+pg.suffix)
+	actor := client.AdminUser.Create().SetUsername("purchase-pilot-" + pg.suffix).
+		SetPasswordHash("simulated-test-actor").SaveX(ctx)
+	facts := biz.NewOperationalFactUsecase(NewOperationalFactRepo(data, log.NewStdLogger(io.Discard)))
+	plan := &biz.FinanceFactFromPurchaseReceiptCreate{
+		FactNo: "AP-PILOT-" + pg.suffix, PurchaseReceiptID: f.receipt.ID, IdempotencyKey: "ap-pilot-" + pg.suffix,
+	}
+	ledger := client.InventoryTxn.Query().Where(inventorytxn.SourceType(biz.PurchaseReceiptSourceType), inventorytxn.SourceID(f.receipt.ID))
+	financeTasks := client.WorkflowTask.Query().Where(workflowtask.TaskCode(biz.WorkflowSourceTaskCode("handoff_receipt_payable", f.receipt.ID)))
+	assertOnlyFirstLine := func() *ent.InventoryTxn {
+		t.Helper()
+		row, err := ledger.Clone().Only(ctx)
+		if err != nil || row.TxnType != biz.InventoryTxnIn || row.SourceLineID == nil || *row.SourceLineID != f.items[4].ID || !row.Quantity.Equal(decimal.NewFromInt(4)) {
+			t.Fatalf("receipt %d requires exactly one IN for its 4-unit line; row=%+v err=%v", f.receipt.ID, row, err)
+		}
+		return row
+	}
+	assertNoPayable := func() {
+		t.Helper()
+		if financeTasks.Clone().ExistX(ctx) || client.FinanceFact.Query().Where(financefact.SourceType(biz.PurchaseReceiptSourceType), financefact.SourceID(f.receipt.ID)).ExistX(ctx) {
+			t.Fatal("finance received an open receipt")
+		}
+	}
+	warehouse := assertFulfillmentTask(t, ctx, client, "receipt_inbound", f.receipt.ID, "blocked", biz.WarehouseRoleKey)
+	f.decide(t, 4, true)
+	ready := assertFulfillmentTask(t, ctx, client, "receipt_inbound", f.receipt.ID, "ready", biz.WarehouseRoleKey)
+	if ready.ID != warehouse.ID || ready.Version <= warehouse.Version || ledger.Clone().CountX(ctx) != 0 {
+		t.Fatal("IQC must activate the existing warehouse task without writing inventory")
+	}
+	first, err := f.inv.PostPurchaseReceiptForAccess(ctx, f.receipt.ID, biz.WarehouseDataScope{Mode: biz.DataScopeModeAssigned, WarehouseIDs: []int{pg.warehouseID}})
+	if err != nil || first.PostedLines != 1 || first.PendingInboundLines != 1 {
+		t.Fatalf("partial inbound: %+v %v", first, err)
+	}
+	inbound := assertOnlyFirstLine()
+	waiting := assertFulfillmentTask(t, ctx, client, "receipt_inbound", f.receipt.ID, "blocked", biz.WarehouseRoleKey)
+	assertNoPayable()
+	if _, err := facts.CreatePayableFromPurchaseReceipt(ctx, plan); !errors.Is(err, biz.ErrPurchaseReceiptInboundIncomplete) {
+		t.Fatalf("premature payable: %v", err)
+	}
+	if _, err := f.inv.PostPurchaseReceipt(ctx, f.receipt.ID); err != nil || assertOnlyFirstLine().ID != inbound.ID {
+		t.Fatalf("manual replay must retain the first IN: %v", err)
+	}
+
+	// This fixture explicitly binds the registered command to a receipt outside the order-only approval variant.
+	processRepo := NewProcessRuntimeRepo(data, log.NewStdLogger(io.Discard))
+	command := biz.ProcessDomainCommandInventoryPostInbound
+	instance, nodes, err := processRepo.CreateProcessInstance(ctx, &biz.ProcessInstanceCreate{
+		ProcessKey: "purchase_pilot_" + pg.suffix, ProcessVersion: "v1", ConfigRevision: "purchase-pilot",
+		DefinitionHash: "sha256:purchase-pilot-" + pg.suffix, BusinessRefType: "purchase_receipt", BusinessRefID: f.receipt.ID,
+		IdempotencyKey: "purchase-pilot/" + pg.suffix, Status: biz.ProcessStatusActive,
+		Nodes: []biz.ProcessNodeInstanceCreate{{NodeKey: "inbound", NodeType: biz.ProcessNodeTypeDomainCommand, Attempt: 1, Status: biz.ProcessNodeStatusWaiting, PolicySnapshot: map[string]any{"command_key": command}}},
+	}, actor.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	node := activateProcessNodeForTest(t, ctx, processRepo, instance, nodes[0])
+	runtime := biz.NewProcessRuntimeUsecase(processRepo, NewWorkflowRepo(data, log.NewStdLogger(io.Discard)))
+	if err := biz.RegisterInventoryProcessDomainCommandHandlers(runtime, f.inv); err != nil {
+		t.Fatal(err)
+	}
+	scope := biz.WarehouseDataScope{Mode: biz.DataScopeModeAll}
+	_, err = runtime.ExecuteDomainCommandNode(ctx, &biz.ProcessDomainCommandExecution{
+		ProcessInstanceID: instance.ID, ProcessNodeInstanceID: node.ID, ExpectedVersion: node.Version,
+		CommandKey: command, IdempotencyKey: "pilot-command/" + pg.suffix,
+		Payload: map[string]any{"purchase_receipt_id": f.receipt.ID}, WarehouseScope: &scope,
+	}, actor.ID)
+	if !errors.Is(err, biz.ErrPurchaseReceiptQualityPending) {
+		t.Fatalf("whole-receipt command must fail on the pending line: %v", err)
+	}
+	afterCommand := client.ProcessNodeInstance.GetX(ctx, node.ID)
+	if afterCommand.DomainCommandResultHash != nil || assertOnlyFirstLine().ID != inbound.ID ||
+		assertFulfillmentTask(t, ctx, client, "receipt_inbound", f.receipt.ID, "blocked", biz.WarehouseRoleKey).Version != waiting.Version {
+		t.Fatal("blocked command changed inventory, warehouse handoff, or the success receipt")
+	}
+	assertNoPayable()
+	t.Logf("receipt=%d no=%s warehouse_task=%d partial_line=%d ledger=%d quantity=%s pending_line=%d command=%s error=%v", f.receipt.ID, f.receipt.ReceiptNo, warehouse.ID, f.items[4].ID, inbound.ID, inbound.Quantity.String(), f.items[6].ID, command, err)
+
+	f.decide(t, 6, false)
+	assertNoPayable()
+	f.dispose(t)
+	assertFulfillmentTask(t, ctx, client, "receipt_inbound", f.receipt.ID, "done", biz.WarehouseRoleKey)
+	finance := assertFulfillmentTask(t, ctx, client, "receipt_payable", f.receipt.ID, "ready", biz.FinanceRoleKey)
+	draft, err := facts.CreatePayableFromPurchaseReceipt(ctx, plan)
+	if err != nil || draft.Status != biz.OperationalFactStatusDraft || !draft.Amount.Equal(decimal.NewFromInt(8)) {
+		t.Fatalf("payable draft: %+v %v", draft, err)
+	}
+	if next := assertFulfillmentTask(t, ctx, client, "receipt_payable", f.receipt.ID, "ready", biz.FinanceRoleKey); next.ID != finance.ID || next.TaskName != "核对并过账采购应付" {
+		t.Fatalf("draft changed finance handoff identity or lost its posting task: %+v", next)
+	}
+	posted, err := facts.PostFinanceFact(ctx, &biz.OperationalFactStatusMutation{ID: draft.ID, ExpectedVersion: draft.Version, ActorID: actor.ID})
+	if err != nil || posted.Status != biz.OperationalFactStatusPosted || assertOnlyFirstLine().ID != inbound.ID {
+		t.Fatalf("posted payable: %+v %v", posted, err)
+	}
+	assertFulfillmentTask(t, ctx, client, "receipt_payable", f.receipt.ID, "done", biz.FinanceRoleKey)
+	t.Logf("receipt=%d closed_with_rejected_quantity=6 warehouse_task=%d finance_task=%d payable=%d amount=%s status=%s", f.receipt.ID, warehouse.ID, finance.ID, posted.ID, posted.Amount.String(), posted.Status)
 }
 
 func TestPurchaseReceiptPartialCancellationReversesOnlyPostedLines(t *testing.T) {

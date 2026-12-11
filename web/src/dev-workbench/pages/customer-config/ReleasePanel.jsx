@@ -21,6 +21,7 @@ export function ReleasePanel({
   onReleaseBatchChange,
   onCheckReleaseReadiness,
   onRetryRead,
+  onReviewConfig,
   disabled,
 }) {
   const passed = releaseState.status === 'success'
@@ -37,25 +38,43 @@ export function ReleasePanel({
     error: '检查失败',
     success: '本次检查通过',
   }[releaseState.status]
+  const targetLabel = DEV_DELIVERY_TARGETS.find(({ key }) => key === deploymentTarget)?.label
   const path = [
-    { title: '证据批次', detail: releaseBatch ? '已选择' : '待选择' },
-    { title: '发布检查', detail: checkStatus },
-    { title: '执行器交接', detail: passed ? '可以交接' : '待通过本次检查' },
+    {
+      title: '批次与目标',
+      status: releaseBatch && targetLabel ? '已选择' : '待选择',
+      detail: `${releaseBatch || '未选择证据批次'} · ${targetLabel || '未选择目标'}`,
+    },
+    {
+      title: '发布检查',
+      status: checkStatus,
+      detail: '核对登记发布包与所选批次的门禁证据。',
+    },
+    {
+      title: '配置生效交接',
+      status: plan ? '可以交接' : '待取得本次检查清单',
+      detail: '受控执行器按清单应用配置并读回目标版本。',
+      action: plan ? (
+        <Button type="link" icon={<CopyOutlined aria-hidden="true" />} disabled={disabled} onClick={() => copyText(plan)}>
+          复制已检查清单的计划命令
+        </Button>
+      ) : null,
+    },
+    {
+      title: '服务器版本部署',
+      status: '单独核对',
+      detail: '在版本与部署按固定制品核对目标和计划。',
+    },
   ]
   return (
     <div
-      className="erp-dev-customer-panel-grid"
+      className="erp-dev-customer-task"
       data-dev-customer-view="发布交接"
     >
       <WorkbenchSection
-        flat
-        title="正式配置发布检查"
-        description="核对登记发布包在所选目标与批次的证据。单独编译的流程候选在其清单目录办理交接。"
-        className="erp-dev-customer-panel erp-dev-customer-panel--wide"
+        title="发布交接清单"
+        tools={<Button type="link" onClick={onReviewConfig} disabled={disabled}>回查配置与差异</Button>}
       >
-        {batches.length > 0 ? (
-          <CustomerConfigPath label="发布检查与交接路径" items={path} />
-        ) : null}
         {batches.length > 0 ? (
           <div className="erp-dev-customer-release-input">
             <label htmlFor="customer-config-release-batch">发布证据批次</label>
@@ -113,35 +132,18 @@ export function ReleasePanel({
         {batches.length > 0 && !importSummary.canCheckReleaseReadiness ? (
           <WorkbenchNotice tone="warning" title="当前客户包未开放发布检查" />
         ) : null}
+        <CustomerConfigPath label="发布检查与交接路径" items={path} />
         <ReleaseApplySummary
           releaseState={releaseState}
           releaseBatch={releaseBatch}
         />
-        <div className="erp-dev-customer-handoff-grid" role="group" aria-label="检查后的两个交接">
-          <div>
-            <strong>客户配置生效</strong>
-            <p>由受控执行器应用正式配置；以交付回执中的目标、版本和读回时间核对生效。</p>
-            {plan ? (
-              <Button
-                icon={<CopyOutlined aria-hidden="true" />}
-                disabled={disabled}
-                onClick={() => copyText(plan)}
-              >
-                复制已检查清单的计划命令
-              </Button>
-            ) : null}
-          </div>
-          <div>
-            <strong>服务器版本部署</strong>
-            <p>固定版本通过检查后，再部署到测试服或正式服。</p>
-          </div>
-        </div>
         <DevStaticGuidance title="发布依据与执行要求">
           <div className="erp-dev-customer-formal-gates">
             {importSummary.formalGates.map((item) => (
               <FormalGateItem item={item} key={item.key} />
             ))}
           </div>
+          <p>单独编译的流程候选在其清单目录办理交接。</p>
           <p>
             就绪检查不直接发布或激活正式配置。执行器继续校验目标端点、管理员身份、确认短语、审计报告及生效读回。
           </p>

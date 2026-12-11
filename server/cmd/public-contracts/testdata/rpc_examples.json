@@ -1004,119 +1004,6 @@
     },
     "test": "TestJsonrpcDispatcher_AdminEffectiveRoleAccessPreviewsPermissionDraftWithoutSaving"
   },
-  "admin.help_chapter": {
-    "basis": "backend-wire-shape",
-    "data": {
-      "can_edit": false,
-      "can_publish": false,
-      "can_respond": false,
-      "document": {
-        "book": "DEMO",
-        "can_edit": false,
-        "can_publish": false,
-        "id": "DEMO",
-        "path": "DEMO",
-        "roles": [],
-        "source_hash": "DEMO",
-        "supplement": false,
-        "title": "DEMO"
-      },
-      "feedback": [],
-      "history": [],
-      "supplement": {
-        "document_id": "DEMO",
-        "draft_markdown": "DEMO",
-        "markdown": "DEMO",
-        "published_at": "DEMO",
-        "published_by": "DEMO",
-        "published_version": 1,
-        "source_hash": "DEMO",
-        "version": 1
-      }
-    },
-    "params": {}
-  },
-  "admin.help_content": {
-    "basis": "backend-wire-shape",
-    "data": {
-      "documents": [],
-      "published": []
-    },
-    "params": {}
-  },
-  "admin.help_feedback_create": {
-    "basis": "backend-wire-shape",
-    "data": {
-      "actor_name": "DEMO",
-      "created_at": "DEMO",
-      "document_id": "DEMO",
-      "document_title": "DEMO",
-      "id": 1,
-      "message": "DEMO",
-      "published_version": 1,
-      "quote": "DEMO",
-      "responded_at": "DEMO",
-      "responded_by": "DEMO",
-      "response": "DEMO",
-      "source_hash": ""
-    },
-    "params": {}
-  },
-  "admin.help_feedback_respond": {
-    "basis": "backend-wire-shape",
-    "data": {
-      "saved": true
-    },
-    "params": {}
-  },
-  "admin.help_supplement_publish": {
-    "basis": "backend-wire-shape",
-    "data": {
-      "document_id": "DEMO",
-      "draft_markdown": "DEMO",
-      "markdown": "DEMO",
-      "published_at": "DEMO",
-      "published_by": "DEMO",
-      "published_version": 1,
-      "source_hash": "",
-      "version": 0
-    },
-    "params": {
-      "expected_version": 1
-    }
-  },
-  "admin.help_supplement_restore": {
-    "basis": "backend-wire-shape",
-    "data": {
-      "document_id": "DEMO",
-      "draft_markdown": "DEMO",
-      "markdown": "DEMO",
-      "published_at": "DEMO",
-      "published_by": "DEMO",
-      "published_version": 1,
-      "source_hash": "",
-      "version": 0
-    },
-    "params": {
-      "expected_version": 1
-    }
-  },
-  "admin.help_supplement_save": {
-    "basis": "backend-wire-shape",
-    "data": {
-      "document_id": "DEMO",
-      "draft_markdown": "DEMO",
-      "markdown": "DEMO",
-      "published_at": "DEMO",
-      "published_by": "DEMO",
-      "published_version": 1,
-      "source_hash": "",
-      "version": 0
-    },
-    "params": {
-      "expected_version": 1
-    }
-  },
   "admin.legal_notice_status": {
     "basis": "handler-fixture",
     "data": {
@@ -1183,6 +1070,7 @@
           "accent": "purple",
           "density": "compact",
           "formDisplay": "all",
+          "listOperationLayout": "top",
           "tableLines": "grid",
           "theme_mode": "dark"
         },
@@ -1221,15 +1109,6 @@
       "test": "TestRPCDocumentedExamples"
     }
   },
-  "admin.project_manuals": {
-    "basis": "handler-fixture",
-    "data": {
-      "manuals": []
-    },
-    "message": "OK",
-    "params": {},
-    "test": "TestProjectManualsRPCNeverAcceptsRequestedRoleOrFileAccess"
-  },
   "admin.rbac_options": {
     "basis": "handler-fixture",
     "data": {
@@ -1246,56 +1125,18 @@
       ],
       "permissions": [
         {
-          "action": "edit",
+          "action": "read",
           "assignable": true,
           "builtin": true,
           "class": "business",
           "description": "",
           "id": 0,
-          "module": "help",
-          "module_name": "帮助与企业补充",
-          "name": "编辑业务手册企业补充",
+          "module": "warehouse",
+          "module_name": "仓储",
+          "name": "查看库存",
           "non_production_only": false,
-          "permission_key": "help.business.edit",
-          "resource": "business",
-          "usage": {
-            "backend_methods": [
-              {
-                "domain": "admin",
-                "method": "help_chapter"
-              }
-            ],
-            "backend_only": false,
-            "conditions": [
-              "仍须具备所在章节阅读权限；正式手册正文不受编辑影响"
-            ],
-            "pages": [
-              {
-                "backend_methods": [
-                  {
-                    "domain": "admin",
-                    "method": "help_chapter"
-                  }
-                ],
-                "conditions": [
-                  "仍须具备所在章节阅读权限；正式手册正文不受编辑影响"
-                ],
-                "control_key": "help.business.edit",
-                "control_name": "维护企业补充",
-                "control_type": "button",
-                "effect": "按对应手册维护企业补充和处理纠错",
-                "key": "help-center",
-                "name": "帮助中心",
-                "path": "/erp/help-center",
-                "required_all": [],
-                "required_any": [],
-                "section_key": "enterprise-supplement",
-                "section_name": "企业补充"
-              }
-            ],
-            "required_all": [],
-            "required_any": []
-          }
+          "permission_key": "warehouse.inventory.read",
+          "resource": "inventory"
         }
       ],
       "roles": [
@@ -1313,12 +1154,6 @@
           "non_production_only": false,
           "permission_policy": {
             "assignable_permissions": [
-              "help.business.edit",
-              "help.business.publish",
-              "help.administration.edit",
-              "help.administration.publish",
-              "help.operations.edit",
-              "help.operations.publish",
               "erp.workbench.read",
               "erp.business_dashboard.read",
               "erp.print_template.read",
@@ -1637,6 +1472,7 @@
           "accent": "green",
           "density": "compact",
           "formDisplay": "section",
+          "listOperationLayout": "side",
           "tableLines": "grid",
           "theme_mode": "dark"
         },
@@ -1655,7 +1491,8 @@
     "message": "OK",
     "params": {
       "accent": "green",
-      "formDisplay": "section"
+      "formDisplay": "section",
+      "listOperationLayout": "side"
     },
     "test": "TestJsonrpcDispatcher_AdminSetERPAppearance"
   },
@@ -1738,12 +1575,6 @@
         "non_production_only": false,
         "permission_policy": {
           "assignable_permissions": [
-            "help.business.edit",
-            "help.business.publish",
-            "help.administration.edit",
-            "help.administration.publish",
-            "help.operations.edit",
-            "help.operations.publish",
             "erp.workbench.read",
             "erp.business_dashboard.read",
             "erp.print_template.read",
@@ -21913,6 +21744,48 @@
       "reason": "接口调用示例"
     }
   },
+  "sales_order.confirm_delivery_change": {
+    "basis": "backend-wire-shape",
+    "data": {
+      "change": {
+        "id": 13,
+        "sales_order_item_id": 27,
+        "status": "confirmed",
+        "previous_delivery_date": "2026-12-15",
+        "new_delivery_date": "2026-12-25",
+        "requested_remaining_quantity": "600",
+        "reviewed_remaining_quantity": "550",
+        "reason": "客户要求余量延期交付",
+        "customer_evidence": "示例确认单 DC-001",
+        "requested_by": 3,
+        "requested_by_name": "示例跟单",
+        "requested_at": 1796457600,
+        "reviewed_by": 8,
+        "reviewed_by_name": "示例交付负责人",
+        "reviewed_at": 1796461200
+      },
+      "line": {
+        "id": 27,
+        "sales_order_id": 7,
+        "original_delivery_date": "2026-12-15",
+        "current_delivery_date": "2026-12-25",
+        "shipped_quantity": "450",
+        "unshipped_quantity": "550",
+        "latest_delivery_change_id": 13,
+        "pending_delivery_change_id": null,
+        "delivery_date_requires_review": false,
+        "delivery_change_can_request": true,
+        "delivery_change_outcome": ""
+      }
+    },
+    "params": {
+      "sales_order_id": 7,
+      "sales_order_item_id": 27,
+      "change_id": 13,
+      "expected_remaining_quantity": "550",
+      "expected_outcome": "confirmed"
+    }
+  },
   "sales_order.export_sales_orders": {
     "basis": "handler-fixture",
     "data": {
@@ -22073,6 +21946,52 @@
       "id": 19
     },
     "test": "TestIntegrationSalesOrderReadPreservesAuthenticationAndPermissionBoundary"
+  },
+  "sales_order.list_delivery_changes": {
+    "basis": "backend-wire-shape",
+    "data": {
+      "changes": [
+        {
+          "id": 13,
+          "sales_order_item_id": 27,
+          "status": "pending",
+          "previous_delivery_date": "2026-12-15",
+          "new_delivery_date": "2026-12-25",
+          "requested_remaining_quantity": "600",
+          "reviewed_remaining_quantity": null,
+          "reason": "客户要求余量延期交付",
+          "customer_evidence": "示例确认单 DC-001",
+          "requested_by": 3,
+          "requested_by_name": "示例跟单",
+          "requested_at": 1796457600,
+          "reviewed_by": null,
+          "reviewed_by_name": "",
+          "reviewed_at": null
+        }
+      ],
+      "line": {
+        "id": 27,
+        "sales_order_id": 7,
+        "original_delivery_date": "2026-12-15",
+        "current_delivery_date": "2026-12-15",
+        "shipped_quantity": "400",
+        "unshipped_quantity": "600",
+        "latest_delivery_change_id": 13,
+        "pending_delivery_change_id": 13,
+        "delivery_date_requires_review": false,
+        "delivery_change_can_request": false,
+        "delivery_change_outcome": "confirmed"
+      },
+      "total": 1,
+      "limit": 10,
+      "offset": 0
+    },
+    "params": {
+      "sales_order_id": 7,
+      "sales_order_item_id": 27,
+      "limit": 10,
+      "offset": 0
+    }
   },
   "sales_order.list_engineering_material_requests": {
     "basis": "handler-fixture",
@@ -22275,6 +22194,51 @@
     "message": "OK",
     "params": {},
     "test": "TestSalesOrderBOMTaskSourceFilterContract"
+  },
+  "sales_order.request_delivery_change": {
+    "basis": "backend-wire-shape",
+    "data": {
+      "change": {
+        "id": 13,
+        "sales_order_item_id": 27,
+        "status": "pending",
+        "previous_delivery_date": "2026-12-15",
+        "new_delivery_date": "2026-12-25",
+        "requested_remaining_quantity": "600",
+        "reviewed_remaining_quantity": null,
+        "reason": "客户要求余量延期交付",
+        "customer_evidence": "示例确认单 DC-001",
+        "requested_by": 3,
+        "requested_by_name": "示例跟单",
+        "requested_at": 1796457600,
+        "reviewed_by": null,
+        "reviewed_by_name": "",
+        "reviewed_at": null
+      },
+      "line": {
+        "id": 27,
+        "sales_order_id": 7,
+        "original_delivery_date": "2026-12-15",
+        "current_delivery_date": "2026-12-15",
+        "shipped_quantity": "400",
+        "unshipped_quantity": "600",
+        "latest_delivery_change_id": 13,
+        "pending_delivery_change_id": 13,
+        "delivery_date_requires_review": false,
+        "delivery_change_can_request": false,
+        "delivery_change_outcome": "confirmed"
+      }
+    },
+    "params": {
+      "sales_order_id": 7,
+      "sales_order_item_id": 27,
+      "expected_remaining_quantity": "600",
+      "expected_current_date": "2026-12-15",
+      "new_delivery_date": "2026-12-25",
+      "reason": "客户要求余量延期交付",
+      "customer_evidence": "示例确认单 DC-001",
+      "request_key": "demo-sales-delivery-change-001"
+    }
   },
   "sales_order.save_sales_order_engineering": {
     "basis": "handler-fixture",

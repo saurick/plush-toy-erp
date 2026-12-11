@@ -2,6 +2,8 @@
 
 本目录保存 yoyoosun 的 env 校验、测试凭据合同与轮换、公网入口切流适配。通用发布、smoke、采证和备份恢复入口统一见[仓库部署脚本](../../../scripts/deploy/README.md#共用检查与证据)。
 
+<!-- dev-docs:overview -->
+
 | 脚本 | 用途 |
 | --- | --- |
 | `verify-env.sh` | 校验 env 样例或受控 `.env` 的必需变量和危险配置 |

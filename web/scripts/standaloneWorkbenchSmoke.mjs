@@ -26,7 +26,7 @@ import {
 } from '../../scripts/qa/lib/repository-identity.mjs'
 
 const root = path.resolve(import.meta.dirname, '../..')
-const staticRoot = path.join(root, 'web/build-workbench')
+const staticRoot = process.env.WORKBENCH_SMOKE_STATIC_ROOT || path.join(root, 'web/build-workbench')
 const output =
   process.env.WORKBENCH_SMOKE_OUTPUT_DIR ||
   path.join(root, 'output/qa/workbench-artifact-browser')
@@ -204,6 +204,12 @@ try {
     await page.getByLabel('密码', { exact: true }).fill(secret)
     await page.getByRole('button', { name: '登录工作台', exact: true }).click()
   }
+  const previewRedirect = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/erp-design-preview.html' && response.status() === 303
+  )
+  await page.goto(`${origin}/erp-design-preview.html`)
+  await previewRedirect
+  assert.equal(new URL(page.url()).pathname, '/__dev/login')
   await page.goto(`${origin}/__dev/quality-gates?view=run`)
   await page
     .getByRole('heading', { name: '研发效能工作台', exact: true })
@@ -249,6 +255,18 @@ try {
   await appearance.getByRole('button', { name: '关闭', exact: true }).click()
   await appearance.waitFor({ state: 'hidden' })
   checks.push('built standalone consumes the shared button baseline in both themes')
+
+  const previewStart = requests.length
+  await page.goto(`${origin}/__dev/ui-design?page=desktop`)
+  const preview = page.frameLocator('iframe.erp-dev-erp-design-frame')
+  await preview.locator('#root[data-erp-path="/erp/dashboard"]').waitFor({ state: 'attached' })
+  await preview.getByText('演示管理员', { exact: true }).first().waitFor()
+  await preview.getByText('SO-STYLE-L1', { exact: true }).first().waitFor()
+  const policy = await page.evaluate(async () => (await fetch('/erp-design-preview.html')).headers.get('content-security-policy'))
+  assert.match(policy, /connect-src 'none'/u)
+  assert.match(policy, /form-action 'none'/u)
+  assert.equal(requests.slice(previewStart).some(({ path }) => /^\/(?:rpc|templates)(?:\/|$)/u.test(path)), false)
+  checks.push('built preview requires a workbench session and runs real ERP routes with an offline transport')
 
   await page.goto(`${origin}/__dev/ui-design?page=controls&control=actions`)
   const previewEvidence = await assertControlPreviewThemeIsolation(page)
@@ -296,7 +314,7 @@ try {
   )
   const purchaseRules = purchaseStep.getByRole('link', { name: '查看本链业务流程与岗位规则', exact: true })
   const purchaseRulesURL = new URL(await purchaseRules.getAttribute('href'), page.url())
-  assert.equal(purchaseRulesURL.searchParams.get('path'), 'docs/workflow/业务与协同流程地图.md')
+  assert.equal(purchaseRulesURL.searchParams.get('path'), 'docs/business/workflow/业务与协同流程地图.md')
   assert.equal(decodeURIComponent(purchaseRulesURL.hash), '#采购到货质检与入库')
   assert.equal(await purchaseRules.getAttribute('target'), '_blank')
   assert.equal(await purchaseStep.getAttribute('data-chain-step-verification'), 'purchase_quality:posts_fact:purchase_accepted')

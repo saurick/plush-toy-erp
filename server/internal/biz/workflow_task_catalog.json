@@ -2629,7 +2629,7 @@
         "purchase_count"
       ],
       "source_refs": [
-        "docs/workflow/业务与协同流程地图.md",
+        "docs/business/workflow/业务与协同流程地图.md",
         "server/internal/data/purchase_rejection_disposition_repo.go"
       ],
       "steps": [
@@ -2741,7 +2741,7 @@
         "production_exception"
       ],
       "source_refs": [
-        "docs/workflow/业务与协同流程地图.md",
+        "docs/business/workflow/业务与协同流程地图.md",
         "server/internal/biz/production_exception_decision.go",
         "server/internal/data/production_exception_decision_repo.go",
         "server/internal/biz/exception_approval_branch_policy.go"
@@ -3037,7 +3037,7 @@
       "source_refs": [
         "server/internal/data/purchase_return_repo.go",
         "server/internal/data/purchase_receipt_adjustment_repo.go",
-        "docs/workflow/业务与协同流程地图.md"
+        "docs/business/workflow/业务与协同流程地图.md"
       ],
       "steps": [
         {
@@ -3195,7 +3195,7 @@
         "payment"
       ],
       "source_refs": [
-        "docs/finance/财务业务与核销.md",
+        "docs/business/finance/财务业务与核销.md",
         "server/internal/data/finance_payment_balance_repo.go"
       ],
       "steps": [

@@ -230,6 +230,12 @@
 .erp-progress-table--delivery th:nth-child(2) { width: 20%; }
 .erp-progress-table--delivery th:nth-child(3) { width: 13%; }
 .erp-progress-table--delivery th.erp-progress-line-status-cell { width: 14%; }
+
+.erp-progress-line-due-note {
+  display: block;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+}
 .erp-progress-record[data-progress-line-selected] {
   background: var(--erp-primary-softer);
 }

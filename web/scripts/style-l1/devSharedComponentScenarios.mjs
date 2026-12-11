@@ -1,3 +1,4 @@
+import { chooseUIDesignReading } from './devUIDesignNavigation.mjs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { expect } from 'playwright/test'
 import { dateFilterButton, manualDateInputs, openDateFilter } from './dateFilterActions.mjs'
@@ -12,6 +13,7 @@ import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { getContrastRatio, isAcceptedFocusBorder, parseRgb } from './colorAssertions.mjs'
 import { assertSampleUsageCatalog, assertSampleUsagePaint } from './devSampleUsageAssertions.mjs'
 import { measureSampleOutline, missingOutlineEdges, waitForSampleOutlineGeometry } from './devSampleOutlineAssertions.mjs'
+import { assertMermaidDefaultView, assertMermaidZoomMode, switchMermaidLayout } from './mermaidViewerAssertions.mjs'
 import {
   findUIDesignChapter,
   readUIDesignChapters,
@@ -177,7 +179,7 @@ export function createDevSharedComponentScenarios({
         const dispatch = page.getByRole('tab', { name: '组件样例', exact: true, selected: true })
         await dispatch.waitFor()
         assert.equal(await layout.getByRole('tablist').count(), 0, '默认目录直接使用组件样例外层页签')
-        for (const title of ['可交互设计', '设计说明', '设计依据']) {
+        for (const title of ['可交互设计', '设计规范']) {
           await page.getByRole('tab', { name: title, exact: true }).waitFor()
         }
 
@@ -230,10 +232,50 @@ export function createDevSharedComponentScenarios({
           await returnToResults(result, query)
         }
 
+        const mermaidResult = await openResult('MermaidDiagram', 'Mermaid 图表', 'mermaid-diagram')
+        const mermaid = stage.locator('[data-mermaid-status]')
+        await assertMermaidDefaultView(page, mermaid, assert)
+        await expect(mermaid.locator('.erp-markdown-mermaid__inline-inspection')).toHaveCount(0)
+        await expect(mermaid).toHaveAttribute('data-mermaid-direction', 'LR')
+        await switchMermaidLayout(page, mermaid, assert)
+        await expect(mermaid).toHaveAttribute('data-mermaid-direction', 'TB')
+        await assertNoHorizontalOverflow(page, 'Mermaid 图表样例')
+        await mermaid.locator('[data-diagram-zoom-action="fit"]').click()
+        await assertMermaidZoomMode(mermaid, assert, 'fit')
+        const canvas = mermaid.locator('[data-mermaid-zoom]')
+        const zoom = async () => Number(await canvas.getAttribute('data-mermaid-zoom'))
+        const fittedZoom = await zoom()
+        await mermaid.locator('[data-diagram-zoom-action="zoom-in"]').click()
+        await expect.poll(zoom).toBeGreaterThan(fittedZoom)
+        await assertMermaidZoomMode(mermaid, assert, null)
+        await mermaid.locator('[data-diagram-zoom-action="reset"]').click()
+        await expect(canvas).toHaveAttribute('data-mermaid-zoom', '100')
+
+        const fullscreen = mermaid.getByRole('button', { name: '全屏查看示例审核流程', exact: true })
+        await fullscreen.click()
+        await expect(stage.getByRole('dialog', { name: '示例审核流程全屏查看' })).toBeVisible()
+        await mermaid.getByRole('button', { name: '退出示例审核流程全屏', exact: true }).press('Escape')
+        await expect(fullscreen).toBeFocused()
+        await assertMermaidZoomMode(mermaid, assert, 'fit-all')
+
+        const exportButton = mermaid.getByRole('button', { name: '导出 SVG', exact: true })
+        await usage.getByRole('button', { name: '导出 SVG', exact: true }).click()
+        await expect(exportButton).toHaveAttribute('data-sample-usage-highlight', '')
+        const [svgDownload] = await Promise.all([page.waitForEvent('download'), exportButton.click()])
+        assert.equal(svgDownload.suggestedFilename(), '示例审核流程.svg')
+        const svg = await readFile(await svgDownload.path(), 'utf8')
+        assert.match(svg, /<svg\b/u)
+        assert.match(svg, /补充资料/u)
+        await returnToResults(mermaidResult, 'MermaidDiagram')
+        for (const query of ['Mermaid', '流程图']) {
+          await submit(query)
+          await expect(entry('Mermaid 图表')).toBeVisible()
+        }
+
         const noteResult = await openResult('编辑备注', '多行文本', 'text-area')
         const note = stage.getByRole('textbox', { name: '备注', exact: true })
         await note.fill('保留第一行\n保留第二行')
-        await page.getByRole('tab', { name: '设计说明', exact: true }).click()
+        await chooseUIDesignReading(page, '设计说明')
         await page.waitForURL((url) => url.searchParams.get('view') === 'specification')
         await page.getByRole('tab', { name: '组件样例', exact: true }).click()
         await expect(note).toHaveValue('保留第一行\n保留第二行')
@@ -310,6 +352,24 @@ export function createDevSharedComponentScenarios({
         await expect(draft).toHaveValue('毛绒材料采购')
         await expect(draft).toBeEditable()
         await assertNoHorizontalOverflow(page)
+
+        await page.setViewportSize({ width: 1440, height: 900 })
+        await openResult('明细补充区', '业务表单与明细 · 明细补充区', 'business-form', 'adaptive-details')
+        const fields = stage.locator('.erp-line-item-details__fields[data-field-layout="adaptive"]:visible')
+        const color = fields.getByRole('textbox', { name: '下单颜色', exact: true })
+        await expect(fields.getByRole('textbox', { name: '下单材料名称', exact: true })).toBeVisible()
+        await color.fill('雾粉')
+        const lineName = stage.getByRole('textbox', { name: '第 1 条材料名称', exact: true })
+        await lineName.fill('')
+        await stage.getByRole('button', { name: '保存', exact: true }).click()
+        await expect(stage.getByText('请填写材料名称', { exact: true })).toBeVisible()
+        await expect(lineName).toBeFocused()
+        await lineName.fill('演示毛绒')
+        await stage.getByRole('button', { name: '保存', exact: true }).click()
+        await expect(stage.getByText(/上次保存成功/u)).toBeVisible()
+        await expect(color).toHaveValue('雾粉')
+        await fields.scrollIntoViewIfNeeded()
+        await page.screenshot({ path: `${outputDir}/dev-ui-adaptive-details.png` })
       },
     },
     {
@@ -448,12 +508,14 @@ export function createDevSharedComponentScenarios({
           'DateInput',
           'DateTimeInput',
           'DateRangeFilter',
+          'MermaidDiagram',
           'PrintEditableText',
           'MaterialContractMetaPair',
         ]) {
           await catalog.locator('tbody td:nth-child(2)').filter({ hasText: name }).waitFor()
         }
         const sampleLinks = catalog.getByRole('region', { name: '组件样例与真实页面', exact: true })
+        await expect(sampleLinks.getByRole('row', { name: /Mermaid 图表/u })).toContainText('业务规则 · 状态流转')
         for (const row of await sampleLinks.locator('tbody tr').all()) {
           const sample = row.getByRole('link', { name: /^操作.+示例$/u })
           const usage = row.getByRole('link', { name: /^查看.+用法要求$/u })
@@ -478,6 +540,7 @@ export function createDevSharedComponentScenarios({
         const inputGroup = directory.getByRole('region', { name: '录入与选值', exact: true })
         const filterGroup = directory.getByRole('region', { name: '搜索与筛选', exact: true })
         const tableGroup = directory.getByRole('region', { name: '表格与分页', exact: true })
+        const navigationGroup = directory.getByRole('region', { name: '导航与视图', exact: true })
         const compositionGroup = directory.getByRole('region', { name: '组合样例', exact: true })
         const paginationEntry = tableGroup.getByRole('button', { name: '分页', exact: true })
         const selectEntry = inputGroup.getByRole('button', { name: '下拉选择', exact: true })
@@ -506,6 +569,7 @@ export function createDevSharedComponentScenarios({
         const guideEntries = await catalog.getByRole('link', { name: /^操作.+示例$/u }).allTextContents()
         assert.deepEqual(entries.sort(), guideEntries.sort(), '分组完整覆盖选用页的样例入口')
         assert.equal(await directory.locator('code').count(), 0, '代码名放在样例正文')
+        await expect(navigationGroup.getByRole('button', { name: 'Mermaid 图表', exact: true })).toBeVisible()
         for (const title of ['业务表单与明细', '筛选与搜索', '页签与视图', '抽屉内查看附件', '危险操作确认']) {
           await compositionGroup.getByRole('button', { name: title, exact: true }).waitFor()
         }
@@ -629,7 +693,7 @@ export function createDevSharedComponentScenarios({
         await page.waitForURL(
           (url) =>
             url.pathname === '/__dev/docs' &&
-            url.searchParams.get('path') === 'docs/product/ui-design/交互设计说明.md' &&
+            url.searchParams.get('path') === 'docs/design/ui-design/交互设计说明.md' &&
             decodeURIComponent(url.hash.slice(1)) === 'select-controls'
         )
         await page.goBack()
@@ -869,6 +933,15 @@ export function createDevSharedComponentScenarios({
         await searchFor('BusinessChainDesignPicker')
         await directory.getByRole('button', { name: '流程范围与岗位高亮', exact: true }).click()
         await page.getByRole('heading', { name: '流程范围与岗位高亮', exact: true }).waitFor()
+
+        await searchFor('WorkflowTaskStepNavigation')
+        await directory.getByRole('button', { name: '任务处理三步', exact: true }).click()
+        const steps = stage.getByRole('tablist', { name: '任务处理步骤', exact: true })
+        assert(await steps.getByRole('tab', { name: /结果回执/u }).isDisabled())
+        await steps.getByRole('tab', { name: '任务信息', exact: true }).press('ArrowRight')
+        await stage.getByRole('button', { name: '模拟取得办理结果', exact: true }).click()
+        await steps.getByRole('tab', { name: '结果回执', exact: true }).click()
+        await stage.getByText('样例回执：已核对采购资料。', { exact: true }).waitFor()
       },
     },
     {

@@ -310,7 +310,7 @@ export default function BusinessFormPage({
       triggerRef.current = document.activeElement
       triggerCapturedRef.current = true
     }
-    const scroller = pageRef.current?.closest('[data-erp-split-pane], .ant-drawer-body, .erp-admin-content, .mobile-business-layout__content, .mobile-role-tasks-page__detail-main')
+    const scroller = pageRef.current?.closest('[data-erp-split-pane], .ant-drawer-body, .erp-admin-content, .mobile-role-tasks-page__detail-main')
     const layout = pageRef.current?.closest('.erp-business-page-layout')
     const toolbarWorkspace = layout?.closest('.erp-business-toolbar-workspace')
     const taskLayout = pageRef.current?.closest('.mobile-task-business, .workflow-task-business-workspace')

@@ -216,6 +216,14 @@ export const QualityInspectionStatus = Object.freeze({
   SUBMITTED: 'SUBMITTED',
 })
 
+export const SalesDeliveryChangeStatus = Object.freeze({
+  CONFIRMED: 'confirmed',
+  NO_REMAINDER: 'no_remainder',
+  PENDING: 'pending',
+  QUANTITY_REOPENED: 'quantity_reopened',
+  SOURCE_CLOSED: 'source_closed',
+})
+
 export const SalesOrderItemStatus = Object.freeze({
   CANCELED: 'canceled',
   CLOSED: 'closed',

@@ -5,7 +5,10 @@ import {
   parseSkillFrontmatter,
   validateSkillRoot,
 } from '../../scripts/qa/skill-health.mjs'
-import { DEV_PROJECT_SKILLS_API } from '../src/dev-workbench/config/devProjectSkills.mjs'
+import {
+  DEV_PROJECT_SKILLS_API,
+  inspectProjectSkillExecutionGuides,
+} from '../src/dev-workbench/config/devProjectSkills.mjs'
 import {
   isDevWorkbenchRequest,
   isSameOriginRequest,
@@ -46,6 +49,7 @@ export function readProjectSkills(projectRoot) {
       .find((line) => line.includes(`\`$${name}\``))
     const scope =
       indexRow?.split('|')[2]?.trim() || frontmatter.description || ''
+    const execution = inspectProjectSkillExecutionGuides(source)
     return {
       name,
       title: (frontmatter.description || name)
@@ -58,12 +62,22 @@ export function readProjectSkills(projectRoot) {
       issues: errors.filter((error) =>
         error.includes(`${SKILLS_ROOT}/${name}/`)
       ),
+      topics: execution.topics,
+      flowIssues: execution.errors,
     }
   })
+  const topics = skills.flatMap((skill) => skill.topics)
+  const passingTopics = topics.filter(({ check }) => check.status === 'ok').length
   return {
     source: SKILLS_ROOT,
     checkedAt: new Date().toISOString(),
     health: { status: errors.length ? 'failed' : 'ok', errors },
+    flowHealth: {
+      status: passingTopics === topics.length && skills.length &&
+        skills.every((skill) => skill.flowIssues.length === 0) ? 'ok' : 'failed',
+      topicCount: topics.length,
+      passingTopics,
+    },
     skills,
   }
 }

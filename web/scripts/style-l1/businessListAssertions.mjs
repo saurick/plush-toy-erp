@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { dateFilterButton, manualDateInputs, openDateFilter } from './dateFilterActions.mjs'
+import { assertDateFilterPanelFits, dateFilterButton, manualDateInputs, openDateFilter, waitForFilterPanelLayout } from './dateFilterActions.mjs'
 import { openBusinessTableTool } from './businessTableTools.mjs'
 import { assertAntdModalCentered } from './modalAssertions.mjs'
 import {
@@ -1352,15 +1352,16 @@ export function createBusinessListAssertions({ outputDir }) {
     const opened = !(await dialog.isVisible())
     if (opened) await trigger.click()
     await dialog.waitFor()
+    await waitForFilterPanelLayout(page, dialog)
     assert.equal(await dialog.getByRole('button', { name: '搜索', exact: true }).count(), 0)
     assert.equal(await dialog.locator('.erp-filter-date-trigger').count(), 1, `${scenarioName} 日期范围使用一个共享入口`)
-    const metrics = await page.evaluate(() => {
+    const metrics = await dialog.evaluate((panel) => {
       const selector = '.erp-business-operation-panel__filters :is(.ant-select-selector, .ant-input-affix-wrapper)'
       return {
         search: Boolean(document.querySelector('.erp-business-operation-panel__search .ant-input-affix-wrapper')),
         status: Boolean(document.querySelector('.erp-business-filter-control--status, .erp-business-operation-panel__quick .ant-segmented')),
         action: Boolean(document.querySelector('.erp-business-operation-panel__toolbar .ant-btn, .erp-business-module-toolbar .ant-btn')),
-        controls: [...document.querySelectorAll(selector)].filter((node) => node.checkVisibility()).map((node) => ({
+        controls: [...panel.querySelectorAll(selector)].filter((node) => node.checkVisibility()).map((node) => ({
           height: node.getBoundingClientRect().height,
           radius: getComputedStyle(node).borderRadius,
         })),
@@ -1373,7 +1374,7 @@ export function createBusinessListAssertions({ outputDir }) {
       const style = getComputedStyle(node)
       return { height: node.getBoundingClientRect().height, min: parseFloat(style.minHeight), radius: style.borderRadius }
     })
-    assert(date.height >= date.min && date.radius === '8px', '日期摘要可换行并沿用普通筛选控件边框')
+    assert(date.height >= date.min && date.radius === '8px', `日期摘要可换行并沿用普通筛选控件边框 ${JSON.stringify(date)}`)
     await assertBusinessDateRangePickerOrderGuard(page, { scenarioName })
     if (opened) {
       await dialog.getByRole('button', { name: '收起', exact: true }).click()
@@ -1384,6 +1385,7 @@ export function createBusinessListAssertions({ outputDir }) {
   async function assertBusinessDateRangePickerOrderGuard(page, { scenarioName }) {
     const overview = page.getByRole('dialog', { name: '筛选条件' })
     const dates = await openDateFilter(page, overview)
+    await assertDateFilterPanelFits(page, dates)
     assert.equal(await dates.locator('.erp-filter-date-days:visible').count(), 2)
     assert.equal(await dates.locator('.erp-filter-date-panel input').count(), 0)
     const { from, to } = await manualDateInputs(dates)
@@ -1395,6 +1397,8 @@ export function createBusinessListAssertions({ outputDir }) {
     assert.equal(await dates.getByRole('status').innerText(), '结束日期不能早于开始日期')
     await dateFilterButton(dates, '取消').click()
     await overview.waitFor()
+    const dateTrigger = await overview.locator('.erp-filter-date-trigger').elementHandle()
+    try { await page.waitForFunction((button) => button === document.activeElement, dateTrigger) } finally { await dateTrigger.dispose() }
   }
 
   async function assertPaginationSizeChangerFocusStyle(page, { scenarioName }) {

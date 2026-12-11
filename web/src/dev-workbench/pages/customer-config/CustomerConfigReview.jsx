@@ -123,7 +123,7 @@ export function CustomerConfigReview({
   return (
     <div className="erp-dev-customer-panel-grid" data-dev-customer-view="配置核对">
       <section className="erp-dev-customer-panel erp-dev-customer-panel--wide">
-        <div hidden={exportOpen}>
+        <WorkbenchSection flat title="对照与证据">
           <WorkbenchToolbar
             className="erp-dev-customer-review-toolbar"
             tools={(
@@ -141,6 +141,8 @@ export function CustomerConfigReview({
                 <Button
                   ref={exportTrigger}
                   disabled={disabled}
+                  aria-expanded={exportOpen}
+                  aria-controls="dev-customer-declaration-detail"
                   onClick={() => route.selectDetail(DETAIL_EXPORT)}
                 >
                   查看配置声明
@@ -158,50 +160,53 @@ export function CustomerConfigReview({
               disabled={disabled}
             />
           </WorkbenchToolbar>
-        </div>
+        </WorkbenchSection>
         {blockers}
-        {exportOpen ? (
-          <CustomerConfigExportPanel
-            overview={overview}
-            onBack={() => route.selectDetail('')}
-            disabled={disabled}
-          />
-        ) : (
-          <section
-            role="tabpanel"
-            id={`dev-customer-review-panel-${activeSection}`}
-            aria-labelledby={`dev-customer-review-tab-${activeSection}`}
-            className="erp-dev-customer-review-content"
-          >
-            {activeSection === REVIEW_FIELDS ? (
-              <DiffPanel
-                rows={rows}
-                baseline={baselineReady}
-                route={route}
-                disabled={disabled}
-                onOpenPreview={() => route.selectDetail(DETAIL_PREVIEW)}
-              />
+        <div id="dev-customer-declaration-detail" hidden={!exportOpen}>
+          {exportOpen ? (
+            <CustomerConfigExportPanel
+              overview={overview}
+              onBack={() => route.selectDetail('')}
+              disabled={disabled}
+            />
+          ) : null}
+        </div>
+        <section
+          role="tabpanel"
+          id={`dev-customer-review-panel-${activeSection}`}
+          aria-labelledby={`dev-customer-review-tab-${activeSection}`}
+          className="erp-dev-customer-review-content"
+        >
+          {activeSection === REVIEW_FIELDS ? (
+            <DiffPanel
+              rows={rows}
+              baseline={baselineReady}
+              route={route}
+              disabled={disabled}
+              onOpenPreview={() => route.selectDetail(DETAIL_PREVIEW)}
+            />
             ) : null}
-            {activeSection === REVIEW_FLOW ? (
-              <>
-                <CustomerConfigRelations route={route} rows={rows} disabled={disabled} />
-                <Suspense fallback={<p role="status">正在载入客户包的流程定义</p>}>
-                  <CustomerStrategyReview
-                    summary={customerPackageSummary}
-                    disabled={disabled}
-                    onUpdateDraftProcesses={onUpdateDraftProcesses}
-                    onPrepareProcessCandidate={onPrepareProcessCandidate}
-                    onOpenReference={() => route.selectDetail(DETAIL_STRATEGY)}
-                  />
-                </Suspense>
-                <DiffPanel rows={rows} baseline={baselineReady} route={route} disabled={disabled} />
-              </>
+          {activeSection === REVIEW_FLOW ? (
+            <>
+              <Suspense fallback={<p role="status">正在载入客户包的流程定义</p>}>
+                <CustomerStrategyReview
+                  key={customerPackageSummary.customerKey}
+                  route={route}
+                  summary={customerPackageSummary}
+                  disabled={disabled}
+                  onUpdateDraftProcesses={onUpdateDraftProcesses}
+                  onPrepareProcessCandidate={onPrepareProcessCandidate}
+                  onOpenReference={() => route.selectDetail(DETAIL_STRATEGY)}
+                />
+              </Suspense>
+              <CustomerConfigRelations route={route} rows={rows} disabled={disabled} />
+              <DiffPanel rows={rows} baseline={baselineReady} route={route} disabled={disabled} />
+            </>
             ) : null}
-            {activeSection === REVIEW_EXTENSIONS ? (
-              <CustomerExtensionRegistry summary={customerPackageSummary} disabled={disabled} />
+          {activeSection === REVIEW_EXTENSIONS ? (
+            <CustomerExtensionRegistry summary={customerPackageSummary} disabled={disabled} />
             ) : null}
-          </section>
-        )}
+        </section>
       </section>
 
       <AppModal

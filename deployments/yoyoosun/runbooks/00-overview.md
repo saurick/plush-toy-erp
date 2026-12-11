@@ -2,6 +2,8 @@
 
 本目录是 yoyoosun 的交付操作说明，不是第二套部署实现。唯一运行入口为 `server/deploy/compose/prod`，主机、目录、数据库、端口和公网入口只取 [`deployment-targets.json`](../../../scripts/deploy/deployment-targets.json)。
 
+<!-- dev-docs:overview -->
+
 | 场景 | 阅读入口 |
 | --- | --- |
 | 环境划分、首次上线和检查清单 | [首次部署](01-first-deploy.md) |

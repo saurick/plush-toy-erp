@@ -260,7 +260,7 @@ function desktopLoadingScenario({ assert, outputDir, customerRuntimeEffectiveSes
     deviceScaleFactor: 2,
     beforeNavigate: async (page) => {
       moduleGate = deferred()
-      await page.route('**/src/erp/pages/HelpCenterPage.jsx*', async (route) => {
+      await page.route('**/src/erp/pages/PrintCenterPage.jsx*', async (route) => {
         await moduleGate.promise
         await route.continue()
       })
@@ -270,12 +270,12 @@ function desktopLoadingScenario({ assert, outputDir, customerRuntimeEffectiveSes
         await page.getByRole('heading', { name: '工作台', exact: true }).waitFor()
         await page.evaluate(() => { window.__loadingSidebar = document.querySelector('.ant-layout-sider') })
         const started = performance.now()
-        await page.getByRole('menuitem', { name: '帮助中心', exact: true }).click()
+        await page.getByRole('menuitem', { name: '模板打印中心', exact: true }).click()
         const loading = page.locator('.erp-route-loading')
         await loading.waitFor()
         const feedbackMs = performance.now() - started
         assert(feedbackMs < 1000, `切页后应在 1 秒内明确反馈: ${feedbackMs}`)
-        assert.match(await loading.innerText(), /正在加载帮助中心/u)
+        assert.match(await loading.innerText(), /正在加载模板打印中心/u)
         assert.equal(await page.getByRole('heading', { name: '工作台', exact: true }).isVisible(), false)
         assert.equal(await page.evaluate(() => window.__loadingSidebar === document.querySelector('.ant-layout-sider') && Boolean(document.querySelector('.erp-admin-outlet .erp-route-loading'))), true)
         await page.screenshot({ path: path.join(outputDir, 'desktop-route-loading-pending.png') })
@@ -283,8 +283,8 @@ function desktopLoadingScenario({ assert, outputDir, customerRuntimeEffectiveSes
         await page.getByRole('heading', { name: '工作台', exact: true }).waitFor()
         assert.equal(await loading.count(), 0)
         moduleGate.release()
-        await page.getByRole('menuitem', { name: '帮助中心', exact: true }).click()
-        await page.locator('.erp-help-center-page').waitFor()
+        await page.getByRole('menuitem', { name: '模板打印中心', exact: true }).click()
+        await page.getByRole('heading', { name: '模板打印中心', exact: true }).waitFor()
         assert.equal(await loading.count(), 0)
         await page.getByRole('menuitem', { name: '工作台', exact: true }).click()
         await page.getByRole('heading', { name: '工作台', exact: true }).waitFor()

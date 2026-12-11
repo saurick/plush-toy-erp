@@ -4,7 +4,7 @@ import { Alert, Button } from 'antd'
 import Modal from '@/common/components/modal/AppModal'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { ERP_THEME_MODE, useERPTheme } from '@/common/theme/erpTheme'
-import { ERP_ACCENTS, ERP_FORM_DISPLAY_OPTIONS } from '@/common/theme/erpAppearance.mjs'
+import { ERP_ACCENTS, ERP_FORM_DISPLAY_OPTIONS, ERP_LIST_OPERATION_LAYOUT_OPTIONS } from '@/common/theme/erpAppearance.mjs'
 import ERPAppearanceHelp from './ERPAppearanceHelp'
 
 const themeOptions = [
@@ -75,6 +75,7 @@ export default function ERPThemeToggle({
   showLabel = false,
   showDensity = true,
   showFormDisplay = true,
+  showListOperationLayout = false,
   open: controlledOpen,
   onOpenChange,
   afterClose,
@@ -192,6 +193,18 @@ export default function ERPThemeToggle({
                 value={appearance.formDisplay}
                 options={ERP_FORM_DISPLAY_OPTIONS}
                 onChange={(formDisplay) => setAppearance({ formDisplay })}
+              />
+            </fieldset>
+          ) : null}
+          {showListOperationLayout ? (
+            <fieldset>
+              <legend><span>列表操作区</span>{help('listOperationLayout')}</legend>
+              <Segmented
+                block
+                aria-label="列表操作区"
+                value={appearance.listOperationLayout}
+                options={ERP_LIST_OPERATION_LAYOUT_OPTIONS}
+                onChange={(listOperationLayout) => setAppearance({ listOperationLayout })}
               />
             </fieldset>
           ) : null}

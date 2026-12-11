@@ -84,7 +84,6 @@
 .erp-payment-method-manager__notice,
 .erp-payment-method-manager__identity,
 .erp-payment-method-manager__footer,
-.erp-payment-method-manager__footer-meta,
 .erp-payment-method-quick-create__label {
   display: flex;
   gap: 12px;
@@ -92,8 +91,7 @@
   justify-content: space-between;
 }
 
-.erp-payment-method-manager__toolbar,
-.erp-payment-method-manager__footer-meta {
+.erp-payment-method-manager__toolbar {
   flex-wrap: wrap;
 }
 
@@ -138,8 +136,7 @@
   overflow-wrap: anywhere;
 }
 
-.erp-payment-method-manager__usage,
-.erp-payment-method-manager__page {
+.erp-payment-method-manager__usage {
   flex: none;
 }
 

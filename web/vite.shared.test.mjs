@@ -103,23 +103,6 @@ test('isolated Vite serves linked dependency assets while rejecting unrelated an
   assert(!server.config.server.fs.allow.includes(directory))
 })
 
-test('Vite admits lazy archive Markdown while keeping its parent and sensitive files restricted', async (t) => {
-  const config = await createERPViteConfig('desktop')({ command: 'serve', mode: 'development' })
-  const server = await createServer({ ...config, configFile: false, root: import.meta.dirname, logLevel: 'silent', server: { ...config.server, host: '127.0.0.1', open: false } })
-  t.after(() => server.close())
-  await server.listen()
-  const directory = path.resolve(import.meta.dirname, '../docs/archive')
-  const file = path.join(directory, 'architecture-history/bom-lot-schema-review.md')
-  const response = await fetch(`http://127.0.0.1:${server.httpServer.address().port}/@fs${file}?import&raw`)
-  assert.equal(response.status, 200)
-  assert.match(response.headers.get('content-type'), /javascript/u)
-  assert.match(await response.text(), /export default/u)
-  assert(server.config.server.fs.allow.includes(directory))
-  assert(!server.config.server.fs.allow.includes(path.dirname(directory)))
-  assert.equal(server.config.server.fs.strict, true)
-  assert(server.config.fsDenyGlob(path.join(directory, '.env')))
-})
-
 test(
   'Vite startup opens a browser only for manual development',
   { timeout: 30_000 },

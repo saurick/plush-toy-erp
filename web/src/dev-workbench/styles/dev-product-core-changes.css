@@ -1,5 +1,6 @@
 .erp-dev-product-changes-toolbar .erp-search-input {
-  flex: 1 1 215px;
+  flex: 0 1 340px;
+  max-width: 100%;
   min-width: 0;
 }
 
@@ -13,17 +14,12 @@
   white-space: nowrap;
 }
 
-.erp-dev-product-changes-filter-group,
-.erp-dev-product-changes-date-range {
+.erp-dev-product-changes-filter-group {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
-}
-
-.erp-dev-product-changes-date-filter {
-  width: min(140px, 100%);
 }
 
 .erp-dev-product-changes-reference-list {

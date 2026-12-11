@@ -5,9 +5,10 @@ import path from 'node:path'
 import test from 'node:test'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { loadCatalog, renderCatalog, renderRPCDocumentation, syncOutputs, syncRPCDocumentation, syncTaskDesignCatalog } from './gen-public-contracts.mjs'
+import { loadCatalog, renderCatalog, renderRPCDocumentation, syncOutputs, syncRPCDocumentation } from './gen-public-contracts.mjs'
 import { checkConsumerSource, checkConsumers, checkScriptConsumerSource, checkScriptConsumers } from './qa/public-contract-consumers.mjs'
 import { RpcMethod } from '../web/src/common/consts/rpcMethods.generated.mjs'
+import { unitExamples } from '../web/src/dev-workbench/erp-preview/unitExamples.generated.mjs'
 import { readIntegrationCallDetails } from '../web/src/dev-workbench/config/devIntegration.mjs'
 
 test('public contracts: extraction rejects unsupported declarations and matches runtime registries', () => {
@@ -28,11 +29,12 @@ test('public contracts: all generated files agree with current backend declarati
   assert.equal(catalog.states.ShipmentStatus.SHIPPED, 'SHIPPED')
   assert.equal(catalog.states.WorkflowTaskStatus.DONE, 'done')
   assert.deepEqual(syncOutputs(renderCatalog(catalog), { check: true }), [])
-  assert.deepEqual(syncTaskDesignCatalog(catalog, { check: true }), [])
   assert.deepEqual(syncRPCDocumentation(catalog, { check: true }), [])
   const api = fs.readFileSync(new URL('../server/docs/api.md', import.meta.url), 'utf8')
   assert.doesNotMatch(api, /server\/[^`\s]+\.go:\d+/u)
   const calls = readIntegrationCallDetails(api, catalog.rpc)
+  assert.deepEqual(unitExamples, catalog.rpcCalls.masterdata.list_units.example.data.units)
+  assert.deepEqual(calls.get('masterdata.list_units').response.example.result.data.units, unitExamples)
   const authored = new Set([...api.split('<!-- BEGIN GENERATED RPC FIELD CONTRACTS -->')[0].matchAll(/^#### .*`([a-z_]+\.[a-z_]+)`/gmu)].map((match) => match[1]))
   for (const [domain, methods] of Object.entries(catalog.rpcCalls)) {
     for (const [method, contract] of Object.entries(methods)) {
@@ -82,6 +84,13 @@ test('public contracts: generated strings escape tabs without changing source ex
     rpc: { sample: { READ: 'read' } },
     rpcTransport: { method: 'POST', path: '/rpc/{url}' },
     rpcInspection: inspection,
+    rpcCalls: {
+      masterdata: {
+        list_units: {
+          example: { data: { units: [{ id: 1, code: 'PCS', name: excerpts[1], is_active: true, precision: 0 }] } },
+        },
+      },
+    },
     taskDiscovery: { groups: ['sample'] },
   }
   const outputs = renderCatalog(catalog)
@@ -94,6 +103,8 @@ test('public contracts: generated strings escape tabs without changing source ex
   const generatedModule = path.join(directory, 'web/src/dev-workbench/config/rpcInspection.generated.mjs')
   const { RpcInspection } = await import(pathToFileURL(generatedModule).href)
   assert.deepEqual(RpcInspection, inspection)
+  delete catalog.rpcCalls.masterdata.list_units.example.data.units[0].code
+  assert.throws(() => renderCatalog(catalog), /无效单位列表演示样例/u)
 })
 
 test('public contracts: RPC documentation preserves authored examples and descriptions, updates fields and stays idempotent', () => {
@@ -172,30 +183,6 @@ test('public contracts: authored result.data tables gain all nested fields and d
   assert(!result.includes('| result.data 字段 |'))
   assert.equal(renderRPCDocumentation(catalog, result), result)
   assert.throws(() => renderRPCDocumentation(catalog, source.replace('| `route` | string |', '| `route` | integer |')), /人工字段类型超出后端/u)
-})
-
-test('public contracts: task design synchronization preserves surrounding edits and checks without writing', () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'public-contract-design-'))
-  const file = path.join(directory, 'docs/product/ui-design/index.html')
-  const start = '    // BEGIN GENERATED TASK DISCOVERY'
-  const end = '    // END GENERATED TASK DISCOVERY'
-  try {
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    const source = `user-owned-before\n${start}\n    const taskDiscoveryCatalog = {};\n${end}\nuser-owned-after\n`
-    fs.writeFileSync(file, source)
-    const catalog = { taskDiscovery: { groups: ['one'] } }
-    assert.throws(() => syncTaskDesignCatalog(catalog, { repositoryRoot: directory, check: true }), /未同步/u)
-    assert.equal(fs.readFileSync(file, 'utf8'), source)
-    syncTaskDesignCatalog(catalog, { repositoryRoot: directory })
-    const expected = source.replace('taskDiscoveryCatalog = {}', 'taskDiscoveryCatalog = {"groups":["one"]}')
-    assert.equal(fs.readFileSync(file, 'utf8'), expected)
-    assert.deepEqual(syncTaskDesignCatalog(catalog, { repositoryRoot: directory, check: true }), [])
-    for (const invalid of [end + start, start + end + end, start + start + end, 'missing']) {
-      fs.writeFileSync(file, invalid)
-      assert.throws(() => syncTaskDesignCatalog(catalog, { repositoryRoot: directory }), /生成标记/u)
-      assert.equal(fs.readFileSync(file, 'utf8'), invalid)
-    }
-  } finally { fs.rmSync(directory, { recursive: true, force: true }) }
 })
 
 test('public contracts: check mode detects missing and stale artifacts without writing', () => {

@@ -29,6 +29,7 @@ export function createDevFlowExplorerScenarios({
     createFlowExplorerOverviewLanesScenario({ assert, assertNoHorizontalOverflow, startNoWriteAudit }),
     createFlowExplorerProductionRoutingScenario({ assert, assertNoHorizontalOverflow, startNoWriteAudit }),
     createFlowExplorerDenseFitScenario({ assert, assertNoHorizontalOverflow, startNoWriteAudit }),
+    createSingleChainLayerFocusScenario({ assert, assertNoHorizontalOverflow, startNoWriteAudit }),
     {
       name: 'dev-flow-explorer-required-handoffs',
       path: '/__dev/flow-explorer',
@@ -89,7 +90,7 @@ export function createDevFlowExplorerScenarios({
         const readWorking = () =>
           page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)), workingKey)
         const tabs = editor.getByRole('tablist', { name: '流程探索视图', exact: true })
-        const browse = tabs.getByRole('tab', { name: '链路探索', exact: true })
+        const browse = tabs.getByRole('tab', { name: '业务地图', exact: true })
         const edit = tabs.getByRole('tab', { name: '设计草稿', exact: true })
         await expect(browse).toHaveAttribute('aria-selected', 'true')
         await expect(editor.locator('[data-design-node^="map:"]')).toHaveCount(11)
@@ -116,10 +117,11 @@ export function createDevFlowExplorerScenarios({
         const readingCamera = await readingSurface.evaluate((element) => element.style.transform)
         const reading = await page.evaluate((key) => sessionStorage.getItem(key), readingKey)
         await search.fill('销售订单')
-        await browse.press('ArrowRight')
+        await browse.press('End')
         await expect(edit).toBeFocused()
         await expect(edit).toHaveAttribute('aria-selected', 'true')
-        await expect(layoutTrigger(editor)).toContainText('阶段排布')
+        await expect(layoutTrigger(editor)).toContainText('业务泳道')
+        await expect(editor.locator('.erp-chain-design__lane[data-domain="purchase"]')).toBeVisible()
         await expect(
           editor.getByRole('button', {
             name: '查看节点：采购订单',
@@ -152,11 +154,10 @@ export function createDevFlowExplorerScenarios({
         await edit.click()
         await expect(editor.getByRole('button', { name: '撤销', exact: true })).toBeEnabled()
         assert.deepEqual(await readWorking(), workingBefore)
-        await page
-          .getByRole('link', { name: '履约与关系', exact: true })
-          .click()
+        await browse.click()
+        await page.getByLabel('业务地图视图', { exact: true }).getByText('订单履约', { exact: true }).click()
         await expect(page.getByRole('tab', { name: '订单全流程', exact: true })).toHaveAttribute('aria-selected', 'true')
-        await page.getByRole('link', { name: '链路探索', exact: true }).click()
+        await page.getByLabel('业务地图视图', { exact: true }).getByText('链路图', { exact: true }).click()
         await expect(
           editor.getByRole('status', { name: '视图保存状态' })
         ).toHaveCount(0)
@@ -176,6 +177,9 @@ export function createDevFlowExplorerScenarios({
         await opener.click()
         const purchaseScope = editor.getByRole('button', { name: '流程范围：采购下单到入库应付', exact: true })
         await expect(purchaseScope).toBeVisible()
+        await chooseLayout(editor, '业务泳道')
+        await expect(layoutTrigger(editor)).toContainText('业务泳道')
+        await expect(editor.locator('.erp-chain-design__lane[data-domain="purchase"]')).toBeVisible()
         await expect(page).toHaveURL(/\/__dev\/flow-explorer$/u)
         const overviewShortcut = editor.getByRole('heading', { name: '流程探索', level: 1 })
           .getByRole('button', { name: '流程探索，返回业务全流程地图', exact: true })
@@ -199,11 +203,260 @@ export function createDevFlowExplorerScenarios({
         const restored = (await readWorking()).draft
         assert.deepEqual(restored.nodes.find((node) => node.id === 'node:purchase_order'), recentDraft.nodes[0])
         assert.equal(Object.hasOwn(restored, 'ideas'), false, '旧备注随恢复后的视图移除')
+
+        await page.goto(new URL('/__dev/flow-explorer?chain=purchase_to_inventory&node=purchase_receipt', page.url()).href)
+        const canvas = editor.getByRole('region', { name: '流程探索画布', exact: true })
+        const lanes = canvas.locator('.erp-chain-design__lane')
+        const focusPositions = () => page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)).map.focusPositions, readingKey)
+        await expect(page).toHaveURL(/\/__dev\/flow-explorer$/u)
+        await expect(canvas).toHaveAttribute('data-map-scope', 'local')
+        await expect(layoutTrigger(editor)).toContainText('业务泳道')
+        await expect(lanes).toHaveCount(3)
+
+        await chooseLayout(editor, '阶段排布')
+        await expect(lanes).toHaveCount(0)
+        const stagePositions = await focusPositions()
+        await page.reload()
+        await expect(layoutTrigger(editor)).toContainText('阶段排布')
+        assert.deepEqual(await focusPositions(), stagePositions)
+
+        await page.evaluate((key) => {
+          const draft = JSON.parse(sessionStorage.getItem(key))
+          delete draft.presentation.layout
+          sessionStorage.setItem(key, JSON.stringify(draft))
+        }, readingKey)
+        await page.reload()
+        await expect(layoutTrigger(editor)).toContainText('业务泳道')
+        await expect(lanes).toHaveCount(3)
+        await expect.poll(focusPositions).not.toEqual(stagePositions)
         await assertNoHorizontalOverflow(page)
         assert.deepEqual(writes.get(page), [], '探索与保存只使用浏览器视图存储')
       },
     },
   ]
+}
+
+function createSingleChainLayerFocusScenario({ assert, assertNoHorizontalOverflow, startNoWriteAudit }) {
+  const writes = new WeakMap()
+  return {
+    name: 'dev-flow-explorer-single-chain-layer-focus',
+    path: '/__dev/flow-explorer',
+    viewport: { width: 1920, height: 960 },
+    beforeNavigate: (page) => startNoWriteAudit(page, writes),
+    verify: async (page) => {
+      const canvas = page.getByRole('region', { name: '流程探索画布', exact: true })
+      const nodes = canvas.locator('[data-design-node]')
+      const edges = canvas.locator('[data-design-edge]')
+      const direct = canvas.locator('[data-direct-relation]')
+      const surface = canvas.locator('.erp-chain-design__surface')
+      const transform = () => surface.evaluate((element) => element.style.transform)
+      const scale = () => surface.evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).a)
+      const showAll = page.getByRole('button', { name: '显示全部关系', exact: true })
+      const back = page.getByRole('button', { name: '返回原位置', exact: true })
+      const legendTrigger = page.getByRole('button', { name: '图例与操作说明', exact: true })
+      const legend = page.getByRole('dialog', { name: '画布图例', exact: true })
+      const current = legend.locator('[data-current-legend]')
+      const openLegend = () => legendTrigger.click()
+      const closeLegend = async () => {
+        await legend.press('Escape')
+        await expect(legendTrigger).toBeFocused()
+      }
+      const legendKeys = () => current.evaluate((element) => Object.fromEntries(
+        ['domain', 'outline', 'marker', 'edge', 'caption'].map((key) => [key,
+          [...new Set([...element.querySelectorAll(`[data-legend-${key}]`)].map((item) => item.getAttribute(`data-legend-${key}`) || 'true'))].sort(),
+        ]),
+      ))
+      const exportLegend = async (expected) => {
+        await page.getByRole('button', { name: '导出当前范围', exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: '导出当前范围', exact: true })
+        const [download] = await Promise.all([
+          page.waitForEvent('download'),
+          dialog.getByRole('button', { name: '导出 SVG', exact: true }).click(),
+        ])
+        const svg = await fs.readFile(await download.path(), 'utf8')
+        for (const [key, values] of Object.entries(expected)) {
+          const exported = [...svg.matchAll(new RegExp(`data-export-legend-${key}="([^"]+)"`, 'gu'))].map((match) => match[1]).sort()
+          assert.deepEqual(exported, values, `当前图例和导出图例的 ${key} 一致`)
+        }
+        await dialog.press('Escape')
+        return svg
+      }
+
+      for (const width of [1920, 1280]) {
+        await page.setViewportSize({ width, height: 960 })
+        await page.evaluate((key) => sessionStorage.removeItem(key), readingKey)
+        if (width === 1920) {
+          await canvas.getByRole('button', { name: '查看步骤：首款、结算与退款', exact: true }).click()
+        } else {
+          await page.goto(new URL('/__dev/flow-explorer?chain=finance_payment_and_reversal', page.url()).href)
+        }
+        await expect(canvas).toHaveAttribute('data-view-mode', 'all')
+        await expect(canvas).toHaveAttribute('data-reading-layers', 'mainline')
+        await expect(layoutTrigger(page)).toContainText('阶段排布')
+        await expect(nodes).toHaveCount(16)
+        await expect(edges).toHaveCount(18)
+        await expectCanvasFits(page)
+        await expect(canvas).toHaveAttribute('data-direction', width === 1920 ? 'TB' : 'LR')
+        if (width === 1920) await expect.poll(scale).toBeGreaterThan(0.8)
+        const fitWidth = page.getByRole('button', { name: '适配画布宽度', exact: true })
+        await fitWidth.click()
+        await expect(fitWidth).toHaveAttribute('aria-pressed', 'true')
+        await expect.poll(scale).toBeGreaterThan(0.75)
+        await page.getByRole('button', { name: '适应画布全图', exact: true }).click()
+        await expectCanvasFits(page)
+        await openLegend()
+        await expect(current.locator('[data-legend-edge]')).toHaveCount(1)
+        await expect(current.locator('[data-legend-edge="known"]')).toBeVisible()
+        await expect(current.locator('[data-legend-domain="finance"]')).toBeVisible()
+        await expect(current.locator('[data-legend-domain]')).toHaveCount(1)
+        const mainLegend = await legendKeys()
+        await legend.getByText('查看完整图例', { exact: true }).click()
+        const complete = legend.locator('[data-complete-legend]')
+        await expect(complete.locator('[data-legend-domain]')).toHaveCount(8)
+        await expect(complete.locator('[data-legend-edge="unknown"]')).toBeVisible()
+        assert.deepEqual(await legendKeys(), mainLegend, '展开完整图例不改变当前图例')
+        await closeLegend()
+
+        const payment = canvas.getByRole('button', { name: '查看节点：收付款单', exact: true })
+        const paymentId = 'node:finance_payment'
+        const readingScale = await scale()
+        if (width === 1920) await payment.click()
+        else await payment.press('Enter')
+        await expect(payment).toHaveAttribute('aria-pressed', 'true')
+        const nodeDetails = page.getByRole('dialog', { name: '收付款单', exact: true })
+        await expect(nodeDetails).toBeVisible()
+        await expect(nodeDetails).toContainText('画布直接连线 · 上游 2 条 · 下游 4 条')
+        await expect(direct).toHaveCount(6)
+        assert.deepEqual((await direct.evaluateAll((relations, id) => relations.map((edge) => ({
+          direction: edge.dataset.edgeTo === id ? 'upstream' : 'downstream',
+          label: edge.getAttribute('aria-label'),
+        })), paymentId)).sort((a, b) => a.label.localeCompare(b.label)), [
+          { direction: 'upstream', label: '查看连线：过账并核销收付款 → 收付款单' },
+          { direction: 'upstream', label: '查看连线：撤销首款抵扣 → 收付款单' },
+          { direction: 'downstream', label: '查看连线：收付款单 → 登记余额退款' },
+          { direction: 'downstream', label: '查看连线：收付款单 → 结算款核销结果' },
+          { direction: 'downstream', label: '查看连线：收付款单 → 抵扣订单首款' },
+          { direction: 'downstream', label: '查看连线：收付款单 → 冲正收付款' },
+        ].sort((a, b) => a.label.localeCompare(b.label)))
+        await expect(canvas.locator('[data-reading-neighbor]')).toHaveCount(6)
+        assert(await canvas.locator('[data-design-edge][data-muted]').count() > 0)
+        assert.equal(await scale(), readingScale, '展开节点详情保留读图比例')
+
+        const correctionControl = canvas.getByRole('button', { name: '查看连线：收付款单 → 冲正收付款', exact: true })
+        await correctionControl.press('Enter')
+        const edgeDetails = page.getByRole('dialog', { name: '接入条件', exact: true })
+        await expect(edgeDetails).toContainText('冲正收付款')
+        await expect(direct).toHaveCount(6)
+        await edgeDetails.press('Escape')
+        await expect(nodeDetails).toBeVisible()
+
+        await page.getByRole('button', { name: '放大画布', exact: true }).click()
+        const pan = canvas.getByRole('button', { name: '平移画布，使用方向键移动视图', exact: true })
+        await pan.press('ArrowRight')
+        await pan.press('ArrowDown')
+        const originalTransform = await transform()
+        await showAll.press('Enter')
+        await expect(nodes).toHaveCount(23)
+        await expect(edges).toHaveCount(30)
+        await expect(canvas).toHaveAttribute('data-reading-layers', 'mainline exception correction')
+        await expect(nodeDetails).toHaveCount(0)
+        await expect.poll(transform).not.toBe(originalTransform)
+        await openLegend()
+        await expect(current.locator('[data-legend-edge="exception"]')).toBeVisible()
+        await expect(current.locator('[data-legend-edge="correction"]')).toBeVisible()
+        await expect(current.locator('[data-legend-edge="unknown"]')).toHaveCount(0)
+        await expect(current.locator('[data-legend-marker="exception"]')).toBeVisible()
+        const allLegend = await legendKeys()
+        await closeLegend()
+        if (width === 1920) await exportLegend(allLegend)
+        const creditNote = canvas.getByRole('button', { name: '查看节点：红冲单', exact: true })
+        await creditNote.press('Enter')
+        const creditNoteDetails = page.getByRole('dialog', { name: '红冲单', exact: true })
+        await expect(creditNoteDetails).toContainText('画布直接连线 · 上游 1 条 · 下游 3 条')
+        for (const target of ['余额结清结果', '撤销账款红冲', '未结应收 / 应付']) {
+          const relation = canvas.getByRole('button', { name: `查看连线：红冲单 → ${target}`, exact: true })
+          await expect(relation).toHaveAttribute('data-direct-relation', 'true')
+        }
+        const branches = await direct.evaluateAll((relations) => relations.filter((edge) => edge.dataset.edgeFrom === 'node:finance_credit_note').map((edge) => {
+          const p = edge.querySelector('.erp-chain-design__edge-hit').getPointAtLength(0)
+          return `${p.x},${p.y}`
+        }))
+        assert.equal(new Set(branches).size, 3, '红冲单三个出口各自从独立接点出发')
+        await creditNoteDetails.press('Escape')
+        await back.press('Enter')
+        await expect(payment).toHaveAttribute('aria-pressed', 'true')
+        await expect(canvas).toHaveAttribute('data-reading-layers', 'mainline')
+        await expect(direct).toHaveCount(6)
+        await expect.poll(transform).toBe(originalTransform)
+        await nodeDetails.press('Escape')
+        await expect(payment).toBeFocused()
+        await expect(direct).toHaveCount(0)
+        await expect(edges).toHaveCount(18)
+        await openLegend()
+        assert.deepEqual(await legendKeys(), mainLegend, '返回后的筛选和镜头对应原图例')
+        await closeLegend()
+
+        await showAll.click()
+        await chooseChainScope(page, '采购拒收处置')
+        await expect(nodes).toHaveCount(9)
+        await expect(edges).toHaveCount(8)
+        await expect(canvas).toHaveAttribute('data-view-mode', 'all')
+        await expect(canvas).toHaveAttribute('data-reading-layers', 'exception')
+        await expect(showAll).toBeDisabled()
+        await expectCanvasFits(page)
+        await expect.poll(scale).toBeGreaterThan(0.78)
+        await assertNoHorizontalOverflow(page)
+      }
+      await chooseChainScope(page, '采购下单到入库应付')
+      await chooseGranularity(page, '节点明细')
+      const purchaseLink = (source, target) => canvas.getByRole('button', { name: `查看连线：${source} → ${target}`, exact: true })
+      const reference = purchaseLink('来料检验记录', 'IQC 确认本行检验通过')
+      const update = purchaseLink('IQC 确认本行检验通过', '合格行待入库')
+      const handoff = purchaseLink('合格行待入库', '仓库确认本次合格行入库')
+      const post = purchaseLink('仓库确认本次合格行入库', '已入库的合格批次')
+      await expect(reference).toHaveAttribute('data-relation-cue', 'reference')
+      await expect(update).toHaveAttribute('data-relation-cue', 'continuation')
+      await expect(handoff).toHaveAttribute('data-relation-cue', 'handoff')
+      await expect(post).toHaveAttribute('data-relation-cue', 'continuation')
+      for (const [line, cue, detail] of [
+        [reference, '引用', '前置条件'],
+        [update, '接续 · 更新仓库待办', '库存由仓库另行确认'],
+        [handoff, '接手 · 仓库确认入库', '必须由仓库确认才写库存'],
+        [post, '接续 · 写入库存流水', '写入逐行 IN 流水'],
+      ]) {
+        await expect(line.locator('text[data-route]')).toHaveText(cue)
+        await line.press('Enter')
+        const dialog = page.getByRole('dialog', { name: '接入条件', exact: true })
+        await expect(dialog.getByRole('region', { name: '连线含义' })).toContainText(detail)
+        await dialog.press('Escape')
+      }
+      await openLegend()
+      for (const cue of ['reference', 'handoff', 'continuation']) {
+        await expect(current.locator(`[data-legend-edge="${cue}"]`)).toBeVisible()
+      }
+      const purchaseLegend = await legendKeys()
+      await closeLegend()
+      const svg = await exportLegend(purchaseLegend)
+      for (const cue of ['reference', 'handoff', 'continuation']) assert(svg.includes(`data-export-edge="${cue}"`), cue)
+      await chooseGranularity(page, '业务步骤')
+      await openLegend()
+      const renderedKinds = await edges.evaluateAll((items) => [...new Set(items.map((item) => item.dataset.edgeTone))].sort())
+      assert.deepEqual((await legendKeys()).edge, renderedKinds, '切换粒度后图例取自实际连线')
+      await closeLegend()
+      await chooseChainScope(page, '首款、结算与退款')
+      await chooseGranularity(page, '业务步骤')
+      await chooseLayout(page, '业务泳道')
+      const exceptions = page.getByRole('checkbox', { name: '异常与回接', exact: true })
+      if (!(await exceptions.isVisible())) await page.locator('[data-picker="layers"]').click()
+      await exceptions.check()
+      await expect(canvas).toHaveAttribute('data-reading-layers', 'mainline exception')
+      await page.reload()
+      await expect(canvas).toHaveAttribute('data-view-mode', 'mainline')
+      await expect(canvas).toHaveAttribute('data-reading-layers', 'mainline exception')
+      await expect(layoutTrigger(page)).toContainText('业务泳道')
+      assert.deepEqual(writes.get(page), [], '关系层、详情和返回只读取流程目录')
+    },
+  }
 }
 
 function createFlowExplorerProductionRoutingScenario({ assert, assertNoHorizontalOverflow, startNoWriteAudit }) {
@@ -216,6 +469,8 @@ function createFlowExplorerProductionRoutingScenario({ assert, assertNoHorizonta
     beforeNavigate: (page) => startNoWriteAudit(page, writes),
     verify: async (page) => {
       const editor = page.getByRole('region', { name: '流程探索', exact: true })
+      await chooseGranularity(editor, '业务步骤')
+      await chooseLayout(editor, '业务泳道')
       const canvas = page.getByRole('region', { name: '流程探索画布', exact: true })
       const fit = editor.getByRole('button', { name: '适应画布全图', exact: true })
       const exception = editor.getByRole('checkbox', { name: '异常与回接', exact: true })
@@ -291,6 +546,9 @@ function createFlowExplorerProductionRoutingScenario({ assert, assertNoHorizonta
       await chooseGranularity(editor, '业务步骤')
       await editor.getByRole('checkbox', { name: '过账后纠正', exact: true }).uncheck()
       await chooseLayout(editor, '阶段排布')
+      const direction = editor.locator('[data-diagram-layout-action="toggle"]')
+      if (await canvas.getAttribute('data-direction') === 'TB') await direction.click()
+      await expect(canvas).toHaveAttribute('data-direction', 'LR')
       await fit.click()
       await expect(canvas.locator('[data-design-node]')).toHaveCount(13)
       const stage = await verifyLabels()
@@ -313,7 +571,6 @@ function createFlowExplorerProductionRoutingScenario({ assert, assertNoHorizonta
       await expect(detail).toContainText('生产行未分派、未开工且无委外承诺')
       await close.click()
 
-      const direction = editor.locator('[data-diagram-layout-action="toggle"]')
       await direction.click()
       await expect(canvas).toHaveAttribute('data-direction', 'TB')
       const vertical = await verifyLabels()
@@ -381,6 +638,7 @@ function createFlowExplorerDenseFitScenario({ assert, assertNoHorizontalOverflow
         const area = element.parentElement.getBoundingClientRect()
         const frames = [...element.querySelectorAll('[data-chain-section]')].map((frame) => frame.getBoundingClientRect())
         const cards = [...element.querySelectorAll('[data-design-node]')].map((card) => card.getBoundingClientRect())
+        const routes = [...element.querySelectorAll('[data-design-edge]')].map((edge) => edge.getBoundingClientRect())
         const names = [...element.querySelectorAll('[data-chain-section-trigger] strong')].map((name) => {
           const title = name.parentElement.getBoundingClientRect()
           return {
@@ -396,28 +654,46 @@ function createFlowExplorerDenseFitScenario({ assert, assertNoHorizontalOverflow
           transform: element.style.transform,
           detail: element.dataset.edgeLabelDetail,
           nodes: element.querySelectorAll('[data-design-node]').length,
-          routes: element.querySelectorAll('[data-design-edge]').length,
+          routes: routes.length,
           labels: visible('[data-readable-label]'),
           leaders: visible('.erp-chain-design__outlet-leader'),
           frames: frames.length,
           names,
-          inView: frames.every((frame) => frame.left >= area.left - 1 && frame.right <= area.right + 1 && frame.top >= area.top - 1 && frame.bottom <= area.bottom + 1),
+          inView: [...frames, ...cards, ...routes].every((box) => box.left >= area.left - 1 && box.right <= area.right + 1 && box.top >= area.top - 1 && box.bottom <= area.bottom + 1),
           widthUse: (Math.max(...frames.map((frame) => frame.right)) - Math.min(...frames.map((frame) => frame.left))) / area.width,
         }
       })
       await expect(canvas.locator('[data-design-node]')).toHaveCount(11)
       await chooseGranularity(editor, '节点明细')
       await chooseLayout(editor, '业务泳道')
+      const financePaymentPrefix = 'process:finance_payment_and_reversal:finance_payment_approval/approval_post:'
+      const paymentRoute = (from, to) => canvas.locator(`[data-edge-from="${financePaymentPrefix}${from}"][data-edge-to="${financePaymentPrefix}${to}"]`)
+      const assertPaymentRoutes = async () => {
+        const approved = paymentRoute('approve_finance_payment', 'finance_payment_execution')
+        const executed = paymentRoute('finance_payment_execution', 'post_finance_payment')
+        await expect(approved).toHaveCount(1)
+        await expect(executed).toHaveCount(1)
+        await expect(approved).toHaveAccessibleName('查看连线：批准收付款 → 收付款执行')
+        await expect(executed).toHaveAccessibleName('查看连线：收付款执行 → 过账并核销收付款')
+        await expect(paymentRoute('approve_finance_payment', 'post_finance_payment')).toHaveCount(0)
+      }
       const defaultView = await measure()
       assert.equal(defaultView.nodes, 123)
-      assert.equal(defaultView.routes, 124)
+      assert.equal(defaultView.routes, 123)
+      await assertPaymentRoutes()
       const handoffs = editor.getByRole('button', { name: '链路交接', exact: true })
       const direct = () => editor.getByRole('dialog', { name: '链路交接', exact: true }).getByRole('region', { name: '直接交接', exact: true })
       const closeDetails = editor.getByRole('button', { name: '关闭画布说明', exact: true })
       await handoffs.click()
       await expect(direct().getByRole('button')).toHaveCount(6)
       await expect(direct()).not.toContainText('合格材料供应生产')
+      await expect.poll(async () => (await measure()).transform).toBe(defaultView.transform)
+      await direct().getByRole('button').first().click()
+      await expect(editor.getByRole('dialog', { name: '链路衔接', exact: true })).toBeVisible()
+      await expect.poll(async () => (await measure()).transform).toBe(defaultView.transform)
       await closeDetails.click()
+      await closeDetails.click()
+      await expect.poll(async () => (await measure()).transform).toBe(defaultView.transform)
       const showAll = editor.getByRole('button', { name: '显示全部关系', exact: true })
       await showAll.click()
       await expect(showAll).toBeDisabled()
@@ -433,7 +709,8 @@ function createFlowExplorerDenseFitScenario({ assert, assertNoHorizontalOverflow
       await expect(sectionLinks).toHaveCount(11)
       const initial = await measure()
       assert.equal(initial.nodes, 198)
-      assert.equal(initial.routes, 207)
+      assert.equal(initial.routes, 206)
+      await assertPaymentRoutes()
       assert.equal(initial.detail, 'structure')
       assert(initial.inView && initial.widthUse > 0.62 && initial.scale > 0.13, JSON.stringify(initial))
       assert(initial.names.every(({ pixels, full, clear }) => Math.abs(pixels - 13) < 0.1 && full && clear), JSON.stringify(initial.names))
@@ -489,10 +766,15 @@ function createFlowExplorerDenseFitScenario({ assert, assertNoHorizontalOverflow
           labels: capsules.length,
           registeredHandoffs: doc.querySelectorAll('[data-export-relation]').length,
           returnLabels: [...doc.querySelectorAll('[data-export-label] text')].filter(({ textContent }) => textContent === '仍需调整').length,
+          paymentRoutes: [...doc.querySelectorAll('[data-export-edge] > title')].map(({ textContent }) => textContent)
+            .filter((title) => /^(批准收付款|收付款执行) → /u.test(title)).sort(),
           logicalSize: capsules.every((rect) => +rect.getAttribute('height') <= 32 && +rect.getAttribute('stroke-width') <= 1.01),
         }
       }, svg)
-      assert.deepEqual(content, { nodes: 198, edges: 207, sections: 11, labels: 54, registeredHandoffs: 18, returnLabels: 1, logicalSize: true })
+      assert.deepEqual(content, {
+        nodes: 198, edges: 206, sections: 11, labels: 54, registeredHandoffs: 18, returnLabels: 1, logicalSize: true,
+        paymentRoutes: ['批准收付款 → 收付款执行', '收付款执行 → 过账并核销收付款'],
+      })
       assert.equal((await measure()).transform, initial.transform, '导出不调整当前镜头')
       if (process.env.STYLE_L1_OUTPUT_DIR) await fs.writeFile(`${process.env.STYLE_L1_OUTPUT_DIR}/dense-details.svg`, svg)
 
@@ -514,6 +796,169 @@ function createFlowExplorerDenseFitScenario({ assert, assertNoHorizontalOverflow
       assert(narrow.inView && narrow.detail === 'structure' && narrow.scale > 0.04, JSON.stringify(narrow))
       assert(narrow.names.every(({ pixels }) => Math.abs(pixels - 13) < 0.1))
       await assertNoHorizontalOverflow(page)
+
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await chooseChainScope(page, '首款、结算与退款')
+      await chooseGranularity(editor, '节点明细')
+      await chooseLayout(editor, '业务泳道')
+      if (await showAll.isEnabled()) await showAll.click()
+      await fit.click()
+      await expect(canvas.locator('[data-design-node]')).toHaveCount(23)
+      await expect(canvas.locator('[data-design-edge]')).toHaveCount(30)
+      const approvalNode = canvas.getByRole('button', { name: '查看节点：收付款审批', exact: true })
+      const originalWidth = (await canvas.boundingBox()).width
+      const originalCamera = (await measure()).transform
+      await approvalNode.click()
+      const approval = editor.getByRole('dialog', { name: '收付款审批', exact: true })
+      await expect.poll(() => approvalNode.evaluate((node) => {
+        const bounds = node.closest('.erp-chain-design__viewport').getBoundingClientRect()
+        const box = node.getBoundingClientRect()
+        return box.left >= bounds.left - 1 && box.right <= bounds.right + 1 && box.top >= bounds.top - 1 && box.bottom <= bounds.bottom + 1
+      })).toBe(true)
+      await expect(approval.locator('[aria-label="节点办理总览"]')).toContainText('启动时登记的来源单据（收付款单）')
+      await expect(approval.locator('[aria-label="节点办理总览"]')).toContainText('老板')
+      const branches = approval.getByRole('region', { name: '审批分支', exact: true })
+      for (const [decision, target, state, guard, successor] of [
+        ['通过', '批准收付款', '待审批 → 已批准待入账', '审批人不得为创建人，流程节点、原因和 version 必须匹配。', '收付款执行'],
+        ['驳回', '驳回收付款', '待审批 → 已退回', '审批人不得为创建人，必须提供退回原因并匹配当前 version。', '驳回结束'],
+      ]) {
+        const branch = branches.getByRole('button', { name: decision, exact: true })
+        await expect(branch).toBeInViewport({ ratio: 1 })
+        await branch.click()
+        const relation = editor.getByRole('dialog', { name: '接入条件', exact: true })
+        await expect(relation).toContainText(target)
+        await expect(relation.getByText(state, { exact: true })).toBeVisible()
+        await expect(relation.getByRole('region', { name: '登记条件', exact: true })).toContainText(guard)
+        await expect(relation.getByRole('region', { name: '后续登记结果', exact: true })).toContainText(successor)
+        await expect(paymentRoute('finance_payment_approval', decision === '通过' ? 'approve_finance_payment' : 'reject_finance_payment')).toHaveAttribute('aria-pressed', 'true')
+        await expect.poll(async () => (await measure()).transform).toBe(originalCamera)
+        await relation.getByRole('button', { name: '返回原节点', exact: true }).click()
+      }
+      const rules = approval.getByRole('button', { name: '规则与验证', exact: true })
+      await expect(rules).toBeInViewport({ ratio: 1 })
+      await rules.click()
+      await page.getByRole('menuitem', { name: '创建收付款并审批', exact: true }).click()
+      const verification = page.getByRole('dialog', { name: '规则与验证', exact: true })
+      await expect(verification.getByRole('tab', { name: '办理规则', exact: true })).toBeVisible()
+      await verification.press('Escape')
+      await expect(verification).toBeHidden()
+      await expect(rules).toBeFocused()
+      await expect(approvalNode).toHaveAttribute('aria-pressed', 'true')
+      assert((await canvas.boundingBox()).width < originalWidth, '侧栏打开后缩小可见区域')
+      assert.equal((await measure()).transform, originalCamera, '侧栏打开时保留原图取景')
+
+      const focusHere = approval.getByRole('button', { name: '聚焦此处', exact: true })
+      await focusHere.click()
+      await expect(canvas).toHaveAttribute('data-map-scope', 'local')
+      const focusView = await measure()
+      await approval.getByRole('button', { name: '关闭画布说明', exact: true }).click()
+      await expect(approvalNode).toBeFocused()
+      await expect.poll(async () => (await measure()).scale).toBeCloseTo(focusView.scale, 5)
+      const closedFocus = await measure()
+      const approvedNode = canvas.getByRole('button', { name: '查看节点：批准收付款', exact: true })
+      await approvedNode.press('Enter')
+      const approved = editor.getByRole('dialog', { name: '批准收付款', exact: true })
+      await expect(approved).toBeVisible()
+      await expect.poll(async () => (await measure()).scale).toBeCloseTo(focusView.scale, 5)
+      await approved.getByRole('button', { name: '关闭画布说明', exact: true }).click()
+      await expect(approvedNode).toBeFocused()
+      await expect.poll(async () => (await measure()).transform).toBe(closedFocus.transform)
+      await editor.getByRole('button', { name: '返回来处', exact: true }).click()
+      await expect(approvalNode).toHaveAttribute('aria-pressed', 'true')
+      await expect(focusHere).toBeFocused()
+      await expect.poll(async () => (await measure()).transform).toBe(originalCamera)
+      await approval.getByRole('button', { name: '关闭画布说明', exact: true }).click()
+      await expect(approvalNode).toBeFocused()
+      await expect.poll(async () => (await canvas.boundingBox()).width).toBe(originalWidth)
+      await expect.poll(async () => (await measure()).transform).toBe(originalCamera)
+      await expect(canvas.locator('[data-design-edge]')).toHaveCount(30)
+
+      const postingNode = canvas.getByRole('button', { name: '查看节点：过账并核销收付款', exact: true })
+      const nodeDialog = (name) => editor.getByRole('dialog', { name, exact: true })
+      const localPath = (dialog) => dialog.getByRole('region', { name: '节点上下游图', exact: true })
+      const posting = nodeDialog('过账并核销收付款')
+      await postingNode.click()
+      const postingFacts = posting.locator('[aria-label="节点办理总览"]')
+      await expect(postingFacts).toContainText('财务办理任务后由系统处理')
+      await expect(postingFacts).toContainText('已批准待入账')
+      await expect(postingFacts).toContainText('往来方、币种、金额、核销目标和 version 必须一致。')
+      const postingPath = localPath(posting)
+      const input = postingPath.getByRole('region', { name: '上游与输入', exact: true })
+      const outputs = postingPath.getByRole('region', { name: '下游与产出', exact: true })
+      const executionLink = input.getByRole('button', { name: /^收付款执行/u })
+      const documentLink = outputs.getByRole('button', { name: /^收付款单/u })
+      const endLink = outputs.getByRole('button', { name: /^收付款审批完成/u })
+      await expect(postingPath.locator('[aria-current="true"]')).toHaveText('过账并核销收付款')
+      await expect(input.getByRole('button')).toHaveCount(1)
+      await expect(outputs.getByRole('button')).toHaveCount(2)
+      await expect(documentLink).toContainText('业务单据')
+      await expect(endLink).toContainText('业务结果')
+      await expect.poll(() => outputs.evaluate((group) => {
+        const cards = [...group.querySelectorAll('button')]
+        const views = cards.map((button) => button.getBoundingClientRect())
+        const panel = group.closest('.erp-chain-design__card-body').getBoundingClientRect()
+        return {
+          sameRow: views.length === 2 && Math.abs(views[0].top - views[1].top) < 1,
+          labelsFit: cards.every((button) => {
+            const title = button.querySelector('strong').getBoundingClientRect()
+            const type = button.querySelector('small').getBoundingClientRect()
+            return Math.max(title.top, type.top) < Math.min(title.bottom, type.bottom)
+          }),
+          belowPanel: Math.max(0, ...views.map((box) => Math.round(box.bottom - panel.bottom))),
+        }
+      })).toEqual({ sameRow: true, labelsFit: true, belowPanel: 0 })
+
+      await executionLink.click()
+      const execution = nodeDialog('收付款执行')
+      await expect(localPath(execution).getByRole('region', { name: '上游与输入' })).toContainText('批准收付款')
+      await expect(localPath(execution).getByRole('region', { name: '下游与产出' })).toContainText('过账并核销收付款')
+      await execution.getByRole('button', { name: '返回原节点', exact: true }).click()
+      await expect(executionLink).toBeFocused()
+
+      await endLink.click()
+      const completed = nodeDialog('收付款审批完成')
+      await expect(localPath(completed)).toContainText('本次办理在此结束')
+      await expect(localPath(completed).getByRole('region', { name: '下游与产出' })).toHaveCount(0)
+      await completed.getByRole('button', { name: '返回原节点', exact: true }).click()
+      await expect(endLink).toBeFocused()
+
+      await documentLink.click()
+      const payment = nodeDialog('收付款单')
+      await localPath(payment).getByRole('button', { name: /^查看下游与产出/u }).click()
+      const registeredOutputs = payment.getByRole('region', { name: '已登记下游' })
+      await expect(registeredOutputs).toBeFocused()
+      await expect(registeredOutputs).toContainText('冲正收付款')
+      await expect(registeredOutputs.getByRole('button', { name: '显示直接关系：冲正收付款', exact: true })).toBeVisible()
+      await payment.getByRole('button', { name: '返回原节点', exact: true }).click()
+      await expect(documentLink).toBeFocused()
+
+      await posting.getByRole('tab', { name: '接入规则', exact: true }).click()
+      await expect(posting).toContainText('依据：首款、结算与退款 · 过账并核销收付款')
+      await posting.getByRole('button', { name: '关闭画布说明', exact: true }).click()
+      await expect(postingNode).toBeFocused()
+      await expect.poll(async () => (await measure()).transform).toBe(originalCamera)
+
+      await page.setViewportSize({ width: 520, height: 900 })
+      await postingNode.press('Enter')
+      await expect(localPath(posting).getByRole('region', { name: '下游与产出', exact: true }).getByRole('button')).toHaveCount(2)
+      await assertNoHorizontalOverflow(page)
+      await posting.press('Escape')
+      await expect(posting).toBeHidden()
+      await expect(postingNode).toBeFocused()
+      await approvalNode.press('Enter')
+      await expect(approval).toBeVisible()
+      await expect(branches.getByRole('button', { name: '驳回', exact: true })).toBeVisible()
+      await approval.press('Escape')
+      await expect(approval).toBeHidden()
+      await expect(approvalNode).toBeFocused()
+      await assertNoHorizontalOverflow(page)
+
+      await chooseChainScope(page, '销售受理到生产准备')
+      await chooseGranularity(editor, '节点明细')
+      await canvas.getByRole('button', { name: '查看节点：有效 BOM 版本', exact: true }).press('Enter')
+      const requiredBOM = localPath(nodeDialog('有效 BOM 版本'))
+      await expect(requiredBOM.getByRole('region', { name: '上游与输入' })).toHaveCount(0)
+      await expect(requiredBOM.getByRole('region', { name: '引用此节点的动作' })).toContainText('完成订单工程资料')
       assert.deepEqual(writes.get(page), [], '取景、缩放与展开图仅改变本地阅读视图')
     },
   }
@@ -536,10 +981,57 @@ function createFlowExplorerOverviewLanesScenario({ assert, assertNoHorizontalOve
       const fitAll = editor.getByRole('button', { name: '适应画布全图', exact: true })
       const controls = editor.getByRole('group', { name: '画布视图操作', exact: true })
       const edgePaths = () => canvas.locator('[data-design-edge] .erp-chain-design__edge').evaluateAll((paths) => paths.map((path) => path.getAttribute('d')))
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await click('查看步骤：采购拒收处置')
+      await click('查看节点：创建采购拒收处置')
+      const nodeDetails = editor.getByRole('dialog', { name: '创建采购拒收处置', exact: true })
+      const fixedActions = nodeDetails.locator('.erp-chain-design__card-actions')
+      await expect(fixedActions.getByRole('button', { name: /查看.+的规则与验证/u })).toBeInViewport({ ratio: 1 })
+      await click('显示直接下游')
+      await click('返回来处')
+      await editor.getByLabel('业务地图关系', { exact: true }).getByText(/^全部跨链关系/u).click()
+      const visibleOverview = () => canvas.evaluate((area) => {
+        const bounds = area.getBoundingClientRect()
+        const contains = ({ left, right, top, bottom }) =>
+          left >= bounds.left && top >= bounds.top && right <= bounds.right && bottom <= bounds.bottom
+        const visible = (selector) => [...area.querySelectorAll(selector)].filter((element) =>
+          getComputedStyle(element).visibility === 'visible' && contains(element.getBoundingClientRect())).length
+        const marker = area.querySelector('[data-design-arrow]')
+        const arrowBox = marker.querySelector('path').getBBox()
+        const { width, height } = marker.viewBox.baseVal
+        const markerScale = Math.min(marker.markerWidth.baseVal.value / width, marker.markerHeight.baseVal.value / height)
+        const xOffsets = [arrowBox.x, arrowBox.x + arrowBox.width].map((x) => (x - marker.refX.baseVal.value) * markerScale)
+        const yOffsets = [arrowBox.y, arrowBox.y + arrowBox.height].map((y) => (y - marker.refY.baseVal.value) * markerScale)
+        const arrows = [...area.querySelectorAll('[data-design-edge] > path[marker-end]')].filter((path) => {
+          const length = path.getTotalLength()
+          const end = path.getPointAtLength(length)
+          const before = path.getPointAtLength(Math.max(0, length - 1))
+          const angle = Math.atan2(end.y - before.y, end.x - before.x)
+          const stroke = Number.parseFloat(getComputedStyle(path).strokeWidth)
+          const matrix = path.getScreenCTM()
+          return xOffsets.every((x) => yOffsets.every((y) => {
+            const point = new DOMPoint(end.x + stroke * (x * Math.cos(angle) - y * Math.sin(angle)),
+              end.y + stroke * (x * Math.sin(angle) + y * Math.cos(angle))).matrixTransform(matrix)
+            return contains({ left: point.x, right: point.x, top: point.y, bottom: point.y })
+          }))
+        }).length
+        return { cards: visible('[data-design-node^="map:"]'), labels: visible('[data-readable-label]'), arrows }
+      })
+      for (const width of [1280, 640]) {
+        if (width !== 1280) await page.setViewportSize({ width, height: 720 })
+        await expect.poll(visibleOverview, { message: `${width}px 自动取景适配全部关系内容` }).toEqual({ cards: 11, labels: 18, arrows: 18 })
+        await assertNoHorizontalOverflow(page)
+        console.info(`[workbench-camera] ${width}x720 ${JSON.stringify(await visibleOverview())}`)
+        if (process.env.STYLE_L1_OUTPUT_DIR) await page.screenshot({ path: `${process.env.STYLE_L1_OUTPUT_DIR}/all-relations-fit-${width}.png` })
+      }
+      await expect(canvas.locator('[data-design-edge]')).toHaveCount(18)
+      await expect(fitAll).toHaveAttribute('aria-pressed', 'true')
+      await editor.getByLabel('业务地图关系', { exact: true }).getByText('主业务流', { exact: true }).click()
+      await page.setViewportSize({ width: 1920, height: 1080 })
       await assertOverviewNeighbors(page, editor, assert, assertNoHorizontalOverflow)
       const mapPositions = await nodePositions()
       const mapEdges = await edgePaths()
-      await verifyDiagramControlTooltips(page, controls, '切换为纵向布局')
+      await verifyDiagramControlTooltips(page, controls, '切换为纵向布局', { exportOptions: true })
       await switchLayout.press('Enter')
       await expect(canvas).toHaveAttribute('data-direction', 'TB')
       await expect(switchLayout).toBeFocused()
@@ -558,6 +1050,9 @@ function createFlowExplorerOverviewLanesScenario({ assert, assertNoHorizontalOve
       assert.deepEqual(await nodePositions(), mapPositions, '切回横向恢复原坐标')
       await click('查看步骤：销售受理到生产准备')
       await expect(editor.getByRole('button', { name: '流程范围：销售受理到生产准备' })).toBeVisible()
+      await chooseLayout(editor, '业务泳道')
+      await chooseGranularity(editor, '业务步骤')
+      await expect(layoutTrigger(editor)).toContainText('业务泳道')
       await click('用途与交接')
       await expect(editor.locator('.erp-chain-design__card')).toContainText('用途与交接')
       await click('关闭画布说明')
@@ -785,7 +1280,23 @@ function createFlowExplorerOverviewLanesScenario({ assert, assertNoHorizontalOve
           await click('关闭画布说明')
         }
       }
-      assert.deepEqual(writes.get(page), [], '概览布局切换只调整浏览器内的阅读视图')
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await chooseChainScope(page, '生产异常决策与执行')
+      await chooseGranularity(editor, '业务步骤')
+      await click('查看节点：生产异常决策审批')
+      const approvalDetails = editor.getByRole('dialog', { name: '生产异常决策审批', exact: true })
+      const approvalRules = approvalDetails.locator('.erp-chain-design__card-actions').getByRole('button', { name: '规则与验证', exact: true })
+      await expect(approvalRules).toBeInViewport({ ratio: 1 })
+      await approvalRules.press('Enter')
+      const ruleMenu = page.getByRole('menu')
+      await expect(ruleMenu.getByRole('menuitem')).toHaveText(['提交后启动审批', '创建异常审批任务'])
+      await ruleMenu.getByRole('menuitem', { name: '创建异常审批任务', exact: true }).click()
+      await expect(page).toHaveURL(/step=production_exception_process%3Acreates_task%3Aproduction_exception_task/u)
+      const ruleDrawer = page.getByRole('dialog', { name: '规则与验证', exact: true })
+      await ruleDrawer.press('Escape')
+      await expect(ruleDrawer).toBeHidden()
+      await expect(approvalRules).toBeFocused()
+      assert.deepEqual(writes.get(page), [], '布局切换和规则查阅不调用业务写入口')
     },
   }
 }
@@ -938,7 +1449,7 @@ function createFlowExplorerReadingScenario({ assert, assertNoHorizontalOverflow,
       await expect(legend.getByText('从节点圆点拖到目标，或先点圆点再点目标，查看衔接规则。', { exact: true })).toBeVisible()
       await expect(legend.getByText('连接规则待核对', { exact: true })).toHaveCount(0)
       await legend.press('Escape')
-      await editor.getByRole('tab', { name: '链路探索', exact: true }).click()
+      await editor.getByRole('tab', { name: '业务地图', exact: true }).click()
       await expect(crossChainEdges).toHaveCount(2)
       await click('查看步骤：销售受理到生产准备')
       await click('用途与交接')
@@ -1047,7 +1558,8 @@ function createFlowExplorerReadingScenario({ assert, assertNoHorizontalOverflow,
       await expect(editor.getByRole('group', { name: '显示内容', exact: true }).getByRole('checkbox')).toHaveCount(5)
       await expect(editor.getByRole('button', { name: '上下游关系图', exact: true })).toHaveCount(0)
       await click('图例与操作说明')
-      await expect(legend.locator('[data-legend-edge]')).toHaveCount(4)
+      await expect(legend.locator('[data-current-legend] [data-legend-edge]')).not.toHaveCount(0)
+      await expect(legend.locator('[data-legend-edge="unknown"]')).toHaveCount(0)
       await legend.press('Escape')
       await click('用途与交接')
       const direct = card.getByRole('region', { name: '直接交接', exact: true })
@@ -1065,7 +1577,7 @@ function createFlowExplorerReadingScenario({ assert, assertNoHorizontalOverflow,
       await expect(card).toContainText('对方交接节点')
       await click('查看对方步骤')
       await expect(editor.getByRole('button', { name: '流程范围：销售受理到生产准备', exact: true })).toBeVisible()
-      await expect(canvas).toHaveAttribute('data-view-mode', 'mainline')
+      await expect(canvas).toHaveAttribute('data-map-scope', 'local')
       await click('返回来处')
       await expect(editor.getByRole('button', { name: '流程范围：采购下单到入库应付', exact: true })).toBeVisible()
       await expect(card).toContainText('用料批准后按厂商生成采购单')
@@ -1267,7 +1779,7 @@ function createFlowExplorerReadingScenario({ assert, assertNoHorizontalOverflow,
       await expect(editor.getByRole('button', { name: '重做', exact: true })).toBeDisabled()
       await assertFirstEditPersistence(page, editor, beforeBlank.recent, assert)
       const recentAfterFirstEdit = await readDraftStorage(page, 'localStorage')
-      await editor.getByRole('tab', { name: '链路探索', exact: true }).click()
+      await editor.getByRole('tab', { name: '业务地图', exact: true }).click()
       await click('流程探索，返回业务全流程地图')
       await assertOverviewReading(page, editor, assert, assertNoHorizontalOverflow)
       await page.setViewportSize({ width: 1920, height: 1080 })
@@ -1449,7 +1961,8 @@ async function assertOverviewNeighbors(page, editor, assert, assertNoHorizontalO
   const zoomedCamera = await camera()
   const productionSteps = canvas.getByRole('button', { name: `查看步骤：${production}`, exact: true })
   await productionSteps.click()
-  await expect(canvas).toHaveAttribute('data-view-mode', 'mainline')
+  await expect(canvas).toHaveAttribute('data-view-mode', 'all')
+  await expect(canvas).toHaveAttribute('data-reading-layers', 'mainline')
   await editor.getByRole('button', { name: '返回来处', exact: true }).click()
   await expect(productionSteps).toBeFocused()
   await expect.poll(camera).toBe(zoomedCamera)
@@ -1567,8 +2080,9 @@ async function assertCompactExplorerLayout(page, editor, assert, assertNoHorizon
     await waitForFiniteAnimations(page, { selector: '.erp-chain-design__canvas-bar' })
     const rows = await editor.evaluate((root) => {
       const box = (selector) => root.querySelector(selector).getBoundingClientRect()
-      const title = box('h1')
-      const search = box('.erp-search-input')
+      const header = box('.erp-dev-page-header')
+      const tools = box('[aria-label="链路探索工具"]')
+      const search = box('[aria-label="链路探索工具"] .erp-search-input')
       const scope = box('[data-picker="scope"].erp-chain-design__picker-trigger')
       const display = box('.erp-chain-design__granularity')
       const displayElement = root.querySelector('.erp-chain-design__grain-card small')
@@ -1582,7 +2096,8 @@ async function assertCompactExplorerLayout(page, editor, assert, assertNoHorizon
         pickersFit: [...root.querySelectorAll('.erp-chain-design__picker-trigger')].every((button) =>
           button.getBoundingClientRect().right <= button.parentElement.getBoundingClientRect().right + 1
         ),
-        sharedSearchRow: title.top < search.bottom && search.top < title.bottom,
+        searchInContentToolbar: header.bottom <= tools.top && search.top >= tools.top &&
+          search.bottom <= tools.bottom && search.left >= tools.left && search.right <= tools.right,
         sharedViewRow: scope.top < display.bottom && role.top < scope.bottom && display.top < role.bottom,
         sharedActionRow: controls.every((item, index) =>
           Math.abs((item.top + item.bottom) - (actions.top + actions.bottom)) <= 2 &&
@@ -1592,16 +2107,19 @@ async function assertCompactExplorerLayout(page, editor, assert, assertNoHorizon
         actionsAboveGraph: actions.bottom <= graph.top + 1,
         actionsBelowSettings: actions.top >= Math.max(scope.bottom, display.bottom, role.bottom),
         lastControlGap: graph.top - actions.bottom,
-        height: graph.top - root.getBoundingClientRect().top,
+        diagramControlsHeight: graph.top - tools.bottom,
+        canvasHeight: graph.height,
         captionLine: parseFloat(getComputedStyle(displayElement).lineHeight),
       }
     })
     assert(rows.pickersFit, `${width}px 范围和岗位按钮不压住相邻控件`)
-    assert(rows.sharedSearchRow && rows.sharedViewRow, `${width}px 搜索及看图设置各自同排`)
+    assert(rows.searchInContentToolbar, `${width}px 链路搜索在页头下方的正文工具栏完整显示`)
+    assert(rows.sharedViewRow, `${width}px 范围、展示粒度及岗位高亮同排可用`)
     assert(rows.sharedActionRow, `${width}px 显示内容、用途与画布操作同排且互不遮挡`)
     assert(rows.actionsAboveGraph && rows.lastControlGap <= 8, `${width}px 画布操作紧贴图的上边界`)
     assert(rows.actionsBelowSettings, '画布操作位于阅读设置下方')
-    assert(rows.height <= 140 + rows.captionLine, `${width}px 顶部除常驻说明外最多换一行，实测 ${JSON.stringify(rows)}`)
+    assert(rows.diagramControlsHeight <= 95 + rows.captionLine && rows.canvasHeight >= 500,
+      `${width}px 看图设置保持紧凑，首屏留出至少 500px 画布，实测 ${JSON.stringify(rows)}`)
   }
   await page.setViewportSize({ width: 1920, height: 816 })
   await expect(editor.getByRole('complementary', { name: '业务节点查找结果' })).toBeHidden()
@@ -1661,7 +2179,9 @@ async function assertCompactExplorerLayout(page, editor, assert, assertNoHorizon
     await trigger.click()
     const legend = editor.getByRole('dialog', { name: '画布图例', exact: true })
     await expect(legend).toBeVisible()
-    await expect(legend.locator('[data-type]')).toHaveCount(9)
+    await expect(legend.locator('[data-current-legend] [data-type]')).not.toHaveCount(0)
+    await legend.getByText('查看完整图例', { exact: true }).click()
+    await expect(legend.locator('[data-complete-legend] [data-type]')).toHaveCount(9)
     const bounds = await legend.boundingBox()
     assert(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= size.width && bounds.y + bounds.height <= size.height, '图例一键可看且不超出窗口')
     assert.deepEqual(await canvasGeometry(), beforeLegend, '打开图例不挤动画布；短窗口滚动不改变文档内布局')

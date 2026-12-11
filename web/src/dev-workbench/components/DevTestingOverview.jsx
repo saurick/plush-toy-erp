@@ -4,7 +4,7 @@ import { Tag } from 'antd'
 import DevTimestamp from './DevTimestamp.jsx'
 import DevChainScenarioMatrix from './DevChainScenarioMatrix.jsx'
 import { SERVER_CI_STATUS } from './quality-gates/ServerCiEvidencePanel.jsx'
-import { WorkbenchSection } from './WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from './WorkbenchPattern.jsx'
 import { describeChainAuditResult } from '../config/devBusinessChainAudit.mjs'
 import { readChainAuditReport, readChainVerificationBatches } from '../config/devBusinessChainVerification.mjs'
 import { DEV_TESTING_NAV_ITEMS } from '../config/devRoutes.mjs'
@@ -89,7 +89,25 @@ export default function DevTestingOverview({ coverage, ci, section }) {
 
   return (
     <>
-      <WorkbenchSection flat aria-label="最近验证结果" className="erp-dev-testing-overview">
+      {section !== 'ci' ? (
+        <>
+          <WorkbenchToolbar
+            className="erp-dev-testing-overview__receipt"
+            tools={localResults.map(({ label, to }) => <Link key={to} className="erp-dev-reading-link" to={to}>查看{label}</Link>)}
+          >
+            <WorkbenchFacts items={[
+              { label: '最近链路实测', value: audit ? chainSource : chain?.message || '正在读取' },
+              ...(audit ? [
+                { label: '源码', value: <code title={audit.report.scope.sourceCommit}>{audit.report.scope.sourceCommit.slice(0, 12)}</code> },
+                { label: observedRun ? '完成时间' : '报告生成', value: <DevTimestamp value={localResults[0].time} /> },
+              ] : []),
+            ]}
+            />
+          </WorkbenchToolbar>
+          <DevChainScenarioMatrix data={audit} showSummary loading={!chain} unavailable={Boolean(chain?.failed)} />
+        </>
+      ) : null}
+      <WorkbenchSection flat title={section === 'ci' ? undefined : '最近验证结果'} aria-label="最近验证结果" className="erp-dev-testing-overview">
         <table className="erp-dev-tool-table erp-dev-testing-overview__results" aria-label="最近验证结果" data-table-lines="appearance">
           <thead><tr><th scope="col">报告</th><th scope="col">结果</th><th scope="col">来源</th><th scope="col">时间</th></tr></thead>
           <tbody>
@@ -109,7 +127,6 @@ export default function DevTestingOverview({ coverage, ci, section }) {
           </tbody>
         </table>
       </WorkbenchSection>
-      {section !== 'ci' ? <DevChainScenarioMatrix data={audit} /> : null}
     </>
   )
 }

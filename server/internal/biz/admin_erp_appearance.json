@@ -4,5 +4,6 @@
   "densities": ["standard", "compact"],
   "table_lines": ["simple", "grid"],
   "form_displays": ["all", "section"],
-  "defaults": { "theme_mode": "system", "accent": "blue", "density": "compact", "tableLines": "grid", "formDisplay": "all" }
+  "list_operation_layouts": ["top", "side"],
+  "defaults": { "theme_mode": "system", "accent": "blue", "density": "compact", "tableLines": "grid", "formDisplay": "all", "listOperationLayout": "top" }
 }

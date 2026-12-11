@@ -840,6 +840,33 @@ func renderReadme(db databaseSchema, value catalog, index catalogIndex) ([]byte,
 	fmt.Fprintf(&output, "%s\n\n", generatedHeader)
 	output.WriteString("# 数据库表数据字典 / Database Table Dictionary\n\n")
 	output.WriteString("本目录提供当前 Product Core 应用表的可读投影：机械结构来自 Ent 生成的 `migrate.Tables`，业务用途、边界和生命周期来自 `table-catalog.json`。它不连接数据库、不写 PostgreSQL `COMMENT`，也不能证明某个目标库已执行到当前 Atlas revision。\n\n")
+	domains := append([]catalogDomain(nil), value.Domains...)
+	sort.Slice(domains, func(left, right int) bool {
+		if domains[left].Order == domains[right].Order {
+			return domains[left].Key < domains[right].Key
+		}
+		return domains[left].Order < domains[right].Order
+	})
+	output.WriteString("## 分域入口\n\n<!-- dev-docs:overview -->\n\n")
+	output.WriteString("| 文档 | 表数 | 职责 |\n| --- | ---: | --- |\n")
+	for _, domainValue := range domains {
+		count := 0
+		for _, tableValue := range value.Tables {
+			if tableValue.Domain == domainValue.Key {
+				count++
+			}
+		}
+		fmt.Fprintf(
+			&output,
+			"| [%s](%s) | %d | %s |\n",
+			escapeTableCell(domainValue.Title),
+			domainValue.File,
+			count,
+			escapeTableCell(domainValue.Description),
+		)
+	}
+	output.WriteString("\n")
+
 	output.WriteString("## 真源与更新方式\n\n")
 	output.WriteString("- 数据结构真源仍是 [`server/internal/data/model/schema`](../../internal/data/model/schema) 与 [Atlas migration](../../internal/data/model/migrate)；本目录是生成投影，不是第三套 schema。\n")
 	output.WriteString("- 业务语义由 [`table-catalog.json`](table-catalog.json) 维护；生成 Markdown 不接受手工修改。\n")
@@ -860,33 +887,6 @@ func renderReadme(db databaseSchema, value catalog, index catalogIndex) ([]byte,
 	fmt.Fprintf(&output, "| 显式索引 | %d |\n", metrics.Indexes)
 	fmt.Fprintf(&output, "| 其中 partial index | %d |\n", metrics.PartialIndexes)
 	fmt.Fprintf(&output, "| 命名 / 表级 CHECK | %d |\n", metrics.Checks)
-	output.WriteString("\n")
-
-	domains := append([]catalogDomain(nil), value.Domains...)
-	sort.Slice(domains, func(left, right int) bool {
-		if domains[left].Order == domains[right].Order {
-			return domains[left].Key < domains[right].Key
-		}
-		return domains[left].Order < domains[right].Order
-	})
-	output.WriteString("## 分域入口\n\n")
-	output.WriteString("| 文档 | 表数 | 职责 |\n| --- | ---: | --- |\n")
-	for _, domainValue := range domains {
-		count := 0
-		for _, tableValue := range value.Tables {
-			if tableValue.Domain == domainValue.Key {
-				count++
-			}
-		}
-		fmt.Fprintf(
-			&output,
-			"| [%s](%s) | %d | %s |\n",
-			escapeTableCell(domainValue.Title),
-			domainValue.File,
-			count,
-			escapeTableCell(domainValue.Description),
-		)
-	}
 	output.WriteString("\n")
 
 	output.WriteString("## 全表索引\n\n")
@@ -942,6 +942,18 @@ func renderDomain(
 	fmt.Fprintf(&output, "%s\n\n", generatedHeader)
 	fmt.Fprintf(&output, "# %s数据库表 / Database Tables\n\n", domainValue.Title)
 	fmt.Fprintf(&output, "%s\n\n", domainValue.Description)
+	tables := make([]databaseTable, 0)
+	for _, table := range db.Tables {
+		if index.tables[table.Name].Domain == domainValue.Key {
+			tables = append(tables, table)
+		}
+	}
+	output.WriteString("<!-- dev-docs:overview -->\n\n| 本分域的表 | 用途 |\n| --- | --- |\n")
+	for _, table := range tables {
+		value := index.tables[table.Name]
+		fmt.Fprintf(&output, "| [%s](#%s) | %s |\n", inlineCode(table.Name), tableAnchor(table.Name), escapeTableCell(value.Purpose))
+	}
+	output.WriteString("\n")
 	output.WriteString("本文中的结构来自当前 Ent generated migration descriptor；表用途、边界、生命周期和写入方来自人工审查 catalog。本文不表示 PostgreSQL 已存在同名 `COMMENT`，也不替代目标库结构读回。\n\n")
 	output.WriteString("- [返回数据字典总入口](README.md)\n")
 	output.WriteString("- [Ent + Atlas 工作流](../ent.md)\n")
@@ -955,12 +967,6 @@ func renderDomain(
 	}
 	output.WriteString("\n")
 
-	tables := make([]databaseTable, 0)
-	for _, table := range db.Tables {
-		if index.tables[table.Name].Domain == domainValue.Key {
-			tables = append(tables, table)
-		}
-	}
 	fmt.Fprintf(&output, "本分域共 %d 张应用表。\n\n", len(tables))
 	for _, table := range tables {
 		if err := renderTable(&output, table, index.tables[table.Name], index, repoRoot, outputDir); err != nil {

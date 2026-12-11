@@ -21,30 +21,6 @@
   line-height: 1.45;
 }
 
-.erp-dev-customer-view-switch {
-  margin-top: 10px;
-  max-width: 100%;
-}
-
-.erp-dev-customer-view-switch.ant-segmented {
-  padding: 4px;
-}
-
-.erp-dev-customer-view-switch .ant-segmented-group {
-  gap: 4px;
-}
-
-.erp-dev-customer-view-switch .ant-segmented-item {
-  min-height: 34px;
-  cursor: pointer;
-}
-
-.erp-dev-customer-view-switch .ant-segmented-item-label {
-  padding-inline: 14px;
-  font-size: var(--erp-font-small);
-  font-weight: 650;
-}
-
 .erp-dev-customer-selector {
   display: flex;
   flex-wrap: wrap;
@@ -605,30 +581,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-}
-
-.erp-dev-hub-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  border-bottom: 1px solid var(--erp-border);
-  padding: 0 0 10px;
-}
-
-.erp-dev-hub-toolbar .ant-input-search {
-  flex: 1 1 280px;
-  max-width: 420px;
-}
-
-.erp-dev-hub-group-filter {
-  flex: 0 1 260px;
-  min-width: 220px;
-}
-
-.erp-dev-hub-toolbar__note {
-  flex: 0 0 auto;
-  color: var(--erp-text-muted);
 }
 
 .erp-dev-hub-grid {

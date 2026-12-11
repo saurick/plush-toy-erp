@@ -2,7 +2,7 @@ import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { createDashboardTaskScenarios } from './dashboardTaskScenarios.mjs'
 import { createTaskTrackingScenarios } from './taskTrackingScenarios.mjs'
 import { createBusinessProgressScenarios } from './businessProgressScenarios.mjs'
-import { assertStickyToolbarSurfaces, createBusinessListStickyScenarios } from './businessListStickyScenarios.mjs'
+import { assertStickyToolbarSurfaces } from './businessListStickyScenarios.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
@@ -305,7 +305,6 @@ export function createWorkCenterTableScenarios(deps) {
   }))
   const tracking = createTaskTrackingScenarios(deps)[0]
   const progress = createBusinessProgressScenarios(deps)[0]
-  const design = createBusinessListStickyScenarios(deps).find((item) => item.name === 'business-list-sticky-design')
   return [
     ...taskScenarios,
     {
@@ -446,62 +445,6 @@ offset: params.offset || 0,
         await page.getByRole('tab', { name: '生产执行', exact: true }).click()
         await table.locator('tbody tr:first-child[data-progress-order-id="24"]').waitFor()
         assert.equal(await table.locator('th[aria-sort="descending"]').innerText(), '计划结束')
-      },
-    },
-    {
-      ...design,
-      name: 'work-center-table-design',
-      viewport: { width: 1920, height: 1080 },
-      deviceScaleFactor: 2,
-      verify: async (page) => {
-        const frame = page.frameLocator('iframe')
-        await frame.getByRole('button', { name: '工作台', exact: true }).click()
-        await frame.locator('#dashboard-summary-search').waitFor()
-        const submitted = frame.getByRole('button', { name: '提交时间', exact: true })
-        const firstRequest = frame.locator('.summary-table tbody tr').first().locator('td').first()
-        const original = await firstRequest.textContent()
-        await submitted.press('Enter')
-        assert.notEqual(await firstRequest.textContent(), original)
-        await submitted.press('Enter')
-        await submitted.press('Enter')
-        assert.equal(await firstRequest.textContent(), original)
-        await frame.getByRole('button', { name: '任务管理', exact: true }).click()
-        await frame.locator('[data-action="board-mode"][data-value="todo"]').click()
-        const toggle = frame.locator('.task-calendar-switch')
-        const geometry = await toggle.evaluate((node) => {
-          node.dataset.stableControl = 'work-center'
-          const row = node.closest('.command-row')
-          const search = row?.querySelector('.search')
-          return { inToolbar: Boolean(row && search), top: node.getBoundingClientRect().top, searchTop: search?.getBoundingClientRect().top }
-        })
-        assert(geometry.inToolbar && Math.abs(geometry.top - geometry.searchTop) <= 4, JSON.stringify(geometry))
-        assert.equal(await frame.locator('.board-surface').evaluate((node) => getComputedStyle(node).padding), '0px')
-        await toggle.getByRole('button', { name: '日历', exact: true }).click()
-        await frame.locator('.task-calendar-demo').waitFor()
-        assert.equal(await toggle.getAttribute('data-stable-control'), 'work-center')
-        assert(await frame.locator('#board-search').isVisible())
-        await toggle.getByRole('button', { name: '列表', exact: true }).click()
-        await frame.locator('.task-board-table').waitFor()
-        assert.equal(await toggle.getAttribute('data-stable-control'), 'work-center')
-        const sortButton = frame.locator('[data-action="work-center-sort"][data-scope="tasks"]')
-        const taskOrder = () => frame.locator('.task-board-table tbody tr[data-id]').evaluateAll((nodes) => nodes.map((row) => row.dataset.id))
-        const originalOrder = await taskOrder()
-        await sortButton.press('Enter')
-        assert.equal(await sortButton.locator('..').getAttribute('aria-sort'), 'ascending')
-        const earliest = await taskOrder()
-        await sortButton.press('Enter')
-        assert.equal(await sortButton.locator('..').getAttribute('aria-sort'), 'descending')
-        assert.notDeepEqual(await taskOrder(), earliest)
-        await sortButton.press('Enter')
-        assert.deepEqual(await taskOrder(), originalOrder)
-        await frame.getByRole('button', { name: '任务查询', exact: true }).click()
-        assert.equal(await frame.getByRole('button', { name: '查流程与异常', exact: true }).count(), 0)
-        const summarySwitch = frame.getByRole('button', { name: '按单据汇总', exact: true })
-        await summarySwitch.click()
-        await frame.getByRole('table', { name: '按单据汇总的任务列表', exact: true }).waitFor()
-        assert.equal(await summarySwitch.getAttribute('aria-pressed'), 'true')
-        await summarySwitch.click()
-        await frame.locator('.task-board-table').waitFor()
       },
     },
   ]

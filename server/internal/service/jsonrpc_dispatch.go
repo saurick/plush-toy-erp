@@ -21,9 +21,8 @@ import (
 
 // jsonrpcDispatcher 负责 JSON-RPC URL/method 分发、鉴权和错误映射；真实业务动作仍由 biz usecase 承接。
 type jsonrpcDispatcher struct {
-	partnerUC     *biz.PartnerReadUsecase
-	log           *log.Helper
-	helpContentUC *biz.HelpContentUsecase
+	partnerUC *biz.PartnerReadUsecase
+	log       *log.Helper
 
 	adminAuthUC            *biz.AdminAuthUsecase
 	adminManageUC          *biz.AdminManageUsecase

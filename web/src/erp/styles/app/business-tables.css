@@ -1688,6 +1688,75 @@
   }
 }
 
+/* Side placement keeps the original toolbar and list mounted. The list can
+   contain intervening alerts and results without a second scroll container. */
+[data-erp-list-operation-layout='side'] {
+  --erp-list-rail-width: 246px;
+
+  display: flow-root;
+}
+
+[data-erp-list-operation-layout='side'] > [data-erp-list-operation-rail] {
+  position: sticky;
+  z-index: 5;
+  top: calc(-1 * var(--erp-list-scroll-padding, var(--erp-page-padding, 0px)));
+  float: inline-start;
+  inline-size: var(--erp-list-rail-width);
+  max-block-size: var(--erp-list-rail-height, 100dvh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
+
+[data-erp-list-operation-layout='side'] > :not(:first-child) {
+  margin-block-start: var(--erp-page-gap, 6px);
+}
+
+[data-erp-list-operation-layout='side'] > [data-erp-list-operation-rail] ~ * {
+  inline-size: auto;
+  margin-inline-start: calc(var(--erp-list-rail-width) + var(--erp-page-gap, 6px));
+}
+
+[data-erp-list-operation-layout='side'] > [data-erp-list-operation-rail]:first-child + * {
+  margin-block-start: 0;
+}
+
+[data-erp-list-operation-rail] .erp-business-operation-panel__command {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+[data-erp-list-operation-rail] :is(
+  .erp-business-operation-panel__search,
+  .erp-business-operation-panel__toolbar
+) {
+  flex: 0 0 auto;
+  min-width: 0;
+  margin-inline-start: 0;
+}
+
+[data-erp-list-operation-rail] :is(
+  .erp-business-operation-panel__toolbar,
+  .erp-business-operation-panel__actions,
+  .erp-business-operation-panel__primary
+) {
+  justify-content: flex-start;
+  margin-inline-start: 0;
+}
+
+[data-erp-list-operation-rail] .erp-business-selection-action-bar__row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+[data-erp-list-operation-rail] :is(
+  .erp-business-operation-panel__content-switch,
+  .erp-business-operation-panel__view-switch
+)::after {
+  display: none;
+}
+
 .erp-business-module-table-card .ant-table-wrapper .ant-table-thead > tr > th {
   padding-inline: 8px;
   vertical-align: middle;
@@ -1907,6 +1976,7 @@
     grid-column: 1 / -1;
   }
 
+  .erp-business-details-modal__detail-actions > .ant-btn,
   .erp-business-details-modal .ant-modal-footer > .ant-btn {
     grid-column: 2;
     width: auto;

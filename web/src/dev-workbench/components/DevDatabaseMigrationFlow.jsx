@@ -13,12 +13,14 @@ const UPGRADE_FLOW = `flowchart TB
 
   candidate --> maintenance --> transaction
   transaction -->|提交成功| verify
-  transaction -->|事务内失败，未提交| rollback
+  transaction rollbackWire@-.->|"事务内失败，未提交"| rollback
   verify -->|验证通过| activate
-  verify -->|提交后验证失败| recovery
+  verify recoveryWire@-.->|"提交后验证失败"| recovery
 
   classDef transactionBoundary stroke-width:2px,stroke-dasharray:5 4
   class transaction transactionBoundary
+  class rollback,recovery diagramWarning
+  class rollbackWire,recoveryWire diagramWarningWire
 `
 
 const UPGRADE_STEPS = [

@@ -4,12 +4,14 @@
 
 ## 文档索引
 
+<!-- dev-docs:overview -->
+
 | 当前任务 | 入口 |
 | --- | --- |
 | 找操作手册或专题 | [文档首页](docs/README.md) |
 | 判断当前能力和证据 | [当前真源](docs/当前真源与交接顺序.md)、[能力台账](docs/product/产品能力进度台账.md) |
 | 开发与维护 | [前端](web/README.md)、[后端](server/README.md)、[脚本](scripts/README.md) |
-| 修改功能，查同步范围 | [项目治理地图](docs/项目治理地图.md)、[项目 Skills](.agents/skills/README.md) |
+| 修改功能，查同步范围 | [项目治理地图](docs/engineering/项目治理地图.md)、[项目 Skills](.agents/skills/README.md) |
 | 部署与恢复 | [部署说明](server/deploy/README.md) |
 | 查完整文件目录 | [文档清单](docs/文档清单.md) |
 
@@ -77,6 +79,7 @@ make run
 | [config/](config/README.md) | 行业模板、客户配置与配置 schema |
 | [deployments/](deployments/README.md) | 客户部署合同、运维适配与脱敏证据 |
 | [scripts/](scripts/README.md) | 初始化、生成、验证与 Git 检查脚本 |
+| [tools/plush-erp-mcp/](tools/plush-erp-mcp/README.md) | 供网页 Chat 读取获准的项目源码、本地 Git 和 GitLab 记录 |
 | `.githooks/` | Git 提交与推送的钩子入口，见 [Hook 对应关系](scripts/README.md#hook-对应关系) |
 | [.agents/skills/](.agents/skills/README.md) | Codex 项目专项操作流程 |
 | `.vscode/` | VS Code 工作区设置与推荐扩展 |
@@ -89,11 +92,11 @@ make run
 
 ## 当前不做
 
-当前不扩展硬件/PDA/识别链路、通用客户批量导入、PDF 坐标填充、Excel 母版回写、打印自动留档或未经样本验证的自动派单。已有 BOM 与销售订单 Excel 辅助录入的范围见[字段来源规则](docs/product/业务主链路数据流向与字段来源规则.md#销售订单-excel-辅助录入--sales-order-excel-entry)。
+当前不扩展硬件/PDA/识别链路、通用客户批量导入、PDF 坐标填充、Excel 母版回写、打印自动留档或未经样本验证的自动派单。已有 BOM 与销售订单 Excel 辅助录入的范围见[字段来源规则](docs/business/业务主链路数据流向与字段来源规则.md#销售订单-excel-辅助录入--sales-order-excel-entry)。
 
 ## 当前推荐检查命令
 
-按[测试策略](docs/product/自动化测试策略.md)选择受影响检查，具体命令见 [QA 操作](scripts/qa/README.md)。文档检查、前端测试、浏览器验收与目标发布分别留证，单层通过不代表完整验收。
+按[测试策略](docs/engineering/testing/自动化测试策略.md)选择受影响检查，具体命令见 [QA 操作](scripts/qa/README.md)。文档检查、前端测试、浏览器验收与目标发布分别留证，单层通过不代表完整验收。
 
 ## 数据库约束
 

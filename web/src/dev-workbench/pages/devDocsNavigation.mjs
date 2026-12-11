@@ -1,6 +1,6 @@
 const DEV_DOCS_ORIGIN = 'https://dev-docs.local'
 
-export function buildDevDocsChapterOutline(headings, titleHeadingId) {
+export function buildDevDocsChapterOutline(headings, titleHeadingId, { deepChapterId, deepSectionLevel } = {}) {
   const bodyHeadings = headings.filter((heading) => heading.id !== titleHeadingId)
   const chapterLevel = Math.min(...bodyHeadings.map((heading) => heading.level))
   const chapters = []
@@ -13,15 +13,17 @@ export function buildDevDocsChapterOutline(headings, titleHeadingId) {
       chapter = { heading, sections: [] }
       chapters.push(chapter)
       tocHeadingId = heading.id
-    } else if (chapter && heading.level === chapterLevel + 1) {
+    } else if (chapter && heading.level === (chapter.heading.id === deepChapterId ? deepSectionLevel : chapterLevel + 1)) {
       chapter.sections.push(heading)
       tocHeadingId = heading.id
     }
     if (chapter) {
-      locationByHeadingId.set(heading.id, {
+      const location = {
         chapterId: chapter.heading.id,
         tocHeadingId,
-      })
+      }
+      locationByHeadingId.set(heading.id, location)
+      heading.aliases?.forEach((alias) => locationByHeadingId.set(alias, location))
     }
   }
   return { chapters, locationByHeadingId }
@@ -94,7 +96,7 @@ export function findDevDocsMarkdownAnchor(container, headingId = '') {
   )
 }
 
-export function resolveDevDocsMarkdownHref(href = '', currentPath = '') {
+function resolveRelativeDocHref(href, currentPath) {
   const normalizedHref = normalizeHref(href)
   const normalizedCurrentPath = String(currentPath || '').trim()
   if (!normalizedHref || !normalizedCurrentPath) {
@@ -126,13 +128,27 @@ export function resolveDevDocsMarkdownHref(href = '', currentPath = '') {
     return null
   }
 
-  const targetPath = decodeUrlPart(target.pathname.replace(/^\/+/, ''))
-  if (!/\.md$/iu.test(targetPath)) {
-    return null
-  }
-
   return {
-    path: targetPath,
+    path: decodeUrlPart(target.pathname.replace(/^\/+/, '')),
     headingId: decodeUrlPart(target.hash.replace(/^#/, '')),
   }
+}
+
+export function resolveDevDocsMarkdownHref(href = '', currentPath = '') {
+  const target = resolveRelativeDocHref(href, currentPath)
+  return target && /\.md$/iu.test(target.path) ? target : null
+}
+
+export function resolveDevDocsReaderHref(href, currentPath) {
+  const target = resolveDevDocsMarkdownHref(href, currentPath)
+  if (!target) return href
+  const location = buildDevDocsLocation(target)
+  return `${location.pathname}${location.search}${location.hash}`
+}
+
+export function resolveDevDocsBookmark(documents, path, headingId = '') {
+  const document = documents.find((item) => item.path === path)
+  if (!document?.bookmarks || !Object.hasOwn(document.bookmarks, headingId)) return null
+  const target = resolveDevDocsMarkdownHref(document.bookmarks[headingId], path)
+  return target && documents.some((item) => item.path === target.path && !item.bookmarks) ? target : null
 }

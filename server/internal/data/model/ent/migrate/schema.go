@@ -4337,6 +4337,57 @@ var (
 			},
 		},
 	}
+	// SalesOrderDeliveryChangesColumns holds the columns for the "sales_order_delivery_changes" table.
+	SalesOrderDeliveryChangesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "status", Type: field.TypeString, Size: 24},
+		{Name: "previous_delivery_date", Type: field.TypeTime, Nullable: true},
+		{Name: "new_delivery_date", Type: field.TypeTime},
+		{Name: "requested_remaining_quantity", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(20,6)", "sqlite3": "numeric"}},
+		{Name: "reviewed_remaining_quantity", Type: field.TypeOther, Nullable: true, SchemaType: map[string]string{"postgres": "numeric(20,6)", "sqlite3": "numeric"}},
+		{Name: "reason", Type: field.TypeString},
+		{Name: "customer_evidence", Type: field.TypeString},
+		{Name: "request_key", Type: field.TypeString, Size: 128},
+		{Name: "requested_by", Type: field.TypeInt},
+		{Name: "requested_at", Type: field.TypeTime},
+		{Name: "reviewed_by", Type: field.TypeInt, Nullable: true},
+		{Name: "reviewed_at", Type: field.TypeTime, Nullable: true},
+		{Name: "sales_order_item_id", Type: field.TypeInt},
+	}
+	// SalesOrderDeliveryChangesTable holds the schema information for the "sales_order_delivery_changes" table.
+	SalesOrderDeliveryChangesTable = &schema.Table{
+		Name:       "sales_order_delivery_changes",
+		Columns:    SalesOrderDeliveryChangesColumns,
+		PrimaryKey: []*schema.Column{SalesOrderDeliveryChangesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "sales_order_delivery_changes_sales_order_items_sales_order_item",
+				Columns:    []*schema.Column{SalesOrderDeliveryChangesColumns[13]},
+				RefColumns: []*schema.Column{SalesOrderItemsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "salesorderdeliverychange_sales_order_item_id_request_key",
+				Unique:  true,
+				Columns: []*schema.Column{SalesOrderDeliveryChangesColumns[13], SalesOrderDeliveryChangesColumns[8]},
+			},
+			{
+				Name:    "salesorderdeliverychange_sales_order_item_id_status_id",
+				Unique:  false,
+				Columns: []*schema.Column{SalesOrderDeliveryChangesColumns[13], SalesOrderDeliveryChangesColumns[1], SalesOrderDeliveryChangesColumns[0]},
+			},
+			{
+				Name:    "salesorderdeliverychange_sales_order_item_id",
+				Unique:  true,
+				Columns: []*schema.Column{SalesOrderDeliveryChangesColumns[13]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "status = 'pending'",
+				},
+			},
+		},
+	}
 	// SalesOrderItemsColumns holds the columns for the "sales_order_items" table.
 	SalesOrderItemsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -5255,6 +5306,7 @@ var (
 		RuntimeAuditEventsTable,
 		RuntimeMarkersTable,
 		SalesOrdersTable,
+		SalesOrderDeliveryChangesTable,
 		SalesOrderItemsTable,
 		ShipmentsTable,
 		ShipmentItemsTable,
@@ -5852,6 +5904,14 @@ func init() {
 		"sales_orders_tax_pair_valid":             "((tax_mode IS NULL AND tax_rate IS NULL) OR (tax_mode IS NOT NULL AND ((tax_mode = 'NONE' AND tax_rate IS NULL) OR (tax_mode IN ('INCLUSIVE', 'EXCLUSIVE') AND tax_rate IS NOT NULL))))",
 		"sales_orders_tax_rate_valid":             "tax_rate IS NULL OR (tax_rate > 0 AND tax_rate <= 100)",
 		"sales_orders_version_positive":           "version > 0",
+	}
+	SalesOrderDeliveryChangesTable.ForeignKeys[0].RefTable = SalesOrderItemsTable
+	SalesOrderDeliveryChangesTable.Annotation = &entsql.Annotation{}
+	SalesOrderDeliveryChangesTable.Annotation.Checks = map[string]string{
+		"sales_delivery_changes_confirmed_qty": "status <> 'confirmed' OR (reviewed_remaining_quantity > 0 AND reviewed_remaining_quantity <= requested_remaining_quantity)",
+		"sales_delivery_changes_request_qty":   "requested_remaining_quantity > 0",
+		"sales_delivery_changes_review":        "((status = 'pending' AND reviewed_by IS NULL AND reviewed_at IS NULL AND reviewed_remaining_quantity IS NULL) OR (status <> 'pending' AND reviewed_by IS NOT NULL AND requested_by <> reviewed_by AND reviewed_at IS NOT NULL AND reviewed_remaining_quantity IS NOT NULL AND reviewed_remaining_quantity >= 0))",
+		"sales_delivery_changes_status":        "status IN ('pending','confirmed','no_remainder','source_closed','quantity_reopened')",
 	}
 	SalesOrderItemsTable.ForeignKeys[0].RefTable = ProductSkusTable
 	SalesOrderItemsTable.ForeignKeys[1].RefTable = SalesOrdersTable

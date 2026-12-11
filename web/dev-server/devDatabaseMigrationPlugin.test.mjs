@@ -119,11 +119,9 @@ function dependencies(calls) {
     async stopRuntime() {
       calls.push('stop')
     },
-    async audit() {
-      calls.push('audit')
-    },
-    async plan(confirmation) {
-      calls.push(`plan:${confirmation}`)
+    async plan(confirmation, onAuditPassed) {
+      calls.push(`plan:${confirmation}`, 'audit')
+      onAuditPassed()
       return {
         applyConfirmation: 'APPLY_DEV_MIGRATIONS:fixed-plan',
         maintenanceConfirmation: 'SHARED_DEV_MAINTENANCE_READY:fixed-plan',
@@ -196,11 +194,13 @@ test('database migration output parser keeps low-level confirmations server-side
     status.targetConfirmation,
     'TRUST_SHARED_DEV_DATABASE:target-proof'
   )
-  const plan = parseMigrationPlanOutput(`
+  const planOutput = `
 [migration] plan=complete writes=0
 [migration] MIGRATE_CONFIRM=APPLY_DEV_MIGRATIONS:plan-proof
 [migration] MIGRATE_MAINTENANCE_CONFIRM=SHARED_DEV_MAINTENANCE_READY:plan-proof
-`)
+`
+  assert.throws(() => parseMigrationPlanOutput(planOutput), /incomplete/u)
+  const plan = parseMigrationPlanOutput(`[migration] data_audit=passed writes=0\n${planOutput}`)
   assert.equal(plan.applyConfirmation, 'APPLY_DEV_MIGRATIONS:plan-proof')
   assert.match(plan.outputHash, /^[a-f0-9]{64}$/u)
 })
@@ -226,6 +226,9 @@ test('database migration service prepares once, applies once, reads back, and re
     ['ready']
   )
   assert.equal(prepared.backup.restoreVerified, true)
+  assert.equal(prepared.readback.dataAuditPassed, true)
+  assert.equal(calls.filter((call) => call === 'audit').length, 1)
+  assert.equal(calls.filter((call) => call.startsWith('plan:')).length, 1)
   assert.equal(calls.includes('stop'), false)
   assert.equal(calls.includes('maintenance:true'), false)
   assert.equal(Object.hasOwn(prepared, 'internal'), false)
@@ -250,6 +253,16 @@ test('database migration service prepares once, applies once, reads back, and re
   const passed = await waitForOperation(service, prepared.id, ['passed'])
   assert.equal(passed.readback.pendingFiles, 0)
   assert.equal(passed.readback.runtime.available, true)
+  assert.deepEqual(
+    calls.filter((call) => /^(backup:|maintenance:true$|stop$|apply:)/u.test(call)),
+    [
+      `backup:${prepared.id}`,
+      'maintenance:true',
+      'stop',
+      `backup:${prepared.id}`,
+      'apply:APPLY_DEV_MIGRATIONS:fixed-plan',
+    ]
+  )
   assert.equal(calls.filter((call) => call.startsWith('apply:')).length, 1)
   assert.equal(calls.filter((call) => call.startsWith('restart:')).length, 1)
   await assert.rejects(
@@ -266,7 +279,8 @@ test('a later plan failure preserves successful data audit evidence and leaves t
   const { root, store } = createProject(t)
   const calls = []
   const runtime = dependencies(calls)
-  runtime.plan = async () => {
+  runtime.plan = async (_confirmation, onAuditPassed) => {
+    onAuditPassed()
     throw new Error('plan unavailable')
   }
   const service = createDevDatabaseMigrationService({
@@ -282,6 +296,7 @@ test('a later plan failure preserves successful data audit evidence and leaves t
     'blocked',
   ])
   assert.equal(blocked.readback.dataAuditPassed, true)
+  assert.equal(blocked.issues[0].code, 'migration_plan_failed')
   assert.equal(calls.includes('stop'), false)
   assert.equal(
     calls.some(
@@ -431,8 +446,8 @@ test('data conflicts stop preparation before backend shutdown and explain the un
   const { root, store } = createProject(t)
   const calls = []
   const runtime = dependencies(calls)
-  runtime.audit = async () => {
-    calls.push('audit')
+  runtime.plan = async (confirmation) => {
+    calls.push(`plan:${confirmation}`, 'audit')
     const error = new Error('read-only audit failed')
     error.diagnostic =
       '[migration-summary] error_code=unit_normalization_blocked\nunit normalization blocked: production_facts.quantity=409 postgres://private_user:private_password@localhost/db'
@@ -456,9 +471,10 @@ test('data conflicts stop preparation before backend shutdown and explain the un
   assert.match(blocked.issues[0].message, /未执行迁移/u)
   assert.doesNotMatch(JSON.stringify(blocked), /private_|production_facts/u)
   assert.equal(blocked.confirmationPrompt, null)
+  assert.equal(blocked.readback?.dataAuditPassed, undefined)
   assert.ok(calls.indexOf('tools') < calls.indexOf('audit'))
   assert.equal(
-    calls.some((call) => /^(stop|plan|backup|apply)/u.test(call)),
+    calls.some((call) => /^(stop|backup|apply)/u.test(call)),
     false
   )
 })
@@ -499,8 +515,11 @@ test('migration edits during the data audit leave the running backend untouched'
   const runtime = dependencies(calls)
   let fingerprint = 'b'.repeat(64)
   runtime.sourceIdentity = async () => ({ commit: 'a'.repeat(40), fingerprint })
-  runtime.audit = async () => {
+  const originalPlan = runtime.plan
+  runtime.plan = async (...args) => {
+    const plan = await originalPlan(...args)
     fingerprint = 'c'.repeat(64)
+    return plan
   }
   const service = createDevDatabaseMigrationService({
     projectRoot: root,
@@ -515,11 +534,29 @@ test('migration edits during the data audit leave the running backend untouched'
     'blocked',
   ])
   assert.equal(blocked.issues[0].code, 'migration_source_changed')
+  assert.equal(blocked.readback?.dataAuditPassed, undefined)
   assert.equal(blocked.confirmationPrompt, null)
   assert.equal(
-    calls.some((call) => /^(stop|plan|backup|apply)/u.test(call)),
+    calls.some((call) => /^(stop|backup|apply)/u.test(call)),
     false
   )
+})
+
+test('summary reports the prepared operation identity and candidate drift without starting execution', async (t) => {
+  const { root, store } = createProject(t)
+  const calls = []
+  const runtime = dependencies(calls)
+  const service = createDevDatabaseMigrationService({ projectRoot: root, operationStore: store, dependencies: runtime })
+  assert.equal((await service.summary()).readyPlan, null)
+  const prepared = await service.act({ action: 'prepare', idempotencyKey: PREPARE_KEY })
+  await waitForOperation(service, prepared.operation.id, ['ready'])
+  assert.deepEqual((await service.summary()).readyPlan, { operationId: prepared.operation.id, status: 'current' })
+  runtime.sourceIdentity = async () => ({ commit: 'a'.repeat(40), fingerprint: 'e'.repeat(64) })
+  assert.deepEqual((await service.summary()).readyPlan, { operationId: prepared.operation.id, status: 'stale' })
+  runtime.sourceIdentity = async () => { throw new Error('source identity unavailable') }
+  assert.deepEqual((await service.summary()).readyPlan, { operationId: prepared.operation.id, status: 'unverified' })
+  assert.equal(service.readOperation(prepared.operation.id).status, 'ready')
+  assert.equal(calls.some((call) => /^(stop|apply)/u.test(call)), false)
 })
 
 test('database migration service checks tools before stopping the backend', async (t) => {
@@ -1027,7 +1064,7 @@ test('database migration service explains preflight blockers without exposing di
     assert.equal(blocked.issues[0].code, 'migration_preflight_failed')
     assert.equal(blocked.target.currentVersion, target().currentVersion)
     assert.equal(blocked.source.fingerprint, 'b'.repeat(64))
-    assert.match(blocked.message, /只读生成迁移计划/u)
+    assert.match(blocked.message, /只读检查存量数据/u)
     assert.match(blocked.issues[0].message, /本次未执行迁移/u)
     assert.match(
       blocked.issues[0].message,

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import { ArrowRightOutlined } from '@ant-design/icons'
 import { Alert, Button, Grid, Tag, Typography } from 'antd'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
@@ -23,23 +24,34 @@ import {
   useBusinessColumnOrder,
 } from '../components/business-list/BusinessListToolbarActions.jsx'
 import useBusinessListExport from '../hooks/useBusinessListExport.js'
+import { getWorkflowTracking } from '../api/workflowApi.mjs'
+import { WorkflowTrackingDetailPane } from '../components/workflow/WorkflowTrackingDrawer.jsx'
 import { listAllPaginatedRecords } from '../utils/referencePagination.mjs'
 import { currentBusinessDate } from '../utils/businessDate.mjs'
-import { getAuditChanges, summarizeChange } from '../utils/auditLogChanges.mjs'
+import {
+  getApprovalSettingsVersionEvidence,
+  getAuditChanges,
+  getProcessInitiationEvidence,
+  summarizeChange,
+} from '../utils/auditLogChanges.mjs'
 import '../styles/app/audit-records.css'
 import useLatestRequestCoordinator from '../hooks/useLatestRequestCoordinator.js'
 import {
+  APPROVAL_SETTINGS_APPLY_AUDIT_ACTION,
+  PROCESS_INITIATION_AUDIT_EVENT_TYPE,
   auditSources,
   getAuditActionOptions,
 } from '../utils/auditActionFilters.mjs'
 import { buildAuditLogParams } from '../utils/auditLogParams.mjs'
+import { adminAccessRequestIdentity } from '../utils/adminAccessRequestIdentity.mjs'
 import { formatAdminIdentity } from '../utils/adminIdentity.mjs'
+import { isSourceActionPermissionDenied } from '../utils/sourceActionAccess.mjs'
 import {
   DEFAULT_BUSINESS_PAGE_SIZE,
   createBusinessTablePagination,
 } from '../utils/businessPagination.mjs'
 
-const { Paragraph, Text, Title } = Typography
+const { Text, Title } = Typography
 
 const DRAWER_FOCUS_RESTORE_FALLBACK_MS = 600
 
@@ -106,6 +118,9 @@ function getActorText(payload = {}, { emptyText = '-' } = {}) {
 }
 
 function getEventActorText(event = {}, { emptyText = '-' } = {}) {
+  if (event.event_type === PROCESS_INITIATION_AUDIT_EVENT_TYPE) {
+    return getProcessInitiationEvidence(event.payload).actor
+  }
   return (
     event.actor_label ||
     getActorText(event.payload, { emptyText }) ||
@@ -149,9 +164,14 @@ function getTargetText(payload = {}, { emptyText = '-' } = {}) {
 }
 
 function getEventTargetText(event = {}, options = {}) {
+  if (event.event_type === PROCESS_INITIATION_AUDIT_EVENT_TYPE) {
+    return getProcessInitiationEvidence(event.payload).instance
+  }
   return getVisibleAuditText(
     event.target_label || event.target_name,
-    getTargetText(event.payload, options)
+    event.event_key === APPROVAL_SETTINGS_APPLY_AUDIT_ACTION
+      ? '审批责任配置'
+      : getTargetText(event.payload, options)
   )
 }
 
@@ -184,18 +204,23 @@ function getEventTargetTypeText(event = {}) {
   )
 }
 
-function getAuditChangeSummary(event = {}) {
+function getAuditChangeSummary(event = {}, options = {}) {
+  if (event.event_type === PROCESS_INITIATION_AUDIT_EVENT_TYPE) return '已发起'
+  if (event.event_key === APPROVAL_SETTINGS_APPLY_AUDIT_ACTION) {
+    const { before, after } = getApprovalSettingsVersionEvidence(event.payload)
+    return `生效版本：${before} → ${after}`
+  }
   if (event.event_key === 'admin_bootstrap.completed') {
     return '系统已准备完成'
   }
   if (event.event_key === 'admin_bootstrap.blocked') {
     return '系统设置需要管理员检查'
   }
-  return summarizeChange(event.payload)
+  return summarizeChange(event.payload, options)
 }
 
 function getActionMeta(event = {}) {
-  const registeredMeta = actionMetaMap[event.event_key]
+  const registeredMeta = actionMetaMap[event.event_key] || actionMetaMap[event.event_type]
   const risk = ['high', 'warning', 'normal'].includes(event.risk_level)
     ? event.risk_level
     : 'normal'
@@ -257,9 +282,79 @@ function getEventDomId(event = {}) {
   return event.id || `${event.event_key || 'event'}-${event.created_at || ''}`
 }
 
+function ProcessInitiationDetail({
+  event,
+  evidence,
+  trackingAccess,
+  trackingTriggerRef,
+  onOpenTracking,
+  onRetryTrackingAccess,
+}) {
+  return (
+    <div className="erp-audit-record-detail">
+      <section aria-label="操作概况">
+        <Tag color={riskColorMap[getActionMeta(event).risk]}>
+          {riskLabelMap[getActionMeta(event).risk]}
+        </Tag>
+        <Title level={5}>
+          {evidence.processID && evidence.actor !== '未记录'
+            ? `${evidence.actor} 发起了${evidence.instance}`
+            : '发起流程'}
+        </Title>
+        <dl className="erp-audit-record-detail__facts">
+          <dt>发起时间</dt>
+          <dd>{formatTime(event, { emptyText: '未记录' })}</dd>
+          <dt>发起人</dt>
+          <dd>{evidence.actor}</dd>
+          <dt>发起时岗位</dt>
+          <dd>{evidence.role}</dd>
+          <dt>操作来源</dt>
+          <dd>{getSourceLabel(event.source, { emptyText: '未记录' })}</dd>
+        </dl>
+      </section>
+      <section aria-label="发起结果">
+        <Title level={5}>发起结果</Title>
+        <dl className="erp-audit-record-detail__facts">
+          <dt>实例编号</dt>
+          <dd className="erp-audit-record-detail__instance">
+            <span>{evidence.instance}</span>
+            {trackingAccess === 'ready' ? (
+              <Button ref={trackingTriggerRef} type="link" size="small" onClick={onOpenTracking}>
+                查看流程
+              </Button>
+            ) : null}
+          </dd>
+          <dt>结果</dt>
+          <dd><Text type="success" strong>{getAuditChangeSummary(event)}</Text></dd>
+        </dl>
+        {trackingAccess === 'checking' ? (
+          <Text type="secondary" role="status">正在核对流程查看权限</Text>
+        ) : null}
+        {trackingAccess === 'denied' ? (
+          <Text type="secondary">当前无权查看该流程详情。</Text>
+        ) : null}
+        {trackingAccess === 'error' ? (
+          <div role="status">
+            <Text type="secondary">暂时无法核对流程查看权限。</Text>
+            <Button type="link" size="small" onClick={onRetryTrackingAccess}>重试</Button>
+          </div>
+        ) : null}
+      </section>
+      <section aria-label="核对建议">
+        <Title level={5}>核对建议</Title>
+        <p className="erp-audit-record-detail__guidance">{getActionMeta(event).next}</p>
+      </section>
+    </div>
+  )
+}
+
 function AuditEventDetail({ event }) {
   if (!event) return null
-  const changes = getAuditChanges(event.payload)
+  const versionEvidence = event.event_key === APPROVAL_SETTINGS_APPLY_AUDIT_ACTION
+    ? getApprovalSettingsVersionEvidence(event.payload)
+    : null
+  const sectionLabel = versionEvidence ? '版本证据' : '字段变化'
+  const changes = versionEvidence ? [] : getAuditChanges(event.payload)
   return (
     <div className="erp-audit-record-detail">
       <section aria-label="操作概况">
@@ -280,9 +375,21 @@ function AuditEventDetail({ event }) {
           <dd>{getSourceLabel(event.source)}</dd>
         </dl>
       </section>
-      <section aria-label="字段变化">
-        <Title level={5}>字段变化</Title>
-        {changes.length ? (
+      <section aria-label={sectionLabel}>
+        <Title level={5}>{sectionLabel}</Title>
+        {versionEvidence ? (
+          <div className="erp-audit-record-detail__versions">
+            <dl>
+              <dt>前一版</dt>
+              <dd>{versionEvidence.before}</dd>
+            </dl>
+            <ArrowRightOutlined aria-hidden="true" />
+            <dl>
+              <dt>生效版</dt>
+              <dd>{versionEvidence.after}</dd>
+            </dl>
+          </div>
+        ) : changes.length ? (
           <TableScrollRegion className="erp-audit-record-detail__changes">
             <table data-table-lines="appearance">
               <thead>
@@ -309,7 +416,7 @@ function AuditEventDetail({ event }) {
       </section>
       <section aria-label="核对建议">
         <Title level={5}>核对建议</Title>
-        <Paragraph>{getActionMeta(event).next}</Paragraph>
+        <p className="erp-audit-record-detail__guidance">{getActionMeta(event).next}</p>
       </section>
     </div>
   )
@@ -322,6 +429,8 @@ export default function AuditLogsPage() {
   const screens = Grid.useBreakpoint()
   const eventTriggerRef = useRef(null)
   const focusRestoreTimerRef = useRef(null)
+  const trackingTriggerRef = useRef(null)
+  const trackingReturnRef = useRef(null)
   const adminRpc = useMemo(
     () =>
       new JsonRpc({
@@ -343,6 +452,9 @@ export default function AuditLogsPage() {
   const [createdTo, setCreatedTo] = useState('')
   const [selectedEventId, setSelectedEventId] = useState(null)
   const [detailDrawerOpen, setDetailDrawerOpen] = useState(false)
+  const [trackingOpen, setTrackingOpen] = useState(false)
+  const [trackingAccessResult, setTrackingAccessResult] = useState(null)
+  const [trackingAccessAttempt, setTrackingAccessAttempt] = useState(0)
   const [pagination, setPagination] = useState({
     current: 1,
     pageSize: DEFAULT_BUSINESS_PAGE_SIZE,
@@ -359,6 +471,25 @@ export default function AuditLogsPage() {
   const selectedEvent =
     filteredEvents.find((event) => getEventDomId(event) === selectedEventId) ||
     null
+  const initiation = selectedEvent?.event_type === PROCESS_INITIATION_AUDIT_EVENT_TYPE
+    ? getProcessInitiationEvidence(selectedEvent.payload)
+    : null
+  const processID = initiation?.processID || 0
+  const trackingAccessKey = JSON.stringify([adminAccessRequestIdentity(adminProfile), processID, trackingAccessAttempt])
+  const trackingAccess = trackingAccessResult?.key === trackingAccessKey
+    ? trackingAccessResult.status : 'checking'
+  const viewingTracking = trackingOpen && processID > 0 && trackingAccess === 'ready'
+  useEffect(() => {
+    if (!detailDrawerOpen || !processID) return undefined
+    const controller = new AbortController()
+    const settle = (status) => {
+      if (!controller.signal.aborted) setTrackingAccessResult({ key: trackingAccessKey, status })
+    }
+    // The instance can retain a different permission scope from the active configuration.
+    getWorkflowTracking({ kind: 'process', id: processID }, { signal: controller.signal })
+      .then(() => settle('ready'), (err) => settle(isSourceActionPermissionDenied(err) ? 'denied' : 'error'))
+    return () => controller.abort()
+  }, [detailDrawerOpen, processID, trackingAccessKey])
   const dateRangeInvalid = Boolean(
     createdFrom && createdTo && createdFrom > createdTo
   )
@@ -410,9 +541,25 @@ export default function AuditLogsPage() {
     const trigger = event?.currentTarget || document.activeElement
     eventTriggerRef.current =
       trigger?.querySelector?.('[data-audit-detail-trigger]') || trigger
+    setTrackingAccessResult(null)
+    setTrackingOpen(false)
     setSelectedEventId(getEventDomId(record))
     setDetailDrawerOpen(true)
   }, [])
+  const openDetailFromRow = useCallback((record) => ({
+    title: '单击查看详情',
+    onClick: (event) => {
+      if (!window.getSelection()?.toString()) openDetail(record, event)
+    },
+  }), [openDetail])
+  const openTracking = () => {
+    setTrackingOpen(true)
+    window.requestAnimationFrame(() => trackingReturnRef.current?.focus())
+  }
+  const returnToRecord = () => {
+    setTrackingOpen(false)
+    window.requestAnimationFrame(() => trackingTriggerRef.current?.focus())
+  }
 
   const loadData = useCallback(async () => {
     const request = beginLatestRequest('audit-logs')
@@ -486,9 +633,7 @@ export default function AuditLogsPage() {
           <div className="erp-audit-records-page__action">
             <strong>{getActionMeta(record).label}</strong>
             <Text type="secondary">
-              {getAuditChanges(record.payload).length
-                ? summarizeChange(record.payload, { limit: 1 })
-                : getAuditChangeSummary(record)}
+              {getAuditChangeSummary(record, { limit: 1 })}
             </Text>
           </div>
         ),
@@ -548,9 +693,13 @@ export default function AuditLogsPage() {
         <Button
           data-audit-detail-trigger
           type="link"
-          onClick={(event) => openDetail(record, event)}
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            event.stopPropagation()
+            openDetail(record, event)
+          }}
         >
-          查看变化
+          查看详情
         </Button>
       ),
     }),
@@ -693,8 +842,8 @@ export default function AuditLogsPage() {
         rowKey={getEventDomId}
         columns={[...tableColumns, detailColumn]}
         dataSource={filteredEvents}
-        onOpenRecord={openDetail}
-        onRow={() => ({ title: '双击查看变化' })}
+        rowClassName="erp-audit-records-page__detail-row"
+        onRow={openDetailFromRow}
         emptyDescription={
           loadError ? '操作记录读取失败，请重新加载' : '当前条件下没有操作记录'
         }
@@ -721,14 +870,17 @@ export default function AuditLogsPage() {
       {columnOrderModal}
       <Drawer
         rootClassName="erp-audit-detail-drawer"
-        title="操作记录详情"
+        title={viewingTracking ? `流程详情 · ${initiation.instance}` : '操作记录详情'}
         width={screens.md ? 640 : '100%'}
         open={detailDrawerOpen && Boolean(selectedEvent)}
         keyboard
         maskClosable
+        closable={viewingTracking ? { 'aria-label': '返回操作记录详情' } : true}
         destroyOnHidden
-        onClose={closeDetailDrawer}
-        footer={<Button onClick={closeDetailDrawer}>完成</Button>}
+        onClose={viewingTracking ? returnToRecord : closeDetailDrawer}
+        footer={viewingTracking
+          ? <Button ref={trackingReturnRef} onClick={returnToRecord}>返回记录</Button>
+          : <Button onClick={closeDetailDrawer}>完成</Button>}
         afterOpenChange={(open) => {
           if (!open) {
             window.requestAnimationFrame(() => {
@@ -737,7 +889,18 @@ export default function AuditLogsPage() {
           }
         }}
       >
-        <AuditEventDetail event={selectedEvent} />
+        {viewingTracking ? (
+          <WorkflowTrackingDetailPane embedded trackingRef={{ kind: 'process', id: processID }} />
+        ) : initiation ? (
+          <ProcessInitiationDetail
+            event={selectedEvent}
+            evidence={initiation}
+            trackingAccess={processID ? trackingAccess : null}
+            trackingTriggerRef={trackingTriggerRef}
+            onOpenTracking={openTracking}
+            onRetryTrackingAccess={() => setTrackingAccessAttempt((current) => current + 1)}
+          />
+        ) : <AuditEventDetail event={selectedEvent} />}
       </Drawer>
     </BusinessPageLayout>
   )

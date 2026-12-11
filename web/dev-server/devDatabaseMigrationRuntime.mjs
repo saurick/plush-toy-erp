@@ -20,7 +20,10 @@ import {
   checkRuntimeProcessNetwork,
   startRuntimeProcess,
 } from '../../scripts/local-runtime-process.mjs'
-import { migrationAuditPaths } from '../../scripts/local-migration.mjs'
+import {
+  migrationAuditPaths,
+  MIGRATION_PLAN_AUDIT_PASSED,
+} from '../../scripts/local-migration.mjs'
 import {
   buildRuntimeBundle,
   readRuntimeSource,
@@ -416,6 +419,7 @@ export function parseMigrationPlanOutput(output) {
   )
   if (
     !/^\[migration\] plan=complete writes=0$/mu.test(text) ||
+    !text.split(/\r?\n/u).includes(MIGRATION_PLAN_AUDIT_PASSED) ||
     !apply ||
     !maintenance
   ) {
@@ -742,19 +746,22 @@ export function createDevDatabaseMigrationRuntime(
     async stopRuntime(operationId) {
       await stopRuntimeListeners(root, operationId, { execute: executeCommand })
     },
-    async audit() {
-      await executeCommand(
-        process.execPath,
-        [path.join(root, 'scripts/local-migration.mjs'), 'audit'],
-        { cwd: root, timeout: 120_000 }
-      )
-    },
-    async plan(targetConfirmation) {
+    async plan(targetConfirmation, onAuditPassed) {
+      let pending = ''
       const result = await executeCommand('make', ['migrate_plan'], {
         cwd: serverRoot,
         env: {
           ...process.env,
           MIGRATE_TARGET_CONFIRM: targetConfirmation,
+        },
+        onStdout(chunk) {
+          if (pending === null) return
+          const lines = (pending + chunk).split(/\r?\n/u)
+          pending = (lines.pop() || '').slice(-1024)
+          if (lines.includes(MIGRATION_PLAN_AUDIT_PASSED)) {
+            pending = null
+            onAuditPassed()
+          }
         },
       })
       return parseMigrationPlanOutput(result.stdout)

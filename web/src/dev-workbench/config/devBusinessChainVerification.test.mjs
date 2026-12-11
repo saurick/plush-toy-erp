@@ -8,7 +8,9 @@ import {
   businessTestKey,
 } from '../../../../scripts/qa/lib/business-rule-catalog.mjs'
 import {
+  chainScenarioStepAuditLink,
   chainStepAuditURL,
+  findChainAcceptanceScenario,
   chainStepRuleRows,
   chainStepEvidenceLayers,
   chainStepSourceAccessFacts,
@@ -28,6 +30,22 @@ import { describeBusinessChainActionContext } from './devBusinessChainActionCont
 const chain = catalog.businessChains.find(
   (entry) => entry.key === 'purchase_to_inventory'
 )
+
+test('scenario evidence links pin a batch only for its matching chain and step', () => {
+  const record = { key: 'stock-step', statusLabel: '通过' }
+  const audit = { batch: 'purchase-batch', report: { chains: [{ key: 'purchase', steps: [record] }] } }
+  const link = chainScenarioStepAuditLink(audit, 'purchase', record.key)
+  assert.equal(link.record, record)
+  assert.equal(new URL(link.to, 'http://localhost').searchParams.get('batch'), audit.batch)
+  for (const [chainKey, step] of [['sales', record.key], ['purchase', 'other-step']]) {
+    const unmatched = chainScenarioStepAuditLink(audit, chainKey, step)
+    const params = new URL(unmatched.to, 'http://localhost').searchParams
+    assert.equal(params.get('chain'), chainKey)
+    assert.equal(params.get('step'), step)
+    assert.equal(params.has('batch'), false)
+    assert.equal(unmatched.record, undefined)
+  }
+})
 
 test('每条业务链的动作投影都有输入和产出，精确交接只能指向已登记对象', () => {
   const dictionary = new Map()
@@ -391,6 +409,10 @@ test('实测报告按稳定交接标识定位，不用旧合并步骤或相似�
   assert.equal(url.searchParams.get('step'), key)
   const selected = new URL(chainStepAuditURL(chain.key, key, 'rules-20261103'), 'http://localhost')
   assert.equal(selected.searchParams.get('batch'), 'rules-20261103')
+  const scenario = findChainAcceptanceScenario(chain.key, 'interruption_recovery')
+  const linked = new URL(chainStepAuditURL(chain.key, '', 'rules-20261103', scenario.kind), 'http://localhost')
+  assert.equal(linked.searchParams.get('scenario'), scenario.kind)
+  assert.equal(linked.searchParams.has('step'), false)
   assert.throws(() => chainStepAuditURL(chain.key, key, '../other'))
   const report = {
     chains: [
@@ -418,5 +440,9 @@ test('实测报告按稳定交接标识定位，不用旧合并步骤或相似�
     filterChainAuditSteps(report, { chain: chain.key, stepKey: 'missing' })
       .length,
     0
+  )
+  assert.deepEqual(
+    filterChainAuditSteps(report, { chain: chain.key, scenarioStepKeys: [key] }).map((step) => step.key),
+    [key]
   )
 })

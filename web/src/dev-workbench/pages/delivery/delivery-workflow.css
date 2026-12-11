@@ -58,6 +58,9 @@
   display: grid;
   gap: 12px;
 }
+.erp-dev-delivery-checklist__evidence {
+  overflow-wrap: anywhere;
+}
 .erp-dev-delivery-home-footer {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
@@ -124,12 +127,6 @@
 }
 .erp-dev-version-tab--versions > .erp-dev-delivery-path {
   margin-bottom: 12px;
-}
-.erp-dev-security-table td {
-  vertical-align: top;
-}
-.erp-dev-security-table td p {
-  margin: 0 0 4px;
 }
 @media (max-width: 1150px) {
   .erp-dev-delivery-path ol {

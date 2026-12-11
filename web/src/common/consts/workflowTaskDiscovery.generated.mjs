@@ -171,7 +171,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
       })]),
     })]),
     source: '采购到货已经检验不合格，尚未正式入库。采购与仓库按精确来源行和数量处理；未处置部分继续保留。',
-    source_refs: Object.freeze(['docs/workflow/业务与协同流程地图.md', 'server/internal/data/purchase_rejection_disposition_repo.go']),
+    source_refs: Object.freeze(['docs/business/workflow/业务与协同流程地图.md', 'server/internal/data/purchase_rejection_disposition_repo.go']),
     stages: Object.freeze(['incoming_exception', 'purchase_count']),
     steps: Object.freeze([Object.freeze({
       key: 'inspect',
@@ -322,7 +322,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
       })]),
     })]),
     source: '生产工序或路线回货的批次检验不合格。业务提出方案，审批后按是否涉及已入库库存，交生产或仓库执行。',
-    source_refs: Object.freeze(['docs/workflow/业务与协同流程地图.md', 'server/internal/biz/production_exception_decision.go', 'server/internal/data/production_exception_decision_repo.go', 'server/internal/biz/exception_approval_branch_policy.go']),
+    source_refs: Object.freeze(['docs/business/workflow/业务与协同流程地图.md', 'server/internal/biz/production_exception_decision.go', 'server/internal/data/production_exception_decision_repo.go', 'server/internal/biz/exception_approval_branch_policy.go']),
     stages: Object.freeze(['cutting_exception', 'sewing_exception', 'handwork_exception', 'production_exception']),
     steps: Object.freeze([Object.freeze({
       key: 'inspect',
@@ -428,7 +428,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
       })]),
     })]),
     source: '原采购入库已经正式过账。数量或质量问题通过来源退货或入库调整纠正，原入库和历史检验继续保留。',
-    source_refs: Object.freeze(['server/internal/data/purchase_return_repo.go', 'server/internal/data/purchase_receipt_adjustment_repo.go', 'docs/workflow/业务与协同流程地图.md']),
+    source_refs: Object.freeze(['server/internal/data/purchase_return_repo.go', 'server/internal/data/purchase_receipt_adjustment_repo.go', 'docs/business/workflow/业务与协同流程地图.md']),
     stages: Object.freeze([]),
     steps: Object.freeze([Object.freeze({
       key: 'confirm',
@@ -565,7 +565,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
       })]),
     })]),
     source: '客户或供应商款项已经登记，发生订单取消、退货、多收多付或抵扣错误。先核对原款及余额，再按对应业务动作处理。',
-    source_refs: Object.freeze(['docs/finance/财务业务与核销.md', 'server/internal/data/finance_payment_balance_repo.go']),
+    source_refs: Object.freeze(['docs/business/finance/财务业务与核销.md', 'server/internal/data/finance_payment_balance_repo.go']),
     stages: Object.freeze(['payment']),
     steps: Object.freeze([Object.freeze({
       key: 'review',

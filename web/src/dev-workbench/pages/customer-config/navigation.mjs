@@ -1,4 +1,6 @@
 import { DEFAULT_DEV_CUSTOMER_CONFIG_PAGE_KEY } from '../../config/devCustomerConfig.mjs'
+import { CUSTOMER_CHAIN_REVIEW_KEYS, customerChainReviewSteps } from '../../config/devCustomerChainReview.mjs'
+import { DEV_FLOW_STATE_CATALOG } from '../../config/devFlowStateCatalog.mjs'
 
 const VIEW_PREFLIGHT = 'preflight'
 const VIEW_IMPORT = 'import'
@@ -78,11 +80,19 @@ export function resolveCustomerConfigLocation(input) {
   const baselineKey = single(params, 'baseline')
   const fieldQuery = single(params, 'fieldQuery')
   const fieldScope = single(params, 'fieldScope')
+  const requestedReviewChain = single(params, 'reviewChain')
+  const reviewChain = CUSTOMER_CHAIN_REVIEW_KEYS.includes(requestedReviewChain) ? requestedReviewChain : ''
+  const requestedReviewStep = single(params, 'reviewStep')
+  const reviewStep = customerChainReviewSteps(DEV_FLOW_STATE_CATALOG, reviewChain).some(({ key }) => key === requestedReviewStep)
+    ? requestedReviewStep
+    : ''
   setOptional(params, 'release', requestedReleaseBatch)
   setOptional(params, 'field', selectedField)
   setOptional(params, 'baseline', baselineKey)
   setOptional(params, 'fieldQuery', fieldQuery)
   setOptional(params, 'fieldScope', ['all', 'changes'].includes(fieldScope) ? fieldScope : '')
+  setOptional(params, 'reviewChain', reviewChain)
+  setOptional(params, 'reviewStep', reviewStep)
   return {
     activeTask,
     activeSection,
@@ -93,6 +103,8 @@ export function resolveCustomerConfigLocation(input) {
     baselineKey,
     fieldQuery,
     fieldScope,
+    reviewChain,
+    reviewStep,
     canonicalSearch: params.toString(),
   }
 }

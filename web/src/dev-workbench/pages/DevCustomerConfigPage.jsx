@@ -65,6 +65,7 @@ function CustomerConfigTaskContent({ route, operations }) {
         }}
         onCheckReleaseReadiness={operations.handleCheckReleaseReadiness}
         onRetryRead={operations.retryRead}
+        onReviewConfig={() => route.navigate(REVIEW_TASK)}
         disabled={isMutationRunning}
       />
     )

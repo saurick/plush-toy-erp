@@ -2,17 +2,9 @@
 
 首次上线沿用唯一 Compose 与固定目标发布链。仓库登记 `production-133` 只表示代码已支持该目标，不代表 133 已初始化、配置、发布或验收。所有命令从仓库根目录执行。
 
-## 环境与职责
-
-| 目标 | 入口 | 用途与数据 |
-| --- | --- | --- |
-| `demo-133` | `demo.yoyoosun.net` | 项目方模拟、演练和培训；受控重建 |
-| `customer-test-133` | `test.yoyoosun.net` | 甲方测试及预发布验收；普通升级保留数据 |
-| `production-133` | `erp.yoyoosun.net` | 正式业务；独立数据库、附件 bucket、凭据与恢复点 |
-
-精确主机、目录、端口和 Compose 身份只取 [`deployment-targets.json`](../../../scripts/deploy/deployment-targets.json)。默认部署仍只覆盖 demo/test，生产必须显式选择；不另建 pre 环境或发布分支。
-
 ## 首次上线清单
+
+<!-- dev-docs:overview -->
 
 | 顺序 | 事项 | 完成标准 |
 | --- | --- | --- |
@@ -37,6 +29,16 @@
 容量预检按实际部署目录及其最近存在的父目录定位文件系统，另保留系统根盘原有安全线；两个磁盘都须达到 registry 的最低可用空间，不能用 RAID5 余量代替系统盘余量。
 
 附件正文位于 S3，PG 只存元数据。新目标默认使用独立 managed SeaweedFS；使用已部署的 external 存储时也必须独立 bucket 与凭据，并按其维护窗口验证。存储和恢复步骤见 [附件合同](../../../server/deploy/compose/prod/README.md#附件存储与raid5)与[备份恢复](04-backup-restore.md)。
+
+## 环境与职责
+
+| 目标 | 入口 | 用途与数据 |
+| --- | --- | --- |
+| `demo-133` | `demo.yoyoosun.net` | 项目方模拟、演练和培训；受控重建 |
+| `customer-test-133` | `test.yoyoosun.net` | 甲方测试及预发布验收；普通升级保留数据 |
+| `production-133` | `erp.yoyoosun.net` | 正式业务；独立数据库、附件 bucket、凭据与恢复点 |
+
+精确主机、目录、端口和 Compose 身份只取 [`deployment-targets.json`](../../../scripts/deploy/deployment-targets.json)。默认部署仍只覆盖 demo/test，生产必须显式选择；不另建 pre 环境或发布分支。
 
 ## 准备与执行
 

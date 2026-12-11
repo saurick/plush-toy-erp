@@ -281,25 +281,6 @@ export function createBusinessDetailsScenarios(deps) {
   }
 
   return [
-    {
-      name: 'business-details-design-html',
-      path: '/__dev/ui-design',
-      viewport: { width: 1920, height: 1080 },
-      deviceScaleFactor: 2,
-      verify: async (page) => {
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        await frame.locator('.nav-item').filter({ hasText: '销售' }).first().click()
-        await frame.locator('#list-search').fill('SO-20260925-001')
-        await frame.getByRole('button', { name: 'SO-20260925-001', exact: true }).click()
-        const modal = frame.locator('.business-detail-modal')
-        await modal.getByRole('navigation', { name: '详情目录' }).getByRole('button', { name: '销售订单明细', exact: true }).click()
-        const groups = modal.locator('[data-detail-line-group]')
-        assert((await groups.count()) > 1, '正式交互稿的长明细提供分组示例')
-        assert.equal(await groups.locator('h4').first().isVisible(), true)
-        assert.equal(await groups.locator('summary').count(), 0)
-        assert.equal(await groups.locator('[hidden]').count(), 0)
-      },
-    },
     ...[
       {
         domain: 'sales_order',

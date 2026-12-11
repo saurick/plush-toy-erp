@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
+import { Button } from 'antd'
 
 const SIDEBAR_WIDTH_KEY = 'plush_erp_dev_docs_sidebar_width'
 const SIDEBAR_MIN_WIDTH = 200
@@ -16,7 +17,7 @@ function readSidebarWidth() {
   }
 }
 
-export default function DevDocsLayout({ children }) {
+export default function DevDocsLayout({ children, directoryOpen, onToggleDirectory }) {
   const [sidebar, reader] = children
   const shellRef = useRef(null)
   const dragRef = useRef(null)
@@ -108,6 +109,7 @@ export default function DevDocsLayout({ children }) {
     <main
       ref={shellRef}
       className="erp-dev-docs-shell"
+      data-directory-open={directoryOpen || undefined}
       style={{
         '--dev-docs-sidebar-min': `${SIDEBAR_MIN_WIDTH}px`,
         '--dev-docs-divider-width': `${DIVIDER_WIDTH}px`,
@@ -115,6 +117,16 @@ export default function DevDocsLayout({ children }) {
         '--dev-docs-sidebar-width': `${requestedWidth}px`,
       }}
     >
+      {onToggleDirectory ? (
+        <Button
+          className="erp-dev-docs-narrow-directory"
+          aria-controls={sidebar.props.id}
+          aria-expanded={Boolean(directoryOpen)}
+          onClick={onToggleDirectory}
+        >
+          目录与搜索
+        </Button>
+      ) : null}
       {sidebar}
       <div
         className="erp-dev-docs-divider"

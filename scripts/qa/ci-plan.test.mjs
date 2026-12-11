@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { buildCIPlan, CI_FULL_CHANGE_PATTERNS, isDocumentationOnlyCIChange } from "./ci-plan.mjs";
+import { CUSTOMER_ROLE_HANDBOOK_TEST } from "./lib/customer-role-handbook.mjs";
 import { assertHistoryScanEvidence, resolveHistoryScan } from "./ci-history-scan.mjs";
 import { collectGitChangedFiles } from "./lib/git-range.mjs";
 
@@ -21,15 +22,39 @@ function matchesGitLabChangePattern(file, pattern) {
   return new RegExp(`^${expression}$`, "u").test(path.posix.basename(file));
 }
 
-test("docs CI prepares locked Mermaid dependencies without database or browser tooling", () => {
+test("ordinary Markdown runs the document gate without installing Web dependencies", () => {
   const plan = buildCIPlan({
-    files: ["progress.md", "docs/customers/yoyoosun/客户交付矩阵.md", "web/README.md", "server/README.md"],
+    files: ["progress.md", "docs/customers/yoyoosun/甲方反馈记录.md", "web/README.md", "server/README.md"],
     mode: "docs", root: ROOT,
   });
   assert.equal(plan.effectiveMode, "docs");
-  assert.equal(plan.flags.needsWeb, true);
-  assert(Object.entries(plan.flags).every(([key, flag]) => key === "needsWeb" || flag === false));
+  assert(Object.values(plan.flags).every((flag) => flag === false));
   assert(plan.affected.commands.some((command) => command.id === "docs-inventory"));
+  assert(plan.affected.commands.some((command) => command.id === "skill-health"));
+  assert(!plan.affected.commands.some((command) => command.args.includes(CUSTOMER_ROLE_HANDBOOK_TEST)));
+});
+
+test("customer role handbook inputs select its contract and locked Web dependencies", () => {
+  for (const [file, mode] of [
+    ["docs/customers/yoyoosun/客户交付矩阵.md", "docs"],
+    ["config/customers/yoyoosun/roleFlowMatrix.mjs", "affected"],
+    ["server/internal/biz/rbac.go", "affected"],
+    ["web/pnpm-lock.yaml", "affected"],
+  ]) {
+    const plan = buildCIPlan({ files: [file], mode, root: ROOT });
+    assert.equal(plan.effectiveMode, mode, file);
+    assert.equal(plan.flags.needsWeb, true, file);
+    assert.equal(plan.flags.needsChromium, false, file);
+    assert.equal(plan.flags.needsPostgres, false, file);
+    assert.equal(plan.affected.commands.filter((command) => command.args.includes(CUSTOMER_ROLE_HANDBOOK_TEST)).length, 1, file);
+  }
+});
+
+test("API Markdown retains the ESLint dependency for public contract consumers", () => {
+  const plan = buildCIPlan({ files: ["server/docs/api.md"], mode: "docs", root: ROOT });
+  assert.equal(plan.effectiveMode, "docs");
+  assert.equal(plan.flags.needsWeb, true);
+  assert(plan.affected.commands.some(({ id }) => id === "public-contract-consumers"));
 });
 
 test("docs CI rejects mixed, unknown, executable skill and generated-schema changes", () => {
@@ -113,7 +138,7 @@ test("a type-only source change reaches QA selection instead of looking like a d
 
 test("CI plan keeps documentation with workbench consumers on focused checks", () => {
   const plan = buildCIPlan({
-    files: ["docs/product/自动化测试策略.md"],
+    files: ["docs/engineering/testing/自动化测试策略.md"],
     mode: "affected",
     root: ROOT,
   });
@@ -133,6 +158,7 @@ test("CI plan keeps documentation with workbench consumers on focused checks", (
     needsWeb: true,
     sourceArchive: false,
   });
+  assert(plan.affected.commands.some(({ args }) => args.includes("web/dev-server/devIntegrationEvidence.test.mjs")));
 });
 
 test("CI plan installs only Web dependencies for focused Web changes", () => {

@@ -1,20 +1,51 @@
-import { Card } from 'antd'
+import { Button, Tag } from 'antd'
+import DevTimestamp from '../../../components/DevTimestamp.jsx'
+import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection } from '../../../components/WorkbenchPattern.jsx'
 import { DrillRow } from './shared.jsx'
 
 export function DrillsPanel({
   activeView,
   overview,
   onOpenDrill,
+  hasSummary,
   stale,
 }) {
+  const featured = hasSummary ? overview.next : null
   return (
     <section
       hidden={activeView !== 'drills'}
       id="dev-recovery-panel-drills"
       role="tabpanel"
       aria-labelledby="dev-recovery-tab-drills"
+      className="erp-dev-recovery-sections"
     >
-      <Card
+      <WorkbenchSection
+        title={stale && featured ? '上次演练建议' : '当前演练建议'}
+        tools={featured ? (
+          <Button onClick={(event) => onOpenDrill(featured.key, event.currentTarget)}>查看步骤与条件</Button>
+        ) : undefined}
+      >
+        {featured ? (
+          <>
+            <WorkbenchFacts
+              className="erp-dev-delivery-summary"
+              items={[
+              { label: '目标', value: overview.target.label },
+              { label: '演练', value: featured.title },
+              {
+                label: '证据状态',
+                value: <Tag color={stale ? 'default' : featured.statusPresentation.color}>{featured.statusPresentation.label}</Tag>,
+              },
+            ]}
+            />
+            <p className="erp-dev-delivery-muted">{featured.evidenceState.note}</p>
+            {featured.evidenceState.at ? (
+              <DevTimestamp value={featured.evidenceState.at} action="核验于" />
+            ) : null}
+          </>
+        ) : <WorkbenchNotice title="尚未读回目标核验状态" description="可先从下方清单查看各项演练的适用条件。" />}
+      </WorkbenchSection>
+      <WorkbenchSection
         title="演练清单"
         className="erp-dev-recovery-catalog"
       >
@@ -49,7 +80,7 @@ export function DrillsPanel({
             </tbody>
           </table>
         </div>
-      </Card>
+      </WorkbenchSection>
     </section>
   )
 }

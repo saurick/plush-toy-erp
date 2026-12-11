@@ -3,14 +3,14 @@ import { writeFile } from 'node:fs/promises'
 import { openERPAppearance } from './themeAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertReadableOnBackground } from './colorAssertions.mjs'
-import { openUIDesignAppearance } from './devUIDesignNavigation.mjs'
 
 const tableLabels = ['表格密度', '表格线条']
-const labels = [...tableLabels, '编辑页显示']
+const labels = [...tableLabels, '编辑页显示', '列表操作区']
 const notes = [
   '紧凑减少行高和留白，同屏可显示更多记录。',
   '网格给列表和桌面编辑明细加列线；卡片、打印和固定版式保持原样。',
   '适用于长编辑页：目录整页展示并定位分区；页签按分区切换。',
+  '滚动时操作区和表头都吸顶。选择侧栏后，窄窗或短窗暂用顶部，空间恢复后自动切回侧栏。',
 ]
 
 async function readHelpGeometry(page, popup, trigger) {
@@ -33,6 +33,12 @@ async function readHelpGeometry(page, popup, trigger) {
       })),
       editors: [...content.querySelectorAll('.erp-appearance-help-editor')].map((editor) => ({
         clipped: editor.scrollHeight - editor.clientHeight,
+      })),
+      listExamples: [...content.querySelectorAll('.erp-appearance-help-list')].map((example) => ({
+        operations: rect(example.querySelector('.erp-appearance-help-list__operations')),
+        header: rect(example.querySelector('.erp-appearance-help-list__header')),
+        recordLabel: rect(example.querySelector('.erp-appearance-help-list__body > span')),
+        box: rect(example),
       })),
       rows: [...content.querySelectorAll('tbody tr:first-child')].map(rect),
       background: getComputedStyle(node.querySelector('.ant-popover-inner')).backgroundColor,
@@ -106,7 +112,15 @@ export function createAppearanceHelpScenarios({ desktop, outputDir }) {
           assert.equal(borders[0], '0px')
           assert.equal(borders[3], '1px')
         }
-        if (index === 2 || key === 'desktop') await page.screenshot({ path: `${outputDir}/account-appearance-help-${key}-${index}.png` })
+        if (label === '列表操作区') {
+          assert.equal(await popup.getByRole('img', { name: /记录上下滚动/ }).count(), 2)
+          assert.deepEqual(await popup.locator('figcaption').allTextContents(), ['顶部操作区', '侧栏操作区'])
+          const [top, side] = metrics.listExamples
+          assert.ok(Math.abs(top.operations.bottom - top.header.top) <= 1 && Math.abs(top.operations.left - top.header.left) <= 1, '顶部示意图中的表头紧接操作区')
+          assert.ok(Math.abs(side.operations.right - side.header.left) <= 1 && Math.abs(side.operations.top - side.header.top) <= 1, '侧栏示意图中的操作区在表格左侧')
+          assert.ok(metrics.listExamples.every(({ header, recordLabel, box }) => recordLabel.top >= header.bottom && recordLabel.right <= box.right), '记录滚动标签完整显示在表头下方')
+        }
+        if (index >= 2 || key === 'desktop') await page.screenshot({ path: `${outputDir}/account-appearance-help-${key}-${index}.png` })
         if (!narrow) {
           await popup.hover()
           await page.waitForTimeout(250)
@@ -155,21 +169,25 @@ export function createAppearanceHelpScenarios({ desktop, outputDir }) {
         ['表格密度', '标准', 'density', 'standard'],
         ['表格线条', '简洁', 'tableLines', 'simple'],
         ['编辑页显示', '页签', 'formDisplay', 'section'],
+        ['列表操作区', '侧栏操作区', 'listOperationLayout', 'side'],
       ]) {
         const start = saves.length
         await dialog.locator(`[aria-label="${group}"]`).getByRole('radio', { name: label, exact: true }).locator('..').click()
         await page.waitForFunction(({ field, value }) => JSON.parse(localStorage.getItem('admin_erp_preferences') || '{}').appearance?.[field] === value, { field, value })
         assert.deepEqual(saves.slice(start), [{ [field]: value }], '只有实际选项操作才保存对应偏好')
       }
-      await first.click()
-      await popup.waitFor()
+      await dialog.getByRole('button', { name: '查看列表操作区说明', exact: true }).click()
+      await popup.getByText(notes.at(-1), { exact: true }).waitFor()
+      await waitForFiniteAnimations(page)
       await dialog.locator('.ant-modal-footer').getByRole('button', { name: '关闭', exact: true }).click()
       await dialog.waitFor({ state: 'hidden' })
-      assert.equal(await popup.count(), 0)
+      await popup.waitFor({ state: 'hidden' })
       await openERPAppearance(page)
       await dialog.waitFor()
+      await waitForFiniteAnimations(page)
       assert.equal(await popup.count(), 0, '重开不恢复过期说明')
       assert.equal(await dialog.locator('[aria-label="编辑页显示"]').getByRole('radio', { name: '页签', exact: true }).isChecked(), true)
+      assert.equal(await dialog.locator('[aria-label="列表操作区"]').getByRole('radio', { name: '侧栏操作区', exact: true }).isChecked(), true)
       await dialog.locator('.ant-modal-footer').getByRole('button', { name: '关闭', exact: true }).click()
     },
   }))
@@ -185,7 +203,9 @@ export function createAppearanceHelpScenarios({ desktop, outputDir }) {
         await openERPAppearance(page)
         const dialog = page.getByRole('dialog', { name: '外观与密度', exact: true })
         await dialog.waitFor()
-        assert.equal(await dialog.locator('[aria-label="编辑页显示"], [aria-label="查看编辑页显示说明"]').count(), 0, '工作台外观只显示适用于工作台的选项')
+        for (const label of labels.slice(tableLabels.length)) {
+          assert.equal(await dialog.locator(`[aria-label="${label}"], [aria-label="查看${label}说明"]`).count(), 0, '工作台外观只显示适用于工作台的选项')
+        }
         await waitForFiniteAnimations(page)
         const popup = page.locator('.erp-appearance-help-popover:visible')
         for (const [index, label] of tableLabels.entries()) {
@@ -201,41 +221,6 @@ export function createAppearanceHelpScenarios({ desktop, outputDir }) {
         }
         assert.equal(await page.evaluate(() => localStorage.getItem('admin_erp_preferences')), before)
         await dialog.locator('.ant-modal-footer').getByRole('button', { name: '关闭', exact: true }).click()
-      },
-    },
-    {
-      name: 'dev-ui-design-appearance-help',
-      path: '/__dev/ui-design',
-      viewport: { width: 1920, height: 1080 },
-      deviceScaleFactor: 2,
-      themeMode: 'light',
-      verify: async (page) => {
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        await frame.locator('.app').waitFor()
-        await openUIDesignAppearance(frame)
-        const modal = frame.locator('.modal').filter({ has: frame.locator('.theme-density') })
-        await modal.waitFor()
-        assert.deepEqual(await modal.locator('.theme-density button').allTextContents(), ['标准', '紧凑'])
-        const selectedBefore = await modal.locator('.theme-mode button.active').allTextContents()
-        const popup = frame.locator('.appearance-setting-help-popup')
-        for (const [index, label] of labels.entries()) {
-          const trigger = modal.getByRole('button', { name: `查看${label}说明`, exact: true })
-          await trigger.hover()
-          await popup.getByText(notes[index], { exact: true }).waitFor()
-          assert.equal(await popup.locator('figure').count(), 2)
-          await popup.hover()
-          assert.equal(await popup.isVisible(), true)
-          await page.keyboard.press('Escape')
-          await popup.waitFor({ state: 'hidden' })
-          assert.equal(await modal.isVisible(), true)
-        }
-        assert.deepEqual(await modal.locator('.theme-mode button.active').allTextContents(), selectedBefore)
-        await modal.getByRole('button', { name: '查看编辑页显示说明', exact: true }).click()
-        await popup.getByText(notes[2], { exact: true }).waitFor()
-        await page.screenshot({ path: `${outputDir}/dev-ui-design-appearance-help-4k.png` })
-        await modal.locator('.modal-head').getByRole('button', { name: '关闭', exact: true }).click()
-        await modal.waitFor({ state: 'hidden' })
-        assert.equal(await popup.count(), 0)
       },
     },
   ]

@@ -1,4 +1,3 @@
-import { openUIDesignMobileTasks, visibleUIDesignFrame } from './devUIDesignNavigation.mjs'
 import { captureInformationDensityHelp, createInformationDensityScenarios } from './informationDensityScenarios.mjs'
 
 export function createInformationDensityExtras(deps) {
@@ -54,64 +53,5 @@ export function createInformationDensityExtras(deps) {
         await dialog.getByRole('button', { name: /^关\s*闭$/u }).click()
       },
     })),
-    ...[390, 320].map(width => ({
-      name: `information-density-design-mobile-${width}`, path: '/__dev/ui-design',
-      viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2,
-      verify: async (page) => {
-        page.setDefaultTimeout(15000)
-        await page.getByRole('heading', { name: '交互设计', exact: true }).waitFor()
-        await page.getByRole('button', { name: /全屏预览/u }).click()
-        const frame = page.frameLocator(visibleUIDesignFrame)
-        await openUIDesignMobileTasks(frame)
-        await page.setViewportSize({ width, height: 844 })
-        await frame.locator('[data-action="mobile-open-task"][data-id="M02"]').waitFor()
-        await page.screenshot({ path: path.join(outputDir, `formal-design-list-mobile-${width}.png`), animations: 'disabled' })
-        await frame.locator('[data-action="mobile-open-task"][data-id="M02"]').click()
-        assert.equal(await frame.locator('.rm-steps button').count(), 3)
-        await page.screenshot({ path: path.join(outputDir, `formal-design-detail-mobile-${width}.png`), animations: 'disabled' })
-        const information = frame.locator('.rm-section .task-information').first()
-        if (await information.count()) {
-          const heading = information.locator(':scope > summary')
-          await heading.click()
-          await information.getByText('分类详情', { exact: true }).click()
-          assert.match(await information.innerText(), /订单履约/u)
-          await page.screenshot({ path: path.join(outputDir, `formal-design-info-expanded-mobile-${width}.png`), animations: 'disabled' })
-          await heading.click()
-        }
-        await frame.locator('[data-action="mobile-open-process"]').click()
-        assert.deepEqual(await frame.locator('.rm-choice-list').first().locator('strong').allTextContents(), ['解除阻塞', '催办'])
-        await page.screenshot({ path: path.join(outputDir, `formal-design-action-mobile-${width}.png`), animations: 'disabled' })
-        const help = frame.locator('.rm-mobile-field .task-information')
-        if (await help.count()) {
-          await help.locator('summary').click()
-          assert.ok((await help.locator('p').innerText()).length > 0)
-          await page.screenshot({ path: path.join(outputDir, `formal-design-action-help-mobile-${width}.png`), animations: 'disabled' })
-        }
-        await assertNoHorizontalOverflow(page, `information-density-design-mobile-${width}`)
-      },
-    })),
-    {
-      name: 'information-density-design', path: '/__dev/ui-design',
-      viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2,
-      verify: async (page) => {
-        page.setDefaultTimeout(15000)
-        await page.getByRole('heading', { name: '交互设计', exact: true }).waitFor()
-        await page.getByRole('button', { name: /全屏预览/u }).click()
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        await frame.locator('.nav-item[data-page="tasks"]').click()
-        await frame.locator('button[data-action="open-task"][data-id="T06"]').waitFor()
-        await frame.locator('button[data-action="open-task"][data-id="T06"]').click()
-        const detail = frame.locator('.drawer:visible')
-        await detail.waitFor()
-        assert.equal(await detail.locator('.task-steps button').count(), 3)
-        await page.screenshot({ path: path.join(outputDir, 'formal-design-task-detail-desktop.png'), animations: 'disabled' })
-        const info = detail.locator('.task-information')
-        await info.locator('summary').click()
-        assert.match(await info.innerText(), /进入岗位/u)
-        await detail.locator('.task-step[data-value="2"]').click()
-        assert.ok(await detail.locator('.action-choice').count() > 0)
-        await page.screenshot({ path: path.join(outputDir, 'formal-design-task-action-desktop.png'), animations: 'disabled' })
-      },
-    },
   ]
 }

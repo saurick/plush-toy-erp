@@ -1565,7 +1565,7 @@ async function verifyForbiddenRolePages(page, routeAccess) {
   const allowedPaths = new Set(
     routeAccess.allowedPages.map((target) => target.path)
   )
-  const safeRedirectPaths = new Set([...allowedPaths, '/erp/help-center'])
+  const safeRedirectPaths = new Set(allowedPaths)
   for (const target of routeAccess.forbiddenPages) {
     await page.goto(new URL(target.path, `${baseURL}/`).toString(), {
       waitUntil: 'domcontentloaded',

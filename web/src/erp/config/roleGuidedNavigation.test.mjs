@@ -19,33 +19,22 @@ const sections = [
       { key: 'inventory', path: '/erp/warehouse/inventory' },
     ],
   },
-  {
-    title: '帮助',
-    items: [
-      {
-        key: 'help-center',
-        path: '/erp/help-center',
-        access: 'authenticated',
-      },
-    ],
-  },
 ]
 
-test('roleGuidedNavigation: 历史查询和帮助均为保留工具，只追加到其他入口末尾', () => {
+test('roleGuidedNavigation: 历史查询为保留工具，只追加到其他入口末尾', () => {
   const result = buildRoleGuidedNavigation({
     visibleSections: [
-      ...sections.slice(0, 1),
+      ...sections,
       {
         title: '历史查询',
         items: [
           {
             key: 'history-records',
             path: '/erp/history',
-            access: 'authenticated',
+            access: 'history',
           },
         ],
       },
-      ...sections.slice(1),
     ],
     adminProfile: {
       roles: [
@@ -64,12 +53,12 @@ test('roleGuidedNavigation: 历史查询和帮助均为保留工具，只追加�
     false
   )
   assert.deepEqual(
-    result.secondaryItems.slice(-2).map((item) => item.path),
-    ['/erp/history', '/erp/help-center']
+    result.secondaryItems.slice(-1).map((item) => item.path),
+    ['/erp/history']
   )
 })
 
-test('roleGuidedNavigation: 看板统一前置，常用只保留三个业务且帮助进入其他入口', () => {
+test('roleGuidedNavigation: 看板统一前置，常用只保留三个业务', () => {
   const result = buildRoleGuidedNavigation({
     visibleSections: sections,
     adminProfile: { roles: [{ role_key: 'sales' }] },
@@ -91,7 +80,7 @@ test('roleGuidedNavigation: 看板统一前置，常用只保留三个业务且�
     result.secondarySections.flatMap((section) =>
       section.items.map((item) => item.path)
     ),
-    ['/erp/warehouse/inventory', '/erp/help-center']
+    ['/erp/warehouse/inventory']
   )
 })
 
@@ -107,7 +96,6 @@ test('roleGuidedNavigation: 财务系统推荐将应收、应付、发票和对�
           { key: 'invoices', path: '/erp/finance/invoices' },
         ],
       },
-      ...sections.slice(1),
     ],
     adminProfile: { roles: [{ role_key: 'finance' }] },
   })
@@ -125,7 +113,7 @@ test('roleGuidedNavigation: 财务系统推荐将应收、应付、发票和对�
     result.secondarySections.flatMap((section) =>
       section.items.map((item) => item.path)
     ),
-    ['/erp/help-center']
+    []
   )
 })
 
@@ -186,12 +174,11 @@ test('roleGuidedNavigation: 自定义常用全部失效时不擅自恢复推荐�
       '/erp/sales/project-orders/sales-orders',
       '/erp/warehouse/shipments',
       '/erp/warehouse/inventory',
-      '/erp/help-center',
     ]
   )
 })
 
-test('roleGuidedNavigation: 单岗位自定义常用与其他入口都保持保存顺序并将帮助置底', () => {
+test('roleGuidedNavigation: 单岗位自定义常用与其他入口都保持保存顺序', () => {
   const result = buildRoleGuidedNavigation({
     visibleSections: sections,
     adminProfile: {
@@ -221,7 +208,6 @@ test('roleGuidedNavigation: 单岗位自定义常用与其他入口都保持保�
       '/erp/warehouse/shipments',
       '/erp/master/partners/customers',
       '/erp/sales/project-orders/sales-orders',
-      '/erp/help-center',
     ]
   )
 })
@@ -315,7 +301,7 @@ test('roleGuidedNavigation: 多岗位按岗位轮流选择常用业务且不让�
     result.secondarySections.some((section) =>
       section.items.some((item) => item.path === '/erp/help-center')
     ),
-    true
+    false
   )
 })
 
@@ -338,7 +324,7 @@ test('roleGuidedNavigation: 未知岗位使用安全回退且不丢失其他页�
       '/erp/warehouse/shipments',
     ]
   )
-  assert.equal(result.secondaryItemCount, 2)
+  assert.equal(result.secondaryItemCount, 1)
 })
 
 test('roleGuidedNavigation: 其他入口沿用 Admin 菜单分组且保留原始配置成员合同', () => {
@@ -407,17 +393,6 @@ test('roleGuidedNavigation: 其他入口沿用 Admin 菜单分组且保留原始
         },
       ],
     },
-    {
-      key: 'help',
-      title: '使用帮助',
-      items: [
-        {
-          key: 'help-center',
-          path: '/erp/help-center',
-          access: 'authenticated',
-        },
-      ],
-    },
   ]
   const configuredSecondaryPaths = [
     '/erp/warehouse/shipments',
@@ -444,7 +419,7 @@ test('roleGuidedNavigation: 其他入口沿用 Admin 菜单分组且保留原始
 
   assert.deepEqual(
     result.secondaryItems.map((item) => item.path),
-    [...configuredSecondaryPaths, '/erp/help-center'],
+    configuredSecondaryPaths,
     '成员合同继续保留已保存路径顺序，展示分组不得改写权限配置'
   )
   assert.deepEqual(
@@ -456,7 +431,6 @@ test('roleGuidedNavigation: 其他入口沿用 Admin 菜单分组且保留原始
       '库存管理',
       '出货管理',
       '运营工具',
-      '使用帮助',
     ]
   )
   assert.deepEqual(
@@ -470,7 +444,6 @@ test('roleGuidedNavigation: 其他入口沿用 Admin 菜单分组且保留原始
       ['/erp/warehouse/inventory'],
       ['/erp/warehouse/shipments'],
       ['/erp/print-center'],
-      ['/erp/help-center'],
     ]
   )
   const groupedPaths = result.secondarySections.flatMap((section) =>
@@ -478,7 +451,6 @@ test('roleGuidedNavigation: 其他入口沿用 Admin 菜单分组且保留原始
   )
   assert.equal(groupedPaths.length, result.secondaryItemCount)
   assert.equal(new Set(groupedPaths).size, result.secondaryItemCount)
-  assert.equal(groupedPaths.at(-1), '/erp/help-center')
 })
 
 test('roleGuidedNavigation: 权限调整后页面进入对应其他分组且空分组消失', () => {
@@ -498,17 +470,6 @@ test('roleGuidedNavigation: 权限调整后页面进入对应其他分组且空�
         {
           key: 'quality-inspections',
           path: '/erp/quality/inspections',
-        },
-      ],
-    },
-    {
-      key: 'help',
-      title: '使用帮助',
-      items: [
-        {
-          key: 'help-center',
-          path: '/erp/help-center',
-          access: 'authenticated',
         },
       ],
     },
@@ -533,7 +494,7 @@ test('roleGuidedNavigation: 权限调整后页面进入对应其他分组且空�
 
   assert.deepEqual(
     result.secondarySections.map((section) => section.title),
-    ['基础资料', '使用帮助']
+    ['基础资料']
   )
   assert.deepEqual(
     result.secondarySections[0].items.map((item) => item.path),
@@ -546,7 +507,7 @@ test('roleGuidedNavigation: 权限调整后页面进入对应其他分组且空�
   )
 })
 
-test('roleGuidedNavigation: 客户扩展、工具和帮助保持各自 Admin 菜单分组', () => {
+test('roleGuidedNavigation: 客户扩展、工具和系统管理保持各自 Admin 菜单分组', () => {
   const grouped = buildRoleGuidedSecondarySections([
     {
       key: 'customer-extension',
@@ -560,18 +521,18 @@ test('roleGuidedNavigation: 客户扩展、工具和帮助保持各自 Admin 菜
       navigationSectionTitle: '运营工具',
     },
     {
-      key: 'help-center',
-      path: '/erp/help-center',
-      navigationSectionTitle: '使用帮助',
+      key: 'system-audit-logs',
+      path: '/erp/system/audit-logs',
+      navigationSectionTitle: '系统管理',
     },
   ])
 
   assert.deepEqual(
     grouped.map((section) => section.title),
-    ['客户扩展', '运营工具', '使用帮助']
+    ['客户扩展', '运营工具', '系统管理']
   )
   assert.deepEqual(
     grouped.at(-1).items.map((item) => item.path),
-    ['/erp/help-center']
+    ['/erp/system/audit-logs']
   )
 })

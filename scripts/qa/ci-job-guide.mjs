@@ -155,10 +155,10 @@ function diagnosticsFor(guide) {
     },
     quality_docs: {
       entry: ".gitlab-ci.yml → quality_docs.script → affected.sh",
-      environment: "同 SHA 的 docs 计划与 locked pnpm 文档解析依赖；无需 Docker、Atlas 或 Chromium。",
+      environment: "同 SHA 的 docs 计划与 Node。按选中的检查准备锁定的 Web 依赖。",
       steps: [
         "确认计划只包含普通 Markdown；数据库生成文档和任何非 Markdown 改动走 full。",
-        "从只读缓存安装锁定的 Mermaid / DOM 依赖，再按真实范围检查文档登记、链接、命名和相关边界。",
+        "检查文档登记、链接、命名和相关边界。计划命中岗位手册、接口消费者或工作台测试时，安装锁定的 Web 依赖并运行对应检查。",
         "核对工作区零漂移；通过只表示文档检查成功，不产生 strict 证据。",
       ],
       evidence: ["output/ci/plan.json", "output/ci/checks/quality_docs", "GitLab quality_docs Job 日志"],

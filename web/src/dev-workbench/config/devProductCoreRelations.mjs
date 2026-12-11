@@ -1,6 +1,7 @@
 import {
   DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
   DEV_CUSTOMER_CONFIG_ROUTE,
+  DEV_DRILL_RECOVERY_ROUTE,
   DEV_FLOW_EXPLORER_ROUTE,
   DEV_PERMISSION_RELATIONSHIPS_ROUTE,
   DEV_PRODUCT_CORE_ROUTE,
@@ -10,12 +11,13 @@ import {
   DEV_VERSION_CENTER_ROUTE,
   devFlowExplorerChainURL,
 } from './devRoutes.mjs'
-import { chainStepAuditURL } from './devBusinessChainVerification.mjs'
+import { chainStepAuditURL, findChainAcceptanceScenario } from './devBusinessChainVerification.mjs'
 import { CHAIN_AUDIT_BATCH_PATTERN } from './devBusinessChainAudit.mjs'
 import { DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS } from './devBusinessChainStepContracts.mjs'
 import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
 import { ROLE_KEY_BY_POOL } from '../../../../config/catalog/customerWorkPoolRoles.mjs'
 import { DEV_DELIVERY_TARGETS } from './devDelivery.mjs'
+import { DEV_CUSTOMER_SCOPE_REGISTRY } from './devCustomerScope.mjs'
 import { TASK_HANDLING_ROWS } from './devTaskHandling.mjs'
 
 // References join the capability ledger to existing chains; they carry no status or rules.
@@ -29,6 +31,10 @@ export const PRODUCT_CORE_CHAIN_REFERENCES = Object.freeze([
   ['应收、应付、发票、收付款、核销与账款调整', ['finance_payment_and_reversal', 'purchase_to_inventory', 'outsourcing_to_inventory', 'delivery_to_settlement', 'purchase_posting_corrections']],
   ['生产订单、WIP、生产事实与委外', ['production_to_inventory', 'outsourcing_to_inventory', 'outsourcing_quality_disposition', 'production_exception']],
 ].map(([capability, chainKeys]) => Object.freeze({ capability, chainKeys: Object.freeze(chainKeys) })))
+
+const CAPABILITY_CHAIN_ENTRY_NODES = {
+  purchase_to_inventory: ['purchase_receipt', 'purchase_quality'],
+}
 
 export function productCoreCapabilityURL(capability) {
   return `${DEV_PRODUCT_CORE_ROUTE}?${new URLSearchParams({ capability })}`
@@ -56,9 +62,18 @@ export function isProductCoreReadingDestination(value) {
       (!query.has('panel') || (query.has('step') && ['rules', 'relations', 'evidence'].includes(query.get('panel')))))
   }
   if (url.pathname === DEV_BUSINESS_CHAIN_AUDIT_ROUTE) {
-    return onlyKeys(['chain', 'step', 'batch']) && knownChain(query.get('chain')) &&
+    const scenario = findChainAcceptanceScenario(query.get('chain'), query.get('scenario'))
+    return onlyKeys(['chain', 'step', 'batch', 'scenario', 'stepFocus']) && knownChain(query.get('chain')) &&
       (!query.has('batch') || CHAIN_AUDIT_BATCH_PATTERN.test(query.get('batch'))) &&
+      (!query.has('scenario') || Boolean(scenario && (!query.has('step') || scenario.stepKeys.includes(query.get('step'))))) &&
+      (!query.has('stepFocus') || Boolean(scenario?.stepKeys.includes(query.get('stepFocus')))) &&
       (!query.has('step') || Object.hasOwn(DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS[query.get('chain')].steps, query.get('step')))
+  }
+  if (url.pathname === DEV_DRILL_RECOVERY_ROUTE) {
+    return onlyKeys(['view', 'drill', 'customer', 'target']) &&
+      query.get('view') === 'drills' && query.get('drill') === 'backup-restore-isolated' &&
+      Object.hasOwn(DEV_CUSTOMER_SCOPE_REGISTRY, query.get('customer')) &&
+      DEV_DELIVERY_TARGETS.some(({ key }) => key === query.get('target'))
   }
   if (url.pathname === DEV_STATUS_FLOWS_ROUTE) {
     return onlyKeys(['view', 'chain']) && query.get('view') === 'tracking' && knownChain(query.get('chain'))
@@ -99,10 +114,13 @@ export function buildProductCoreChainRelations(capabilities, catalog, references
     }
     seen.add(entry.capability)
   }
-  return new Map(references.map((entry) => [entry.capability, entry.chainKeys.map((key) => ({
-    key,
-    label: chains.get(key).label,
-    definitionURL: devFlowExplorerChainURL(key),
-    evidenceURL: chainStepAuditURL(key, ''),
-  }))]))
+  return new Map(references.map((entry) => [entry.capability, entry.chainKeys.map((key) => {
+    const chain = chains.get(key)
+    const nodes = (CAPABILITY_CHAIN_ENTRY_NODES[key] || []).map((nodeKey) => {
+      const node = chain.nodes.find((item) => item.key === nodeKey)
+      if (!node) throw new Error('产品能力引用了未登记的链路节点')
+      return { key: nodeKey, label: node.label, url: devFlowExplorerChainURL(key, nodeKey) }
+    })
+    return { key, label: chain.label, definitionURL: devFlowExplorerChainURL(key), evidenceURL: chainStepAuditURL(key, ''), nodes }
+  })]))
 }

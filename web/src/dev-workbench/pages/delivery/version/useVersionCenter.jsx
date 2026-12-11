@@ -5,7 +5,6 @@ import { buildVersionCenterModel } from './buildVersionCenterModel.mjs'
 import { useOperationHistory } from './useOperationHistory.jsx'
 import { useVersionCenterState } from './useVersionCenterState.jsx'
 import { buildVersionWorkspace } from './buildVersionWorkspace.jsx'
-import DevDeploymentTopology from '../../../components/DevDeploymentTopology.jsx'
 import { buildOperationColumns } from './buildOperationColumns.jsx'
 import { createOperationActions } from './createOperationActions.jsx'
 import { buildVersionColumns } from './buildVersionColumns.jsx'
@@ -321,15 +320,18 @@ export function useVersionCenter() {
 
   const versionOverview = (
     <VersionOverview
+      checkedAt={checkedAt}
       currentTargetSha={currentTargetSha}
       deliveryProviderName={deliveryProviderName}
       initializationPreflight={initializationPreflight}
       initializationReady={initializationReady}
       publicEntry={publicEntry}
       qualityGateIdentityCurrent={qualityGateIdentityCurrent}
+      reading={refreshBusy}
       releaseDecision={releaseDecision}
       repository={repository}
       selectedTargetDefinition={selectedTargetDefinition}
+      showPrevious={Boolean(summary && !summaryFresh)}
       strictProof={strictProof}
       strictSummaryLabel={strictSummaryLabel}
       target={target}
@@ -353,15 +355,12 @@ export function useVersionCenter() {
   const buildWorkspaceItems = (notices) => buildVersionWorkspace({
     activeView,
     notices,
-    deploymentTopology: customerReady ? (
-      <DevDeploymentTopology
-        target={selectedTargetDefinition}
-        runtime={target?.remote?.runtime}
-        publicEntry={publicEntry}
-        stale={!summaryFresh}
-        showEnvironmentLink
-      />
-    ) : null,
+    environmentSearch: customerReady ? new URLSearchParams({
+      view: 'server', section: 'targets', customer: customerScope.customerKey, target: selectedTargetKey,
+    }) : null,
+    recoverySearch: customerReady ? new URLSearchParams({
+      view: 'drills', drill: 'backup-restore-isolated', customer: customerScope.customerKey, target: selectedTargetKey,
+    }) : null,
     loadError,
     changeTablePage,
     clearOperationHistoryFilters,
@@ -380,9 +379,12 @@ export function useVersionCenter() {
     operationHistoryPresentation,
     operationHistoryState,
     operations,
+    selectedTargetDefinition,
     setHistoryPage,
     setVersionPage,
     summary,
+    summaryFresh,
+    target,
     updateOperationHistoryFilter,
     versionColumns,
     versionOverview,

@@ -1,5 +1,3 @@
-import { Buffer } from 'node:buffer'
-
 import {
   ADMIN_TOKEN_AUDIENCE,
   ADMIN_TOKEN_ISSUER,
@@ -29,5 +27,7 @@ export function createMockAdminSessionToken({
 }
 
 function encodeBase64URL(value) {
-  return Buffer.from(JSON.stringify(value)).toString('base64url')
+  const bytes = new TextEncoder().encode(JSON.stringify(value))
+  return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))
+    .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/u, '')
 }

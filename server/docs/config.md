@@ -1,5 +1,16 @@
 # 服务配置说明
 
+更改服务配置前，先判断是监听、日志追踪，还是数据库与其他业务依赖。
+
+<!-- dev-docs:overview -->
+
+| 组 | 常用用途 |
+| --- | --- |
+| `server` | 监听地址与 HTTP 超时 |
+| `log` | 日志调试设置 |
+| `trace` | Jaeger 链路观测 |
+| `data` | 数据库、鉴权和部署所需的业务依赖 |
+
 本文档对应：
 
 - `server/internal/conf/conf.proto`

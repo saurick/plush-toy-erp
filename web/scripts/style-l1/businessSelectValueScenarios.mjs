@@ -412,12 +412,21 @@ export function createBusinessSelectValueScenarios(deps) {
           .locator('table')
           .filter({ has: page.locator('.ant-select-single') })
           .first()
-        await checkSizes(
-          page,
-          table,
-          `business-select-values-${config.key}`,
-          deps.outputDir
-        )
+        const lineItems = config.key === 'purchase' ? editor.locator('.erp-purchase-order-lines') : table
+        await checkSizes(page, lineItems, `business-select-values-${config.key}`, deps.outputDir)
+        if (config.key === 'purchase') {
+          await page.setViewportSize({ width: 720, height: 1080 })
+          const cards = lineItems.locator('.erp-task-line-card:visible')
+          const importedCard = cards.filter({ has: page.locator('.ant-select-selection-item').filter({ hasText: longName }) })
+          await importedCard.first().waitFor()
+          const widths = await cards.evaluateAll((nodes) => nodes.map((node) => ({
+            card: node.getBoundingClientRect().width,
+            section: node.closest('[data-form-section]').firstElementChild.getBoundingClientRect().width,
+          })))
+          assert(widths.every(({ card, section }) => Math.abs(card - section) <= 1), '窄窗采购明细卡片占满分区正文')
+          await page.screenshot({ path: `${deps.outputDir}/purchase-line-editor-720.png` })
+          await page.setViewportSize({ width: 1920, height: 1080 })
+        }
         if (config.key === 'bom') {
           const material = selectField(table, 'material_id')
           const cell = material.locator('xpath=ancestor::td[1]')

@@ -59,7 +59,6 @@ export function readMobileTaskHistoryState() {
   const { state } = window.history
   return state && typeof state === 'object'
     ? {
-        ...state.usr?.mobileRoleTasksReturn?.returnListState,
         ...state,
         ...state.usr?.workflowTaskReturn?.returnListState,
       }

@@ -86,7 +86,7 @@ export default function DevPermissionRelationshipGraph({
   moduleOptions,
   targetLabel,
   onChangeModule,
-  onOpenMatrix,
+  onOpenDetails,
   onOpenEvidence,
 }) {
   const [selection, select] = useState(null)
@@ -149,7 +149,7 @@ export default function DevPermissionRelationshipGraph({
                 ]}
                 />
                 <Space wrap>
-                  <Button size="small" onClick={onOpenMatrix}>查看责任矩阵</Button>
+                  <Button size="small" onClick={onOpenDetails}>查看授权明细</Button>
                   <Button size="small" onClick={onOpenEvidence}>查当前权限依据</Button>
                 </Space>
               </>

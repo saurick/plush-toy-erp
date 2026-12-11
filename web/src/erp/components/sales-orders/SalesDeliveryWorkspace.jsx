@@ -11,6 +11,7 @@ import BusinessModal from '../business-list/BusinessModal.jsx'
 import MobileDetailHeader from '../../mobile/components/MobileDetailHeader.jsx'
 import {
   ProgressDelivery,
+  ProgressLineDueDate,
   ProgressLineProduct,
   ProgressLineRemaining,
   ProgressLineStatus,
@@ -42,7 +43,7 @@ function MobileDeliveryLines({ data, pagination }) {
           <li key={row.id} className="erp-sales-delivery-list-item erp-sales-delivery-item-copy">
             <ProgressLineProduct row={row} />
             <ProgressLineStatus row={row} snapshotAt={data.snapshot_at} />
-            <span>{row.due_date ? `交期 ${row.due_date}` : '未排交期'}</span>
+            <ProgressLineDueDate row={row} />
             <ProgressDelivery row={row} />
             <span>剩余待交 <ProgressLineRemaining row={row} /></span>
           </li>
@@ -60,7 +61,7 @@ function DeliveryProgress({ data, workspace, mobile }) {
       key: 'product',
       render: (_, row) => <ProgressLineProduct row={row} />,
     },
-    { title: '交期', dataIndex: 'due_date', render: (value) => value || '未排交期' },
+    { title: '交期', dataIndex: 'due_date', render: (_, row) => <ProgressLineDueDate row={row} /> },
     { title: '已出货 / 订购', key: 'delivery', render: (_, row) => <ProgressDelivery row={row} showLabel={false} /> },
     { title: '剩余待交', key: 'remaining', render: (_, row) => <ProgressLineRemaining row={row} /> },
     { title: '交付状态', key: 'status', render: (_, row) => <ProgressLineStatus row={row} snapshotAt={data.snapshot_at} /> },

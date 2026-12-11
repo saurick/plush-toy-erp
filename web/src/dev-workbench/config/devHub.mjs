@@ -50,7 +50,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
     englishTitle: 'Effective Access',
     group: '权限治理 / Access Governance',
     route: DEV_PERMISSION_RELATIONSHIPS_ROUTE,
-    source: 'docs/product/配置与权限策略.md',
+    source: 'docs/architecture/配置与权限策略.md',
     truthSource:
       '员工账号、岗位、最终权限解释、正式菜单投影、仓库范围与已启用审批设置',
     status: '只读运行投影 / Read-only projection',
@@ -100,7 +100,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
     englishTitle: 'Business Rules',
     group: '业务链治理 / Business Chain Governance',
     route: DEV_BUSINESS_RULES_ROUTE,
-    source: 'docs/architecture/状态字典与生命周期索引.md',
+    source: 'docs/business/状态字典与生命周期索引.md',
     truthSource: '状态、流程、事实与财务的正式代码合同及同源规则目录',
     status: '只读规则定义 / Read-only definitions',
     guardrails: Object.freeze([
@@ -115,7 +115,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
     englishTitle: 'Task Handling',
     group: '业务链治理 / Business Chain Governance',
     route: DEV_TASK_HANDLING_ROUTE,
-    source: 'docs/product/ui-design/交互设计说明.md',
+    source: 'docs/design/ui-design/交互设计说明.md',
     truthSource: '正式任务目录、动作规则与共享办理分类',
     status: '只读任务清单',
     guardrails: Object.freeze(['电脑覆盖同权限下的手机办理能力', '只读核对，不执行业务操作', '不进生产构建 / No prod build']),
@@ -123,7 +123,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
   }),
   Object.freeze({
     key: 'integration',
-    englishTitle: 'Interfaces and Integration',
+    englishTitle: 'Interfaces and Data',
     group: '产品治理 / Product Governance',
     route: DEV_INTEGRATION_ROUTE,
     source: 'server/docs/api.md',
@@ -193,7 +193,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
     englishTitle: 'Visualization Guide',
     group: '文档治理 / Docs',
     route: DEV_VISUALIZATION_ROUTE,
-    source: 'docs/engineering/可视化表达规范.md',
+    source: 'docs/design/可视化表达规范.md',
     truthSource: '可视化表达规范与隔离图例',
     status: '只读选用 / Read-only guidance',
     guardrails: Object.freeze([
@@ -208,7 +208,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
     englishTitle: 'Verification',
     group: '验证治理 / QA',
     route: DEV_TESTING_ROUTE,
-    source: 'docs/product/自动化测试策略.md',
+    source: 'docs/engineering/testing/自动化测试策略.md',
     truthSource: '测试策略与原始回执',
     status: '只读证据 / Read-only evidence',
     guardrails: Object.freeze([
@@ -275,7 +275,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
     englishTitle: 'UI Interaction Design',
     group: '产品设计 / Product Design',
     route: DEV_UI_DESIGN_ROUTE,
-    source: 'docs/product/ui-design',
+    source: 'docs/design/ui-design',
     truthSource: '交互设计目录 / UI design',
     status: '资产预览 / Asset preview',
     guardrails: Object.freeze([
@@ -342,7 +342,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
     englishTitle: 'Security & Recovery',
     group: '交付治理 / Delivery',
     route: DEV_DRILL_RECOVERY_ROUTE,
-    source: 'docs/security/运维安全与勒索恢复.md',
+    source: 'docs/engineering/security/运维安全与勒索恢复.md',
     truthSource: '应用安全合同、固定目标预检与恢复 / operation 回执',
     status: '只读目录与受控入口 / Read-only catalog',
     guardrails: Object.freeze([

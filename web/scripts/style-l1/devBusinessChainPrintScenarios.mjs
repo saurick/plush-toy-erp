@@ -4,7 +4,7 @@ import { buildDevBusinessChainCustomerReview } from '../../src/dev-workbench/con
 import { assertInactivePrintStylesDoNotHideApp } from './styleIsolationAssertions.mjs'
 import { DEV_FLOW_STATE_OBSERVATORY_PATH, startNoWriteAudit } from './devFlowStateObservatoryScenarios.mjs'
 
-export function createDevBusinessChainPrintScenarios({ assert, assertNoHorizontalOverflow, expectText, outputDir, path }) {
+export function createDevBusinessChainPrintScenarios({ assert, assertNoHorizontalOverflow, outputDir, path }) {
   const writeRequestsByPage = new WeakMap()
   return [
     {
@@ -19,10 +19,12 @@ export function createDevBusinessChainPrintScenarios({ assert, assertNoHorizonta
         })
       },
       verify: async (page) => {
-        await expectText(page, '业务链路')
+        await page.getByRole('tab', { name: '业务地图', exact: true, selected: true }).waitFor()
         await page.locator('[data-catalog-status="ready"]').waitFor()
+        const viewTools = page.locator('.erp-dev-flow-header').getByRole('group', { name: '流程探索工具', exact: true })
+        const exportButton = viewTools.getByRole('button', { name: '导出', exact: true })
         const openExport = async () => {
-          await page.getByRole('button', { name: '导出', exact: true }).hover()
+          await exportButton.hover()
           await page.getByRole('menuitem', { name: '客户校对稿…' }).click()
           const dialog = page.getByRole('dialog', { name: '客户校对稿', exact: true })
           await dialog.waitFor()
@@ -130,13 +132,15 @@ export function createDevBusinessChainPrintScenarios({ assert, assertNoHorizonta
           await assertNoHorizontalOverflow(page, `customer-review-${chain}-restored`)
         }
         const printCount = await page.evaluate(() => window.__flowPrintCount)
-        await page.getByRole('button', { name: '导出', exact: true }).hover()
+        await exportButton.hover()
         await page.getByRole('menuitem', { name: '当前视图 · 打印 / 保存 PDF' }).click()
         await page.waitForFunction((count) => window.__flowPrintCount === count + 1, printCount)
         assert.equal(await page.locator('[data-flow-print-current="true"]').count(), 1)
         assert.equal(await page.locator('[data-customer-review-print-root]').count(), 0)
+        assert.equal(await viewTools.isVisible(), false, '当前视图打印隐藏页头操作组')
         await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
         await page.waitForFunction(() => !document.querySelector('[data-flow-print-current]'))
+        await viewTools.waitFor()
         assert.deepEqual(writeRequestsByPage.get(page), [], '图册导出不得写入业务数据')
       },
     },

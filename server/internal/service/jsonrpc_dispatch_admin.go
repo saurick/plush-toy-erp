@@ -32,14 +32,6 @@ func (d *jsonrpcDispatcher) handleAdmin(
 	switch method {
 	case "create_partner", "list_partners":
 		return d.handlePartnerAccountAdmin(ctx, method, id, pm)
-	case "help_content", "help_chapter", "help_supplement_save", "help_supplement_publish", "help_supplement_restore", "help_feedback_create", "help_feedback_respond":
-		return id, d.helpContentResult(ctx, method, pm), nil
-	case "project_manuals":
-		if res := rejectUnknownAdminParams(pm); res != nil {
-			return id, res, nil
-		}
-		return id, d.projectManualsResult(ctx), nil
-
 	case "me":
 		if res := rejectUnknownAdminParams(pm); res != nil {
 			return id, res, nil
@@ -371,13 +363,14 @@ func (d *jsonrpcDispatcher) handleAdmin(
 		}, nil
 
 	case "set_erp_appearance":
-		if res := rejectUnknownAdminParams(pm, "theme_mode", "accent", "density", "tableLines", "formDisplay"); res != nil {
+		if res := rejectUnknownAdminParams(pm, "theme_mode", "accent", "density", "tableLines", "formDisplay", "listOperationLayout"); res != nil {
 			return id, res, nil
 		}
 		patch := biz.AdminERPAppearancePatch{}
 		for key, target := range map[string]**string{
 			"theme_mode": &patch.ThemeMode, "accent": &patch.Accent, "density": &patch.Density,
 			"tableLines": &patch.TableLines, "formDisplay": &patch.FormDisplay,
+			"listOperationLayout": &patch.ListOperationLayout,
 		} {
 			if raw, exists := pm[key]; exists {
 				value, ok := raw.(string)

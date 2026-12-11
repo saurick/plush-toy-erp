@@ -280,7 +280,7 @@ export function chainDefinitionURL(chain = 'all') {
 
 export function filterChainAuditSteps(
   report,
-  { chain = 'all', status = 'all', keyword = '', stepKey = '' } = {}
+  { chain = 'all', status = 'all', keyword = '', stepKey = '', scenarioStepKeys } = {}
 ) {
   const query = keyword.trim().toLowerCase()
   return report.chains
@@ -296,7 +296,8 @@ export function filterChainAuditSteps(
     .filter(
       (step) =>
         (!stepKey || step.key === stepKey) &&
-        (status === 'all' || step.status === status) &&
+        (!scenarioStepKeys || scenarioStepKeys.includes(step.key)) &&
+        (status === 'all' || (status === 'review' ? step.status !== 'passed' : step.status === status)) &&
         (!query ||
           [
             step.chainLabel,

@@ -141,51 +141,5 @@ export function createBOMToolbarScenarios(deps, base) {
       await assertBOMEditorDensity(editor)
       await page.screenshot({ path: `${deps.outputDir}/bom-toolbar-readonly.png` })
     },
-  }, {
-    name: 'bom-toolbar-formal',
-    path: '/__dev/ui-design',
-    viewport: { width: 1920, height: 1080 },
-    deviceScaleFactor: 2,
-    verify: async (page) => {
-      await page.getByRole('button', { name: /全屏预览/u }).click()
-      const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-      await frame.locator('.nav-item[data-page="engineering-hub"]').click()
-      await frame.locator('[data-action="new-record"]').click()
-      const editor = frame.locator('.bom-form-view')
-      const allRows = editor.locator('[data-bom-part]')
-      if (!(await allRows.count())) await editor.getByRole('button', { name: '添加物料', exact: true }).click()
-      const first = editor.locator('[data-bom-material-group]').first()
-      const rows = first.locator('[data-bom-part]')
-      const toolbar = editor.getByRole('group', { name: 'BOM 选中对象操作', exact: true })
-      assert.equal((await editor.locator('thead th').allTextContents()).includes('操作'), false)
-      const before = await rows.count()
-      await first.locator('.bom-material-cell').nth(1).click()
-      await toolbar.getByRole('button', { name: '添加部位', exact: true }).click()
-      await expect(rows).toHaveCount(before + 1)
-      const position = first.getByLabel('组装部位 1', { exact: true })
-      const node = await position.elementHandle()
-      await rows.first().locator('td:not(.bom-material-cell)').first().click()
-      await position.fill('设计左耳')
-      assert.equal(await position.evaluate((input, old) => input === old, node), true)
-      assert.match(await toolbar.getByRole('status').innerText(), /设计左耳/u)
-      const count = await allRows.count()
-      await toolbar.getByRole('button', { name: '复制部位', exact: true }).click()
-      await expect(allRows).toHaveCount(count + 1)
-      assert.equal(await first.getByLabel('组装部位 2', { exact: true }).inputValue(), '设计左耳')
-      await rows.nth(1).locator('td:not(.bom-material-cell)').first().click()
-      await toolbar.getByRole('button', { name: '移除部位', exact: true }).click()
-      await expect(allRows).toHaveCount(count)
-      await first.locator('.bom-material-cell').nth(1).click()
-      await toolbar.getByRole('button', { name: '移除物料', exact: true }).click()
-      const confirm = frame.locator('.overlay .modal')
-      await expect(confirm).toContainText(`及其 ${before + 1} 个部位`)
-      await confirm.getByRole('button', { name: '取消', exact: true }).click()
-      assert.equal(await allRows.count(), count)
-      await page.screenshot({ path: `${deps.outputDir}/bom-toolbar-formal-selected.png` })
-      await toolbar.getByRole('button', { name: '移除物料', exact: true }).click()
-      await confirm.getByRole('button', { name: '移除整组', exact: true }).click()
-      await expect(allRows).toHaveCount(count - before - 1)
-      await node.dispose()
-    },
   }]
 }

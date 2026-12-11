@@ -236,14 +236,10 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
       const financeControl = page.locator('.ant-select').filter({ has: page.getByRole('combobox', { name: '财务口径类型', exact: true }) })
       await expect(financeControl).toBeVisible()
       await expect(page.getByRole('tablist', { name: '财务口径类型', exact: true })).toHaveCount(0)
-      await financeControl.locator('.ant-select-clear').click()
-      await expect(page.getByText('请选择财务口径', { exact: true })).toBeVisible()
-      assert.equal(new URL(page.url()).searchParams.get('finance_rule'), '')
-      await page.reload()
-      await expect(page.getByText('请选择财务口径', { exact: true })).toBeVisible()
+      await expect(page.locator('[data-finance-rule-card]')).toHaveCount(6)
       await page.getByRole('combobox', { name: '财务口径类型', exact: true }).fill('月结')
       await page.getByRole('option', { name: '月结到期日', exact: true }).click()
-      await expect(page.getByText('日期示例', { exact: true })).toBeVisible()
+      await expect(page.getByRole('group', { name: '账期日期轨道' })).toBeVisible()
       await expect(page.getByText('这里只演示日期。真实账款保留发生时刻，到期时间以服务端冻结记录为准。', { exact: true })).toBeVisible()
       await choose('事实规则')
       await choose('财务口径')
@@ -325,7 +321,7 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
       await expect(instance).toHaveCount(0)
       assert(sessions.get(page).reads.filter((name) => name === 'get_task_process_context').length === runtimeReads, '未关联任务不补造运行节点')
       for (const view of ['states', 'facts', 'processes', 'finance_rules']) {
-        await visit(`view=${view}`)
+        await visit(`view=${view}${view === 'finance_rules' ? '&finance_rule=sources' : ''}`)
         const selector = page.locator('.erp-dev-flow-definition-selector')
         await expect(selector).toBeVisible()
         const label = await selector.locator('.ant-select-selection-item').first().innerText()
@@ -356,6 +352,28 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
       assert(sessions.get(page).reads.every((method) => ['get_task', 'get_task_handling_chain', 'list_task_events', 'get_task_process_context'].includes(method)), '一级切换与四个视图只读取正式任务和流程接口')
     },
   }, {
+    name: 'dev-finance-date-example',
+    path: '/__dev/business-rules?view=finance_rules&finance_rule=terms',
+    viewport: { width: 1440, height: 900 },
+    auth: 'admin',
+    mockAdminRpc: true,
+    verify: async (page) => {
+      const financeDate = page.getByRole('textbox', { name: '中国业务日期', exact: true })
+      await expect(financeDate).toHaveValue('2026/10/01')
+      await financeDate.click()
+      const datePopup = page.locator('.erp-business-date-picker-dropdown:not(.ant-picker-dropdown-hidden)')
+      await datePopup.locator('.ant-picker-header-next-btn').click()
+      await datePopup.locator('.ant-picker-cell-in-view[title="2026-11-02"]').click()
+      await expect(financeDate).toHaveValue('2026/11/02')
+      await expect(page.getByText('2026-11-30 月末 + 30 天 = 2026-12-30', { exact: true })).toBeVisible()
+      const financePicker = page.locator('.erp-business-date-input').filter({ has: financeDate })
+      await financePicker.hover()
+      await financePicker.locator('.ant-picker-clear').click()
+      await expect(page.getByText('请输入有效日期和非负整数天数。', { exact: true })).toBeVisible()
+      await expect(datePopup).toBeHidden()
+      await assertNoHorizontalOverflow(page, '财务口径日期示例')
+    },
+  }, {
     name: 'dev-flow-rules-complete',
     path: '/__dev/status-flows?view=states&flow=process.instance',
     viewport: { width: 1920, height: 1080 },
@@ -371,88 +389,5 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
     auth: 'admin',
     mockAdminRpc: true,
     verify: async (page) => verifyFocusedFlowRules(page, { assert, assertNoHorizontalOverflow, outputDir, path, keys: ['workflow.task', 'fact.shipment', catalog.flows.find((flow) => flow.lifecycleRules.length).key] }),
-  }, {
-    name: 'dev-flow-details-design-preview',
-    path: '/__dev/ui-design?page=workbench',
-    viewport: { width: 1440, height: 900 },
-    verify: async (page) => {
-      const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-      await frame.getByRole('table', { name: '开发工具对照' }).getByRole('button', { name: '业务链路', exact: true }).click()
-      const preview = frame.locator('[data-dev-flow-preview]')
-      await expect(preview.locator('.dev-design-toolbar').getByText('流程设计，实际进度见「实例跟踪」', { exact: true })).toBeVisible()
-      await preview.getByRole('combobox', { name: '参与岗位', exact: true }).click()
-      await preview.getByRole('option', { name: '仓库', exact: true }).click()
-      await expect(preview.locator('[data-inline-fulfillment]')).toHaveAttribute('data-flow-role', 'warehouse')
-      await preview.getByRole('tab', { name: '异常处理', exact: true }).click()
-      await expect(preview.getByRole('combobox', { name: '参与岗位', exact: true })).toHaveCount(0)
-      await preview.getByRole('combobox', { name: '异常类型', exact: true }).click()
-      await preview.getByRole('option', { name: '首次来料不合格', exact: true }).click()
-      await expect(preview.getByRole('combobox', { name: '发生环节', exact: true })).toHaveCount(0)
-      await preview.getByRole('button', { name: '退厂', exact: true }).click()
-      await expect(preview.locator('[data-inline-fulfillment]')).toHaveAttribute('data-flow-plan', 'return_to_vendor')
-      await expect(preview.getByRole('link', { name: '在流程探索中查看链路', exact: true })).toHaveAttribute('href', '/__dev/flow-explorer?chain=purchase_quality_disposition')
-      await preview.getByRole('button', { name: '查看全部方案', exact: true }).click()
-      await expect(preview.locator('[data-inline-fulfillment]')).toHaveAttribute('data-flow-plan', '')
-      await expect(preview.getByRole('tab', { name: '查看规则', exact: true })).toHaveCount(0)
-      await page.reload()
-      await frame.getByRole('table', { name: '开发工具对照' }).getByRole('button', { name: '业务规则', exact: true }).click()
-      const rulePreview = frame.locator('[data-dev-rules-preview]')
-      await rulePreview.getByText('关联筛选与动作详情 · 交互示例', { exact: true }).click()
-      const example = rulePreview.locator('[data-dev-relation-example]')
-      await example.getByText('筛选', { exact: true }).click()
-      await example.getByRole('combobox', { name: '样例参与岗位', exact: true }).click()
-      await example.getByRole('option', { name: '仓库 · 1', exact: true }).click()
-      await expect(example.locator('[data-relation-demo-detail]')).toContainText('采购入库：草稿 → 已过账')
-      await example.getByRole('button', { name: '移除样例参与岗位筛选', exact: true }).click()
-      await expect(example.getByRole('combobox', { name: '样例参与岗位', exact: true })).toContainText('全部')
-      const rules = frame.locator('[data-flow-rules]')
-      await expect(rules).toBeVisible()
-      const stateRules = rules.locator('[data-dev-rule-preview]')
-      const stateGraph = stateRules.getByRole('group', { name: '完整状态图示', exact: true })
-      await expect(stateGraph).toBeVisible()
-      await expect(stateRules.getByRole('group', { name: '状态转换筛选示例', exact: true })).toHaveCount(0)
-      await expect(stateGraph.locator('.dev-rule-preview-edge')).toHaveCount(3)
-      await stateGraph.getByRole('button', { name: '待审批', exact: true }).first().click()
-      const stateDetail = stateRules.locator('[data-rule-state-detail="待审批"]')
-      await expect(stateDetail).toBeVisible()
-      await expect(stateDetail.locator('li')).toHaveCount(3)
-      await expect(stateGraph.locator('.dev-rule-preview-edge')).toHaveCount(3)
-      await stateGraph.getByRole('button', { name: '待审批', exact: true }).first().click()
-      await expect(stateDetail).toBeHidden()
-      await expect(stateGraph.locator('.dev-rule-preview-edge')).toHaveCount(3)
-      const complete = stateRules.locator('[data-rule-panel="all"] details')
-      await expect(complete).not.toHaveAttribute('open')
-      await complete.locator('summary').click()
-      await expect(complete.locator('li')).toHaveCount(3)
-      await expect(stateRules.getByRole('table', { name: '办理条件与影响样例', exact: true })).toBeVisible()
-      await expect(stateRules.getByRole('table', { name: '逐对象启停规则样例', exact: true })).toBeVisible()
-      await stateRules.getByRole('button', { name: '财务红冲单', exact: true }).click()
-      await expect(stateRules.getByRole('img', { name: '反向记录引用原记录', exact: true })).toBeVisible()
-      await expect(stateRules).toContainText('不修改原行状态')
-      await stateRules.getByRole('button', { name: '采购订单', exact: true }).click()
-      await rules.getByRole('tab', { name: '事实规则', exact: true }).click()
-      await expect(rules.locator('[data-rule-kind="facts"]')).toBeVisible()
-      await expect(rules.locator('[data-dev-rule-preview]')).toBeHidden()
-      await rules.getByRole('tab', { name: '流程定义', exact: true }).click()
-      await expect(rules.getByRole('img', { name: '采购审批路径样例', exact: true })).toBeVisible()
-      await rules.getByRole('tab', { name: '财务口径', exact: true }).click()
-      await expect(rules.locator('[data-rule-kind="finance"]')).toBeVisible()
-      await page.reload()
-      await frame.getByRole('table', { name: '开发工具对照' }).getByRole('button', { name: '业务链路', exact: true }).click()
-      await preview.getByRole('tab', { name: '实例跟踪', exact: true }).click()
-      await preview.getByRole('button', { name: '定位', exact: true }).click()
-      const task = preview.locator('[data-flow-example]')
-      await expect(task).toBeVisible()
-      await task.getByText('协同记录 · 模拟任务', { exact: true }).click()
-      await expect(task.getByText('当前责任：IQC · 待处理 · 原因：色差待确认', { exact: true })).toBeVisible()
-      await task.getByText('流程轨迹 · 模拟任务', { exact: true }).click()
-      await expect(task.getByText('当前环节：质量处理 · IQC', { exact: true })).toBeVisible()
-      await preview.getByRole('tab', { name: '业务结构', exact: true }).click()
-      await expect(preview.getByRole('button', { name: /^返回 / })).toHaveCount(0)
-      await preview.getByRole('tab', { name: '实例跟踪', exact: true }).click()
-      await expect(task).toBeVisible()
-      await expect(task.getByText('当前环节：质量处理 · IQC', { exact: true })).toBeVisible()
-      await assertNoHorizontalOverflow(page, '业务链路设计预览')
-    },
   }]
 }

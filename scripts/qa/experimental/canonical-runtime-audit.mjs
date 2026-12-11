@@ -21,7 +21,7 @@ const RUNTIME_ROOTS = Object.freeze([
   "config",
 ]);
 
-const STATUS_DICTIONARY_PATH = "docs/architecture/状态字典与生命周期索引.md";
+const STATUS_DICTIONARY_PATH = "docs/business/状态字典与生命周期索引.md";
 const TEXT_EXTENSIONS = new Set([
   ".go",
   ".js",

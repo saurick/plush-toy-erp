@@ -360,10 +360,6 @@ const commonSamplePresentationDependencies = [
   "server/internal/unitpolicy/units.json",
 ];
 const allowedERPImportsByFile = new Map([
-  ["web/src/dev-workbench/components/DevVisualizationDocumentExample.jsx", new Set([
-    "components/DocumentGuide.jsx",
-    "components/documentGuideGeometry.mjs",
-  ])],
   ["web/src/dev-workbench/components/DevSupplementalHelpExample.jsx", new Set([
     "components/help/BusinessContextHelp",
     "components/business-list/BusinessTextArea.jsx",
@@ -538,7 +534,6 @@ const allowedERPImportsByFile = new Map([
       "components/business-list/BusinessTextArea.jsx",
       "components/business-list/BusinessFormModal",
       "components/business-list/BusinessModal",
-      "utils/modalSizes.mjs",
     ]),
   ],
   [
@@ -555,6 +550,14 @@ const allowedERPImportsByFile = new Map([
       "utils/workflowTaskTiming.mjs",
       "utils/historySourceSelectOptions.mjs",
     ]),
+  ],
+  [
+    "web/src/dev-workbench/pages/DevProductCoreChanges.jsx",
+    new Set(["components/business-list/BusinessDateInputs.jsx"]),
+  ],
+  [
+    "web/src/dev-workbench/components/flow-state/FinanceRulesView.jsx",
+    new Set(["components/business-list/BusinessDateInputs.jsx"]),
   ],
   [
     "web/src/dev-workbench/config/devUIDesign.test.mjs",
@@ -788,14 +791,12 @@ test("workbench entry does not pull in ERP business pages or API modules through
   }
 });
 
-test("visualization examples only use isolated fixtures and presentation components", () => {
-  const adapter = "web/src/dev-workbench/components/DevVisualizationDocumentExample.jsx";
-  for (const module of ["components/DocumentGuide.jsx", "components/documentGuideGeometry.mjs"]) {
-    assert.equal(isAllowedERPImport(adapter, "@/erp/" + module), true);
-    assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevVisualizationPage.jsx", "@/erp/" + module), false);
-    assert.doesNotMatch(read("web/src/erp/" + module), /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b|\/api\//u);
-  }
-  for (const file of [adapter, "web/src/dev-workbench/components/DevVisualizationExamples.jsx", "web/src/dev-workbench/pages/DevVisualizationPage.jsx"]) {
+test("the workbench figure directory reads the specification without accessing business endpoints", () => {
+  for (const file of [
+    "web/src/dev-workbench/pages/DevVisualizationPage.jsx",
+    "web/src/dev-workbench/components/DevVisualizationDirectory.jsx",
+    "web/src/dev-workbench/components/DevDocumentFigure.jsx",
+  ]) {
     assert.doesNotMatch(read(file), /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b|\/api\//u);
   }
 });
@@ -1111,13 +1112,19 @@ test("typography samples only reuse the presentation-only cell stack", () => {
   assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", "@/erp/components/business-list/BusinessCellStack.jsx"), false);
 });
 
-test("date and mobile filter samples keep shared controls free of business I/O", () => {
+test("date and mobile filters keep shared controls free of business I/O", () => {
   const mobileSample = "web/src/dev-workbench/components/DevControlStandards.jsx";
   for (const component of ["MobileFilterPopover", "MobileFilterChoices"]) {
     const specifier = `@/erp/mobile/components/${component}.jsx`;
     assert.equal(isAllowedERPImport(mobileSample, specifier), true);
     assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", specifier), false);
   }
+  const dates = "@/erp/components/business-list/BusinessDateInputs.jsx";
+  for (const file of [
+    "web/src/dev-workbench/pages/DevProductCoreChanges.jsx",
+    "web/src/dev-workbench/components/flow-state/FinanceRulesView.jsx",
+  ]) assert.equal(isAllowedERPImport(file, dates), true);
+  assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", dates), false);
   const dependencies = new Map([
     ["web/src/erp/components/business-list/BusinessDateInputs.jsx", new Set([
       "react", "antd", "@ant-design/icons", "../../utils/dateRange.mjs", "./DateRangeFilter.jsx",

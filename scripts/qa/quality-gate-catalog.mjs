@@ -11,7 +11,7 @@ export const QUALITY_GATE_CATALOG = Object.freeze([
     sources: Object.freeze([
       "scripts/qa/full.sh",
       "scripts/qa/run-gate-with-receipt.mjs",
-      "docs/product/自动化测试策略.md",
+      "docs/engineering/testing/自动化测试策略.md",
     ]),
     evidence: "dev-workbench-receipt/v1",
     blocks: "当前本地完整验证与后续推送准备",
@@ -101,7 +101,7 @@ export const QUALITY_GATE_CATALOG = Object.freeze([
     sources: Object.freeze([
       "web/scripts/styleL1.mjs",
       "scripts/qa/browser-gate-lock.mjs",
-      "docs/product/自动化测试策略.md",
+      "docs/engineering/testing/自动化测试策略.md",
     ]),
     evidence: "browser stage and scenario evidence",
     blocks: "用户可见页面交付",
@@ -136,7 +136,7 @@ export const QUALITY_GATE_CATALOG = Object.freeze([
     sources: Object.freeze([
       "scripts/qa/disposable-database-runner.mjs",
       "scripts/qa/test-data-isolation-boundary.mjs",
-      "docs/product/自动化测试策略.md",
+      "docs/engineering/testing/自动化测试策略.md",
     ]),
     evidence: "disposable database lifecycle and cleanup readback",
     blocks: "数据库测试结果与发布候选证明",

@@ -1,8 +1,8 @@
 # 部署脚本 / Deploy Scripts
 
-本文是 `scripts/deploy/` 的入口。Compose、环境与运行边界以 [server/deploy/README.md](../../server/deploy/README.md)、[Compose 部署说明](../../server/deploy/compose/prod/README.md) 和 [部署约定](../../docs/部署约定.md) 为准。
+本文是 `scripts/deploy/` 的入口。Compose、环境与运行边界以 [server/deploy/README.md](../../server/deploy/README.md)、[Compose 部署说明](../../server/deploy/compose/prod/README.md) 和 [部署约定](../../docs/engineering/部署约定.md) 为准。
 
-下载资源缓慢时，先按[来源与代理选择](../../docs/部署约定.md#下载缓慢时的来源与代理选择--download-routing)比较实际吞吐，再使用校验通过且最快的方式下载。
+下载资源缓慢时，先按[来源与代理选择](../../docs/engineering/部署约定.md#下载缓慢时的来源与代理选择--download-routing)比较实际吞吐，再使用校验通过且最快的方式下载。
 
 存储查看入口为 `node scripts/deploy/attachment-console.mjs --target demo-133|customer-test-133|production-133`：只核对登记目标并建立本机 SSH 通道，使用 SeaweedFS 原生只读账号，不启动或部署远端服务。凭据与访问边界见 [只读查看存储](../../server/deploy/compose/prod/README.md#只读查看存储)。
 
@@ -11,6 +11,8 @@
 部署 target 的唯一真源是 `deployment-targets.json`：
 
 三个目标均登记在 `r740xd` 宿主机；只读预检及部署、回滚、重建、初始化执行器均校验同一主机名和操作用户。
+
+<!-- dev-docs:overview -->
 
 | target | 用途 | 公网入口 | 数据规则 |
 | --- | --- | --- | --- |
@@ -175,11 +177,14 @@ GitLab Pipeline、Generic Package 与 Release 属于“远端 CI/CD 活动”，
 ```mermaid
 flowchart LR
   ready["计划待确认"] -->|主动放弃| abandoned["保留放弃记录"]
-  ready -->|超期或证实前提变化| invalid["保留失效原因"]
+  ready -. "超期或证实前提变化" .-> invalid["保留失效原因"]
   ready -->|确认且仍有效| run["启动目标操作"]
   run -->|读到有效终态| result["保存结果回执"]
-  run -->|Bridge 重启且结果不明| frozen["冻结，核对原操作"]
+  run -. "Bridge 重启且结果不明" .-> frozen["冻结，核对原操作"]
   frozen -->|同一操作的终态回执通过校验| result
+
+  class abandoned diagramMuted
+  class invalid,frozen diagramBranch
 ```
 
 | 场景 | 办理条件与结果 |
@@ -204,7 +209,7 @@ flowchart LR
 
 发布请求保存 GitLab 返回的 pipeline ID，等待中的操作按该 ID 查询，避免把同 SHA 的另一次失败归到本次发布。详情提供源码提交、同 SHA 的 CI/CD、不可变 Release 和已记录的本次发布流水线链接。早期记录没有 pipeline ID 时只提供同 SHA 列表，不猜测具体流水线。旧部署回执可经相同 validator 和 `persistDeliveryOperationReceipt` 从固定目标补录，必须核对原始内容、身份及摘要，并保留补录证据；补录不改写原 operation 状态和时间。
 
-保留规则及页面分工见[每次 CI/CD 与部署留痕](../../docs/部署约定.md#devops-records)。读取索引每次扫描文件身份（设备、inode、大小、mtime / ctime、权限），只解析和校验变化文件；原子替换、原地修复和删除在下次读取立即生效，无后台 watcher 或第二份持久化真源。索引只供读取，执行、恢复和写入仍直接校验原始文件。单文件损坏返回完整性计数，不把旧缓存当作最新结果；目录不可读则返回读取失败。页面按客户、目标、筛选和页码缓存最多 20 页，切换取消请求、重新校验，不用 200 毫秒固定延迟；每次读取最多两次尝试，每次 8 秒截止。
+保留规则及页面分工见[每次 CI/CD 与部署留痕](../../docs/engineering/部署约定.md#devops-records)。读取索引每次扫描文件身份（设备、inode、大小、mtime / ctime、权限），只解析和校验变化文件；原子替换、原地修复和删除在下次读取立即生效，无后台 watcher 或第二份持久化真源。索引只供读取，执行、恢复和写入仍直接校验原始文件。单文件损坏返回完整性计数，不把旧缓存当作最新结果；目录不可读则返回读取失败。页面按客户、目标、筛选和页码缓存最多 20 页，切换取消请求、重新校验，不用 200 毫秒固定延迟；每次读取最多两次尝试，每次 8 秒截止。
 
 文件身份检查仍是 O(n)，冷启动需读取全部记录，分页只约束响应体。容量评估同时量测冷读、热读、记录数和真实接口延迟；若热读 p95 连续超过 100 毫秒或冷读超过 1 秒，应评审持久索引并验证历史完整性。不能通过截断、删除旧记录或延长不可见缓存时效提速；本机模拟数据测试不代表目标机长期容量。
 
@@ -216,7 +221,7 @@ flowchart LR
 
 无法识别的源码目录与符号链接单独保留；保护信息不明、未知操作合同、损坏 / 多份 JSON、目标不符、缓存符号链接或盘点失败时，`protectionStatus=manual_review`，不输出可清理候选。预览不执行删除；实际清理前仍须逐项核对当前版本、恢复输入、容器 / 镜像引用与容量，并在授权范围内操作。
 
-统一保留合同见 [部署约定](../../docs/部署约定.md#retention-policy)。`retention-server.mjs --preview` 生成固定三环境、GitLab Release / Package 与备份的候选清单；校验摘要缓存记录文件的 device、inode、大小、mtime 和 ctime，任一变化都重新计算 SHA-256。`--execute` 使用相同计划，在所有固定目标 promotion 锁和备份锁空闲时执行。预览只保存完整性校验缓存，不删除文件。
+统一保留合同见 [部署约定](../../docs/engineering/部署约定.md#retention-policy)。`retention-server.mjs --preview` 生成固定三环境、GitLab Release / Package 与备份的候选清单；校验摘要缓存记录文件的 device、inode、大小、mtime 和 ctime，任一变化都重新计算 SHA-256。`--execute` 使用相同计划，在所有固定目标 promotion 锁和备份锁空闲时执行。预览只保存完整性校验缓存，不删除文件。
 
 ### 定时轮换与回执
 

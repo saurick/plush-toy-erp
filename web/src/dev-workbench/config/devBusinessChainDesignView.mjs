@@ -19,7 +19,12 @@ export const CHAIN_CANVAS_RELATIONS = Object.freeze({
   unknown: '待核对的参考线',
   supplies: '供给关系',
   cross_cuts: '横切影响',
+  reference: '引用 · 使用上游对象或结果',
+  handoff: '接手 · 由下一岗位办理',
+  continuation: '接续 · 系统推进或登记结果',
 })
+
+export const CHAIN_RELATION_CUES = Object.freeze({ reference: '引用', handoff: '接手', continuation: '接续' })
 
 export const CHAIN_DESIGN_OUTLINE_GROUPS = Object.freeze([
   { key: 'rectangular', label: '直角' },
@@ -377,7 +382,8 @@ const routeLeads = [24, 16, 32]
 const routePortOffsets = [0, -16, 16, -32, 32]
 const routeTrackSpacing = 24
 const routeCornerRadius = 6
-const routeCrossingCost = routeTrackSpacing * 4
+// Prefer nearby detours while preserving short connections to the intended card side.
+const routeCrossingCost = routeTrackSpacing * 6.5
 
 function businessChainRoutingSpace(nodes, width, height, horizontal = new Map(), vertical = new Map()) {
   return {
@@ -518,9 +524,11 @@ function routeBetweenCards(space, from, to, { sideLanes = 8, outside = false } =
         if (distance >= routeTrackSpacing) continue
         for (const [a, b] of intervals) {
           const common = Math.max(0, Math.min(high, b) - Math.max(low, a))
-          // Allow short stems to meet at a port, but separate longer shared spans first.
-          if (!distance) overlap += Math.max(0, common - routeTrackSpacing)
-          cost += (1 - distance / routeTrackSpacing) * common
+          // Short endpoint stems may approach each other. Long parallel runs
+          // need enough separation to trace each line and its arrow by eye.
+          const crowded = Math.max(0, common - routeTrackSpacing)
+          if (!distance) overlap += common
+          cost += (1 - distance / routeTrackSpacing) * (common + 2 * crowded)
         }
       }
       // Only the interiors intersect. Touching a port or a turn is not a crossing.
@@ -537,9 +545,13 @@ function routeBetweenCards(space, from, to, { sideLanes = 8, outside = false } =
     if (start.y === end.y) {
       consider([start, end])
     } else {
-      const bends = [(start.x + end.x) / 2]
+      const middle = (start.x + end.x) / 2
+      const bends = [middle]
       if (gap >= routeLaneGap * 2) bends.push(start.x + routeLaneGap, end.x - routeLaneGap)
-      for (const x of bends) consider([start, { x, y: start.y }, { x, y: end.y }, end])
+      for (const x of new Set([...bends, middle - routeTrackSpacing, middle + routeTrackSpacing])) {
+        if (x < start.x + routeClearance || x > end.x - routeClearance) continue
+        consider([start, { x, y: start.y }, { x, y: end.y }, end])
+      }
     }
   }
   if (best?.cost === gap + Math.abs(end.y - start.y)) return best

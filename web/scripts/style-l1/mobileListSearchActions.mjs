@@ -22,8 +22,3 @@ export async function submitMobileListSearch(scope, input, keyword) {
   await input.fill(keyword)
   await input.press('Enter')
 }
-
-export async function openDesignMobileSearch(scope, id) {
-  const input = scope.locator(`#${id}`)
-  if (!(await input.isVisible())) await scope.locator(`[data-mobile-search-target="${id}"]`).click()
-}

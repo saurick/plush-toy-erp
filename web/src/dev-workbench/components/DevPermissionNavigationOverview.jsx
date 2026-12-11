@@ -1,6 +1,7 @@
 import React from 'react'
 import { Alert, Skeleton, Space, Tag, Typography } from 'antd'
 import { PERMISSION_NAVIGATION_STATE } from '../config/devPermissionNavigation.mjs'
+import { WorkbenchEmpty, WorkbenchSection } from './WorkbenchPattern.jsx'
 
 const { Text, Title } = Typography
 
@@ -19,6 +20,35 @@ function MenuItems({ items = [], emptyText = '当前没有可显示入口' }) {
         </li>
       ))}
     </ol>
+  )
+}
+
+export function DevPermissionMobileOverview({ entries, projectionOnly }) {
+  return (
+    <WorkbenchSection
+      flat
+      title="手机任务入口"
+      description={projectionOnly
+        ? '以下是岗位入口的合并参考，员工实际入口以本人登录会话为准。'
+        : '查看手机任务入口的岗位授权。能否办理某项任务还要核对分派、状态及办理规则。'}
+    >
+      {entries.length ? (
+        <div className="erp-dev-tool-table-wrap">
+          <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="手机入口授权">
+            <thead><tr><th scope="col">岗位</th><th scope="col">入口权限</th><th scope="col">结果</th></tr></thead>
+            <tbody>
+              {entries.map(({ key, label, permissionKey, status }) => (
+                <tr key={key}>
+                  <th scope="row">{label}</th>
+                  <td>{permissionKey ? <code>{permissionKey}</code> : '未登记手机任务入口'}</td>
+                  <td><Tag color={status === '已生效' ? 'green' : status === '待核对' ? undefined : 'orange'}>{status}</Tag></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <WorkbenchEmpty title="暂无可核对的岗位手机入口" />}
+    </WorkbenchSection>
   )
 }
 
@@ -92,7 +122,7 @@ export default function DevPermissionNavigationOverview({
               </Text>
             </div>
             <Text type="secondary">
-              同一业务模块合并为一个入口；历史记录与帮助中心为登录后入口。
+              同一业务模块合并为一个入口。历史记录按账号可读的业务来源显示。
             </Text>
           </div>
 

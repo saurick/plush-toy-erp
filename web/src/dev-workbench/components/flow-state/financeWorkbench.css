@@ -39,15 +39,6 @@
 .erp-dev-finance__scenario-result strong {
   color: var(--erp-text);
 }
-.erp-dev-finance__date-example label {
-  display: grid;
-  gap: 8px;
-}
-.erp-dev-finance__date-example {
-  border-top: 1px solid var(--erp-border);
-  margin-top: 24px;
-  padding-top: 16px;
-}
 .erp-dev-finance__rule-evidence {
   margin: 16px 0;
 }

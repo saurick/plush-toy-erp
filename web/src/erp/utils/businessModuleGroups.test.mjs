@@ -274,7 +274,7 @@ test('完整侧栏只有四个导航区，十个业务模块统一为单入口',
   )
   assert.deepEqual(
     sections.map((entry) => entry.title),
-    ['工作中心', '业务模块', '工具与查询', '系统与帮助']
+    ['工作中心', '业务模块', '工具与查询', '系统管理']
   )
   assert.deepEqual(
     sections[1].items.map((entry) => entry.label),
@@ -301,7 +301,7 @@ test('完整侧栏只有四个导航区，十个业务模块统一为单入口',
   )
   assert.deepEqual(
     sections[3].items.map((entry) => entry.key),
-    ['permission-center', 'system-audit-logs', 'help-center']
+    ['permission-center', 'system-audit-logs']
   )
 })
 

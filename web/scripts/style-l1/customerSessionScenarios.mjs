@@ -97,7 +97,7 @@ export function createCustomerSessionScenarios({
       metrics.items.length,
       '同一模块不能重复占用入口'
     )
-    assert.equal(metrics.items.at(-1), '帮助中心')
+    assert.equal(metrics.items.includes('帮助中心'), false)
     if (expectedItems) {
       assert.deepEqual(metrics.items, expectedItems, '岗位入口及顺序应完整保留')
     }
@@ -106,14 +106,15 @@ export function createCustomerSessionScenarios({
   const salesRoleItems = [
     '工作台',
     '任务管理',
+    '进度看板',
     '基础资料',
     '销售管理',
     '出货管理',
     '生产管理',
-    '库存管理',
+    '仓储管理',
+    '质检管理',
     '模板打印中心',
     '历史记录中心',
-    '帮助中心',
   ]
   const financeRoleItems = [
     '工作台',
@@ -128,7 +129,6 @@ export function createCustomerSessionScenarios({
     '出货管理',
     '模板打印中心',
     '历史记录中心',
-    '帮助中心',
   ]
   const yoyoosunBrandHomeCustomerConfig = Object.freeze({
     ...roleGuidedCustomerConfig,
@@ -1525,7 +1525,7 @@ export function createCustomerSessionScenarios({
       },
     },
     {
-      name: 'yoyoosun-sales-role-guided-navigation-help',
+      name: 'yoyoosun-sales-role-guided-navigation-desktop',
       path: '/erp/dashboard',
       auth: 'admin',
       customerConfig: roleGuidedCustomerConfig,
@@ -1538,39 +1538,8 @@ export function createCustomerSessionScenarios({
       verify: async (page) => {
         const menu = page.locator('.erp-admin-menu')
         await assertDirectRoleNavigation(menu, salesRoleItems)
-        const helpMenuItem = menu.getByRole('menuitem', {
-          name: '帮助中心',
-          exact: true,
-        })
-        await helpMenuItem.focus()
-        await page.keyboard.press('Enter')
-        await waitForPath(page, '/erp/help-center')
-        await expectText(page, '办理概览')
-        await page.getByText('完成后', { exact: true }).click()
-        await expectText(page, '完成后应看到')
-        await page.getByText('遇到异常', { exact: true }).click()
-        await expectText(page, '什么时候停下来')
-        await page.getByText('怎么做', { exact: true }).click()
-        assert.equal(
-          (await helpMenuItem.getAttribute('class')).includes(
-            'ant-menu-item-selected'
-          ),
-          true
-        )
-        await page.reload({ waitUntil: 'domcontentloaded' })
-        await expectText(page, '办理概览')
-        await assertDirectRoleNavigation(menu, salesRoleItems)
-        assert.equal(
-          (await helpMenuItem.getAttribute('class')).includes(
-            'ant-menu-item-selected'
-          ),
-          true,
-          '刷新帮助页后应保留当前入口选中态'
-        )
-        await menu
-          .getByRole('menuitem', { name: '工作台', exact: true })
-          .click()
-        await waitForPath(page, '/erp/dashboard')
+        await page.goto(new URL('/erp/help-center?view=reference&book=business', page.url()).href)
+        await page.waitForURL((url) => ['/erp/dashboard', '/erp/task-board'].includes(url.pathname))
         await assertDirectRoleNavigation(menu, salesRoleItems)
         await page.getByRole('button', { name: '收起侧边菜单' }).click()
         await page
@@ -1581,12 +1550,12 @@ export function createCustomerSessionScenarios({
           salesRoleItems.length
         )
         await menu
-          .getByRole('menuitem', { name: '库存管理', exact: true })
+          .getByRole('menuitem', { name: '仓储管理', exact: true })
           .click()
         await waitForPath(page, '/erp/warehouse/inventory')
         await menu
           .locator('.ant-menu-item-selected')
-          .filter({ hasText: '库存管理' })
+          .filter({ hasText: '仓储管理' })
           .waitFor({ state: 'visible' })
         assert.equal(
           await page
@@ -1598,20 +1567,20 @@ export function createCustomerSessionScenarios({
         await page.getByRole('button', { name: '展开侧边菜单' }).click()
         await menu
           .locator('.ant-menu-item-selected')
-          .filter({ hasText: '库存管理' })
+          .filter({ hasText: '仓储管理' })
           .waitFor({ state: 'visible' })
         await assertDirectRoleNavigation(menu, salesRoleItems)
         assert.equal(
           (
             await menu
-              .getByRole('menuitem', { name: '库存管理', exact: true })
+              .getByRole('menuitem', { name: '仓储管理', exact: true })
               .getAttribute('class')
           ).includes('ant-menu-item-selected'),
           true
         )
         await assertNoHorizontalOverflow(
           page,
-          'yoyoosun-sales-role-guided-navigation-help'
+          'yoyoosun-sales-role-guided-navigation-desktop'
         )
       },
     },
@@ -1643,7 +1612,6 @@ export function createCustomerSessionScenarios({
           '常用工作',
           '业务模块',
           '工具与查询',
-          '系统与帮助',
         ])
         const beforeTitleClickURL = page.url()
         await menu
@@ -1653,7 +1621,7 @@ export function createCustomerSessionScenarios({
         assert.equal(page.url(), beforeTitleClickURL, '分组标题不能触发导航')
         await assertDirectRoleNavigation(menu, salesRoleItems)
         await menu
-          .getByRole('menuitem', { name: '帮助中心', exact: true })
+          .getByRole('menuitem', { name: '历史记录中心', exact: true })
           .scrollIntoViewIfNeeded()
         await assertThemeReadable(page, {
           scenarioName: 'yoyoosun-sales-role-guided-navigation-mobile-dark',
@@ -1667,7 +1635,7 @@ export function createCustomerSessionScenarios({
           fullPage: false,
         })
         await menu
-          .getByRole('menuitem', { name: '库存管理', exact: true })
+          .getByRole('menuitem', { name: '仓储管理', exact: true })
           .click()
         await waitForPath(page, '/erp/warehouse/inventory')
         await drawer.waitFor({ state: 'hidden', timeout: 10_000 })
@@ -1677,7 +1645,7 @@ export function createCustomerSessionScenarios({
         assert.equal(
           (
             await menu
-              .getByRole('menuitem', { name: '库存管理', exact: true })
+              .getByRole('menuitem', { name: '仓储管理', exact: true })
               .getAttribute('class')
           ).includes('ant-menu-item-selected'),
           true
@@ -1689,7 +1657,7 @@ export function createCustomerSessionScenarios({
         assert.equal(
           (
             await menu
-              .getByRole('menuitem', { name: '库存管理', exact: true })
+              .getByRole('menuitem', { name: '仓储管理', exact: true })
               .getAttribute('class')
           ).includes('ant-menu-item-selected'),
           true,
@@ -1728,7 +1696,6 @@ export function createCustomerSessionScenarios({
           '财务管理',
           '模板打印中心',
           '历史记录中心',
-          '帮助中心',
         ]
         const metrics = await assertDirectRoleNavigation(menu, expectedItems)
         assert.deepEqual(metrics.groupTitles, [
@@ -1736,10 +1703,9 @@ export function createCustomerSessionScenarios({
           '常用工作',
           '业务模块',
           '工具与查询',
-          '系统与帮助',
         ])
         await menu
-          .getByRole('menuitem', { name: '帮助中心', exact: true })
+          .getByRole('menuitem', { name: '历史记录中心', exact: true })
           .scrollIntoViewIfNeeded()
         await page.screenshot({
           path: path.resolve(
@@ -1861,8 +1827,8 @@ export function createCustomerSessionScenarios({
       },
     },
     {
-      name: 'yoyoosun-finance-purchase-role-help-mobile-dark',
-      path: '/erp/help-center',
+      name: 'yoyoosun-finance-purchase-role-navigation-mobile-dark',
+      path: '/erp/dashboard',
       auth: 'admin',
       themeMode: 'dark',
       customerConfig: roleGuidedCustomerConfig,
@@ -1891,45 +1857,12 @@ export function createCustomerSessionScenarios({
             navigation.items.includes('采购管理'),
           '兼岗侧栏应保留两个岗位的获准模块'
         )
-        await menu
-          .getByRole('menuitem', { name: '帮助中心', exact: true })
-          .click()
+        await menu.getByRole('menuitem', { name: '财务管理', exact: true }).click()
         await drawer.waitFor({ state: 'hidden' })
-        await expectText(page, '切换这里只查看说明，不改变岗位或权限')
-        assert.equal(
-          await page.locator('.erp-help-center-page .ant-alert').count(),
-          0,
-          '岗位帮助默认页面不应堆叠 Alert 卡片'
-        )
-        await expectText(page, '采购')
-        await expectText(page, '办理概览')
-        await page.getByText('完成后', { exact: true }).click()
-        await expectText(page, '完成后应看到')
-        await assertTextAbsent(page, '常见问题')
-
-        await page
-          .locator('.erp-help-center-role-picker .ant-select-selector')
-          .click()
-        await page
-          .locator('.ant-select-item-option')
-          .filter({ hasText: '财务' })
-          .click()
-        await page
-          .locator('.ant-select-dropdown')
-          .waitFor({ state: 'hidden', timeout: 10_000 })
-        await page
-          .locator('[data-role-help-key="finance"]')
-          .waitFor({ state: 'visible', timeout: 10_000 })
-        await page.locator('.erp-help-mobile-picker .ant-select-selector').click()
-        await page.locator('.ant-select-item-option').filter({ hasText: '处理对账' }).click()
-        await page.getByText('完成后', { exact: true }).click()
-        await expectText(page, '当前对账记录已完成核对，来源和核对结果可查')
-        await expectText(page, '不表示已收款或付款')
-        await assertTextAbsent(page, '办理收付款与核销')
-        await assertTextAbsent(page, '多笔应收或应付核销')
+        await page.waitForURL((url) => url.pathname.startsWith('/erp/finance/'))
         await assertNoHorizontalOverflow(
           page,
-          'yoyoosun-finance-purchase-role-help-mobile-dark'
+          'yoyoosun-finance-purchase-role-navigation-mobile-dark'
         )
       },
     },

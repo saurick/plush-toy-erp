@@ -1,86 +1,103 @@
 .erp-dev-data-shell {
   display: grid;
   min-width: 0;
-  gap: var(--dev-workbench-section-gap, 12px);
 }
 
-.erp-dev-regression-overview {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+.erp-dev-data-card {
+  --erp-workbench-section-gap: 16px;
+  --erp-workbench-section-padding: clamp(12px, 2vw, 20px);
 }
 
-.erp-dev-regression-summary {
-  display: grid;
-  align-content: start;
-  gap: 12px;
+.erp-dev-data-card--reading {
+  max-inline-size: 1040px;
+}
+
+.erp-dev-data-target {
+  display: flex;
   min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.erp-dev-data-target > label {
+  color: var(--erp-text-muted);
+  white-space: nowrap;
+}
+
+.erp-dev-data-target > .ant-select {
+  width: min(178px, 48vw);
+}
+
+.erp-dev-data-recent {
+  display: grid;
+  gap: 5px;
   padding-block-start: 12px;
   border-block-start: 1px solid var(--erp-border);
 }
 
-.erp-dev-regression-records {
+.erp-dev-data-recent > :last-child {
+  margin-block-start: 6px;
+}
+
+.erp-dev-data-guide-back {
+  justify-self: start;
+}
+
+.erp-dev-data-disclosure {
   min-width: 0;
-  padding-block-start: 8px;
+  padding-block: 9px;
   border-block-start: 1px solid var(--erp-border);
 }
 
-.erp-dev-regression-coverage {
-  padding-block-start: 12px;
-  border-block-start: 1px solid var(--erp-border);
+.erp-dev-data-disclosure > summary {
+  width: fit-content;
+  max-width: 100%;
+  color: var(--erp-primary-strong);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.erp-dev-data-disclosure[open] > :not(summary) {
+  margin-block-start: 12px;
+}
+
+.erp-dev-data-stages {
+  columns: 2;
+  margin-block-end: 0;
+  padding-inline-start: 26px;
+  list-style: decimal;
+}
+
+.erp-dev-data-stages > li {
+  break-inside: avoid;
+  margin-block-end: 4px;
+}
+
+.erp-dev-data-selected-step {
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--erp-border-strong);
+}
+
+.erp-dev-data-receipt__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: var(--erp-font-emphasis);
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .erp-dev-data-step-label {
   white-space: nowrap;
 }
 
-.erp-dev-regression-blockers .erp-workbench-notice__copy {
-  display: grid;
-  gap: 4px;
-}
-
-.erp-dev-regression-blockers ul {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding-inline-start: 0;
-}
-
-.erp-dev-regression-blockers li {
-  display: grid;
-  grid-template-columns: minmax(0, 7em) minmax(0, 1fr);
-  gap: 4px 10px;
-}
-
-.erp-dev-regression-summary .erp-workbench-facts dd {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (min-width: 761px) {
-  .erp-dev-regression-workspace .erp-workbench-reading {
-    grid-template-columns: clamp(172px, 23%, 228px) minmax(0, 1fr);
-  }
-}
-
 @media (min-width: 1101px) {
-  .erp-dev-regression-overview {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  .erp-dev-data-coverage .erp-workbench-reading {
+    grid-template-columns: clamp(190px, 20%, 228px) minmax(0, 1fr);
     gap: 20px;
   }
-
-  .erp-dev-regression-summary {
-    padding-block-start: 0;
-    padding-inline-start: 20px;
-    border-block-start: 0;
-    border-inline-start: 1px solid var(--erp-border);
-  }
-}
-
-.erp-dev-data-coverage-divider {
-  margin: var(--dev-workbench-section-gap, 12px) 0;
-  border: 0;
-  border-block-start: 1px solid var(--erp-border);
 }
 
 .erp-dev-data-acceptance-plan {
@@ -122,10 +139,6 @@
   padding: 11px 12px;
 }
 
-.erp-dev-regression-records .erp-dev-data-operation-overview {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .erp-dev-data-operation-overview > div {
   display: flex;
   min-width: 0;
@@ -165,21 +178,19 @@
   gap: 12px;
 }
 
-.erp-dev-data-operation-detail .ant-typography code,
-.erp-dev-data-confirm__value {
+.erp-dev-data-operation-detail .ant-typography code {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.erp-dev-data-confirm,
 .erp-dev-data-readback {
   width: 100%;
 }
 
 @media (max-width: 760px) {
-  .erp-dev-regression-blockers li {
-    grid-template-columns: minmax(0, 1fr);
+  .erp-dev-data-stages {
+    columns: 1;
   }
 
   .erp-dev-data-operation-overview {

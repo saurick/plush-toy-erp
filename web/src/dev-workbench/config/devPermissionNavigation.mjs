@@ -13,9 +13,11 @@ import {
   getSidebarNavigationSections,
 } from '../../erp/config/customerMenuConfig.mjs'
 import {
+  getMatchingRoleAccess,
   getPermissionCenterRoleKey,
   getPermissionCenterRoleName,
 } from '../../erp/utils/permissionCenterAccess.mjs'
+import { getMobileRolePermissionKey } from '../../erp/utils/mobileRolePermissions.mjs'
 import {
   PERMISSION_RELATIONSHIP_VIEW_MODE,
   getPermissionRelationshipContext,
@@ -33,6 +35,26 @@ export const PERMISSION_NAVIGATION_STATE = Object.freeze({
   BLOCKED: 'blocked',
   UNAVAILABLE: 'unavailable',
 })
+
+export function buildPermissionMobileEntries(input) {
+  const context = getPermissionRelationshipContext(input)
+  if (context.special) return []
+  return context.roles.map((role) => {
+    const key = getPermissionCenterRoleKey(role)
+    const permissionKey = getMobileRolePermissionKey(key)
+    const access = getMatchingRoleAccess(role, accessForRole(input.accessByRoleKey, key))
+    const decision = context.ready && normalizeList(access?.permissions).find(
+      (permission) => permission.permission_key === permissionKey,
+    )
+    let status = '待核对'
+    if (!permissionKey) status = '未登记'
+    else if (context.blocked || role.disabled === true) status = '受限'
+    else if (decision?.effective === true) status = '已生效'
+    else if (decision?.rbac_granted === false) status = '未授予'
+    else if (decision?.effective === false) status = '受限'
+    return { key, label: getPermissionCenterRoleName(role), permissionKey, status }
+  })
+}
 
 function normalizeText(value = '') {
   return String(value || '').trim()
@@ -87,7 +109,7 @@ function filterNavigationSections(
         (item) =>
           item?.access === 'history'
             ? historyAvailable
-            : item?.access === 'authenticated' || effectivePaths.has(item?.path)
+            : effectivePaths.has(item?.path)
       ),
     }))
     .filter((section) => section.items.length > 0)

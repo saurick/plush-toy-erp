@@ -354,7 +354,7 @@ export function PurchaseOrderFormFields({
           />
         </Form.Item>
       </BusinessFormSection>
-      <BusinessFormSection title="采购明细" showHeading={false}>
+      <BusinessFormSection title="采购明细" showHeading={false} layout="content">
         <BusinessLineItemsSection
           className="erp-purchase-order-lines"
           grouping={{
@@ -449,6 +449,7 @@ export function PurchaseOrderFormFields({
             <BusinessLineItemRow
               key={field.key}
               index={index}
+              detailsLayout="adaptive"
               detailsLabel={`第 ${index + 1} 条 · 下单资料与来源`}
               detailsIdentity={<PurchaseOrderLineSummary form={form} fieldName={field.name} materials={materials} identityOnly />}
               rowRef={(node) => registerLineItemRow(index, node)}
@@ -600,16 +601,16 @@ export function PurchaseOrderFormFields({
               ]}
             >
               <PurchaseMaterialSnapshotFields fieldName={field.name} disabled={!canEdit || !referenceDataReady || saving} />
-              <div className="erp-purchase-line-source-label">产品来源</div>
+              <div className="erp-line-item-details__help">产品来源</div>
               <Form.Item
-                className="erp-line-item-field erp-line-item-field--snapshot-code"
+                className="erp-line-item-field"
                 name={[field.name, 'product_order_no_snapshot']}
                 label="产品订单编号"
               >
                 <Input maxLength={128} />
               </Form.Item>
               <Form.Item
-                className="erp-line-item-field erp-line-item-field--snapshot-code"
+                className="erp-line-item-field"
                 name={[field.name, 'product_no_snapshot']}
                 label="产品编号"
                 normalize={(value) => [...value.replace(/[\r\n]/gu, '')].slice(0, 128).join('')}
@@ -617,19 +618,17 @@ export function PurchaseOrderFormFields({
                 <BusinessTextArea minRows={1} />
               </Form.Item>
               <Form.Item
-                className="erp-line-item-field erp-line-item-field--snapshot-name"
+                className="erp-line-item-field erp-business-action-form__field--wide"
                 name={[field.name, 'product_name_snapshot']}
                 label="产品名称"
               >
                 <BusinessTextArea minRows={1} maxLength={255} />
               </Form.Item>
-              <Form.Item
-                className="erp-sales-order-lines-form__field--full erp-line-item-field erp-line-item-field--note"
-                name={[field.name, 'note']}
-                label="备注"
-              >
-                <BusinessTextArea allowClear showCount maxLength={BusinessTextPolicy.noteMaxCharacters} />
-              </Form.Item>
+              <div className="erp-line-item-details__note-row">
+                <Form.Item className="erp-line-item-field erp-line-item-field--note" name={[field.name, 'note']} label="备注">
+                  <BusinessTextArea allowClear showCount maxLength={BusinessTextPolicy.noteMaxCharacters} />
+                </Form.Item>
+              </div>
             </BusinessLineItemRow>
           )}
           footerProps={({ add }) => ({

@@ -73,27 +73,12 @@
 
 .erp-dev-version-overview .ant-card-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.38fr);
-  gap: 24px;
-  padding: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
 
 .erp-dev-version-overview__main,
 .erp-dev-version-next {
-  min-width: 0;
-}
-
-.erp-dev-version-overview__scope {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
-  min-width: 0;
-}
-
-.erp-dev-version-overview__scope-copy {
-  display: grid;
-  gap: 4px;
   min-width: 0;
 }
 
@@ -102,16 +87,6 @@
   font-size: var(--erp-font-caption);
   font-weight: 700;
   letter-spacing: 0.04em;
-}
-
-.erp-dev-version-overview__scope h2.ant-typography {
-  margin: 0;
-  font-size: 22px;
-  line-height: 1.35;
-}
-
-.erp-dev-version-overview__scope > .ant-segmented {
-  flex: 0 0 auto;
 }
 
 .erp-dev-version-fact__primary {
@@ -136,20 +111,20 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  padding: 16px;
+  padding: 10px 12px;
   border: 1px solid var(--ant-color-border-secondary, var(--erp-border));
   border-radius: 10px;
   background: var(--ant-color-fill-quaternary, var(--erp-surface-bg-soft));
 }
 
 .erp-dev-version-next h3.ant-typography {
-  margin: 8px 0 4px;
+  margin: 0 0 4px;
   font-size: 18px;
   line-height: 1.4;
 }
 
 .erp-dev-version-next > p.ant-typography {
-  margin-bottom: 14px;
+  margin-bottom: 8px;
 }
 
 .erp-dev-version-quality-gate-summary {
@@ -159,7 +134,7 @@
   min-width: 0;
   margin-top: auto;
   border-top: 1px solid var(--ant-color-border-secondary, var(--erp-border));
-  padding-top: 14px;
+  padding-top: 8px;
 }
 
 .erp-dev-version-table-card .ant-typography-danger {
@@ -282,22 +257,16 @@
   grid-row: 1;
 }
 
-.erp-dev-version-guide-tabs {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  min-width: 0;
-}
-
 .erp-dev-version-guide-page > main {
   grid-column: 2;
-  grid-row: 3;
+  grid-row: 2;
 }
 
 .erp-dev-version-guide-toc {
   position: sticky;
   top: 16px;
   grid-column: 1;
-  grid-row: 3;
+  grid-row: 2;
   min-width: 0;
   max-height: calc(100dvh - 128px);
   overflow-y: auto;
@@ -326,12 +295,12 @@
 
   .erp-dev-version-guide-page > main {
     grid-column: 1;
-    grid-row: 4;
+    grid-row: 3;
   }
 
   .erp-dev-version-guide-toc {
     position: static;
-    grid-row: 3;
+    grid-row: 2;
     max-height: 240px;
   }
 }
@@ -493,9 +462,16 @@
 }
 
 .erp-dev-version-workspace,
-.erp-dev-version-tab--versions,
+.erp-dev-version-artifacts,
 .erp-dev-version-tab--history {
   scroll-margin-top: 16px;
+}
+
+.erp-dev-version-tab--versions,
+.erp-dev-version-tab--overview,
+.erp-dev-version-tab--pipeline {
+  display: grid;
+  gap: 12px;
 }
 
 .erp-dev-version-workspace__evidence-note {
@@ -668,13 +644,6 @@
   border-color: rgba(255, 255, 255, 0.16);
 }
 
-@media (max-width: 1180px) {
-  .erp-dev-version-overview .ant-card-body {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
-  }
-}
-
 @media (max-width: 1100px) {
   .erp-dev-version-takeover-scope {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -760,35 +729,6 @@
   .erp-dev-version-current-operation__item {
     display: grid;
     grid-template-columns: 1fr;
-  }
-
-  .erp-dev-version-overview .ant-card-body {
-    gap: 16px;
-    padding: 14px;
-  }
-
-  .erp-dev-version-overview__scope {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .erp-dev-version-overview__scope > .ant-segmented {
-    width: 100%;
-  }
-
-  .erp-dev-version-overview__scope .ant-segmented-group {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .erp-dev-version-overview__scope .ant-segmented-item-label {
-    display: flex;
-    min-height: 40px;
-    align-items: center;
-    justify-content: center;
-    padding-inline: 8px;
-    white-space: normal;
   }
 
   .erp-dev-version-next {

@@ -34,6 +34,7 @@ test('dev flow state observatory covers its read-only desktop journeys', () => {
       { name: 'dev-flow-explorer-overview-lanes-desktop', path: '/__dev/flow-explorer', viewport: { width: 1920, height: 1080 } },
       { name: 'dev-flow-explorer-production-routing', path: '/__dev/flow-explorer?chain=production_to_inventory', viewport: { width: 1920, height: 1080 } },
       { name: 'dev-flow-explorer-dense-fit', path: '/__dev/flow-explorer', viewport: { width: 1920, height: 874 } },
+      { name: 'dev-flow-explorer-single-chain-layer-focus', path: '/__dev/flow-explorer', viewport: { width: 1920, height: 960 } },
       { name: 'dev-flow-explorer-required-handoffs', path: '/__dev/flow-explorer', viewport: { width: 1280, height: 900 } },
       { name: 'dev-flow-explorer-navigation-desktop', path: '/__dev/flow-explorer', viewport: { width: 1920, height: 1080 } },
       { name: 'dev-business-chain-map-desktop', path: '/__dev/flow-explorer?new=blank', viewport: { width: 1440, height: 900 } },
@@ -54,9 +55,9 @@ test('dev flow state observatory covers its read-only desktop journeys', () => {
       { name: 'dev-business-chain-reading-and-export', path: '/__dev/status-flows?view=chain&chain=all', viewport: { width: 1920, height: 1080 } },
       { name: 'dev-flow-state-observatory-instance', path: '/__dev/status-flows?view=tracking&chain=all&task_id=21', viewport: { width: 1440, height: 900 } },
       { name: 'dev-flow-state-details-desktop-light', path: '/__dev/status-flows?view=chain&chain=all', viewport: { width: 1920, height: 1080 } },
+      { name: 'dev-finance-date-example', path: '/__dev/business-rules?view=finance_rules&finance_rule=terms', viewport: { width: 1440, height: 900 } },
       { name: 'dev-flow-rules-complete', path: '/__dev/status-flows?view=states&flow=process.instance', viewport: { width: 1920, height: 1080 } },
       { name: 'dev-flow-action-rules-desktop-light', path: '/__dev/status-flows?view=states&flow=workflow.task', viewport: { width: 1920, height: 1080 } },
-      { name: 'dev-flow-details-design-preview', path: '/__dev/ui-design?page=workbench', viewport: { width: 1440, height: 900 } },
     ]
   )
   assert.equal(typeof scenarios[0].beforeNavigate, 'function')

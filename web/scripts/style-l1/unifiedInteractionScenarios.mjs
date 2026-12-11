@@ -465,54 +465,6 @@ export function createUnifiedInteractionScenarios({
       },
     },
     {
-      name: 'purchase-arrival-design',
-      path: '/__dev/ui-design',
-      viewport: { width: 1920, height: 1080 },
-      deviceScaleFactor: 2,
-      verify: async (page) => {
-        await page.getByRole('button', { name: '全屏预览', exact: true }).click()
-        const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-        await frame.locator('.nav-item[data-page="purchase"]').click()
-        await frame.locator('[data-action="purchase-view"][data-value="followup"]').click()
-        const plan = frame.locator('.arrival-plan-surface')
-        await plan.waitFor()
-        const toolbar = plan.locator('.arrival-followup-toolbar')
-        const kinds = toolbar.getByRole('group', { name: '跟进类别', exact: true })
-        const exportButton = toolbar.getByRole('button', { name: '导出当前结果', exact: true })
-        const resultScope = plan.getByRole('status')
-        assert.equal(await kinds.getByRole('button').count(), 10)
-        assert.equal(await frame.getByRole('button', { name: /^导出/u }).count(), 1)
-        assert.equal(await exportButton.isEnabled(), true)
-        assert.equal(await resultScope.count(), 0)
-        assert.equal(await plan.locator('.arrival-day').count(), 0, '设计样例默认显示统一跟进清单')
-        assert.ok(await plan.locator('tbody tr').count() > 0)
-        assert.ok(await plan.getByText('缺少单价', { exact: true }).count() > 0)
-        await page.screenshot({ path: `${outputDir}/purchase-arrival-design-4k.png` })
-        await plan.locator('[data-action="arrival-calendar"]').click()
-        await plan.locator('.arrival-day').first().waitFor()
-        assert.equal(await plan.locator('.arrival-day').count(), 14)
-        assert.equal(await frame.locator('[data-action="arrival-select"][data-value="all"]').getAttribute('aria-pressed'), 'true')
-        const { chooseSelectOption } = await import('./selectControlActions.mjs')
-        await chooseSelectOption(plan.locator('#arrival-confirmation'), 'confirmed')
-        assert.equal(await plan.locator('#arrival-confirmation').evaluate((element) => element.value), 'confirmed')
-        await plan.locator('[data-action="arrival-reset"]').click()
-        await kinds.getByRole('button', { name: /^缺少单价/u }).click()
-        for (const text of await plan.locator('tbody tr td:nth-child(6)').allTextContents()) assert.equal(text, '缺少单价')
-        const [download] = await Promise.all([page.waitForEvent('download'), exportButton.click()])
-        assert.match(await readFile(await download.path(), 'utf8'), /缺少单价/u)
-        await plan.locator('[data-action="arrival-period"][data-value="14"]').click()
-        assert.match(await resultScope.innerText(), /当前 14 天 · \d+ 项/u)
-        await plan.getByLabel('定位到货日期', { exact: true }).fill('2099-12-31')
-        await resultScope.filter({ hasText: '2099/12/31 · 0 项' }).waitFor()
-        assert.equal(await exportButton.isDisabled(), true)
-        await plan.locator('[data-action="arrival-reset"]').first().click()
-        assert.equal(await resultScope.count(), 0)
-        await plan.locator('[data-action="arrival-calendar"]').click()
-        assert.equal(await plan.locator('.arrival-day').count(), 0)
-        await assertNoHorizontalOverflow(page, 'purchase-arrival-design')
-      },
-    },
-    {
       ...common,
       name: 'unified-finance-interactions',
       path: '/erp/finance/receivables',

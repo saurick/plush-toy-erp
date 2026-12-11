@@ -22,12 +22,19 @@ test('产品能力与链路只引用正式台账和当前目录，前后向关�
     assert(capabilities.some((item) => item.capability === capability))
     for (const chain of chains) {
       assert(productCapabilitiesForChain(chain.key).includes(capability))
-      assert.equal(chain.label, catalog.businessChains.find((item) => item.key === chain.key).label)
-      assert.deepEqual(Object.keys(chain).sort(), ['definitionURL', 'evidenceURL', 'key', 'label'])
+      const sourceChain = catalog.businessChains.find((item) => item.key === chain.key)
+      assert.equal(chain.label, sourceChain.label)
+      assert.deepEqual(Object.keys(chain).sort(), ['definitionURL', 'evidenceURL', 'key', 'label', 'nodes'])
+      for (const node of chain.nodes) {
+        assert.equal(node.label, sourceChain.nodes.find(({ key }) => key === node.key)?.label)
+        assert.equal(node.url, devFlowExplorerChainURL(chain.key, node.key))
+        assert(isProductCoreReadingDestination(node.url))
+      }
     }
   }
   assert.equal(relations.has('SaaS、多租户、license 与计费'), false)
   assert.deepEqual(productCapabilitiesForChain('unknown'), [])
+  assert.deepEqual(relations.get('采购订单、收货、质检、退货与调整')[0].nodes.map(({ key }) => key), ['purchase_receipt', 'purchase_quality'])
 })
 
 test('订单到结清、质量返工的能力均能定位到所属链路与单独的实测报告', () => {
@@ -110,6 +117,23 @@ test('step evidence links validate both chain ownership and the exact step key',
     { chain: 'production_exception', step, batch: '../other' },
     { chain: 'production_exception', step, batch: '' },
   ]) assert.equal(isProductCoreReadingDestination(`/__dev/business-chain-audit?${new URLSearchParams(query)}`), false)
+})
+
+test('验收场景与恢复回执链接只接受登记的链路、步骤和目标', () => {
+  const chain = catalog.businessChains.find(({ key }) => key === 'purchase_to_inventory')
+  const scenario = chain.acceptanceScenarios.find(({ kind }) => kind === 'interruption_recovery')
+  const audit = `/__dev/business-chain-audit?chain=${chain.key}&scenario=${scenario.kind}`
+  assert(isProductCoreReadingDestination(audit))
+  assert(isProductCoreReadingDestination(`${audit}&${new URLSearchParams({ step: scenario.stepKeys[0] })}`))
+  const unrelated = chain.steps.find(({ key }) => !scenario.stepKeys.includes(key))
+  assert.equal(isProductCoreReadingDestination(`${audit}&${new URLSearchParams({ step: unrelated.key })}`), false)
+  assert.equal(isProductCoreReadingDestination(audit.replace(scenario.kind, 'unregistered')), false)
+
+  const recovery = '/__dev/drill-recovery?view=drills&drill=backup-restore-isolated&customer=yoyoosun'
+  assert(isProductCoreReadingDestination(`${recovery}&target=customer-test-133`))
+  assert.equal(isProductCoreReadingDestination(`${recovery}&target=unregistered`), false)
+  assert.equal(isProductCoreReadingDestination(`${recovery}&target=demo-133&target=production-133`), false)
+  assert.equal(isProductCoreReadingDestination(`${recovery.replace('yoyoosun', 'unknown')}&target=demo-133`), false)
 })
 
 test('在登记链路的实例跟踪自行查单号，不从设计链接带出任务身份', () => {

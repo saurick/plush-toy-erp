@@ -44,7 +44,7 @@ test("experimental audit reports broad hits without blocking", async () => {
       "package biz\nconst LegacyStatus = \"old\"\n",
     );
     await writeFile(
-      path.join(root, "docs/architecture/状态字典与生命周期索引.md"),
+      path.join(root, "docs/business/状态字典与生命周期索引.md"),
       "# 状态字典\n",
     );
 

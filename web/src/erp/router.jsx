@@ -58,7 +58,6 @@ const AuditLogsPage = lazyRoute(() => import('./pages/AuditLogsPage.jsx'))
 const HistoryRecordsPage = lazyRoute(
   () => import('./pages/HistoryRecordsPage.jsx')
 )
-const HelpCenterPage = lazyRoute(() => import('./pages/HelpCenterPage.jsx'))
 const MasterDataPage = lazyRoute(() => import('./pages/MasterDataPage'))
 const SalesOrdersPage = lazyRoute(() => import('./pages/SalesOrdersPage'))
 const PurchaseOrdersPage = lazyRoute(
@@ -88,7 +87,6 @@ const ShipmentsPage = lazyRoute(() => import('./pages/ShipmentsPage.jsx'))
 const FinancePaymentsPage = lazyRoute(
   () => import('./pages/FinancePaymentsPage.jsx')
 )
-const MobileBusinessLayout = lazyRoute(() => import('./mobile/MobileBusinessLayout.jsx'))
 const MobileAppLayout = lazyRoute(() => import('./mobile/MobileAppLayout'))
 const MobileRoleTasksPage = lazyRoute(
   () => import('./mobile/pages/MobileRoleTasksPage')
@@ -423,7 +421,6 @@ function desktopPageRoutes() {
       <Route path="dashboard" element={<WorkbenchPage />} />
       <Route path="task-board" element={<DashboardPage />} />
       {businessTaskRoutes()}
-      <Route path="help-center" element={<HelpCenterPage />} />
     </>
   )
 }
@@ -477,9 +474,6 @@ export default function ERPRouter() {
               <Route element={<MobileTaskFactLayout />}>
                 <Route index element={<MobileTaskFactPage />} />
               </Route>
-            </Route>
-            <Route path="handle" element={<MobileBusinessLayout />}>
-              <Route path="help-center" element={<HelpCenterPage />} />
             </Route>
             <Route path="*" element={<MobileRoleTasksRedirect />} />
           </Route>

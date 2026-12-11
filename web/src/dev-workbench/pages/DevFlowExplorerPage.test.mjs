@@ -20,6 +20,7 @@ async function setup(t) {
   const ui = await createReactTestHarness(t)
   const { default: Explorer } = await import('./DevFlowExplorerPage.jsx')
   const { default: Guide } = await import('../components/flow-state/TaskFulfillmentGuide.jsx')
+  const { default: MapSwitch } = await import('../components/flow-state/BusinessMapViewSwitch.jsx')
   const { default: Nav, DevPageHeaderNavigation, DevWorkspaceNavigation } = await import('../components/DevPageNav.jsx')
   const { ERPThemeProvider } = await import('../../common/theme/erpTheme.jsx')
   let location
@@ -33,7 +34,7 @@ async function setup(t) {
       h(Route, { path: '/__dev/flow-explorer', element: h(Explorer) }),
       h(Route, {
         path: '/__dev/status-flows',
-        element: h('div', null, h(Nav), h(DevPageHeaderNavigation), h(Guide, { businessCatalog: catalog })),
+        element: h('div', null, h(Nav), h(DevPageHeaderNavigation), h(MapSwitch, { value: 'fulfillment' }), h(Guide, { businessCatalog: catalog })),
       })
     )
   }
@@ -57,7 +58,7 @@ async function setup(t) {
     await ui.flush()
   }
   const click = async (name) => {
-    const element = [...document.querySelectorAll('button,a,[role="menuitem"]')].find(
+    const element = [...document.querySelectorAll('button,a,[role="menuitem"],label.ant-segmented-item')].find(
       (el) =>
         el.getAttribute('aria-label') === name ||
         el.textContent.replace(/\s/gu, '') === name
@@ -94,6 +95,10 @@ test('物料齐套在流程图内查看主步骤和调整回接，无独立查�
   assert.ok(container.querySelector('[data-design-node] [aria-label="查看节点：物料齐套"]'))
   assert.equal(hasPreparationButton(), false)
 
+  const steps = container.querySelector('input[type="radio"][value="mainline"]')
+  assert.ok(steps)
+  await app.ui.act(async () => { steps.click() })
+  await app.ui.flush()
   const exception = container.querySelector('input[aria-label="异常与回接"]')
   assert.ok(exception)
   await app.ui.act(async () => { exception.click() })
@@ -115,7 +120,7 @@ test('独立菜单默认浏览，打开编辑恢复草稿，页面往返和刷�
   await app.render()
   assert.equal(window.sessionStorage.getItem(workingKey), null)
   assert.equal(app.ui.container.querySelectorAll('[data-design-node^="map:"]').length, 11)
-  assert.equal(app.ui.container.querySelector('[role="tab"][aria-selected="true"]').textContent, '链路探索')
+  assert.equal(app.ui.container.querySelector('[role="tab"][aria-selected="true"]').textContent, '业务地图')
   assert.equal(app.ui.container.querySelector('h1').textContent, '流程探索')
   assert.equal(
     app.ui.container.querySelectorAll('[aria-label="专项链路内容"]').length,
@@ -125,7 +130,7 @@ test('独立菜单默认浏览，打开编辑恢复草稿，页面往返和刷�
   assert.equal(tool?.textContent, '流程探索')
   assert.equal(tool.getAttribute('aria-current'), 'page')
   const views = app.ui.container.querySelectorAll('[aria-label="流程探索视图"] a')
-  assert.deepEqual([...views].map((link) => link.textContent), ['链路探索', '履约与关系', '实例跟踪', '设计草稿'])
+  assert.deepEqual([...views].map((link) => link.textContent), ['业务地图', '实例跟踪', '设计草稿'])
   await app.click('设计草稿')
   assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)).draft, previousDraft)
   await app.click('加入：预留现有成品')
@@ -139,10 +144,11 @@ test('独立菜单默认浏览，打开编辑恢复草稿，页面往返和刷�
       (node) => node.id === 'node:stock_reservation'
     )
   )
-  await app.click('履约与关系')
+  await app.click('业务地图')
+  await app.click('订单履约')
   assert.equal(app.location().pathname, '/__dev/status-flows')
   assert.ok(app.ui.container.querySelector('[aria-label="流程视图"]'))
-  await app.click('链路探索')
+  await app.click('链路图')
   assert.equal(app.location().pathname, '/__dev/flow-explorer')
   assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)), JSON.parse(working))
   assert.equal(app.ui.container.querySelector('[aria-label="视图保存状态"]'), null)
@@ -273,7 +279,9 @@ test('编辑页新建和关闭空白页签，原草稿和撤销仍可使用', as
   window.localStorage.setItem(workingKey, recent)
   await app.render()
   const header = () => app.ui.container.querySelector('.erp-chain-design__header')
-  const newButton = () => [...header().querySelectorAll('button')].find((item) => item.textContent === '新建空白视图')
+  const tools = () => app.ui.container.querySelector('[role="group"][aria-label="设计草稿工具"]')
+  const exportButton = () => app.ui.container.querySelector('[aria-label="画布视图操作"] [data-diagram-export-action="options"]')
+  const newButton = () => [...(tools()?.querySelectorAll('button') || [])].find((item) => item.textContent === '新建空白视图')
   assert.equal(Boolean(newButton()), false)
   await app.click('设计草稿')
   assert.ok(newButton())
@@ -281,7 +289,9 @@ test('编辑页新建和关闭空白页签，原草稿和撤销仍可使用', as
   await app.click('关闭画布说明')
   const working = window.sessionStorage.getItem(workingKey)
   const locationKey = app.location().key
-  assert.equal(header().querySelector('button[aria-label="导出当前范围"]')?.disabled, false)
+  assert.equal(exportButton()?.disabled, false)
+  assert.equal(tools().querySelector('button[aria-label="导出当前范围"]'), null)
+  assert.equal(header().querySelector('button[aria-label="导出当前范围"]'), null)
   assert.equal(header().querySelector('button[aria-label="更多视图操作"]'), null)
   assert.equal(document.querySelector('a[href="/__dev/flow-explorer?new=blank"]'), null)
   await app.click('新建空白视图')
@@ -289,7 +299,7 @@ test('编辑页新建和关闭空白页签，原草稿和撤销仍可使用', as
   const tabs = app.ui.container.querySelector('[aria-label="草稿页签"]')
   assert.equal(tabs.querySelector('[aria-selected="true"]').textContent.trim(), '草稿 2')
   assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, 0)
-  assert.equal(header().querySelector('button[aria-label="导出当前范围"]')?.disabled, true)
+  assert.equal(exportButton()?.disabled, true)
   assert.deepEqual(JSON.parse(window.sessionStorage.getItem(workingKey)).otherDrafts, [{ id: 1, ...JSON.parse(working) }])
   await app.click('关闭当前草稿页签')
   assert.equal(app.ui.container.querySelector('[aria-label="草稿页签"]'), null)
@@ -326,7 +336,7 @@ test('自动保留失败保留页面内容和原存储，显式重试成功后�
   assert.equal(app.ui.container.querySelectorAll('[data-design-node]').length, JSON.parse(latest).draft.nodes.length)
 })
 
-test('仅有历史收藏时直接进入全流程地图，浏览页头可直接导出', async (t) => {
+test('仅有历史收藏时直接进入全流程地图，在画布工具栏导出', async (t) => {
   const app = await setup(t)
   const key = 'plush-workbench:business-chain-design'
   const original = JSON.stringify([{ id: 'old-view', name: '11', draft: previousDraft }])
@@ -336,7 +346,10 @@ test('仅有历史收藏时直接进入全流程地图，浏览页头可直接�
   assert.equal(window.sessionStorage.getItem(workingKey), null)
   assert.equal(!!app.ui.container.querySelector('[aria-label="选择收藏视图"]'), false)
   const header = app.ui.container.querySelector('.erp-chain-design__header')
-  assert.equal(header.querySelector('button[aria-label="导出当前范围"]')?.disabled, false)
+  const toolbar = app.ui.container.querySelector('[role="group"][aria-label="链路探索工具"]')
+  assert.equal(app.ui.container.querySelector('[aria-label="画布视图操作"] [data-diagram-export-action="options"]')?.disabled, false)
+  assert.equal(toolbar.querySelector('button[aria-label="导出当前范围"]'), null)
+  assert.equal(header.querySelector('button[aria-label="导出当前范围"]'), null)
   assert.equal(header.querySelector('button[aria-label="更多视图操作"]'), null)
   assert.equal(window.localStorage.getItem(key), original)
 })
@@ -356,7 +369,7 @@ test('首次编辑继承浏览范围，草稿编辑与浏览范围分别保留',
   await app.click('查看节点：完成订单工程资料')
   await app.click('移出画布')
   const working = window.sessionStorage.getItem(workingKey)
-  await app.click('链路探索')
+  await app.click('业务地图')
   assert.equal(window.sessionStorage.getItem(readingKey), browsing)
   assert.equal(window.sessionStorage.getItem(workingKey), working)
   assert.equal([...root.querySelectorAll('button')].some((item) => item.textContent === '撤销'), false)
@@ -380,7 +393,7 @@ test('从编辑切回浏览后关闭节点详情，焦点返回重新渲染的�
   assert.ok(original)
   await app.click('查看：销售订单')
   await app.click('设计草稿')
-  await app.click('链路探索')
+  await app.click('业务地图')
   const restored = app.ui.container.querySelector('[aria-label="查看：销售订单"]')
   assert.equal(Boolean(restored && restored !== original), true)
   await app.click('关闭画布说明')

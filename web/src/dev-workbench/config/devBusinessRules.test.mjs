@@ -56,6 +56,29 @@ const pgEvidence = (status = 'passed') => ({
 const status = (rows, id, index = 0) =>
   rows.find((entry) => entry.id === id).tests[index].status
 
+test('loading, read failures, previous executions and genuine coverage gaps are independent', () => {
+  const rows = buildBusinessRuleRows({
+    report: unitReport(), reportCurrent: true, reportReadStatus: 'pending', databaseReadStatus: 'pending',
+  })
+  assert(rows.flatMap(({ tests }) => tests).every(({ evidenceStatus, executionStatus }) => evidenceStatus === 'pending' && executionStatus === 'pending'))
+
+  const onlyOneSource = buildBusinessRuleRows({ reportReadStatus: 'failed', databaseReadStatus: 'pending' })
+  assert.equal(status(onlyOneSource, 'unit-quantity'), 'unavailable')
+  assert.equal(status(onlyOneSource, 'inventory-atomicity'), 'pending')
+
+  const previous = buildBusinessRuleRows({
+    report: unitReport(),
+reportCurrent: true,
+reportReadStatus: 'failed',
+    evidence: pgEvidence(),
+databaseReadStatus: 'failed',
+  })
+  assert.equal(status(previous, 'unit-quantity'), 'stale')
+  assert.equal(status(previous, 'inventory-atomicity'), 'stale')
+  assert(previous.flatMap(({ tests }) => tests).every(({ evidenceStatus }) => ['historical', 'unavailable'].includes(evidenceStatus)))
+  assert.equal(status(buildBusinessRuleRows(), 'unit-quantity'), 'missing')
+})
+
 test('consistency evidence keeps frontend, backend and PostgreSQL execution distinct', () => {
   const report = {
     businessConsistency: {
@@ -149,6 +172,15 @@ test('static associations never imply execution and unit evidence needs exact na
 
 test('database evidence cannot turn stale, failed lifecycle, failed cleanup or zero execution green', () => {
   const baseline = pgEvidence()
+  const databaseTest = (evidence) => buildBusinessRuleRows({ evidence })
+    .find(({ id }) => id === 'inventory-atomicity').tests.find(({ name }) => name === database.name)
+  const historical = databaseTest({ ...baseline, current: false })
+  assert.equal(historical.executionStatus, 'passed')
+  assert.equal(historical.evidenceStatus, 'historical')
+  const incomplete = databaseTest({ ...baseline, run: { status: 'passed', cleanupComplete: false } })
+  assert.equal(incomplete.executionStatus, 'passed')
+  assert.equal(incomplete.evidenceStatus, 'incomplete')
+  assert.equal(databaseTest(undefined).executionStatus, 'missing')
   assert.equal(
     status(
       buildBusinessRuleRows({ evidence: baseline }),

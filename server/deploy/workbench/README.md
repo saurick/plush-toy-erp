@@ -6,6 +6,8 @@
 
 精确部署身份以 [target.json](target.json) 为准。它登记研发工具服务。需求变更台账的 PostgreSQL 有独立的 Compose 项目与迁移目录。
 
+<!-- dev-docs:overview -->
+
 | 项目 | 真源与边界 |
 | --- | --- |
 | 页面制品 | `web/workbench.html`、`web/vite.workbench.config.mjs`，输出 `web/build-workbench/` |

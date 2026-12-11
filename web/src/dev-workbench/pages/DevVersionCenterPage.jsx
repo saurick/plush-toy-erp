@@ -132,7 +132,10 @@ export default function DevVersionCenterPage() {
   return (
     <div ref={workspaceRef} className="erp-dev-hub-page erp-dev-workspace-page erp-dev-tool-page erp-dev-version-page erp-dev-delivery-workspace">
       <DevPageNav />
-      <DevReadingReturn ready={customerReady && !refreshBusy} />
+      <DevReadingReturn
+        ready={customerReady && !refreshBusy && (summaryFresh || Boolean(loadError))}
+        restoreBeforeReady={customerReady}
+      />
       <DevPageHeader
         className="erp-dev-hub-header erp-dev-version-header"
         title={

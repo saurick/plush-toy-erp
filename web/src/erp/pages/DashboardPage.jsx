@@ -50,6 +50,8 @@ import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import WorkflowTaskActionDrawer from '../components/workflow/WorkflowTaskActionDrawer.jsx'
+import { workflowTaskCollaborationModes } from '../utils/workflowTaskActionFlow.mjs'
+import { WORKFLOW_TASK_RECEIPT_OUTCOMES } from '../utils/workflowTaskReceipt.mjs'
 import { TASK_ACTION_META, getWorkflowTaskActionMeta } from '../utils/workflowTaskActionPresentation.mjs'
 import WorkflowTaskPagination from '../components/workflow/WorkflowTaskPagination.jsx'
 import WorkflowTrackingPanel from '../components/workflow/WorkflowTrackingPanel.jsx'
@@ -833,7 +835,7 @@ export default function DashboardPage() {
     setAssignmentTarget(undefined)
   }
 
-  const submitTaskAction = async ({ processDecision = null } = {}) => {
+  const submitTaskAction = async ({ processDecision = null, retryReceipt = null } = {}) => {
     if (!selectedTask || !actionMode || !actionMeta) return
 
     const taskSnapshot = selectedTask
@@ -843,7 +845,7 @@ export default function DashboardPage() {
     const actionAccessSnapshot = actionDrawerAccess
     const assignmentAccessSnapshot = assignmentAccess
     const assignmentTargetSnapshot = assignmentTarget
-    const reason = actionReason.trim()
+    const reason = retryReceipt?.reason ?? actionReason.trim()
     if (actionMetaSnapshot.requireReason && !reason) {
       message.warning(`${actionMetaSnapshot.title}需要填写原因`)
       return
@@ -885,13 +887,6 @@ export default function DashboardPage() {
     )
     if (!inFlightLease) return
     setActionSaving(true)
-    const closeSubmittedTaskDrawer = () => {
-      if (getWorkflowTaskStableKey(selectedTaskRef.current) !== taskIdentity) {
-        return false
-      }
-      leaveSelectedTask()
-      return true
-    }
     try {
       const accessVerified = await verifyNewWorkflowTaskMutationAttempt({
         attemptStore: mutationAttemptsRef.current,
@@ -971,15 +966,22 @@ export default function DashboardPage() {
           })
         }
       } catch (error) {
-        if (isWorkflowTaskMutationResultUnknown(error)) {
-          message.warning('提交结果暂未确认，已保留本次操作，可直接重试')
-        } else {
-          message.error(
-            getActionErrorMessage(error, `${actionMetaSnapshot.title}失败`)
-          )
-          closeSubmittedTaskDrawer()
-          await reloadTaskData().catch(() => {})
-        }
+        const unknown = isWorkflowTaskMutationResultUnknown(error)
+        const resultMessage = unknown
+          ? '提交结果暂未确认，已保留本次操作，可重试确认'
+          : getActionErrorMessage(error, `${actionMetaSnapshot.title}失败`)
+        if (!workflowTaskCollaborationModes([actionModeSnapshot]).length &&
+            getWorkflowTaskStableKey(selectedTaskRef.current) === taskIdentity) {
+          setActionReceipt({
+            status: unknown ? WORKFLOW_TASK_RECEIPT_OUTCOMES.UNKNOWN : WORKFLOW_TASK_RECEIPT_OUTCOMES.FAILED,
+            actionMode: actionModeSnapshot,
+            actionTitle: actionMetaSnapshot.title,
+            outcomeMessage: resultMessage,
+            reason,
+            processDecision,
+          })
+        } else if (unknown) message.warning(resultMessage)
+        else message.error(resultMessage)
         return
       }
       message.success(actionMetaSnapshot.successMessage)

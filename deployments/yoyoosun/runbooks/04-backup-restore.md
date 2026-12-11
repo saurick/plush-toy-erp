@@ -1,6 +1,10 @@
 # yoyoosun 备份恢复 / Backup And Restore Runbook
 
+备份和恢复按同一发布窗口绑定 PostgreSQL 与附件，再读回异地副本和恢复结果。
+
 ## 备份范围
+
+<!-- dev-docs:overview -->
 
 | 范围                    | 说明                                                                          | 是否提交到 Git          |
 | --- | --- | --- |

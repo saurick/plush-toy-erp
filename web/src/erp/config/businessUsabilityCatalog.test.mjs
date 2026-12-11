@@ -120,6 +120,18 @@ test('businessUsabilityCatalog: 新页完成条件不把审批、预留或业务
   }
 })
 
+test('应付帮助写清三类正式来源和工序委外的办理入口', () => {
+  const module = businessModuleDefinitions.find(({ key }) => key === 'payables')
+  const entry = BUSINESS_USABILITY_CATALOG.find(({ key }) => key === 'payables')
+  const source = getBusinessHelpItem('payables', 'payable-source')
+  assert(module.sourceRefs.includes('outsourcing_orders'))
+  assert.match(source.explanation, /采购收货单须已过账.*完成拒收处置.*至少一行实际入库/u)
+  assert.match(source.explanation, /普通委外回货须已过账.*唯一一张有效检验.*合格或让步接收/u)
+  assert.match(source.explanation, /工序委外合同.*全部通过验收.*冻结合同行金额/u)
+  assert.match(source.updateRule, /已有有效应付时查原记录.*互斥.*零金额合同不生成应付/u)
+  assert.match(entry.flowSteps[0], /委外订单的“办理明细”选择“生成合同应付”/u)
+})
+
 test('businessUsabilityCatalog: 公式说明带来源和例子且金额统一使用当前币种口径', () => {
   BUSINESS_USABILITY_CATALOG.flatMap((entry) => entry.items)
     .filter((item) => item.type === BUSINESS_HELP_TYPES.FORMULA)

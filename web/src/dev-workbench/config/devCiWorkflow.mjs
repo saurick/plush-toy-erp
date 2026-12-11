@@ -16,7 +16,9 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       G --> H["显式发布不可变制品"]
       H --> I["准备并确认目标部署"]
       I --> J["执行部署并读回目标证据"]
-      B -. "单向镜像" .-> K["GitHub：只读审查"]`,
+      B -. "单向镜像" .-> K["GitHub：只读审查"]
+      class G,H diagramFocus
+      class K diagramMuted`,
     points: [
       '推送按真实路径选择文档或完整 CI；文档 CI 通过只证明文档检查，发布前须另取得同 SHA 完整 CI 证据。',
       'CI 证据绑定同一提交；缓存用于准备依赖，发布制品用于固定已验证版本。',
@@ -157,7 +159,8 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       S --> A
       B --> A
       R --> A
-      A --> G["CI Gate"]`,
+      A --> G["CI Gate"]
+      class P,A,G diagramFocus`,
     points: [
       '前置依赖满足后进入就绪队列，实际启动还取决于 Runner 空槽和资源锁。领域完成即可汇总，不要求同阶段所有 Job 一起结束。',
       '浏览器需要同一提交的 Web 构建制品，并等待 Schema、升级与关键 PostgreSQL Job 清理结束，避免 Docker 网络拆除干扰本机请求。',
@@ -181,7 +184,9 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       F --> H
       G --> H
       H --> I["补相关回归与前置覆盖"]
-      I --> J["新证据复验并保留失败记录"]`,
+      I --> J["新证据复验并保留失败记录"]
+      class E,F,G diagramBranch
+      class J diagramFocus`,
     points: [
       '同时记录首轮结果、失败 Job 的所有 attempt 和最终结果。修复代码产生新 SHA，不是旧 SHA 重试；最终绿色不能证明第一次就成功，取消也不计为通过。',
       '下游 skipped 往往是上游失败的结果。沿真实 needs 找到首先失败的执行节点；有多个独立失败时分别记录，不能只修最后一行错误。',
@@ -226,7 +231,7 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
   },
   {
     key: 'delivery',
-    document: { path: 'docs/部署约定.md', headingId: '固定版本交付路径--delivery-flow', label: '查看固定版本交付规则' },
+    document: { path: 'docs/engineering/部署约定.md', headingId: '固定版本交付路径--delivery-flow', label: '查看固定版本交付规则' },
     label: '制品发布、部署与恢复',
     description:
       '发布和部署的操作顺序说明；本图不表示任一目标已完成发布或运行核验。',
@@ -239,7 +244,10 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       F --> G["确认部署"]
       G --> H["备份、向前迁移、加载制品与启动"]
       H --> I["health / ready 与业务 smoke 读回"]
-      I -. "需要恢复时" .-> J["检查并确认正式回滚"]`,
+      I recovery@-.->|"需要恢复时"| J["检查并确认正式回滚"]
+      class D,I diagramFocus
+      class J diagramBranch
+      class recovery diagramWarningWire`,
     points: [
       '固定提交的 CI 证据、不可变 Release、目标运行与恢复证据分别核对。',
       '普通部署保留业务数据；测试数据清空重建是独立动作。',

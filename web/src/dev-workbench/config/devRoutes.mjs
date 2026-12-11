@@ -5,6 +5,7 @@ export const DEV_PRODUCT_ENGINEERING_ROUTE = '/__dev/product-engineering'
 export const DEV_DEVELOPMENT_RESOURCES_ROUTE = '/__dev/development-resources'
 export const DEV_PRODUCT_CORE_ROUTE = '/__dev/product-core'
 export const DEV_INTEGRATION_ROUTE = '/__dev/integration'
+export const DEV_INTEGRATION_TITLE = '接口与数据'
 export const DEV_PERMISSION_RELATIONSHIPS_ROUTE =
   '/__dev/permission-relationships'
 export const DEV_QUALITY_ROUTE = '/__dev/quality'
@@ -44,6 +45,19 @@ export function devFlowExplorerChainURL(chainKey, nodeKey) {
   return `${DEV_FLOW_EXPLORER_ROUTE}?${params}`
 }
 
+export function devFlowExplorerLibraryURL({ chain, node, q, page } = {}) {
+  const params = new URLSearchParams({ library: 'all' })
+  if (chain && chain !== 'all') params.set('chain', chain)
+  if (node) params.set('node', node)
+  if (q) params.set('q', q)
+  if (page > 1) params.set('page', page)
+  return `${DEV_FLOW_EXPLORER_ROUTE}?${params}`
+}
+
+export function devFlowExplorerFocusURL(nodeId) {
+  return `${DEV_FLOW_EXPLORER_ROUTE}?${new URLSearchParams({ focus: nodeId })}`
+}
+
 export const DEV_WORKBENCH_AREA_KEYS = Object.freeze({
   overview: 'overview',
   productEngineering: 'product-engineering',
@@ -65,6 +79,8 @@ export const DEV_TESTING_NAV_ITEMS = Object.freeze([
   testingReport('server', 'CI 与服务器'),
   testingReport('archive', '历史验证记录'),
   testingReport('rules', '关键测试用例', 'coverage', { coverage: 'rules' }),
+  testingReport('source-cases', '源码用例'),
+  testingReport('acceptance-matrix', '验收矩阵'),
   { key: 'data-preparation', label: '测试数据', route: DEV_DATA_PREPARATION_ROUTE },
   testingReport('guide', '测试指引'),
   { key: 'quality-gates', label: '质量门禁', route: DEV_QUALITY_GATES_ROUTE },
@@ -152,7 +168,7 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
     key: 'integration',
     areaKey: DEV_WORKBENCH_AREA_KEYS.developmentResources,
     route: DEV_INTEGRATION_ROUTE,
-    label: '接口与集成',
+    label: DEV_INTEGRATION_TITLE,
   }),
   Object.freeze({
     key: 'business-usability',

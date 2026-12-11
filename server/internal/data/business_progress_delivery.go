@@ -27,6 +27,7 @@ func progressDeliveryQuery(q biz.BusinessProgressQuery, sqlDialect string) (stri
 		`SELECT z.id,j.id AS sales_order_id,j.order_no,j.status,j.customer,z.line_status,z.line_no,
  COALESCE(z.customer_product_no,'') AS customer_product_no,z.product_label,COALESCE(z.product_id,0) AS product_id,
  z.unit_name,z.ordered_quantity,z.shipped_quantity,z.remaining_quantity,j.active,z.due_at,` + dueDate + ` AS due_date,
+ ` + progressDateSQL("z.original_due_at", sqlDialect) + ` AS original_due_date,z.delivery_date_requires_review,z.delivery_change_pending,
  CASE WHEN ` + strings.Join(dateConditions, " AND ") + ` THEN 1 ELSE 0 END AS in_date_range,
  CASE WHEN z.ordered_quantity>0 AND NOT EXISTS(SELECT 1 FROM shipment_mismatch x WHERE x.order_id=j.id)
  THEN 1 ELSE 0 END AS delivery_known
@@ -90,7 +91,8 @@ func loadBusinessProgressDelivery(ctx context.Context, tx *sql.Tx, q biz.Busines
 	result.Counts.Delivery = counts
 	args = append(args, q.Limit, q.Offset)
 	rows, err := tx.QueryContext(ctx, cte+` SELECT id,sales_order_id,line_no,order_no,status,customer,
- product_label,product_id,customer_product_no,CAST(due_date AS TEXT),unit_name,
+ product_label,product_id,customer_product_no,CAST(due_date AS TEXT),CAST(original_due_date AS TEXT),
+ delivery_date_requires_review,delivery_change_pending,unit_name,
  CAST(ordered_quantity AS TEXT),CAST(shipped_quantity AS TEXT),CAST(remaining_quantity AS TEXT),active,delivery_known,delivery_status
  FROM delivery WHERE `+progressDeliveryFilter(q.DeliveryStatus)+
 		fmt.Sprintf(" ORDER BY %s LIMIT $%d OFFSET $%d", progressListOrder(q), len(args)-1, len(args)), args...)
@@ -101,15 +103,17 @@ func loadBusinessProgressDelivery(ctx context.Context, tx *sql.Tx, q biz.Busines
 	for rows.Next() {
 		line := &biz.BusinessProgressLine{}
 		row := &biz.BusinessProgressRow{View: "orders", Line: line, ProductCount: 1}
-		var due sql.NullString
+		var due, originalDue sql.NullString
 		var ordered, shipped, remaining string
 		if err := rows.Scan(&row.ID, &line.OrderID, &line.LineNo, &row.OrderNo, &row.Status, &row.Customer,
-			&row.Product, &row.ProductID, &line.CustomerProductNo, &due, &row.Unit, &ordered, &shipped, &remaining,
+			&row.Product, &row.ProductID, &line.CustomerProductNo, &due, &originalDue,
+			&line.DeliveryDateRequiresReview, &line.DeliveryChangePending, &row.Unit, &ordered, &shipped, &remaining,
 			&row.Active, &row.DeliveryKnown, &line.DeliveryStatus,
 		); err != nil {
 			return err
 		}
 		row.DueDate = progressDate(due.String)
+		line.OriginalDueDate = progressDate(originalDue.String)
 		row.Overdue, row.DueSoon = line.DeliveryStatus == "overdue", line.DeliveryStatus == "due_soon"
 		orderQty, err := decimal.NewFromString(ordered)
 		if err != nil {

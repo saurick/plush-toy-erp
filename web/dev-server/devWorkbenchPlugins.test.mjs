@@ -96,17 +96,24 @@ test('独立工作台开发入口使用独立页面并保留专库 API，ERP 恢
   })
   delete process.env.ERP_VITE_PORT
   const ports = loadDevPorts(path.resolve(import.meta.dirname, '../..'))
+  const htmlEntries = ['workbench.html', 'erp-design-preview.html']
   const local = await workbenchConfig({ command: 'serve', mode: 'development' })
   assert.equal(local.appType, 'custom')
   assert.equal(local.server.port, ports.auxStart + 2)
   assert.equal(local.define['import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT'], ports.auxStart)
-  assert.deepEqual(local.optimizeDeps.entries, ['workbench.html'])
+  assert.deepEqual(local.optimizeDeps.entries, htmlEntries)
   assert.ok(local.plugins.some((plugin) => plugin.name === 'plush-local-workbench-page'))
+  assert.ok(local.plugins.some((plugin) => plugin.name === 'plush-dev-erp-design-preview'))
   assert.ok(local.plugins.some((plugin) => plugin.name === 'plush-dev-product-changes'))
   assert.ok(!local.plugins.some((plugin) => plugin.name === DEV_DATABASE_MIGRATION_RECOVERY_PLUGIN_NAME))
   const build = await workbenchConfig({ command: 'build', mode: 'workbench' })
   assert.equal(build.define['import.meta.env.PLUSH_STANDALONE_WORKBENCH'], true)
+  assert.deepEqual(
+    build.build.rollupOptions.input,
+    htmlEntries.map((entry) => path.resolve(import.meta.dirname, '..', entry)),
+  )
   assert.ok(!build.plugins.some((plugin) => plugin.name === 'plush-local-workbench-page'))
+  assert.ok(!build.plugins.some((plugin) => plugin.name === 'plush-dev-erp-design-preview'))
 })
 
 test('development serve registry is exact with and without a customer, and absent from all builds', async (t) => {

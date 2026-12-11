@@ -9,6 +9,22 @@ description: 实时环境与运行操作（plush-toy-erp），不用于仅核对
 
 只读回答“现在做到哪里、已有证据能证明什么”时切 `$plush-capability-evidence-audit`；本 skill 从实时运行态核验、敏感访问或任何配置、数据、migration、发布、回滚动作开始负责。
 
+<a id="operations-routing"></a>
+
+## Router / 分支路由
+
+<!-- dev-docs:overview -->
+
+| 分支 | 先回答 | 配套全局 skill | 最低证据 |
+| --- | --- | --- | --- |
+| Diagnose | 失败在 browser、API/RPC、usecase、DB/migration、RBAC 还是 config/deploy？ | `$runtime-diagnostics` | 可复现请求、时间窗口、request id、日志/Network、只读状态 |
+| Observe / Error | 内外错误语义、日志字段、trace、脱敏和告警是否一致？ | `$observability-error-governance` | 成功/业务失败/系统失败、错误码同步、用户提示与内部诊断 |
+| Secure / Privacy | 资产、权限、secret、客户资料和审计边界是什么？ | `$security-privacy-governance` | RBAC、secret scan、最小权限、脱敏、访问与回收记录 |
+| Release / Migration | 哪个不可变制品进入哪个 target，DB/config 如何推进？ | `$release-governance` | preflight、commit/image、migration lock、health/ready、smoke |
+| Rollback / Recovery | 回退代码、配置或 migration 的安全点是什么，数据如何恢复？ | `$release-governance` | rollback point、备份、restore drill、对账、恢复后 smoke |
+
+先由本 Skill 固定 plush 真源与 target；表中配套 Skill 仅在当前分支需要其专项步骤时加载，已有充分规则和证据时直接完成。真实跨分支才组合。
+
 ## Truth Routing / 真源路由
 
 - target、模块责任或运行入口不清时，才用 `README.md` 与 `docs/当前真源与交接顺序.md` 定位。
@@ -26,23 +42,9 @@ description: 实时环境与运行操作（plush-toy-erp），不用于仅核对
 - 关键链路保留可检索的 `request_id / trace_id / task_id / domain id`；用户提示使用场景化中文，不透传原始异常。
 - 发布绑定 commit、image、migration、目标环境、health/ready、业务 smoke 和 rollback point。
 - 低配目标机只加载本地或 CI 构建产物，不执行重构建；Atlas 及发布流程遵循项目正式部署文档。
-- 下载资源缓慢或停滞时，先按[来源与代理选择](../../../docs/部署约定.md#下载缓慢时的来源与代理选择--download-routing)比较可信来源、直连与已授权代理的实际吞吐，选择最快且稳定、校验通过的组合，再继续发布。
+- 下载资源缓慢或停滞时，先按[来源与代理选择](../../../docs/engineering/部署约定.md#下载缓慢时的来源与代理选择--download-routing)比较可信来源、直连与已授权代理的实际吞吐，选择最快且稳定、校验通过的组合，再继续发布。
 - `full/strict`、本地 hook、仓库 workflow、历史 release note 都不是当前目标运行态；backup 存在也不等于 restore 已演练。
 - 客户配置运行态必须走 validate / publish / transition check / activate / effective-session readback 的正式链路；不直接改数据库或只改 live config。
-
-<a id="operations-routing"></a>
-
-## Router / 分支路由
-
-| 分支 | 先回答 | 配套全局 skill | 最低证据 |
-| --- | --- | --- | --- |
-| Diagnose | 失败在 browser、API/RPC、usecase、DB/migration、RBAC 还是 config/deploy？ | `$runtime-diagnostics` | 可复现请求、时间窗口、request id、日志/Network、只读状态 |
-| Observe / Error | 内外错误语义、日志字段、trace、脱敏和告警是否一致？ | `$observability-error-governance` | 成功/业务失败/系统失败、错误码同步、用户提示与内部诊断 |
-| Secure / Privacy | 资产、权限、secret、客户资料和审计边界是什么？ | `$security-privacy-governance` | RBAC、secret scan、最小权限、脱敏、访问与回收记录 |
-| Release / Migration | 哪个不可变制品进入哪个 target，DB/config 如何推进？ | `$release-governance` | preflight、commit/image、migration lock、health/ready、smoke |
-| Rollback / Recovery | 回退代码、配置或 migration 的安全点是什么，数据如何恢复？ | `$release-governance` | rollback point、备份、restore drill、对账、恢复后 smoke |
-
-先由本 Skill 固定 plush 真源与 target；表中配套 Skill 仅在当前分支需要其专项步骤时加载，已有充分规则和证据时直接完成。真实跨分支才组合。
 
 <a id="operations-workflow"></a>
 
@@ -203,15 +205,22 @@ flowchart LR
 flowchart LR
   candidate["固定发布<br/>身份"]
   prepare["生成可审<br/>计划"]
-  confirm["复核执行<br/>前条件"]
+  confirm{"复核执行<br/>前条件"}
   execute["通过正式<br/>入口执行"]
   smoke["核对目标<br/>结果"]
+  planout["交付可审<br/>计划"]
+  stop(["记录阻断"])
+  readback(["只读核对<br/>实际状态"])
 
   candidate --> prepare
-  prepare --> confirm
-  confirm --> execute
-  execute --> smoke
-  confirm -->|计划漂移| prepare
+  prepare -->|预检通过且本轮包含实际执行| confirm
+  prepare -->|仅准备计划且预检通过| planout
+  prepare -->|预检阻断| stop
+  confirm -->|计划有效且已授权| execute
+  confirm -->|计划漂移且可重新准备| prepare
+  confirm -->|授权、身份或恢复条件未满足| stop
+  execute -->|执行成功| smoke
+  execute -->|失败或结果未知| readback
 ```
 
 - `candidate` [固定发布身份](#operations-workflow)
@@ -225,7 +234,7 @@ flowchart LR
   - 完成标准：计划完整且检查通过，可核对允许写入的实际内容。
   - 失败处理：入口不支持差异绑定、预检失败或状态未知时停止相关执行，不反复准备或跳过检查。
 - `confirm` [复核执行前条件](#operations-stop)
-  - 前置条件：已有具体计划及相应用户授权。
+  - 前置条件：已有具体计划，当前目标确需执行。
   - 具体操作：执行前再核对目标、候选、配置/基础服务差异和授权；同次 ready 或确认计划必须仍有效，已有未变授权不重复索取。
   - 完成标准：身份与计划未漂移，实际动作仍在明确授权内。
   - 失败处理：差异缺失、无法核实或已变化时暂停写入，重新准备具体候选后按风险确认。
@@ -240,6 +249,22 @@ flowchart LR
   - 完成标准：当前目标真实运行结果可回查，发布与客户验收没有混为一谈。
   - 失败处理：健康、smoke 或对账失败时不得宣布发布完成，保留失败证据和已授权恢复入口。
 
+- `planout` [交付可审计划](#operations-output)
+  - 前置条件：本轮只准备计划，预检通过。
+  - 具体操作：交付计划、候选与目标身份、预检和恢复点回执。
+  - 完成标准：计划可审查，目标执行仍待本轮之后的实际授权和复核。
+  - 失败处理：计划不再适用时保留原因，需执行时按当前目标重新准备。
+- `stop` [记录阻断](#operations-stop)
+  - 前置条件：预检受阻，或执行前的授权、身份或恢复条件未满足。
+  - 具体操作：保存当前计划、已核对的证据和阻断原因，暂停依赖动作。
+  - 完成标准：缺少的条件明确，已完成和未执行的动作均可核对。
+  - 失败处理：入口仍不支持或条件仍缺失时保留现场，取得必要证据后再判断。
+- `readback` [只读核对实际状态](#operations-stop)
+  - 前置条件：动作已发出，失败或尚无法确认实际结果。
+  - 具体操作：先用正式入口读回目标和操作状态，核对已完成的动作，再判断适用的恢复。
+  - 完成标准：实际执行和恢复状态有各自证据，依赖未知状态的写入已暂停。
+  - 失败处理：状态仍未知时保留现场；有新证据和有效计划才恢复依赖动作。
+
 ### 客户配置激活 / config
 
 客户配置沿 validate、publish、transition check、activate、effective-session readback 的正式链路推进。
@@ -250,11 +275,14 @@ flowchart LR
   publish["发布配置<br/>候选"]
   transition["核对激活<br/>过渡"]
   activate["激活并核<br/>对会话"]
+  state["报告配置<br/>当前状态"]
 
-  validate --> publish
-  publish --> transition
-  transition --> activate
-  transition -->|候选不满足| validate
+  validate -->|校验通过且已授权发布| publish
+  validate -->|仅校验或校验受阻| state
+  publish -->|需要并允许推进激活| transition
+  publish -->|仅发布候选或结果待核| state
+  transition -->|过渡通过且已授权激活| activate
+  transition -->|目标或候选无法核验| state
 ```
 
 - `validate` [校验候选配置](#operations-rules)
@@ -277,6 +305,12 @@ flowchart LR
   - 具体操作：通过正式 activate 入口执行，再用 effective-session readback 核对真实会话中的菜单、权限、配置身份与业务结果。
   - 完成标准：目标会话实际使用预期配置，发布与生效证据分开。
   - 失败处理：读回失败或结果不符时按正式恢复链处理，不以本地文件或 UI 刷新代替生效证明。
+
+- `state` [报告配置当前状态](#operations-output)
+  - 前置条件：本次只校验或只发布候选，或下一步的身份、证据或授权未达到条件。
+  - 具体操作：分别记录候选校验、发布 revision、目标有效 revision 和未完成项。发布结果未知时先读回候选身份。
+  - 完成标准：调用方能判断候选是否已发布及目标是否已激活。
+  - 失败处理：目标漂移时暂停依赖写入，重新核对目标、过渡与允许范围。
 
 ### 回滚与恢复 / recovery
 

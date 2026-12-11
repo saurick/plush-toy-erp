@@ -110,19 +110,19 @@ test('RPC sample reruns preserve the old failed operation and separately bind ea
   assert.deepEqual([...readRPCExampleOperationEvidence(root, [first, second, third]).keys()], [firstId, nextId])
 })
 
-test('RPC review compares HEAD and exact index without changing source, refs or the shared index', async (t) => {
+test('RPC review uses server sources from HEAD and checks target outputs without changing refs or index', async (t) => {
   const root = directory(t)
   const table = (type) => `### 订单 \`orders\`\n\n| 方法 | 中文名称 | 用途 |\n| --- | --- | --- |\n| \`list\` | 查询订单 | 当前订单 |\n<!-- type:${type} -->\n`
-  const paths = ['server/internal/biz', 'server/internal/core', 'server/internal/buildinfo', 'server/internal/projectmanuals', 'server/internal/server', 'server/api/jsonrpc', 'docs/product/ui-design', 'web/src/common/consts']
+  const paths = ['server/internal/biz', 'server/internal/core', 'server/internal/buildinfo', 'server/internal/server', 'server/api/jsonrpc']
   for (const folder of paths) write(root, `${folder}/.keep`, '')
+  write(root, 'web/src/.keep', '')
   write(root, 'server/internal/service/snapshot.json', JSON.stringify({ type: 'integer' }))
   write(root, 'server/cmd/public-contracts/testdata/rpc_examples.json', '{}')
   write(root, 'server/docs/api.md', table('integer'))
-  write(root, 'docs/product/ui-design/index.html', '<!-- fixture -->')
-  write(root, 'web/src/dev-workbench/config/rpcInspection.generated.mjs', 'export const fixture = true\n')
   git(root, 'init', '-q')
   git(root, 'add', '.')
   git(root, '-c', 'user.name=Contract Test', '-c', 'user.email=contract@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base')
+  assert.equal(git(root, 'ls-tree', 'HEAD', '--', 'web/src/common/consts'), '')
   write(root, 'server/internal/service/snapshot.json', JSON.stringify({ type: 'string' }))
   git(root, 'add', 'server/internal/service/snapshot.json')
   write(root, 'server/docs/api.md', table('string'))
@@ -130,9 +130,9 @@ test('RPC review compares HEAD and exact index without changing source, refs or 
   const headBefore = git(root, 'rev-parse', 'HEAD')
   const generators = {
     loadCatalog: (source) => ({ rpc: { orders: { LIST: 'list' } }, rpcCalls: { orders: { list: { dataType: 'object', parameters: [], response: [{ name: 'result.data.total', type: JSON.parse(fs.readFileSync(path.join(source, 'server/internal/service/snapshot.json'))).type }], example: { basis: 'backend-wire-shape' } } } }, rpcInspection: {} }),
-    renderCatalog: (catalog) => catalog.rpcCalls.orders.list.response[0].type,
+    renderRPCOutputs: (catalog) => catalog.rpcCalls.orders.list.response[0].type,
     syncOutputs: (type, { repositoryRoot }) => { if (!fs.readFileSync(path.join(repositoryRoot, 'server/docs/api.md'), 'utf8').includes(`type:${type}`)) throw new Error('staged generated document mismatch') },
-    syncTaskDesignCatalog: () => {}, syncRPCDocumentation: () => {},
+    syncRPCDocumentation: () => {},
   }
   const report = await createRPCContractReview(root, { generators, readIdentity: async () => IDENTITY })
   assert.equal(report.changes[0].fields[0].path, 'response.result.data.total.type')

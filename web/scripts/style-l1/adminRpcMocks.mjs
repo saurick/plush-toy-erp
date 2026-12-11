@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 import { normalizeERPAccountAppearance } from '../../src/common/theme/erpAppearance.mjs'
 
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
@@ -12,10 +11,7 @@ import { installSystemRpcMocks } from './systemRpcMocks.mjs'
 import { installAttachmentRpcMocks } from './attachmentRpcMocks.mjs'
 import { styleRpcResult, unsupportedRpcMethod } from './rpcMockResult.mjs'
 
-const mockPdfBuffer = Buffer.from(
-  '%PDF-1.4\n%plush-style-l1\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n',
-  'utf8'
-)
+const mockPdf = '%PDF-1.4\n%plush-style-l1\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n'
 
 const mockMenuPermissionRequirements = Object.freeze({
   'global-dashboard': ['erp.workbench.read'],
@@ -112,6 +108,8 @@ export async function installAdminRpcMocks(
     approvalSettingsMode = 'configured',
     legalNoticeAcknowledged = true,
     productionOrderReleased = false,
+    productImageBase64,
+    readUnits,
   } = {}
 ) {
   const nowUnix = () => Math.floor(Date.now() / 1000)
@@ -628,20 +626,21 @@ export async function installAdminRpcMocks(
     mockPermissions,
     nowUnix,
     baseURL,
-    mockPdfBuffer,
+    mockPdf,
     resolveDelayFromReferer,
     createMockAdminToken,
     workflowTaskFixtures,
     workflowProcessContextFixtures,
     legalNoticeAcknowledged,
     productionOrderReleased,
+    readUnits,
   }
 
   await installSystemRpcMocks(page, mockContext)
   await installMasterDataRpcMocks(page, mockContext)
   await installOrderRpcMocks(page, mockContext)
-  await installFactRpcMocks(page, mockContext)
-  await installAttachmentRpcMocks(page, mockContext)
+  const workflowTasks = await installFactRpcMocks(page, mockContext)
+  await installAttachmentRpcMocks(page, mockContext, productImageBase64)
 
   const approvalCatalog = {
     sales_order: { label: '销售订单审批', domain: '销售' },
@@ -1014,6 +1013,7 @@ export async function installAdminRpcMocks(
       }),
     })
   })
+  return workflowTasks
 }
 
 export async function installAdminAuthExpiredRpcMocks(page) {

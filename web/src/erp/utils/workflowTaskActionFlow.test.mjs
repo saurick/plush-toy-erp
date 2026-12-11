@@ -3,7 +3,6 @@ import test from 'node:test'
 import {
   getWorkflowTaskActionStepAvailability,
   isWorkflowTaskActionReady,
-  moveWorkflowTaskActionStep,
   orderWorkflowTaskActions,
   workflowTaskCollaborationModes,
   workflowTaskHandlingModes,
@@ -11,6 +10,7 @@ import {
   resolveWorkflowTaskActionInitialStep,
   resolveWorkflowTaskActionStep,
 } from './workflowTaskActionFlow.mjs'
+import { getWorkflowTaskReceiptOutcome, WORKFLOW_TASK_RECEIPT_OUTCOMES } from './workflowTaskReceipt.mjs'
 
 test('secondary collaboration keeps only authorized ancillary commands without completing business work', () => {
   assert.deepEqual(workflowTaskCollaborationModes(['complete', 'urge', 'assign', 'urge', 'unknown']), ['assign'])
@@ -103,14 +103,17 @@ test('confirmation requires an allowed action and any required reason', () => {
 
 test('receipt stays locked until an outcome exists, and finished tasks retain all steps', () => {
   assert.deepEqual(getWorkflowTaskActionStepAvailability(), { context: true, action: true, confirm: false })
-  assert.equal(getWorkflowTaskActionStepAvailability({ hasReceipt: true }).confirm, true)
-  const availability = getWorkflowTaskActionStepAvailability({ isTerminal: true })
-  assert.deepEqual(availability, { context: true, action: true, confirm: true })
-  for (const requestedStep of ['context', 'action', 'confirm']) {
-    assert.equal(resolveWorkflowTaskActionStep({ requestedStep, availability }), requestedStep)
+  const task = { id: 9, task_status_key: 'ready' }
+  assert.equal(getWorkflowTaskReceiptOutcome({ task }), null)
+  assert.equal(getWorkflowTaskReceiptOutcome({ task: { ...task, task_status_key: 'done' } }), 'recorded')
+  assert.equal(getWorkflowTaskReceiptOutcome({ task, businessResultReady: true }), 'confirmed')
+  for (const status of Object.values(WORKFLOW_TASK_RECEIPT_OUTCOMES)) {
+    const receiptOutcome = getWorkflowTaskReceiptOutcome({ task, receipt: { status } })
+    assert.equal(receiptOutcome, status)
+    const availability = getWorkflowTaskActionStepAvailability({ receiptOutcome })
+    assert.deepEqual(availability, { context: true, action: true, confirm: true })
+    assert.equal(resolveWorkflowTaskActionStep({ requestedStep: 'confirm', availability }), 'confirm')
   }
-  assert.equal(moveWorkflowTaskActionStep({ currentStep: 'confirm', direction: -1, availability }), 'action')
-  assert.equal(moveWorkflowTaskActionStep({ currentStep: 'context', direction: -1, availability }), 'confirm')
 })
 
 test('primary choices never absorb generic task coordination on either device', () => {

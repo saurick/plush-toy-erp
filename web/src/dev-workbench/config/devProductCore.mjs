@@ -184,12 +184,13 @@ export function normalizeProductCoreMembership(value = '') {
 
 export function filterProductCoreCapabilities(
   capabilities = [],
-  { membership = DEV_PRODUCT_CORE_MEMBERSHIP_ALL, keyword = '' } = {}
+  { membership = DEV_PRODUCT_CORE_MEMBERSHIP_ALL, status = '', keyword = '' } = {}
 ) {
   const normalizedMembership = normalizeProductCoreMembership(membership)
   const normalizedKeyword = normalizeText(keyword).toLowerCase()
 
   return capabilities.filter((capability) => {
+    if (status && capability.status !== status) return false
     if (
       normalizedMembership !== DEV_PRODUCT_CORE_MEMBERSHIP_ALL &&
       capability.membershipKey !== normalizedMembership

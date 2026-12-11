@@ -85,8 +85,8 @@ const quantitativeBoundaryRules = new Set([
 ])
 
 const ARCHITECTURE_REF = 'docs/architecture/业务链与运行轨迹边界.md'
-const WORKFLOW_MAP_REF = 'docs/workflow/业务与协同流程地图.md'
-const PRODUCT_FLOW_REF = 'docs/product/业务主链路数据流向与字段来源规则.md'
+const WORKFLOW_MAP_REF = 'docs/business/workflow/业务与协同流程地图.md'
+const PRODUCT_FLOW_REF = 'docs/business/业务主链路数据流向与字段来源规则.md'
 const PROCESS_CONTRACT_REF = 'server/internal/biz/customer_process_contracts.go'
 const PROCESS_RUNTIME_REF = 'server/internal/biz/process_runtime.go'
 
@@ -1071,6 +1071,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         {
           action: 'OperationalFactUsecase.CreateFinanceCreditNote',
           condition: '红冲后剩余未结金额为零',
+          readingLabel: '余额为零',
           factBoundary: 'credit_note_and_fact_balance',
           sourceRefs: ['server/internal/biz/finance_payment.go'],
         }
@@ -1108,6 +1109,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         {
           action: 'OperationalFactUsecase.CreateFinanceCreditNote',
           condition: '红冲后剩余未结金额大于零',
+          readingLabel: '仍有未结余额',
           factBoundary: 'finance_fact_remains_posted',
           sourceRefs: [
             'server/internal/data/operational_fact_finance_payment_repo.go',

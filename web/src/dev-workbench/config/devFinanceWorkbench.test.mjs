@@ -48,6 +48,13 @@ test('财务概览引用正式链路，采购已记账差额必须由财务显�
     /撤销足额核销记录/
   )
   assert.equal(purchaseFinanceScenario('posted', 'return').steps[2][2], '未核销余额足够')
+  assert.deepEqual(
+    [true, false].map((balanceSufficient) => {
+      const { steps } = purchaseFinanceScenario('posted', 'return', { balanceSufficient })
+      return [steps[2][2], steps[3][0]]
+    }),
+    [['未核销余额足够', '财务确认调减'], ['未核销余额不足', '先撤销足额核销']]
+  )
   assert.match(purchaseFinanceScenario('posted', 'increase').title, /重新打开/)
   assert.equal(purchaseFinanceScenario('posted', 'increase').steps[2][2], '本次差额尚未确认')
   for (const [stage, change, expected] of [
@@ -81,11 +88,18 @@ test('中国自然月示例覆盖月初、跨年、闰年及非法日期，不�
     ['2026-02-30', 30],
     ['2026-13-01', 30],
     ['', 1],
-    ['2026-10-01', 0],
     ['2026-10-01', 1.5],
+    ['2026-10-01', -1],
+    ['2026-10-01', ''],
+    ['2026-10-01', null],
+    ['9999-12-01', 1],
   ]) {
     assert.equal(illustrateChinaMonthEnd(date, days), null)
   }
+  assert.deepEqual(illustrateChinaMonthEnd('2026-10-01', 0), {
+    monthEnd: null,
+    dueDate: '2026-10-01',
+  })
 })
 
 test('财务读取区分空页和错误数据，并拒绝跨账款、跨原款混入', () => {

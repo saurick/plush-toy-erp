@@ -11,7 +11,6 @@ import FilterChip from '@/common/components/navigation/FilterChip'
 import MobileTaskListContent from '../../erp/mobile/components/MobileTaskListContent.jsx'
 import WorkflowTaskCard from '../../erp/components/workflow/WorkflowTaskCard.jsx'
 import WorkflowTaskIdentity from '../../erp/components/workflow/WorkflowTaskIdentity.jsx'
-import { UI_DESIGN_MOBILE_STATES } from '../config/devUIDesign.mjs'
 import '../../erp/mobile/mobileRoleTasks.css'
 import '../styles/dev-ui-controls.css'
 import '../styles/dev-ui-page-states.css'
@@ -36,6 +35,17 @@ const DESKTOP_STATES = [
   { key: 'route-loading', label: '切页等待' },
   { key: 'data', label: '正常' },
   { key: 'error', label: '读取失败' },
+]
+
+const MOBILE_STATES = [
+  { key: 'loading', label: '首次加载' },
+  { key: 'switching', label: '切换栏目' },
+  { key: 'refreshing', label: '刷新已有内容' },
+  { key: 'data', label: '正常' },
+  { key: 'empty', label: '尚无记录' },
+  { key: 'filtered', label: '筛选无结果' },
+  { key: 'error', label: '首次读取失败' },
+  { key: 'refresh-error', label: '刷新失败' },
 ]
 
 const STATE_HELP = {
@@ -243,7 +253,7 @@ export default function DevUIPageStateExamples({ annotate, usageExample } = {}) 
     }[usageExample] || 'loading')
     setAttentionOnly(usageExample === 'page-empty')
   }, [usageExample])
-  const states = device === 'mobile' ? UI_DESIGN_MOBILE_STATES : DESKTOP_STATES
+  const states = device === 'mobile' ? MOBILE_STATES : DESKTOP_STATES
   const options = [
     { value: 'mobile', label: '手机任务' },
     { value: 'desktop', label: '电脑切页' },

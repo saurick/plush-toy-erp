@@ -1,5 +1,4 @@
 import { assertCompactSettingsModal } from './compactSettingsAssertions.mjs'
-import { chooseSelectOption, readSelectValue } from './selectControlActions.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 
 export function createBOMRevisionScenarios({ assert, customerRuntimeEffectiveSession, assertNoHorizontalOverflow, outputDir, path }) {
@@ -195,68 +194,5 @@ export function createBOMRevisionScenarios({ assert, customerRuntimeEffectiveSes
       },
     }
   })
-  return [...scenarios, {
-    name: 'dev-ui-bom-revision',
-    path: '/__dev/ui-design',
-    viewport: { width: 1920, height: 1080 },
-    deviceScaleFactor: 2,
-    verify: async (page) => {
-      await page.getByRole('button', { name: /全屏预览/u }).click()
-      const frame = page.frameLocator('iframe[title="ERP 最新可交互设计"]')
-      await frame.locator('.nav-item[data-page="engineering-hub"]').click()
-      const toolbar = frame.locator('.business-record-actions').first()
-      const edit = toolbar.locator('[data-operation="edit"]')
-      const select = async (id) => {
-        const selectedIDs = await frame.locator('.table-wrap [data-action="select-row"]:checked').evaluateAll((nodes) => nodes.map((node) => node.dataset.id))
-        for (const selectedID of selectedIDs) await frame.locator(`.table-wrap [data-action="select-row"][data-id="${selectedID}"]`).uncheck()
-        await frame.locator(`.table-wrap [data-action="select-row"][data-id="${id}"]`).check()
-      }
-      const confirm = () => frame.locator('[data-action="business-record-confirm"]').click()
-      const save = () => frame.locator('[data-action="save-form"]').click()
-      const enable = async () => {
-        await frame.locator('.form-foot').getByRole('button', { name: '启用此版本', exact: true }).click()
-        await confirm()
-        await frame.getByRole('dialog', { name: 'BOM详情', exact: true }).locator('.modal-head').getByText('已启用 · 只读', { exact: true }).waitFor()
-        assert.equal(await frame.locator('.form-view').count(), 0, '启用后退出草稿编辑页')
-        await frame.getByRole('button', { name: '返回原视图', exact: true }).click()
-      }
-      await select('bom-5')
-      assert.equal(await edit.innerText(), '查看草稿（2）')
-      await edit.click()
-      const dialog = frame.getByRole('dialog', { name: /^(选择要编辑的 BOM 草稿|创建 BOM 修订草稿)$/u })
-      assert.equal(await dialog.locator('#business-draft option').count(), 3, '同产品多个草稿供明确选择')
-      await chooseSelectOption(dialog.locator('#business-draft'), 'bom-13')
-      await confirm()
-      await frame.locator('[data-form-field="usage-0"]').fill('1.26')
-      await save()
-      await enable()
-      await edit.click()
-      assert.equal(await readSelectValue(dialog.locator('#business-draft')), 'bom-1', '只有一个草稿时预选该版本')
-      await confirm()
-      assert.equal(await frame.locator('[data-form-field="bom-version"]').getAttribute('readonly'), '')
-      await frame.locator('[data-form-field="usage-0"]').fill('2.5')
-      await save()
-      await enable()
-      assert.equal(await edit.innerText(), '创建修订草稿')
-      await edit.click()
-      await dialog.getByText(/自动填写版本号/u).waitFor()
-      await page.screenshot({ path: path.join(outputDir, 'bom-revision-prototype-4k.png'), animations: 'disabled' })
-      await confirm()
-      assert.equal(await frame.locator('[data-form-field="bom-version"]').inputValue(), 'V4')
-      assert.equal(await frame.locator('[data-form-field="usage-0"]').inputValue(), '2.5', '新版本带入原材料用量')
-      await frame.locator('[data-form-field="usage-0"]').fill('3.25')
-      await save()
-      await frame.locator('[data-action="back-list"]').click()
-      assert.equal(await frame.locator('tr[data-row="bom-1"] .cell-status').innerText(), '当前生效', '保存草稿不替换原版本')
-      await select('bom-1')
-      await edit.click()
-      await confirm()
-      assert.equal(await frame.locator('[data-form-field="bom-version"]').inputValue(), 'V4')
-      assert.equal(await frame.locator('[data-form-field="usage-0"]').inputValue(), '3.25', '再次修改继续已有草稿')
-      await save()
-      await enable()
-      assert.equal(await frame.locator('tr[data-row="bom-1"] .cell-status').innerText(), '历史版本')
-      assert.equal(await frame.locator('tr[data-row^="bom-revision-"]').count(), 1, '继续修改不重复创建版本')
-    },
-  }]
+  return [...scenarios]
 }

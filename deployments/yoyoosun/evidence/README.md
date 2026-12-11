@@ -4,12 +4,37 @@
 
 新发布证据使用唯一合同 `plush.release-evidence/v1`。既有目录未声明该字段时保留为 `legacy` 历史记录，不用当前门禁追补；重新发布应创建新日期目录。
 
+<!-- dev-docs:overview -->
+
 | profile | 用途 | 额外要求 |
 | --- | --- | --- |
 | `base-release` | 普通代码发布与客户配置激活前底线 | 运行身份、health / ready、镜像、迁移状态、当前备份、基础 smoke 和回滚方案；迁移或恢复流程变更时追加演练 |
 | `customer-trial-acceptance` | 客户试用或交付前验收 | 恢复与回滚演练、客户签收、凭据轮换、岗位登录、SMS、PDF 和客户配置读回 |
 
 生产 `production-133` 使用 `base-release`；客户岗位验收另绑定同一固定版本记录，不调用固定测试凭据轮换。`customer-trial-acceptance` 仅适用于 demo/test；生产提交该 profile 会在生成或读取凭据前被拒绝。
+
+<a id="legacy-target-records"></a>
+
+## 既有发布与恢复回执
+
+以下记录绑定当时的执行范围。核对当前环境时，从[操作回执](../../../scripts/deploy/README.md#operation-真源)和客户交付矩阵按目标与版本查找。
+
+| 日期与事项 | 原始入口与证据范围 |
+| --- | --- |
+| 2026-06-08 业务事实 | 早期目标发布回执记录运行检查及迁移 `20260608134530`。该次记录缺明确的迁移前备份回执。 |
+| 2026-06-09 岗位任务、行业模板与私有化客户包 | 三份分别绑定当日目标和制品的技术发布回执。岗位试用中的写入用模拟数据。 |
+| 早期试用和业务事实验收步骤 | 模拟试用结果与当时的执行手册。客户签收须按交付矩阵另取受控回执。 |
+| 2026-10-09 至 2026-11-04 固定版本发布与恢复 | 操作终态查正式 operation store。2026-10-17 的逐次发布与恢复记录保留在下方 Git 快照；2026-11-04 的 demo/test 发布绑定 `2026.11.04-1 / 060260219`，独立工作台的同轮部署只证明该版本。 |
+
+在完整仓库可用以下命令读取早期客户记录索引、目标发布过程和原交接。
+
+```bash
+git show ceda561cc4349208665c8fd07f646e7045bb1e64:docs/archive/customer-evidence/yoyoosun/README.md
+git show ceda561cc4349208665c8fd07f646e7045bb1e64:docs/archive/progress-2026-10-22-release-history.md
+git show ceda561cc4349208665c8fd07f646e7045bb1e64:progress.md
+```
+
+第一条列出六份原路径。用同一提交和对应原路径读取正文。GitLab 平台升级与异机副本的历史恢复另见 [GitLab 运维](../../../server/deploy/gitlab/README.md#gitlab-maintenance-receipts)。
 
 ## 可以记录
 

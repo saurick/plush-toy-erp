@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
-import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
+import { getWorkflowTaskReceiptOutcome, WORKFLOW_TASK_RECEIPT_OUTCOMES } from '../../utils/workflowTaskReceipt.mjs'
 import { retainWorkflowTaskIdentity } from '../../utils/workflowTaskIdentity.mjs'
 import { workflowTaskActionRequiresReason } from '../../utils/workflowTaskActionContract.mjs'
 
@@ -240,7 +240,7 @@ module.exports = { useMobileRoleTaskActions }`,
         '../../utils/workflowTaskActionSubmitGuard.mjs': {
           verifyWorkflowTaskActionAccessBeforeSubmit,
         },
-        '../../utils/workflowTaskLifecycle.mjs': { isTerminalWorkflowTask },
+        '../../utils/workflowTaskReceipt.mjs': { getWorkflowTaskReceiptOutcome, WORKFLOW_TASK_RECEIPT_OUTCOMES },
         '../../utils/workflowTaskIdentity.mjs': { retainWorkflowTaskIdentity },
         '../../utils/workflowTaskMutation.mjs': {
           createTaskMutationAttemptStore,

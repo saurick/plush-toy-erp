@@ -1,5 +1,8 @@
-import { Alert, Tag, Typography } from 'antd'
+import { Alert, Space, Tag, Typography } from 'antd'
+import { Link, useSearchParams } from 'react-router-dom'
 import { MermaidDiagram } from '@/common/components/diagram/MermaidDiagram.jsx'
+import { buildDevCustomerScopedRoute, resolveDevCustomerScope } from '../../../config/devCustomerScope.mjs'
+import { DEV_DATABASE_MIGRATION_ROUTE, DEV_DRILL_RECOVERY_ROUTE, DEV_TESTING_ROUTE, DEV_VERSION_CENTER_ROUTE } from '../../../config/devRoutes.mjs'
 import {
   DEV_DELIVERY_TARGETS,
   DEV_VERSION_CENTER_HISTORY_FILTER_ALL,
@@ -55,18 +58,20 @@ export const GIT_INDEX_LOCK_RECOVERY_FLOW = `flowchart LR
   B -->|否| C["按精确文件或 hunk 写入 index<br/>启用 PID 旁车"]
   B -->|是| D["只读检查 HEAD、当前 index、锁与 PID 旁车"]
   D --> E{"有活动 owner、仓库 Git 进程<br/>或打开句柄吗"}
-  E -->|有| F["保留现场<br/>只停止 Git 动作"]
+  E activeOwner@-.->|"有"| F(["保留现场<br/>只停止 Git 动作"])
   E -->|没有| G{"现场复核稳定<br/>当前 index 可解析吗"}
-  G -->|否| F
+  G invalidIndex@-.->|"否"| F
   G -->|是| H["识别候选：空、相同、不同或损坏"]
   H --> I["备份当前 index<br/>同盘隔离锁与 PID 旁车<br/>写入恢复回执"]
   I --> J{"HEAD 与当前 index<br/>读回未变吗"}
-  J -->|否| F
+  J changedIndex@-.->|"否"| F
   J -->|是| K{"候选不同或损坏吗"}
   K -->|是| L["复核隔离候选<br/>与本任务精确暂存范围"]
   K -->|否| C
   L --> C
-  C --> M["继续原授权的暂存、提交与推送"]`
+  C --> M["继续原授权的暂存、提交与推送"]
+  class F diagramBranchTerminal
+  class activeOwner,invalidIndex,changedIndex diagramWarningWire`
 
 export const AUTOMATION_EXECUTION_HANDOFF_FLOW = `flowchart LR
   A["等待其他项目会话结束"] --> B["心跳每 10 分钟只读重查会话与后台 writer"]
@@ -74,11 +79,13 @@ export const AUTOMATION_EXECUTION_HANDOFF_FLOW = `flowchart LR
   C -->|否| B
   C -->|是| D["先删除本次等待心跳"]
   D --> E{"删除结果已读回为 deleted？"}
-  E -->|否| F["停止执行阶段<br/>报告自动化生命周期阻塞"]
+  E blocked@-.->|"否"| F(["停止执行阶段<br/>报告自动化生命周期阻塞"])
   E -->|是| G["同一次续办进入实现、验证、造数与部署"]
   G --> H["执行期间不重建同目的心跳"]
   H --> I["完成后报告结果"]
-  I --> J["只有用户再次要求等待<br/>才创建新的心跳"]`
+  I --> J["只有用户再次要求等待<br/>才创建新的心跳"]
+  class F diagramBranchTerminal
+  class blocked diagramWarningWire`
 
 export function upsertOperation(operations, operation) {
   const currentOperations = Array.isArray(operations) ? operations : []
@@ -200,6 +207,9 @@ export const MANUAL_TAKEOVER_STEPS = [
 ]
 
 export function ManualTakeoverGuide() {
+  const [search] = useSearchParams()
+  const scope = resolveDevCustomerScope(search)
+  const scoped = (route) => scope.status === 'ready' ? buildDevCustomerScopedRoute(route, scope.customerKey) : route
   return (
     <div className="erp-dev-version-takeover-guide">
       <Alert
@@ -302,6 +312,13 @@ export function ManualTakeoverGuide() {
         <Title level={2} id="dev-version-takeover-steps-title">
           手动操作顺序
         </Title>
+        <Space wrap role="navigation" aria-label="发布顺序相关入口">
+          <Link to={scoped(DEV_VERSION_CENTER_ROUTE)}>版本与部署</Link>
+          <Link to={scoped(`${DEV_VERSION_CENTER_ROUTE}?view=overview`)}>发布核验</Link>
+          <Link to={DEV_DATABASE_MIGRATION_ROUTE}>数据迁移</Link>
+          <Link to={`${DEV_TESTING_ROUTE}?view=server&section=targets`}>环境核验</Link>
+          <Link to={scoped(DEV_DRILL_RECOVERY_ROUTE)}>安全与恢复</Link>
+        </Space>
         <ol className="erp-dev-version-takeover-steps">
           {MANUAL_TAKEOVER_STEPS.map((step, index) => (
             <li key={step.title}>

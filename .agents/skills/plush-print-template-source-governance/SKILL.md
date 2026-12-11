@@ -3,9 +3,25 @@ name: plush-print-template-source-governance
 description: 项目打印模板源治理（plush-toy-erp）。Use to interpret customer print sources or change plush template fields, layout, editing, and PDF fidelity; ordinary page shells use page governance.
 ---
 
-# Plush Print Template Source Governance
+<a id="plush-print-template-source-governance"></a>
+
+# 打印模板真源治理 / Plush Print Template Source Governance
 
 从当前任务的 checkout / Worktree 内用 `git rev-parse --show-toplevel` 核对仓库根；下文命令以该根目录为工作目录，仓库内引用也相对它解析。
+
+<a id="print-routing"></a>
+
+## Select the Relevant Detail
+
+<!-- dev-docs:overview -->
+
+| 当前任务 | 必要读取 |
+| --- | --- |
+| 引入、替换源文件，判断版本、重复区域、噪点或图片锚点 | [Source Analysis](references/source-analysis.md) |
+| 修改模板字段、布局、编辑、图片、分页或 PDF，或执行打印窗口交互验收 | [Template Runtime](references/template-runtime.md) |
+| 只改说明或技能本身 | [项目 validator 与维护检查](../README.md#skill-validation)及本次触达的文档检查 |
+
+仅加载命中的分支。局部模板修订可复用未变化的源版本证据；源基准或字段 / 版式解释受影响时才重新解析客户原件。模板内编辑属于当前技能；触达共享页面壳或普通业务页面时才补 `$plush-page-design-governance`，字段真源、API、RBAC 或业务事实变化使用 `$plush-domain-boundary-governance`。按 `$plush-test-governance` 选择验证及高成本授权。
 
 本技能负责本项目的源文件识别、纸面编辑和 PDF / print 保真。直接使用本项目规则，不预先加载内容等价的通用打印技能。
 
@@ -15,7 +31,7 @@ description: 项目打印模板源治理（plush-toy-erp）。Use to interpret c
 
 - 范围、模板职责或入口不清时，用 `README.md` 与 `docs/当前真源与交接顺序.md` 定位。
 - 修改模板 runtime 时读 `web/README.md`、打印模板字段与编辑行为清单、打印模板实现原理以及相关代码和测试。
-- `docs/product/ui-design/README.md`；涉及 UI 交互时再读交互设计说明中的打印合同
+- `docs/design/ui-design/README.md`；涉及 UI 交互时再读交互设计说明中的打印合同
 - `scripts/import/README.md` 和 `scripts/import/customerSourceManifestCheck.mjs`；涉及客户原件时，由客户 Private 仓库显式传入 `<private-root>/manifests/source-manifest.json` 与 `<private-root>/sources`，不在 Product Core 猜测路径
 - `config/customers/<customer-key>/README.md`；涉及 runtime samples、extracted image assets 或 `printTemplateDefaults` 时必读
 
@@ -33,18 +49,6 @@ description: 项目打印模板源治理（plush-toy-erp）。Use to interpret c
 - 正式模板变化时维护本项目覆盖矩阵：template key、source version、field requirements、mapper、renderer、PDF module gate、图片槽、browser / PDF checks 和盲区；以当前代码、正式 docs 和测试核对。
 - Runtime limits 是正确性的一部分。复用现有 engineering row / image limits 和 server PDF payload / concurrency / timeout；如果新增 row / image / vector 路径，要补上对应 bound 或说明为什么现有 bound 足够。
 - 职业任务文案是打印模板交付的一部分：模板标题、按钮、导出/PDF、帮助提示和正式打印件要使用岗位能理解的任务、影响和下一步；不要把 `mapper`、`snapshot`、`DOM`、`payload`、`source noise` 等开发术语直接暴露给业务用户。
-
-<a id="print-routing"></a>
-
-## Select the Relevant Detail
-
-| 当前任务 | 必要读取 |
-| --- | --- |
-| 引入、替换源文件，判断版本、重复区域、噪点或图片锚点 | [Source Analysis](references/source-analysis.md) |
-| 修改模板字段、布局、编辑、图片、分页或 PDF，或执行打印窗口交互验收 | [Template Runtime](references/template-runtime.md) |
-| 只改说明或技能本身 | [项目 validator 与维护检查](../README.md#skill-validation)及本次触达的文档检查 |
-
-仅加载命中的分支。局部模板修订可复用未变化的源版本证据；源基准或字段 / 版式解释受影响时才重新解析客户原件。模板内编辑属于当前技能；触达共享页面壳或普通业务页面时才补 `$plush-page-design-governance`，字段真源、API、RBAC 或业务事实变化使用 `$plush-domain-boundary-governance`。按 `$plush-test-governance` 选择验证及高成本授权。
 
 <a id="print-workflow"></a>
 
@@ -110,7 +114,8 @@ flowchart LR
   draft["验证草稿<br/>恢复"]
 
   reuse --> edit
-  edit --> images
+  edit -->|图片、重复行或分页受影响| images
+  edit -->|仅编辑行为受影响| draft
   images --> draft
   draft -->|发现交互缺陷| edit
 ```
@@ -148,7 +153,8 @@ flowchart LR
   close["清理并交<br/>付证据"]
 
   windows --> browser
-  browser --> output
+  browser -->|涉及 PDF 或实际纸面输出| output
+  browser -->|只核对编辑交互| close
   output --> close
   browser -->|完成修复后复验| browser
 ```
@@ -164,12 +170,12 @@ flowchart LR
   - 完成标准：操作、几何、图片与恢复满足合同，证据对应具体问题状态。
   - 失败处理：真实遮挡、缺字或错图需修并复验；抗锯齿、压缩与微小 subpixel 噪点不升级为业务规则。
 - `output` [核对实际输出](#print-boundaries)
-  - 前置条件：本次影响 PDF、打印或正式模板覆盖。
+  - 前置条件：本次影响 PDF、打印、正式模板覆盖或用户明确要求实际输出验收。
   - 具体操作：核对实际 PDF/print 的分页、图片、字段、页尾与岗位文案，并同步模板覆盖矩阵、模块门禁、文档和测试。
   - 完成标准：纸面结果与当前草稿及源基线一致，浏览器通过没有替代实际输出证据。
   - 失败处理：输出失败或未检查时保留明确盲区；不以截图数量或本地单测代替打印验收。
 - `close` [清理并交付证据](#print-workflow)
   - 前置条件：本轮窗口验证完成或被中断。
-  - 具体操作：先关闭本轮 PDF 子窗口，再关闭本轮打印窗口并核对消失；保留用户指定页面，报告来源、实际验证和剩余风险。
+  - 具体操作：本轮若打开了 PDF 子窗口先关闭它，再关闭本轮创建的打印窗口并读回。保留用户指定页面，报告实际验证和剩余风险。
   - 完成标准：临时窗口已按句柄核清，客户资料仍受控，完成与未验证分开。
   - 失败处理：归属或关闭状态不明时保留现场并说明，不能用标签列表为空宣称原生窗口已清理。

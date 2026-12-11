@@ -78,7 +78,7 @@ test('task board alone injects the controlled assignment action into the shared 
 test('desktop task board preserves the drawer decision and refuses to invent approval payloads', () => {
   assert.match(
     source,
-    /submitTaskAction = async \(\{ processDecision = null \} = \{\}\)/u
+    /submitTaskAction = async \(\{ processDecision = null, retryReceipt = null \} = \{\}\)/u
   )
   assert.match(source, /buildDesktopWorkflowTaskActionParams/u)
   assert.match(source, /processDecision,/u)

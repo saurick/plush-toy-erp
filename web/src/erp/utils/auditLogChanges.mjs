@@ -1,4 +1,6 @@
-import { getRoleDisplayName } from './roleKeys.mjs'
+import { formatAdminIdentity } from './adminIdentity.mjs'
+import { getRoleDisplayName, normalizeRoleKey } from './roleKeys.mjs'
+import { positiveID } from './sourceDocumentValues.mjs'
 
 const fieldLabelMap = {
   account_status: '账号状态',
@@ -106,6 +108,38 @@ function compactValue(value, key) {
 
 function getAuditFieldLabel(key) {
   return fieldLabelMap[key] || '字段变更'
+}
+
+export function getProcessInitiationEvidence(payload = {}) {
+  const { actor, target } = payload
+  const actorID = positiveID(actor?.id)
+  const name = formatAdminIdentity(actor, { fallback: '', includeUsername: false })
+  const account = actorID ? `账号 #${actorID}` : ''
+  const roleKey = normalizeRoleKey(actor?.role_key)
+  const role = roleKey === 'admin' ? '管理员' : getRoleDisplayName(roleKey, roleKey)
+  const processID = target?.type === 'process_instance' ? positiveID(target.id) : 0
+  return {
+    actor: name && account ? `${name}（${account}）` : name || account || '未记录',
+    role: role || '未记录',
+    processID,
+    instance: processID ? `流程实例 #${processID}` : '未记录',
+  }
+}
+
+export function getApprovalSettingsVersionEvidence(payload = {}) {
+  const { after, target } = payload
+  const previous = after?.previous_active_revision
+  const before = typeof previous === 'string' ? previous.trim() : ''
+  const key = typeof target?.key === 'string' ? target.key.trim() : ''
+  const separator = key.indexOf('/')
+  // The audit target identifies the revision that this event made active.
+  const activated = target?.type === 'customer_config_revision' && separator > 0
+    ? key.slice(separator + 1).trim()
+    : ''
+  return {
+    before: before || '未记录',
+    after: activated || '未记录',
+  }
 }
 
 export function getAuditChanges(payload = {}) {

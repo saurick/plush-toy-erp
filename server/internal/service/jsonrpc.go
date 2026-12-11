@@ -7,7 +7,6 @@ import (
 	v1 "server/api/jsonrpc/v1"
 	"server/internal/biz"
 	"server/internal/conf"
-	"server/internal/projectmanuals"
 	pkglogger "server/pkg/logger"
 
 	"github.com/go-kratos/kratos/v2/log"
@@ -44,7 +43,6 @@ func NewJsonrpcService(
 	adminReader biz.AdminAccountReader,
 	businessProgressUC *biz.BusinessProgressUsecase,
 	businessStatisticsUC *biz.BusinessStatisticsUsecase,
-	helpContentRepo biz.HelpContentRepo,
 	partnerReadUC *biz.PartnerReadUsecase,
 ) *JsonrpcService {
 	service := &JsonrpcService{
@@ -75,7 +73,6 @@ func NewJsonrpcService(
 	service.dispatcher.businessProgressUC = businessProgressUC
 	service.dispatcher.partnerUC = partnerReadUC
 	service.dispatcher.businessStatisticsUC = businessStatisticsUC
-	service.dispatcher.helpContentUC = biz.NewHelpContentUsecase(helpContentRepo, projectmanuals.NewCatalog())
 	return service
 }
 

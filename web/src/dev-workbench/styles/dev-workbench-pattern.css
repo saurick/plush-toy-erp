@@ -63,15 +63,16 @@
 .erp-workbench-section {
   display: grid;
   align-content: start;
-  gap: 8px;
+  gap: var(--erp-workbench-section-gap, 8px);
   min-width: 0;
-  padding: 10px 12px;
+  padding: var(--erp-workbench-section-padding, 10px 12px);
   border: 1px solid var(--erp-border);
   border-radius: 10px;
   background: var(--erp-surface-bg);
 }
 
 .erp-workbench-section--flat {
+  gap: 8px;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -138,18 +139,42 @@
 }
 
 .erp-workbench-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
   min-width: 0;
   margin: 0;
 }
 
 .erp-workbench-facts > div {
+  min-width: 0;
+}
+
+.erp-workbench-facts:where(:not([data-layout='rows'])) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.erp-workbench-facts:where(:not([data-layout='rows'])) > div {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 6px;
-  min-width: 0;
+}
+
+.erp-workbench-facts:where([data-layout='rows']) {
+  display: grid;
+  gap: 5px;
+}
+
+.erp-workbench-facts:where([data-layout='rows']) > div {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+@media (max-width: 760px) {
+  .erp-workbench-facts:where([data-layout='rows']) > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .erp-workbench-facts dd {

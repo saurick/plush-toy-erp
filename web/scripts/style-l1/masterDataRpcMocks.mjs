@@ -24,7 +24,7 @@ export function stylePaginatedMasterData(
 }
 
 export async function installMasterDataRpcMocks(page, context) {
-  const { nowUnix } = context
+  const { nowUnix, readUnits } = context
 
   await page.route('**/rpc/masterdata', async (route) => {
     const body = route.request().postDataJSON() || {}
@@ -206,6 +206,7 @@ export async function installMasterDataRpcMocks(page, context) {
     }))
 
     let data = {}
+    let result
     switch (method) {
       case 'list_payment_methods':
         data = { methods: ['银行转账', '现金', '银行承兑'].filter((value) => value.includes(String(params.keyword || '').trim())), has_more: false, keyword_exists: false, keyword_inactive: false, can_manage: false }
@@ -232,6 +233,10 @@ export async function installMasterDataRpcMocks(page, context) {
         data = stylePaginatedMasterData(materials, 'materials', params)
         break
       case 'list_units':
+        if (readUnits) {
+          result = readUnits(params ?? {}, productionUnit)
+          break
+        }
         data = stylePaginatedMasterData(
           [unit, productionUnit],
           'units',
@@ -289,7 +294,7 @@ export async function installMasterDataRpcMocks(page, context) {
       body: JSON.stringify({
         jsonrpc: '2.0',
         id,
-        result: styleRpcResult(data),
+        result: result ?? styleRpcResult(data),
       }),
     })
   })
