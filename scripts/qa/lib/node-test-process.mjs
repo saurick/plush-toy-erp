@@ -1,9 +1,9 @@
-import { execFile, spawn } from "node:child_process";
-import { spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { readlink } from "node:fs/promises";
 import path from "node:path";
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const ENTRY = fileURLToPath(import.meta.url);
@@ -42,10 +42,54 @@ export function nodeTestProcessArgs(args, { timeoutMs = NODE_TEST_LIMITS.timeout
   return [ENTRY, "--timeout-ms", String(timeoutMs), "--", ...args];
 }
 
-function processSnapshot() {
+const SNAPSHOT_TIMEOUT_MS = 2000;
+
+// Linux 的 stat 第 2 字段允许空格、换行和右括号。只从最后一个右括号后
+// 读取状态、父进程、进程组和按系统页计量的 RSS，不读取命令行或环境。
+export function parseLinuxProcessStat(stat, pid, pageBytes) {
+  const prefix = String(pid) + " (";
+  const end = stat.lastIndexOf(")");
+  const fields = stat.slice(end + 2).split(" ", 22);
+  const [ppid, pgid, rssPages] = [fields[1], fields[2], fields[21]].map(
+    (field) => /^\d+$/u.test(field) ? Number(field) : NaN,
+  );
+  if (!stat.startsWith(prefix) || end < prefix.length || !/^[A-Za-z]$/u.test(fields[0]) ||
+      ![ppid, pgid, rssPages].every(Number.isSafeInteger)) {
+    throw new Error("invalid Linux process stat");
+  }
+  return {
+    pid, ppid, pgid, rssMiB: rssPages * pageBytes / (1024 * 1024),
+    zombie: fields[0] === "Z", executable: path.basename(stat.slice(prefix.length, end)),
+  };
+}
+
+// Parallel lanes sample every 100 ms. Avoid starting a new ps for each sample,
+// while retaining the full group membership needed for safe descendant cleanup.
+async function linuxProcessSnapshot(pageBytes) {
+  const started = performance.now();
+  const rows = [];
+  for (const entry of readdirSync("/proc")) {
+    if (!/^\d+$/u.test(entry)) continue;
+    if (rows.length && rows.length % 64 === 0) await yieldToEventLoop();
+    try {
+      const stat = readFileSync(path.join("/proc", entry, "stat"), "utf8");
+      rows.push(parseLinuxProcessStat(stat, Number(entry), pageBytes));
+    } catch (error) {
+      // A short-lived worker can exit between the directory and file reads.
+      if (error.code !== "ENOENT" && error.code !== "ESRCH") throw error;
+    }
+    if (performance.now() - started > SNAPSHOT_TIMEOUT_MS) {
+      throw Object.assign(new Error("process snapshot timed out"), { code: "ETIMEDOUT" });
+    }
+  }
+  if (!rows.some((row) => row.pid === process.pid)) throw new Error("incomplete Linux process snapshot");
+  return rows;
+}
+
+function macProcessSnapshot() {
   return new Promise((resolve, reject) => {
     execFile("ps", ["-axo", "pid=,ppid=,pgid=,rss=,stat=,comm="], {
-      encoding: "utf8", timeout: 2000, maxBuffer: 4 * 1024 * 1024,
+      encoding: "utf8", timeout: SNAPSHOT_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024,
     }, (error, stdout) => {
       if (error) return reject(error);
       resolve(stdout.split("\n").flatMap((line) => {
@@ -108,6 +152,14 @@ export async function runNodeTestProcess(args, {
     throw new Error("Node test heap limits must be controlled by the shared runner");
   }
   const kernelGuard = verifyNativeKernelGuard();
+  let processSnapshot = macProcessSnapshot;
+  if (process.platform === "linux") {
+    const pageBytes = Number(execFileSync("getconf", ["PAGESIZE"], {
+      encoding: "utf8", timeout: SNAPSHOT_TIMEOUT_MS, maxBuffer: 4096,
+    }));
+    if (!Number.isSafeInteger(pageBytes) || pageBytes <= 0) throw new Error("invalid Linux page size");
+    processSnapshot = () => linuxProcessSnapshot(pageBytes);
+  }
   const nodeExecutable = path.basename(kernelGuard ? process.argv0 : process.execPath);
   const heapOptions = `--max-old-space-size=${policy.heapMiB} --max-semi-space-size=16`;
   const started = Date.now();

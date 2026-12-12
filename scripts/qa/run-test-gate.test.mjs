@@ -5,6 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { parseLinuxProcessStat } from "./lib/node-test-process.mjs";
+
 import {
   emitCapturedOutput,
   evaluateTestGate,
@@ -20,6 +22,23 @@ const passingNodeSummary = [
   "# skipped 0",
   "# todo 0",
 ].join("\n");
+
+test("Linux test supervision retains process groups, RSS and zombies across unusual names", () => {
+  const stat = (state, pages) =>
+    ["42 (node) test\n(1))", state, 17, 31, ...Array(18).fill(0), pages, 99].join(" ");
+  assert.deepEqual(parseLinuxProcessStat(stat("S", 768), 42, 4096), {
+    pid: 42, ppid: 17, pgid: 31, rssMiB: 3, zombie: false, executable: "node) test\n(1)",
+  });
+  const zombie = parseLinuxProcessStat(stat("Z", 32), 42, 65536);
+  assert.equal(zombie.zombie, true);
+  assert.equal(zombie.rssMiB, 2);
+  for (const invalid of [
+    "42 (node) S 17 31", stat("S", -1), stat("S", "invalid"), stat("S", ""),
+    stat("S", 1).replace("42 ", "43 "), stat("S", 1).replace("17 31", " 31"),
+  ]) {
+    assert.throws(() => parseLinuxProcessStat(invalid, 42, 4096), /invalid Linux process stat/u);
+  }
+});
 
 test("direct Node gates enforce an external deadline for a blocked test", (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), "plush-gate-deadline-"));
