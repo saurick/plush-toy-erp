@@ -148,13 +148,10 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       P --> WB["静态检查与 Web 构建"]
       WT --> W["Web 汇总"]
       WB --> W
-      P --> D["Schema 与关键库检查<br/>共享资源锁串行执行"]
-      P --> U["存量升级与附件恢复<br/>独立资源锁"]
+      P --> D["Schema 与关键库检查串行<br/>存量升级（含附件恢复）可并行"]
       D --> S["Go 测试与构建<br/>Server 汇总"]
-      U --> S
       WB -->|"Web 制品"| B["浏览器执行与汇总"]
-      D -->|"数据库 Job 清理完成"| B
-      U -->|"升级 Job 清理完成"| B
+      D -->|"三项数据库检查清理完成"| B
       W --> R["资源合同与运行检查"]
       S --> R
       R -->|"临时资源清理完成"| B
