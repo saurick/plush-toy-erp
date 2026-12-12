@@ -454,6 +454,41 @@ test("affected: short push checks select named web tests without reader expansio
   );
 });
 
+test("affected: workbench diagram sources retain visualization checks through push", () => {
+  const check = "scripts/qa/visualization.test.mjs";
+  for (const file of [
+    "web/src/dev-workbench/config/devCiWorkflow.mjs",
+    "web/src/dev-workbench/components/DevDatabaseMigrationFlow.jsx",
+  ]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    assert(selectedTests(plan).includes(check), file);
+    assert(plan.prePushNodeTests.includes(check), file);
+    const full = buildAffectedPlan([file, "Makefile"], { root: ROOT });
+    assert.equal(full.localGate, "full");
+    assert(full.prePushNodeTests.includes(check), file);
+  }
+  for (const file of [
+    "web/src/dev-workbench/config/devCiWorkflow.test.mjs",
+    "web/src/dev-workbench/styles/dev-quality-gates.css",
+  ]) {
+    assert(!buildAffectedPlan([file], { root: ROOT }).prePushNodeTests.includes(check), file);
+  }
+});
+
+test("affected: CI guidance selects both the live gate and the deployment manual", () => {
+  for (const file of [
+    "web/src/dev-workbench/config/devCiWorkflow.mjs",
+    "web/src/dev-workbench/config/devQualityGateGuide.mjs",
+    "web/src/dev-workbench/components/DevCiWorkflowGuide.jsx",
+  ]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    const browser = plan.followUps.find((item) => item.id === "browser-regression");
+    assert.match(browser.text, /dev-quality-gates-desktop-light/u, file);
+    assert.match(browser.text, /dev-quality-gates-rules-desktop-light/u, file);
+    assert.match(browser.text, /dev-version-center-tabs-pagination-desktop/u, file);
+  }
+});
+
 test("affected: short push checks retain CI contracts when full subsumes the plan", () => {
   const plan = buildAffectedPlan(
     [".gitlab-ci.yml", "deployments/yoyoosun/compose.yml", "scripts/qa/ci-quality-shard.mjs"],

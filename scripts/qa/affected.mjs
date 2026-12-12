@@ -685,6 +685,7 @@ const DIRECTORY_COMPONENT_SOURCE = /^web\/src\/common\/components\/navigation\/(
 function isDevPageGovernancePath(file) {
   return (
     DIRECTORY_COMPONENT_SOURCE.test(file) ||
+    /^web\/src\/dev-workbench\/(?:config\/dev(?:CiWorkflow|QualityGateGuide)\.mjs|components\/DevCiWorkflowGuide\.jsx)$/u.test(file) ||
     /^web\/src\/dev-workbench\/(?:components\/(?:DevControlStandards|DevProductImagePreviewExample|DevUIDirectoryExample|quality-gates\/ServerCiJobGuideDrawer)\.jsx|hooks\/useDirectoryReading\.js)$/u.test(file) ||
     /^web\/src\/dev-workbench\/config\/devBusinessChain(?:Design|Exploration|Granularity|NodeCatalog|Map)[^/]*\.mjs$/u.test(file) ||
     (file.startsWith("web/") && GROWTH_VALIDATION_EVIDENCE_SOURCES.has(file)) ||
@@ -802,7 +803,8 @@ function devBrowserScenarioNames(file) {
     ],
     [/DevVerificationEvidence|devVerificationEvidence|dev-verification-evidence/u, ["dev-server-verification-layout-desktop-light"]],
     [/QualityGateContextStrip|QualityGateExecutionFlow|dev-quality-gates\.css/u, ["dev-quality-gates-local-diagnostics-desktop-light", "dev-quality-gates-desktop-light"]],
-    [/QualityGateRules|devQualityGateGuide|dev-quality-guide|DevCiWorkflowGuide|devCiWorkflow/u, ["dev-quality-gates-rules-desktop-light"]],
+    [/DevCiWorkflowGuide|devCiWorkflow|devQualityGateGuide/u, ["dev-quality-gates-desktop-light", "dev-quality-gates-rules-desktop-light", "dev-version-center-tabs-pagination-desktop"]],
+    [/QualityGateRules|dev-quality-guide/u, ["dev-quality-gates-rules-desktop-light"]],
     [/devQualityGateLayoutScenarios/u, ["dev-quality-gates-layout-desktop-light", "dev-quality-gates-local-diagnostics-desktop-light"]],
     [/QualityGateGovernanceViews|QualityGateEvidenceCharts|QualityGateRunView|DevQualityGatesPage/u, ["dev-quality-gates-layout-desktop-light", "dev-quality-gates-desktop-light", "dev-quality-gates-local-diagnostics-desktop-light", "dev-quality-gates-rules-desktop-light"]],
     [/DevProjectSkills|devProjectSkills|dev-project-skills/u, ["dev-project-skills-guidance-desktop-light"]],
@@ -1495,6 +1497,9 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
           state.webNeedsAllTests = true;
         }
       } else {
+        if (isDevWorkbenchSource && /\.(?:jsx|mjs)$/u.test(file)) {
+          directTests.add("scripts/qa/visualization.test.mjs");
+        }
         let relatedTests = siblingTestCandidates(file).filter((candidate) =>
           fs.existsSync(path.join(root, candidate)),
         );
