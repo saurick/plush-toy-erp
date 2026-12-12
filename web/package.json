@@ -65,7 +65,7 @@
   },
   "pnpm": {
     "overrides": {
-      "dompurify": "3.4.17",
+      "dompurify": "3.5.1",
       "uuid": "13.0.1"
     },
     "patchedDependencies": {
