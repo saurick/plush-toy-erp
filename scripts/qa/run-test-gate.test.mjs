@@ -40,6 +40,18 @@ test("Linux test supervision retains process groups, RSS and zombies across unus
   }
 });
 
+test("Linux sampling distinguishes a reaped task from a malformed live process", () => {
+  const row = (state, ppid, pgid, sid, pages) =>
+    ["42 (short task)", state, ppid, pgid, sid, ...Array(17).fill(0), pages, 99].join(" ");
+  assert.equal(parseLinuxProcessStat(row("X", 0, -1, -1, 0), 42, 4096), null);
+  for (const invalid of [
+    row("R", 0, -1, -1, 0), row("S", 17, -1, 31, 5), row("X", 0, -1, -1, 5),
+    row("X", 0, -1, 31, 0), row("X", 0, -1, -1, 0).replace("42 ", "43 "),
+  ]) {
+    assert.throws(() => parseLinuxProcessStat(invalid, 42, 4096), { code: "ERR_PROC_STAT" });
+  }
+});
+
 test("direct Node gates enforce an external deadline for a blocked test", (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), "plush-gate-deadline-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));

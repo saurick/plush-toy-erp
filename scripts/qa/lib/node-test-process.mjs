@@ -50,12 +50,17 @@ export function parseLinuxProcessStat(stat, pid, pageBytes) {
   const prefix = String(pid) + " (";
   const end = stat.lastIndexOf(")");
   const fields = stat.slice(end + 2).split(" ", 22);
+  const validHeader = stat.startsWith(prefix) && end >= prefix.length && stat[end + 1] === " ";
+  // do_task_stat can outlive the task's signal state. Only an exited task (X)
+  // with no parent, group, session, threads or resident pages is safe to omit.
+  if (validHeader && fields[0] === "X" && fields[1] === "0" && fields[2] === "-1" &&
+      fields[3] === "-1" && fields[17] === "0" && fields[21] === "0") return null;
   const [ppid, pgid, rssPages] = [fields[1], fields[2], fields[21]].map(
     (field) => /^\d+$/u.test(field) ? Number(field) : NaN,
   );
-  if (!stat.startsWith(prefix) || end < prefix.length || !/^[A-Za-z]$/u.test(fields[0]) ||
+  if (!validHeader || !/^[A-Za-z]$/u.test(fields[0]) ||
       ![ppid, pgid, rssPages].every(Number.isSafeInteger)) {
-    throw new Error("invalid Linux process stat");
+    throw Object.assign(new Error("invalid Linux process stat"), { code: "ERR_PROC_STAT" });
   }
   return {
     pid, ppid, pgid, rssMiB: rssPages * pageBytes / (1024 * 1024),
@@ -73,7 +78,8 @@ async function linuxProcessSnapshot(pageBytes) {
     if (rows.length && rows.length % 64 === 0) await yieldToEventLoop();
     try {
       const stat = readFileSync(path.join("/proc", entry, "stat"), "utf8");
-      rows.push(parseLinuxProcessStat(stat, Number(entry), pageBytes));
+      const row = parseLinuxProcessStat(stat, Number(entry), pageBytes);
+      if (row) rows.push(row);
     } catch (error) {
       // A short-lived worker can exit between the directory and file reads.
       if (error.code !== "ENOENT" && error.code !== "ESRCH") throw error;
@@ -82,7 +88,9 @@ async function linuxProcessSnapshot(pageBytes) {
       throw Object.assign(new Error("process snapshot timed out"), { code: "ETIMEDOUT" });
     }
   }
-  if (!rows.some((row) => row.pid === process.pid)) throw new Error("incomplete Linux process snapshot");
+  if (!rows.some((row) => row.pid === process.pid)) {
+    throw Object.assign(new Error("incomplete Linux process snapshot"), { code: "ERR_PROC_SELF" });
+  }
   return rows;
 }
 
