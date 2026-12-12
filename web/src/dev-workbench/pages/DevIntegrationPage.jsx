@@ -445,10 +445,9 @@ width: '10%',
                         />
                       </div>
                       <div className="erp-dev-integration__filter">
-                        <label htmlFor="integration-domain">领域</label>
                         <FilterSelect
                           id="integration-domain"
-                          label=""
+                          label="领域"
                           aria-label="筛选业务域"
                           allowClear
                           virtual={false}

@@ -232,7 +232,7 @@ test('ERPLayout: 系统页只按本次 admin.me 的 RBAC 判断，不借客户�
 
   assert.match(
     source,
-    /const currentPageRequiresConfiguredCustomerRuntime =[\s\S]*?currentEntry\?\.access !== 'authenticated'[\s\S]*?resolveEffectiveSessionPageAccess\([\s\S]*?\.reason !== 'system_page_rbac_scope'/u
+    /const currentPageRequiresConfiguredCustomerRuntime =\s*resolveEffectiveSessionPageAccess\(\s*adminProfile,\s*currentNavigationEntry\.pageKey\s*\)\.reason !== 'system_page_rbac_scope'/u
   )
   assert.match(
     source,

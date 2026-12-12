@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { DEV_VERSION_GUIDE_ROUTE } from './devRoutes.mjs'
+import { resolveDevWorkspaceTool } from './devWorkspaceTools.mjs'
 import { readDevWorkbenchPageSource } from '../../../scripts/test/pageSources.mjs'
 
 import {
@@ -1217,7 +1219,9 @@ test('version center page does not expose shell, SSH or arbitrary target inputs'
   assert.match(source, /execute-database-rebuild/u)
   assert.match(source, /先发布制品，不会直接部署到任一目标/u)
   assert.match(source, /“准备部署”和“确认部署”/u)
-  assert.match(source, /操作指引/u)
+  const guide = resolveDevWorkspaceTool(DEV_VERSION_GUIDE_ROUTE)
+  assert.equal(guide.tool.key, 'delivery')
+  assert.equal(guide.view.label, '发布指引')
   assert.match(source, /手动与应急发布指引/u)
   assert.match(source, /四处操作各管什么/u)
   assert.match(source, /Codex \/ 本地终端/u)
@@ -1480,7 +1484,11 @@ test('delivery pages keep cached summaries visible while rechecking and gate wri
   )
   assert.match(
     databaseMigrationPageSource,
-    /disabled=\{readOnly \|\| !summaryFresh \|\| Boolean\(actionKey\)\}/u
+    /else if \(readOnly && summaryFresh\)[\s\S]*?else if \(readyOperation\)[\s\S]*?disabled=\{!summaryFresh \|\| Boolean\(actionKey\)\}/u
+  )
+  assert.match(
+    databaseMigrationPageSource,
+    /disabled:\s*!summaryFresh \|\|\s*readOnly \|\|\s*!confirmationOperation \|\|[\s\S]*?confirmationOperation\.plan\?\.hash !== readyOperation\?\.plan\?\.hash/u
   )
   assert.match(
     databaseMigrationPageSource,

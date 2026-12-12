@@ -61,7 +61,7 @@ test('quality gates styles: identity and content surfaces use the shared workben
   const context = readFileSync(new URL('../components/quality-gates/QualityGateContextStrip.jsx', import.meta.url), 'utf8')
   assert.match(context, /<WorkbenchFacts/u)
   assert.match(context, /<WorkbenchSection/u)
-  assert.match(shared, /\.erp-workbench-facts\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;/u)
+  assert.match(shared, /\.erp-workbench-facts:where\(:not\(\[data-layout='rows'\]\)\)\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;/u)
   assert.doesNotMatch(css, /\.erp-dev-quality-context dl\s*\{/u)
 })
 

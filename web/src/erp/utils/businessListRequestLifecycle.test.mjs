@@ -270,6 +270,9 @@ test('business list request lifecycle: BOM detail only applies the latest select
 })
 
 test('business list request lifecycle: list API wrappers forward abort options to JSON-RPC', () => {
+  const purchaseApi = readSource('../api/purchaseApi.mjs')
+  assert.match(purchaseApi, /import \{[^}]*\blistPurchaseReceipts\b[^}]*\} from '\.\.\/\.\.\/common\/api\/purchaseReceiptReadApi\.mjs'/u)
+  assert.match(purchaseApi, /export \{[^}]*\blistPurchaseReceipts\b[^}]*\}/u)
   const apiCases = [
     {
       path: '../api/masterDataOrderApi.mjs',
@@ -280,7 +283,7 @@ test('business list request lifecycle: list API wrappers forward abort options t
       ],
     },
     {
-      path: '../api/purchaseApi.mjs',
+      path: '../../common/api/purchaseReceiptReadApi.mjs',
       functions: ['listPurchaseReceipts'],
     },
     {

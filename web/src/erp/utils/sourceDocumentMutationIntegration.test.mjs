@@ -5,6 +5,7 @@ import test from 'node:test'
 const pageSources = [
   {
     name: 'sales order',
+    detailsTag: '<SalesOrderDetailsModal',
     editorSource: readFileSync(
       new URL(
         '../components/sales-orders/useSalesOrderEditor.mjs',
@@ -284,13 +285,16 @@ test('source-document read-only modals load complete line items', () => {
   for (const page of pageSources) {
     const detailsModal = functionSlice(
       page.source,
-      '<BusinessDetailsModal',
+      page.detailsTag || '<BusinessDetailsModal',
       page.detailsModalEnd
     )
     assert.match(detailsModal, /lineItems=\{/u)
     assert.match(detailsModal, new RegExp(`load: ${page.detailsItemsLoader}`))
     assert.doesNotMatch(detailsModal, /列表首列展开/u)
   }
+
+  const salesDetails = readFileSync(new URL('../components/sales-orders/SalesOrderDetailsModal.jsx', import.meta.url), 'utf8')
+  assert.match(salesDetails, /<BusinessDetailsModal\b[^>]*lineItems=\{lineItems\}/u)
 
   const receiptSource = readFileSync(
     new URL('../pages/PurchaseReceiptsPage.jsx', import.meta.url),

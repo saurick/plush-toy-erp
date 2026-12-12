@@ -82,6 +82,7 @@
   --erp-doc-tone: var(--erp-doc-operation-tone);
 }
 
+.erp-doc-diagram__domain-endpoint,
 .erp-doc-diagram__group[data-layer-group='data'],
 .erp-doc-diagram__stage[data-node-stage='output'],
 .erp-doc-diagram__entry-path > [data-path-field='output'] {
@@ -312,7 +313,7 @@ button.erp-doc-diagram__exchange-choice .erp-doc-diagram__exchange-label strong:
 
 .erp-doc-diagram__domain-endpoint {
   grid-column: 1;
-  background: color-mix(in srgb, var(--erp-doc-data-tone) 15%, var(--erp-surface-bg));
+  background: color-mix(in srgb, var(--erp-doc-tone) 15%, var(--erp-surface-bg));
 }
 
 .erp-doc-diagram__domain-endpoint[aria-pressed='true'] {

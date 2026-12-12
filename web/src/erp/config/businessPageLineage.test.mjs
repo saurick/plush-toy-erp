@@ -120,6 +120,7 @@ const NON_LINEAGE_READ_ACTIONS = Object.freeze([
   'list_purchase_receipts',
   'list_purchase_rejection_dispositions',
   'list_purchase_returns',
+  'list_delivery_changes',
   'list_sales_order_items',
   'list_sales_order_summary',
   'list_sales_order_summary_filter_options',
@@ -587,6 +588,7 @@ test('business page lineage: source-driven producers match domain-generate flows
 test('business page lineage: producer and typed flow actions are backed by current RPC contracts', () => {
   const sharedFinanceReads = apiMethodActions(['../../common/api/financeReadApi.mjs'])
   const contractSource = [
+    '../../../../server/internal/service/jsonrpc_sales_order.go',
     '../api/bomApi.mjs',
     '../api/customerConfigApi.mjs',
     '../api/inventoryApi.mjs',
@@ -705,6 +707,8 @@ test('business page lineage: real source and lifecycle service actions are class
   ])
   const apiActions = apiMethodActions([
     '../../common/api/financeReadApi.mjs',
+    '../../common/api/inventoryReadApi.mjs',
+    '../../common/api/purchaseReceiptReadApi.mjs',
     '../api/bomApi.mjs',
     '../api/customerConfigApi.mjs',
     '../api/inventoryApi.mjs',
@@ -956,6 +960,8 @@ test('business page lineage: carry-over, generation, WIP quality, and reversal s
     )
   }
   for (const action of [
+    'request_delivery_change',
+    'confirm_delivery_change',
     'cancel_purchase_receipt',
     'cancel_purchase_return',
     'cancel_purchase_receipt_adjustment',

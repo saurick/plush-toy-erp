@@ -178,7 +178,7 @@ test('BusinessDataTable 双击打开前过滤表格内交互元素', () => {
   )
 })
 
-test('当前正式 BusinessDataTable 主表都声明双击打开合同', () => {
+test('正式主表双击打开记录，操作日志单击查看只读详情', () => {
   const pages = readBusinessDataTablePages()
   assert.deepEqual(
     pages.map(({ fileName }) => fileName),
@@ -189,6 +189,13 @@ test('当前正式 BusinessDataTable 主表都声明双击打开合同', () => {
     const tags = extractSelfClosingTags(source, 'BusinessDataTable')
     assert(tags.length > 0, `${fileName} must render BusinessDataTable`)
     for (const [index, tag] of tags.entries()) {
+      if (fileName === 'AuditLogsPage.jsx') {
+        assert.match(tag, /onRow=\{openDetailFromRow\}/u)
+        assert.match(source, /const openDetailFromRow = useCallback\(\(record\) => \(\{[\s\S]*?onClick:[\s\S]*?if \(!window\.getSelection\(\)\?\.toString\(\)\) openDetail\(record, event\)/u)
+        assert.match(source, /data-audit-detail-trigger[\s\S]*?openDetail\(record, event\)/u)
+        assert.doesNotMatch(tag, /onOpenRecord=|onDoubleClick:/u)
+        continue
+      }
       assert.equal(
         /\bonOpenRecord\s*=/u.test(tag) || /\bonDoubleClick\s*:/u.test(tag),
         true,

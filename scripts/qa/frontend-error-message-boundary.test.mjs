@@ -187,7 +187,7 @@ test("frontend error message boundary: audit log visible fallbacks do not expose
     "utf8",
   );
   const source = `${pageSource}\n${changesSource}`;
-  assert(pageSource.includes("return summarizeChange(event.payload)"));
+  assert(pageSource.includes("return summarizeChange(event.payload, options)"));
   assert(source.includes("getAuditChangeSummary"));
   assert(source.includes("visibleAuditChangeKeys"));
   assert(source.includes("return '本次操作已记录'"));

@@ -16,6 +16,7 @@ import { unixSecondsToBusinessDate } from '../../utils/businessDate.mjs'
 import { salesOrderEngineeringLabel, salesOrderRequirementName } from '../../utils/salesOrderRequirements.mjs'
 import { isMutationResultUnknown, secureMutationUUID } from '../../utils/mutationAttempt.mjs'
 import BusinessDetailsModal from '../business-list/BusinessDetailsModal.jsx'
+import BusinessForm from '../business-list/BusinessForm.jsx'
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
 import BusinessRecordDetails from '../business-list/BusinessRecordDetails.jsx'
 import { DateInput } from '../business-list/BusinessDateInputs.jsx'
@@ -61,7 +62,7 @@ function Facts({ fields }) {
 function DeliveryChangeForm({ formId, line, orderDate, draft, disabled, unit, onDraft, onSubmit }) {
   return (
     <BusinessFormSection title="申请信息" layout="content">
-      <Form
+      <BusinessForm
         id={formId}
         name={formId}
         layout="vertical"
@@ -96,7 +97,7 @@ function DeliveryChangeForm({ formId, line, orderDate, draft, disabled, unit, on
         <Form.Item label="客户确认依据" name="customer_evidence" className="erp-sales-delivery-change__full" rules={[{ required: true, whitespace: true, message: '请填写客户确认依据' }]}>
           <Input.TextArea rows={2} maxLength={SalesDeliveryChangePolicy.evidenceMaxCharacters} placeholder="例如：客户邮件或确认单编号" />
         </Form.Item>
-      </Form>
+      </BusinessForm>
       <p className="erp-business-inline-note">新交期仅适用于剩余待交的 {line.unshipped_quantity} {unit}，确认后生效。</p>
     </BusinessFormSection>
   )

@@ -477,6 +477,8 @@ export const businessPageFlowDefinitions = Object.freeze(
           'sales-orders',
           'execute_sales_order_acceptance_submit',
         ],
+        ['sales-orders', 'sales-orders', 'request_delivery_change'],
+        ['sales-orders', 'sales-orders', 'confirm_delivery_change'],
         ['sales-orders', 'sales-orders', 'close_sales_order'],
         ['sales-orders', 'sales-orders', 'save_sales_order_engineering'],
         ['sales-orders', 'sales-orders', 'submit_engineering_material_request'],

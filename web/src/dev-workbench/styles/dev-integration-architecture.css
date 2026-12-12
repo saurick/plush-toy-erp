@@ -81,7 +81,7 @@
     inset-inline-end: 0;
     width: min(86%, 335px);
     height: auto;
-    box-shadow: var(--erp-card-shadow);
+    box-shadow: var(--erp-surface-shadow);
   }
 }
 
@@ -217,7 +217,7 @@
 
 .erp-integration-system__questions > [aria-current='location'] {
   border-color: var(--erp-primary);
-  background: var(--erp-primary-bg);
+  background: var(--erp-interactive-bg-active);
 }
 
 .erp-integration-diagram__reading-bar {
@@ -257,7 +257,7 @@
 
 .erp-integration-diagram__cards [aria-pressed='true'] {
   border-color: var(--erp-primary);
-  background: var(--erp-primary-bg);
+  background: var(--erp-interactive-bg-active);
 }
 
 [data-system-diagram] :is(.erp-integration-diagram__viewport, .erp-integration-diagram__inspector) {

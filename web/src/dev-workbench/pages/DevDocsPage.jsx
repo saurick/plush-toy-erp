@@ -1143,6 +1143,7 @@ export default function DevDocsPage() {
       message.success('已复制文档路径')
     } catch {
       modal.info({
+        maskClosable: true,
         title: '请手动复制文档路径',
         content: (
           <Input.TextArea

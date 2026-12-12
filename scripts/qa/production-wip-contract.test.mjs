@@ -17,8 +17,10 @@ const customerPackage = read("config/customers/yoyoosun/customerPackage.mjs");
 test("production route review fixes sewing before handwork and keeps every quality gate distinct", () => {
   const mainLine = review.match(/## 正式生产主线\n([\s\S]*?)\n## /u)?.[1];
   assert.ok(mainLine, "production main line section is required");
-  const graphs = [...mainLine.matchAll(/```mermaid\nflowchart LR\n([\s\S]*?)\n```/gu)];
-  assert.deepEqual(graphs.map(([, body]) => body.split("\n").map((line) => line.trim())), [
+  const graphs = [...mainLine.matchAll(/```mermaid\nflowchart (?:LR|TB)\n([\s\S]*?)\n```/gu)];
+  assert.deepEqual(graphs.map(([, body]) => body.split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !/^(?:accTitle:|class\s)/u.test(line))), [
     [
       'fabric["布料加工"] --> cuts["裁片检验"]',
       'cuts --> sew["车缝"]',

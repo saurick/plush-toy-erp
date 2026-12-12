@@ -10,7 +10,7 @@ const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../../../..'
 )
-const governancePath = path.join(repoRoot, 'docs', '项目治理地图.md')
+const governancePath = path.join(repoRoot, 'docs', 'engineering', '项目治理地图.md')
 
 function collectLocalAnchorLinks(source = '') {
   return [...String(source || '').matchAll(/\[[^\]]+\]\(([^)]+)\)/g)]
