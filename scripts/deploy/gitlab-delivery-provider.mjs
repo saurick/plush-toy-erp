@@ -98,9 +98,11 @@ async function requestResponse(
     redirect: "error",
   });
   if (!response || !response.ok) {
-    throw new Error(
-      `GitLab API request failed with status ${String(response?.status || 0)}`,
-    );
+    const error = new Error(`GitLab API request failed with status ${String(response?.status || 0)}`);
+    if (method === "POST" && [400, 401, 403, 404, 422].includes(response?.status)) {
+      error.code = "gitlab_request_rejected";
+    }
+    throw error;
   }
   return response;
 }
@@ -914,6 +916,31 @@ export function createGitlabDeliveryProvider({
       });
     },
 
+    async readCiEvidencePackage({ sha, pipeline }) {
+      if (pipeline?.gitSha !== sha || pipeline.workflow !== "ci" ||
+          pipeline.status !== "completed" || pipeline.conclusion !== "success") {
+        throw new Error("GitLab CI release proof requires a completed pipeline");
+      }
+      const latest = latestJobAttempts(pipeline.jobs);
+      const gate = latest.find(({ name }) => name === "CI Gate");
+      const aggregate = latest.find(({ name }) => name === "quality_aggregate");
+      if (![gate, aggregate].every((job) => job?.status === "completed" && job.conclusion === "success")) {
+        throw new Error("GitLab CI release proof is incomplete");
+      }
+      const { readGitlabCiEvidence } = await import("./gitlab-strict-terminal-reuse.mjs");
+      const prefix = `/projects/${PROJECT_ID}`;
+      const { validUntil } = await readGitlabCiEvidence({
+        sha, pipeline: { id: pipeline.id, iid: pipeline.attempt, source: pipeline.event },
+        gateJob: { id: gate.id, name: gate.name, status: "success" }, aggregateJob: aggregate,
+        now: Date.parse(now()),
+        getJson: (suffix) => requestJson(request, env, prefix + suffix),
+        getBytes: async (suffix, size) => readBoundedResponse(
+          await requestResponse(request, env, prefix + suffix, { accept: "application/octet-stream" }),
+          MAX_JSON_BYTES, "CI evidence file", size),
+      });
+      return { validUntil };
+    },
+
     async readPipelineReports({ pipelineId, sha, pipeline: observedPipeline } = {}) {
       if (
         !Number.isSafeInteger(pipelineId) ||
@@ -1041,7 +1068,7 @@ export function createGitlabDeliveryProvider({
       };
     },
 
-    async dispatchRelease(input) {
+    async dispatchRelease(input, { onSending } = {}) {
       const dispatch = validateReleaseDispatchRequest(input);
       const branch = await requestJson(
         request,
@@ -1063,6 +1090,7 @@ export function createGitlabDeliveryProvider({
           },
         ],
       });
+      onSending?.();
       const pipelineValue = await requestJson(
         request,
         env,

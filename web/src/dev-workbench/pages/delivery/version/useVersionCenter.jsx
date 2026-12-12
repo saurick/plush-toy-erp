@@ -52,6 +52,7 @@ export function useVersionCenter() {
     operationPollError,
     performAction,
     qualityGateError,
+    qualityGateChecking,
     qualityGateSummary,
     refresh,
     refreshing,
@@ -101,7 +102,7 @@ export function useVersionCenter() {
     operations,
     pollingOperationId,
     publicEntry,
-    qualityGateIdentityCurrent,
+    releaseVerified,
     releaseDecision,
     releaseVersion,
     repository,
@@ -119,6 +120,7 @@ export function useVersionCenter() {
     operationDetail,
     operationHistoryFilters,
     qualityGateError,
+    qualityGateChecking,
     qualityGateSummary,
     refreshing,
     selectedTargetKey,
@@ -226,7 +228,7 @@ export function useVersionCenter() {
   ])
 
   const submitRelease = async () => {
-    if (!repository || !summaryFresh) return
+    if (!repository || !summaryFresh || !canDispatch) return
     const succeeded = await performAction(
       'dispatch-release',
       'dispatch-release',
@@ -307,6 +309,7 @@ export function useVersionCenter() {
 
   const renderOperationActions = createOperationActions({
     actionKey,
+    releaseSha: canDispatch ? repository.commit : null,
     hasOpenOperation,
     isMutationRunning,
     openOperationDetail,
@@ -326,7 +329,7 @@ export function useVersionCenter() {
       initializationPreflight={initializationPreflight}
       initializationReady={initializationReady}
       publicEntry={publicEntry}
-      qualityGateIdentityCurrent={qualityGateIdentityCurrent}
+      releaseVerified={releaseVerified}
       reading={refreshBusy}
       releaseDecision={releaseDecision}
       repository={repository}

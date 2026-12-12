@@ -14,6 +14,7 @@ const { Text } = Typography
 
 export function createOperationActions({
   actionKey,
+  releaseSha,
   hasOpenOperation,
   isMutationRunning,
   openOperationDetail,
@@ -27,6 +28,7 @@ export function createOperationActions({
       status,
       action,
       retry,
+      gitSha,
       promotionMode,
       id,
       gitlabRecord,
@@ -40,8 +42,9 @@ export function createOperationActions({
       ['promote', 'rollback', 'rebuild-database'].includes(action)
     const executable = summaryFresh && readyToExecute
     const retryable = !archived && retry?.allowed === true
+    const releaseBlocked = action === 'release' && (!releaseSha || gitSha !== releaseSha)
     const retryEligible =
-      summaryFresh && retryable && !isMutationRunning && !hasOpenOperation
+      summaryFresh && retryable && !isMutationRunning && !hasOpenOperation && !releaseBlocked
     return (
       <Space wrap>
         {!detail ? (
@@ -120,7 +123,9 @@ export function createOperationActions({
                   ? '已有未结束的 operation，请先完成或核对该操作'
                   : !summaryFresh
                     ? '等待最新状态核对'
-                    : '已有写操作正在提交'
+                    : releaseBlocked
+                      ? '请先核实原提交的发布资格'
+                      : '已有写操作正在提交'
             }
           >
             <Button

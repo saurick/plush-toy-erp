@@ -1087,6 +1087,10 @@ test("affected: DEV 页面改动只选择聚焦合同与受影响桌面 smoke", 
       "dev-version-center-tabs-pagination-desktop",
     ],
     [
+      "web/src/dev-workbench/pages/delivery/version/buildVersionCenterModel.mjs",
+      "dev-version-center-overview-evidence-desktop",
+    ],
+    [
       "web/src/dev-workbench/pages/DevProductCorePage.jsx",
       "dev-page-product-core-desktop-light",
     ],

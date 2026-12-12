@@ -17,6 +17,7 @@ import {
   GITLAB_SOURCE_PACKAGE,
   createGitlabDeliveryProvider,
 } from "./gitlab-delivery-provider.mjs";
+import { releaseManifestFixture } from "./release-catalog-test-fixtures.mjs";
 import { buildReleaseManifest } from "./release-catalog.mjs";
 import { DELIVERY_RELEASE_ASSETS } from "./delivery-provider.mjs";
 import { buildTargetReleaseCacheIdentity } from "./target-release-cache.mjs";
@@ -912,5 +913,99 @@ test("GitLab reports reuse the selected observed pipeline and reject identity dr
   assert.equal(reports.coverage[0].percent, 81.25);
   for (const changed of [{ ...pipeline, id: 92 }, { ...pipeline, gitSha: "b".repeat(40) }]) {
     await assert.rejects(provider.readPipelineReports({ pipelineId: 91, sha: SHA, pipeline: changed }), /mismatch/u);
+  }
+});
+
+test("CI release proof reads only the exact validated package and rejects stale or incomplete evidence", async () => {
+  const hash = (data) => createHash("sha256").update(data).digest("hex");
+  const pipeline = {
+    id: 123, attempt: 1, event: "push", status: "completed", conclusion: "success",
+    gitSha: SHA, workflow: "ci",
+    jobs: ["CI Gate", "quality_aggregate"].map((name, i) => ({
+      id: i + 23, name, status: "completed", conclusion: "success",
+    })),
+  };
+  const version = "pipeline-123-job-23-" + SHA;
+  const files = new Map();
+  const strict = releaseManifestFixture({ gitSha: SHA, version: "2026.08.29-1" }).strict;
+  const aggregateSha256 = "6".repeat(64);
+  files.set("receipt.json", JSON.stringify({
+    schemaVersion: "dev-workbench-receipt/v1", gitCommit: SHA, gate: "strict", profile: "strict",
+    status: "passed", artifactDigests: { "output/ci/quality-aggregate.json": "sha256:" + aggregateSha256 },
+  }));
+  files.set("terminal.json", JSON.stringify({
+    ...strict, exitCode: 0, gitSha: SHA, receipt: { sha256: hash(files.get("receipt.json")) },
+  }));
+  files.set("evidence-manifest.json", JSON.stringify({
+    schemaVersion: "plush.gitlab-ci-evidence/v1", repository: GITLAB_DELIVERY_PROJECT,
+    gitSha: SHA, ref: "refs/heads/main", protectedDefaultBranch: true,
+    pipeline: { id: "123", iid: "1", source: "push" },
+    aggregateJob: { id: "24", name: "quality_aggregate" }, terminalFingerprint: strict.fingerprint,
+    aggregateSha256, files: [...files].map(([name, data]) => ({ name, sha256: hash(data) })),
+    redaction: { containsCredentials: false, containsSecrets: false, containsRawLogs: false },
+  }));
+  let at = "2026-08-29T10:00:00Z";
+  let missing = false;
+  const provider = createGitlabDeliveryProvider({
+    env: { PLUSH_GITLAB_TOKEN: TOKEN }, now: () => at,
+    request: async (url, options) => {
+      assert.equal(options.method, "GET");
+      if (url.includes("/packages?")) {
+        assert.equal(new URL(url).searchParams.get("package_version"), version);
+        return json(missing ? [] : [{ id: 3, name: "plush-ci-evidence", version, package_type: "generic" }]);
+      }
+      if (url.includes("/packages/3/package_files?")) return json([...files].map(([name, data], i) => ({
+        id: i + 1, file_name: name, size: Buffer.byteLength(data), file_sha256: hash(data),
+      })));
+      assert(url.includes("/packages/generic/plush-ci-evidence/" + version + "/"));
+      return new Response(files.get(url.split("/").at(-1)));
+    },
+  });
+  const read = () => provider.readCiEvidencePackage({ sha: SHA, pipeline });
+  assert.deepEqual(await read(), { validUntil: Date.parse("2026-08-30T00:00:00Z") });
+  at = "2026-08-30T00:00:00Z";
+  await assert.rejects(read(), /expired/u);
+  missing = true;
+  await assert.rejects(read(), /not unique/u);
+  missing = false;
+  files.set("receipt.json", "{}");
+  await assert.rejects(read(), /digest mismatch/u);
+  pipeline.jobs.push({ ...pipeline.jobs[0], id: 42, conclusion: "cancelled" });
+  await assert.rejects(read(), /incomplete/u);
+});
+
+test("release dispatch does not enter the unknown outcome window before POST", async () => {
+  for (const fail of [true, false]) {
+    const methods = [];
+    const provider = createGitlabDeliveryProvider({
+      env: { PLUSH_GITLAB_TOKEN: TOKEN },
+      request: async (_, { method }) => {
+        methods.push(method);
+        if (fail) throw new Error("read unavailable");
+        return json({ commit: { id: "c".repeat(40) } });
+      },
+    });
+    let sending = false;
+    await assert.rejects(provider.dispatchRelease({
+      gitSha: SHA, customer: "yoyoosun", version: "2026.08.29-1", versionReference: "2026-08-29T00:10:00Z",
+    }, { onSending: () => { sending = true; } }));
+    assert.equal(sending, false);
+    assert.deepEqual(methods, ["GET"]);
+  }
+});
+
+test("only definitive API rejections end the dispatch uncertainty window", async () => {
+  for (const status of [400, 401, 403, 422, 500, 504]) {
+    const provider = createGitlabDeliveryProvider({
+      env: { PLUSH_GITLAB_TOKEN: TOKEN },
+      request: async (_, { method }) => method === "GET"
+        ? json({ commit: { id: SHA } }) : new Response("", { status }),
+    });
+    let sent = 0;
+    await assert.rejects(provider.dispatchRelease({
+      gitSha: SHA, customer: "yoyoosun", version: "2026.08.29-1", versionReference: "2026-08-29T00:10:00Z",
+    }, { onSending: () => { sent++; } }), (error) =>
+      (error.code === "gitlab_request_rejected") === (status < 500));
+    assert.equal(sent, 1);
   }
 });

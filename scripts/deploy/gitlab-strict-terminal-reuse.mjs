@@ -16,7 +16,7 @@ import {
   buildExactShaPlan,
   readExactShaTerminal,
 } from "../qa/exact-sha-gate.mjs";
-import { evaluateStrictReceiptReuse } from "../qa/strict-receipt-identity.mjs";
+import { evaluateStrictReceiptReuse, validateStrictReceiptEvidence } from "../qa/strict-receipt-identity.mjs";
 import { CI_EVIDENCE_MANIFEST_SCHEMA } from "../qa/ci-quality-aggregate.mjs";
 import {
   CI_STRICT_JOB_NAMES,
@@ -140,7 +140,7 @@ export function validateGitlabEvidenceManifest(
     manifest?.aggregateJob?.name !== "quality_aggregate" ||
     !SHA256_PATTERN.test(String(manifest?.terminalFingerprint || "")) ||
     !SHA256_PATTERN.test(String(manifest?.aggregateSha256 || "")) ||
-    files.size !== 2 ||
+    manifest.files.length !== 2 || files.size !== 2 ||
     !["terminal.json", "receipt.json"].every(
       (name) => SHA256_PATTERN.test(String(files.get(name)?.sha256 || "")),
     ) ||
@@ -193,16 +193,77 @@ function atomicBuffer(file, buffer) {
   }
 }
 
-async function downloadEvidenceFile({ request, baseUrl, projectId, version, name, token, metadata }) {
-  const url = `${baseUrl}/projects/${projectId}/packages/generic/${GITLAB_CI_EVIDENCE_PACKAGE}/${encodeURIComponent(version)}/${encodeURIComponent(name)}`;
-  const response = await requestResponse(request, url, token, {
-    headers: { accept: "application/octet-stream" },
-  });
-  const buffer = Buffer.from(await response.arrayBuffer());
-  if (buffer.length !== metadata.size || sha256(buffer) !== metadata.file_sha256) {
-    throw new Error(`GitLab evidence package digest mismatch: ${name}`);
+// The workbench and Runner validate the same package. Only the Runner
+// materializes it and recomputes the policy fingerprint from the checkout.
+export async function readGitlabCiEvidence({
+  sha, pipeline, aggregateJob, gateJob, getJson, getBytes, now = Date.now(),
+}) {
+  if (!SHA_PATTERN.test(sha) || !Number.isSafeInteger(pipeline?.id) ||
+      !Number.isSafeInteger(gateJob?.id) || !Number.isSafeInteger(aggregateJob?.id)) {
+    throw new Error("GitLab CI package identity is invalid");
   }
-  return buffer;
+  const version = `pipeline-${pipeline.id}-job-${gateJob.id}-${sha}`;
+  const packages = await getJson(
+    `/packages?package_type=generic&package_name=${GITLAB_CI_EVIDENCE_PACKAGE}&package_version=${encodeURIComponent(version)}&per_page=20`,
+  );
+  const matching = packages.filter((item) => item?.package_type === "generic" &&
+    item.name === GITLAB_CI_EVIDENCE_PACKAGE && item.version === version);
+  if (matching.length !== 1 || !Number.isSafeInteger(matching[0]?.id) || matching[0].id < 1) {
+    throw new Error("GitLab evidence package identity is not unique");
+  }
+  const metadata = packageFiles(await getJson(`/packages/${matching[0].id}/package_files?per_page=20`));
+  const downloaded = new Map(await Promise.all(EVIDENCE_FILES.map(async (name) => {
+    const file = metadata.get(name);
+    const buffer = await getBytes(
+      `/packages/generic/${GITLAB_CI_EVIDENCE_PACKAGE}/${version}/${name}`, file.size,
+    );
+    if (buffer.length !== file.size || sha256(buffer) !== file.file_sha256) {
+      throw new Error(`GitLab evidence package digest mismatch: ${name}`);
+    }
+    return [name, buffer];
+  })));
+  const manifest = validateGitlabEvidenceManifest(
+    JSON.parse(downloaded.get("evidence-manifest.json").toString("utf8")),
+    { sha, pipeline, aggregateJob, gateJob },
+  );
+  const manifestFiles = new Map(manifest.files.map((file) => [file.name, file.sha256]));
+  for (const name of ["terminal.json", "receipt.json"]) {
+    if (sha256(downloaded.get(name)) !== manifestFiles.get(name)) {
+      throw new Error(`GitLab evidence manifest digest mismatch: ${name}`);
+    }
+  }
+  const terminalJson = JSON.parse(downloaded.get("terminal.json").toString("utf8"));
+  if (
+    terminalJson?.provenance?.source !== "gitlab-ci" ||
+    terminalJson?.provenance?.repository !== REPOSITORY ||
+    terminalJson?.provenance?.runId !== String(pipeline.id) ||
+    terminalJson?.provenance?.runAttempt !== String(pipeline.iid) ||
+    terminalJson?.provenance?.job !== "quality_aggregate" ||
+    terminalJson?.provenance?.eventName !== pipeline.source ||
+    terminalJson?.provenance?.ref !== "refs/heads/main" ||
+    terminalJson?.provenance?.refName !== "main" ||
+    terminalJson?.provenance?.headRepository !== REPOSITORY ||
+    terminalJson?.provenance?.conclusion !== "success"
+  ) {
+    throw new Error("GitLab evidence terminal provenance is invalid");
+  }
+  validateStrictReceiptEvidence(terminalJson);
+  const receipt = JSON.parse(downloaded.get("receipt.json").toString("utf8"));
+  if (terminalJson.gitSha !== sha || terminalJson.identity.gitSha !== sha ||
+      terminalJson.identity.repository !== REPOSITORY ||
+      terminalJson.fingerprint !== manifest.terminalFingerprint ||
+      terminalJson.receipt?.sha256 !== manifestFiles.get("receipt.json") ||
+      receipt?.schemaVersion !== "dev-workbench-receipt/v1" || receipt.gate !== "strict" ||
+      receipt.profile !== "strict" || receipt.status !== "passed" || receipt.gitCommit !== sha ||
+      receipt.artifactDigests?.["output/ci/quality-aggregate.json"] !== "sha256:" + manifest.aggregateSha256) {
+    throw new Error("GitLab evidence receipt does not match the aggregate");
+  }
+  const validUntil = Math.min(...Object.values(terminalJson.timeSensitiveChecks)
+    .map((check) => Date.parse(check.validUntil)));
+  if (!Number.isFinite(now) || !Number.isFinite(validUntil) || validUntil <= now) {
+    throw new Error("GitLab evidence package has expired");
+  }
+  return { version, terminalJson, downloaded, validUntil };
 }
 
 export async function recoverGitlabStrictTerminal(
@@ -250,68 +311,17 @@ export async function recoverGitlabStrictTerminal(
       const latest = assertReusableGitlabPipeline({ project, branch, pipeline, jobs, sha });
       const gateJob = latest.get("CI Gate");
       const aggregateJob = latest.get("quality_aggregate");
-      const version = `pipeline-${pipeline.id}-job-${gateJob.id}-${sha}`;
-      const packages = await requestJson(
-        request,
-        `${baseUrl}/projects/${projectId}/packages?package_type=generic&package_name=${GITLAB_CI_EVIDENCE_PACKAGE}&package_version=${encodeURIComponent(version)}&per_page=20`,
-        token,
-      );
-      const matching = (packages || []).filter(
-        (item) =>
-          item?.package_type === "generic" &&
-          item?.name === GITLAB_CI_EVIDENCE_PACKAGE &&
-          item?.version === version,
-      );
-      if (matching.length !== 1 || !Number.isSafeInteger(matching[0]?.id)) {
-        throw new Error("GitLab evidence package identity is not unique");
-      }
-      const metadata = packageFiles(
-        await requestJson(
-          request,
-          `${baseUrl}/projects/${projectId}/packages/${matching[0].id}/package_files?per_page=20`,
-          token,
-        ),
-      );
-      const downloaded = new Map();
-      for (const name of EVIDENCE_FILES) {
-        downloaded.set(
-          name,
-          await downloadEvidenceFile({
-            request,
-            baseUrl,
-            projectId,
-            version,
-            name,
-            token,
-            metadata: metadata.get(name),
-          }),
-        );
-      }
-      const manifest = validateGitlabEvidenceManifest(
-        JSON.parse(downloaded.get("evidence-manifest.json").toString("utf8")),
-        { sha, pipeline, aggregateJob, gateJob },
-      );
-      const manifestFiles = new Map(manifest.files.map((file) => [file.name, file.sha256]));
-      for (const name of ["terminal.json", "receipt.json"]) {
-        if (sha256(downloaded.get(name)) !== manifestFiles.get(name)) {
-          throw new Error(`GitLab evidence manifest digest mismatch: ${name}`);
-        }
-      }
-      const terminalJson = JSON.parse(downloaded.get("terminal.json").toString("utf8"));
-      if (
-        terminalJson?.provenance?.source !== "gitlab-ci" ||
-        terminalJson?.provenance?.repository !== REPOSITORY ||
-        terminalJson?.provenance?.runId !== String(pipeline.id) ||
-        terminalJson?.provenance?.runAttempt !== String(pipeline.iid) ||
-        terminalJson?.provenance?.job !== "quality_aggregate" ||
-        terminalJson?.provenance?.eventName !== pipeline.source ||
-        terminalJson?.provenance?.ref !== "refs/heads/main" ||
-        terminalJson?.provenance?.refName !== "main" ||
-        terminalJson?.provenance?.headRepository !== REPOSITORY ||
-        terminalJson?.provenance?.conclusion !== "success"
-      ) {
-        throw new Error("GitLab evidence terminal provenance is invalid");
-      }
+      const projectUrl = `${baseUrl}/projects/${projectId}`;
+      const { version, terminalJson, downloaded } = await readGitlabCiEvidence({
+        sha, pipeline, gateJob, aggregateJob, now,
+        getJson: (suffix) => requestJson(request, projectUrl + suffix, token),
+        getBytes: async (suffix) => {
+          const response = await requestResponse(request, projectUrl + suffix, token, {
+            headers: { accept: "application/octet-stream" },
+          });
+          return Buffer.from(await response.arrayBuffer());
+        },
+      });
       const plan = buildExactShaPlan(path.resolve(root), {
         sha,
         mainRef: "origin/main",

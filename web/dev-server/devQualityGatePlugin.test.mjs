@@ -1060,6 +1060,7 @@ test('quality gate summary reuses only a passed receipt for the current clean SH
       status: 'passed',
       current: true,
       coversWorkingTree: true,
+      releaseValidUntil: Date.now() + 60000,
       gitSha: cleanRepository.commit,
       pipeline: null,
       jobs: [],
@@ -1138,6 +1139,7 @@ test('quality gate summary keeps current proof authoritative when rerun environm
       status: 'passed',
       current: true,
       coversWorkingTree: true,
+      releaseValidUntil: Date.now() + 60000,
       gitSha: cleanRepository.commit,
       pipeline: null,
       jobs: [],
@@ -1387,13 +1389,20 @@ test('server Job timeline preserves upstream timestamps for the latest retry', (
   assert.equal('jobs' in result.history[0], false)
 })
 
-
 function exactCiTimings() {
   return {
     schemaVersion: 'plush.delivery-pipeline-timings/v1',
-    runs: [{ id: 91, attempt: 1, workflow: 'ci', event: 'push', gitSha: REPOSITORY.commit,
-      status: 'completed', conclusion: 'success', createdAt: '2026-10-24T01:00:00.000Z',
-      finishedAt: '2026-10-24T01:01:00.000Z', durationMs: 60000, queueMs: 0,
+    runs: [{ id: 91,
+attempt: 1,
+workflow: 'ci',
+event: 'push',
+gitSha: REPOSITORY.commit,
+      status: 'completed',
+conclusion: 'success',
+createdAt: '2026-10-24T01:00:00.000Z',
+      finishedAt: '2026-10-24T01:01:00.000Z',
+durationMs: 60000,
+queueMs: 0,
       url: 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/91',
       jobs: CI_STRICT_JOB_NAMES.map((name, index) => ({ id: index + 100, name, status: 'completed', conclusion: 'success' })),
     }],
@@ -1439,8 +1448,11 @@ test('history and report failures stay separate from exact-SHA CI proof', async 
   assert.equal(result.historyStatus, 'unavailable')
   assert.deepEqual(result.history, [])
   const root = await project(t)
-  const service = createDevQualityGateService({ projectRoot: root, env: DATABASE_ENV,
-    readRepositoryState: async () => REPOSITORY, readReceipt: () => null, loadServerEvidence: () => result })
+  const service = createDevQualityGateService({ projectRoot: root,
+env: DATABASE_ENV,
+    readRepositoryState: async () => REPOSITORY,
+readReceipt: () => null,
+loadServerEvidence: () => result })
   assert.equal(normalizeDevQualityGateSummary(await service.summary()).serverEvidence.status, 'passed')
   provider.listPipelineHistory = async () => timings.runs
   provider.listPipelineTimings = async () => { throw new Error('exact pipeline offline') }
@@ -1457,8 +1469,10 @@ test('concurrent page reads share one CI request and refreshed repository identi
   let calls = 0
   const response = deferred()
   const entered = deferred()
-  const service = createDevQualityGateService({ projectRoot: root, env: DATABASE_ENV,
-    readRepositoryState: async () => repository, readReceipt: () => null,
+  const service = createDevQualityGateService({ projectRoot: root,
+env: DATABASE_ENV,
+    readRepositoryState: async () => repository,
+readReceipt: () => null,
     loadServerEvidence: async () => { calls += 1; entered.resolve(); return response.promise },
   })
   const first = service.summary()
@@ -1473,4 +1487,27 @@ test('concurrent page reads share one CI request and refreshed repository identi
   repository = { ...repository, dirty: false }
   await service.summary()
   assert.equal(calls, 2)
+})
+
+test('a complete exact run requires an independently readable current CI package for release', async () => {
+  const timings = exactCiTimings()
+  const repository = { ...REPOSITORY, dirty: false }
+  const provider = {
+    listPipelineTimings: async () => timings,
+    listPipelineHistory: async () => [],
+    readPipelineReports: async () => null,
+    readCiEvidencePackage: async ({ pipeline }) => {
+      assert.equal(pipeline, timings.runs[0])
+      return { validUntil: Date.now() + 60000 }
+    },
+  }
+  const result = await loadDevQualityGateServerEvidence(provider, repository)
+  assert(result.releaseValidUntil > Date.now())
+  for (const read of [async () => { throw new Error('missing package') }, async () => ({ validUntil: Date.now() - 1 })]) {
+    const stale = await loadDevQualityGateServerEvidence({ ...provider, readCiEvidencePackage: read }, repository)
+    assert.equal(stale.status, 'passed')
+    assert.equal(stale.releaseValidUntil, undefined)
+    assert.match(stale.message, /证据包/u)
+  }
+  assert.equal(captureDevQualityGateServerEnvironment({ PLUSH_GITLAB_TOKEN: 'write-only' }).PLUSH_GITLAB_TOKEN, '')
 })

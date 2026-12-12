@@ -813,7 +813,7 @@ function devBrowserScenarioNames(file) {
     [/QualityGate|quality-gates/u, ["dev-quality-gates-desktop-light"]],
     [
       /VersionCenter|version-center|pages\/delivery\/version|devDelivery(?:\.mjs|BridgePlugin|PlanLifecycle)|delivery-plan-lifecycle/u,
-      ["dev-version-center-release-evidence-desktop", "dev-version-center-tabs-pagination-desktop", "dev-version-center-plan-lifecycle-desktop"],
+      ["dev-version-center-overview-evidence-desktop", "dev-version-center-release-evidence-desktop", "dev-version-center-tabs-pagination-desktop", "dev-version-center-plan-lifecycle-desktop"],
     ],
     [/ProductCore(?:Changes|ChangeRecords|ChangeApi|DecisionDiff|DraftScenarios)|product-core-changes/u, ["dev-product-core-change-drafts"]],
     [/ProductCore|product-core/u, ["dev-page-product-core-desktop-light"]],

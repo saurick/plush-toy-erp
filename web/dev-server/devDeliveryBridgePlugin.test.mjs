@@ -22,6 +22,7 @@ import {
   createDevDeliveryService,
   validateDevDeliveryAction,
 } from './devDeliveryBridgePlugin.mjs'
+import { CI_STRICT_JOB_NAMES } from '../../scripts/qa/ci-quality-shard.mjs'
 import { readLatestBackupRestoreEvidence } from './devRecoveryEvidence.mjs'
 
 const SHA = 'a'.repeat(40)
@@ -928,6 +929,27 @@ test('delivery middleware requires loopback, same-origin and CSRF for writes', a
   assert.equal(unrelated.nextCalled, true)
 })
 
+function releaseCI() {
+  return {
+    listPipelineTimings: async () => ({
+      schemaVersion: 'plush.delivery-pipeline-timings/v1',
+      runs: [{ id: 83,
+attempt: 1,
+workflow: 'ci',
+event: 'push',
+gitSha: SHA,
+        status: 'completed',
+conclusion: 'success',
+url: 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines/83',
+        jobs: CI_STRICT_JOB_NAMES.map((name, i) => ({
+          id: i + 1, name, status: 'completed', conclusion: 'success',
+        })),
+      }],
+    }),
+    readCiEvidencePackage: async () => ({ validUntil: Date.now() + 60000 }),
+  }
+}
+
 test('release dispatch is idempotent and never writes the target', async (t) => {
   const { root, store } = createProject(t)
   let dispatchCount = 0
@@ -936,7 +958,9 @@ test('release dispatch is idempotent and never writes the target', async (t) => 
     getReleaseStatus() {
       return { status: 'missing', release: null }
     },
-    dispatchRelease(input) {
+    ...releaseCI(),
+    dispatchRelease(input, { onSending }) {
+      onSending()
       dispatchCount += 1
       dispatchedVersionReference = input.versionReference
       return { status: 'accepted', pipelineId: 392 }
@@ -1003,7 +1027,9 @@ test('ambiguous release dispatch requires readback and refuses a duplicate retry
     now: () => '2026-07-29T01:00:00.000Z',
     provider: {
       getReleaseStatus: () => ({ status: 'missing', release: null }),
-      dispatchRelease() {
+      ...releaseCI(),
+      dispatchRelease(input, { onSending }) {
+        onSending()
         dispatchCount += 1
         if (dispatchCount === 1) throw new Error('temporary dispatch failure')
         return { status: 'accepted' }
@@ -2693,4 +2719,70 @@ test('a write invalidates pending read evidence without letting an older complet
   const reread = await service.summary()
   assert.equal(reread.targets[0].preflight.generation, 1)
   assert.equal(reads, 6)
+})
+
+test('preflight rejection never strands an operation in waiting, missing evidence prevents dispatch', async (t) => {
+  const isolated = captureDevDeliveryProviderEnvironments({ PLUSH_GITLAB_TOKEN: 'write-only' })
+  assert.equal(isolated.readEnvironment.PLUSH_GITLAB_TOKEN, undefined)
+  for (const hasPackage of [false, true]) {
+    const { root, store } = createProject(t)
+    let attempted = 0
+    const service = createDevDeliveryService({
+      projectRoot: root,
+operationStore: store,
+      now: () => '2026-07-29T01:00:00.000Z',
+      provider: {
+        ...releaseCI(),
+        ...(!hasPackage ? { readCiEvidencePackage: async () => { throw new Error('expired') } } : {}),
+        getReleaseStatus: () => ({ status: 'missing' }),
+        listVersions: () => [],
+        dispatchRelease() { attempted += 1; throw new Error('main changed before sending') },
+      },
+      readRepositoryState: async () => ({ commit: SHA, dirty: false, fingerprint: 'b'.repeat(64) }),
+    })
+    await assert.rejects(service.act({
+      action: 'dispatch-release',
+      payload: { gitSha: SHA, version: '2026.07.29-1', idempotencyKey: IDEMPOTENCY_KEY },
+    }), hasPackage ? /main changed/u : /verified current CI/u)
+    assert.equal(attempted, hasPackage ? 1 : 0)
+    assert.equal(listDeliveryOperations(store)[0].status, 'failed')
+  }
+})
+
+test('rejected requests require explicit retry, uncertain sends cannot inherit an older failure', async (t) => {
+  const { root, store } = createProject(t)
+  let attempts = 0
+  const service = createDevDeliveryService({
+    projectRoot: root,
+    operationStore: store,
+    now: () => '2026-07-29T01:00:00.000Z',
+    readRepositoryState: async () => ({ commit: SHA, dirty: false, fingerprint: 'b'.repeat(64) }),
+    provider: {
+      ...releaseCI(),
+      getReleaseStatus: () => ({ status: 'failed', run: { id: 10 } }),
+      listVersions: () => [],
+      dispatchRelease(input, { onSending }) {
+        onSending()
+        attempts += 1
+        if (attempts === 1) throw Object.assign(new Error('denied'), { code: 'gitlab_request_rejected' })
+        throw new Error('response lost')
+      },
+    },
+  })
+  const request = {
+    action: 'dispatch-release',
+    payload: { gitSha: SHA, version: '2026.07.29-1', idempotencyKey: IDEMPOTENCY_KEY },
+  }
+  await assert.rejects(service.act(request), /denied/u)
+  const parent = listDeliveryOperations(store)[0]
+  assert.equal(parent.status, 'failed')
+  await assert.rejects(service.act(request), { code: 'release_retry_required' })
+  assert.equal(attempts, 1)
+  await assert.rejects(service.act({
+    action: 'retry-operation',
+    payload: { operationId: parent.id, idempotencyKey: 'version-center:retry:fixed-0001' },
+  }), /response lost/u)
+  const next = listDeliveryOperations(store).find((item) => item.id !== parent.id)
+  assert.equal((await service.readOperation(next.id)).status, 'waiting')
+  assert.equal(attempts, 2)
 })

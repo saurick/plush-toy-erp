@@ -20,7 +20,7 @@ export {
   verifyGitlabReleaseCredential,
 } from "./gitlab-release-credentials.mjs";
 import { createDevDeliveryService } from "../../web/dev-server/devDeliveryBridgePlugin.mjs";
-import { projectDevQualityGateServerEvidence } from "../../web/dev-server/devQualityGatePlugin.mjs";
+import { projectDevQualityGateServerEvidence, readCurrentReleaseCI } from "../../web/dev-server/devQualityGatePlugin.mjs";
 import {
   readRepositoryIdentity,
   repositoryIdentitiesEqual,
@@ -162,12 +162,9 @@ export async function runGitlabReleaseCLI(
   }
   const credential = await readWriteCredential({ env });
   const capability = await verifyCredential(credential.token);
-  const ci = projectCI(
-    await readProvider.listPipelineTimings({ limit: 8, sha }),
-    repository,
-  );
-  if (ci.status !== "passed" || !ci.current || !ci.coversWorkingTree) {
-    reject("ci_not_complete", "当前提交尚无完整通过的 GitLab CI 证据");
+  const ci = await readCurrentReleaseCI(readProvider, repository, projectCI);
+  if (!ci) {
+    reject("ci_not_complete", "当前提交尚无完整且有效的 GitLab CI 发布证据");
   }
   const state = await readProvider.getReleaseStatus(sha);
   if (["running", "awaiting_release"].includes(state.status)) {

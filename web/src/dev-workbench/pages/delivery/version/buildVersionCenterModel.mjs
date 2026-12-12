@@ -23,6 +23,7 @@ export function buildVersionCenterModel({
   operationDetail,
   operationHistoryFilters,
   qualityGateError,
+  qualityGateChecking,
   qualityGateSummary,
   refreshing,
   selectedTargetKey,
@@ -105,9 +106,23 @@ export function buildVersionCenterModel({
   )
   const releaseDispatchAllowed =
     summary?.boundaries?.releaseDispatchAllowed === true
+  const strictProof = qualityGateSummary?.proofs?.strict
+  const qualityGateIdentityCurrent = Boolean(
+    repository &&
+    qualityGateSummary?.repository?.commit === repository.commit &&
+    qualityGateSummary.repository.dirty === repository.dirty
+  )
+  const releaseVerified = Boolean(
+    !qualityGateChecking && !qualityGateError &&
+    qualityGateIdentityCurrent && strictProof?.releaseEligible &&
+    qualityGateSummary.serverEvidence?.gitSha === repository.commit &&
+    qualityGateSummary.serverEvidence?.status === 'passed' &&
+    qualityGateSummary.serverEvidence?.releaseValidUntil > Date.now()
+  )
   const canDispatch = Boolean(
     summaryFresh &&
     releaseDispatchAllowed &&
+    releaseVerified &&
     repository &&
     !repository.dirty &&
     Boolean(releaseVersion) &&
@@ -131,26 +146,29 @@ export function buildVersionCenterModel({
                 ? repository?.commit === currentTargetSha
                   ? '当前 SHA 已发布并部署，无需重复发布'
                   : '当前 SHA 已有完整不可变制品，请在版本列表准备部署'
-                : '当前仓库身份不可用，不能创建 exact-SHA 发布'
-  const strictProof = qualityGateSummary?.proofs?.strict
-  const qualityGateIdentityCurrent = Boolean(
-    repository &&
-    qualityGateSummary?.repository?.commit === repository.commit &&
-    qualityGateSummary.repository.dirty === repository.dirty
-  )
-  const strictSummaryLabel = qualityGateError
-    ? '摘要读取失败'
-    : strictProof?.releaseEligible && qualityGateIdentityCurrent
-      ? '当前 SHA 已通过'
-      : strictProof?.current &&
-          strictProof.status === 'passed' &&
-          qualityGateIdentityCurrent
+                : !releaseVerified
+                  ? '当前提交的完整 CI 和有效发布证据尚未核实，请检查质量门禁'
+                  : '当前仓库身份不可用，不能创建 exact-SHA 发布'
+  const strictSummaryLabel = (() => {
+    if (qualityGateChecking) return '正在核对发布资格'
+    if (qualityGateError) return qualityGateError
+    if (releaseVerified) return '当前 SHA 已通过'
+    if (qualityGateIdentityCurrent && !repository.dirty) {
+      switch (qualityGateSummary.serverEvidence?.status) {
+        case 'passed': return 'CI 已通过，发布证据待核实'
+        case 'running': return 'CI 正在检查'
+        case 'failed': return '当前 SHA 未通过'
+        case 'docs_passed': return '文档检查已通过，发布前需完整 CI'
+        default: break
+      }
+    }
+    if (strictProof?.current && qualityGateIdentityCurrent) {
+      return strictProof.status === 'passed'
         ? '当前工作区已通过，不能作为发布证明'
-        : strictProof?.current && qualityGateIdentityCurrent
-          ? '当前 SHA 未通过'
-          : strictProof?.receipt
-            ? '最近结果属于旧版本'
-            : '尚未取得严格门禁结果'
+        : '当前 SHA 未通过'
+    }
+    return strictProof?.receipt ? '最近结果属于旧版本' : '尚未取得严格门禁结果'
+  })()
   const currentHeadRunningOnTarget = Boolean(
     repository?.commit && repository.commit === currentTargetSha
   )
@@ -435,7 +453,7 @@ export function buildVersionCenterModel({
     operations,
     pollingOperationId,
     publicEntry,
-    qualityGateIdentityCurrent,
+    releaseVerified,
     releaseDecision,
     releaseVersion,
     repository,
