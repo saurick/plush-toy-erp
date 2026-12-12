@@ -30,7 +30,6 @@ export function createSalesOrderDemandEntryVerifier(deps) {
     assertLineItemFieldLayout,
     assertLineAmountCalculation,
     assertLineQuantityPrecisionBlocksAmount,
-    assertLineQuantityUnitSuffix,
     assertLineSourceSummaryReadableUnit,
     assertNonItemTextareaFullRow,
     assertNoListDeleteTrashToolbar,
@@ -69,7 +68,11 @@ export function createSalesOrderDemandEntryVerifier(deps) {
     })
     await assertBusinessMainTableSortableColumns(page, {
       scenarioName: 'business-formal-sales-orders',
+      unsortableHeaders: ['产品图片'],
     })
+    const imageHeader = page.locator('.erp-business-data-table-card .ant-table-thead th').filter({ hasText: /^产品图片$/u })
+    assert(await imageHeader.count() > 0, '销售订单保留产品图片列')
+    assert.equal(await imageHeader.locator('.ant-table-column-sorters').count(), 0, '图片展示列不提供业务排序')
     await assertBusinessFormModalKeyboardRecovery(page, {
       triggerName: '新建订单',
       titleText: '新建销售订单',
@@ -88,9 +91,23 @@ export function createSalesOrderDemandEntryVerifier(deps) {
           .click()
       }
     }
+    const selectCustomer = () => page.locator('.ant-select-dropdown:visible')
+      .getByText('CUS-STYLE-L1 暗色客户 暗色', { exact: true }).click()
+    const assertQuantityUnit = async (row) => {
+      const pair = row.locator('.erp-line-editor__quantity')
+      const quantity = pair.getByLabel('订单数量', { exact: true })
+      const unit = pair.getByLabel('单位', { exact: true })
+      await quantity.waitFor({ state: 'visible' })
+      await unit.waitFor({ state: 'visible' })
+      assert.equal(await pair.locator('.ant-select-selection-item').innerText(), '个')
+      const [input, selector] = await Promise.all([quantity.boundingBox(), pair.locator('.ant-select').boundingBox()])
+      assert(input.width > 0 && selector.width > 0 && input.x + input.width <= selector.x + 1)
+      assert(Math.abs(input.y + input.height / 2 - selector.y - selector.height / 2) <= 2)
+      assert(await pair.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
+    }
     const draftForm = page.locator('.erp-business-form-page:not([hidden])')
     await draftForm.getByLabel('客户', { exact: true }).click()
-    await page.getByText('CUS-STYLE-L1 - 暗色客户', { exact: true }).click()
+    await selectCustomer()
     await completeCommercialTerms(draftForm)
     const [draftSaved] = await Promise.all([
       page.waitForRequest(
@@ -162,11 +179,7 @@ export function createSalesOrderDemandEntryVerifier(deps) {
           labels: ['报价备注', '备注'],
           scenarioName: 'business-formal-sales-order-form-modal',
         })
-        await assertLineQuantityUnitSuffix(modal, {
-          label: '订单数量',
-          expectedText: '个',
-          scenarioName: 'business-formal-sales-order-form-modal-empty-line',
-        })
+        await assertQuantityUnit(modal)
         await assertLineItemFieldLayout(modal, {
           scenarioName: 'business-formal-sales-order-form-modal-empty-line',
           visibleThroughLabel: '单位',
@@ -241,7 +254,7 @@ export function createSalesOrderDemandEntryVerifier(deps) {
         })
         await sampleQuantity.fill('-1')
         await modal.getByLabel('客户', { exact: true }).click()
-        await page.getByText('CUS-STYLE-L1 - 暗色客户', { exact: true }).click()
+        await selectCustomer()
         await modal
           .locator('.erp-business-form-page__footer .ant-btn-primary')
           .click()
@@ -300,7 +313,7 @@ export function createSalesOrderDemandEntryVerifier(deps) {
         await skuSelect.click()
         await skuSelect.fill('SKU-STYLE-L1')
         await page
-          .getByText('SKU-STYLE-L1 / 样式产品 SKU', { exact: true })
+          .getByText('SKU-STYLE-L1 样式产品 SKU 米白 M', { exact: true })
           .click()
         assert.equal(
           await linkedRow
@@ -316,11 +329,7 @@ export function createSalesOrderDemandEntryVerifier(deps) {
           await linkedRow.getByLabel('单价', { exact: true }).inputValue(),
           '12.11'
         )
-        await assertLineQuantityUnitSuffix(modal, {
-          label: '订单数量',
-          expectedText: '个',
-          scenarioName: 'business-formal-sales-order-form-modal',
-        })
+        await assertQuantityUnit(linkedRow)
         await assertLineSourceSummaryReadableUnit(modal, {
           label: '已关联产品',
           expectedText: '个',
@@ -346,7 +355,7 @@ export function createSalesOrderDemandEntryVerifier(deps) {
         await skuSelect.click()
         await skuSelect.fill('SKU-STYLE-L1')
         await page
-          .getByText('SKU-STYLE-L1 / 样式产品 SKU', { exact: true })
+          .getByText('SKU-STYLE-L1 样式产品 SKU 米白 M', { exact: true })
           .click()
         await modal
           .getByRole('button', { name: '添加订货明细', exact: true })

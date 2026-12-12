@@ -196,8 +196,6 @@ export function createBusinessFormalAssertions(deps) {
         String(value || '')
           .replace(/\s+/gu, '')
           .trim()
-      const form = node.querySelector('.erp-business-action-form')
-      const formRect = form?.getBoundingClientRect()
       return expectedLabels.map((label) => {
         const normalizedLabel = normalizeText(label)
         const candidates = Array.from(node.querySelectorAll('.ant-form-item'))
@@ -213,37 +211,44 @@ export function createBusinessFormalAssertions(deps) {
             return normalizeText(itemLabel?.textContent) === normalizedLabel
           })
         const item = candidates[0]
-        const rect = item?.getBoundingClientRect()
-        const style = item ? window.getComputedStyle(item) : null
+        const row = item?.closest('.erp-business-form-section__fields, .erp-business-action-form')
+        if (!row) return { label, found: false }
+        const box = row.getBoundingClientRect()
+        const style = getComputedStyle(row)
+        const left = box.left + parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth)
+        const right = box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth)
+        const rect = item.getBoundingClientRect()
+        const support = row.dataset.fieldLayout === 'support'
+        const attachment = support && row.querySelector(':scope > .erp-business-form-section__attachments')
+        const columns = style.gridTemplateColumns.split(' ')
+        const paired = attachment && columns.length === 2
         return {
           label,
-          found: Boolean(item),
-          className: item?.className || '',
-          gridColumnStart: style?.gridColumnStart || '',
-          gridColumnEnd: style?.gridColumnEnd || '',
-          itemLeft: rect?.left || 0,
-          itemRight: rect?.right || 0,
-          itemWidth: rect?.width || 0,
-          formLeft: formRect?.left || 0,
-          formRight: formRect?.right || 0,
-          formWidth: formRect?.width || 0,
-          scrollWidth: item?.scrollWidth || 0,
-          clientWidth: item?.clientWidth || 0,
+          found: true,
+          full: support || (item.classList.contains('erp-business-action-form__field--full') &&
+            getComputedStyle(item).gridColumn === '1 / -1'),
+          left,
+          right: paired ? left + (right - left - parseFloat(style.columnGap)) / 2 : right,
+          itemLeft: rect.left,
+          itemRight: rect.right,
+          attachmentAligned: !paired || (
+            Math.abs(attachment.getBoundingClientRect().right - right) <= 2 &&
+            Math.abs(attachment.getBoundingClientRect().left - rect.right - parseFloat(style.columnGap)) <= 2 &&
+            Math.abs(attachment.getBoundingClientRect().top - rect.top) <= 2
+          ),
+          overflow: item.scrollWidth - item.clientWidth,
         }
       })
     }, labels)
 
     for (const metric of metrics) {
       assert(
-        metric.found &&
-          metric.className.includes('erp-business-action-form__field--full') &&
-          metric.gridColumnStart === '1' &&
-          metric.gridColumnEnd === '-1' &&
-          Math.abs(metric.itemLeft - metric.formLeft) <= 2 &&
-          Math.abs(metric.itemRight - metric.formRight) <= 2 &&
-          metric.itemWidth >= metric.formWidth - 2 &&
-          metric.scrollWidth <= metric.clientWidth + 1,
-        `${scenarioName} 非 item 备注应独占表单整行: ${JSON.stringify(metric)}`
+        metric.found && metric.full && metric.attachmentAligned &&
+          metric.itemRight > metric.itemLeft &&
+          Math.abs(metric.itemLeft - metric.left) <= 2 &&
+          Math.abs(metric.itemRight - metric.right) <= 2 &&
+          metric.overflow <= 1,
+        `${scenarioName} 备注应占满分区正文或与附件并排的完整栏位: ${JSON.stringify(metric)}`
       )
     }
   }

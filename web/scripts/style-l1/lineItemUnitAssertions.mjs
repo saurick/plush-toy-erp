@@ -437,7 +437,11 @@ export function createLineItemUnitAssertions({ assert }) {
   }
 
   const assertLineItemDuplicateAction = async (modal, { scenarioName }) => {
-    await clickLineItemAction(modal.locator('.erp-sales-order-lines-form__row').first(), '复制第 1 行')
+    const rows = modal.locator('.erp-sales-order-lines-form__row')
+    // 缩窄后恢复桌面布局，需要等明细回到分区操作栏再选行。
+    await modal.locator('.erp-line-editor[data-line-editor-compact="false"] .erp-sales-order-lines-form__row[tabindex]').first().waitFor()
+    const count = await rows.count()
+    await clickLineItemAction(rows.first(), '复制第 1 行')
     await modal
       .locator('.erp-sales-order-lines-form__row')
       .nth(1)
@@ -461,7 +465,7 @@ export function createLineItemUnitAssertions({ assert }) {
     })
 
     assert(
-      metrics.rowCount >= 2,
+      metrics.rowCount === count + 1,
       `${scenarioName} 复制本行后应插入新明细行: ${JSON.stringify(metrics)}`
     )
     assert.equal(metrics.focusedSelection, false, `${scenarioName} 复制后进入业务字段，而非选行控件`)
