@@ -115,6 +115,11 @@ function installRealReceiptFiles(root) {
 }
 
 function installGateStubs(root) {
+  writeFileSync(path.join(root, "scripts/qa/db-guard.sh"), [
+    "set -eu",
+    'echo "$QA_BASE_RANGE" >> "$(git rev-parse --git-dir)/db-ranges.txt"',
+    'git -c diff.autoRefreshIndex=false diff --quiet --diff-filter=MDR "$QA_BASE_RANGE" -- server/internal/data/model/migrate',
+  ].join("\n"), { mode: 0o755 });
   writeFileSync(
     path.join(root, "scripts/qa/affected.mjs"),
     `#!/usr/bin/env node
@@ -599,6 +604,24 @@ test("canonical high-risk changes keep the full recommendation but run on server
       existsSync(gitStateFile(fixture.root, "affected-ranges.txt")),
       false,
     );
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("canonical pushes check previously pushed SQL against the remote tip before signing", () => {
+  const fixture = createFixture({
+    canonical: true,
+    changePath: "server/internal/data/model/migrate/20261201000000_example.sql",
+    baseContent: "SELECT 1;\n", headContent: "SELECT 2;\n",
+  });
+  try {
+    const result = runPrepare(fixture.root, [], cleanEnvironment({ DISPOSABLE_DATABASE_BASE_URL: "" }));
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /database_guard_failed/u);
+    assert.deepEqual(readLines(gitStateFile(fixture.root, "db-ranges.txt")),
+      [`${fixture.remoteSha}..${fixture.localSha}`]);
+    assert.equal(existsSync(resolveReceiptState(fixture.root).receiptPath), false);
   } finally {
     fixture.cleanup();
   }

@@ -1397,9 +1397,8 @@ test("affected: business fact repo changes include the local PostgreSQL transact
   });
 
   assert(ids(plan).includes("server-domain"));
-  assert(ids(plan).includes("critical-pg-create"));
-  assert(ids(plan).includes("critical-pg-migrate"));
-  assert(ids(plan).includes("critical-pg-test"));
+  assert.deepEqual(plan.commands.filter(({ id }) => id === "critical-pg-test").map(({ bin, args }) => [bin, ...args]),
+    [["node", "scripts/qa/disposable-database-runner.mjs", "--profile", "ci", "--workflow", "critical-postgres"]]);
   assert.equal(plan.maxAffectedScope, "T7");
 });
 
@@ -1410,8 +1409,6 @@ test("affected: transactional workflow and customer repositories select critical
     "server/internal/data/source_document_repo.go",
   ]) {
     const plan = buildAffectedPlan([file], { root: ROOT });
-    assert(ids(plan).includes("critical-pg-create"), file);
-    assert(ids(plan).includes("critical-pg-migrate"), file);
     assert(ids(plan).includes("critical-pg-test"), file);
   }
 });
@@ -1425,8 +1422,6 @@ test("affected: material approval and shared unit rounding select PostgreSQL pro
   ]) {
     const plan = buildAffectedPlan([file], { root: ROOT });
     assert(ids(plan).includes("server-domain"), file);
-    assert(ids(plan).includes("critical-pg-create"), file);
-    assert(ids(plan).includes("critical-pg-migrate"), file);
     assert(ids(plan).includes("critical-pg-test"), file);
     assert.equal(plan.maxAffectedScope, "T7", file);
   }
@@ -1443,8 +1438,6 @@ test("affected: role task quantity contract always selects PostgreSQL and browse
     "web/scripts/style-l1/mobileTaskAssertions.mjs",
   ]) {
     const plan = buildAffectedPlan([file], { root: ROOT });
-    assert(ids(plan).includes("critical-pg-create"), file);
-    assert(ids(plan).includes("critical-pg-migrate"), file);
     assert(ids(plan).includes("critical-pg-test"), file);
     assert(
       plan.followUps.some((item) => item.id === "browser-regression"),
@@ -1523,7 +1516,8 @@ test("affected: production and outsourcing facts keep the PostgreSQL gate", () =
     { root: ROOT },
   );
 
-  assert(ids(plan).includes("critical-pg-test"));
+  assert.deepEqual(plan.commands.filter(({ id }) => id === "critical-pg-test").map(({ bin, args }) => [bin, ...args]),
+    [["node", "scripts/qa/disposable-database-runner.mjs", "--profile", "ci", "--workflow", "critical-postgres"]]);
 });
 
 test("affected: explicit paths cannot escape the repository", () => {
@@ -1771,5 +1765,17 @@ test('workbench consumers select task regressions directly and independent build
   }
   for (const file of ['web/vite.workbench.config.mjs', 'web/src/dev-workbench/pages/DevQualityGatesPage.jsx', 'web/scripts/standaloneWorkbenchSmoke.mjs']) {
     assert(buildAffectedPlan([file], { root: ROOT }).followUps.some(({ id }) => id === 'workbench-artifact-browser'), file);
+  }
+});
+
+test("audit summary and production route select their explicit boundary contracts", () => {
+  for (const [file, expected] of [
+    ["web/src/erp/pages/AuditLogsPage.jsx", "scripts/qa/frontend-error-message-boundary.test.mjs"],
+    ["web/src/erp/utils/auditLogChanges.mjs", "scripts/qa/frontend-error-message-boundary.test.mjs"],
+    ["docs/architecture/生产工艺路线与在制品边界评审.md", "scripts/qa/production-wip-contract.test.mjs"],
+  ]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    assert(plan.commands.some(({ args }) => args.includes(expected)), file);
+    assert(plan.prePushNodeTests.includes(expected), file);
   }
 });

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { buildCIPlan, CI_FULL_CHANGE_PATTERNS, isDocumentationOnlyCIChange } from "./ci-plan.mjs";
+import { buildCIPlan, mainDatabaseRange, CI_FULL_CHANGE_PATTERNS, isDocumentationOnlyCIChange } from "./ci-plan.mjs";
 import { CUSTOMER_ROLE_HANDBOOK_TEST } from "./lib/customer-role-handbook.mjs";
 import { assertHistoryScanEvidence, resolveHistoryScan } from "./ci-history-scan.mjs";
 import { collectGitChangedFiles } from "./lib/git-range.mjs";
@@ -179,6 +179,9 @@ test("CI plan runs make data for schema changes and prepares Go and Atlas", () =
     root: ROOT,
   });
   assert.equal(plan.flags.makeData, true);
+  assert.equal(plan.flags.needsWeb, true);
+  const migration = buildCIPlan({ files: ["server/internal/data/model/migrate/atlas.sum"], mode: "affected" });
+  assert.equal(migration.flags.needsWeb, true);
   assert.equal(plan.flags.needsGo, true);
   assert.equal(plan.flags.needsAtlas, true);
 });
@@ -210,4 +213,32 @@ test("CI plan keeps local full independent from the T8 release scope", () => {
   assert.deepEqual(plan.affectedScopes, ["T0"]);
   assert.equal(plan.maxAffectedScope, "T0");
   assert.equal(plan.affected.commands.at(-1)?.scope, "LOCAL_FULL");
+});
+
+test("manual full includes earlier migrations even if the last commit only changes docs", (t) => {
+  const f = historyFixture(t);
+  const base = f.commit("verified");
+  const sql = "server/internal/data/model/migrate/20261129000100_test.sql";
+  mkdirSync(path.dirname(path.join(f.root, sql)), { recursive: true });
+  f.put(sql, "select 1;\n");
+  const earlier = f.commit("previous pipeline did not complete");
+  f.put("README.md", "doc\n");
+  const head = f.commit("documentation");
+  assert.deepEqual(collectGitChangedFiles({ root: f.root, range: mainDatabaseRange(f.root, base) }).sort(),
+    ["README.md", sql]);
+  f.git("checkout", "--detach", "-q", earlier);
+  assert.throws(() => mainDatabaseRange(f.root, head), /ancestor/u);
+  assert.throws(() => mainDatabaseRange(f.root, "0".repeat(40)));
+});
+
+test("focused MR prepares the real dependencies of cross-layer and database checks", () => {
+  for (const [file, web] of [["shipment_commercial_snapshot", true], ["inventory_operation_repo", false]]) {
+    const plan = buildCIPlan({ files: ["server/internal/data/" + file + ".go"], mode: "affected" });
+    assert.equal(plan.effectiveMode, "affected");
+    assert.equal(plan.flags.needsWeb, web);
+    assert.equal(plan.flags.needsPostgres, true);
+    assert.equal(plan.flags.needsAtlas, true);
+    assert.deepEqual(plan.affected.commands.find(({ id }) => id === "critical-pg-test").args,
+      ["scripts/qa/disposable-database-runner.mjs", "--profile", "ci", "--workflow", "critical-postgres"]);
+  }
 });

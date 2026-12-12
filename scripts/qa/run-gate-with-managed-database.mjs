@@ -356,7 +356,11 @@ export function parseManagedDatabaseInspectResult(result, name) {
   if (!/^plush-qa-[0-9a-f-]{36}$/u.test(String(name || ""))) {
     throw new Error("managed database container name is invalid");
   }
-  if (result.error) {
+  return parseDatabaseContainerInspection(result, name);
+}
+
+export function parseDatabaseContainerInspection(result, name) {
+  if (result.error || result.signal || !Number.isInteger(result.status)) {
     throw new Error("managed database inspection failed");
   }
   if (result.status !== 0) {
@@ -370,9 +374,10 @@ export function parseManagedDatabaseInspectResult(result, name) {
       `error response from daemon: no such object: ${normalizedName}`,
       `error response from daemon: no such container: ${normalizedName}`,
     ]);
-    const confirmsAbsence = detail
-      .split(/\r?\n/u)
-      .some((line) => confirmedAbsenceMessages.has(line.trim().toLowerCase()));
+    const lines = detail.split(/\r?\n/u).map((line) => line.trim().toLowerCase())
+      .filter((line) => line && line !== "[]");
+    const confirmsAbsence = result.status === 1 && lines.length === 1 &&
+      confirmedAbsenceMessages.has(lines[0]);
     if (confirmsAbsence) {
       return null;
     }

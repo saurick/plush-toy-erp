@@ -244,7 +244,7 @@ function defaultRuntime(repoRoot, onCriticalResult = () => {}, purchaseChainRunn
           stdio: ["ignore", "pipe", "pipe"],
         },
       );
-      onCriticalResult(String(result.stdout || ""));
+      onCriticalResult(String(result.stdout || ""), result);
       if (result.error || result.status !== 0) {
         throw new Error(
           `critical PostgreSQL verification failed: ${summarizeCriticalPostgresFailure(result)}`,
@@ -295,6 +295,7 @@ export function runDisposableDatabaseLifecycle({
   const adminURL = replaceDatabaseName(baseDatabaseURL, "postgres");
   const executor = runtime || defaultRuntime(repoRoot, onCriticalResult, purchaseChainRunner);
   const stages = [];
+  let step = "check-target";
   let created = false;
   let failure = "";
 
@@ -305,17 +306,21 @@ export function runDisposableDatabaseLifecycle({
     if (executor.databaseExists(adminURL, target.databaseName)) {
       throw new Error("generated disposable database already exists");
     }
+    step = "create";
     executor.createDatabase(adminURL, target.databaseName);
     created = true;
     record("create", "passed");
 
+    step = "migration-status-before";
     const before = executor.migrationStatus(target.databaseURL);
     record("migration-status-before", "passed", {
       applied: before.applied,
       pending: before.pending,
     });
+    step = "migration-apply";
     executor.migrate(target.databaseURL);
     record("migration-apply", "passed");
+    step = "migration-readback";
     const after = executor.migrationStatus(target.databaseURL);
     if (
       after.pending !== 0 ||
@@ -332,6 +337,7 @@ export function runDisposableDatabaseLifecycle({
     });
 
     if (["critical-postgres", "purchase-chain-postgres"].includes(workflowContract.verify)) {
+      step = "verify-critical-postgres";
       const verification = executor.verifyCriticalPostgres(target.databaseURL, workflowContract.verify);
       if (verification?.status !== "passed") {
         throw new Error("critical PostgreSQL verification did not pass");
@@ -346,7 +352,7 @@ export function runDisposableDatabaseLifecycle({
     }
   } catch (error) {
     failure = safeError(error);
-    record("workflow", "failed", { error: failure });
+    record("workflow", "failed", { step, error: failure });
   } finally {
     if (created) {
       try {
@@ -477,6 +483,7 @@ if (isDirectRun) {
       ? (await import("./purchase-chain-postgres.mjs")).runPurchaseChainPostgres
       : undefined;
     let criticalOutput = "";
+    let criticalFailure = null;
     const report = runDisposableDatabaseLifecycle({
       baseDatabaseURL,
       profile: options.profile,
@@ -484,8 +491,9 @@ if (isDirectRun) {
       runID: options.runID || undefined,
       workflow: options.workflow,
       purchaseChainRunner,
-      onCriticalResult: (output) => {
+      onCriticalResult: (output, result) => {
         criticalOutput = output;
+        if (result.error || result.status !== 0) criticalFailure = summarizeCriticalPostgresFailure(result);
       },
     });
     const defaultOut = path.join(
@@ -525,6 +533,20 @@ if (isDirectRun) {
       writeReport(defaultOut, evidence);
     }
     const outPath = writeReport(options.out || defaultOut, evidence);
+    if (process.env.GITLAB_CI === "true" && options.workflow === "critical-postgres") {
+      // The local Go stream can contain payloads. CI only retains stage names
+      // and bounded failure identities, even when database cleanup also fails.
+      const failed = report.stages.find((stage) => stage.status === "failed");
+      const diagnostic = {
+        status: report.status,
+        stage: failed?.step || failed?.stage || "complete",
+        cleanup: report.stages.filter(({ stage }) => stage.startsWith("cleanup-"))
+          .map(({ stage, status }) => ({ stage, status })),
+        reason: criticalFailure,
+      };
+      writeReport(path.join(repoRoot, "output/ci/critical-postgres.json"), diagnostic);
+      if (failed) process.stderr.write(`[critical-postgres] ${JSON.stringify(diagnostic)}\n`);
+    }
     process.stdout.write(
       `[disposable-database] status=${report.status} run=${report.databaseRunIdentity} cleanup=${report.cleanup.residualDatabase ? "failed" : "complete"} report=${path.relative(process.cwd(), outPath)}\n`,
     );

@@ -230,63 +230,33 @@ export function buildObservedQualityPaths(
   const nodePredecessor = latestLanePredecessor(nodeLaneDurations);
   const resourcePredecessor = latestLanePredecessor(resourceLaneDurations);
   const webPredecessor = latestLanePredecessor(webLaneDurations);
-  const webBuild = webLaneDurations.find(({ lane }) => lane === "build");
   const browserPredecessor = latestLanePredecessor(browserLaneDurations);
   const server = byShard.get("server");
-  const serverPredecessor = latestLanePredecessor(serverLaneDurations);
-  if (!webBuild) throw new Error("Web build lane timing is missing");
+  const testBuild = serverLaneDurations.find(({ lane }) => lane === "test_build");
+  const database = latestLanePredecessor(serverLaneDurations.filter(({ lane }) => lane !== "test_build"));
+  const pathEndingAt = (shard, receipt, predecessors, startedAt, id = shard) =>
+    Object.freeze({
+      id, shard,
+      jobs: Object.freeze([...predecessors, receipt.job.name]),
+      startedAt,
+      finishedAt: receipt.finishedAt,
+      durationMs: Date.parse(receipt.finishedAt) - Date.parse(startedAt),
+    });
+  const webPath = pathEndingAt("web", web, [webPredecessor.job], webPredecessor.startedAt);
+  const serverPath = pathEndingAt("server", server, [database.job, testBuild.job], database.startedAt);
+  // Resource jobs wait for both domain summaries. The last one to finish
+  // determines when the downstream jobs become runnable, independently of duration.
+  const upstream = latestLanePredecessor([webPath, serverPath]);
+  const resourcePath = pathEndingAt("resource", resource,
+    [...upstream.jobs, resourcePredecessor.job], upstream.startedAt);
   const paths = [
     ...standalone,
-    Object.freeze({
-      id: "web",
-      shard: "web",
-      jobs: Object.freeze([webPredecessor.job, web.job.name]),
-      startedAt: webPredecessor.startedAt,
-      finishedAt: web.finishedAt,
-      durationMs:
-        Date.parse(web.finishedAt) - Date.parse(webPredecessor.startedAt),
-    }),
-    Object.freeze({
-      id: "web_browser",
-      shard: "browser",
-      jobs: Object.freeze([
-        webBuild.job,
-        browserPredecessor.job,
-        browser.job.name,
-      ]),
-      startedAt: webBuild.startedAt,
-      finishedAt: browser.finishedAt,
-      durationMs:
-        Date.parse(browser.finishedAt) - Date.parse(webBuild.startedAt),
-    }),
-    Object.freeze({
-      id: "server",
-      shard: "server",
-      jobs: Object.freeze([serverPredecessor.job, server.job.name]),
-      startedAt: serverPredecessor.startedAt,
-      finishedAt: server.finishedAt,
-      durationMs:
-        Date.parse(server.finishedAt) - Date.parse(serverPredecessor.startedAt),
-    }),
-    Object.freeze({
-      id: "node",
-      shard: "node",
-      jobs: Object.freeze([nodePredecessor.job, node.job.name]),
-      startedAt: nodePredecessor.startedAt,
-      finishedAt: node.finishedAt,
-      durationMs:
-        Date.parse(node.finishedAt) - Date.parse(nodePredecessor.startedAt),
-    }),
-    Object.freeze({
-      id: "resource",
-      shard: "resource",
-      jobs: Object.freeze([resourcePredecessor.job, resource.job.name]),
-      startedAt: resourcePredecessor.startedAt,
-      finishedAt: resource.finishedAt,
-      durationMs:
-        Date.parse(resource.finishedAt) -
-        Date.parse(resourcePredecessor.startedAt),
-    }),
+    webPath,
+    serverPath,
+    pathEndingAt("node", node, [nodePredecessor.job], nodePredecessor.startedAt),
+    resourcePath,
+    pathEndingAt("browser", browser, [...resourcePath.jobs, browserPredecessor.job],
+      resourcePath.startedAt, upstream.shard + "_resource_browser"),
   ];
   if (
     paths.some(
@@ -680,9 +650,7 @@ export async function aggregateCiQuality({
     serverLaneDurations,
     browserLaneDurations,
   );
-  const criticalPath = [...observedPaths].sort(
-    (left, right) => right.durationMs - left.durationMs,
-  )[0];
+  const criticalPath = latestLanePredecessor(observedPaths);
   const categoryKeys = ["web", "server", "database", "browser", "security"];
   const categoryCounts = Object.fromEntries(
     categoryKeys.map((key) => [

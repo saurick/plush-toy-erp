@@ -75,7 +75,7 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
         ['范围 / 源码完整性', '暂存 diff、index 快照与 required 文件', 'clean HEAD/tree、remote/ref/range、gate 指纹', '可信 diff、source archive、同 SHA / plan 身份'],
         ['敏感信息', '严格扫描暂存内容', '严格扫描真实推送历史；hook 再读回', 'plan 可信基线扫描 + Node 领域收口'],
         ['Shell / YAML / Go 静态', '按暂存路径选择相关检查', '短 Node 检查不等价于这些 lint', 'static、shared 与 Server 正式检查'],
-        ['Web ESLint / Stylelint', 'ESLint 按路径；不含 Stylelint', '当前未包含', 'quality_web_checks 执行'],
+        ['Web ESLint / Stylelint', 'ESLint 按路径；不含 Stylelint', '当前未包含', 'quality_web_build 在生产构建前执行'],
         ['Node / Web 单元与合同', '仅命中时执行 DEV 页面治理', '受影响 fast、改动 / 同名 Web 测试和固定边界合同', 'Node 各分组与 Web 全部登记测试'],
         ['权限 / 跨层消费者', '错误码同步等局部合同', '取决于 affected 选测映射；需核对具体清单', 'shared / Node / Web 按正式分组检查'],
         ['schema / migration', 'db-guard 静态预检', '范围与数据库 guard；不执行真实升级', 'make data 零漂移、合成存量升级与关键 PostgreSQL'],
@@ -95,7 +95,7 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
     nodes: QUALITY_GATE_FLOWS.push.nodes,
     points: [
       '远端新增提交必须先处理，不能强推覆盖。脏工作区、混合来源或共享 writer 未结束时，先解决受影响范围，不能用旧候选直接推送。',
-      '只有默认 origin/main 的实际目标确认为项目 GitLab 时才使用 server-ci 短门禁。短 Node 检查最多 4 路，整批 120 至 300 秒；完整验证由 GitLab 执行。',
+      '只有默认 origin/main 的实际目标确认为项目 GitLab 时才使用 server-ci 短门禁。数据库结构或迁移变化先按远端提交边界核对 DB guard。短 Node 检查最多 4 路，整批 120 至 300 秒；完整验证由 GitLab 执行。',
       '回执有效期 30 分钟，并绑定 HEAD/tree、remote URL/ref/range、计划、检查清单、工具环境与 gate 指纹。任何身份漂移都需要重新准备。',
       '从实际推送地址读取 ref，每次最多 20 秒；仅明确瞬态网络错误最多尝试 3 次。地址不一致、存在多个推送地址、权限或 ref 错误直接失败。',
       'pre-push 只消费真实 push stdin，复核有效回执并重跑实时 git-log / secrets；同一有效回执的短 Node 测试不重复执行。新 remote ref、多 ref、其他目标按保守 affected/full 合同处理。',
@@ -144,16 +144,20 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       '按领域展示完整 CI 的分组机制；文档 CI 不运行这些分片。具体 Job 和依赖展开本次流水线的真实 DAG 核对。',
     chart: `flowchart TD
       P["plan → prepare"] --> N["Node、静态与安全"]
-      P --> W["Web 检查<br/>构建与汇总"]
+      P --> WT["Web 测试与覆盖率"]
+      P --> WB["静态检查与 Web 构建"]
+      WT --> W["Web 汇总"]
+      WB --> W
       P --> D["Schema 与关键库检查<br/>共享资源锁串行执行"]
       P --> U["存量升级与附件恢复<br/>独立资源锁"]
       D --> S["Go 测试与构建<br/>Server 汇总"]
       U --> S
-      W -->|"Web 制品"| B["浏览器执行与汇总"]
+      WB -->|"Web 制品"| B["浏览器执行与汇总"]
       D -->|"数据库 Job 清理完成"| B
       U -->|"升级 Job 清理完成"| B
       W --> R["资源合同与运行检查"]
       S --> R
+      R -->|"临时资源清理完成"| B
       N --> A["七个领域回执总聚合"]
       W --> A
       S --> A
@@ -163,8 +167,8 @@ export const CI_WORKFLOW_SECTIONS = Object.freeze([
       class P,A,G diagramFocus`,
     points: [
       '前置依赖满足后进入就绪队列，实际启动还取决于 Runner 空槽和资源锁。领域完成即可汇总，不要求同阶段所有 Job 一起结束。',
-      '浏览器需要同一提交的 Web 构建制品，并等待 Schema、升级与关键 PostgreSQL Job 清理结束，避免 Docker 网络拆除干扰本机请求。',
-      'Schema、关键 PostgreSQL 和 Go 测试/构建共用 quality-server-heavy；升级独占 quality-server-upgrade，Server 重任务最多并行两路。Go 测试/构建仍等待三个数据库检查，随后可与浏览器重叠；资源敏感 lane 仍等待 Web 与 Server 领域汇总。',
+      '浏览器需要同一提交的 Web 构建制品，并等待 Schema、升级、关键 PostgreSQL 以及资源敏感作业清理结束，避免 Docker 网络拆除干扰本机请求。',
+      'Schema、关键 PostgreSQL 和 Go 测试/构建共用 quality-server-heavy；升级独占 quality-server-upgrade，Server 重任务最多并行两路。Go 测试与构建等待三个数据库检查。Web 与 Server 汇总完成后运行资源敏感作业。',
       '汇总核对各分片回执、身份和清理结果。并行任务耗时不能相加成流水线总耗时。',
     ],
   },

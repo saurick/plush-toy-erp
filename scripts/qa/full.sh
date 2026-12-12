@@ -215,10 +215,9 @@ qa_full_secrets() {
   SECRETS_STRICT=1 bash "$ROOT_DIR/scripts/qa/secrets.sh"
 }
 
-qa_full_web_checks() {
-  echo "[qa:full] 运行 web 静态检查与测试"
+qa_full_web_lint() {
+  echo "[qa:full] 运行 Web 静态检查"
   cd "$ROOT_DIR/web"
-  node -e "const fs=require('fs');const pkg=JSON.parse(fs.readFileSync('package.json','utf8'));if(typeof pkg?.scripts?.test!=='string'||!pkg.scripts.test.trim()){console.error('[qa:full] web/package.json 缺少 scripts.test');process.exit(1)}"
   if [[ "$full_profile" == "strict" ]]; then
     qa_run_substep "$full_profile" web eslint \
       "$PNPM_BIN" exec eslint --max-warnings=0 --ext .js --ext .jsx src/
@@ -228,6 +227,12 @@ qa_full_web_checks() {
     qa_run_substep "$full_profile" web eslint "$PNPM_BIN" lint
     qa_run_substep "$full_profile" web stylelint "$PNPM_BIN" css
   fi
+}
+
+qa_full_web_checks() {
+  echo "[qa:full] 运行 Web 自动化测试"
+  cd "$ROOT_DIR/web"
+  node -e "const fs=require('fs');const pkg=JSON.parse(fs.readFileSync('package.json','utf8'));if(typeof pkg?.scripts?.test!=='string'||!pkg.scripts.test.trim()){console.error('[qa:full] web/package.json 缺少 scripts.test');process.exit(1)}"
   local web_test_command=("$PNPM_BIN" test --test-reporter=tap)
   if [[ "$ci_lane" == "web-checks" ]]; then
     web_test_command=(node "$ROOT_DIR/scripts/qa/ci-native-reports.mjs" web)
@@ -242,6 +247,9 @@ qa_full_web_checks() {
 }
 
 qa_full_web_build() {
+  if [[ "$ci_lane" == "web-build" ]]; then
+    qa_full_web_lint
+  fi
   echo "[qa:full] 运行 web 生产构建与边界检查"
   cd "$ROOT_DIR/web"
   qa_run_substep "$full_profile" web production_build \
@@ -252,6 +260,7 @@ qa_full_web_build() {
 }
 
 qa_full_web() {
+  qa_full_web_lint
   qa_full_web_checks
   qa_full_web_build
 }

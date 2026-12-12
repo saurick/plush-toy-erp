@@ -1749,3 +1749,20 @@ test("native reports upload from producing lanes even on failure and coverage ke
   for (const name of ["quality_web_checks", "quality_server_test_build"])
     assert.match(blocks.get(name), /coverage_format: cobertura/u);
 });
+
+test("full and MR preserve migration coverage, database diagnostics and cleanup", () => {
+  const plan = yamlJobBlock("plan");
+  assert.ok(plan.includes('range="$(node scripts/qa/ci-plan.mjs --main-database-range)"'));
+  assert.ok(plan.includes('QA_BASE_RANGE="$database_range" bash scripts/qa/db-guard.sh'));
+  const mr = yamlJobBlock("quality_affected");
+  const start = mr.indexOf('export QA_BASE_RANGE="$range" QA_DB_GUARD_RANGE="$range"');
+  assert(start > mr.indexOf('range="$(tr'));
+  for (const invoke of ["bash scripts/qa/affected.sh", "node scripts/qa/run-gate-with-receipt.mjs"]) {
+    assert(mr.indexOf(invoke) > start);
+  }
+  assert(mr.includes("--cleanup-mr-postgres"));
+  for (const block of [mr, yamlJobBlock("quality_server_critical_postgres")]) {
+    assert(block.includes("output/ci/critical-postgres.json"));
+    assert(!block.includes("output/dev-workbench/database/"));
+  }
+});

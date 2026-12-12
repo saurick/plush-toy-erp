@@ -165,18 +165,21 @@ plan:
         fi
         mode="$CI_QUALITY_SCOPE"
       else
-        if git rev-parse --verify 'HEAD^' >/dev/null 2>&1; then
-          range="HEAD^..HEAD"
-          log_range="$range"
-        else
-          range="$empty_tree..HEAD"
-          log_range=HEAD
-        fi
+        range="$(node scripts/qa/ci-plan.mjs --main-database-range)"
+        log_range="$range"
         mode="${QA_MODE:-full}"
       fi
       case "$mode" in affected|docs|full) ;; *) echo "[gitlab-ci] invalid QA mode=$mode"; exit 1 ;; esac
       test "$(git rev-parse HEAD)" = "$CI_COMMIT_SHA"
       history_scan="$(node scripts/qa/ci-history-scan.mjs)"
+      # Keep the per-push check in the shared shard. Include changes from
+      # earlier canceled/failed pipelines that have not reached a full gate.
+      if [[ "$mode" == full && "$CI_PIPELINE_SOURCE" == push ]]; then
+        database_range="$(node scripts/qa/ci-plan.mjs --main-database-range)"
+        if [[ "$database_range" != "$range" ]]; then
+          QA_BASE_RANGE="$database_range" bash scripts/qa/db-guard.sh
+        fi
+      fi
       git --no-optional-locks -c diff.autoRefreshIndex=false diff --check "$range"
       git log --check --format= "$log_range"
       mkdir -p output/ci
@@ -579,6 +582,7 @@ quality_server_critical_postgres:
     expire_in: 90 days
     paths:
       - output/ci/server-lanes/critical_postgres.json
+      - output/ci/critical-postgres.json
 
 quality_web:
   <<: *quality_shard
@@ -842,13 +846,14 @@ quality_affected:
       done
       range="$(tr -d '\n' < "$range_file")"
       [[ "$range" =~ ^([0-9a-f]{40}|HEAD\^)\.\.\.?HEAD$ ]]
+      export QA_BASE_RANGE="$range" QA_DB_GUARD_RANGE="$range"
       postgres_name="plush-ci-postgres-$CI_PIPELINE_ID-$CI_JOB_ID"
       sandbox_path=""
       runtime_materialized=false
       cleanup() {
         cleanup_status=0
-        if docker inspect "$postgres_name" >/dev/null 2>&1; then
-          docker rm --force "$postgres_name" >/dev/null || cleanup_status=1
+        if [[ "$needs_postgres" == "true" ]]; then
+          node scripts/qa/ci-quality-stage-lane.mjs --cleanup-mr-postgres || cleanup_status=1
         fi
         if [[ -n "$sandbox_path" ]]; then
           sudo -n /usr/local/sbin/plush-chromium-sandbox remove "$CI_JOB_ID" || cleanup_status=1
@@ -862,6 +867,8 @@ quality_affected:
       if [[ "$needs_postgres" == "true" ]]; then
         docker run --detach --rm \
           --name "$postgres_name" \
+          --label "com.plush.ci.pipeline=$CI_PIPELINE_ID" \
+          --label "com.plush.ci.job=$CI_JOB_ID" \
           --env POSTGRES_PASSWORD=ci-local-password \
           --publish 127.0.0.1::5432 \
           --health-cmd 'pg_isready -U postgres' \
@@ -925,6 +932,7 @@ quality_affected:
     expire_in: 30 days
     paths:
       - output/ci/checks/quality_affected
+      - output/ci/critical-postgres.json
       - output/dev-workbench/receipts/
 
 "CI Gate":

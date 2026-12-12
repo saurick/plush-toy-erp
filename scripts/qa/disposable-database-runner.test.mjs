@@ -205,7 +205,7 @@ if (name === 'psql') {
 if (name === 'atlas' && args.includes('status')) console.log(JSON.stringify({Current: '20261017094049'}));
 if (name === 'bash') {
   for (const Action of ['run', process.env.TEST_CRITICAL_FAIL ? 'fail' : 'pass'])
-    console.log(JSON.stringify({Action, Package: 'server/internal/data', Test: 'TestSourceDocumentPostgresIntegrationSupplierDelivery'}));
+    console.log(JSON.stringify({Action, Output: "private raw test output", Package: 'server/internal/data', Test: 'TestSourceDocumentPostgresIntegrationSupplierDelivery'}));
   process.exitCode = process.env.TEST_CRITICAL_FAIL ? 1 : 0;
 }
 `;
@@ -226,12 +226,19 @@ if (name === 'bash') {
         ...process.env, GIT_OPTIONAL_LOCKS: "0", PATH: `${bin}${path.delimiter}${process.env.PATH}`,
         DISPOSABLE_DATABASE_BASE_URL: BASE_URL,
         TEST_DATABASE_STATE: path.join(root, "database-state"),
-        TEST_CRITICAL_FAIL: failed ? "1" : "",
+        GITLAB_CI: "true", TEST_CRITICAL_FAIL: failed ? "1" : "",
       },
       encoding: "utf8", timeout: 20_000,
     });
     assert.equal(execution.status, failed ? 1 : 0, execution.stderr);
     assert.match(execution.stdout, /\[disposable-database\] status=/u);
+    const summary = await readFile(path.join(root, "output/ci/critical-postgres.json"), "utf8");
+    const diagnostic = JSON.parse(summary);
+    assert.equal(diagnostic.stage, failed ? "verify-critical-postgres" : "complete");
+    assert.equal(diagnostic.reason, failed ? "tests=TestSourceDocumentPostgresIntegrationSupplierDelivery" : null);
+    assert.deepEqual(diagnostic.cleanup.map(({ status }) => status), ["passed", "passed"]);
+    assert.doesNotMatch(summary + execution.stderr, /private raw test output|postgres:\/\/|local-secret/u);
+    if (failed) assert.match(execution.stderr, /tests=TestSourceDocumentPostgres/u);
     const relative = `output/dev-workbench/database/ci-${runID}.json`;
     const report = JSON.parse(await readFile(path.join(root, relative), "utf8"));
     assert.equal(report.status, failed ? "failed" : "passed");

@@ -39,11 +39,7 @@ const AFFECTED_SCOPE_ORDER = [
   "T8",
 ];
 const LOCAL_FULL_SCOPE = "LOCAL_FULL";
-const MANAGED_DATABASE_COMMAND_IDS = new Set([
-  "critical-pg-create",
-  "critical-pg-migrate",
-  "critical-pg-test",
-]);
+const CRITICAL_POSTGRES_COMMAND = "critical-pg-test";
 const CUSTOMER_SOURCE_BOUNDARY_TEST =
   "scripts/qa/customer-source-repository-boundary.test.mjs";
 const DEV_PAGE_GOVERNANCE_TEST = "scripts/qa/dev-page-governance.test.mjs";
@@ -327,29 +323,12 @@ const FIXED_COMMANDS = {
     "web",
     "build",
   ]),
-  pgCreate: command(
-    "critical-pg-create",
-    "T7",
-    "创建或确认本地隔离事务测试库",
-    "make",
-    ["purchase_receipt_pg_createdb"],
-    "server",
-  ),
-  pgMigrate: command(
-    "critical-pg-migrate",
-    "T7",
-    "应用本地隔离事务测试库 migration",
-    "make",
-    ["purchase_receipt_migrate_apply"],
-    "server",
-  ),
   pgTest: command(
-    "critical-pg-test",
+    CRITICAL_POSTGRES_COMMAND,
     "T7",
-    "运行关键事务与并发门禁",
-    "make",
-    ["critical_transactions_pg_test"],
-    "server",
+    "在一次性数据库中执行迁移、关键事务和并发检查并核对清理",
+    "node",
+    ["scripts/qa/disposable-database-runner.mjs", "--profile", "ci", "--workflow", "critical-postgres"],
   ),
   full: command(
     "full",
@@ -1062,6 +1041,9 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
         "web/src/dev-workbench/config/devTestingOperation.test.mjs",
       ], file, "T3");
     }
+    if (["web/src/erp/pages/AuditLogsPage.jsx", "web/src/erp/utils/auditLogChanges.mjs"].includes(file)) {
+      directTests.add("scripts/qa/frontend-error-message-boundary.test.mjs");
+    }
     if (/(?:AuditLogsPage|auditActionFilters|auditLogParams|auditLogScenarios)/u.test(file)) {
       addFollowUp(
         state,
@@ -1305,6 +1287,9 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
       directTests.add(SCHEMA_DOCS_TEST);
       continue;
     }
+    if (file === "docs/architecture/生产工艺路线与在制品边界评审.md") {
+      directTests.add("scripts/qa/production-wip-contract.test.mjs");
+    }
     if (WORKBENCH_DOCUMENT_SOURCES.has(file)) {
       addFixed(state, "docs", file);
       directTests.add("web/src/dev-workbench/config/devDocs.test.mjs");
@@ -1319,8 +1304,6 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     }
 
     if (isWorkflowRoleTaskConservationPath(file)) {
-      addFixed(state, "pgCreate", file);
-      addFixed(state, "pgMigrate", file);
       addFixed(state, "pgTest", file);
       addFollowUp(
         state,
@@ -1441,8 +1424,6 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     ) {
       addFixed(state, "serverDomain", file);
       if (isBusinessFactPath(file)) {
-        addFixed(state, "pgCreate", file);
-        addFixed(state, "pgMigrate", file);
         addFixed(state, "pgTest", file);
       }
       continue;
@@ -1901,9 +1882,7 @@ export function selectPrePushProfile(plan, { forceFull = false } = {}) {
       recommendedProfile === "full" && forceFull !== true,
     requiresManagedDatabase:
       profile === "full" ||
-      plan.commands.some((command) =>
-        MANAGED_DATABASE_COMMAND_IDS.has(String(command?.id || "")),
-      ),
+      plan.commands.some(({ id }) => id === CRITICAL_POSTGRES_COMMAND),
     reasons: Object.freeze([...reasons]),
   });
 }

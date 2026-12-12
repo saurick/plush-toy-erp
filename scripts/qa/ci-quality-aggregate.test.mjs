@@ -417,7 +417,7 @@ test("aggregate rejects every Browser cleanup, execution and Web-build identity 
   );
 });
 
-test("aggregate models every internal fan-in and lets Browser start from Web build", () => {
+test("aggregate attributes browser waiting to the last domain and resource cleanup", () => {
   const origin = 1_700_000_200_000;
   const stamp = (offset) => new Date(origin + offset).toISOString();
   const byShard = new Map(
@@ -432,13 +432,13 @@ test("aggregate models every internal fan-in and lets Browser start from Web bui
   );
   byShard.set("web", {
     job: { name: "quality_web" },
-    startedAt: stamp(0),
+    startedAt: stamp(94),
     finishedAt: stamp(100),
   });
   byShard.set("browser", {
     job: { name: "quality_browser 2/2" },
-    startedAt: stamp(110),
-    finishedAt: stamp(200),
+    startedAt: stamp(380),
+    finishedAt: stamp(390),
   });
   byShard.set("node", {
     job: { name: "quality_node" },
@@ -447,8 +447,8 @@ test("aggregate models every internal fan-in and lets Browser start from Web bui
   });
   byShard.set("resource", {
     job: { name: "quality_resource" },
-    startedAt: stamp(140),
-    finishedAt: stamp(170),
+    startedAt: stamp(310),
+    finishedAt: stamp(315),
   });
   byShard.set("server", {
     job: { name: "quality_server" },
@@ -503,29 +503,29 @@ test("aggregate models every internal fan-in and lets Browser start from Web bui
     {
       lane: "contract_a",
       job: "quality_resource_contract_a",
-      startedAt: stamp(20),
-      finishedAt: stamp(120),
+      startedAt: stamp(195),
+      finishedAt: stamp(295),
       durationMs: 100,
     },
     {
       lane: "contract_b",
       job: "quality_resource_contract_b",
-      startedAt: stamp(25),
-      finishedAt: stamp(118),
+      startedAt: stamp(200),
+      finishedAt: stamp(293),
       durationMs: 93,
     },
     {
       lane: "runtime_a",
       job: "quality_resource_runtime_a",
-      startedAt: stamp(30),
-      finishedAt: stamp(130),
+      startedAt: stamp(205),
+      finishedAt: stamp(305),
       durationMs: 100,
     },
     {
       lane: "runtime_b",
       job: "quality_resource_runtime_b",
-      startedAt: stamp(32),
-      finishedAt: stamp(128),
+      startedAt: stamp(207),
+      finishedAt: stamp(303),
       durationMs: 96,
     },
   ];
@@ -563,24 +563,24 @@ test("aggregate models every internal fan-in and lets Browser start from Web bui
     {
       lane: "test_build",
       job: "quality_server_test_build",
-      startedAt: stamp(0),
+      startedAt: stamp(148),
       finishedAt: stamp(155),
-      durationMs: 155,
+      durationMs: 7,
     },
     {
       lane: "critical_postgres",
       job: "quality_server_critical_postgres",
-      startedAt: stamp(10),
+      startedAt: stamp(62),
       finishedAt: stamp(145),
-      durationMs: 135,
+      durationMs: 83,
     },
   ];
   const browserLanes = [
     {
       lane: "boundary_entry_print",
       job: "quality_browser 1/2",
-      startedAt: stamp(82),
-      finishedAt: stamp(135),
+      startedAt: stamp(320),
+      finishedAt: stamp(373),
       durationMs: 53,
     },
   ];
@@ -594,29 +594,29 @@ test("aggregate models every internal fan-in and lets Browser start from Web bui
   );
   const nodePath = paths.find((path) => path.id === "node");
   const webPath = paths.find((path) => path.id === "web");
-  const webBrowserPath = paths.find((path) => path.id === "web_browser");
+  const browserPath = paths.find((path) => path.id === "server_resource_browser");
   const serverPath = paths.find((path) => path.id === "server");
   const resourcePath = paths.find((path) => path.id === "resource");
   assert.deepEqual(nodePath.jobs, ["quality_node_release_a", "quality_node"]);
   assert.equal(nodePath.durationMs, 202);
   assert.deepEqual(webPath.jobs, ["quality_web_checks", "quality_web"]);
   assert.equal(webPath.durationMs, 100);
-  assert.deepEqual(webBrowserPath.jobs, [
-    "quality_web_build",
-    "quality_browser 1/2",
-    "quality_browser 2/2",
-  ]);
-  assert.equal(webBrowserPath.durationMs, 195);
   assert.deepEqual(serverPath.jobs, [
-    "quality_server_test_build",
-    "quality_server",
+    "quality_server_critical_postgres", "quality_server_test_build", "quality_server",
   ]);
-  assert.equal(serverPath.durationMs, 180);
+  assert.equal(serverPath.durationMs, 118);
   assert.deepEqual(resourcePath.jobs, [
-    "quality_resource_runtime_a",
-    "quality_resource",
+    ...serverPath.jobs, "quality_resource_runtime_a", "quality_resource",
   ]);
-  assert.equal(resourcePath.durationMs, 140);
+  assert.equal(resourcePath.durationMs, 253);
+  assert.deepEqual(browserPath.jobs, [
+    ...resourcePath.jobs, "quality_browser 1/2", "quality_browser 2/2",
+  ]);
+  assert.equal(browserPath.durationMs, 328);
+  byShard.get("web").finishedAt = stamp(190);
+  const delayedWeb = buildObservedQualityPaths(byShard, lanes, resourceLanes, webLanes, serverLanes, browserLanes)
+    .find((path) => path.id === "web_resource_browser");
+  assert.deepEqual(delayedWeb.jobs.slice(0, 2), ["quality_web_checks", "quality_web"]);
 });
 
 test("aggregate rejects missing, duplicate and failed shards", async () => {

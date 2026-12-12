@@ -16,6 +16,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { sha256File } from "../lib/file-digest.mjs";
+import { parseDatabaseContainerInspection } from "./run-gate-with-managed-database.mjs";
 import { loadDevPorts, resolveDevAuxPort } from "../dev-ports.mjs";
 import { summarizeGateOutput } from "./dev-workbench-receipt.mjs";
 import {
@@ -51,7 +52,7 @@ export const CI_WEB_QUALITY_LANES = Object.freeze({
       "web-checks",
     ]),
     stages: Object.freeze(["web"]),
-    substeps: Object.freeze(["eslint", "stylelint", "web_test"]),
+    substeps: Object.freeze(["web_test"]),
     requiresTests: true,
     pnpm: true,
     chromium: true,
@@ -68,7 +69,7 @@ export const CI_WEB_QUALITY_LANES = Object.freeze({
       "web-build",
     ]),
     stages: Object.freeze(["web"]),
-    substeps: Object.freeze(["production_build", "production_boundary"]),
+    substeps: Object.freeze(["eslint", "stylelint", "production_build", "production_boundary"]),
     requiresTests: false,
     pnpm: true,
     chromium: false,
@@ -717,6 +718,28 @@ async function waitForPostgres(root, name) {
   throw new Error("quality lane PostgreSQL did not become healthy");
 }
 
+export function cleanupCiPostgres(name, env, run = spawnSync) {
+  const { CI_PIPELINE_ID: pipeline, CI_JOB_ID: job } = env;
+  if (!/^\d+$/u.test(pipeline) || !/^\d+$/u.test(job) ||
+      !["plush-ci-postgres", "plush-ci-server-upgrade", "plush-ci-server-critical-postgres"]
+        .some((prefix) => name === `${prefix}-${pipeline}-${job}`)) {
+    throw new Error("unexpected CI PostgreSQL identity");
+  }
+  const options = { encoding: "utf8", timeout: 30_000 };
+  const inspect = () => parseDatabaseContainerInspection(run("docker", ["inspect", name], options), name);
+  const current = inspect();
+  if (!current) return;
+  const labels = current.Config?.Labels;
+  if (!/^[a-f0-9]{64}$/u.test(current.Id) || current.Name !== "/" + name ||
+      labels?.["com.plush.ci.pipeline"] !== pipeline || labels?.["com.plush.ci.job"] !== job) {
+    throw new Error("CI PostgreSQL ownership mismatch");
+  }
+  const removed = run("docker", ["rm", "--force", current.Id], options);
+  if (removed.error || removed.status !== 0 || inspect()) {
+    throw new Error("PostgreSQL cleanup readback failed");
+  }
+}
+
 export function validateCiPostgresStorageIsolation(container) {
   const tmpfs = container?.HostConfig?.Tmpfs;
   const entries =
@@ -1337,26 +1360,13 @@ export async function runCiQualityStageLane({
     if (error?.result?.output) gateOutput += error.result.output;
   } finally {
     if (postgresName) {
-      const exists =
-        spawnSync("docker", ["inspect", postgresName], {
-          cwd: root,
-          stdio: "ignore",
-        }).status === 0;
-      if (exists) {
-        const removed = spawnSync("docker", ["rm", "--force", postgresName], {
-          cwd: root,
-          stdio: "ignore",
-        });
-        if (removed.status !== 0)
-          failure ||= new Error("PostgreSQL cleanup failed");
+      try {
+        cleanupCiPostgres(postgresName, env);
+        invariants.databaseCleanup = "passed";
+      } catch (error) {
+        invariants.databaseCleanup = "failed";
+        failure ||= error;
       }
-      const residual =
-        spawnSync("docker", ["inspect", postgresName], {
-          cwd: root,
-          stdio: "ignore",
-        }).status === 0;
-      invariants.databaseCleanup = residual ? "failed" : "passed";
-      if (residual) failure ||= new Error("PostgreSQL cleanup readback failed");
     }
     if (sandboxPath) {
       const removed = spawnSync(
@@ -1533,7 +1543,10 @@ const isDirectRun =
   process.argv[1] &&
   pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
 
-if (isDirectRun) {
+if (isDirectRun && process.argv.length === 3 && process.argv[2] === "--cleanup-mr-postgres") {
+  const { CI_PIPELINE_ID, CI_JOB_ID } = process.env;
+  cleanupCiPostgres(`plush-ci-postgres-${CI_PIPELINE_ID}-${CI_JOB_ID}`, process.env);
+} else if (isDirectRun) {
   const termination = createCiQualityLaneTerminationController();
   try {
     const options = parseArgs(process.argv.slice(2));
