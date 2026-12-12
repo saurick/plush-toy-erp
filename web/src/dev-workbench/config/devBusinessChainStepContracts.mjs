@@ -347,11 +347,15 @@ export const DEV_BUSINESS_CHAIN_STEP_CONTRACT_DEFINITIONS = Object.freeze({
         verificationRuleIds: ['purchase-inbound'],
         responsibilityMode: 'human',
         ownerPoolKeys: ['warehouse'],
-        capabilityKeys: [
-          PermissionCode.WAREHOUSE_INBOUND_CONFIRM,
-        ],
+        actionAccess: [{
+          action: 'purchase.post_purchase_receipt',
+          label: '确认本次可入库明细',
+          roles: ['warehouse'],
+          anyOf: [PermissionCode.WAREHOUSE_INBOUND_CONFIRM],
+        }],
         stateTransitionRefs: [
           transition('fact.purchase_receipt', 'DRAFT->POSTED'),
+          transition('fact.purchase_receipt', 'POSTED->POSTED'),
         ],
         stateRefs: [
           state('fact.quality_inspection', 'PASSED', 'precondition'),
@@ -768,7 +772,7 @@ capabilityKeys: [PermissionCode.FINANCE_PAYABLE_CONFIRM],
         stateRefs: [state('fact.shipment', 'SHIPPED', 'precondition')],
       }),
       'shipped:reverses:shipment_cancelled': step({
-        verificationRuleIds: ['shipment-release', 'shipment-capacity'],
+        verificationRuleIds: ['shipment-release', 'shipment-capacity', 'sales-delivery-change'],
         responsibilityMode: 'human',
         ownerPoolKeys: ['sales'],
         stateTransitionRefs: [
@@ -1415,10 +1419,16 @@ capabilityKeys: [PermissionCode.FINANCE_PAYABLE_CONFIRM],
           quantityRuleIds: ['outsourcing-quality-flow'],
           responsibilityMode: 'human',
           ownerPoolKeys: ['quality'],
-          stateTransitionRefs: [
-            transition('fact.quality_inspection', 'SUBMITTED->REJECTED'),
-          ],
+          actionAccess: [{
+            action: 'operational_fact.create_outsourcing_return_disposition',
+            label: '创建委外处置草稿',
+            roles: ['quality'],
+            anyOf: [PermissionCode.QUALITY_EXCEPTION_HANDLE],
+            sourceRead: 'operational_fact.create_outsourcing_return_disposition',
+            condition: '来源为仍有效且已判拒收的委外回货检验。',
+          }],
           stateRefs: [
+            state('fact.quality_inspection', 'REJECTED', 'precondition'),
             state('fact.outsourcing_return_disposition', 'DRAFT', 'result'),
           ],
         }),

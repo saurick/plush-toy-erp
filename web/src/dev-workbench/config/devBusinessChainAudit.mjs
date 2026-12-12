@@ -278,6 +278,21 @@ export function chainDefinitionURL(chain = 'all') {
   return `${DEV_STATUS_FLOWS_ROUTE}?${new URLSearchParams({ view: 'chain', chain })}`
 }
 
+// 同名场景可以随业务调整步骤。缺少原批次定义时不能套用今天的范围。
+export function findChainAuditScenario(report, chainKey, kind) {
+  if (!kind || !report || chainKey === 'all') return null
+  const frozen = report.definitionSnapshot?.chains.find((item) => item.key === chainKey)
+  const scenario = frozen?.scenarios.find((item) => item.kind === kind)
+  const observed = report.chains.find((item) => item.key === chainKey)
+  const recorded = observed?.scenarios.find((item) => item.key === scenario?.key)
+  return {
+    kind,
+    label: scenario?.label || recorded?.label || '历史场景',
+    stepKeys: scenario?.stepKeys ?? [],
+    unavailable: !scenario,
+  }
+}
+
 export function filterChainAuditSteps(
   report,
   { chain = 'all', status = 'all', keyword = '', stepKey = '', scenarioStepKeys } = {}

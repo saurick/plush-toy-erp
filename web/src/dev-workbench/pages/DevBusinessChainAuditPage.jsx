@@ -52,10 +52,11 @@ import {
   chainAuditArtifactURL,
   describeChainAuditResult,
   filterChainAuditSteps,
+  findChainAuditScenario,
   listPurchaseInboundEvidence,
   resolveChainAuditView,
 } from '../config/devBusinessChainAudit.mjs'
-import { findChainAcceptanceScenario, readChainAuditReport, readChainVerificationBatches } from '../config/devBusinessChainVerification.mjs'
+import { readChainAuditReport, readChainVerificationBatches } from '../config/devBusinessChainVerification.mjs'
 import { buildPurchaseInboundReplaySequence } from '../config/devPurchaseInboundChecks.mjs'
 import '../styles/dev-business-chain-audit.css'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
@@ -537,6 +538,12 @@ function ChainSteps({ data, chain, scenario, status, keyword, stepKey, stepFocus
       {stepKey && !data.report.chains.some((item) => (chain === 'all' || item.key === chain) && item.steps.some((step) => step.key === stepKey)) ? (
         <Alert type="warning" showIcon message="所选批次没有这一步的执行记录；旧的合并步骤不能证明当前拆分后的交接。" />
       ) : null}
+      {selectedChain && scenario?.unavailable ? (
+        <Alert type="warning" showIcon message="所选批次没有这项场景的定义，请查看整条链路核对原始结果。" />
+      ) : null}
+      {selectedChain && scenario && !scenario.unavailable && !selectedChain.steps.some((step) => scenario.stepKeys.includes(step.key)) ? (
+        <Alert type="warning" showIcon message="所选批次没有记录这项场景的步骤。" />
+      ) : null}
       {chain !== 'all' && !selectedChain ? (
         <Alert type="warning" showIcon message="所选批次没有这条链路" />
       ) : null}
@@ -612,10 +619,10 @@ export default function DevBusinessChainAuditPage() {
   })
   const requestedBatch = searchParams.get('batch') || ''
   const chain = searchParams.get('chain') || 'all'
-  const scenario = findChainAcceptanceScenario(chain, searchParams.get('scenario'))
+  const scenarioKind = searchParams.get('scenario')
   const stepKey = searchParams.get('step') || ''
   const stepFocus = searchParams.get('stepFocus') || ''
-  const scoped = chain !== 'all' && Boolean(stepKey || scenario)
+  const scoped = chain !== 'all' && Boolean(stepKey || scenarioKind)
   const [requestedEvidence, ...extraEvidence] = searchParams.getAll('purchaseEvidence')
   const purchaseEvidence = chain === PURCHASE_INBOUND_CHAIN && stepKey === PURCHASE_INBOUND_STEP
     && extraEvidence.length === 0 && PURCHASE_INBOUND_EVIDENCE_FILES.includes(requestedEvidence) ? requestedEvidence : ''
@@ -712,6 +719,10 @@ export default function DevBusinessChainAuditPage() {
   }, [batch, revision])
 
   const data = loaded.batch === batch ? loaded.data : null
+  const scenario = useMemo(
+    () => findChainAuditScenario(data?.report, chain, scenarioKind),
+    [data, chain, scenarioKind]
+  )
   const error = loaded.batch === batch ? loaded.error : ''
   const report = !catalog.error ? data?.report : null
   const freshness = data?.freshness === 'historical' ? '历史报告' : data?.freshness === 'unknown' ? '源码身份未知' : '源码匹配未证明'

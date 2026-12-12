@@ -88,7 +88,7 @@ func checkCustomerProcessDraft() {
 }
 
 // Evaluate the production predicates; the observer must not maintain another
-// transition table for these contracts. Self transitions are idempotent replay.
+// transition table for these contracts. Only include repeated actions with a new business effect.
 func canonicalStateTransitions() map[string][]string {
 	result := map[string][]string{}
 	add := func(key, from, to string, allowed bool) {
@@ -112,6 +112,10 @@ func canonicalStateTransitions() map[string][]string {
 				add(key, from, transition.Target, ok && transition.Changed)
 			}
 		}
+	}
+	// 同一收货单可分批入库。单头状态不再变化，后续合格行仍能各自产生一笔入库流水。
+	if posted, ok := status.PostPurchaseReceipt(status.PurchaseReceiptPosted); ok && posted.Target == status.PurchaseReceiptPosted {
+		result["fact.purchase_receipt"] = append(result["fact.purchase_receipt"], status.PurchaseReceiptPosted+"->"+posted.Target)
 	}
 	for _, from := range []string{status.QualityInspectionDraft, status.QualityInspectionSubmitted, status.QualityInspectionPassed, status.QualityInspectionRejected, status.QualityInspectionCancelled} {
 		for _, action := range []func(string) (status.QualityInspectionTransition, bool){status.SubmitQualityInspection, status.CancelQualityInspection} {

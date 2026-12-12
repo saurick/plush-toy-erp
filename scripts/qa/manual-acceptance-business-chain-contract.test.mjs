@@ -101,6 +101,43 @@ test("historical reports without definitions stay unverified and current-only st
   assert.equal(buildBusinessChainReportDiagram(report), null);
 });
 
+test("frozen plans distinguish action authorization, handoff evidence and rule-only changes", () => {
+  const baseline = buildManualAcceptanceBusinessChainContract();
+  const report = observedSnapshot(baseline.definitionSnapshot);
+  for (const alter of [
+    (catalog) => {
+      const step = catalog.businessChains.flatMap(({ steps }) => steps)
+        .find(({ actionAccess }) => actionAccess.some(({ anyOf }) => anyOf.length === 2));
+      const access = step.actionAccess.find(({ anyOf }) => anyOf.length === 2);
+      access.required.push(...access.anyOf.splice(1));
+    },
+    (catalog) => {
+      const process = catalog.processDefinitions.find(({ key }) => key === "material_supply/purchase_order_approval");
+      const producer = process.nodes.find(({ key }) => key === "purchase_order_approval");
+      const receiver = process.nodes.find(({ key }) => key === "reject_purchase_order");
+      receiver.ports.input.evidence += "_updated";
+      producer.ports.outputs.find(({ to }) => to === receiver.key).evidence = receiver.ports.input.evidence;
+    },
+  ]) {
+    const catalog = cloneCatalog();
+    alter(catalog);
+    const next = buildManualAcceptanceBusinessChainContract({ catalog });
+    assert.notEqual(next.chainDataDigest, baseline.chainDataDigest);
+    assert.notEqual(next.chainVerificationDigest, baseline.chainVerificationDigest);
+    const comparison = compareBusinessChainReportDefinition(report, next.definitionSnapshot);
+    assert.equal(comparison.status, "changed");
+    assert(comparison.chains.some(({ stepChanges }) => stepChanges.length > 0));
+  }
+  const catalog = cloneCatalog();
+  const step = catalog.businessChains.flatMap(({ steps }) => steps)
+    .find(({ stateTransitionRefs }) => stateTransitionRefs.length);
+  step.stateTransitionRefs[0].guard += " 需复核";
+  const changed = buildManualAcceptanceBusinessChainContract({ catalog });
+  assert.equal(changed.chainDataDigest, baseline.chainDataDigest);
+  assert.notEqual(changed.chainVerificationDigest, baseline.chainVerificationDigest);
+  assert.equal(classifyManualAcceptanceBusinessChainDataReuse(baseline, changed).status, MANUAL_ACCEPTANCE_BUSINESS_CHAIN_REUSE_STATUS.REVERIFY);
+});
+
 test("definition snapshots reject altered digests and report references outside the frozen plan", () => {
   const snapshot =
     buildManualAcceptanceBusinessChainContract().definitionSnapshot;

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { PurchaseSourceActions } from "../../web/src/common/consts/purchaseSourceActions.mjs";
 import { BUSINESS_RULES } from "./lib/business-rule-catalog.mjs";
 
 import { DEV_FLOW_STATE_CATALOG } from "../../web/src/dev-workbench/config/devFlowStateCatalog.mjs";
@@ -195,7 +196,38 @@ function verificationRulesForStep(step) {
   });
 }
 
-function buildChainPlan(chain) {
+// 复用验收数据时要比较同一动作的授权组合与正式交接，不能只比较权限并集。
+function projectExecution(step, processes) {
+  const port = ({ objectKey, objectType, machineKeys, factKeys, processDefinitionKeys }) =>
+    ({ objectKey, objectType, machineKeys, factKeys, processDefinitionKeys });
+  const { input, requiredReferences, output, outcomeKind } = step.ports;
+  return {
+    actionAccess: step.actionAccess.map((action) => ({
+      action: action.action,
+      roles: action.roles,
+      anyOf: action.anyOf,
+      required: action.required,
+      sourcePermissions: action.sourcePermissions,
+      condition: action.condition || "",
+      additionalRead: action.additionalRead?.permission || "",
+    })),
+    sourceActions: step.sourceActionKeys.map((key) => {
+      const { domain, method, permission, sourcePermissions, preparationPermissions, sensitivePermissions } = PurchaseSourceActions[key];
+      return { domain, method, permission, sourcePermissions, preparationPermissions, sensitivePermissions };
+    }),
+    input: port(input),
+    requiredReferences: requiredReferences.map(port),
+    output: port(output),
+    outcomeKind,
+    handoffs: step.processNodeRefs.map(({ processDefinitionKey, nodeKey }) => {
+      const node = processes.get(processDefinitionKey)?.nodes.find((item) => item.key === nodeKey);
+      if (!node?.ports) throw new Error(`Missing process ports for ${processDefinitionKey}/${nodeKey}`);
+      return { processDefinitionKey, nodeKey, ports: node.ports };
+    }),
+  };
+}
+
+function buildChainPlan(chain, processes) {
   const edgeByKey = new Map(chain.edges.map((edge) => [edge.key, edge]));
   const steps = chain.steps.map((step) => {
     const edge = edgeByKey.get(step.edgeKey);
@@ -216,6 +248,11 @@ function buildChainPlan(chain) {
       resultStateRefs: step.resultStateRefs.map(projectStateRef),
       factKeys: [...step.factKeys],
       factBoundary: step.factBoundary,
+      execution: projectExecution(step, processes),
+      verificationInputs: {
+        guards: step.stateTransitionRefs.map((ref) => ref.guard),
+        quantityRuleIds: step.ports.quantityRuleIds,
+      },
       verificationRules: verificationRulesForStep(step),
     };
   });
@@ -294,7 +331,7 @@ function buildDataDigestInput(chainPlans) {
     contract: "manual-acceptance-business-chain-data-shape-v1",
     chains: chainPlans.map((chain) => ({
       chainKey: chain.chainKey,
-      steps: chain.steps.map(({ verificationRules: _rules, ...step }) => step),
+      steps: chain.steps.map(({ verificationRules: _rules, verificationInputs: _inputs, ...step }) => step),
       scenarios: chain.scenarios.map((scenario) => {
         const evidenceModes = scenario.evidenceModes.filter((mode) =>
           DATA_EVIDENCE_MODES.has(mode),
@@ -327,7 +364,11 @@ function buildVerificationDigestInput(chainPlans) {
     chains: chainPlans.map((chain) => ({
       chainKey: chain.chainKey,
       ...(includesRules && {
-        steps: chain.steps.map(({ key, verificationRules }) => ({ key, verificationRules })),
+        steps: chain.steps.map(({ key, verificationRules, execution, verificationInputs }) => ({
+          key,
+          verificationRules,
+          ...(execution && { execution, verificationInputs }),
+        })),
       }),
       scenarios: chain.scenarios.map((scenario) => ({
         key: scenario.key,
@@ -357,7 +398,8 @@ export function buildManualAcceptanceBusinessChainContract({
       "manual acceptance requires the read-only business chain catalog",
     );
   }
-  const chainPlans = catalog.businessChains.map(buildChainPlan);
+  const processes = new Map(catalog.processDefinitions.map((item) => [item.key, item]));
+  const chainPlans = catalog.businessChains.map((chain) => buildChainPlan(chain, processes));
   const chainKeys = chainPlans.map((chain) => chain.chainKey);
   if (new Set(chainKeys).size !== chainKeys.length) {
     throw new Error("manual acceptance business chain keys must be unique");
@@ -414,7 +456,10 @@ export function buildManualAcceptanceBusinessChainContract({
           ...step,
           label: chain.steps.find((item) => item.key === step.key).label,
         })),
-        scenarios: plan.scenarios,
+        scenarios: plan.scenarios.map((scenario) => ({
+          ...scenario,
+          label: chain.acceptanceScenarios.find((item) => item.key === scenario.key).label,
+        })),
       };
     }),
     relations: catalog.businessChainOverview.relations.map(
@@ -547,6 +592,7 @@ export function validateBusinessChainDefinitionSnapshot(
   if (recordedDigest !== digest(definition)) fail();
   const keys = new Set();
   let hasVerificationRules;
+  let hasExecution;
   for (const chain of snapshot.chains) {
     if (
       !chain?.key ||
@@ -585,6 +631,23 @@ export function validateBusinessChainDefinitionSnapshot(
         !Array.isArray(step.factKeys)
       )
         fail();
+      // 已冻结的旧批次保留原字段与原摘要。新批次必须完整记录每一步。
+      const recorded = Object.hasOwn(step, "execution");
+      if (hasExecution === undefined) hasExecution = recorded;
+      if (recorded !== hasExecution || recorded !== Object.hasOwn(step, "verificationInputs")) fail();
+      if (recorded && (
+        step.execution?.input?.objectKey !== step.fromNodeKey ||
+        step.execution.output?.objectKey !== step.toNodeKey ||
+        step.execution.outcomeKind !== step.edgeKind ||
+        !Array.isArray(step.execution.requiredReferences) ||
+        !Array.isArray(step.execution.actionAccess) ||
+        !Array.isArray(step.execution.sourceActions) ||
+        !Array.isArray(step.execution.handoffs) ||
+        step.execution.handoffs.length !== step.processNodeRefs.length ||
+        !Array.isArray(step.verificationInputs?.quantityRuleIds) ||
+        !Array.isArray(step.verificationInputs.guards) ||
+        step.verificationInputs.guards.length !== step.stateTransitionRefs.length
+      )) fail();
       const hasRules = Object.hasOwn(step, "verificationRules");
       if (hasVerificationRules === undefined) hasVerificationRules = hasRules;
       if (hasVerificationRules !== hasRules ||

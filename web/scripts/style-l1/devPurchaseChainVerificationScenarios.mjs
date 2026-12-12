@@ -1,4 +1,5 @@
 import { expect } from 'playwright/test'
+import { chooseChainScope } from './devFlowExplorerControls.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import {
   PURCHASE_INBOUND_CHAIN,
@@ -23,7 +24,7 @@ export function createDevPurchaseChainVerificationScenarios({
   return [
     {
       name: 'dev-purchase-chain-verification',
-      path: '/__dev',
+      path: '/__dev/flow-explorer',
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       beforeNavigate: async (page) => {
@@ -76,41 +77,54 @@ export function createDevPurchaseChainVerificationScenarios({
         })
       },
       verify: async (page) => {
-        const home = page.getByRole('region', { name: '业务地图', exact: true })
-        await expect(home.getByRole('link', { name: '查看节点输入与输出', exact: true })).toHaveAttribute('href', '/__dev/flow-explorer?library=all')
-        await home.getByRole('link', { name: '采购下单到入库应付', exact: true }).click()
+        const views = page.getByLabel('业务地图视图', { exact: true })
+        await views.getByText('标准节点库', { exact: true }).click()
+        await expect(page).toHaveURL(/\/flow-explorer\?library=all$/u)
+        await expect(page.getByRole('heading', { name: '标准节点库', exact: true })).toBeVisible()
+        await views.getByText('链路图', { exact: true }).click()
+        await chooseChainScope(page, '采购下单到入库应付')
         const editor = page.getByRole('region', { name: '流程探索', exact: true })
         await expect(editor.getByRole('button', { name: '流程范围：采购下单到入库应付', exact: true })).toBeVisible()
         const card = editor.locator('.erp-chain-design__card')
-        const inputsAndOutputs = card.getByRole('region', { name: '输入与输出', exact: true })
-        const value = (label) => inputsAndOutputs.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd')
+        const summary = card.locator('[aria-label="节点办理总览"]')
+        const value = (label, root = summary) => root.locator('dt').filter({ hasText: label }).locator('..').locator('dd')
+        const ports = card.locator('details').filter({ has: page.getByText('流程端口标识', { exact: true }) })
+        const showPorts = async () => {
+          await card.getByRole('tab', { name: '接入规则', exact: true }).click()
+          await ports.locator('summary').click()
+        }
+        const neighbors = () => card.getByRole('tab', { name: '上下游', exact: true }).click()
         const closeCard = () => editor.getByRole('button', { name: '关闭画布说明', exact: true }).click()
         await editor.getByRole('button', { name: '查看节点：生成采购应付草稿', exact: true }).click()
         await expect(card.getByRole('tab', { name: '上下游', exact: true, selected: true })).toBeVisible()
-        await expect(value('上游业务输入')).toHaveText('已入库的合格批次')
-        await expect(value('前置状态')).toHaveText('采购入库为“已过账”')
-        await expect(value('业务产出')).toHaveText('采购应付草稿')
-        await expect(inputsAndOutputs).toBeInViewport({ ratio: 1 })
+        await expect(value('上游业务输入')).toHaveText('已入库的合格批次；采购入库为“已过账”')
+        await expect(card.getByLabel('下游与产出').getByRole('button', { name: /^过账采购应付/u })).toContainText('采购应付草稿')
+        await expect(summary).toBeInViewport({ ratio: 1 })
         const wide = page.viewportSize()
         await page.setViewportSize({ width: 1024, height: 900 })
-        await expect(inputsAndOutputs).toBeInViewport({ ratio: 1 })
+        await expect(summary).toBeInViewport({ ratio: 1 })
         await assertNoHorizontalOverflow(page)
         await page.setViewportSize(wide)
         await closeCard()
 
         await editor.getByRole('button', { name: '查看节点：提交采购订单', exact: true }).click()
         await expect(value('必需输入')).toHaveText('启动时登记的来源单据')
-        await card.getByRole('button', { name: '采购订单审批', exact: true }).click()
-        await expect(value('必需输入')).toHaveText('purchase_order_submitted')
-        await expect(value('交接输出')).toHaveText([
+        await card.getByLabel('下游与产出').getByRole('button', { name: /^采购订单审批/u }).click()
+        await showPorts()
+        await expect(value('必需输入', ports)).toHaveText('purchase_order_submitted')
+        await expect(value('交接输出', ports)).toHaveText([
           '批准采购订单 · purchase_order_approval_authorized',
           '驳回采购订单 · purchase_order_approval_rejected',
         ])
-        await card.getByRole('button', { name: '批准采购订单', exact: true }).click()
-        await card.getByRole('button', { name: '物料供应完成', exact: true }).click()
-        await expect(value('必需输入')).toHaveText('purchase_order_approved')
-        await expect(value('流程结果')).toHaveText('本次流程在此结束')
-        await expect(value('交接输出')).toHaveCount(0)
+        await neighbors()
+        await card.getByRole('region', { name: '审批分支' }).getByRole('button', { name: '通过', exact: true }).click()
+        const approval = editor.getByRole('dialog', { name: '接入条件', exact: true })
+        await expect(approval).toContainText('批准采购订单')
+        await approval.getByRole('region', { name: '后续登记结果' }).getByRole('button', { name: '物料供应完成' }).click()
+        await showPorts()
+        await expect(value('必需输入', ports)).toHaveText('purchase_order_approved')
+        await expect(value('流程结果', ports)).toHaveText('本次流程在此结束')
+        await expect(value('交接输出', ports)).toHaveCount(0)
         await closeCard()
 
         const drawer = page.getByRole('dialog', { name: '规则与验证', exact: true })

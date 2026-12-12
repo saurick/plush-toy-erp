@@ -108,3 +108,18 @@ test('exception action links retain the selected canonical step and reject stale
   assert.deepEqual(projectChainRelations(catalog, chain.key, '', filters({}), action.key).steps, [action.step])
   assert.deepEqual(projectChainRelations(catalog, chain.key, '', filters({}), 'retired').flows, [])
 })
+
+test('工序回货和品质验收按同一动作匹配岗位和权限，筛选数量沿用同一规则', () => {
+  const chain = catalog.businessChains.find(({ key }) => key === 'outsourcing_to_inventory')
+  const row = buildChainActionRelations(catalog, chain).find(({ step }) => step.toNodeKey === 'outsourcing_stage')
+  const quality = PermissionCode.QUALITY_INSPECTION_UPDATE
+  const receipt = PermissionCode.OUTSOURCING_RETURN_RECEIPT_CREATE
+  for (const [role, permission, matches] of [
+    ['warehouse', quality, false], ['quality', receipt, false],
+    ['warehouse', receipt, true], ['quality', quality, true],
+  ]) {
+    assert.equal(relationMatches(row, filters({ role, permission })), matches)
+    const facets = buildRelationFacets(catalog, [row], filters({ role }))
+    assert.equal(facets.permission.find(({ value }) => value === permission).count, Number(matches))
+  }
+})

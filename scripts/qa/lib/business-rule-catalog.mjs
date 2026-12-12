@@ -61,6 +61,14 @@ export const BUSINESS_RULES = Object.freeze([
     ],
   ),
   rule(
+    "sales-delivery-change", "未交余量改期与出货冲正", "consistency", "source-documents",
+    "改期仅适用于确认时的待交余量。出货冲正后按实际范围复核，不能改写原承诺、已出货事实或重复确认。",
+    [
+      source("data/sales_order_delivery_change_test.go", "TestSalesOrderDeliveryChangeAffectsOnlyCurrentRemainder", "server"),
+      source("data/sales_order_delivery_change_test.go", "TestSalesOrderDeliveryChangePostgresSerializesConfirmers"),
+    ],
+  ),
+  rule(
     "engineering-readiness", "工程准备、用料审批与采购交接", "transaction", "source-documents",
     "工程完成须满足正式资料条件；用料两级审核保留任务和版本，财务审核失败不得留下采购单。",
     [

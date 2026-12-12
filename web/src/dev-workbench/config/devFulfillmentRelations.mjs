@@ -301,6 +301,15 @@ export function buildFulfillmentRelations(catalog) {
 }
 
 export function relationMatches(action, filters = EMPTY_RELATION_FILTERS) {
+  const access = action.step?.actionAccess
+  if (access?.length && filters.role && filters.role !== 'all' &&
+      filters.permission && filters.permission !== 'all') {
+    const matchesAction = access.some(({ roles, anyOf, required }) =>
+      roles.includes(filters.role) &&
+      (anyOf.includes(filters.permission) || required.includes(filters.permission))
+    )
+    if (!matchesAction) return false
+  }
   return (
     (!filters.role ||
       filters.role === 'all' ||

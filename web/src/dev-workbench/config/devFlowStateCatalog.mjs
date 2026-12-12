@@ -1681,6 +1681,8 @@ const FLOW_DEFINITIONS = [
       postedMeaning: '实际接收入库的数量已加入库存。',
       schemaPath: 'server/internal/data/model/schema/purchase_receipt.go',
       postAction: 'post_purchase_receipt',
+      firstPostGuard: '首次确认仅入账已通过检验或获准接收的明细；未决行留在原单。',
+      additionalPostGuard: '后续确认只入账本次新增可收的明细。没有新增行时读回原结果，不重复记账。',
       cancelAction: 'cancel_purchase_receipt',
       postPermission: [PermissionCode.WAREHOUSE_INBOUND_CONFIRM],
       cancelPermission: [PermissionCode.WAREHOUSE_INBOUND_CONFIRM],
@@ -1723,11 +1725,20 @@ const FLOW_DEFINITIONS = [
     terminalStates: ['CANCELLED'],
     transitions: [
       transition('DRAFT', 'POSTED', {
-        guard: '后端在领域事务内校验来源、数量、状态和库存影响。',
+        guard: item.firstPostGuard || '后端在领域事务内校验来源、数量、状态和库存影响。',
         action: item.postAction,
         permission: item.postPermission,
         factBoundary: 'fact_ledger',
       }),
+      ...(item.additionalPostGuard ? [
+        transition('POSTED', 'POSTED', {
+          label: '继续入库',
+          guard: item.additionalPostGuard,
+          action: item.postAction,
+          permission: item.postPermission,
+          factBoundary: 'fact_ledger',
+        }),
+      ] : []),
       transition('DRAFT', 'CANCELLED', {
         guard: item.draftCancelAction
           ? '撤回入库草稿时，关联的待检记录和零余额预备批次一并收尾。'
@@ -2477,7 +2488,7 @@ const FLOW_DEFINITIONS = [
     sourceRefs: [
       'server/internal/biz/outsourcing_return_disposition.go',
       'server/internal/data/outsourcing_return_disposition_repo.go',
-      'server/internal/service/jsonrpc_operational_fact_outsourcing.go',
+      'server/internal/service/jsonrpc_operational_fact_exception.go',
     ],
     postAction: 'post_outsourcing_return_disposition',
     cancelAction: 'cancel_outsourcing_return_disposition',

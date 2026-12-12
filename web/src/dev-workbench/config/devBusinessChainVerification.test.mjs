@@ -24,7 +24,7 @@ import {
   buildChainRuleCheckReport,
   planChainRuleCheck,
 } from '../../../../scripts/qa/business-chain-rule-check.mjs'
-import { filterChainAuditSteps } from './devBusinessChainAudit.mjs'
+import { filterChainAuditSteps, findChainAuditScenario } from './devBusinessChainAudit.mjs'
 import { describeBusinessChainActionContext } from './devBusinessChainActionContext.mjs'
 
 const chain = catalog.businessChains.find(
@@ -445,4 +445,32 @@ test('实测报告按稳定交接标识定位，不用旧合并步骤或相似�
     filterChainAuditSteps(report, { chain: chain.key, scenarioStepKeys: [key] }).map((step) => step.key),
     [key]
   )
+})
+
+test('历史实测按冻结场景筛选，未登记的范围不会放宽为整链', () => {
+  const current = findChainAcceptanceScenario(chain.key, 'correction')
+  const original = chain.steps.find(({ key }) => !current.stepKeys.includes(key))
+  const observed = { key: chain.key, label: chain.label, steps: [original, { key: current.stepKeys[0] }], scenarios: [] }
+  const scenario = { kind: 'correction', key: current.key, label: '当时的纠正', stepKeys: [original.key] }
+  const report = { chains: [observed], definitionSnapshot: { chains: [{ key: chain.key, scenarios: [scenario] }] } }
+  const filtered = (batch, kind) => {
+    const selected = findChainAuditScenario(batch, chain.key, kind)
+    return filterChainAuditSteps(batch, { chain: chain.key, scenarioStepKeys: selected?.stepKeys }).map(({ key }) => key)
+  }
+  assert.equal(findChainAuditScenario(report, chain.key, 'correction').label, scenario.label)
+  assert.deepEqual(filtered(report, 'correction'), [original.key])
+  assert.deepEqual(filtered(report, 'unauthorized'), [])
+  assert.deepEqual(filtered({ chains: [observed] }, 'correction'), [])
+  assert.deepEqual(filtered(report, ''), [original.key, current.stepKeys[0]])
+})
+
+test('同单继续入库复用仓库确认，委外处置须先有拒收结论和来源读取权', () => {
+  const inbound = chain.steps.find((step) => step.key === 'purchase_accepted:posts_fact:purchase_lot')
+  assert.deepEqual(inbound.stateTransitionRefs.map((item) => item.transitionKey), ['DRAFT->POSTED', 'POSTED->POSTED'])
+  assert.deepEqual([...new Set(inbound.stateTransitionRefs.map((item) => item.actionKey))], ['post_purchase_receipt'])
+  const disposition = catalog.businessChains.find(({ key }) => key === 'outsourcing_quality_disposition').steps[0]
+  assert.deepEqual(disposition.preconditionStateRefs.map(({ stateKey }) => stateKey), ['REJECTED'])
+  assert.deepEqual(disposition.resultStateRefs.map(({ stateKey }) => stateKey), ['DRAFT'])
+  assert.deepEqual(disposition.responsibility.capabilityKeys, ['quality.exception.handle'])
+  assert.deepEqual(disposition.actionAccess[0].sourcePermissions, ['quality.inspection.read', 'outsourcing.fact.read'])
 })

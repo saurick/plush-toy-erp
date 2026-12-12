@@ -913,8 +913,12 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         'reverses',
         {
           action: 'OperationalFactUsecase.CancelShippedShipmentWithActor',
+          condition: '出货取消后，若原已交数量重新待交，回销售订单核对余量交期。',
           factBoundary: 'shipment_and_inventory_correction',
-          sourceRefs: ['server/internal/biz/operational_fact_shipment.go'],
+          sourceRefs: [
+            'server/internal/biz/operational_fact_shipment.go',
+            'server/internal/data/sales_order_delivery_change.go',
+          ],
         }
       ),
       chainEdge(
@@ -1616,7 +1620,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         '创建委外处置',
         'creates_fact_draft',
         {
-          action: 'OperationalFactUsecase.CreateOutsourcingReturnDisposition',
+          action: 'OutsourcingFactUsecase.CreateOutsourcingReturnDisposition',
           factBoundary: 'outsourcing_return_disposition',
           sourceRefs: ['server/internal/biz/outsourcing_return_disposition.go'],
         }
@@ -1627,7 +1631,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         '过账处置并修正回货',
         'returns',
         {
-          action: 'OperationalFactUsecase.PostOutsourcingReturnDisposition',
+          action: 'OutsourcingFactUsecase.PostOutsourcingReturnDisposition',
           factBoundary: 'outsourcing_return_correction',
           sourceRefs: [
             'server/internal/biz/outsourcing_return_disposition.go',
