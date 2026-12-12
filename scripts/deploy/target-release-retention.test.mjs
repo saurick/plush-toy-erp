@@ -240,10 +240,11 @@ test("recovery selection stays on the latest two even when another operation alr
   assert.equal(f.run().rollback, `${"b".repeat(40)},${"c".repeat(40)}`);
 });
 
-test("successful rollback receipts retain their source as a recovery version", (t) => {
+for (const version of ["v5", "v6"]) {
+test(`successful ${version} rollback receipts retain their source as a recovery version`, (t) => {
   const f = retentionFixture(t);
   f.operation(5, {
-    schemaVersion: "plush.remote-rollback-receipt/v5",
+    schemaVersion: `plush.remote-rollback-receipt/${version}`,
     gitSha: undefined,
     before: undefined,
     fromGitSha: "e".repeat(40),
@@ -252,6 +253,7 @@ test("successful rollback receipts retain their source as a recovery version", (
   });
   assert.equal(f.run().rollback, `${"e".repeat(40)},${"b".repeat(40)}`);
 });
+}
 
 test("retention accepts the identity-bound current source copy used by promotion and rejects drift", (t) => {
   const f = retentionFixture(t);

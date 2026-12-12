@@ -342,16 +342,18 @@ export function preparePromotionTransfer(
     const remoteScriptRelative = isTargetInitializationManifest(plan)
       ? "scripts/deploy/remote-target-initialization.sh"
       : "scripts/deploy/remote-promotion.sh";
-    writeFileSync(
-      path.join(destination, "remote-promotion.sh"),
-      sourceFileAtCommit(
-        root,
-        releaseManifest.gitSha,
-        remoteScriptRelative,
-        runCommand,
-      ),
-      { mode: 0o600 },
-    );
+    const remoteScript = sourceFileAtCommit(root, releaseManifest.gitSha, remoteScriptRelative, runCommand);
+    // Earlier executors can issue a success receipt after a provider-only check.
+    // Check the selected source before transferring any control or secret.
+    if (!remoteScript.includes('EXPECTED_MIGRATION_VERSION="$migration_readback"') ||
+        !sourceFileAtCommit(root, releaseManifest.gitSha,
+          "deployments/yoyoosun/scripts/cutover-public-web.sh", runCommand)
+          .includes('verify_release_runtime_identity "$endpoint"') ||
+        !sourceFileAtCommit(root, releaseManifest.gitSha,
+          "scripts/deploy/release-runtime-identity.sh", runCommand).includes("/readyz/runtime-identity")) {
+      throw new Error("candidate does not support public runtime identity verification");
+    }
+    writeFileSync(path.join(destination, "remote-promotion.sh"), remoteScript, { mode: 0o600 });
     writeFileSync(
       path.join(destination, "remote-release-acquire.sh"),
       sourceFileAtCommit(

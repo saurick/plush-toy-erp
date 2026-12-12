@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -12,6 +13,13 @@ const scriptPath = path.join(
 );
 const release = "be09bdee911ab54280265988cad124b2251e15b4";
 const currentRelease = "a".repeat(40);
+const migration = "20260729000000";
+const identity = createHash("sha256")
+  .update(["release-v1", "plush_erp_demo_v1", release, migration].join("\n")).digest("hex");
+const identityResponse = `elif [[ "$url" == */readyz/runtime-identity ]]; then
+  [[ "$url" == "https://demo.yoyoosun.net/readyz/runtime-identity" ]] || exit 2
+  [[ "$*" == *"X-ERP-Expected-Runtime-Identity-SHA256: ${identity}"* ]] || exit 3
+  printf 'HTTP/1.1 200 OK\\r\\n%s\\r\\n\\r\\n%s' "\${FAKE_PROOF-X-ERP-Runtime-Identity-Proof: matched-v1}" "\${FAKE_CODE:-200}"`
 
 test("public web cutover uses HTTP health when the image has no Docker healthcheck", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "public-web-cutover-"));
@@ -50,6 +58,7 @@ set -euo pipefail
 url="\${@: -1}"
 if [[ "$url" == */healthz ]]; then
   printf '200'
+${identityResponse}
 else
   if [[ "$url" == https://demo.yoyoosun.net/rpc/auth ]]; then
     attempts=0
@@ -96,6 +105,7 @@ fi
     env: {
       ...process.env,
       PATH: `${binDir}:${process.env.PATH}`,
+      EXPECTED_MIGRATION_VERSION: migration,
       FAKE_DOCKER_LOG: dockerLog,
       FAKE_CURRENT_RELEASE: currentRelease,
       FAKE_PROVIDER_COUNTER: providerCounter,
@@ -131,6 +141,7 @@ fi
     env: {
       ...process.env,
       PATH: `${binDir}:${process.env.PATH}`,
+      EXPECTED_MIGRATION_VERSION: migration,
       FAKE_DOCKER_LOG: dockerLog,
       FAKE_CURRENT_RELEASE: release,
       FAKE_PROVIDER_COUNTER: providerCounter,
@@ -138,7 +149,23 @@ fi
   });
   assert.equal(reused.status, 0, `${reused.stdout}\n${reused.stderr}`);
   assert.match(reused.stdout, /reused=true/u);
+  for (const [proof, code] of [["", "200"], ["X-ERP-Runtime-Identity-Proof: unknown", "200"],
+    ["X-ERP-Runtime-Identity-Proof: matched-v1", "412"]]) {
+    const invalid = spawnSync("bash", args, { cwd: repoRoot, encoding: "utf8",
+      env: { ...process.env, PATH: `${binDir}:${process.env.PATH}`, FAKE_DOCKER_LOG: dockerLog,
+        FAKE_CURRENT_RELEASE: release, FAKE_PROVIDER_COUNTER: providerCounter,
+        EXPECTED_MIGRATION_VERSION: migration, FAKE_PROOF: proof, FAKE_CODE: code } });
+    assert.notEqual(invalid.status, 0);
+    assert.match(invalid.stderr, /公网指向的数据库/u);
+  }
   assert.doesNotMatch(fs.readFileSync(dockerLog, "utf8"), /run -d|stop /u);
+  const drifted = spawnSync("bash", args, { cwd: repoRoot, encoding: "utf8",
+    env: { ...process.env, PATH: `${binDir}:${process.env.PATH}`, FAKE_DOCKER_LOG: dockerLog,
+      FAKE_CURRENT_RELEASE: currentRelease, FAKE_PROVIDER_COUNTER: providerCounter,
+      EXPECTED_MIGRATION_VERSION: "20260729000001" } });
+  assert.notEqual(drifted.status, 0);
+  assert.match(drifted.stderr, /公网切流后验证失败/u);
+  assert.match(fs.readFileSync(dockerLog, "utf8"), /start plush-toy-erp-web-old/u);
 });
 
 test("public web cutover rejects admin because it is not a deployment environment", () => {
@@ -202,6 +229,7 @@ set -euo pipefail
 url="\${@: -1}"
 if [[ "$url" == */healthz ]]; then
   printf '200'
+${identityResponse}
 else
   printf '%s\\n' '{"result":{"code":0,"data":{"sms_login":{"enabled":true,"mode":"provider","mock_delivery":false}}}}'
 fi
@@ -242,7 +270,8 @@ fi
       env: {
         ...process.env,
         PATH: `${binDir}:${process.env.PATH}`,
-        FAKE_DOCKER_LOG: dockerLog,
+        EXPECTED_MIGRATION_VERSION: migration,
+      FAKE_DOCKER_LOG: dockerLog,
       },
     },
   );

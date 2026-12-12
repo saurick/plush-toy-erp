@@ -125,6 +125,7 @@ export function validateRollbackManifest(manifest) {
     (manifest.status === "eligible" &&
       (manifest.from.gitSha === manifest.to.gitSha ||
         ancestry.actionClass !== "rollback" ||
+        manifest.before?.migrationVersion !== manifest.from.migration.latest ||
         manifest.from.migration.latest !== manifest.to.migration.latest ||
         manifest.from.migration.sequenceSha256 !==
           manifest.to.migration.sequenceSha256 ||
@@ -185,6 +186,10 @@ export function buildRollbackManifest({
   const target = getDeploymentTarget(targetPreflight.target);
   const blockers = new Set(targetPreflight.blockers || []);
   const runtimeSha = targetPreflight.remote?.runtime?.serverSha || "unknown";
+  const migrationVersion = targetPreflight.remote?.runtime?.migrationVersion;
+  if (migrationVersion !== from.migration.latest) {
+    blockers.add("rollback_runtime_migration_mismatch");
+  }
   if (runtimeSha !== from.gitSha) {
     blockers.add("rollback_current_release_mismatch");
   }
@@ -229,6 +234,7 @@ export function buildRollbackManifest({
     },
     before: {
       runtimeSha,
+      migrationVersion: /^20[0-9]{12}$/u.test(migrationVersion) ? migrationVersion : "unknown",
       serverHealth: targetPreflight.remote.runtime.serverHealth,
       serverReady: targetPreflight.remote.runtime.serverReady,
       webHealth: targetPreflight.remote.runtime.webHealth,

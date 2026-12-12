@@ -123,6 +123,7 @@ test("rollback CLI reads the canonical operation store selected by its parent se
 
 function expected() {
   return {
+    migrationVersion: "20260729000000",
     operationId: OPERATION_ID,
     targetKey: "demo-133",
     fromGitSha: FROM_SHA,
@@ -179,6 +180,8 @@ function receipt(status = "passed") {
       catalogAndChecksumsVerified: true,
       credentialCleanupProven: true,
     },
+    migration: { required: expected().migrationVersion, before: expected().migrationVersion,
+      readback: passed ? expected().migrationVersion : "unknown" },
     database: {
       downMigrationAutomatic: false,
       restoreAutomatic: false,
@@ -227,6 +230,14 @@ test("rollback executor accepts only identity-bound redacted receipts", () => {
     validateRemoteRollbackReceipt(receipt("failed"), expected()).status,
     "failed",
   );
+  for (const key of ["required", "before", "readback"]) {
+    const changed = receipt();
+    changed.migration[key] = "20260729000001";
+    assert.throws(() => validateRemoteRollbackReceipt(changed, expected()), /inconsistent/u);
+  }
+  const earlyFailure = receipt("failed");
+  earlyFailure.migration = { required: "unknown", before: "unknown", readback: "unknown" };
+  assert.equal(validateRemoteRollbackReceipt(earlyFailure, expected()).status, "failed");
   const failedWithoutCredentialCleanup = receipt("failed");
   failedWithoutCredentialCleanup.acquisition.credentialCleanupProven = false;
   assert.throws(

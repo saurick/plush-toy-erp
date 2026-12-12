@@ -55,6 +55,7 @@ function issueForBlocker(code) {
     target_system_disk_capacity_low: "系统根盘可用空间低于登记安全线",
     target_disk_capacity_low: "目标部署盘可用空间低于固定安全线",
     rollback_current_release_mismatch: "133 当前 SHA 与来源版本不一致",
+    rollback_runtime_migration_mismatch: "目标数据库迁移版本与当前发布清单不一致，不能回滚",
     rollback_migration_incompatible:
       "目标版本 migration 序列不同，只能 forward-fix 或显式恢复备份",
     rollback_customer_config_incompatible:
@@ -111,7 +112,10 @@ export async function prepareRollback(
   const recoveryDrillIdMatch = String(idempotencyKey || "").match(
     /(?:^|:)([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/u,
   );
-  const recoveryDrillId = recoveryDrillIdMatch?.[1] || null;
+  // A retry has a fresh request key but must keep the original drill identity.
+  const recoveryDrillId = retryOfOperationId
+    ? readDeliveryOperation(store, retryOfOperationId).metadata?.recoveryDrillId
+    : recoveryDrillIdMatch?.[1];
   const created = createOrReuseDeliveryOperation(store, {
     action: "rollback",
     target: targetKey,

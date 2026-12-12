@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { createHash } from "node:crypto";
 import {
   existsSync,
   lstatSync,
@@ -55,7 +56,7 @@ import {
 import { readBoundedPlainFile } from "../lib/file-digest.mjs";
 
 export const REMOTE_ROLLBACK_RECEIPT_CONTRACT =
-  "plush.remote-rollback-receipt/v5";
+  "plush.remote-rollback-receipt/v6";
 
 const UUID_V4_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -359,6 +360,9 @@ export function prepareRollbackTransfer(
       { cwd: root },
       "read committed rollback script",
     );
+    if (!String(remoteScript.stdout).includes(REMOTE_ROLLBACK_RECEIPT_CONTRACT)) {
+      throw new Error("live rollback executor lacks verified migration readback");
+    }
     writeFileSync(
       path.join(destination, "remote-code-rollback.sh"),
       String(remoteScript.stdout || ""),
@@ -379,6 +383,15 @@ export function prepareRollbackTransfer(
       String(acquireScript.stdout || ""),
       { flag: "wx", mode: 0o600 },
     );
+    const identityInputs = [
+      "scripts/deploy/release-runtime-identity.sh",
+      "scripts/deploy/deployment-targets.json",
+      "deployments/yoyoosun/scripts/cutover-public-web.sh",
+    ].map((file) => {
+      const content = runChecked(runCommand, "git", ["show", current.manifest.gitSha + ":" + file],
+        { cwd: root }, "read live rollback identity source").stdout;
+      return createHash("sha256").update(content).digest("hex");
+    });
     const immutableChecksums = {
       "checksums.sha256": checksumsSnapshot.sha256,
       "release-manifest.json": target.sha256,
@@ -405,6 +418,7 @@ export function prepareRollbackTransfer(
     );
     return {
       schemaVersion: "plush.rollback-transfer/v1",
+      identityInputs,
       operationId: plan.operationId,
       fromGitSha: plan.from.gitSha,
       toGitSha: plan.to.gitSha,
@@ -457,6 +471,7 @@ export function validateRemoteRollbackReceipt(receipt, expected) {
       "finishedAt",
       "fromGitSha",
       "images",
+      "migration",
       "issueCode",
       "notProven",
       "operationId",
@@ -490,6 +505,9 @@ export function validateRemoteRollbackReceipt(receipt, expected) {
       "stillExecuted",
     ]) ||
     !hasExactKeys(receipt?.images, ["serverContentId", "webContentId"]) ||
+    !hasExactKeys(receipt?.migration, ["required", "before", "readback"]) ||
+    !Object.values(receipt.migration).every((value) =>
+      value === "unknown" || (typeof value === "string" && /^20[0-9]{12}$/u.test(value))) ||
     !hasExactKeys(receipt?.database, [
       "changedByExecutor",
       "downMigrationAutomatic",
@@ -592,6 +610,8 @@ export function validateRemoteRollbackReceipt(receipt, expected) {
       receipt.acquisition.credentialCleanupProven !== true) ||
     (receipt.status === "passed" &&
       (receipt.issueCode !== "none" ||
+        !/^20[0-9]{12}$/u.test(expected.migrationVersion) ||
+        !Object.values(receipt.migration).every((value) => value === expected.migrationVersion) ||
         !IMAGE_ID_PATTERN.test(serverContentId) ||
         !IMAGE_ID_PATTERN.test(webContentId) ||
         receipt.acquisition.catalogAndChecksumsVerified !== true ||
@@ -699,6 +719,9 @@ export function executeRollback(
   }
   const immediatePreflight = runPreflight(targetKey);
   const blockers = new Set(immediatePreflight.blockers || []);
+  if (immediatePreflight.remote?.runtime?.migrationVersion !== plan.from.migration.latest) {
+    blockers.add("rollback_runtime_migration_mismatch");
+  }
   if (
     immediatePreflight.status !== "passed" ||
     immediatePreflight.remote.runtime.serverSha !== plan.from.gitSha ||
@@ -886,6 +909,7 @@ export function executeRollback(
         plan.to.manifestSha256,
         plan.fingerprint,
         confirmation,
+        ...transfer.identityInputs,
       ].map(shellQuote),
     ].join(" ");
     const result = runCommand(
@@ -908,6 +932,7 @@ export function executeRollback(
       currentManifestSha256: plan.from.manifestSha256,
       targetManifestSha256: plan.to.manifestSha256,
       rollbackFingerprint: plan.fingerprint,
+      migrationVersion: plan.from.migration.latest,
       acquisitionExpectedBytes: transfer.acquisitionExpectedBytes,
       cache: {
         packageHit: cacheProbe.packageHit,
