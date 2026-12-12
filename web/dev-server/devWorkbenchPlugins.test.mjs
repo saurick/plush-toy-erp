@@ -174,10 +174,15 @@ test('development serve registry is exact with and without a customer, and absen
       command: 'build',
       mode: 'production',
     })
-    const installedServePlugins = pluginNames(developmentServe).filter((name) =>
-      DEV_WORKBENCH_SERVE_PLUGIN_NAMES.includes(name)
+    for (const config of [developmentServe, developmentBuild]) {
+      assert.ok(pluginNames(config).includes('plush-dev-docs-metadata'))
+    }
+    assert.ok(!pluginNames(productionBuild).includes('plush-dev-docs-metadata'))
+    const serveOnlyNames = (config) => pluginNames(config).filter((name) =>
+      name === 'plush-dev-erp-design-preview' || DEV_WORKBENCH_SERVE_PLUGIN_NAMES.includes(name)
     )
-    assert.deepEqual(installedServePlugins, [
+    assert.deepEqual(serveOnlyNames(developmentServe), [
+      'plush-dev-erp-design-preview',
       'plush-dev-operator-auth',
       'plush-dev-web-instance',
       'plush-dev-customer-import-dry-run-api',
@@ -194,12 +199,7 @@ test('development serve registry is exact with and without a customer, and absen
       'plush-dev-delivery-bridge',
     ])
     for (const config of [developmentBuild, productionBuild]) {
-      assert.deepEqual(
-        pluginNames(config).filter((name) =>
-          DEV_WORKBENCH_SERVE_PLUGIN_NAMES.includes(name)
-        ),
-        []
-      )
+      assert.deepEqual(serveOnlyNames(config), [])
     }
   }
 })

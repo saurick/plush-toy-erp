@@ -3,8 +3,6 @@ import react from '@vitejs/plugin-react'
 import { existsSync, realpathSync } from 'node:fs'
 import { resolve } from 'path'
 import { fileURLToPath } from 'url'
-import { createDevDocsMetadataPlugin } from './vite.docs.mjs'
-import { createERPDesignPreviewPagePlugin } from './dev-server/erpDesignPreviewPage.mjs'
 import { getAppDefinition } from './src/erp/config/appRegistry.mjs'
 import { normalizeDevRuntimeRecoveryMode } from './src/dev-workbench/config/devRuntimeRecovery.mjs'
 import { loadDevPorts } from '../scripts/dev-ports.mjs'
@@ -20,6 +18,7 @@ const ROOT_DIR = fileURLToPath(new URL('.', import.meta.url))
 const PROJECT_ROOT = resolve(ROOT_DIR, '..')
 const devPorts = loadDevPorts(PROJECT_ROOT)
 const DEV_HOST = '127.0.0.1'
+const DEV_DOCS_MODULE = new URL('./vite.docs.mjs', import.meta.url).href
 export const DEV_WORKBENCH_PLUGIN_MODULE = new URL(
   './dev-server/devWorkbenchPlugins.mjs',
   import.meta.url
@@ -184,6 +183,7 @@ export function createERPViteConfig(appId) {
       console.log(`[vite] erp app=${app.id} command=${command} mode=${mode}`)
     }
 
+    const devDocsModule = isDev ? await import(DEV_DOCS_MODULE) : null
     const devWorkbenchModule =
       isDev && command === 'serve'
         ? await import(DEV_WORKBENCH_PLUGIN_MODULE)
@@ -216,9 +216,9 @@ export function createERPViteConfig(appId) {
         isDev ? createDevLocalhostOriginNormalizer(serverPort) : null,
         isDev ? createDevResolvedPortGuard(serverPort) : null,
         isDev ? createDevLinkedDependencyAssets() : null,
-        isDev ? createDevDocsMetadataPlugin() : null,
+        devDocsModule?.createDevDocsMetadataPlugin(),
         react(),
-        isDev && command === 'serve' ? createERPDesignPreviewPagePlugin() : null,
+        devWorkbenchModule?.createERPDesignPreviewPagePlugin(),
         ...devWorkbenchServePlugins,
       ].filter(Boolean),
       esbuild: {
