@@ -33,7 +33,7 @@ RUN --mount=type=cache,id=plush-npm,target=/root/.npm,sharing=locked \
 
 COPY web/src ./src
 COPY web/public ./public
-COPY web/index.html ./
+COPY web/index.html web/.env.production ./
 # Vite config and its committed production dependency graph move together.
 # DEV-only workbench plugins are dynamically loaded only for development serve,
 # so release builds do not copy their broad scripts/deploy dependency graph.
