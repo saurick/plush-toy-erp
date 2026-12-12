@@ -195,7 +195,7 @@ export const NODE_TEST_GROUPS = Object.freeze({
     "scripts/deploy/deployment-package-lint.test.mjs",
     "scripts/deploy/deployment-targets.test.mjs",
     "scripts/deploy/fixed-target-rsync.test.mjs",
-    "scripts/deploy/ghcr-image-publisher.test.mjs",
+    "scripts/deploy/gitlab-image-publisher.test.mjs",
     "scripts/deploy/git-ancestry-relation.test.mjs",
     "scripts/deploy/gitlab-delivery-provider.test.mjs",
     "scripts/deploy/gitlab-deployment-evidence.test.mjs",

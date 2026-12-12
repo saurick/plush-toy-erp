@@ -6,9 +6,19 @@ import test from "node:test";
 import {
   assertLoadedImage,
   parseDockerPushDigest,
-} from "./ghcr-image-publisher.mjs";
+  publishGitlabReleaseImages,
+} from "./gitlab-image-publisher.mjs";
 
-test("GHCR publisher extracts one immutable digest from docker push", () => {
+test("publication refuses a different project before loading archives or authenticating", () => {
+  for (const repository of ["saurick/other", "other/plush-toy-erp", "ghcr.io/saurick/plush-toy-erp"]) {
+    assert.throws(
+      () => publishGitlabReleaseImages({ repository }),
+      /does not match the GitLab project/u,
+    );
+  }
+});
+
+test("GitLab publisher extracts one immutable digest from docker push", () => {
   assert.equal(
     parseDockerPushDigest(
       `layer: pushed
@@ -27,7 +37,7 @@ digest: sha256:${"b".repeat(64)}
   );
 });
 
-test("GHCR publisher rejects missing or conflicting push digests", () => {
+test("GitLab publisher rejects missing or conflicting push digests", () => {
   assert.throws(() => parseDockerPushDigest("pushed"), /one immutable digest/u);
   assert.throws(
     () =>
@@ -40,7 +50,7 @@ digest: sha256:${"b".repeat(64)}
   );
 });
 
-test("GHCR publisher accepts the same archive manifest identity on a containerd image store", () => {
+test("GitLab publisher accepts the same archive manifest identity on a containerd image store", () => {
   const gitSha = "a".repeat(40);
   const releaseVersion = "2026.08.31-2";
   const manifestDigest = `sha256:${"b".repeat(64)}`;
@@ -68,7 +78,7 @@ test("GHCR publisher accepts the same archive manifest identity on a containerd 
 
 test("publisher validates the fixed rehearsal receipt before image publication", () => {
   const source = readFileSync(
-    path.join(import.meta.dirname, "ghcr-image-publisher.mjs"),
+    path.join(import.meta.dirname, "gitlab-image-publisher.mjs"),
     "utf8",
   );
   const receiptValidation = source.indexOf("validateReleaseRehearsalReceipt(");

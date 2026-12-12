@@ -76,17 +76,17 @@ export function releaseManifestFixture({
     images: [
       {
         kind: "server",
-        repository: "ghcr.io/saurick/plush-toy-erp-server",
+        repository: "gitlab.saurick.me:5050/saurick/plush-toy-erp/server",
         digest: `sha256:${"2".repeat(64)}`,
-        ref: `ghcr.io/saurick/plush-toy-erp-server@sha256:${"2".repeat(64)}`,
+        ref: `gitlab.saurick.me:5050/saurick/plush-toy-erp/server@sha256:${"2".repeat(64)}`,
         sourceContentId: `sha256:${"3".repeat(64)}`,
         platform: "linux/amd64",
       },
       {
         kind: "web",
-        repository: "ghcr.io/saurick/plush-toy-erp-web",
+        repository: "gitlab.saurick.me:5050/saurick/plush-toy-erp/web",
         digest: `sha256:${"4".repeat(64)}`,
-        ref: `ghcr.io/saurick/plush-toy-erp-web@sha256:${"4".repeat(64)}`,
+        ref: `gitlab.saurick.me:5050/saurick/plush-toy-erp/web@sha256:${"4".repeat(64)}`,
         sourceContentId: `sha256:${"5".repeat(64)}`,
         platform: "linux/amd64",
       },

@@ -47,6 +47,7 @@
 | `rollback-executor.mjs` | 回滚 Compose / 公网入口到兼容旧版本 | 不 down migration，不自动恢复数据库 |
 | `gitlab-deployment-records-cli.mjs` | 计划、补录与核验 GitLab 部署登记和项目回执 | `plan` / `verify` 只读；`sync --execute` / `reconcile --execute` 只登记 GitLab，不操作目标 |
 | `gitlab-deployment-evidence.mjs` | 工作台按固定目标读取已提交的 GitLab 操作归档，核对哈希、回执和原生部署状态 | 只读，不导入可执行 store，不发起或重试部署 |
+| `gitlab-image-publisher.mjs` | 将通过演练的同一候选镜像推送到[内网 GitLab 仓库](../../server/deploy/gitlab/README.md#internal-image-registry)并保存摘要 | 仅由正式发布作业调用，不接受凭据参数 |
 | `gitlab-release-credentials.mjs` | CLI 与登记执行器共用发布凭据读取、项目权限和有效期核对 | 不发起发布；只读归档继续使用独立只读凭据 |
 | `database-rebuild-controller.mjs` | 仅为 demo/test 生成备份、物理数据代和空基线资格计划 | 不停服务、不备份、不迁移 |
 | `database-rebuild-executor.mjs` | 执行 ready rebuild operation | 会停单一 target、备份并切换其 PostgreSQL 数据目录 |

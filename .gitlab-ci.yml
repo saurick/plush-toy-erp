@@ -1069,8 +1069,14 @@ publish_release:
       test "$RELEASE_CUSTOMER" = yoyoosun
       test -n "$RELEASE_VERSION_REFERENCE"
       [[ "$RELEASE_VERSION" =~ ^[0-9A-Za-z]([0-9A-Za-z._-]{0,62}[0-9A-Za-z])?$ ]]
-      test -n "${GITHUB_PACKAGES_USER:-}"
-      test -n "${GITHUB_PACKAGES_TOKEN:-}"
+      test -n "${CI_REGISTRY_USER:-}"
+      test -n "${CI_REGISTRY_PASSWORD:-}"
+      node --input-type=module -e '
+        import { GITLAB_IMAGE_REGISTRY, GITLAB_IMAGE_PREFIX } from "./scripts/lib/gitlab-project.mjs";
+        if (process.env.CI_REGISTRY !== GITLAB_IMAGE_REGISTRY ||
+            process.env.CI_REGISTRY_IMAGE !== GITLAB_IMAGE_PREFIX) {
+          throw new Error("unexpected GitLab release registry or project");
+        }'
       test -n "${GITLAB_RELEASE_TOKEN:-}"
       [[ "$CI_JOB_TOKEN" =~ ^[A-Za-z0-9_.-]{20,4096}$ ]]
       [[ "$GITLAB_RELEASE_TOKEN" =~ ^[A-Za-z0-9_.-]{20,512}$ ]]
@@ -1212,8 +1218,8 @@ publish_release:
 
       docker_config="$(mktemp -d)"
       export DOCKER_CONFIG="$docker_config"
-      printf '%s' "$GITHUB_PACKAGES_TOKEN" | docker login ghcr.io --username "$GITHUB_PACKAGES_USER" --password-stdin
-      node scripts/deploy/ghcr-image-publisher.mjs \
+      printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" --username "$CI_REGISTRY_USER" --password-stdin
+      node scripts/deploy/gitlab-image-publisher.mjs \
         --artifact-dir "$artifact_dir" \
         --strict-terminal "$terminal" \
         --rehearsal-receipt "$artifact_dir/release-rehearsal.json" \

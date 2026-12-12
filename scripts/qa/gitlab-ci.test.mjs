@@ -851,7 +851,11 @@ test("GitLab release reuses push CI, builds one candidate and freezes rehearsal 
     workflow.match(/release-artifact-bundle[.]mjs/gu)?.length ?? 0,
     1,
   );
-  assert.match(workflow, /GITHUB_PACKAGES_TOKEN/u);
+  assert.doesNotMatch(workflow, /GITHUB_PACKAGES_|ghcr[.]io/u);
+  assert.match(publish, /process\.env\.CI_REGISTRY !== GITLAB_IMAGE_REGISTRY/u);
+  assert.match(publish, /process\.env\.CI_REGISTRY_IMAGE !== GITLAB_IMAGE_PREFIX/u);
+  assert.match(publish, /"\$CI_REGISTRY_PASSWORD" \| docker login "\$CI_REGISTRY" --username "\$CI_REGISTRY_USER" --password-stdin/u);
+  assert.match(publish, /node scripts\/deploy\/gitlab-image-publisher[.]mjs/u);
   assert.match(workflow, /GITLAB_RELEASE_TOKEN/u);
   assert.match(publish, /printf 'header = "JOB-TOKEN: %s"/u);
   assert.match(publish, /--config "\$job_token_config"/u);

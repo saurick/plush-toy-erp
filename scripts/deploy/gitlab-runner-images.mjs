@@ -2,6 +2,7 @@
 
 import { spawnSync } from "node:child_process";
 import os from "node:os";
+import { GITLAB_DELIVERY_PROJECT, gitlabImageRepository } from "../lib/gitlab-project.mjs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -19,7 +20,7 @@ export function cleanupRunnerImages(sha, options = {}) {
     !DEDICATED_RUNNER_HOSTNAMES.has(hostname) ||
     env.CI !== "true" ||
     env.GITLAB_CI !== "true" ||
-    env.CI_PROJECT_PATH !== "saurick/plush-toy-erp"
+    env.CI_PROJECT_PATH !== GITLAB_DELIVERY_PROJECT
   ) {
     throw new Error(
       "image cleanup requires the dedicated Plush CI runner and exact SHA",
@@ -38,7 +39,7 @@ export function cleanupRunnerImages(sha, options = {}) {
   const tags = ["server", "web"].flatMap((kind) => [
     `plush-source-archive-${kind}:${sha.slice(0, 12)}`,
     `plush-toy-erp-${kind}:yoyoosun-${sha}`,
-    `ghcr.io/saurick/plush-toy-erp-${kind}:sha-${sha}`,
+    `${gitlabImageRepository(kind)}:sha-${sha}`,
   ]);
   const images = [];
   for (const tag of tags) {

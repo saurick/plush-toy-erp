@@ -109,12 +109,12 @@ function registryImages() {
   return [
     {
       kind: "server",
-      repository: "ghcr.io/saurick/plush-toy-erp-server",
+      repository: "gitlab.saurick.me:5050/saurick/plush-toy-erp/server",
       digest: `sha256:${"1".repeat(64)}`,
     },
     {
       kind: "web",
-      repository: "ghcr.io/saurick/plush-toy-erp-web",
+      repository: "gitlab.saurick.me:5050/saurick/plush-toy-erp/web",
       digest: `sha256:${"2".repeat(64)}`,
     },
   ];
@@ -214,11 +214,11 @@ test("release catalog binds strict, artifact, registry digests and rollback boun
     [
       {
         kind: "server",
-        ref: `ghcr.io/saurick/plush-toy-erp-server@sha256:${"1".repeat(64)}`,
+        ref: `gitlab.saurick.me:5050/saurick/plush-toy-erp/server@sha256:${"1".repeat(64)}`,
       },
       {
         kind: "web",
-        ref: `ghcr.io/saurick/plush-toy-erp-web@sha256:${"2".repeat(64)}`,
+        ref: `gitlab.saurick.me:5050/saurick/plush-toy-erp/web@sha256:${"2".repeat(64)}`,
       },
     ],
   );
@@ -278,6 +278,30 @@ test("release catalog binds canonical GitLab push CI to one rehearsal receipt", 
   const drifted = structuredClone(manifest);
   drifted.rehearsal.cleanup.residualContainers = 1;
   assert.throws(() => validateReleaseManifest(drifted), /rehearsal/u);
+});
+
+test("only historical reads can use paired project GHCR digests", () => {
+  const previous = buildCurrentRelease();
+  for (const image of previous.images) {
+    image.repository = `ghcr.io/saurick/plush-toy-erp-${image.kind}`;
+    image.ref = `${image.repository}@${image.digest}`;
+  }
+  assert.equal(validateReleaseManifest(previous), previous);
+  assert.throws(
+    () => buildCurrentRelease({ images: previous.images }),
+    /must use the GitLab project registry/u,
+  );
+  for (const repository of [
+    "gitlab.saurick.me:5050/saurick/plush-toy-erp/server",
+    "ghcr.io/saurick/plush-toy-erp-web",
+    "ghcr.io/other/plush-toy-erp-server",
+  ]) {
+    const mixed = structuredClone(previous);
+    const server = mixed.images.find((image) => image.kind === "server");
+    server.repository = repository;
+    server.ref = `${repository}@${server.digest}`;
+    assert.throws(() => validateReleaseManifest(mixed), /image is invalid/u);
+  }
 });
 
 test("release catalog rejects failed strict and mutable image refs", () => {

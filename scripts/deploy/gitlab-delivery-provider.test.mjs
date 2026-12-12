@@ -127,16 +127,16 @@ function releaseDetailFixture() {
     images: [
       {
         kind: "server",
-        repository: "ghcr.io/saurick/plush-toy-erp-server",
+        repository: "gitlab.saurick.me:5050/saurick/plush-toy-erp/server",
         digest: serverDigest,
-        ref: `ghcr.io/saurick/plush-toy-erp-server@${serverDigest}`,
+        ref: `gitlab.saurick.me:5050/saurick/plush-toy-erp/server@${serverDigest}`,
         sourceContentId: `sha256:${"8".repeat(64)}`,
       },
       {
         kind: "web",
-        repository: "ghcr.io/saurick/plush-toy-erp-web",
+        repository: "gitlab.saurick.me:5050/saurick/plush-toy-erp/web",
         digest: webDigest,
-        ref: `ghcr.io/saurick/plush-toy-erp-web@${webDigest}`,
+        ref: `gitlab.saurick.me:5050/saurick/plush-toy-erp/web@${webDigest}`,
         sourceContentId: `sha256:${"9".repeat(64)}`,
       },
     ],
