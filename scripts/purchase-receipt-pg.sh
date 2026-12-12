@@ -620,8 +620,21 @@ test-populated-upgrade)
     populated_psql -Atq -c \
       "SELECT (SELECT count(*) FROM permissions WHERE permission_key = 'erp.dashboard.read')::text || '|' || (SELECT count(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE p.permission_key = 'erp.workbench.read' AND rp.role_id IN (910003, 910004, 910005))::text || '|' || (SELECT count(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE p.permission_key = 'erp.business_dashboard.read' AND rp.role_id IN (910003, 910004, 910005))::text || '|' || (SELECT count(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE p.permission_key = 'workflow.task.supervise' AND rp.role_id IN (910004, 910005))::text || '|' || (SELECT count(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE p.permission_key = 'production.fact.read' AND rp.role_id = 910004)::text || '|' || (SELECT count(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE p.permission_key = 'workflow.task.assign' AND rp.role_id = 910004)::text || '|' || (SELECT count(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE p.permission_key = 'process_runtime.recover' AND rp.role_id IN (910001, 910002, 910003, 910004, 910005))::text || '|' || (SELECT count(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id JOIN roles r ON r.id = rp.role_id WHERE p.permission_key = 'process_runtime.recover' AND r.role_type = 'system')::text || '|' || (SELECT count(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id JOIN roles r ON r.id = rp.role_id WHERE p.permission_key = 'process_runtime.recover' AND r.role_type <> 'system')::text || '|' || (SELECT string_agg(role_key || ':' || version::text, ',' ORDER BY role_key) FROM roles WHERE id IN (910001, 910002, 910003, 910004, 910005))"
   )"
-  if [[ "$dashboard_permission_readback" != '0|3|2|2|1|1|1|1|0|admin:1,boss:8,pmc:6,qa_business_default:2,qa_custom:3' ]]; then
+  if [[ "$dashboard_permission_readback" != '0|3|2|2|1|1|1|1|0|admin:1,boss:9,pmc:6,qa_business_default:2,qa_custom:3' ]]; then
     echo "ERROR: dashboard, assignment and control-plane permission migration mismatch: ${dashboard_permission_readback:-empty}" >&2
+    exit 1
+  fi
+  delivery_confirm_roles="$(
+    populated_psql -Atq -c \
+      "SELECT string_agg(r.role_key, ',' ORDER BY r.role_key)
+         FROM roles r
+         JOIN role_permissions rp ON rp.role_id = r.id
+         JOIN permissions p ON p.id = rp.permission_id
+        WHERE p.permission_key = 'sales_order.delivery_change.confirm'
+          AND r.id IN (910001, 910002, 910003, 910004, 910005, 910006)"
+  )"
+  if [[ "$delivery_confirm_roles" != 'boss' ]]; then
+    echo "ERROR: sales order delivery change confirmation grants mismatch: ${delivery_confirm_roles:-empty}" >&2
     exit 1
   fi
   warehouse_inbound_readback="$(

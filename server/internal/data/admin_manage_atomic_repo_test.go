@@ -512,7 +512,7 @@ func TestAdminManagePostgresERPPreferencesConcurrentGroups(t *testing.T) {
 		}
 	}
 	stored := decodeAdminERPPreferences(client.AdminUser.GetX(ctx, account.ID).ErpPreferences)
-	if stored.Appearance != (biz.AdminERPAppearance{ThemeMode: "system", Accent: "purple", Density: "compact", TableLines: "grid", FormDisplay: "all"}) ||
+	if stored.Appearance != (biz.AdminERPAppearance{ThemeMode: "system", Accent: "purple", Density: "compact", TableLines: "grid", FormDisplay: "all", ListOperationLayout: "top"}) ||
 		len(stored.ColumnOrders["customers"]) != 1 || len(stored.ColumnOrders["suppliers"]) != 1 ||
 		len(stored.HiddenColumns["customers"]) != 1 || len(stored.HiddenColumns["suppliers"]) != 1 {
 		t.Fatalf("concurrent preference writes lost a group or field: %+v", stored)

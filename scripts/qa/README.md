@@ -1155,7 +1155,7 @@ make critical_transactions_pg_test
 
 `inventory_pg_test` 同时覆盖 `TestInventoryPostgres*` 与 `TestOperationalFactPostgres*`，包括 SKU grain、库存预留、出货来源数量、预留消费，以及生产 / 委外 / 财务 draft post-vs-cancel 的事实行锁与库存 / 审计串行边界。
 
-`critical_transactions_pg_test` 复用同一隔离测试库，强制运行采购入库 / 退货 / 调整 draft post-vs-cancel、child-create-vs-parent-cancel、生产 / 委外 / 财务事实并发、Source Document 聚合保存、库存 / SKU / 预留 / 出货、ProcessRuntime 领域命令和 Workflow 终态并发测试；脚本会同时开启 purchase receipt 与 inventory 两组 PostgreSQL 测试标志。
+`critical_transactions_pg_test` 复用同一隔离测试库，强制运行销售余量改期的双人并发确认、采购入库 / 退货 / 调整 draft post-vs-cancel、child-create-vs-parent-cancel、生产 / 委外 / 财务事实并发、Source Document 聚合保存、库存 / SKU / 预留 / 出货、ProcessRuntime 领域命令和 Workflow 终态并发测试；脚本会同时开启 purchase receipt 与 inventory 两组 PostgreSQL 测试标志。
 
 新增 PostgreSQL 测试家族时，同步 `critical-postgres-tests.sh` 的执行正则与 `CRITICAL_POSTGRES_REQUIRED_PREFIXES`。`critical-postgres-gate.test.mjs` 扫描使用正式数据库 helper 的测试，分别阻止执行漏登和必需结果漏登；`verify-go-test-json.mjs` 再按真实执行日志拒绝缺失、失败或跳过。采购跟进日期与收货事实、销售订单号并发分配也沿用此门禁，不另设执行入口。
 

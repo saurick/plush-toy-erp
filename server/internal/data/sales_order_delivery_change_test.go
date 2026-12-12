@@ -17,9 +17,9 @@ import (
 )
 
 func TestSalesOrderDeliveryChangeAffectsOnlyCurrentRemainder(t *testing.T) {
-	f := openProductionOrderRepoTest(t, "sales-delivery-change")
+	data, client := openInventoryRepoTestData(t, "sales-delivery-change")
 	ctx := t.Context()
-	order, line, reviewer, warehouse := setUpSalesDeliveryChange(t, ctx, f)
+	f, order, line, reviewer, warehouse := setUpSalesDeliveryChange(t, ctx, data, client)
 	other := f.client.SalesOrderItem.Create().SetSalesOrderID(order.ID).SetLineNo(2).SetProductID(f.productID).
 		SetUnitID(f.unitID).SetOrderedQuantity(decimal.NewFromInt(200)).SetPlannedDeliveryDate(time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)).SaveX(ctx)
 	shipped := addDeliveryChangeShipment(t, ctx, f, order.ID, line.ID, warehouse.ID, "SHIPPED-FIRST", biz.ShipmentStatusShipped, 400)
@@ -180,14 +180,13 @@ func TestSalesOrderDeliveryChangePostgresSerializesConfirmers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	data, client := openPurchaseReceiptPostgresTestData(t)
-	f := prepareProductionOrderRepoTest(t, "sales-change-postgres", data, client)
-	order, line, reviewer, warehouse := setUpSalesDeliveryChange(t, ctx, f)
-	addDeliveryChangeShipment(t, ctx, f, order.ID, line.ID, warehouse.ID, "SHIPPED-PG", biz.ShipmentStatusShipped, 400)
-	another := f.client.AdminUser.Create().SetUsername("other-sales-change-reviewer").SetPasswordHash("fixture").SaveX(ctx)
+	f, order, line, reviewer, warehouse := setUpSalesDeliveryChange(t, ctx, data, client)
+	addDeliveryChangeShipment(t, ctx, f, order.ID, line.ID, warehouse.ID, "SHIPPED-"+order.OrderNo, biz.ShipmentStatusShipped, 400)
+	another := client.AdminUser.Create().SetUsername("other-" + order.OrderNo).SetPasswordHash("fixture").SaveX(ctx)
 	uc := biz.NewSalesOrderUsecase(NewSalesOrderRepo(data, log.NewStdLogger(io.Discard)))
 	pending, err := uc.RequestSalesOrderDeliveryChange(ctx, biz.SalesDeliveryChangeRequest{
 		OrderID: order.ID, LineID: line.ID, ActorID: f.actorID, ExpectedQuantity: decimal.NewFromInt(600),
-		ExpectedCurrentDate: "2026-12-15", NewDate: "2026-12-25", Reason: "客户改期", CustomerEvidence: "确认单", RequestKey: "postgres-request",
+		ExpectedCurrentDate: "2026-12-15", NewDate: "2026-12-25", Reason: "客户改期", CustomerEvidence: "确认单", RequestKey: "request-" + order.OrderNo,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -211,21 +210,36 @@ func TestSalesOrderDeliveryChangePostgresSerializesConfirmers(t *testing.T) {
 	}
 }
 
-func setUpSalesDeliveryChange(t *testing.T, ctx context.Context, f productionOrderTestFixture) (*ent.SalesOrder, *ent.SalesOrderItem, *ent.AdminUser, *ent.Warehouse) {
-	t.Helper()
-	item := f.client.SalesOrderItem.GetX(ctx, f.salesItemID)
-	order := f.client.SalesOrder.UpdateOneID(item.SalesOrderID).
-		SetOrderDate(time.Date(2026, 12, 1, 16, 0, 0, 0, time.UTC)).
-		SetPlannedDeliveryDate(time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)).SaveX(ctx)
-	item = f.client.SalesOrderItem.UpdateOne(item).
-		SetOrderedQuantity(decimal.NewFromInt(1000)).SetUnitPrice(decimal.RequireFromString("0.60")).SaveX(ctx)
-	reviewer := f.client.AdminUser.Create().SetUsername("delivery-change-reviewer").
-		SetDisplayName("交付负责人").SetPasswordHash("fixture").SaveX(ctx)
-	warehouse := createTestProductWarehouse(t, ctx, f.client, "DELIVERY-CHANGE-WH")
-	return order, item, reviewer, warehouse
+type salesDeliveryChangeFixture struct {
+	data                       *Data
+	client                     *ent.Client
+	actorID, productID, unitID int
 }
 
-func addDeliveryChangeShipment(t *testing.T, ctx context.Context, f productionOrderTestFixture, orderID, lineID, warehouseID int, key, status string, quantity int64) *ent.Shipment {
+func setUpSalesDeliveryChange(t *testing.T, ctx context.Context, data *Data, client *ent.Client) (salesDeliveryChangeFixture, *ent.SalesOrder, *ent.SalesOrderItem, *ent.AdminUser, *ent.Warehouse) {
+	t.Helper()
+	suffix := postgresTestSuffix()
+	unit := createSalesOrderTestUnit(t, ctx, client, "SDC-U-"+suffix, true)
+	product := createSalesOrderTestProduct(t, ctx, client, unit.ID, "SDC-P-"+suffix, true)
+	sku := createSalesOrderTestProductSKU(t, ctx, client, product.ID, unit.ID, "SDC-SKU-"+suffix)
+	bom := client.BOMHeader.Create().SetProductID(product.ID).SetVersion("ACTIVE-V1").SetStatus("ACTIVE").SaveX(ctx)
+	customer := createSalesOrderTestCustomer(t, ctx, client, "SDC-C-"+suffix, true)
+	actor := client.AdminUser.Create().SetUsername("delivery-request-" + suffix).SetPasswordHash("fixture").SaveX(ctx)
+	order := client.SalesOrder.Create().SetOrderNo("SDC-" + suffix).SetCustomerID(customer.ID).
+		SetLifecycleStatus(biz.SalesOrderStatusActive).
+		SetOrderDate(time.Date(2026, 12, 1, 16, 0, 0, 0, time.UTC)).
+		SetPlannedDeliveryDate(time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)).SaveX(ctx)
+	item := client.SalesOrderItem.Create().SetSalesOrderID(order.ID).SetLineNo(1).
+		SetProductID(product.ID).SetProductSkuID(sku.ID).SetUnitID(unit.ID).SetBomID(bom.ID).
+		SetOrderedQuantity(decimal.NewFromInt(1000)).SetUnitPrice(decimal.RequireFromString("0.60")).SaveX(ctx)
+	reviewer := client.AdminUser.Create().SetUsername("delivery-review-" + suffix).
+		SetDisplayName("交付负责人").SetPasswordHash("fixture").SaveX(ctx)
+	warehouse := createTestProductWarehouse(t, ctx, client, "SDC-W-"+suffix)
+	fixture := salesDeliveryChangeFixture{data: data, client: client, actorID: actor.ID, unitID: unit.ID, productID: product.ID}
+	return fixture, order, item, reviewer, warehouse
+}
+
+func addDeliveryChangeShipment(t *testing.T, ctx context.Context, f salesDeliveryChangeFixture, orderID, lineID, warehouseID int, key, status string, quantity int64) *ent.Shipment {
 	t.Helper()
 	builder := f.client.Shipment.Create().SetShipmentNo(key).SetSalesOrderID(orderID).SetStatus(status).SetIdempotencyKey(key)
 	if status == biz.ShipmentStatusShipped {
