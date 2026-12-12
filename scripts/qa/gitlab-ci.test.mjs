@@ -1530,7 +1530,7 @@ test("Runner VM bootstrap retries pinned downloads and fails closed", () => {
   );
   assert.match(
     runnerCloudInit,
-    /9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec/u,
+    /625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f/u,
   );
   assert.match(runnerCloudInit, /sha512sum --check --strict/u);
   assert.match(
