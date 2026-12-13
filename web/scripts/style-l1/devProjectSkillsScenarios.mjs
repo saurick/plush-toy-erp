@@ -27,6 +27,23 @@ async function verifyCondition(page, condition, result, endpoint) {
   if (endpoint) await expect(status).toContainText(endpoint)
 }
 
+async function verifyReadableGraph(graph, label) {
+  await expect(graph).toHaveAttribute('data-mermaid-zoom-mode', 'reset')
+  const reading = await graph.locator('.erp-markdown-mermaid__canvas > svg').evaluate((svg) => {
+    const labels = [...svg.querySelectorAll('g.node text, g.edgeLabel text')]
+      .filter((text) => text.textContent.trim())
+    return {
+      labels: labels.length,
+      scale: svg.getBoundingClientRect().width / svg.viewBox.baseVal.width,
+      minHeight: Math.min(...labels.map((text) => text.getBoundingClientRect().height)),
+    }
+  })
+  expect(reading.labels, label).toBeGreaterThan(0)
+  expect(reading.scale, label).toBeCloseTo(1, 1)
+  expect(reading.minHeight, label).toBeGreaterThanOrEqual(14)
+  return reading.minHeight
+}
+
 export function createDevProjectSkillsScenarios({ assert, assertNoHorizontalOverflow }) {
   return [{
     name: 'dev-project-skills-guidance-desktop-light',
@@ -72,6 +89,7 @@ export function createDevProjectSkillsScenarios({ assert, assertNoHorizontalOver
 
       let verifiedTopics = 0
       let verifiedSteps = 0
+      let smallestLabelHeight = Infinity
       for (const skill of snapshot.skills) {
         const source = sourceFor(skill)
         const { topics, errors } = inspectProjectSkillExecutionGuides(source)
@@ -131,14 +149,16 @@ export function createDevProjectSkillsScenarios({ assert, assertNoHorizontalOver
           await expect(search).toHaveValue(skill.name)
           for (const width of [1024, 1280, 1920]) {
             await page.setViewportSize({ width, height: 1080 })
-            await assertNoHorizontalOverflow(page, `${skill.name}/${topic.id} ${width}`)
+            const label = `${skill.name}/${topic.id} ${width}`
+            smallestLabelHeight = Math.min(smallestLabelHeight, await verifyReadableGraph(graph, label))
+            await assertNoHorizontalOverflow(page, label)
             await expect(detail.locator('[data-step-field="failure"]')).toBeVisible()
           }
           verifiedTopics += 1
         }
       }
       assert.equal(verifiedTopics, snapshot.flowHealth.topicCount)
-      console.log(`[skill-execution] skills=${snapshot.skills.length} topics=${verifiedTopics} steps=${verifiedSteps}`)
+      console.log(`[skill-execution] skills=${snapshot.skills.length} topics=${verifiedTopics} steps=${verifiedSteps} min_label_height_css_px=${smallestLabelHeight.toFixed(1)}`)
 
       await page.setViewportSize({ width: 1280, height: 720 })
       await openTopic(page, 'chat-collaboration', 'chat-handoff')
@@ -292,12 +312,15 @@ export function createDevProjectSkillsScenarios({ assert, assertNoHorizontalOver
         await expect(flowStatus).toHaveCount(0)
         await expect(malformed.getByRole('link', { name: '查看 Skill 正文' })).toBeVisible()
         await expect(detail).toHaveCount(0)
-        await page.getByRole('button', { name: '流程检查 · 需处理', exact: true }).click()
+        const flowProblem = page.getByRole('button', { name: '流程检查 · 需处理', exact: true })
+        await flowProblem.click()
         const diagnostics = page.locator('.erp-dev-skills__diagnostics:visible')
         await expect(diagnostics).toContainText(index === 0 ? '连线指向不存在的节点' : '缺少「执行流程 / Execution Guide」章节')
         if (index === 0) {
           await expect(diagnostics).toContainText('无法走到')
           await expect(diagnostics).toContainText('原文章节 #invalid-source 不存在')
+          await flowProblem.click()
+          await expect(diagnostics).toHaveCount(0)
           await topicSelect.click()
           await page.locator('.ant-select-dropdown:visible').getByText('执行与结果判断', { exact: true }).click()
           await expect(detail).toBeVisible()

@@ -140,7 +140,9 @@ export default function DevProjectSkillsPage() {
   const topics = selected?.topics || []
   const foundSkill = !selectedName || selected?.name === selectedName
   const topicFromLink = foundSkill && topics.find(({ id }) => id === requestedTopic)
-  const position = findProjectSkillSearchPosition(topics, keyword)
+  const position = keyword.trim().toLocaleLowerCase() === selected?.name
+    ? {}
+    : findProjectSkillSearchPosition(topics, keyword)
   const topic = topicFromLink || topics.find(({ id }) => id === position.topic) || topics[0]
   const topicValid = topic?.check.status === 'ok'
   const withinTopic = foundSkill && (!requestedTopic || Boolean(topicFromLink))

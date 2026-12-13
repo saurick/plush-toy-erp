@@ -128,6 +128,8 @@ export default function DevProjectSkillsExecutionGuide({
               label="Skill 执行流程"
               flowchartHtmlLabels={false}
               showSourceOnError={false}
+              nativeSize
+              defaultZoomMode="reset"
               preserveReadingZoom
               interactiveNodes={topic.nodes.map((node) => ({
                 ...node,

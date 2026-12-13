@@ -85,6 +85,7 @@ export function MermaidDiagram({
   detailed,
   printSize = false,
   nativeSize = false,
+  defaultZoomMode = DEFAULT_DIAGRAM_ZOOM_MODE,
   preserveReadingZoom = false,
   initialReadingViewport,
   readingEntryKey,
@@ -112,7 +113,7 @@ export function MermaidDiagram({
   const accent = fixedTheme ? null : appearance.accent
   const useFlowchartHtmlLabels = !printSize && flowchartHtmlLabels !== false
   const reserveInteractionSpace = Boolean(onNodeSelect && interactiveNodes?.length)
-  const initialZoomMode = printSize ? 'manual' : DEFAULT_DIAGRAM_ZOOM_MODE
+  const initialZoomMode = printSize ? 'manual' : defaultZoomMode
   const displayLabel = String(label || '').trim() || '图表'
   const diagramId = useMemo(() => {
     mermaidRenderSequence += 1
@@ -284,11 +285,15 @@ export function MermaidDiagram({
     setZoomMode(mode)
     setZoom(normalizeMermaidZoom(nextZoom))
   }, [])
+  const restoreDefaultZoom = useCallback(() => {
+    setZoomMode(initialZoomMode)
+    if (initialZoomMode === 'reset') setZoom(MERMAID_ZOOM.defaultValue)
+  }, [initialZoomMode])
   const closeFullscreen = useCallback(() => {
     setInspection(null)
-    setZoomMode('fit-all')
+    restoreDefaultZoom()
     setFullscreenOpen(false)
-  }, [])
+  }, [restoreDefaultZoom])
 
   const fitToView = useCallback(
     (mode = 'fit-all', resetViewport = true) => {
@@ -547,7 +552,7 @@ export function MermaidDiagram({
         }
         const focused = trigger.ownerDocument.activeElement
         onNodeSelect(id)
-        if (!fullscreenOpen && !preserveReadingZoom) setZoomMode(DEFAULT_DIAGRAM_ZOOM_MODE)
+        if (!fullscreenOpen && !preserveReadingZoom) restoreDefaultZoom()
         if (fullscreenOpen && diagramRef.current?.contains(focused) &&
           !diagramRef.current.contains(trigger.ownerDocument.activeElement)) focused.focus({ preventScroll: true })
       } : undefined,
@@ -563,6 +568,7 @@ export function MermaidDiagram({
     selectedNodeId,
     onNodeSelect,
     preserveReadingZoom,
+    restoreDefaultZoom,
     fullscreenOpen,
     getFullscreenNodeAction,
     fullscreenNodeId,
@@ -591,7 +597,7 @@ export function MermaidDiagram({
     if (!fullscreenOpen) {
       setInlineViewportHeight(viewportRef.current?.clientHeight)
     }
-    setZoomMode('fit-all')
+    restoreDefaultZoom()
     setDirection((previous) =>
       toggleMermaidDirection(previous || getMermaidDirection(chart))
     )
@@ -601,7 +607,7 @@ export function MermaidDiagram({
     shouldRestoreFullscreenFocus.current = true
     fullscreenReturnFocusRef.current =
       typeof document === 'undefined' ? null : document.activeElement
-    setZoomMode('fit-all')
+    restoreDefaultZoom()
     onNodeInspect?.(null)
     setInspection(null)
     const root = diagramRef.current
