@@ -39,6 +39,7 @@ import DevControlUsageTable from './DevControlUsageTable.jsx'
 import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import DevUIDirectoryExample from './DevUIDirectoryExample.jsx'
 import DevUIPaginationExample from './DevUIPaginationExample.jsx'
+import DevUIMobileListContinuationExample from './DevUIMobileListContinuationExample.jsx'
 import DevUIPageStateExamples from './DevUIPageStateExamples.jsx'
 import DevUIEmptyExamples from './DevUIEmptyExamples.jsx'
 import {
@@ -103,6 +104,7 @@ const SEARCH_ALIASES = {
   'source-picker': '单选供应商或批量选料',
   'text-area': '编辑备注后查阅规则',
   filters: '高亮命中词 手机列表搜索',
+  'mobile-list-continuation': '手机续取 加载更多',
 }
 const DIRECT_COLUMN_USAGE = { example: 'toolbar-columns', anchors: [] }
 const MERMAID_SAMPLE = `flowchart LR
@@ -486,7 +488,6 @@ const TOPICS = [
       ['仅上下页', 'conditional', '来源仅返回是否还有下一页时，显示本页条数和可用方向。可从基础资料的客户或供应商列表打开「管理付款方式」核对。'],
       ['每页条数', 'optional', '允许改变批次时显示条数选择。条数或查询范围变化后回到第一页。'],
       ['加载与失败', 'conditional', '等待时避免重复读取。失败保留上次结果和页码，提供重试入口。'],
-      ['手机任务', 'conditional', '沿用任务列表的分批续取方式。'],
     ],
     checks: [
       '翻到第二页，再修改每页条数，核对首项与范围回到第一页。',
@@ -495,6 +496,19 @@ const TOPICS = [
     ],
     componentRefs: ['AppTable', 'AppPagination'],
     consumer: { ...MATERIAL_PAGE, task: '操作主列表的页码、每页条数和筛选，核对记录范围与读取恢复。' },
+  },
+  {
+    key: 'mobile-list-continuation',
+    directoryGroup: 'tables',
+    title: '手机长列表续读',
+    component: 'MobileListContinuation',
+    summary: '点击再显示、追加与同批重试',
+    usageRules: [
+      ['点击追加', 'required', '把「再显示」放在卡片末尾。每次点击追加一批，滚到末尾只显示入口。'],
+      ['读取与重试', 'conditional', '续读失败保留已显示记录，尾部显示错误色、错误图标和重试按钮。'],
+    ],
+    checks: ['在手机样例里滚到列表末尾，再点「再显示 12 条」。', '勾选模拟失败，点击追加，核对原记录保留并重试。'],
+    consumer: { title: '手机工作台', task: '打开业务汇总的销售订单汇总，滚到列表末尾核对「再显示」。' },
   },
   {
     key: 'inputs',
@@ -1845,6 +1859,7 @@ const SAMPLE_COMPONENTS = {
   'business-toolbar': DevUIBusinessToolbarExample,
   table: (props) => <SampleVariants {...props} examples={TABLE_DEMOS} />,
   pagination: DevUIPaginationExample,
+  'mobile-list-continuation': DevUIMobileListContinuationExample,
   inputs: BasicInputExample,
   input: ({ usageExample }) => <BasicInputExample field="name" usageExample={usageExample} />,
   'text-area': ({ usageExample }) => <BasicInputExample field="note" usageExample={usageExample} />,

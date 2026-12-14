@@ -114,7 +114,10 @@ export const CONTROL_USAGE_LOCATIONS = {
     页码与记录范围: preview('pagination-placement', pagination, part('pager-summary')),
     每页条数: preview('pagination-size', `${named('每页示例条数')} .ant-select-selector`),
     加载与失败: preview('pagination-error', named('分页读取状态'), part('pager-error')),
-    手机任务: preview('pagination-mobile', part('mobile-records'), part('mobile-next')),
+  },
+  'mobile-list-continuation': {
+    点击追加: at('.erp-mobile-list-continuation'),
+    读取与重试: at('.erp-control-mobile-list-failure-toggle'),
   },
   directory: {
     目录条目: at(`${named('目录导航样例')} [aria-current="location"]`),

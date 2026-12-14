@@ -1,4 +1,5 @@
 import { expect } from 'playwright/test'
+import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
 import { captureBusinessView } from './businessViewDetailAssertions.mjs'
 
 export function createDevPaginationScenarios({ assert, assertNoHorizontalOverflow, outputDir }) {
@@ -138,6 +139,89 @@ export function createDevPaginationScenarios({ assert, assertNoHorizontalOverflo
       assert(await taskPager.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
       await taskPager.getByRole('button', { name: '下一页', exact: true }).click()
       await expect(taskPager.getByText(/^第 13-24 条 \/ 共 \d+ 条$/u)).toBeVisible()
+    },
+  }, {
+    name: 'dev-ui-mobile-list-continuation',
+    path: '/__dev/ui-design?page=controls&control=components',
+    viewport: { width: 1440, height: 900 },
+    verify: async (page) => {
+      const requests = []
+      page.on('request', (request) => {
+        if (new URL(request.url()).pathname.startsWith('/rpc/')) requests.push(request.url())
+      })
+
+      const directory = page.getByRole('navigation', { name: '组件设计目录' })
+      const result = directory.getByRole('button', { name: '手机长列表续读', exact: true })
+      const search = page.getByRole('textbox', { name: '搜索组件设计', exact: true })
+      await search.fill('MobileListContinuation')
+      await search.press('Enter')
+      await page.waitForURL((url) => url.searchParams.get('controlq') === 'MobileListContinuation')
+      await expect(page.getByRole('status').filter({ hasText: '1 个样例' })).toBeVisible()
+      await result.click()
+      await page.waitForURL((url) => url.searchParams.get('control') === 'mobile-list-continuation')
+      await expect(page.getByRole('heading', { name: '手机长列表续读', exact: true })).toBeVisible()
+
+      const stage = page.getByRole('region', { name: '交互样例', exact: true })
+      const usage = page.getByRole('region', { name: '用法要求', exact: true })
+      const viewport = stage.locator('[data-sample-part="mobile-list-viewport"]')
+      const items = stage.getByRole('list', { name: '演示记录', exact: true }).getByRole('listitem')
+      const footer = stage.locator('.erp-mobile-list-continuation')
+      const scrollToEnd = () => viewport.evaluate((node) => { node.scrollTop = node.scrollHeight })
+      const firstMore = footer.getByRole('button', { name: '再显示 12 条', exact: true })
+
+      await expect(items).toHaveCount(12)
+      await usage.getByRole('button', { name: '点击追加', exact: true }).click()
+      await expect(footer).toHaveAttribute('data-sample-usage-highlight', '')
+      await scrollToEnd()
+      await expect(firstMore).toBeInViewport()
+      await expect(items).toHaveCount(12)
+      assert.equal(await firstMore.evaluate((node) => getComputedStyle(node).borderTopStyle), 'dashed')
+      await firstMore.click()
+      await expect(footer).toHaveAttribute('aria-busy', 'true')
+      await expect(items).toHaveCount(24)
+      await expect(items.first()).toHaveText('演示记录 01')
+
+      await usage.getByRole('button', { name: '读取与重试', exact: true }).click()
+      await expect(stage.locator('.erp-control-mobile-list-failure-toggle')).toHaveAttribute('data-sample-usage-highlight', '')
+      await stage.getByRole('checkbox', { name: '模拟下一批读取失败', exact: true }).check()
+      await scrollToEnd()
+      await footer.getByRole('button', { name: '再显示 3 条', exact: true }).click()
+      const alert = footer.getByRole('alert')
+      const phone = stage.getByRole('region', { name: '手机长列表续读样例', exact: true })
+      const theme = page.getByLabel('组件样例主题', { exact: true })
+      const canvas = stage.locator('[data-erp-theme]')
+      for (const [mode, label] of [['light', '浅色'], ['dark', '深色']]) {
+        await theme.getByText(label, { exact: true }).click()
+        await expect(canvas).toHaveAttribute('data-erp-theme', mode)
+        await expect(alert).toContainText('继续加载失败')
+        await expect(alert).toHaveClass(/\bant-alert-error\b/u)
+        await expect(alert.locator('.ant-alert-icon')).toBeVisible()
+        const colors = await alert.evaluate((node) => ({
+          background: getComputedStyle(node).backgroundColor,
+          surface: getComputedStyle(node.closest('.erp-page-state-phone')).backgroundColor,
+          heading: getComputedStyle(node.querySelector('strong')).color,
+          danger: getComputedStyle(node).getPropertyValue('--erp-visual-danger-text').trim(),
+        }))
+        const background = parseRgb(colors.background)
+        const surface = parseRgb(colors.surface)
+        assert(background[0] > background[1] && background[3] > 0, '续读失败使用错误底色')
+        assert.deepEqual(parseRgb(colors.heading), parseRgb(colors.danger))
+        assert(getContrastRatio(parseRgb(colors.heading), background, surface) >= 4.5, '浅色和深色错误标题均可辨认')
+        await phone.screenshot({ path: `${outputDir}/mobile-list-continuation-error-${mode}.png`, animations: 'disabled' })
+      }
+      await expect(items).toHaveCount(24)
+      await footer.getByRole('button', { name: '重试', exact: true }).click()
+      await expect(items).toHaveCount(27)
+      await expect(items.last()).toHaveText('演示记录 27')
+      await expect(footer.getByText('已全部显示', { exact: true })).toBeAttached()
+      await expect(footer.getByRole('button')).toHaveCount(0)
+      assert.deepEqual(requests, [])
+      await assertNoHorizontalOverflow(page)
+
+      await page.goto(new URL('/__dev/ui-design?page=controls&control=pagination', page.url()).href)
+      await stage.getByRole('link', { name: '手机长列表续读', exact: true }).click()
+      await expect(page.getByRole('heading', { name: '手机长列表续读', exact: true })).toBeVisible()
+      await expect(items).toHaveCount(12)
     },
   }]
 }

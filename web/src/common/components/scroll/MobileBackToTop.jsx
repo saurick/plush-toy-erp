@@ -13,21 +13,24 @@ function backToTopPosition(scroller, rect, viewportTop, viewportBottom, scale) {
   const firstTop = Math.max(rect.top, viewportTop) + inset
   const lastTop = Math.min(rect.bottom, viewportBottom) - inset - size
   const baseline = { left, top: lastTop, avoidingFocus: false }
+  const overlapsButton = (bounds) => bounds.right > left && bounds.left < left + size &&
+    bounds.bottom > lastTop && bounds.top < lastTop + size
   const active = document.activeElement
-  if (!scroller.contains(active) || !active.matches('input, textarea, select, [contenteditable]')) return baseline
-  const field = active.closest('.ant-input-affix-wrapper, .ant-input-number, .ant-select, .ant-picker') ?? active
-  const bounds = field.getBoundingClientRect()
-  if (bounds.right <= left || bounds.left >= left + size || bounds.bottom <= lastTop || bounds.top >= lastTop + size) {
-    return baseline
-  }
+  const editing = scroller.contains(active) && active.matches('input, textarea, select, [contenteditable]')
+  const field = editing ? active.closest('.ant-input-affix-wrapper, .ant-input-number, .ant-select, .ant-picker') ?? active : null
+  const focusedBounds = field?.getBoundingClientRect()
+  const avoidingFocus = Boolean(focusedBounds && overlapsButton(focusedBounds))
+  const bounds = avoidingFocus ? focusedBounds : Array.from(scroller.querySelectorAll('.erp-mobile-list-continuation__more'))
+    .map((button) => button.getBoundingClientRect())
+    .find(overlapsButton)
+  if (!bounds) return baseline
   const above = bounds.top - inset - size
   const below = bounds.bottom + inset
   const top = above >= firstTop ? above : below <= lastTop ? below : lastTop
-  return { left, top, avoidingFocus: top !== lastTop }
+  return { left, top, avoidingFocus: avoidingFocus && top !== lastTop }
 }
 
-// Place inside the scrolling body and portal into its positioned parent.
-// The body's bounds keep the button clear of adjacent headers and footers.
+// 挂在当前滚动区的外层，让按钮随可视区域定位，不参与工具栏排版。
 export default function MobileBackToTop({
   enabled = true,
   mobileOnly = false,

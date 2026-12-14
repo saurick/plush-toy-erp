@@ -26,6 +26,13 @@ export function isAdminSessionUnavailableCode(code) {
   return ADMIN_SESSION_UNAVAILABLE_ERROR_CODES.includes(Number(code))
 }
 
+export function isReadAccessDenied(error) {
+  const code = Number(error?.code)
+  const status = Number(error?.httpStatus)
+  return isAuthFailureCode(code) || isAdminSessionUnavailableCode(code) ||
+    code === RpcErrorCode.PERMISSION_DENIED || status === 401 || status === 403
+}
+
 // 受控业务码保留服务层提供的具体指引；登录安全错误仍使用固定公开文案。
 export const CONTEXTUAL_RPC_ERROR_CODES = Object.freeze([
   RpcErrorCode.INVALID_PARAM,

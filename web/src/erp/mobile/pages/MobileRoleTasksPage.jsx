@@ -2189,6 +2189,7 @@ render,
   return (
     <>
       {!screen && <WorkflowTaskLinkDrawer
+        mobile
         profile={adminProfile}
         autoOpenRef={sharedLinkAutoRef}
         onOpenTask={(task, handle) => {

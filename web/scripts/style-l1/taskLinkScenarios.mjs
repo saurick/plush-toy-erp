@@ -1,19 +1,27 @@
 import { createTaskTrackingScenarios } from './taskTrackingScenarios.mjs'
 import { assertTaskCopy, assertTaskMenuCopy } from './taskCopyAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 
 export function createTaskLinkScenarios(deps) {
   const { assert, path, outputDir, assertNoHorizontalOverflow } = deps
-  return ['desktop', 'mobile'].flatMap((device) => ['own', 'readonly', 'multiple', 'ended', 'login', 'revoked', 'late-revoked', 'handoff', 'unavailable', 'retry', 'paged'].map((mode) => {
+  return ['desktop', 'mobile'].flatMap((device) => [
+    'own', 'readonly', 'multiple', 'ended', 'login', 'revoked', 'late-revoked',
+    'handoff', 'unavailable', 'retry', 'paged', ...(device === 'mobile' ? ['continuation'] : []),
+  ].map((mode) => {
     const base = createTaskTrackingScenarios(deps)[0]
     const mobile = device === 'mobile'
+    const paged = mode === 'paged' || mode === 'continuation'
     const actions = [...base.adminProfile.permissions.filter((action) => !['readonly', 'revoked'].includes(mode) || !['workflow.task.update', 'workflow.task.complete'].includes(action)), 'mobile.engineering.access']
     const tasks = base.workflowTaskFixtures.map((task) => ({ ...task, task_name: '工程资料', ...(mode === 'ended' ? { task_status_key: 'done' } : {}) }))
     if (mode === 'readonly') Object.assign(tasks[0], { task_name: '核对长款产品材料与供应商资料，确认包装及工艺要求后进入下一环节', source_no: `SO-${'LONGSOURCE'.repeat(8)}` })
     if (['multiple', 'handoff'].includes(mode)) tasks.push({ ...tasks[0], id: 302, task_code: 'PROC-10-NODE-22-A1', task_name: '复核工艺资料' })
-    if (mode === 'paged') tasks.push(...Array.from({ length: 100 }, (_, index) => ({ ...tasks[0], id: 302 + index, task_name: `历史任务 ${302 + index}`, task_status_key: 'done' })))
+    if (paged) tasks.push(...Array.from({ length: 100 }, (_, index) => ({ ...tasks[0], id: 302 + index, task_name: `历史任务 ${302 + index}`, task_status_key: 'done' })))
     const calls = []
+    const linkOffsets = []
     let linkReads = 0
+    let failNextBatch
+    let denyNextBatch
     let advanced = false
     let accessReads = 0
     let nextRead
@@ -34,7 +42,10 @@ export function createTaskLinkScenarios(deps) {
       beforeNavigate: async (page) => {
         if (mobile) await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile Safari' }))
         calls.length = 0
+        linkOffsets.length = 0
         linkReads = 0
+        failNextBatch = mode === 'continuation'
+        denyNextBatch = false
         advanced = false
         accessReads = 0
         nextRead = new Promise((resolve) => { receiveNextRead = resolve })
@@ -52,6 +63,18 @@ export function createTaskLinkScenarios(deps) {
           if (mode === 'unavailable' || (mode === 'retry' && linkReads === 1)) return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 404, message: '任务不存在或无权查看' } } })
           const candidates = mode === 'handoff' ? tasks.filter((task) => task.id === (advanced ? 302 : 301)) : tasks
           const offset = body.params.offset || 0
+          linkOffsets.push(offset)
+          if (offset > 0 && denyNextBatch) {
+            return route.fulfill({ json: {
+              jsonrpc: '2.0', id: body.id, result: { code: RpcErrorCode.PERMISSION_DENIED, message: '任务链读取权限已变化' },
+            } })
+          }
+          if (offset > 0 && failNextBatch) {
+            failNextBatch = false
+            return route.fulfill({ json: {
+              jsonrpc: '2.0', id: body.id, result: { code: RpcErrorCode.INTERNAL, message: '模拟任务链续读失败' },
+            } })
+          }
           const items = candidates.slice(offset, offset + 100).map((task) => ({ ...task, can_handle: task.task_status_key === 'ready' && !['readonly', 'ended'].includes(mode) && (!['revoked', 'late-revoked'].includes(mode) || linkReads === 1) }))
           return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data: { items, truncated: candidates.length > offset + 100 } } } })
         })
@@ -73,16 +96,35 @@ export function createTaskLinkScenarios(deps) {
           let deadline
           try { await Promise.race([nextRead, new Promise((_, reject) => { deadline = setTimeout(() => reject(new Error('任务责任变化后未重读分享链')), 10000) })]) } finally { clearTimeout(deadline) }
         }
-        if (['readonly', 'ended', 'revoked', 'late-revoked', 'multiple', 'paged'].includes(mode)) {
+        if (paged || ['readonly', 'ended', 'revoked', 'late-revoked', 'multiple'].includes(mode)) {
           await chain.getByRole('heading', { name: '当前待办', exact: true }).waitFor()
           if (mode === 'revoked') await page.waitForFunction(() => document.querySelector('[aria-label="分享任务链"]')?.getAttribute('aria-busy') === 'false')
           await handling.waitFor({ state: 'hidden' })
           assert.equal(await handling.isVisible(), false)
           if (mode === 'ended') await chain.getByText('当前可见任务已结束。', { exact: true }).waitFor()
-          if (mode === 'paged') {
-            await chain.getByRole('button', { name: '继续加载关联任务', exact: true }).click()
+          if (paged) {
+            const more = chain.getByRole('button', { name: mobile ? '再显示更多' : '继续加载关联任务', exact: true })
+            await more.scrollIntoViewIfNeeded()
+            assert.deepEqual(linkOffsets, [0])
+            await more.click()
+            if (mode === 'continuation') {
+              const footer = chain.locator('.erp-mobile-list-continuation')
+              const error = footer.getByRole('alert')
+              await error.getByText('继续加载失败', { exact: true }).waitFor()
+              assert.match(await error.getAttribute('class'), /\bant-alert-error\b/u)
+              assert.equal(await chain.locator('.workflow-business-chain__task').count(), 100)
+              assert.deepEqual(linkOffsets, [0, 100])
+              const retry = footer.getByRole('button', { name: '重试', exact: true })
+              const scroll = chain.locator('.ant-drawer-body')
+              await retry.scrollIntoViewIfNeeded()
+              const top = await scroll.evaluate((node) => node.scrollTop)
+              await retry.click()
+              await footer.getByText('已到末尾', { exact: true }).waitFor()
+              assert.deepEqual(linkOffsets, [0, 100, 100])
+              assert(Math.abs(await scroll.evaluate((node) => node.scrollTop) - top) <= 1)
+            }
             await chain.getByRole('button', { name: '历史任务 401', exact: true }).waitFor()
-            assert.equal(await chain.getByRole('button', { name: '继续加载关联任务', exact: true }).count(), 0)
+            assert.equal(await more.count(), 0)
             assert.equal(await handling.isVisible(), false, '读全任务链后仍由本人选择办理任务')
           }
           if (['multiple', 'paged'].includes(mode)) await chain.getByRole('button', { name: '工程资料', exact: true }).click()
@@ -131,6 +173,13 @@ export function createTaskLinkScenarios(deps) {
         assert.ok(calls.includes('get_task_link'))
         assert.equal(calls.some((method) => /^(complete|block|reject|resume|reassign)_task/u.test(method)), false, 'opening a link never writes a task')
         await page.screenshot({ path: path.join(outputDir, `task-link-${device}-${mode}.png`), fullPage: true })
+        if (mode === 'continuation') {
+          denyNextBatch = true
+          await chain.getByRole('button', { name: '刷新进度', exact: true }).click()
+          await chain.getByRole('button', { name: '再显示更多', exact: true }).click()
+          await chain.getByText('无法打开任务链', { exact: true }).waitFor()
+          assert.equal(await relatedTasks.count(), 0, '续读权限被收回时清除已显示的任务')
+        }
       },
     }
   })).concat(createTaskLinkRecipientScenarios(deps))

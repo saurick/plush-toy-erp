@@ -25,6 +25,7 @@
 | 页面职责、状态、数据及验收行为 | [交互设计说明](交互设计说明.md) |
 | 工具栏哪些统一、哪些由业务决定 | [业务工具栏的组合与差异](交互设计说明.md#business-toolbar-composition)；工作台“组件设计 → 业务工具栏组合”（`control=business-toolbar`）直接操作真实组件，保留四业务切换、职责标注和两类增长场景 |
 | 页签放标题区还是查询区，分段和筛选怎么区分 | [页签分层与区域间距](交互设计说明.md#business-toolbar-composition)维护唯一规则；[页签与视图](/__dev/ui-design?page=controls&control=navigation)同屏操作下划线页签、圆角底轨和带数量的筛选按钮；“业务工具栏组合”对照采购查询与生产办理 |
+| 手机长列表的操作区、卡片与「再显示」 | [手机长列表续读样例](/__dev/ui-design?page=controls&control=mobile-list-continuation)可直接操作追加与重试。[手机工作台预览](/__dev/ui-design?page=mobile-tasks&role=warehouse)使用正式页面。 |
 | 为什么这样安排布局和动作 | [设计依据](设计依据.md) |
 | 共享组件与组合用法 | 工作台“交互设计 → 组件样例” |
 | 效能工作台页面组合与任务验收 | [工作台页面组合](交互设计说明.md#workbench-patterns)，可在[设计说明](/__dev/ui-design?view=specification&read=reference#workbench-patterns)打开各类型的实际页面 |
@@ -90,7 +91,7 @@
 | 要核对什么 | 样例 |
 | --- | --- |
 | 单行输入、多行备注、搜索及筛选 | “录入与选值”里的“单行输入”“多行文本”，以及“搜索与筛选”里的“搜索框”“筛选下拉”。“组合样例”里的“筛选与搜索”可操作 `BusinessSearchInput`，“筛选浮层组合”可核对筛选按钮及条件面板 |
-| 表格排序、选行与翻页 | “数据表格”操作 `AppTable`。“分页”核对表格内分页、独立分页与手机任务分批续取 |
+| 表格排序、选行与翻页 | “数据表格”操作 `AppTable`。“分页”核对表格内分页、独立分页和仅上下页。 |
 | 产品图片预览 | 在“弹窗与抽屉 → 图片预览”操作 `BusinessImagePreview`，核对左右翻图、选款、缩放及关闭后焦点。支持按中文名或组件名搜索，可[直达样例](/__dev/ui-design?page=controls&control=product-image-preview) |
 | 订单详情同窗办理 | 在[电脑版销售订单](/erp/sales/project-orders/sales-orders)选择有待交明细的生效订单，验证 `BusinessDetailsModal` 内的申请、确认与返回。用原详情目录切回，核对页码、滚动位置和焦点。 |
 | 产品附件缩略图与图片占位 | 搜 `ProductAttachmentThumbnail` 打开[产品附件缩略图](/__dev/ui-design?page=controls&control=product-attachment-thumbnail)，点击缩略图查看大图。搜 `BusinessImagePlaceholder` 打开[图片占位](/__dev/ui-design?page=controls&control=business-image-placeholder)，核对四种图片状态 |

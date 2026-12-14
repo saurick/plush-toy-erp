@@ -5,9 +5,10 @@ import { Alert, Button, Spin } from 'antd'
 import SearchInput from '../SearchInput'
 import Empty from '../empty/AppEmpty'
 import HorizontalScroll from '../scroll/HorizontalScroll'
+import MobileListContinuation from './MobileListContinuation.jsx'
 import { SearchMatchContext } from '../SearchMatch'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
-import { isAuthFailureCode, isAdminSessionUnavailableCode, RpcErrorCode } from '@/common/consts/errorCodes'
+import { isReadAccessDenied, RpcErrorCode } from '@/common/consts/errorCodes'
 
 const SearchHost = createContext(null)
 const SEARCH_HISTORY_KEY = 'mobileListSearch'
@@ -38,21 +39,24 @@ export function MobileListSearchHost({ children, onOpenChange, refreshKey = 0, h
 
 const rowKey = (item) => item.id ?? item.key
 
-function SearchResults({ keyword, filters, loadPage, renderPage, refreshKey, getItemKey = rowKey }) {
+function SearchResults({ keyword, filters, loadPage, renderPage, refreshKey, getItemKey = rowKey, scrollRef, active }) {
   const [page, setPage] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [appending, setAppending] = useState(false)
   const lastPage = useRef(null)
   const request = useRef(null)
   const readPage = useRef(loadPage)
   readPage.current = loadPage
 
   const load = useCallback(async ({ previous = null, restorePages = 1 } = {}) => {
+    if (previous && request.current && !request.current.signal.aborted) return
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
     setError(null)
     setLoading(true)
+    setAppending(Boolean(previous))
     let current = previous
     let cursor
     try {
@@ -63,13 +67,18 @@ function SearchResults({ keyword, filters, loadPage, renderPage, refreshKey, get
         const items = current && !next.replace
           ? [...new Map([...current.items, ...next.items].map((item) => [getItemKey(item), item])).values()]
           : next.items
-        current = { ...next, items, pagesRead: (current?.pagesRead ?? 0) + 1 }
+        current = {
+          ...next,
+          items,
+          nextCursor: next.nextCursor === cursor ? null : next.nextCursor,
+          pagesRead: (current?.pagesRead ?? 0) + 1,
+        }
       } while (current.nextCursor != null && current.pagesRead < restorePages)
       lastPage.current = current
       setPage(current)
     } catch (failure) {
       if (controller.signal.aborted) return
-      const accessLost = isAuthFailureCode(failure?.code) || isAdminSessionUnavailableCode(failure?.code) || Number(failure?.code) === RpcErrorCode.PERMISSION_DENIED
+      const accessLost = isReadAccessDenied(failure)
       if (accessLost) {
         lastPage.current = null
         setPage(null)
@@ -80,7 +89,11 @@ function SearchResults({ keyword, filters, loadPage, renderPage, refreshKey, get
         restart: !previous || accessLost || invalidContinuation,
       })
     } finally {
-      if (!controller.signal.aborted) setLoading(false)
+      if (request.current === controller) request.current = null
+      if (!controller.signal.aborted) {
+        setLoading(false)
+        setAppending(false)
+      }
     }
   }, [getItemKey, filters, keyword])
 
@@ -98,24 +111,33 @@ function SearchResults({ keyword, filters, loadPage, renderPage, refreshKey, get
           <strong>{total == null ? `已显示 ${page.items.length} 条` : `${total} 条结果`}</strong>
         </div>
       )}
-      {error && (
+      {error?.restart && (
         <Alert
           type="error"
           showIcon
           message={error.message}
-          action={<Button onClick={() => load(error.restart ? { restorePages: page?.pagesRead } : { previous: page })}>重试</Button>}
+          action={<Button onClick={() => load({ restorePages: page?.pagesRead })}>重试</Button>}
         />
       )}
       {page?.items.length > 0 ? renderPage(page, keyword, filters) : (
         page && page.nextCursor == null && !loading && !error && <Empty description="没有找到符合条件的记录" />
       )}
-      {loading ? (
+      {loading && !appending && (
         <div className="erp-mobile-search-feedback" role="status"><Spin size="small" /> 正在搜索…</div>
-      ) : page?.nextCursor != null && !error ? (
-        <div className="erp-mobile-search-feedback">
-          <Button onClick={() => load({ previous: page })}>加载更多</Button>
-        </div>
-      ) : null}
+      )}
+      {page && !error?.restart && (
+        <MobileListContinuation
+          scrollRef={scrollRef}
+          active={active}
+          waiting={loading}
+          loading={appending}
+          loaded={page.items.length}
+          total={total}
+          hasMore={page.nextCursor != null}
+          error={error?.message}
+          onMore={() => load({ previous: page })}
+        />
+      )}
     </section>
   )
 }
@@ -334,7 +356,12 @@ export default function MobileListSearch({
             {keyword ? (
               <SearchMatchContext.Provider value={keyword}>
                 {renderResults ? renderResults({ keyword, filters, refreshKey, scrollRef: scroller }) : (
-                  <SearchResults key={JSON.stringify([keyword, filters])} {...{ keyword, filters, loadPage, renderPage, refreshKey, getItemKey }} />
+                  <SearchResults
+                    key={JSON.stringify([keyword, filters])}
+                    {...{ keyword, filters, loadPage, renderPage, refreshKey, getItemKey }}
+                    scrollRef={scroller}
+                    active={visible && !covered}
+                  />
                 )}
               </SearchMatchContext.Provider>
             ) : (

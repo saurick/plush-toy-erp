@@ -6,6 +6,7 @@ import {
   AUTH_FAILURE_ERROR_CODES,
   isAdminSessionUnavailableCode,
   isAuthFailureCode,
+  isReadAccessDenied,
   DEFAULT_RPC_ERROR_MESSAGES,
 } from './errorCodes.js'
 
@@ -120,6 +121,20 @@ test('errorCodes: 默认文案覆盖核心鉴权错误', () => {
     DEFAULT_RPC_ERROR_MESSAGES[RpcErrorCode.IDEMPOTENCY_CONFLICT],
     '本次操作内容与刚才提交的不一致，请刷新页面后重新办理'
   )
+})
+
+test('明确拒绝读取与临时网络故障采用不同的数据保留规则', () => {
+  for (const error of [
+    { code: RpcErrorCode.PERMISSION_DENIED },
+    { code: RpcErrorCode.AUTH_EXPIRED },
+    { code: RpcErrorCode.ADMIN_DISABLED },
+    { httpStatus: 401 },
+    { httpStatus: 403 },
+  ]) {
+    assert.equal(isReadAccessDenied(error), true)
+  }
+  assert.equal(isReadAccessDenied({ isNetworkError: true }), false)
+  assert.equal(isReadAccessDenied({ httpStatus: 503 }), false)
 })
 
 test('errorCodes: 资源版本冲突使用统一刷新提示', () => {

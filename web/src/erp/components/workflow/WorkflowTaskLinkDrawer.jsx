@@ -3,6 +3,9 @@ import { useSearchParams } from 'react-router-dom'
 import { LeftOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Spin } from 'antd'
 import Drawer from '@/common/components/drawer/AppDrawer.jsx'
+import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
+import { isReadAccessDenied } from '@/common/consts/errorCodes'
+import { RpcErrorCode } from '@/common/consts/errorCodes.generated.js'
 import { WorkflowTaskStatus } from '../../../common/consts/statuses.generated.mjs'
 import { explainWorkflowActionAccess, getWorkflowTask, getWorkflowTaskLink } from '../../api/workflowApi.mjs'
 import { buildWorkflowBusinessChain } from '../../utils/workflowBusinessChain.mjs'
@@ -13,7 +16,7 @@ import WorkflowProgressMarker from './WorkflowProgressMarker.jsx'
 import './workflowTracking.css'
 import './workflowBusinessChain.css'
 
-export default function WorkflowTaskLinkDrawer({ profile, taskOpen = false, autoOpenRef, onOpenTask }) {
+export default function WorkflowTaskLinkDrawer({ profile, taskOpen = false, mobile = false, autoOpenRef, onOpenTask }) {
   const [search, setSearch] = useSearchParams()
   const rawID = search.get('link_task')
   const id = taskLinkID(rawID)
@@ -21,7 +24,7 @@ export default function WorkflowTaskLinkDrawer({ profile, taskOpen = false, auto
   const [result, setResult] = useState(null)
   const [reload, setReload] = useState(0)
   const [opening, setOpening] = useState(false)
-  const [openError, setOpenError] = useState('')
+  const [failure, setFailure] = useState(null)
   const [appending, setAppending] = useState(false)
   const localAutoRef = useRef('')
   const attempted = autoOpenRef || localAutoRef
@@ -33,7 +36,7 @@ export default function WorkflowTaskLinkDrawer({ profile, taskOpen = false, auto
   const identity = `${scope}:${id}`
   const key = `${identity}:${reload}`
   useEffect(() => {
-    setOpenError('')
+    setFailure(null)
     setOpening(false)
     setAppending(false)
     if (!open || !id) return undefined
@@ -57,7 +60,7 @@ export default function WorkflowTaskLinkDrawer({ profile, taskOpen = false, auto
     const request = new AbortController()
     actionRequest.current = request
     setOpening(true)
-    setOpenError('')
+    setFailure(null)
     try {
       const task = await getWorkflowTask(item.id, { signal: request.signal })
       const explainData = await explainWorkflowActionAccess({ task_id: item.id }, { signal: request.signal })
@@ -70,7 +73,9 @@ export default function WorkflowTaskLinkDrawer({ profile, taskOpen = false, auto
       }
       onOpen.current(task, handle)
     } catch {
-      if (!request.signal.aborted) setOpenError('任务暂时无法打开，可能已流转或权限发生变化。请刷新进度后重试。')
+      if (!request.signal.aborted) {
+        setFailure({ kind: 'open', message: '任务暂时无法打开，可能已流转或权限发生变化。请刷新进度后重试。' })
+      }
     } finally {
       if (actionRequest.current === request) actionRequest.current = null
       if (!request.signal.aborted) setOpening(false)
@@ -93,16 +98,34 @@ export default function WorkflowTaskLinkDrawer({ profile, taskOpen = false, auto
     const request = new AbortController()
     loadRequest.current = request
     setAppending(true)
-    setOpenError('')
+    setFailure(null)
     try {
       const next = await getWorkflowTaskLink(id, { offset: current.nextOffset, signal: request.signal })
-      if (!request.signal.aborted) setResult({ key, nextOffset: current.nextOffset + next.items.length, data: { ...next, items: [...new Map([...data.items, ...next.items].map((item) => [item.id, item])).values()] } })
-    } catch {
-      if (!request.signal.aborted) setOpenError('后续任务读取失败，已加载内容保留，请重试。')
+      if (!request.signal.aborted) {
+        const items = [...new Map([...data.items, ...next.items].map((item) => [item.id, item])).values()]
+        setResult({
+          key,
+          nextOffset: current.nextOffset + next.items.length,
+          data: { ...next, items },
+          continued: true,
+        })
+      }
+    } catch (error) {
+      if (request.signal.aborted) return
+      const unavailable = isReadAccessDenied(error) || Number(error?.code) === RpcErrorCode.RESOURCE_NOT_FOUND
+      if (mobile && unavailable) {
+        setResult({ key, error: true })
+        return
+      }
+      setFailure({
+        kind: 'append',
+        message: mobile ? '已加载的关联任务保留，请重试。' : '后续任务读取失败，已加载内容保留，请重试。',
+      })
     } finally {
       if (!request.signal.aborted) setAppending(false)
     }
   }
+  const mobileAppendError = mobile && failure?.kind === 'append'
   const tasks = data ? buildWorkflowBusinessChain(data, id).tasks : []
   const pending = tasks.filter((item) => [WorkflowTaskStatus.READY, WorkflowTaskStatus.BLOCKED].includes(item.task_status_key))
   const ended = tasks.filter((item) => ![WorkflowTaskStatus.READY, WorkflowTaskStatus.BLOCKED].includes(item.task_status_key))
@@ -138,11 +161,22 @@ export default function WorkflowTaskLinkDrawer({ profile, taskOpen = false, auto
       ) : (
         <div className="workflow-business-chain erp-workflow-tracking-detail" aria-label="分享任务链" aria-busy={opening}>
           {opening ? <p role="status">正在打开任务…</p> : null}
-          {openError ? <p role="alert">{openError}</p> : null}
+          {failure && !mobileAppendError ? <p role="alert">{failure.message}</p> : null}
           <h3>当前待办</h3>
           {pending.length ? <ul className="workflow-business-chain__tasks">{pending.map(renderTask)}</ul> : <p>当前可见任务已结束。</p>}
           {ended.length ? <><h3>已处理记录</h3><ul className="workflow-business-chain__tasks">{ended.map(renderTask)}</ul></> : null}
-          {data.truncated ? <Button loading={appending} disabled={opening} onClick={append}>继续加载关联任务</Button> : null}
+          {mobile && (data.truncated || current.continued) && (
+            <MobileListContinuation
+              active={!opening}
+              loaded={data.items.length}
+              unit="条任务"
+              hasMore={data.truncated}
+              loading={appending}
+              error={mobileAppendError ? failure.message : ''}
+              onMore={append}
+            />
+          )}
+          {!mobile && data.truncated && <Button loading={appending} disabled={opening} onClick={append}>继续加载关联任务</Button>}
         </div>
       )}
     </Drawer>
