@@ -3,12 +3,16 @@ import { assertMobileBackToTop } from './mobileBackToTopAssertions.mjs'
 import { assertTrackingNavigation, assertTrackingExceptionContext, createTaskTrackingScenarios } from './taskTrackingScenarios.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertTaskCopy, clickTaskCardContent } from './taskCopyAssertions.mjs'
+import { pullToRefresh } from './mobileGestureAssertions.mjs'
+import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 
 export function createMobileWorkflowTrackingScenarios(deps) {
   const { assert, path, outputDir, assertNoHorizontalOverflow } = deps
   return createTaskTrackingScenarios(deps).slice(0, 2).map((base) => {
     const readonly = base.themeMode === 'dark'
     const actions = ['mobile.engineering.access', ...base.adminProfile.permissions.filter((action) => !readonly || !['workflow.task.update', 'workflow.task.complete'].includes(action))]
+    const offsets = []
+    let deny = ''
     return {
       ...base,
       name: `mobile-workflow-tracking-${base.themeMode}`,
@@ -19,15 +23,23 @@ export function createMobileWorkflowTrackingScenarios(deps) {
       adminProfile: { ...base.adminProfile, permissions: actions, menus: [] },
       effectiveSession: { ...base.effectiveSession, actions, pages: [] },
       beforeNavigate: async (page) => {
+        offsets.length = 0
+        deny = ''
         const fixture = readonly ? createTaskTrackingScenarios(deps, { readonly: true })[1] : base
         await fixture.beforeNavigate(page)
         await page.route('**/rpc/workflow', (route) => {
-          const { method, params } = route.request().postDataJSON()
+          const { id, method, params } = route.request().postDataJSON()
           if (method === 'list_tracking') {
             assert.equal(params.scope, 'visible')
             assert.equal(params.record_type, 'flow')
             assert.equal(params.source_type, 'sales_order')
             assert.equal(params.source_id, 1)
+            offsets.push(params.offset || 0)
+            if (deny === (params.offset > 0 ? 'append' : 'refresh')) {
+              return route.fulfill({ json: {
+                jsonrpc: '2.0', id, result: { code: RpcErrorCode.PERMISSION_DENIED, message: '无权查看该单据的流转记录' },
+              } })
+            }
           }
           return route.fallback()
         })
@@ -45,12 +57,20 @@ export function createMobileWorkflowTrackingScenarios(deps) {
         await submitMobileListSearch(page, search, '不存在的单据')
         await searchPage.getByText('没有找到符合条件的记录', { exact: true }).waitFor()
         await cancelMobileListSearch(page)
-        await panel.locator('.mobile-workflow-tracking-more').scrollIntoViewIfNeeded()
-        await panel.getByRole('button', { name: '重新读取更多', exact: true }).waitFor()
+        const continuation = panel.locator('.erp-mobile-list-continuation')
+        const more = continuation.getByRole('button', { name: /^再显示/u })
+        const previousOffsets = [...offsets]
+        await more.scrollIntoViewIfNeeded()
+        await page.waitForTimeout(250)
+        assert.deepEqual(offsets, previousOffsets, '滚到流转记录末尾不请求下一批')
+        await more.click()
+        await continuation.getByRole('button', { name: '重试', exact: true }).waitFor()
         assert.equal(await panel.locator('[data-mobile-tracking-entry]').count(), 20, '追加失败保留首批记录')
-        await panel.getByRole('button', { name: '重新读取更多', exact: true }).click()
+        assert.deepEqual(offsets, [...previousOffsets, 20])
+        await continuation.getByRole('button', { name: '重试', exact: true }).click()
         const card = panel.locator('[data-mobile-tracking-entry="process:10"]')
         await card.waitFor()
+        assert.deepEqual(offsets, [...previousOffsets, 20, 20], '重试只读取失败的批次')
         assert.match(await card.innerText(), /SO-TRACK-001.*工程资料.*岗位：工程 · 待处理/s)
         assert.equal((await card.innerText()).match(/待处理/gu)?.length, 1)
         await card.scrollIntoViewIfNeeded()
@@ -67,7 +87,7 @@ export function createMobileWorkflowTrackingScenarios(deps) {
         const current = drawer.getByRole('group', { name: '当前进度', exact: true })
         assert.match(await current.innerText(), /工程资料.*岗位：工程.*下一步.*核对任务要求并提交办理结果/su)
         await assertTaskCopy(page, drawer.getByRole('button', { name: '复制单据编号', exact: true }), 'SO-TRACK-001')
-        await drawer.getByRole('button', { name: '加载更早记录', exact: true }).click()
+        await drawer.locator('.erp-workflow-tracking-history').getByRole('button', { name: /^再显示/u }).click()
         await drawer.getByText('审批已发起', { exact: true }).waitFor()
         const trackingViewport = page.viewportSize()
         await page.setViewportSize({ ...trackingViewport, height: 600 })
@@ -76,13 +96,19 @@ export function createMobileWorkflowTrackingScenarios(deps) {
         await assertNoHorizontalOverflow(page, '手机任务流转详情')
         await page.screenshot({ path: path.join(outputDir, `mobile-workflow-tracking-${base.themeMode}-detail.png`) })
         assert.equal(await drawer.getByRole('region', { name: '流程概况', exact: true }).getByRole('group', { name: '当前进度', exact: true }).getByRole('button').count(), 0)
+        const drawerScroll = drawer.locator('.ant-drawer-body')
+        const savedDetailTop = await drawerScroll.evaluate((node) => {
+          node.scrollTop = node.scrollHeight - node.clientHeight
+          return node.scrollTop
+        })
+        assert(savedDetailTop > 0)
         const taskEntry = drawer.locator('.ant-drawer-footer').getByRole('button', { name: readonly ? '查看任务' : '去处理工程资料', exact: true })
         await taskEntry.click()
         await drawer.getByRole('alert').waitFor()
         await taskEntry.click()
         const detail = page.getByTestId('mobile-task-detail-screen')
         await detail.waitFor()
-        assert.equal(await drawer.isVisible(), false)
+        await drawer.waitFor({ state: 'hidden' })
         const flowEntry = detail.getByRole('button', { name: '查看流程详情', exact: true })
         await flowEntry.waitFor()
         assert.equal(await detail.locator('.workflow-process-stage__list').count(), 0)
@@ -111,6 +137,11 @@ export function createMobileWorkflowTrackingScenarios(deps) {
         }
         await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回流程跟踪', exact: true }).click()
         await drawer.getByText('全部节点处理记录', { exact: true }).waitFor()
+        await drawer.getByText('审批已发起', { exact: true }).waitFor()
+        await page.waitForFunction((top) => {
+          const body = document.querySelector('.erp-workflow-tracking-drawer .ant-drawer-body')
+          return Math.abs((body?.scrollTop || 0) - top) <= 2
+        }, savedDetailTop)
         await drawer.locator('.ant-drawer-header').getByRole('button', { name: '返回列表', exact: true }).click()
         await drawer.waitFor({ state: 'hidden' })
         await card.waitFor()
@@ -126,6 +157,32 @@ export function createMobileWorkflowTrackingScenarios(deps) {
         await page.goBack()
         await drawer.waitFor({ state: 'hidden' })
         await scroll.evaluate((node) => { node.scrollTop = 0 })
+        const denied = panel.getByRole('alert').getByText('无权查看该单据的流转记录', { exact: true })
+        const assertRevoked = async () => {
+          await denied.waitFor()
+          assert.equal(await panel.locator('[data-mobile-tracking-entry]').count(), 0)
+          const counts = await panel.getByRole('group', { name: '流转状态' }).locator('.erp-filter-chip__count').allTextContents()
+          assert(counts.length > 0 && counts.every((count) => count === '—'), '撤权后清除各状态的旧计数')
+          assert.equal(await panel.locator('.erp-mobile-list-continuation').count(), 0)
+          await page.waitForFunction(() => {
+            const state = window.history.state.mobileWorkflowTracking.scopes.visible
+            return state.loadedCount === 20 && state.scrollTop === 0
+          })
+          if (readonly) {
+            await page.screenshot({ path: path.join(outputDir, `mobile-tracking-denied-${deny}.png`), animations: 'disabled' })
+          }
+          deny = ''
+          offsets.length = 0
+          await panel.getByRole('button', { name: '重新读取', exact: true }).click()
+          await panel.getByText('任务分页记录 1', { exact: true }).waitFor()
+          assert.deepEqual(offsets, [0], '权限恢复从首批读取')
+        }
+        deny = 'append'
+        await continuation.getByRole('button', { name: /^再显示/u }).click()
+        await assertRevoked()
+        deny = 'refresh'
+        await pullToRefresh(page, scroll)
+        await assertRevoked()
         await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
         await page.getByRole('tablist', { name: '任务状态', exact: true }).waitFor()
         assert.equal(new URL(page.url()).searchParams.has('track_source_id'), false)

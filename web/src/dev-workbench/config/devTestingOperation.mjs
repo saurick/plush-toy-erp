@@ -135,7 +135,7 @@ export const DEV_TESTING_GIT_CLOSEOUT_STAGES = Object.freeze([
     label: '暂存内容检查',
     trigger: '提交时自动触发',
     description:
-      '只核对本次暂存快照、快速门禁和相关静态合同，发现问题就阻止提交。',
+      '按本次暂存快照执行静态检查和命中的手机长列表浏览器回归，发现问题就阻止提交。',
     boundary:
       '这是 check-only 快速入口，不生成代码、不改 migration，也不等于完整 full 门禁。',
     sources: Object.freeze([

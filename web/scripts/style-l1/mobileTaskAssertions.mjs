@@ -1,5 +1,6 @@
 import { mobileListSearchToggle, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { writeFile } from 'node:fs/promises'
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { assertMobileBackToTop } from './mobileBackToTopAssertions.mjs'
 import { assertFilterAffordance } from './controlAffordanceAssertions.mjs'
 import { ERP_ACCENTS } from '../../src/common/theme/erpAppearance.mjs'
@@ -262,11 +263,11 @@ export function createMobileTaskAssertions(deps) {
       `${scenarioName} 待办分区应直接展示任务且不重复状态统计或风险/超时区块: ${JSON.stringify(todoMetrics)}`
     )
     await assertMobileTaskLoadedOverview(page, { scenarioName })
-    await assertMobileTaskListToggle(page, {
+    await assertMobileTaskContinuation(page, {
       scenarioName,
       listKey: 'todo',
       itemSelector: '.erp-mobile-list-item',
-      collapsedMax: 12,
+      batchSize: 12,
       expectServerPagination: true,
     })
     await assertMobileTaskScrollTopControl(page, { scenarioName })
@@ -329,11 +330,11 @@ export function createMobileTaskAssertions(deps) {
       0,
       `${scenarioName} 已办分区不应保留待办页的岗位状态摘要`
     )
-    await assertMobileTaskListToggle(page, {
+    await assertMobileTaskContinuation(page, {
       scenarioName,
       listKey: 'done',
       itemSelector: '.erp-mobile-list-item',
-      collapsedMax: 10,
+      batchSize: 10,
     })
 
     await page.getByTestId('mobile-role-nav-mine').click()
@@ -532,11 +533,11 @@ export function createMobileTaskAssertions(deps) {
         visibleText,
       })}`
     )
-    await assertMobileTaskListToggle(page, {
+    await assertMobileTaskContinuation(page, {
       scenarioName: `${scenarioName} boss`,
       listKey: 'done',
       itemSelector: '.erp-mobile-list-item',
-      collapsedMax: 10,
+      batchSize: 10,
     })
   }
 
@@ -693,195 +694,81 @@ export function createMobileTaskAssertions(deps) {
     )
   }
 
-  async function assertMobileTaskListToggle(
+  async function clickNextTaskBatch(page, tail, itemSelector, beforeCount) {
+    await tail.getByRole('button', { name: /^再显示/u }).click()
+    await page.waitForFunction(
+      ({ selector, count }) => {
+        const tail = document.querySelector('.erp-mobile-list-continuation')
+        if (!tail || tail.getAttribute('aria-busy') === 'true') return false
+        return (
+          document.querySelectorAll(selector).length > count ||
+          /已全部显示|已到末尾|继续加载失败/u.test(tail.textContent)
+        )
+      },
+      { selector: itemSelector, count: beforeCount },
+      { timeout: 15_000 }
+    )
+  }
+
+  async function assertMobileTaskContinuation(
     page,
-    {
-      scenarioName,
-      listKey,
-      itemSelector,
-      collapsedMax,
-      expectServerPagination = false,
-    }
+    { scenarioName, listKey, itemSelector, batchSize, expectServerPagination = false }
   ) {
-    const toggle = page.getByTestId(`mobile-role-list-toggle-${listKey}`)
-    const captureUnifiedMoreState = async (stateKey) => {
-      if (
-        !expectServerPagination ||
-        !outputDir ||
-        typeof path?.join !== 'function'
-      ) {
-        return
-      }
-      await toggle.scrollIntoViewIfNeeded()
-      await page.screenshot({
-        path: path.join(
-          outputDir,
-          `${scenarioName}-${listKey}-unified-more-${stateKey}.png`
-        ),
-        fullPage: true,
-      })
-    }
-    await toggle.waitFor({ state: 'visible', timeout: 10_000 })
-    const toggleCount = await toggle.count()
-    assert.equal(
-      toggleCount,
-      1,
-      `${scenarioName} ${listKey} 长列表应出现唯一展开控制，实际 ${toggleCount}`
-    )
-    assert.equal(
-      await page.getByTestId(`mobile-role-server-load-more-${listKey}`).count(),
-      0,
-      `${scenarioName} ${listKey} 不应再显示第二个服务端加载按钮`
-    )
-
-    const collapsedMetrics = await readMobileTaskVisibleListMetrics(
-      page,
-      itemSelector
-    )
+    const tail = page.locator('.erp-mobile-list-continuation:visible')
+    await tail.getByRole('button', { name: /^再显示/u }).waitFor({ timeout: 10_000 })
+    const first = await readMobileTaskVisibleListMetrics(page, itemSelector)
+    assert.equal(await tail.count(), 1, `${scenarioName} ${listKey} 应共用一处列表尾部`)
+    assert.equal(await tail.getByRole('button').count(), 1, `${scenarioName} ${listKey} 使用唯一续载按钮`)
     assert(
-      collapsedMetrics.itemCount > 0 &&
-        collapsedMetrics.itemCount <= collapsedMax,
-      `${scenarioName} ${listKey} 默认收起数量异常: ${JSON.stringify(collapsedMetrics)}`
-    )
-    assert(
-      collapsedMetrics.toggleText.includes(`再显示 ${collapsedMax}`) &&
-        !collapsedMetrics.toggleText.includes('当前只显示已加载内容'),
-      `${scenarioName} ${listKey} 统一显示更多控制文案异常: ${JSON.stringify(collapsedMetrics)}`
-    )
-    assert(
-      collapsedMetrics.documentScrollWidth <=
-        collapsedMetrics.documentClientWidth + 1,
-      `${scenarioName} ${listKey} 默认收起态横向溢出: ${JSON.stringify(collapsedMetrics)}`
-    )
-    await captureUnifiedMoreState('collapsed')
-
-    await toggle.click()
-    const expandedMetrics = await readMobileTaskVisibleListMetrics(
-      page,
-      itemSelector
-    )
-    const expectedFirstBatchCount = Math.min(
-      collapsedMetrics.totalItemCount,
-      collapsedMetrics.itemCount + collapsedMax
-    )
-    assert(
-      expandedMetrics.itemCount === expectedFirstBatchCount,
-      `${scenarioName} ${listKey} 首次展开后没有按批次增加: ${JSON.stringify({ collapsedMetrics, expandedMetrics, expectedFirstBatchCount })}`
-    )
-    assert(
-      expandedMetrics.itemCount === expandedMetrics.totalItemCount ||
-        expandedMetrics.toggleText.includes('显示'),
-      `${scenarioName} ${listKey} 未到最后一批时应继续显示分批展开入口: ${JSON.stringify(expandedMetrics)}`
+      first.itemCount > 0 && first.itemCount <= batchSize &&
+        first.documentScrollWidth <= first.documentClientWidth + 1,
+      `${scenarioName} ${listKey} 首批数量或视口宽度异常: ${JSON.stringify(first)}`
     )
 
     const appendRequests = []
     const captureAppendRequest = (request) => {
       if (!request.url().includes('/rpc/workflow')) return
-      let body = null
       try {
-        body = request.postDataJSON()
+        const body = request.postDataJSON()
+        if (body?.method === 'list_role_tasks' && String(body.params?.cursor || '').trim()) {
+          appendRequests.push(body.params.cursor)
+        }
       } catch {
-        return
-      }
-      if (
-        body?.method === 'list_role_tasks' &&
-        String(body?.params?.cursor || '').trim()
-      ) {
-        appendRequests.push(body)
+        // Other requests can have no JSON body.
       }
     }
     page.on('request', captureAppendRequest)
-    let finalMetrics = expandedMetrics
-    let serverBoundaryMetrics = null
+    const end = tail.getByText(/^(已全部显示|已到末尾)$/u)
+    let current = first
     try {
-      for (
-        let index = 0;
-        index < 20 && !finalMetrics.toggleText.includes('收起');
-        index += 1
-      ) {
-        const beforeClickMetrics = finalMetrics
-        const appendRequestCount = appendRequests.length
-        await toggle.click()
-        await page.waitForFunction(
-          ({
-            beforeItemCount,
-            beforeTotalItemCount,
-            itemSelector,
-            listToggleTestID,
-          }) => {
-            const node = document.querySelector(
-              `[data-testid="${listToggleTestID}"]`
-            )
-            const itemCount = document.querySelectorAll(itemSelector).length
-            const totalItemCount = Number(node?.dataset?.totalItemCount || 0)
-            const settled = node?.getAttribute('aria-busy') !== 'true'
-            const collapsed = node?.textContent?.includes('收起') === true
-            return (
-              settled &&
-              (itemCount > beforeItemCount ||
-                totalItemCount > beforeTotalItemCount ||
-                collapsed)
-            )
-          },
-          {
-            beforeItemCount: beforeClickMetrics.itemCount,
-            beforeTotalItemCount: beforeClickMetrics.totalItemCount,
-            itemSelector,
-            listToggleTestID: `mobile-role-list-toggle-${listKey}`,
-          },
-          { timeout: 15_000 }
+      for (let index = 0; index < 20 && !(await end.isVisible()); index += 1) {
+        await clickNextTaskBatch(page, tail, itemSelector, current.itemCount)
+        const next = await readMobileTaskVisibleListMetrics(page, itemSelector)
+        assert(
+          next.itemCount >= current.itemCount && next.itemCount <= current.itemCount + batchSize &&
+            (next.itemCount > current.itemCount || await end.isVisible()),
+          `${scenarioName} ${listKey} 点击后任务应按批追加并保留首批: ${JSON.stringify({ before: current.itemCount, after: next.itemCount })}`
         )
-        finalMetrics = await readMobileTaskVisibleListMetrics(
-          page,
-          itemSelector
+        assert.deepEqual(
+          next.items.slice(0, current.itemCount).map((row) => row.text),
+          current.items.map((row) => row.text)
         )
-        if (
-          appendRequests.length > appendRequestCount &&
-          !serverBoundaryMetrics
-        ) {
-          serverBoundaryMetrics = {
-            before: beforeClickMetrics,
-            after: finalMetrics,
-          }
-          await captureUnifiedMoreState('server-page')
-        }
+        current = next
       }
     } finally {
       page.off('request', captureAppendRequest)
     }
-    if (expectServerPagination) {
-      assert(
-        appendRequests.length > 0 &&
-          appendRequests.every((body) =>
-            String(body?.params?.cursor || '').trim()
-          ),
-        `${scenarioName} ${listKey} 统一入口没有用游标续取服务端下一页: ${JSON.stringify(appendRequests)}`
-      )
-      assert(
-        serverBoundaryMetrics &&
-          serverBoundaryMetrics.after.totalItemCount >
-            serverBoundaryMetrics.before.totalItemCount &&
-          serverBoundaryMetrics.after.itemCount >
-            serverBoundaryMetrics.before.itemCount,
-        `${scenarioName} ${listKey} 跨服务端分页的同次点击没有增加可见任务: ${JSON.stringify(serverBoundaryMetrics)}`
-      )
-    }
-    assert(
-      finalMetrics.toggleText.includes('收起') &&
-        finalMetrics.itemCount === finalMetrics.totalItemCount,
-      `${scenarioName} ${listKey} 展开到最后后缺少收起入口: ${JSON.stringify(finalMetrics)}`
-    )
 
-    await toggle.click()
-    const restoredMetrics = await readMobileTaskVisibleListMetrics(
-      page,
-      itemSelector
-    )
-    assert.equal(
-      restoredMetrics.itemCount,
-      collapsedMetrics.itemCount,
-      `${scenarioName} ${listKey} 收起后没有恢复默认数量: ${JSON.stringify({ collapsedMetrics, restoredMetrics })}`
-    )
+    assert(await end.isVisible(), `${scenarioName} ${listKey} 最后一批应有到末尾提示`)
+    assert(current.itemCount > first.itemCount, `${scenarioName} ${listKey} 没有追加任何任务`)
+    if (expectServerPagination) {
+      assert(appendRequests.length > 0, `${scenarioName} ${listKey} 点击没有用游标续取服务端`)
+      assert.equal(new Set(appendRequests).size, appendRequests.length, `${scenarioName} ${listKey} 重复请求任务游标`)
+    }
+    if (expectServerPagination && outputDir && typeof path?.join === 'function') {
+      await tail.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: path.join(outputDir, `${scenarioName}-${listKey}-scroll-end.png`) })
+    }
   }
 
   async function assertMobileTaskScrollTopControl(page, { scenarioName }) {
@@ -1025,11 +912,11 @@ export function createMobileTaskAssertions(deps) {
         initialCountByLabel['超时'] <= initialCountByLabel[riskLabel],
       `${scenarioName} 超时必须是风险子集: ${JSON.stringify(initialMetrics)}`
     )
-    await assertMobileTaskListToggle(page, {
+    await assertMobileTaskContinuation(page, {
       scenarioName,
       listKey: 'warning',
       itemSelector: '.mobile-role-message-card',
-      collapsedMax: 8,
+      batchSize: 8,
       expectServerPagination: true,
     })
     await notice.click()
@@ -1069,11 +956,11 @@ export function createMobileTaskAssertions(deps) {
         ),
       `${scenarioName} 超时卡片出现横向溢出: ${JSON.stringify(noticeMetrics)}`
     )
-    await assertMobileTaskListToggle(page, {
+    await assertMobileTaskContinuation(page, {
       scenarioName,
       listKey: 'notice',
       itemSelector: '.mobile-role-message-card',
-      collapsedMax: 8,
+      batchSize: 8,
     })
     await warning.click()
     await page.waitForFunction(() =>
@@ -1975,17 +1862,9 @@ export function createMobileTaskAssertions(deps) {
         expansionCount <= 15,
         `${scenarioName} 未能通过分页找到深层任务 ${deepTaskName}`
       )
-      const toggle = page.getByTestId('mobile-role-list-toggle-todo')
-      await toggle.waitFor({ state: 'visible', timeout: 10_000 })
-      await toggle.click()
-      await page.waitForFunction(
-        () =>
-          document
-            .querySelector('[data-testid="mobile-role-scroll"]')
-            ?.getAttribute('aria-busy') === 'false',
-        undefined,
-        { timeout: 10_000 }
-      )
+      const tail = page.locator('.erp-mobile-list-continuation:visible')
+      const itemSelector = '[data-mobile-task-id]'
+      await clickNextTaskBatch(page, tail, itemSelector, await page.locator(itemSelector).count())
     }
     assert(expansionCount > 0, `${scenarioName} 深分页恢复场景没有触发列表扩展`)
     await deepTaskButton.scrollIntoViewIfNeeded()
@@ -2758,15 +2637,9 @@ export function createMobileTaskAssertions(deps) {
           }
         }
       )
-      const toggle = document.querySelector('.mobile-role-list-control__button')
-      const totalItemCount = Number(
-        toggle?.dataset?.totalItemCount || items.length
-      )
       return {
         itemCount: items.length,
-        totalItemCount,
         items,
-        toggleText: toggle?.textContent?.replace(/\s+/g, ' ').trim() || '',
         documentScrollWidth: document.documentElement.scrollWidth,
         documentClientWidth: document.documentElement.clientWidth,
       }
@@ -2821,7 +2694,7 @@ export function createMobileTaskAssertions(deps) {
     assertMobileTaskBossDoneList,
     assertMobileMinePanelLayout,
     assertMobileTaskFilterSelected,
-    assertMobileTaskListToggle,
+    assertMobileTaskContinuation,
     assertMobileTaskScrollTopControl,
     assertMobileTaskRiskFiltersSwitch,
     assertMobileTaskDarkMessagesReadable,

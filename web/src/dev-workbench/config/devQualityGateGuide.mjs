@@ -175,7 +175,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       '同一份暂存快照贯穿全部检查；工作区里未暂存的修复不会替代提交内容。',
     default: 'CHECK',
     chart:
-      'flowchart LR\n SCOPE["范围核对"] --> SNAP["暂存快照"] --> BASE["基础合同"] --> CHECK["按路径检查"] --> PASS{"检查通过？"}\n PASS failed@-.->|"否"| FIX["修复与重暂存"]\n PASS -->|"是"| MSG["标题检查"] --> DONE["本地提交"]\n FIX -. "再次提交" .-> SNAP\n class FIX diagramBranch\n class failed diagramWarningWire',
+      'flowchart LR\n SCOPE["项目入口核对"] --> SNAP["暂存快照"] --> BASE["基础合同"] --> CHECK["定向检查"] --> PASS{"检查通过？"}\n PASS failed@-.->|"否"| FIX["修复与重审"]\n PASS -->|"是"| MSG["标题检查"] --> DONE["本地提交"]\n FIX -. "重新核对" .-> SCOPE\n class FIX diagramBranch\n class failed diagramWarningWire',
     nodes: {
       SCOPE: {
         label: '核对提交范围',
@@ -207,16 +207,17 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         more: '',
       },
       CHECK: {
-        label: '按改动路径选择检查',
+        label: '按暂存路径执行定向检查',
         trigger: '仅检查当前暂存文件命中的分支。',
         checks: [
-          'Web 源码与测试：ESLint，零 warning',
+          'Web 代码检查：ESLint，零警告',
           'Shell：shfmt + ShellCheck',
           'Go：go vet + golangci-lint',
           'YAML：yamllint；DEV 页面：治理合同',
+          '手机长列表：命中时从暂存快照运行浏览器回归，核对触底、点击追加、重试和返回',
         ],
-        result: '所选静态检查通过；不等于全部自动化测试通过。',
-        failure: '相关依赖缺失、lint 错误或合同失败即停止。',
+        result: '所选检查通过后继续检查提交标题。',
+        failure: '依赖缺失、场景未登记、静态检查或浏览器断言失败时停止提交。',
         more: '',
       },
       PASS: {
@@ -777,7 +778,7 @@ export const QUALITY_GATE_HOOK_GROUPS = Object.freeze([
     when: '生成提交前',
     input: '本次暂存快照',
     files: ['.githooks/pre-commit', 'scripts/git-hooks/pre-commit.sh'],
-    purpose: '核对提交范围、基础合同与按路径选择的静态检查。',
+    purpose: '核对提交范围和基础合同，按路径运行静态检查和手机长列表回归。',
     action: '进入提交流程',
   },
   {
@@ -820,6 +821,7 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
       '空暂存清单直接返回；非空先检查 diff',
       '核对必需文件、迁移、错误码和密钥；RPC 合同按路径触发',
       '按暂存路径选择 Web、Shell、Go、YAML 与 DEV 页面检查',
+      '命中手机长列表时，从同一快照运行浏览器场景',
       '退出时清理本次导出的快照',
     ],
     failure: '发现问题即停止；修改工作区后，需要重新核对并暂存才能复验。',

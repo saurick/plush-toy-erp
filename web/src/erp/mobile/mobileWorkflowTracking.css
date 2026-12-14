@@ -41,20 +41,7 @@
   gap: 6px;
 }
 
-.mobile-workflow-tracking-count,
-.mobile-workflow-tracking-more {
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
-}
-
 .mobile-workflow-tracking-list {
   display: grid;
   gap: var(--erp-work-item-gap);
-}
-
-.mobile-workflow-tracking-more {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  text-align: center;
 }

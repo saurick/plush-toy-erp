@@ -1,4 +1,3 @@
-
 async function clickDialogBackdrop(dialog) {
   await dialog.locator('xpath=..').click({ position: { x: 4, y: 4 } })
 }
@@ -454,13 +453,13 @@ export function createBusinessFollowupScenarios({ assert, outputDir, path, asser
       const panel = page.getByRole('dialog', { name: '相关任务', exact: true })
       const cards = panel.getByRole('listitem')
       await cards.first().waitFor()
-      await panel.locator('.business-task-panel__more').scrollIntoViewIfNeeded()
-      const retry = panel.locator('.business-task-panel__more').getByRole('button', { name: '重新读取', exact: true })
+      await panel.getByRole('button', { name: '再显示 10 条任务', exact: true }).click()
+      const retry = panel.locator('.erp-mobile-list-continuation').getByRole('button', { name: '重试', exact: true })
       await retry.waitFor()
       assert.equal(await cards.count(), 10, '追加失败保留已加载任务')
       await retry.click()
       await panel.getByRole('button', { name: '核对任务 20', exact: true }).waitFor()
-      await panel.locator('.business-task-panel__more').scrollIntoViewIfNeeded()
+      await panel.getByRole('button', { name: '再显示 1 条任务', exact: true }).click()
       await panel.getByRole('button', { name: '核对任务 21', exact: true }).waitFor()
       assert.equal(await cards.count(), 21, '重试后连续追加，不能重复或丢失任务')
       assert.equal(await panel.locator('.ant-pagination:visible').count(), 0)

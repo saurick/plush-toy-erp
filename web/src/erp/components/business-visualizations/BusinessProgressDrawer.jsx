@@ -12,8 +12,11 @@ import Empty from '@/common/components/empty/AppEmpty.jsx'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
+import { PermissionCode } from '@/common/consts/permissions.generated.mjs'
 import { getBusinessProgress } from '../../api/businessProgressApi.mjs'
 import useLatestRequestCoordinator from '../../hooks/useLatestRequestCoordinator.js'
+import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
+import OrderProcessTracking from './OrderProcessTracking.jsx'
 import ProgressRelatedTasks from './ProgressRelatedTasks.jsx'
 import MobileDetailHeader from '../../mobile/components/MobileDetailHeader.jsx'
 import MobileProgressSummary from '../../mobile/components/MobileProgressSummary.jsx'
@@ -54,6 +57,7 @@ export default function BusinessProgressDrawer({
   onClose,
   adminProfile,
   mobile = false,
+  covered = false,
   suppressOpenMotion = false,
   onOpenProduction,
   onOpenTask,
@@ -223,7 +227,21 @@ export default function BusinessProgressDrawer({
       },
     }
   }
-  const orderFocus = data?.row.view === 'orders' ? { mobile } : undefined
+  const orderFocus = data?.row.view === 'orders' ? {
+    mobile,
+    tracking: mobile && data.access.tasks && hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ) ? (
+      <OrderProcessTracking
+        key={requestKey}
+        orderID={data.row.id}
+        total={data.task_total}
+        mobile={mobile}
+        visible={!covered}
+        scrollRef={recordsRef}
+        onOpenTask={onOpenTask ? (task) => onOpenTask(task.id, currentContext()) : undefined}
+        onShowTasks={data.sections.tasks ? () => showSection('tasks') : undefined}
+      />
+    ) : null,
+  } : undefined
   const title = selectedView === 'production' ? '生产单进度' : '订单进度'
   const backLabel = sourceOrderNo ? '返回订单进度' : '返回进度看板'
   const Surface = mobile ? Drawer : BusinessModal
@@ -250,6 +268,11 @@ export default function BusinessProgressDrawer({
         width: '100%',
         onClose,
         closable: false,
+        afterOpenChange: (open) => {
+          if (!open || !entryTaskFocus) return
+          const trigger = recordsRef.current?.querySelector(`[data-progress-task-id="${entryTaskFocus}"]`)
+          trigger?.focus({ preventScroll: true })
+        },
         className: 'erp-progress-drawer erp-progress-drawer--mobile',
         classNames: { body: 'mobile-detail-content' },
         ...(suppressOpenMotion
@@ -277,25 +300,32 @@ export default function BusinessProgressDrawer({
         className: `erp-progress-modal${selectedView === 'orders' ? ' erp-progress-modal--order' : ''}`,
         size: 'localAction',
       }
+  const renderTasks = () => {
+    const saved = contextRef.current.get(requestKey)
+    const viewing = activeTab === 'tasks'
+    return (
+      <div className="erp-progress-detail-records" hidden={!viewing}>
+        <ProgressRelatedTasks
+          key={requestKey}
+          detail={data}
+          mobile={mobile}
+          active={viewing && !covered}
+          visible={viewing}
+          scrollRef={recordsRef}
+          pendingFocus={pendingTaskFocus}
+          saved={{
+            ...(saved?.taskQuery || selection?.taskQuery),
+            scrollTop: saved?.scrolls?.tasks ?? selection?.detailScroll?.tasks,
+          }}
+          onRemember={(taskQuery) => rememberContext({ taskQuery })}
+          onOpen={onOpenTask ? (record, taskQuery) => {
+            onOpenTask(record.id, { ...currentContext(), taskQuery, focusTaskID: record.id })
+          } : undefined}
+        />
+      </div>
+    )
+  }
   const renderRecords = (section) => {
-    if (section === 'tasks') {
-      const saved = contextRef.current.get(requestKey)
-      return <ProgressRelatedTasks
-        key={requestKey}
-        detail={data}
-        mobile={mobile}
-        scrollRef={recordsRef}
-        pendingFocus={pendingTaskFocus}
-        saved={{
-          ...(saved?.taskQuery || selection?.taskQuery),
-          scrollTop: saved?.scrolls?.tasks ?? selection?.detailScroll?.tasks,
-        }}
-        onRemember={(taskQuery) => rememberContext({ taskQuery })}
-        onOpen={onOpenTask ? (record, taskQuery) => {
-          onOpenTask(record.id, { ...currentContext(), taskQuery, focusTaskID: record.id })
-        } : undefined}
-      />
-    }
     const records = sectionRecords(section)
     return (
       <>
@@ -384,8 +414,8 @@ export default function BusinessProgressDrawer({
   return (
     <Surface
       {...surfaceProps}
-      open={Boolean(selection)}
-      destroyOnHidden
+      open={Boolean(selection) && !covered}
+      destroyOnHidden={!covered}
       footer={footer}
     >
       {sourceOrderNo && (
@@ -484,11 +514,12 @@ export default function BusinessProgressDrawer({
                   {renderRecords(activeTab)}
                 </div>
               </section>
-            ) : (
+            ) : activeTab !== 'tasks' ? (
               <div className="erp-progress-detail-records">
                 {renderRecords(activeTab)}
               </div>
-            ))}
+            ) : null)}
+          {!error && data?.sections.tasks && data.access.tasks && (mobile || activeTab === 'tasks') && renderTasks()}
         </Spin>
         <MobileBackToTop enabled={mobile && Boolean(selection)} />
       </section>

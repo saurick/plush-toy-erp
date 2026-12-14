@@ -187,11 +187,7 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
         return dropdown
       }
       const tapCloseFilter = async (dropdown) => {
-        const bounds = await dropdown.getByRole('button', { name: '关闭筛选', exact: true }).boundingBox()
-        await page.touchscreen.tap(
-          bounds.x + bounds.width / 2,
-          bounds.y + bounds.height / 2
-        )
+        await dropdown.getByRole('button', { name: '关闭筛选', exact: true }).tap()
       }
       const chooseFilter = async (dropdown, label) => {
         const sort = { 最近进入: 'newest', 截止最早: 'due', 等待最久: 'oldest' }[label]
@@ -387,7 +383,7 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
 
       while ((await rows.count()) < 22) {
         const previous = await rows.count()
-        await page.getByTestId('mobile-role-list-toggle-todo').click()
+        await page.getByTestId('mobile-role-scroll').getByRole('button', { name: /^再显示/u }).click()
         await page.waitForFunction(
           (count) =>
             document.querySelectorAll('.erp-mobile-list-item').length > count,

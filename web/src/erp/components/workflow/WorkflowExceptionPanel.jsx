@@ -8,8 +8,10 @@ import {
 import { LeftOutlined, RightOutlined } from '@ant-design/icons'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Pagination from '@/common/components/pagination/AppPagination'
+import { isReadAccessDenied } from '@/common/consts/errorCodes'
 import { WorkflowTaskStatus } from '@/common/consts/statuses.generated.mjs'
 import FilterChip from '@/common/components/navigation/FilterChip'
+import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import MobileListSearch from '@/common/components/navigation/MobileListSearch'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll'
 import SearchInput from '@/common/components/SearchInput'
@@ -56,10 +58,12 @@ export default function WorkflowExceptionPanel({
   roleKey = '',
   onOpenTask,
   compact = false,
+  active = true,
   refreshKey = 0,
   initialQuery = {},
   onQueryChange,
   scrollContainerRef,
+  continuous = Boolean(scrollContainerRef),
   searchTarget,
   renderRefreshControl,
   trackingRef,
@@ -84,7 +88,6 @@ export default function WorkflowExceptionPanel({
   const resultRef = React.useRef(null)
   const loadedCountRef = React.useRef(loadedCount)
   const appendPending = React.useRef(false)
-  const sentinel = React.useRef(null)
   const panelRef = React.useRef(null)
   const restoreScroll = React.useRef(initialQuery.scrollTop || 0)
   const restoreFocus = React.useRef(null)
@@ -146,7 +149,7 @@ export default function WorkflowExceptionPanel({
     } catch (error) {
       if (!read.isCurrent()) return
       const feedback = getActionErrorMessage(error, append ? '读取更多异常跟踪信息' : '读取异常跟踪信息')
-      setResult(previous?.data
+      setResult(previous?.data && !isReadAccessDenied(error)
         ? { ...previous, appendError: append ? feedback : '', refreshError: append ? previous.refreshError : feedback }
         : { key, error: feedback })
     } finally {
@@ -169,10 +172,10 @@ export default function WorkflowExceptionPanel({
     error: current?.error || current?.refreshError || current?.appendError,
     retry: () => load({ append: Boolean(current?.appendError && !current?.error && !current?.refreshError) }),
   })
-  const scrollContainer = () => scrollContainerRef?.current || panelRef.current?.closest('.erp-admin-content')
+  const scrollContainer = () => scrollContainerRef?.current || panelRef.current?.closest('.ant-drawer-body, .erp-admin-content')
   React.useLayoutEffect(() => {
     if (current?.data && restoreScroll.current !== null) {
-      const container = scrollContainerRef?.current || panelRef.current?.closest('.erp-admin-content')
+      const container = scrollContainerRef?.current || panelRef.current?.closest('.ant-drawer-body, .erp-admin-content')
       if (container) container.scrollTop = restoreScroll.current
       restoreScroll.current = null
       if (restoreFocus.current) {
@@ -181,14 +184,6 @@ export default function WorkflowExceptionPanel({
       }
     }
   }, [current, scrollContainerRef])
-  React.useEffect(() => {
-    if (!compact || !scrollContainerRef?.current || !sentinel.current || !current?.hasMore || current.appendError || current.refreshError || loading) return undefined
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) load({ append: true })
-    }, { root: scrollContainerRef.current, rootMargin: '0px 0px 180px 0px' })
-    observer.observe(sentinel.current)
-    return () => observer.disconnect()
-  }, [compact, current, load, loading, scrollContainerRef])
   const resetPosition = () => {
     restoreScroll.current = null
     setPage(1)
@@ -476,8 +471,22 @@ export default function WorkflowExceptionPanel({
                 description={trackingRef ? '本流程暂无可见异常' : '当前条件下没有可跟踪的异常'}
               />
             )}
-            {compact ? (
-              <div ref={sentinel} className="workflow-exceptions__more">
+            {compact && continuous ? (
+              <MobileListContinuation
+                scrollRef={scrollContainerRef}
+                active={active && !current.refreshError && (!current.appendError || loadFeedback.visible)}
+                waiting={loading || loadFeedback.retrying}
+                loading={loading && appendPending.current}
+                loaded={current.data[listField].length}
+                total={current.data.view_total}
+                batchSize={pagination.pageSize}
+                hasMore={current.hasMore}
+                error={loadFeedback.visible && !current.refreshError && current.appendError ? `${current.appendError}，已加载记录仍保留。` : ''}
+                onMore={() => load({ append: true })}
+                onRetry={loadFeedback.retry}
+              />
+            ) : compact ? (
+              <div className="workflow-exceptions__more">
                 {current.data[listField].length ? <span role="status">{current.hasMore ? `已显示 ${current.data[listField].length} / 共 ${current.data.view_total} 条` : `已显示全部 ${current.data.view_total} 条`}</span> : null}
                 {current.appendError ? loadFeedback.visible && !current.refreshError ? <><p role="alert">{current.appendError}，已加载记录仍保留。</p><Button loading={loading || loadFeedback.retrying} onClick={loadFeedback.retry}>重新读取更多</Button></> : null : loading ? <Spin size="small" /> : current.hasMore ? <Button onClick={() => load({ append: true })}>加载更多</Button> : null}
               </div>

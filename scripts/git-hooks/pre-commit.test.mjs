@@ -66,6 +66,7 @@ function installHookFixture(root) {
     "scripts/git-hooks/pre-commit.sh",
     "scripts/qa/gate-profiles.mjs",
     "scripts/qa/lib/node-test-process.mjs",
+    "scripts/qa/mobile-long-list-scenarios.mjs",
     "scripts/qa/native/node-test-guard.c",
     "scripts/qa/native/node-test-bootstrap.cjs",
     "scripts/lib/rpc-contract-review.mjs",
@@ -190,6 +191,83 @@ test("pre-commit lints indexed Web tests and preserves both index and unstaged c
   assert.equal(passed.status, 0, passed.stderr || passed.stdout);
   assert.equal(git(root, ["show", `:${relative}`]), "export const value = 2");
   assert.equal(readFileSync(file, "utf8"), invalid);
+});
+
+test("pre-commit runs the selected phone list scenarios against indexed content", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "plush-pre-commit-phone-list-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  git(root, ["init", "-q"]);
+  installHookFixture(root);
+  writeFileSync(path.join(root, ".gitignore"), "web/node_modules\n");
+  const phoneList = "web/src/erp/mobile/mobileProgress.css";
+  const desktopList = "web/src/desktop/list.css";
+  for (const file of [phoneList, desktopList, "web/node_modules/playwright/cli.js"]) {
+    mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+    writeFileSync(path.join(root, file), "/* base */\n");
+  }
+  mkdirSync(path.join(root, "web/scripts"), { recursive: true });
+  writeFileSync(path.join(root, "scripts/dev-ports.mjs"), 'console.log("19269")\n');
+  writeFileSync(path.join(root, "web/scripts/styleL1.mjs"), `
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+assert.equal(process.env.STYLE_L1_BASE_URL, '')
+assert.equal(process.env.STYLE_L1_START_AT, '')
+assert.equal(process.env.STYLE_L1_BROWSER, 'chromium')
+assert.equal(process.env.STYLE_L1_PORT, '19269')
+assert.equal(process.env.STYLE_L1_SCENARIOS, 'mobile-progress-boss-continuation,mobile-progress-pmc-continuation,mobile-progress-top-search,mobile-delivery-board,unified-role-progress-mobile,mobile-management-statistics-continuation')
+const content = readFileSync('src/erp/mobile/mobileProgress.css', 'utf8')
+console.log('fixture browser candidate: ' + content.trim())
+if (content.includes('regression')) process.exitCode = 42
+`);
+  commit(root, "base");
+  const run = () => spawnSync("bash", ["scripts/git-hooks/pre-commit.sh"], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, STYLE_L1_BASE_URL: "http://unrelated.invalid", STYLE_L1_START_AT: "unrelated" },
+  });
+
+  writeFileSync(path.join(root, desktopList), "/* desktop edit */\n");
+  git(root, ["add", desktopList]);
+  const desktop = run();
+  assert.equal(desktop.status, 0, desktop.stderr || desktop.stdout);
+  assert.doesNotMatch(desktop.stdout, /浏览器检查暂存手机长列表/u);
+
+  writeFileSync(path.join(root, phoneList), "/* regression */\n");
+  git(root, ["add", phoneList]);
+  writeFileSync(path.join(root, phoneList), "/* fixed */\n");
+  const rejected = run();
+  assert.equal(rejected.status, 42, rejected.stderr || rejected.stdout);
+  assert.match(rejected.stdout, /fixture browser candidate: \/\* regression \*\//u);
+  assert.equal(git(root, ["show", `:${phoneList}`]), "/* regression */");
+
+  git(root, ["add", phoneList]);
+  writeFileSync(path.join(root, phoneList), "/* newer local edit */\n");
+  const passed = run();
+  assert.equal(passed.status, 0, passed.stderr || passed.stdout);
+  assert.match(passed.stdout, /fixture browser candidate: \/\* fixed \*\//u);
+});
+
+test("pre-commit requires a browser scenario for a new continuation and rejects desktop paging in mobile source", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "plush-pre-commit-new-phone-list-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  git(root, ["init", "-q"]);
+  installHookFixture(root);
+  commit(root, "base");
+  const run = () => spawnSync("bash", ["scripts/git-hooks/pre-commit.sh"], { cwd: root, encoding: "utf8" });
+  const relative = "web/src/erp/mobile/components/NewPhoneList.jsx";
+  const file = path.join(root, relative);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "import More from '@/common/components/navigation/MobileListContinuation.jsx'\nexport default () => <More />\n");
+  git(root, ["add", relative]);
+  const unmapped = run();
+  assert.notEqual(unmapped.status, 0);
+  assert.match(unmapped.stderr, /请登记该列表的浏览器回归场景/u);
+
+  writeFileSync(file, "export default () => <AppPagination />\n");
+  git(root, ["add", relative]);
+  const pager = run();
+  assert.notEqual(pager.status, 0);
+  assert.match(pager.stderr, /使用了桌面分页组件/u);
 });
 
 test("pre-commit is check-only and preserves partial staging", () => {

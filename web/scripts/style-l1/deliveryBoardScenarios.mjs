@@ -32,8 +32,12 @@ updated_at: 1789963200,
   const facets = (page) => page.getByRole('group', { name: '交付明细状态', exact: true })
   const select = (page) => page.locator('.erp-sales-orders-page tbody tr[data-row-key="1"]')
   const deliveryModal = (page) => page.getByRole('dialog', { name: '交付进度', exact: true })
-  const deliveryData = ({ id }) => {
+  const deliveryData = ({ id, offset = 0, limit = 20 }, longList = false) => {
     const board = progressFixtureData({ display: 'lines', id })
+    const lines = longList ? Array.from({ length: 22 }, (_, index) => {
+      const line = board.rows[index % board.rows.length]
+      return { ...line, id: 101 + index, line: { ...line.line, line_no: index + 1 } }
+    }) : board.rows
     return {
       order_id: id,
 label: orders.find((order) => order.id === id)?.order_no,
@@ -41,8 +45,8 @@ label: orders.find((order) => order.id === id)?.order_no,
 customer: '模拟客户 1',
 owner: '模拟业务员',
       snapshot_at: board.snapshot_at,
-lines: board.rows,
-total: board.rows.length,
+      lines: lines.slice(offset, offset + limit),
+      total: lines.length,
 tasks_available: true,
       current: { label: '工程资料', role: 'engineering', assignee: '工程经办', status: 'blocked', date: '2026-09-24', reason: '' },
       recent: [{ label: '订单审批', role: 'boss', assignee: '', status: 'done', date: '2026-09-22', reason: '' }],
@@ -78,6 +82,7 @@ payload: {},
     }
     const inaccessible = { ...items[3], id: 805, assignee_id: 55, owner_role_key: 'finance', task_name: '财务私有处理记录' }
     const documentCalls = []
+    const deliveryOffsets = []
     return {
       ...common,
       name: mobile ? 'unified-role-progress-mobile' : 'unified-role-progress-desktop',
@@ -111,6 +116,7 @@ workPools: roles,
       workflowTaskFixtures: [...items, inaccessible],
       beforeNavigate: async (page) => {
         documentCalls.length = 0
+        deliveryOffsets.length = 0
         await page.route('**/rpc/workflow', (route) => {
           const { method, params = {} } = route.request().postDataJSON()
           if (params.document_view) documentCalls.push({ method, ...params })
@@ -125,7 +131,13 @@ workPools: roles,
         })
         await page.route('**/rpc/sales_order', (route) => {
           const { id, method, params = {} } = route.request().postDataJSON()
-          if (method === 'get_delivery_progress') return fulfill(route, id, deliveryData(params))
+          if (method === 'get_delivery_progress') {
+            deliveryOffsets.push(params.offset)
+            if (mobile && params.offset === 20 && deliveryOffsets.length === 2) {
+              return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 99999, message: '稍后重试' } } })
+            }
+            return fulfill(route, id, deliveryData(params, mobile))
+          }
           return route.fallback()
         })
       },
@@ -242,8 +254,18 @@ workPools: roles,
         const drill = (mobile ? page : details(page)).getByRole('button', { name: mobile ? /SO-0001.*第 1 行进度/u : /查看进度：SO-0001.*第 1 行/u })
         await drill.click()
         const orderProgress = mobile ? page.getByRole('dialog', { name: /交付进度/u }) : deliveryModal(page)
-        await orderProgress.getByText(mobile ? /剩余待交\s*72 只/u : '72 只', { exact: !mobile }).waitFor()
+        await orderProgress.getByText(mobile ? /剩余待交\s*72 只/u : '72 只', { exact: !mobile }).first().waitFor()
         if (mobile) {
+          const deliveryRows = orderProgress.getByRole('list', { name: '本单产品交付明细' }).getByRole('listitem')
+          assert.equal(await deliveryRows.count(), 20)
+          const tail = orderProgress.locator('.erp-mobile-list-continuation')
+          await tail.getByRole('button', { name: '再显示 2 条', exact: true }).click()
+          await tail.getByText('继续加载失败', { exact: true }).waitFor()
+          assert.equal(await deliveryRows.count(), 20)
+          await tail.getByRole('button', { name: '重试', exact: true }).click()
+          await tail.getByText('已全部显示', { exact: true }).waitFor()
+          assert.equal(await deliveryRows.count(), 22)
+          assert.deepEqual(deliveryOffsets, [0, 20, 20])
           await page.goBack()
           await orderProgress.waitFor({ state: 'hidden' })
           assert.equal(await page.getByRole('button', { name: '查看 SO-0001 的关联任务', exact: true }).count(), 0)

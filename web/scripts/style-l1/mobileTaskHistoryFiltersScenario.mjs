@@ -131,7 +131,7 @@ export function mobileTaskHistoryFiltersScenario({ assert, path, outputDir }) {
       const scroller = page.getByTestId('mobile-role-scroll')
       for (let i = 0; i < 8 && (await rows.count()) < 64; i += 1) {
         const count = await rows.count()
-        await page.getByTestId('mobile-role-list-toggle-done').click()
+        await scroller.getByRole('button', { name: /^再显示/u }).click()
         await page.waitForFunction(
           (before) =>
             document.querySelectorAll('.erp-mobile-list-item').length > before,

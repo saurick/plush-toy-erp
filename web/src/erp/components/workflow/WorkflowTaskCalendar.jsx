@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from 'react'
+import React from 'react'
 import { Alert, Button, Spin } from 'antd'
 import { LeftOutlined, RightOutlined, ReloadOutlined } from '@ant-design/icons'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
+import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import { WorkflowTaskStatus } from '../../../common/consts/statuses.generated.mjs'
 import useWorkflowTaskCalendarData from '../../hooks/useWorkflowTaskCalendarData.js'
 import { currentBusinessDate } from '../../utils/businessDate.mjs'
@@ -9,6 +10,7 @@ import {
   calendarMonthDays,
   defaultTaskCalendarDate,
   shiftCalendarMonth,
+  TASK_CALENDAR_PAGE_SIZE,
   taskCalendarSelectionMode,
 } from '../../utils/workflowTaskCalendar.mjs'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
@@ -29,27 +31,21 @@ export function WorkflowTaskCalendarContent({
   keyword,
   onOpenTask,
   mobile = false,
+  scrollRef,
+  active = true,
 }) {
-  const { calendar, monthCalendar, items, hasMore, loading, appending, error, load, handleRefresh } = data
-  const tailRef = useRef(null)
+  const { calendar, monthCalendar, items, hasMore, loading, appending, appendError, load, handleRefresh } = data
+  const error = data.error || (!mobile ? appendError : '')
   const mode = taskCalendarSelectionMode(state.selection)
   const selectionCount =
     calendar?.total ??
     (mode === 'date' && monthCalendar ? monthCalendar.days[state.selection] || 0 : monthCalendar?.[mode])
   const today = currentBusinessDate()
-  const loadFeedback = usePageLoadFeedback({ error, retry: load })
-
-  useEffect(() => {
-    if (!mobile || !hasMore || loading || error || !tailRef.current) {
-      return undefined
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) load(true)
-    })
-    observer.observe(tailRef.current)
-    return () => observer.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mobile, hasMore, loading, error, calendar])
+  const loadFeedback = usePageLoadFeedback({
+    error: error || appendError,
+    retry: () => load(Boolean(mobile && appendError && !error)),
+    enabled: active,
+  })
 
   const changeMonth = (amount) => {
     const month = shiftCalendarMonth(state.month, amount)
@@ -166,7 +162,7 @@ export function WorkflowTaskCalendarContent({
             }
           />
         </div>
-        {loadFeedback.visible && (
+        {loadFeedback.visible && error && (
           <Alert
             type="error"
             showIcon
@@ -217,8 +213,23 @@ export function WorkflowTaskCalendarContent({
                 </WorkflowTaskCard>
               ))}
             </div>
-            {hasMore ? (
-              <div ref={tailRef} className="workflow-task-calendar__tail">
+            {mobile ? calendar && (
+              <MobileListContinuation
+                scrollRef={scrollRef}
+                active={active && !error && (!appendError || loadFeedback.visible)}
+                waiting={loading}
+                hasMore={hasMore}
+                loading={appending}
+                error={loadFeedback.visible ? appendError : ''}
+                loaded={items.length}
+                total={calendar.total}
+                batchSize={TASK_CALENDAR_PAGE_SIZE}
+                unit="项"
+                onMore={() => load(true)}
+                onRetry={loadFeedback.retry}
+              />
+            ) : hasMore ? (
+              <div className="workflow-task-calendar__tail">
                 <Button
                   onClick={() => load(true)}
                   loading={appending}

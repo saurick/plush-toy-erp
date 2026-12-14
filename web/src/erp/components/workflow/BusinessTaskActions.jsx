@@ -18,6 +18,8 @@ import { canOpenWorkflowTaskEntry } from '../../utils/workflowTaskEntryAccess.mj
 import { workflowTaskEntryNavigation } from '../../utils/workflowTaskNavigation.mjs'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import Table from '@/common/components/table/AppTable.jsx'
+import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
+import { isReadAccessDenied } from '@/common/consts/errorCodes'
 import { message, useModal } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
@@ -43,6 +45,7 @@ import './businessTaskPanel.css'
 import BusinessForm from '../business-list/BusinessForm.jsx'
 
 const WORKFLOW_DEADLINE_QUICK_OPTIONS = buildWorkflowDeadlineQuickOptions()
+const RELATED_TASK_PAGE_SIZE = 10
 
 export default function BusinessTaskActions({ collaborationTask = null, collaborationAction = '', onCollaborationClose, sourceType, record, adminProfile, disabled = false, allowCreate = true, onCreated, panelOpen, onPanelClose, renderSourceContext, sourceLoading = false, sourceEmptyText = '请先选择来源单据' }) {
   const modal = useModal()
@@ -102,7 +105,6 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
     : sourceID === recordID && contextType === sourceType)
   const visibleTasks = matchingSource ? tasks : []
   const listLoading = loading || sourceLoading || !matchingSource
-  const moreTasksRef = useRef(null)
 
   useEffect(() => {
     setActionOverlayOpen?.(open || Boolean(task) || pending)
@@ -136,7 +138,7 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
     setLoading(true)
     setError('')
     try {
-      const data = requireFollowupTaskPage(await listWorkflowTasks({ source_type: contextType, source_id: sourceID, limit: 10, offset: (page - 1) * 10 }, { signal: controller.signal }), { source_type: contextType, source_id: sourceID })
+      const data = requireFollowupTaskPage(await listWorkflowTasks({ source_type: contextType, source_id: sourceID, limit: RELATED_TASK_PAGE_SIZE, offset: (page - 1) * RELATED_TASK_PAGE_SIZE }, { signal: controller.signal }), { source_type: contextType, source_id: sourceID })
       if (controller.signal.aborted) return
       setTasks((current) => compact && page > 1
         ? [...new Map([...current, ...data.tasks].map((item) => [item.id, item])).values()]
@@ -144,7 +146,7 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
       setTotal(data.total)
     } catch (err) {
       if (!controller.signal.aborted && !isRpcAbortError(err)) {
-        if (!compact || page === 1) { setTasks([]); setTotal(0) }
+        if (!compact || page === 1 || isReadAccessDenied(err)) { setTasks([]); setTotal(0) }
         setError(getActionErrorMessage(err, '读取相关任务'))
       }
     } finally {
@@ -155,14 +157,11 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
     if (open && view === 'related') loadTasks()
     return () => taskRequestRef.current?.abort()
   }, [open, view, loadTasks])
-  useEffect(() => {
-    if (!compact || !open || view !== 'related' || loading || sourceLoading || error || !matchingSource || tasks.length >= total || !moreTasksRef.current) return undefined
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) { observer.disconnect(); setPage((value) => value + 1) }
-    })
-    observer.observe(moreTasksRef.current)
-    return () => observer.disconnect()
-  }, [compact, open, view, loading, sourceLoading, error, matchingSource, tasks.length, total])
+  const retryPanelRead = () => {
+    if (view !== 'related') setRevision((value) => value + 1)
+    else if (compact && page > 1 && !visibleTasks.length) setPage(1)
+    else loadTasks()
+  }
   const handlers = useSourceOrderWorkflowActions({ loadWorkflowTasks: loadTasks, surfaceKey: 'business_record_tasks' })
   const access = useWorkflowTaskActionAccess({ adminProfile, task, enabled: Boolean(task) })
   const assignmentAccess = useWorkflowTaskAssignmentAccess({ adminProfile, task, enabled: Boolean(task) })
@@ -396,7 +395,14 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
               <div className="business-task-panel__source"><span>来源单据 · {getWorkflowTaskSourceTypeLabel(contextType)}</span><strong>{options?.source_no || context?.source_no}</strong></div>
             )}
           </div>
-          {error && !(view === 'related' && compact && page > 1) ? <Alert type="error" showIcon message={error} action={!saving && !pending ? <Button size="small" onClick={() => view === 'related' ? loadTasks() : setRevision((value) => value + 1)}>重新读取</Button> : null} /> : null}
+          {error && !(view === 'related' && compact && page > 1 && visibleTasks.length) ? (
+            <Alert
+              type="error"
+              showIcon
+              message={error}
+              action={!saving && !pending ? <Button size="small" onClick={retryPanelRead}>重新读取</Button> : null}
+            />
+          ) : null}
           <div hidden={view !== 'create'}>
             <Spin spinning={loading && view === 'create'}>
               {options && !options.can_create && !pending ? <Alert type="info" message={options.reason} /> : null}
@@ -421,7 +427,7 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
             </Space>
           ) : null}
           {view === 'related' ? compact ? (
-            <Spin spinning={listLoading}>
+            <Spin spinning={listLoading && !visibleTasks.length}>
               <div className="business-task-panel__mobile-list" role="list" aria-label="相关任务">
                 {visibleTasks.map((item) => (
                   <article role="listitem" key={item.id} className="business-task-panel__mobile-task">
@@ -431,10 +437,24 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
                   </article>
                 ))}
                 {!visibleTasks.length && !listLoading && !error ? <Empty description={sourceID ? '当前单据暂无可见任务' : sourceEmptyText} /> : null}
-                {visibleTasks.length < total ? <div ref={moreTasksRef} className="business-task-panel__more" role="status">{error ? <><span>{error}</span><Button size="small" onClick={loadTasks}>重新读取</Button></> : '继续下滑加载任务'}</div> : null}
               </div>
+              {visibleTasks.length > 0 && (
+                <MobileListContinuation
+                  active={!progressOpen && !task}
+                  waiting={listLoading}
+                  loading={loading && page > 1}
+                  hasMore={visibleTasks.length < total}
+                  error={page > 1 ? error : ''}
+                  loaded={visibleTasks.length}
+                  total={total}
+                  unit="条任务"
+                  batchSize={RELATED_TASK_PAGE_SIZE}
+                  onMore={() => setPage(page + 1)}
+                  onRetry={loadTasks}
+                />
+              )}
             </Spin>
-          ) : <Table size="small" rowKey="id" loading={listLoading} dataSource={visibleTasks} columns={taskColumns} pagination={{ current: page, pageSize: 10, total, hideOnSinglePage: true, showSizeChanger: false, onChange: setPage }} locale={{ emptyText: <Empty description={sourceID ? '当前单据暂无可见任务' : sourceEmptyText} /> }} /> : null}
+          ) : <Table size="small" rowKey="id" loading={listLoading} dataSource={visibleTasks} columns={taskColumns} pagination={{ current: page, pageSize: RELATED_TASK_PAGE_SIZE, total, hideOnSinglePage: true, showSizeChanger: false, onChange: setPage }} locale={{ emptyText: <Empty description={sourceID ? '当前单据暂无可见任务' : sourceEmptyText} /> }} /> : null}
         </div>
       </Panel>
       {taskDialog}

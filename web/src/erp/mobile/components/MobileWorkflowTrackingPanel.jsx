@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Spin } from 'antd'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import MobileListSearch from '@/common/components/navigation/MobileListSearch'
+import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll'
+import { isReadAccessDenied } from '@/common/consts/errorCodes'
 import BusinessStatusFilter from '../../components/business-list/BusinessStatusFilter.jsx'
 import { resolveBusinessStatusCounts } from '../../utils/businessStatusCounts.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
@@ -71,7 +73,6 @@ function MobileTrackingContent({
   const stateRef = useRef(state)
   const resultRef = useRef(result)
   const appendPending = useRef(false)
-  const sentinel = useRef(null)
   const restoreScroll = useRef(true)
   const returnEntry = useRef(
     state.selection ? `${state.selection.kind}:${state.selection.id}` : ''
@@ -147,6 +148,10 @@ function MobileTrackingContent({
           offset += page.items.length
           total = page.total
           statusCounts = resolveBusinessStatusCounts(page)
+          if (!page.items.length) {
+            offset = total
+            break
+          }
         } while (!append && offset < target && offset < total)
         setResult({
           key,
@@ -176,12 +181,29 @@ function MobileTrackingContent({
             error,
             '任务进度加载失败，请重试'
           )
+          const denied = isReadAccessDenied(error)
+          if (denied) {
+            position.current = 0
+            restoreScroll.current = true
+            setState((value) => ({
+              ...value,
+              selection: null,
+              detailEntry: false,
+              scopes: {
+                visible: {
+                  ...value.scopes.visible,
+                  scrollTop: 0,
+                  loadedCount: MOBILE_TRACKING_PAGE_SIZE,
+                },
+              },
+            }))
+          }
           setResult(
-            append
+            append && !denied
               ? { ...current, appendError: feedback }
-              : current?.items.length
+              : current?.items.length && !denied
                 ? { ...current, refreshError: feedback }
-                : { key, error: feedback, items: [], total: 0, nextOffset: 0 }
+                : { key, error: feedback, denied, items: [], total: 0, nextOffset: 0 }
           )
         }
       } finally {
@@ -259,25 +281,6 @@ function MobileTrackingContent({
     scrollContainerRef.current?.scrollTo({ top: position.current })
     restoreScroll.current = false
   }, [current, scrollContainerRef])
-  useEffect(() => {
-    if (
-      !current ||
-      current.error ||
-      current.refreshError ||
-      current.appendError ||
-      loading ||
-      current.nextOffset >= current.total
-    )
-      { return undefined }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) load({ append: true })
-      },
-      { root: scrollContainerRef.current, rootMargin: '160px' }
-    )
-    if (sentinel.current) observer.observe(sentinel.current)
-    return () => observer.disconnect()
-  }, [current, load, loading, scrollContainerRef])
 
   const select = (entry) => {
     if (entry) returnEntry.current = `${entry.kind}:${entry.id}`
@@ -485,36 +488,26 @@ function MobileTrackingContent({
               }
             />
           )}
-          <div ref={sentinel} className="mobile-workflow-tracking-more">
-            {current.items.length > 0 && (
-              <div className="mobile-workflow-tracking-count" role="status">
-                {current.nextOffset < current.total
-                  ? `已显示 ${current.items.length} / 共 ${current.total} 条`
-                  : `已显示全部 ${current.total} 条`}
-              </div>
-            )}
-            {current.appendError ? (
-              loadFeedback.visible && !current.refreshError ? (
-                <>
-                  <p role="alert">{current.appendError}，已加载记录仍保留。</p>
-                  <Button
-                    loading={loading || loadFeedback.retrying}
-                    onClick={loadFeedback.retry}
-                  >
-                    重新读取更多
-                  </Button>
-                </>
-              ) : null
-            ) : loading ? (
-              <Spin size="small" />
-            ) : current.nextOffset < current.total ? (
-              <Button onClick={() => load({ append: true })}>加载更多</Button>
-            ) : null}
-          </div>
+          <MobileListContinuation
+            scrollRef={scrollContainerRef}
+            active={!coveredByDetail && !state.selection && !current.refreshError && (!current.appendError || loadFeedback.visible)}
+            waiting={loading || loadFeedback.retrying}
+            loading={loading && appendPending.current}
+            loaded={current.items.length}
+            total={current.total}
+            batchSize={MOBILE_TRACKING_PAGE_SIZE}
+            hasMore={current.nextOffset < current.total}
+            error={loadFeedback.visible && !current.refreshError ? current.appendError : ''}
+            onMore={() => load({ append: true })}
+            onRetry={loadFeedback.retry}
+          />
         </>
       )}
       <WorkflowTrackingDrawer
-        trackingRef={coveredByDetail ? null : state.selection}
+        mobile
+        trackingRef={current?.denied ? null : state.selection}
+        open={Boolean(state.selection) && !coveredByDetail && !current?.denied}
+        suspended={coveredByDetail}
         journeyStep={state.journeyStep}
         detailReturnScroll={state.detailReturnScroll}
         onJourneyStepChange={(journeyStep) => setState((current) => ({ ...current, journeyStep }))}

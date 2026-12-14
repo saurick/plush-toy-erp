@@ -372,10 +372,10 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
             frames.some((height) => height > 1 && height < 70),
             '下拉取消后平滑收起，能观测到中间帧'
           )
-          assert.equal(frames.at(-1), 0)
         } else await send('touchCancel')
         await state('idle')
         await waitForFiniteAnimations(page)
+        assert.equal(await indicator.evaluate((node) => node.getBoundingClientRect().height), 0)
         await assertRefreshLayout(beforePull, `${width}px取消下拉后`)
       }
       await page.setViewportSize({ width: 390, height: 844 })

@@ -1200,9 +1200,28 @@ make purchase_return_pg_test
 - 先执行 strict 独有的 shellcheck、shfmt 和 yamllint，再以 strict profile 单次运行 full
 - 前端零 warning、扩展浏览器视口和严格 govulncheck 都在该次 full 中完成，不二次执行同一 lint、测试或漏洞扫描
 
+<a id="mobile-long-list-commit-check"></a>
+
+## 手机长列表提交检查 / Mobile Long List Commit Check
+
+新增或修改[手机长列表](../../docs/design/ui-design/交互设计说明.md#mobile-long-lists)时，在 Style L1 为实际入口维护具名回归，并在[选测规则](mobile-long-list-scenarios.mjs)关联入口、共享代码和场景。未登记的「再显示」组件调用方会阻断提交。手机版源码使用电脑分页组件也会阻断。
+
+| 操作 | 浏览器检查 |
+| --- | --- |
+| 滚到末尾 | 查询参数和已显示的首批记录保持原样，显示「再显示」 |
+| 点一次 | 只追加一批，先前卡片及顺序保留 |
+| 让下一批失败后点「重试」 | 保留已有卡片，用同一查询和批次重试，留在原阅读位置 |
+| 打开详情或进入另一视图再返回 | 恢复已读范围、查询和阅读位置 |
+
+提交入口按暂存文件选测，在同一份暂存快照中用合成接口数据启动独立 Vite 和无头 Chromium。未暂存修改不会改变检查结果。断言失败、场景缺失或浏览器无法启动会阻止提交。初次需要浏览器时，可用 `pnpm --dir web exec playwright install chromium` 安装。在工作区定位问题，可先运行同名场景，再由提交入口验证暂存内容。
+
+```bash
+STYLE_L1_SCENARIOS=mobile-workbench-tabs,mobile-workbench-material-return pnpm --dir web style:l1
+```
+
 ## 推送准备与回执
 
-前端源码与测试在 pre-commit 中按实际暂存内容执行零 warning ESLint，未暂存修正不能掩盖提交中的错误。短门禁对 Markdown 改动保留文档链接检查，对共享帮助、手册源码和生成物改动保留手册同步检查；重型发布、数据库和浏览器测试继续由同一 SHA 的完整 CI 证明。
+前端源码与测试在 pre-commit 中按实际暂存内容执行零 warning ESLint，并按改动运行[手机长列表浏览器回归](#mobile-long-list-commit-check)。推送短门禁对 Markdown 改动检查文档链接，对共享帮助、手册源码和生成物改动检查手册同步。完整发布、数据库和浏览器回归由同一 SHA 的 CI 证明。
 
 - 准备阶段在 Git 建立 receive-pack 连接前查询实际 push URL 的 ref，计算每个目标 range 和 aggregate range。只有匹配项目 GitLab 入口的默认单一 `origin/main` 执行签名短门禁；其他目标和显式 `--full` 按当次计划执行保守本地门禁。fetch URL 与 push URL 不同时从后者读基线；多个 push URL 或 hook 报告的目标不一致时阻断。
 

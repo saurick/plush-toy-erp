@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { isReadAccessDenied } from '@/common/consts/errorCodes'
 import { listWorkflowTaskEvents } from '../api/workflowApi.mjs'
 import {
   workflowTaskActionAccessRequestIdentity,
@@ -58,13 +59,13 @@ function useEventPage(taskID, identity, scope) {
           }
         })
       })
-      .catch(() => {
+      .catch((error) => {
         if (!controller.signal.aborted) {
           setRemote((previous) =>
             previous.identity === identity
               ? {
                   identity,
-                  page: cursor
+                  page: cursor && !isReadAccessDenied(error)
                     ? { ...previous.page, loadingMore: false, pageError: true }
                     : emptyPage('error'),
                 }

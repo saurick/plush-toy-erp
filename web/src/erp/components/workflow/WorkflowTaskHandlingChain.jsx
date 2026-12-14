@@ -241,10 +241,10 @@ export default function WorkflowTaskHandlingChain({
         ) : null}
       </section>
       {canReadOrderChain || showEmptySections ? (
-        <WorkflowBusinessChain task={task} profile={profile} onOpenTask={onOpenTask} returnTo={orderReturn} onProgressRestored={onProgressRestored} showGuidance={variant !== 'mobile'} />
+        <WorkflowBusinessChain mobile={variant === 'mobile'} task={task} profile={profile} onOpenTask={onOpenTask} returnTo={orderReturn} onProgressRestored={onProgressRestored} showGuidance={variant !== 'mobile'} />
       ) : null}
       {trackingHost ? createPortal(
-        <WorkflowTrackingDetailPane embedded trackingRef={canTrack && !sourceProcess ? trackingRefForWorkflowTask(task) : null} overview={trackingOverview} refreshKey={task.version} />,
+        <WorkflowTrackingDetailPane embedded mobile={variant === 'mobile'} trackingRef={canTrack && !sourceProcess ? trackingRefForWorkflowTask(task) : null} overview={trackingOverview} refreshKey={task.version} />,
         trackingHost
       ) : null}
     </section>

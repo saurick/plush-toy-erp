@@ -8,6 +8,8 @@ import { PermissionCode } from '../../../common/consts/permissions.generated.mjs
 import FilterChip from '@/common/components/navigation/FilterChip'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
+import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
+import useAppendPages from '@/common/hooks/useAppendPages.js'
 import SearchInput from '@/common/components/SearchInput'
 import Select from '@/common/components/select/AppSelect'
 import Table from '@/common/components/table/AppTable'
@@ -63,7 +65,7 @@ const sourceStatus = (key) => (key === 'unknown_due' ? 'undated' : key)
 const groupValue = (group, key) =>
   key === 'pending_not_late' ? group.pending - group.overdue : group[key]
 
-function StatisticsChart({ groups, report, currency, onDrill }) {
+function StatisticsChart({ groups, report, currency, onDrill, mobile }) {
   const [inspection, setInspection] = useState(null)
   const touchPointer = useRef(false)
   const ages = report === 'receivables'
@@ -110,7 +112,7 @@ function StatisticsChart({ groups, report, currency, onDrill }) {
       aria-label={ages ? '客户应收账龄图' : '交付订单分布图'}
     >
       <div className="erp-statistics-legend">
-        <span>当前页 · {ages ? `未结金额（${currency}）` : '订单数（单）'}</span>
+        <span>{mobile ? '已加载分组' : '当前页'} · {ages ? `未结金额（${currency}）` : '订单数（单）'}</span>
         {segments.map(([key, label]) => (
           <span key={key}>
             <i className={`erp-statistics-tone-${key}`} />
@@ -239,6 +241,7 @@ export default function useBusinessStatistics({
   navigate,
   allowDocumentNavigation = true,
   mobileScrollRef,
+  mobilePaused,
 }) {
   const mobile = Boolean(mobileScrollRef)
   const canSales =
@@ -279,8 +282,8 @@ export default function useBusinessStatistics({
     sourceTo,
   ])
   const [state, setState] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [desktopLoading, setLoading] = useState(false)
+  const [desktopError, setError] = useState('')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const begin = useLatestRequestCoordinator()
   const bodyRef = useRef(null)
@@ -289,10 +292,50 @@ export default function useBusinessStatistics({
   const mobileSummaryPosition = useRef(null)
   const sortHeaderIndex = useRef(null)
   const tableSticky = useMemo(() => ({ getContainer: () => bodyRef.current }), [])
-  const data =
-    active && state?.key === requestKey && state?.profile === adminProfile
-      ? state.data
-      : null
+  const ages = query.report === 'receivables'
+  const allowed = ages ? canFinance : canSales
+  const readSummary = useCallback((offset, signal) => getBusinessStatistics({ ...query, offset }, { signal }), [query])
+  const readSources = useCallback((offset, signal) => listBusinessStatisticsSources({
+    ...query,
+    ...((sourceFrom || sourceTo) && query.report === 'delivery'
+      ? { period: 'custom', date_from: sourceFrom, date_to: sourceTo }
+      : {}),
+    group_key: groupKey,
+    source_status: sourceFilter,
+    limit: sourcePageSize,
+    offset,
+  }, { signal }), [groupKey, query, sourceFilter, sourceFrom, sourcePageSize, sourceTo])
+  const mobileActive = Boolean(mobile && active && !mobilePaused && allowed && adminProfile?.id)
+  const summaryList = useAppendPages({
+    active: mobileActive && !groupKey,
+    queryKey,
+    slot: query.report,
+    errorLabel: '查询经营统计',
+    loadPage: async ({ cursor = 0, signal }) => {
+      const response = await readSummary(cursor, signal)
+      const next = cursor + response.groups.length
+      return { ...response, items: response.groups, nextCursor: next < response.total ? next : null }
+    },
+  })
+  const sourceList = useAppendPages({
+    active: mobileActive && Boolean(groupKey),
+    queryKey: requestKey,
+    errorLabel: '查询统计来源',
+    loadPage: async ({ cursor = 0, signal }) => {
+      const response = await readSources(cursor, signal)
+      const next = cursor + response.rows.length
+      return { ...response, items: response.rows, nextCursor: next < response.total ? next : null }
+    },
+  })
+  const mobileList = groupKey ? sourceList : summaryList
+  const mobilePage = mobileList.page
+  const data = useMemo(() => {
+    if (!active || !allowed) return null
+    if (mobile) return mobilePage ? { ...mobilePage, [groupKey ? 'rows' : 'groups']: mobilePage.items } : null
+    return state?.key === requestKey && state?.profile === adminProfile ? state.data : null
+  }, [active, adminProfile, allowed, groupKey, mobile, mobilePage, requestKey, state])
+  const loading = mobile ? mobileList.loading : desktopLoading
+  const error = mobile ? mobileList.error : desktopError
   const board = groupKey ? null : data
   useEffect(() => {
     if (error || !active || groupKey) sortHeaderIndex.current = null
@@ -302,7 +345,6 @@ export default function useBusinessStatistics({
     }
     sortHeaderIndex.current = null
   }, [active, board, error, groupKey])
-  const ages = query.report === 'receivables'
   const statusLabels = {
     ...STATISTICS_STATUSES,
     overdue: ages ? '逾期未结' : STATISTICS_STATUSES.overdue,
@@ -311,9 +353,9 @@ export default function useBusinessStatistics({
   const money = board?.access?.sales_amounts === true
   const canSortAmount =
     ages || hasActionPermission(adminProfile, PermissionCode.FIELD_SALES_COMMERCIAL_READ)
-  const allowed = ages ? canFinance : canSales
   const update = useCallback(
     (changes, { resetPage = true, replace = false } = {}) => {
+      if (mobile && resetPage) mobileScrollRef.current?.scrollTo(0, 0)
       const apply = (previous) => {
         const next = new URLSearchParams(previous)
         const fields = typeof changes === 'function' ? changes(next) : changes
@@ -330,10 +372,11 @@ export default function useBusinessStatistics({
       // 桌面导航读取实际地址，手机更新进度看板保存的查询。
       setParams(mobile ? apply : apply(window.location.search), { replace })
     },
-    [mobile, setParams]
+    [mobile, mobileScrollRef, setParams]
   )
 
   const load = useCallback(async () => {
+    if (mobile) return false
     const request = begin('business-statistics')
     if (!active || !adminProfile?.id || !allowed) {
       setLoading(false)
@@ -344,20 +387,8 @@ export default function useBusinessStatistics({
     setError('')
     try {
       const response = groupKey
-        ? await listBusinessStatisticsSources(
-            {
-              ...query,
-              ...((sourceFrom || sourceTo) && query.report === 'delivery'
-                ? { period: 'custom', date_from: sourceFrom, date_to: sourceTo }
-                : {}),
-              group_key: groupKey,
-              source_status: sourceFilter,
-              limit: sourcePageSize,
-              offset: sourceOffset,
-            },
-            { signal: request.signal }
-          )
-        : await getBusinessStatistics(query, { signal: request.signal })
+        ? await readSources(sourceOffset, request.signal)
+        : await readSummary(query.offset, request.signal)
       if (!request.isCurrent()) return false
       setState({ key: requestKey, profile: adminProfile, data: response })
       return true
@@ -379,13 +410,12 @@ export default function useBusinessStatistics({
     allowed,
     begin,
     groupKey,
-    query,
+    mobile,
+    query.offset,
+    readSources,
+    readSummary,
     requestKey,
-    sourceFilter,
-    sourcePageSize,
     sourceOffset,
-    sourceFrom,
-    sourceTo,
   ])
   useEffect(() => {
     load()
@@ -395,7 +425,7 @@ export default function useBusinessStatistics({
     return undefined
   }, [active, load, outlet])
   useEffect(() => {
-    if (!data?.total) return
+    if (mobile || !data?.total) return
     const pageSize = groupKey ? sourcePageSize : query.limit
     const offset = groupKey ? sourceOffset : query.offset
     if (offset >= data.total) {
@@ -411,6 +441,7 @@ export default function useBusinessStatistics({
   }, [
     data,
     groupKey,
+    mobile,
     query.offset,
     query.limit,
     sourcePageSize,
@@ -633,7 +664,7 @@ export default function useBusinessStatistics({
               )}
             </>
           )}
-          <p>状态数字按其他查询条件统计。筛选结果合计覆盖选中状态的全部结果，图表显示当前页。点击名称或状态数字可查看来源。</p>
+          <p>状态数字按其他查询条件统计。筛选结果合计覆盖选中状态的全部结果，图表显示{mobile ? '已加载分组' : '当前页'}。点击名称或状态数字可查看来源。</p>
         </div>
       }
     />
@@ -664,9 +695,15 @@ export default function useBusinessStatistics({
         ['overdue', '当前逾期', counts?.overdue],
       ]
   const snapshot = (
-    <span className="erp-statistics-meta">
+    <time className="erp-statistics-meta" dateTime={data?.snapshot_at}>
       <span>{data ? `截至 ${dayjs(data.snapshot_at).format('YYYY-MM-DD HH:mm')}` : ''}</span>
-    </span>
+    </time>
+  )
+  const contextLine = (scope) => (
+    <div className="erp-statistics-context">
+      <span className="erp-statistics-context-label">{scope}</span>
+      {snapshot}
+    </div>
   )
   const metrics = (
     <div className="erp-statistics-summary-row">
@@ -699,7 +736,7 @@ export default function useBusinessStatistics({
           </FilterChip>
         ))}
       </div>
-      {snapshot}
+      {!mobile && snapshot}
     </div>
   )
   const valueLink = (row, key, asMoney = false) => {
@@ -940,9 +977,11 @@ width: 112,
     data?.group_name || groupLabel,
     ages ? '应收来源' : '来源订单',
   ].filter(Boolean).join(' · ')
-  const changeSourceStatus = (source_status) =>
+  const changeSourceStatus = (source_status) => {
+    mobileScrollRef?.current?.scrollTo(0, 0)
     update({ source_status, source_page: '' }, { resetPage: false })
-  const pagination = data?.total > 0 && !loading && !error ? (
+  }
+  const pagination = !mobile && data?.total > 0 && !loading && !error ? (
     <VisualizationPagination
       touch={mobile}
       sticky={!mobile}
@@ -974,6 +1013,7 @@ width: 112,
             <>
               <div className="erp-statistics-result-head">
                 <Button
+                  className="erp-statistics-source-back"
                   ref={backRef}
                   icon={<ArrowLeftOutlined aria-hidden="true" />}
                   onClick={() => update(clearGroup, { resetPage: false })}
@@ -985,6 +1025,7 @@ width: 112,
                 </strong>
                 {mobile ? (
                   <Select
+                    className="erp-statistics-source-status"
                     aria-label="来源状态"
                     value={sourceFilter}
                     options={statusOptions}
@@ -1004,10 +1045,7 @@ width: 112,
                   />
                 )}
               </div>
-              <div className="erp-statistics-summary-row">
-                <span className="erp-statistics-source-context">{sourceScope}</span>
-                {snapshot}
-              </div>
+              {contextLine(sourceScope)}
             </>
           ) : (
             <>
@@ -1056,21 +1094,24 @@ width: 112,
                   />
                 </div>
               </div>
-              {allowed && mobile && <div className="erp-statistics-mobile-conditions">{mobileConditions.join(' · ')}</div>}
+              {allowed && mobile && contextLine(mobileConditions.join(' · '))}
               {allowed && metrics}
             </>
           )}
         </div>
         <div className="erp-statistics-body" ref={bodyRef} aria-busy={loading}>
+          {mobile && allowed && data && error && (
+            <Alert type="error" showIcon message={error} action={<Button onClick={mobileList.reload}>重试</Button>} />
+          )}
           {!allowed ? (
             <Empty state="denied" description="当前账号没有此统计的来源查看权限" detail="请联系管理员核对权限。" />
-          ) : error ? (
+          ) : error && (!mobile || !data) ? (
             <Alert
               type="error"
               showIcon
               message={error}
-              description="旧结果已清除，请重试或调整筛选。"
-              action={<Button onClick={load}>重试</Button>}
+              description="请重试或调整筛选。"
+              action={<Button onClick={mobile ? mobileList.reload : load}>重试</Button>}
             />
           ) : loading || !data ? (
             <div className="erp-statistics-state" role="status">
@@ -1136,6 +1177,7 @@ width: 112,
                   report={query.report}
                   currency={query.currency}
                   onDrill={drill}
+                  mobile={mobile}
                 />
               )}
               {!groupKey && display === 'table' &&
@@ -1151,13 +1193,27 @@ width: 112,
                 )}
             </>
           )}
-          {mobile && pagination}
+          {mobile && mobilePage && (
+            <MobileListContinuation
+              scrollRef={mobileScrollRef}
+              active={mobileActive && !error}
+              waiting={loading}
+              loading={mobileList.appending}
+              error={mobileList.appendError}
+              hasMore={mobilePage.nextCursor != null}
+              loaded={mobilePage.items.length}
+              total={mobilePage.total}
+              batchSize={groupKey ? sourcePageSize : query.limit}
+              unit={groupKey ? '条' : '组'}
+              onMore={mobileList.loadMore}
+            />
+          )}
         </div>
       </BusinessViewSurface>
       {!mobile && pagination}
     </>
   )
-  return { canUse: canSales || canFinance, content }
+  return { canUse: canSales || canFinance, content, ready: Boolean(data) && !loading }
 }
 function statisticsTotalValue(row, { key }) {
   return ['ordered', 'shipped', 'remaining'].includes(key)

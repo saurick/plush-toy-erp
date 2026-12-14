@@ -1,6 +1,8 @@
-import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import path from 'node:path'
 import { writeFile } from 'node:fs/promises'
+import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
+import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 
 export function mobileTaskOverduePaginationScenario({ assert, outputDir }) {
   const now = Math.floor(Date.now() / 1000)
@@ -28,6 +30,7 @@ export function mobileTaskOverduePaginationScenario({ assert, outputDir }) {
   const overdue = Array.from({ length: 95 }, (_, i) => makeTask(100000 + i, i, true))
   const permissions = ['mobile.engineering.access', 'workflow.task.read', 'workflow.task.approve']
   let requests = []
+  let failNextOverdueBatch = false
   let holdNextOverdue = false
   let releaseHeldRequest
   return {
@@ -65,12 +68,19 @@ export function mobileTaskOverduePaginationScenario({ assert, outputDir }) {
     ],
     beforeNavigate: async (page) => {
       requests = []
+      failNextOverdueBatch = false
       holdNextOverdue = false
       releaseHeldRequest = null
       await page.route('**/rpc/workflow', async (route) => {
         const body = route.request().postDataJSON()
         if (body?.method === 'list_role_tasks' && body.params.limit > 1) {
           requests.push(body.params)
+          if (failNextOverdueBatch && body.params.due === 'overdue' && body.params.cursor) {
+            failNextOverdueBatch = false
+            return route.fulfill({ json: {
+              jsonrpc: '2.0', id: body.id, result: { code: RpcErrorCode.INTERNAL, message: '模拟续载失败' },
+            } })
+          }
           if (holdNextOverdue && body.params.due === 'overdue' && !body.params.cursor) {
             holdNextOverdue = false
             await new Promise((resolve) => { releaseHeldRequest = resolve })
@@ -89,13 +99,14 @@ export function mobileTaskOverduePaginationScenario({ assert, outputDir }) {
       const riskAll = page.getByTestId('mobile-role-risk-filter-warning')
       const riskOverdue = page.getByTestId('mobile-role-risk-filter-notice')
       const trigger = page.getByTestId('mobile-task-list-filter-trigger')
+      const scroll = page.getByTestId('mobile-role-scroll')
       const expandAll = async (count) => {
         for (let attempt = 0; await rows.count() < count && attempt < 30; attempt++) {
           const previous = await rows.count()
-          await page.locator('.mobile-role-list-control__button').click()
+          await scroll.locator('.erp-mobile-list-continuation').getByRole('button', { name: /^再显示/u }).click()
           await page.waitForFunction((before) => document.querySelectorAll('[data-mobile-task-id]').length > before, previous)
         }
-        assert.equal(await rows.count(), count, '完整查询结果可跨页展开')
+        assert.equal(await rows.count(), count, '点击可续载完整筛选结果')
         assert.equal(new Set(await ids()).size, count, '追加没有重复任务')
       }
       const openFilters = async () => {
@@ -122,24 +133,64 @@ export function mobileTaskOverduePaginationScenario({ assert, outputDir }) {
       }
 
       await waitFirst(200000)
+      const firstMore = scroll.getByRole('button', { name: '再显示 12 条任务', exact: true })
+      const beforeScroll = requests.length
+      await firstMore.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(250)
+      assert.equal(requests.length, beforeScroll, '滚到底不请求下一批')
+      assert.equal(await rows.count(), 12, '滚到底保持首批记录')
+      assert.equal(await scroll.getByRole('button', { name: /^(上一页|下一页)$/u }).count(), 0)
+      await page.screenshot({ path: path.join(outputDir, 'mobile-task-show-next-12.png'), animations: 'disabled' })
+      await firstMore.click()
+      assert.deepEqual(await ids(), undated.slice(0, 24).map((task) => task.id), '缓存中有结果时，一次点击只再显示 12 条')
+      assert.equal(requests.length, beforeScroll, '已读到本地的任务无需再请求')
       assert.match(await taskOverdue.innerText(), /95/u, '超时总量来自服务端')
       await taskOverdue.click()
       await waitFirst(100000)
       assertOverdueQuery()
       assert(!(await page.locator('body').innerText()).includes('当前筛选下暂无任务'))
       assert.equal(await trigger.getAttribute('aria-label'), '筛选任务', '快捷项不重复计入额外条件')
+      await expandAll(50)
+      failNextOverdueBatch = true
+      const continuation = scroll.locator('.erp-mobile-list-continuation')
+      const more = continuation.getByRole('button', { name: /^再显示/u })
+      await more.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(250)
+      assert.equal(requests.filter((query) => query.due === 'overdue').length, 1, '滚到底且缓存已展示完时也不请求')
+      await more.click()
+      await continuation.getByText('继续加载失败', { exact: true }).waitFor()
+      assert.deepEqual(await ids(), overdue.slice(0, 50).map((task) => task.id), '续载失败保留原先 50 条')
+      const retry = continuation.getByRole('button', { name: '重试', exact: true })
+      await retry.scrollIntoViewIfNeeded()
+      const retryTop = await scroll.evaluate((node) => node.scrollTop)
+      await retry.click()
+      await page.waitForFunction(() => document.querySelectorAll('[data-mobile-task-id]').length === 62)
+      assert(Math.abs(await scroll.evaluate((node) => node.scrollTop) - retryTop) <= 1, '重试后保留阅读位置')
+      assert.deepEqual(await ids(), overdue.slice(0, 62).map((task) => task.id), '成功时只再显示一批')
       await expandAll(95)
       assert.deepEqual(await ids(), overdue.map((task) => task.id))
       const pages = requests.filter((query) => query.due === 'overdue')
-      assert.equal(pages.length, 2, '95 条超时按 50 条一批查询')
-      assert(pages[1].cursor && pages[1].due === 'overdue', '后续分页保留超时条件')
+      assert.equal(pages.length, 3, '首批、失败的下一批、同批重试各发一次')
+      assert(pages[1].cursor, '后续请求带游标')
+      assert.deepEqual(pages[2], pages[1], '重试续取同一查询和游标')
 
-      await rows.last().locator('.erp-task-card__open').click()
+      const openLast = rows.last().locator('.erp-task-card__open')
       const detail = page.getByTestId('mobile-task-detail-screen')
+      const back = page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回任务列表', exact: true })
+      await openLast.scrollIntoViewIfNeeded()
+      const savedTop = await scroll.evaluate((node) => node.scrollTop)
+      assert(savedTop > 0)
+      await openLast.click()
+      await detail.getByRole('heading', { name: overdue.at(-1).task_name, exact: true }).waitFor()
+      await back.click()
+      await openLast.waitFor()
+      await page.waitForFunction((top) => Math.abs(document.querySelector('[data-testid="mobile-role-scroll"]').scrollTop - top) <= 1, savedTop)
+      assert.equal(await rows.count(), 95, '返回保留已追加的记录')
+      await openLast.click()
       await detail.getByRole('heading', { name: overdue.at(-1).task_name, exact: true }).waitFor()
       await page.reload()
       await detail.getByRole('heading', { name: overdue.at(-1).task_name, exact: true }).waitFor()
-      await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回任务列表', exact: true }).click()
+      await back.click()
       await page.waitForFunction(() => document.querySelectorAll('[data-mobile-task-id]').length === 95)
       assert.equal(await taskOverdue.getAttribute('aria-pressed'), 'true')
       await page.reload()
@@ -167,7 +218,7 @@ export function mobileTaskOverduePaginationScenario({ assert, outputDir }) {
 
       await taskOverdue.click()
       await waitFirst(100000)
-      await page.getByTestId('mobile-role-nav-messages').click()
+      await openMobileTaskView(page, '风险')
       await waitFirst(200000)
       assert.equal(await riskAll.getAttribute('aria-pressed'), 'true', '风险页不继承任务页的超时条件')
       await riskOverdue.click()
@@ -180,10 +231,10 @@ export function mobileTaskOverduePaginationScenario({ assert, outputDir }) {
       await waitFirst(200000)
       assert.equal(latestQuery().due, 'noDue')
       assert.equal(await riskOverdue.getAttribute('aria-pressed'), 'false')
-      await page.getByTestId('mobile-role-nav-tasks').click()
+      await openMobileTaskView(page, '待办')
       await waitFirst(100000)
       assert.equal(await taskOverdue.getAttribute('aria-pressed'), 'true', '任务页保持自己的超时查询')
-      await page.getByTestId('mobile-role-nav-messages').click()
+      await openMobileTaskView(page, '风险')
       await waitFirst(200000)
       assert.equal(latestQuery().due, 'noDue', '返回风险页恢复其独立截止条件')
 
@@ -225,10 +276,10 @@ export function mobileTaskOverduePaginationScenario({ assert, outputDir }) {
       for (const width of [393, 320]) {
         await page.setViewportSize({ width, height: 852 })
         await assertWidth(`overdue-risk-${width}`)
-        await page.getByTestId('mobile-role-nav-tasks').click()
+        await openMobileTaskView(page, '待办')
         await waitFirst(100000)
         await assertWidth(`overdue-tasks-${width}`)
-        await page.getByTestId('mobile-role-nav-messages').click()
+        await openMobileTaskView(page, '风险')
         await waitFirst(100000)
       }
       assert(!(await ids()).includes(300000), '跨页查询保留岗位可见范围')

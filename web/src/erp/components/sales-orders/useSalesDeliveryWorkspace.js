@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
+import useAppendPages from '@/common/hooks/useAppendPages.js'
 import { PermissionCode } from '@/common/consts/permissions.generated.mjs'
 import { getSalesDeliveryProgress } from '../../api/salesDeliveryProgressApi.mjs'
 import useLatestRequestCoordinator from '../../hooks/useLatestRequestCoordinator.js'
@@ -7,7 +8,7 @@ import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 
 export const SALES_DELIVERY_PAGE_SIZE = 20
 
-export function useSalesDeliveryWorkspace(profile, show = true) {
+export function useSalesDeliveryWorkspace(profile, show = true, { continuous = false } = {}) {
   const enabled = Boolean(show && profile?.id &&
     hasActionPermission(profile, PermissionCode.SALES_ORDER_READ) &&
     hasActionPermission(profile, PermissionCode.SALES_ORDER_ITEM_READ))
@@ -16,8 +17,21 @@ export function useSalesDeliveryWorkspace(profile, show = true) {
   const [detail, setDetail] = useState(null)
   const frame = enabled && selection?.profile === profile ? selection : null
 
+  const mobileList = useAppendPages({
+    active: continuous && Boolean(frame),
+    queryKey: JSON.stringify([profile?.id, frame?.orderID]),
+    errorLabel: '查看交付进度',
+    loadPage: async ({ cursor = 0, signal }) => {
+      const data = await getSalesDeliveryProgress(frame.orderID, {
+        limit: SALES_DELIVERY_PAGE_SIZE,
+        offset: cursor,
+      }, { signal })
+      const next = cursor + data.lines.length
+      return { ...data, items: data.lines, nextCursor: next < data.total ? next : null }
+    },
+  })
   const loadProgress = useCallback(async () => {
-    if (!frame) return
+    if (continuous || !frame) return
     const request = begin('delivery-progress')
     setDetail({ frame, loading: true })
     try {
@@ -37,7 +51,7 @@ export function useSalesDeliveryWorkspace(profile, show = true) {
     } finally {
       request.finish()
     }
-  }, [begin, frame])
+  }, [begin, continuous, frame])
 
   useEffect(() => {
     loadProgress()
@@ -54,11 +68,15 @@ export function useSalesDeliveryWorkspace(profile, show = true) {
 
   return {
     enabled,
-frame,
-detailState: frame && detail?.frame === frame ? detail : null,
+    frame,
+    detailState: continuous ? {
+      data: frame && mobileList.page ? { ...mobileList.page, lines: mobileList.page.items } : null,
+      error: mobileList.error,
+    } : frame && detail?.frame === frame ? detail : null,
     openProgress,
-close,
-setPage,
-loadProgress,
+    close,
+    setPage,
+    loadProgress: continuous ? mobileList.reload : loadProgress,
+    mobileList: continuous ? mobileList : null,
   }
 }

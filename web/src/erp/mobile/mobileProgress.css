@@ -80,19 +80,7 @@
   flex-wrap: nowrap;
   gap: 6px;
 }
-.mobile-progress-range {
-  display: flex;
-  min-height: 32px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  color: var(--mobile-progress-muted);
-  font-size: var(--erp-font-caption);
-}
-.mobile-progress-range button {
-  min-height: 44px;
-  padding: 0 4px;
-}
+
 .mobile-progress-applied {
   margin: 0 0 10px;
   color: var(--mobile-progress-muted);
@@ -214,21 +202,6 @@
 }
 .mobile-progress-error .ant-btn {
   min-height: 44px;
-}
-.mobile-progress-continuation {
-  display: flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 0 16px 18px;
-  color: var(--mobile-progress-muted);
-  font-size: var(--erp-font-small);
-}
-.mobile-progress-continuation .erp-control-button {
-  min-height: 44px;
-  border-radius: 10px;
-  padding-inline: 14px;
 }
 .erp-progress-drawer--mobile .ant-drawer-header {
   padding: 0;

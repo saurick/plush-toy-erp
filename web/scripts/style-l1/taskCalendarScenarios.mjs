@@ -1,5 +1,5 @@
-import { cancelMobileListSearch, mobileSearchPage, openMobileListSearch } from './mobileListSearchActions.mjs'
 import { createHash } from 'node:crypto'
+import { cancelMobileListSearch, mobileSearchPage, openMobileListSearch } from './mobileListSearchActions.mjs'
 import { mobileTaskListOptionsScenario } from './mobileTaskListOptionsScenario.mjs'
 import { createDashboardTaskScenarios } from './dashboardTaskScenarios.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
@@ -580,16 +580,15 @@ revision,
         await calendar.getByText('下月跟进', { exact: true }).waitFor()
         await calendar.getByRole('button', { name: '今天', exact: true }).click()
         await calendar.locator(`button[data-date="${today}"]`).getByText('65 项', { exact: true }).waitFor()
+        const loadNext = () => calendar.getByRole('button', { name: mobile ? /^再显示/u : /^继续加载/u }).click()
         duplicateNext = true
-        await calendar.locator('.workflow-task-calendar__tail').scrollIntoViewIfNeeded()
-        if (!mobile) await calendar.getByRole('button', { name: /继续加载/ }).click()
+        await loadNext()
         await calendar.getByRole('alert').waitFor()
         assert.equal(await calendar.locator('.workflow-task-calendar__task').count(), 30, 'changed pagination stops instead of repeatedly appending duplicates')
-        await calendar.getByRole('button', { name: '重新加载', exact: true }).click()
+        await calendar.getByRole('button', { name: mobile ? '重试' : '重新加载', exact: true }).click()
         await calendar.getByRole('alert').waitFor({ state: 'hidden' })
         tasks[0].task_status_key = 'done'
-        await calendar.locator('.workflow-task-calendar__tail').scrollIntoViewIfNeeded()
-        if (!mobile) await calendar.getByRole('button', { name: /继续加载/ }).click()
+        await loadNext()
         await calendar.locator(`button[data-date="${today}"]`).getByText('64 项', { exact: true }).waitFor()
         assert.equal(await calendar.locator('.workflow-task-calendar__task').count(), 30, 'a changed live result set replaces the first page')
         await calendar.getByText('日历跟进 31', { exact: true }).waitFor()
@@ -598,8 +597,7 @@ revision,
         await calendar.locator(`button[data-date="${today}"]`).getByText('65 项', { exact: true }).waitFor()
         while (await calendar.locator('.workflow-task-calendar__task').count() < 65) {
           const before = await calendar.locator('.workflow-task-calendar__task').count()
-          await calendar.locator('.workflow-task-calendar__tail').scrollIntoViewIfNeeded()
-          if (!mobile) await calendar.getByRole('button', { name: /继续加载/ }).click()
+          await loadNext()
           await page.waitForFunction((minimum) => document.querySelectorAll('.workflow-task-calendar__task').length > minimum, before)
         }
         assert.equal(new Set(await calendar.locator('.workflow-task-calendar__task').evaluateAll((nodes) => nodes.map((node) => node.dataset.taskId))).size, 65)

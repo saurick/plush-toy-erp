@@ -142,7 +142,8 @@ affected_orders: 0,
   t.after(async () => { await act(async () => root.unmount()); container.remove(); JsonRpc.prototype.call = original; dom.restore() })
   await act(async () => root.render(createElement(Panel, {
     compact: true,
-profile: { id: 1 },
+    continuous: true,
+    profile: { id: 1 },
     renderRefreshControl: ({ onRefresh }) => { refresh = onRefresh; return null },
   })))
   const count = () => container.querySelectorAll('.workflow-exceptions__item').length
@@ -177,7 +178,8 @@ profile: { id: 1 },
   assert.doesNotMatch(container.textContent, /已保留上次结果/u)
   await act(async () => refresh({ append: true }))
   assert.equal(count(), 45)
-  assert.match(container.textContent, /已显示全部 45 条/u)
+  assert.match(container.textContent, /已显示 45 \/ 共 45 条/u)
+  assert.match(container.textContent, /已全部显示/u)
   mode = 'pending'
   await act(async () => { pending = refresh() })
   const stale = calls.at(-1)

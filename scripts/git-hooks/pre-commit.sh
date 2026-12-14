@@ -137,17 +137,21 @@ if [[ "$RUN_DEV_PAGE_GOVERNANCE" -eq 1 ]]; then
   node "$INDEX_ROOT/scripts/qa/lib/node-test-process.mjs" --timeout-ms 120000 -- --test "$INDEX_ROOT/scripts/qa/dev-page-governance.test.mjs"
 fi
 
-if [[ "${#WEB_TARGETS[@]}" -gt 0 ]]; then
-  echo "[pre-commit] 检查暂存前端代码与测试（零 warning）"
-  if [[ ! -f "$ROOT_DIR/web/node_modules/eslint/bin/eslint.js" ]]; then
-    echo "[pre-commit] 缺少前端依赖，请先执行 pnpm --dir web install --frozen-lockfile" >&2
-    exit 1
-  fi
+MOBILE_LONG_LIST_SCENARIOS="$(node scripts/qa/mobile-long-list-scenarios.mjs "${STAGED_FILES[@]}")"
+if [[ "${#WEB_TARGETS[@]}" -gt 0 || -n "$MOBILE_LONG_LIST_SCENARIOS" ]]; then
   if [[ -e "$INDEX_ROOT/web/node_modules" || -L "$INDEX_ROOT/web/node_modules" ]]; then
     echo "[pre-commit] 前端依赖必须来自工作区安装，不能进入暂存快照" >&2
     exit 1
   fi
   ln -s "$ROOT_DIR/web/node_modules" "$INDEX_ROOT/web/node_modules"
+fi
+
+if [[ "${#WEB_TARGETS[@]}" -gt 0 ]]; then
+  echo "[pre-commit] 检查暂存前端代码与测试（零 warning）"
+  if [[ ! -f "$INDEX_ROOT/web/node_modules/eslint/bin/eslint.js" ]]; then
+    echo "[pre-commit] 缺少前端依赖，请先执行 pnpm --dir web install --frozen-lockfile" >&2
+    exit 1
+  fi
   (
     cd "$INDEX_ROOT/web"
     node node_modules/eslint/bin/eslint.js --max-warnings=0 "${WEB_TARGETS[@]}"
@@ -177,6 +181,25 @@ fi
 if [[ "${#YAML_TARGETS[@]}" -gt 0 ]]; then
   echo "[pre-commit] 检查暂存 YAML"
   YAMLLINT_STRICT=1 bash "$INDEX_ROOT/scripts/qa/yamllint.sh" "${YAML_TARGETS[@]}"
+fi
+
+if [[ -n "$MOBILE_LONG_LIST_SCENARIOS" ]]; then
+  echo "[pre-commit] 浏览器检查暂存手机长列表 $MOBILE_LONG_LIST_SCENARIOS"
+  if [[ ! -f "$INDEX_ROOT/web/node_modules/playwright/cli.js" ]]; then
+    echo "[pre-commit] 缺少前端依赖，请先执行 pnpm --dir web install --frozen-lockfile" >&2
+    exit 1
+  fi
+  (
+    port="$(node scripts/dev-ports.mjs --find-free-aux-port)"
+    cd "$INDEX_ROOT/web"
+    # Always exercise the indexed app with browser fixtures and a private Vite port.
+    STYLE_L1_BASE_URL='' STYLE_L1_START_AT='' HEADED=0 STYLE_L1_BROWSER=chromium \
+      STYLE_L1_SCENARIO_MAX_ATTEMPTS=1 STYLE_L1_CONTINUE_ON_FAILURE=0 \
+      STYLE_L1_PORT="$port" STYLE_L1_SCENARIOS="$MOBILE_LONG_LIST_SCENARIOS" \
+      STYLE_L1_OUTPUT_DIR="$INDEX_ROOT/output/playwright/mobile-long-lists" \
+      API_ORIGIN=http://127.0.0.1:1 ERP_DEV_RUNTIME_CHECKS=0 ERP_DEV_RECOVERY_MODE='' \
+      node scripts/styleL1.mjs
+  )
 fi
 
 echo "[pre-commit] 完成（check-only，未修改或重新暂存文件）"

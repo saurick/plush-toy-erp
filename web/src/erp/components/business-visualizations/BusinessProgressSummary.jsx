@@ -233,6 +233,7 @@ export default function BusinessProgressSummary({
   const delivery = progressDelivery(row)
   return (
     <div className={`erp-progress-overview${orderFocus ? ' erp-progress-overview--order' : ''}`}>
+      {orderFocus?.tracking}
       {orderFocus && (
         <OrderConcerns access={access} tasks={sections.tasks || []} />
       )}

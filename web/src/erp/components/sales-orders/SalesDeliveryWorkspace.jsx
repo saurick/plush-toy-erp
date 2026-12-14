@@ -1,9 +1,9 @@
-import React from 'react'
+import React, { useCallback, useRef } from 'react'
 import { Alert, Button, Space, Spin, Tag } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Drawer from '@/common/components/drawer/AppDrawer'
-import Pagination from '@/common/components/pagination/AppPagination'
+import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import AppTable from '@/common/components/table/AppTable'
 import { getWorkflowTaskOwnerRoleLabel } from '../../utils/workflowTaskBoard.mjs'
 import { progressStatusLabel } from '../../utils/businessProgress.mjs'
@@ -34,11 +34,15 @@ function DeliveryMilestone({ milestone }) {
   )
 }
 
-function MobileDeliveryLines({ data, pagination }) {
+function MobileDeliveryLines({ data, mobileList, active }) {
+  const scrollRef = useRef(null)
+  const setList = useCallback((node) => {
+    scrollRef.current = node?.closest('.ant-drawer-body')
+  }, [])
   if (!data.lines.length) return <Empty description="没有可查看的交付明细" />
   return (
     <>
-      <ul className="erp-sales-delivery-list" aria-label="本单产品交付明细">
+      <ul ref={setList} className="erp-sales-delivery-list" aria-label="本单产品交付明细">
         {data.lines.map((row) => (
           <li key={row.id} className="erp-sales-delivery-list-item erp-sales-delivery-item-copy">
             <ProgressLineProduct row={row} />
@@ -49,7 +53,18 @@ function MobileDeliveryLines({ data, pagination }) {
           </li>
         ))}
       </ul>
-      {data.total > SALES_DELIVERY_PAGE_SIZE && <Pagination {...pagination} simple />}
+      <MobileListContinuation
+        scrollRef={scrollRef}
+        active={active}
+        waiting={mobileList.loading}
+        loading={mobileList.appending}
+        error={mobileList.appendError}
+        hasMore={mobileList.page?.nextCursor != null}
+        loaded={data.lines.length}
+        total={data.total}
+        batchSize={SALES_DELIVERY_PAGE_SIZE}
+        onMore={mobileList.loadMore}
+      />
     </>
   )
 }
@@ -88,7 +103,7 @@ function DeliveryProgress({ data, workspace, mobile }) {
           ? <DeliveryMilestone milestone={data.current} />
           : <span>{data.tasks_available ? '暂无可见待办' : '当前账号无流程查看权限'}</span>}
       </section>
-      {mobile ? <MobileDeliveryLines data={data} pagination={pagination} /> : <AppTable
+      {mobile ? <MobileDeliveryLines data={data} mobileList={workspace.mobileList} active={Boolean(workspace.frame)} /> : <AppTable
         size="small"
         rowKey="id"
         columns={columns}
@@ -116,7 +131,7 @@ export default function SalesDeliveryWorkspace({ workspace, onOpenDashboard, onM
   const { frame } = workspace
   const content = workspace.detailState
   const body = content?.error
-    ? <Alert type="error" showIcon message={content.error} />
+    ? <Alert type="error" showIcon message={content.error} action={<Button onClick={workspace.loadProgress}>重试</Button>} />
     : !content?.data ? <div className="erp-sales-delivery-loading"><Spin /> 正在读取</div>
       : <DeliveryProgress data={content.data} workspace={workspace} mobile={mobile} />
   if (mobile) {

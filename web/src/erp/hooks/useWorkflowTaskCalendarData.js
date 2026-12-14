@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { isReadAccessDenied } from '@/common/consts/errorCodes'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
@@ -25,10 +26,12 @@ export default function useWorkflowTaskCalendarData({ state, query, scopeKey, re
   const monthCalendar = page?.monthKey === monthKey ? page.calendar : null
   const loading = requestState?.key !== queryKey || requestState.loading
   const error = requestState?.key === queryKey ? requestState.error : ''
+  const appendError = requestState?.key === queryKey ? requestState.appendError : ''
   const items = current?.items || []
   const hasMore = Boolean(calendar && items.length < calendar.total)
 
   const load = async (append = false, { showRefreshFeedback = false } = {}) => {
+    if (append && requestRef.current) return
     requestRef.current?.abort()
     const controller = new AbortController()
     requestRef.current = controller
@@ -76,7 +79,14 @@ export default function useWorkflowTaskCalendarData({ state, query, scopeKey, re
             ? '待办日历刷新失败，请重试'
             : '待办日历加载失败，请重试'
         )
-        setRequestState({ key: queryKey, loading: false, error: errorMessage })
+        const accessLost = isReadAccessDenied(err)
+        if (accessLost) setPage(null)
+        setRequestState({
+          key: queryKey,
+          loading: false,
+          error: append && !accessLost ? '' : errorMessage,
+          appendError: append && !accessLost ? errorMessage : '',
+        })
         if (showRefreshFeedback) {
           message.error({
             key: 'workflow-task-calendar-refresh',
@@ -119,6 +129,7 @@ export default function useWorkflowTaskCalendarData({ state, query, scopeKey, re
     loading,
     appending: loading && requestState?.key === queryKey && requestState.append,
     error,
+    appendError,
     load,
     handleRefresh,
   }

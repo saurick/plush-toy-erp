@@ -64,6 +64,21 @@ const task = {
 }
 const profile = { id: 7, permissions: ['workflow.task.read'] }
 
+test('denied older-page request replaces stale event records and restarts from the first batch', async (t) => {
+  const app = await mount(t)
+  await app.render({ task, profile })
+  const current = app.pending.find((call) => call.scope === 'task')
+  await app.flush(() => current.resolve({ items: [{ id: 9 }, { id: 8 }], truncated: true }))
+  await app.flush(() => app.current.loadOlder())
+  assert.equal(app.pending.at(-1).beforeEventId, 8)
+  await app.flush(() => app.pending.at(-1).reject({ httpStatus: 403 }))
+  assert.deepEqual(app.current.task.items, [])
+  assert.equal(app.current.task.status, 'error')
+  assert.equal(app.current.task.truncated, false)
+  await app.flush(() => app.current.retry())
+  assert.equal(app.pending.at(-1).beforeEventId, 0)
+})
+
 test('task and flow reads fail independently; filters reuse their page and pagination preserves records on failure', async (t) => {
   const app = await mount(t)
   await app.render({ task, profile })

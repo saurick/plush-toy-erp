@@ -1,6 +1,7 @@
 import React from 'react'
 import { HistoryOutlined } from '@ant-design/icons'
 import { Button, Popover } from 'antd'
+import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import { buildWorkflowTaskEventTrailModel } from '../../utils/workflowTaskEventPresentation.mjs'
@@ -182,7 +183,16 @@ export default function WorkflowTaskEventTrail({
       ) : items.length > 0 ? (
         <>
           <WorkflowTaskEventEntries items={items} variant={variant} label={title} showSource={showScope && records.scope === 'flow'} />
-          {page.truncated ? (
+          {variant === 'mobile' && records ? (
+            <MobileListContinuation
+              hasMore={page.truncated}
+              loading={page.loadingMore}
+              error={page.pageError ? '更早记录读取失败，已加载记录仍保留。' : ''}
+              loaded={items.length}
+              showCount={false}
+              onMore={records.loadOlder}
+            />
+          ) : page.truncated ? (
             <p
               className="workflow-task-event-trail__state"
               data-testid="workflow-task-event-trail-truncated"

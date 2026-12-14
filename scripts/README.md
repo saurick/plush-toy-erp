@@ -117,7 +117,7 @@ GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff --stat
 
 | Hook | 脚本与职责 |
 | --- | --- |
-| pre-commit | 核对提交互斥与候选；`git-hooks/pre-commit.sh` 只读 staged 快照，识别文件类型变化和重命名两端，执行 db-guard，并对改动的前端代码与测试执行零 warning ESLint；不生成、不 apply、不重新暂存 |
+| pre-commit | 核对提交互斥与候选。`git-hooks/pre-commit.sh` 从暂存快照核对 DB 合同、前端零 warning ESLint 和[命中的手机长列表浏览器回归](qa/README.md#mobile-long-list-commit-check)，识别文件类型变化和重命名两端。全程检查，不生成、不 apply、不重新暂存。 |
 | commit-msg | 先后核对提交互斥与候选；`git-hooks/commit-msg.sh` 校验项目提交格式 |
 | pre-push | `git-hooks/pre-push.sh`，核对真实 push 范围、签名回执、TTL 与最新 secrets；不现场回退到 full |
 

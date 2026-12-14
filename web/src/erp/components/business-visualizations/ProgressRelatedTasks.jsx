@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Space, Spin, Tag } from 'antd'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
+import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
+import { isReadAccessDenied } from '@/common/consts/errorCodes'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { listBusinessProgressTasks } from '../../api/businessProgressApi.mjs'
 import { SelectFilter } from '../business-list/BusinessListLayout.jsx'
@@ -18,12 +20,12 @@ const statusOptions = [
 ]
 const initialQuery = { status: 'all', role: '', size: 20, page: 1 }
 
-export default function ProgressRelatedTasks({ detail, source = detail?.row, mobile, saved, scrollRef, pendingFocus, onRemember, onOpen, refreshKey }) {
+export default function ProgressRelatedTasks({ detail, source = detail?.row, mobile, active = true, visible = true, saved, scrollRef, pendingFocus, onRemember, onOpen, refreshKey }) {
   const [query, setQuery] = useState(() => ({ ...initialQuery, ...saved }))
   const [result, setResult] = useState(null)
   const [retry, setRetry] = useState(0)
-  const tail = useRef(null)
   const cache = useRef(null)
+  const deniedPreview = useRef(null)
   const { view, id } = source
   const { status, role, size, page } = query
   const group = JSON.stringify([view, id, status, role, size])
@@ -31,7 +33,8 @@ export default function ProgressRelatedTasks({ detail, source = detail?.row, mob
   const firstPage = detail ? { rows: detail.sections.tasks, total: detail.task_total } : null
   const previewRoles = new Set((firstPage?.rows || []).map((record) => record.role))
   const roles = !detail || detail.has_more.tasks ? TASK_BOARD_ROLE_OPTIONS : TASK_BOARD_ROLE_OPTIONS.filter((item) => previewRoles.has(item.value))
-  const local = Boolean(detail) && initial && page === 1
+  const canReusePreview = Boolean(detail) && deniedPreview.current !== detail
+  const local = canReusePreview && initial && page === 1
   const current = result && result.detail === detail && result.group === group ? result : null
   const shown = local ? firstPage : (mobile || current?.page === page ? current : null)
   const busy = !local && (!current || current.page !== page) && !current?.error
@@ -44,19 +47,20 @@ export default function ProgressRelatedTasks({ detail, source = detail?.row, mob
   const restoreTop = useRef(saved?.scrollTop)
   useLayoutEffect(() => {
     const list = scrollRef.current
-    if (busy || !shown || !list) return
+    if (!active || busy || !shown || !list) return
     if (restoreTop.current != null) {
       list.scrollTop = restoreTop.current
       restoreTop.current = null
     }
     if (pendingFocus?.current) {
-      const trigger = list.querySelector(`[data-progress-task-id="${pendingFocus.current}"]`) || list
-      trigger.focus({ preventScroll: true })
-      pendingFocus.current = null
+      const trigger = list.querySelector(`[data-progress-task-id="${pendingFocus.current}"]`)
+      trigger?.focus({ preventScroll: true })
+      if (trigger === document.activeElement) pendingFocus.current = null
     }
-  }, [busy, shown, scrollRef, pendingFocus])
+  }, [active, busy, shown, scrollRef, pendingFocus])
 
   useEffect(() => {
+    if (!active) return undefined
     if (local) {
       cache.current = null
       return undefined
@@ -64,7 +68,9 @@ export default function ProgressRelatedTasks({ detail, source = detail?.row, mob
     const controller = new AbortController()
     const previous = cache.current
     let loaded = mobile && previous && previous.detail === detail && previous.group === group && previous.page <= page ? previous : null
-    if (mobile && !loaded && initial && detail) loaded = { detail, group, page: 1, rows: detail.sections.tasks, total: detail.task_total }
+    if (mobile && !loaded && initial && detail && deniedPreview.current !== detail) {
+      loaded = { detail, group, page: 1, rows: detail.sections.tasks, total: detail.task_total }
+    }
     const load = async () => {
       setResult(loaded ? { ...loaded, error: '' } : null)
       try {
@@ -92,24 +98,21 @@ export default function ProgressRelatedTasks({ detail, source = detail?.row, mob
           }
         }
       } catch (error) {
-        if (!controller.signal.aborted) setResult({ ...loaded, detail, group, error: getActionErrorMessage(error, '读取本单关联任务') })
+        if (controller.signal.aborted) return
+        if (mobile && isReadAccessDenied(error)) {
+          cache.current = null
+          deniedPreview.current = detail
+          loaded = null
+        }
+        setResult({ ...loaded, detail, group, error: getActionErrorMessage(error, '读取本单关联任务') })
       }
     }
     load()
     return () => controller.abort()
-  }, [detail, group, id, initial, local, mobile, page, retry, role, size, status, view, refreshKey])
+  }, [active, detail, group, id, initial, local, mobile, page, retry, role, size, status, view, refreshKey])
 
-  const more = mobile && shown && page * size < shown.total
-  const append = useRef(null)
-  append.current = () => change({ page: page + 1 })
-  useEffect(() => {
-    if (!more || busy || current?.error || !tail.current) return undefined
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) append.current()
-    }, { root: scrollRef.current, rootMargin: '0px 0px 100px' })
-    observer.observe(tail.current)
-    return () => observer.disconnect()
-  }, [more, busy, current?.error, page, scrollRef])
+  const more = mobile && shown && (shown.page || 1) * size < shown.total
+  if (!visible) return null
   return (
     <>
       <Space wrap>
@@ -126,7 +129,7 @@ export default function ProgressRelatedTasks({ detail, source = detail?.row, mob
         )}
       </Space>
       {detail && <p className="erp-progress-hint">仅显示当前账号可见的关联任务。任务完成不代表已经生产、入库或出货。</p>}
-      {current?.error && !local && <Alert type="error" showIcon message={current.error} action={<Button onClick={() => setRetry((n) => n + 1)}>重新读取</Button>} />}
+      {current?.error && !local && (!mobile || !shown?.rows?.length) && <Alert type="error" showIcon message={current.error} action={<Button onClick={() => setRetry((n) => n + 1)}>重新读取</Button>} />}
       {shown?.rows?.map((record) => (
         <article className="erp-progress-record" key={record.id}>
           <div className="erp-progress-record-main">
@@ -156,9 +159,21 @@ export default function ProgressRelatedTasks({ detail, source = detail?.row, mob
           </div>
         </article>
       ))}
-      {busy && <Spin aria-label="正在读取本单任务" />}
+      {busy && (!mobile || !shown?.rows?.length) && <Spin aria-label="正在读取本单任务" />}
       {shown?.total === 0 && !busy && <Empty description="暂无可见记录" />}
-      {mobile ? more && <div ref={tail}><Button onClick={() => append.current()} disabled={busy || Boolean(current?.error)}>继续查看本单任务</Button></div> :
+      {mobile ? shown?.rows?.length > 0 && <MobileListContinuation
+        active={active}
+        scrollRef={scrollRef}
+        hasMore={more}
+        loading={busy}
+        error={current?.error}
+        loaded={shown.rows.length}
+        total={shown.total}
+        batchSize={size}
+        unit="条任务"
+        onMore={() => change({ page: page + 1 })}
+        onRetry={() => setRetry((n) => n + 1)}
+      /> :
         shown?.total > 0 && <WorkflowTaskPagination
           current={page}
           pageSize={size}

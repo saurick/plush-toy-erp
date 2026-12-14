@@ -1,3 +1,4 @@
+import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { WORKFLOW_TASK_BOARD_LANE_KEYS } from '../../src/erp/utils/workflowTaskBoardContract.mjs'
 
@@ -313,7 +314,10 @@ function createFocusedExceptionScenarios({
       'production.fact.read',
       'mobile.production.access',
     ]
+    const checkContinuation = mobile && !dark
     let views = []
+    let orderOffsets = []
+    let failNextBatch
     return {
       name: `task-exception-focus-${mobile ? (dark ? 'mobile-dark' : 'mobile') : 'desktop'}`,
       path: mobile ? '/m/production/tasks' : '/erp/task-board',
@@ -348,11 +352,24 @@ function createFocusedExceptionScenarios({
       workflowTaskFixtures: [task],
       beforeNavigate: async (page) => {
         views = []
+        orderOffsets = []
+        failNextBatch = checkContinuation
         await page.route('**/rpc/workflow', async (route) => {
           const { id, method, params = {} } = route.request().postDataJSON()
           if (method !== 'get_task_handling_chain') return route.fallback()
           views.push(params.view)
           assert.ok(['task', 'order'].includes(params.view))
+          const pagedOrder = checkContinuation && params.view === 'order'
+          const offset = params.offset || 0
+          if (pagedOrder) {
+            orderOffsets.push(offset)
+            if (offset > 0 && failNextBatch) {
+              failNextBatch = false
+              return route.fulfill({ json: {
+                jsonrpc: '2.0', id, result: { code: RpcErrorCode.INTERNAL, message: '模拟相关工作续读失败' },
+              } })
+            }
+          }
           const items = [
             { ...task, exception_id: 0 },
             {
@@ -389,6 +406,23 @@ function createFocusedExceptionScenarios({
                 discovery: { stage_key: 'purchasing' },
               }))
             ) }
+          if (pagedOrder) {
+            items.push(...Array.from({ length: 32 }, (_, index) => ({
+              ...task,
+              id: 99200 + index,
+              task_name: `历史单据任务 ${index + 1}`,
+              task_status_key: 'done',
+            })), {
+              ...task,
+              id: 99300,
+              task_name: '追加的受阻任务',
+              source_type: 'purchase_order',
+              task_group: 'purchase_order',
+              exception_id: 0,
+              discovery: { stage_key: 'purchasing' },
+              task_status_key: 'blocked',
+            })
+          }
           return route.fulfill({
             json: {
               jsonrpc: '2.0',
@@ -396,7 +430,11 @@ function createFocusedExceptionScenarios({
               result: {
                 code: 0,
                 message: '',
-                data: { items, truncated: false, ...(params.view === 'order' ? workflowOrderScopeFixture() : {}) },
+                data: {
+                  items: pagedOrder ? items.slice(offset, offset + 100) : items,
+                  truncated: pagedOrder && offset + 100 < items.length,
+                  ...(params.view === 'order' ? workflowOrderScopeFixture() : {}),
+                },
               },
             },
           })
@@ -413,6 +451,19 @@ function createFocusedExceptionScenarios({
         await parallelHeader.getByText('受阻 65', { exact: true }).waitFor()
         assert.equal(await parallelHeader.getAttribute('aria-expanded'), 'false')
         assert.equal(await chain.locator('[data-task-row]').count(), 1)
+        if (checkContinuation) {
+          const continuation = chain.getByRole('region', { name: '单据任务续读', exact: true })
+          const more = continuation.getByRole('button', { name: '再显示更多', exact: true })
+          await more.scrollIntoViewIfNeeded()
+          assert.deepEqual(orderOffsets, [0])
+          await more.click()
+          await continuation.getByRole('alert').getByText('继续加载失败', { exact: true }).waitFor()
+          assert.equal(await chain.locator('[data-task-row]').count(), 1)
+          assert.deepEqual(orderOffsets, [0, 100])
+          await continuation.getByRole('button', { name: '重试', exact: true }).click()
+          await continuation.waitFor({ state: 'hidden' })
+          assert.deepEqual(orderOffsets, [0, 100, 100])
+        }
         await locate.click()
         await page.waitForFunction((id) => Number(document.activeElement?.dataset.progressCurrent) === id, task.id)
         const branch = chain.locator('[data-group-key^="exception-"][data-current]')

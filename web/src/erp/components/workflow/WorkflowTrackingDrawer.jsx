@@ -5,6 +5,8 @@ import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
+import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
+import { isReadAccessDenied } from '@/common/consts/errorCodes'
 import { ProcessResolution, ProcessStatus } from '@/common/consts/statuses.generated.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { getWorkflowTask, getWorkflowTracking } from '../../api/workflowApi.mjs'
@@ -23,11 +25,11 @@ import { getWorkflowTaskIdentity } from '../../utils/workflowTaskIdentity.mjs'
 import { isWorkflowApprovalTask } from '../../utils/workflowTaskActionContract.mjs'
 import './workflowTracking.css'
 
-function TrackingExceptions({ trackingRef, onOpenTask, refreshKey }) {
+function TrackingExceptions({ trackingRef, onOpenTask, refreshKey, mobile, active }) {
   return (
     <section className="erp-workflow-tracking-exceptions">
       <h3>本流程异常跟踪</h3>
-      <WorkflowExceptionPanel trackingRef={trackingRef} onOpenTask={onOpenTask} compact refreshKey={refreshKey} />
+      <WorkflowExceptionPanel trackingRef={trackingRef} onOpenTask={onOpenTask} compact continuous={mobile} active={active} refreshKey={refreshKey} />
     </section>
   )
 }
@@ -153,8 +155,10 @@ export function WorkflowTaskSourceProcess({ process }) {
   )
 }
 
-function WorkflowTrackingView({ trackingRef, onClose, onOpenTask, onAfterClose, refreshKey = '', closeLabel = '返回列表', open = Boolean(trackingRef), overview = null, overviewFooter = null, navigation = null, preferredTaskID, sourceAction, pane = false, embedded = false, paneID, suspended = false, journeyStep, onJourneyStepChange, detailReturnScroll }) {
+function WorkflowTrackingView({ trackingRef, mobile = false, expectedOrderID, onClose, onOpenTask, onAfterClose, refreshKey = '', closeLabel = '返回列表', open = Boolean(trackingRef), overview = null, overviewFooter = null, navigation = null, preferredTaskID, sourceAction, pane = false, embedded = false, paneID, suspended = false, journeyStep, onJourneyStepChange, detailReturnScroll }) {
   const [result, setResult] = useState(null)
+  const latestResult = useRef(null)
+  latestResult.current = result
   const [reload, setReload] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
   const [moreError, setMoreError] = useState(false)
@@ -189,12 +193,19 @@ function WorkflowTrackingView({ trackingRef, onClose, onOpenTask, onAfterClose, 
       return undefined
     }
     const controller = new AbortController()
-    setMoreError(false)
     setLoadingMore(false)
-    getWorkflowTracking({ kind, id }, { signal: controller.signal }).then(
-      (data) => { if (!controller.signal.aborted) setResult({ key, data }) },
-      () => { if (!controller.signal.aborted) setResult({ key, error: true }) }
-    )
+    // A task may cover the mobile drawer. Keep the same flow and its loaded history underneath.
+    if (!mobile || latestResult.current?.key !== key || !latestResult.current.data) {
+      setMoreError(false)
+      getWorkflowTracking({ kind, id }, { signal: controller.signal }).then(
+        (data) => {
+          if (controller.signal.aborted) return
+          const matches = !expectedOrderID || (data.summary.source_type === 'sales_order' && data.summary.source_id === expectedOrderID)
+          setResult(matches ? { key, data } : { key, error: true })
+        },
+        (error) => { if (!controller.signal.aborted) setResult({ key, error: true, denied: mobile && isReadAccessDenied(error) }) }
+      )
+    }
     return () => {
       controller.abort()
       appendRequest.current?.abort()
@@ -203,7 +214,7 @@ function WorkflowTrackingView({ trackingRef, onClose, onOpenTask, onAfterClose, 
       taskRequest.current = null
       focusHistoryAfterAppend.current = false
     }
-  }, [kind, id, key, suspended])
+  }, [kind, id, key, suspended, expectedOrderID, mobile])
   const current = result?.key === key ? result : null
   const data = current?.data
   useLayoutEffect(() => {
@@ -247,14 +258,21 @@ function WorkflowTrackingView({ trackingRef, onClose, onOpenTask, onAfterClose, 
       const older = await getWorkflowTracking({ kind, id, before_event_id: data.next_event_id }, { signal: controller.signal })
       if (!controller.signal.aborted) {
         // The final page removes its button, so keep focus inside the drawer.
-        focusHistoryAfterAppend.current = !older.events_truncated
+        focusHistoryAfterAppend.current = !mobile && !older.events_truncated
         setResult((previous) => previous?.key === key ? {
           key,
-          data: { ...older, events: [...previous.data.events, ...older.events] },
+          data: {
+            ...older,
+            events: [...new Map([...previous.data.events, ...older.events].map((event) => [event.id, event])).values()],
+            events_truncated: older.events_truncated && Boolean(older.events.length) && older.next_event_id !== data.next_event_id,
+          },
         } : previous)
       }
-    } catch {
-      if (!controller.signal.aborted) setMoreError(true)
+    } catch (error) {
+      if (controller.signal.aborted) return
+      const denied = mobile && isReadAccessDenied(error)
+      if (denied) setResult({ key, error: true, denied: true })
+      else setMoreError(true)
     } finally {
       if (appendRequest.current === controller) appendRequest.current = null
       if (!controller.signal.aborted) setLoadingMore(false)
@@ -350,7 +368,7 @@ function WorkflowTrackingView({ trackingRef, onClose, onOpenTask, onAfterClose, 
               <span className="erp-workflow-tracking-meta"><BusinessHelpLabel label={`发起于 ${formatWorkflowTaskEventTime(summary.started_at).replace(/:\d{2}$/u, '')}`} description={`精确发起时间：${formatWorkflowTaskEventTime(summary.started_at)}`} /></span>
             </div>
             <TrackingAssociation summary={summary} />
-            {kind !== MATERIAL_REVIEW_TRACKING_KIND ? <TrackingExceptions key={`${kind}:${id}:${refreshKey}`} trackingRef={{ kind, id }} onOpenTask={onOpenTask} refreshKey={reload} /> : null}
+            {kind !== MATERIAL_REVIEW_TRACKING_KIND ? <TrackingExceptions key={`${kind}:${id}:${refreshKey}`} trackingRef={{ kind, id }} onOpenTask={onOpenTask} refreshKey={reload} mobile={mobile} active={open && !suspended} /> : null}
           </section>
           <section className="erp-workflow-tracking-history" aria-label="整条流程处理记录">
             <h3 ref={historyHeading} tabIndex={-1} className="erp-workflow-tracking-history-heading">
@@ -358,8 +376,22 @@ function WorkflowTrackingView({ trackingRef, onClose, onOpenTask, onAfterClose, 
               <span>{eventItems.length ? `${data.events_truncated ? '最近 ' : ''}${eventItems.length} 条` : '暂无记录'}</span>
             </h3>
             {eventItems.length ? <Timeline items={eventItems} /> : <Empty description={isFlowTracking(summary) ? '暂无人工任务处理记录' : '暂无处理记录'} />}
-            {moreError ? <p role="alert">更早记录读取失败，已加载记录仍保留。</p> : null}
-            {data.events_truncated ? <Space><Button onClick={loadMore} loading={loadingMore} aria-label={moreError ? '重新读取更早记录' : '加载更早记录'}>{moreError ? '重新读取更早记录' : '加载更早记录'}</Button></Space> : null}
+            {mobile ? (
+              <MobileListContinuation
+                active={open && !suspended}
+                loaded={eventItems.length}
+                showCount={false}
+                hasMore={Boolean(data.events_truncated)}
+                loading={loadingMore}
+                error={moreError ? '更早记录读取失败，已加载记录仍保留。' : ''}
+                onMore={loadMore}
+              />
+            ) : (
+              <>
+                {moreError ? <p role="alert">更早记录读取失败，已加载记录仍保留。</p> : null}
+                {data.events_truncated ? <Space><Button onClick={loadMore} loading={loadingMore} aria-label={moreError ? '重新读取更早记录' : '加载更早记录'}>{moreError ? '重新读取更早记录' : '加载更早记录'}</Button></Space> : null}
+              </>
+            )}
           </section>
         </div>
   )

@@ -10,15 +10,10 @@ import { Alert, Button, Spin } from 'antd'
 import { RightOutlined } from '@ant-design/icons'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
-import { getActionErrorMessage } from '@/common/utils/errorMessage'
-import {
-  isAuthFailureCode,
-  isAdminSessionUnavailableCode,
-  RpcErrorCode,
-} from '@/common/consts/errorCodes'
+import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
+import useAppendPages from '@/common/hooks/useAppendPages.js'
 import { listBusinessProgress } from '../../api/businessProgressApi.mjs'
 import { loadDocumentGalleryProducts } from '../../api/documentProductGalleryApi.mjs'
-import useLatestRequestCoordinator from '../../hooks/useLatestRequestCoordinator'
 import BusinessProgressFilterFields, { ProgressDueFilters, ProgressBlockedFilter, ProgressDeliveryFilters, ProgressDeliverySwitch } from '../../components/business-visualizations/BusinessProgressFilters.jsx'
 import BusinessProgressDrawer from '../../components/business-visualizations/BusinessProgressDrawer'
 import useBusinessStatistics from '../../components/business-visualizations/useBusinessStatistics.jsx'
@@ -99,28 +94,19 @@ export default function MobileProgressPanel({
   const [suppressDetailOpenMotion, setSuppressDetailOpenMotion] = useState(
     Boolean(initial.selection)
   )
-  const [result, setResult] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [error, setError] = useState('')
-  const [loadMoreError, setLoadMoreError] = useState('')
-  const [endReached, setEndReached] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [searchFiltersOpen, setSearchFiltersOpen] = useState(false)
   const [searchTarget, setSearchTarget] = useState(null)
   const filterTriggerRef = useRef(null)
   const scrollRef = useRef(null)
-  const loadMoreRef = useRef(null)
-  const loadMorePending = useRef(false)
   const restoreScroll = useRef(initial.scrollTop)
+  const viewScrolls = useRef({})
   const scrollHistoryTimer = useRef(null)
-  const appliedSearchRefresh = useRef(searchRefreshKey)
-  const begin = useLatestRequestCoordinator()
   const views = progressBoardViews(access)
   const view = views.some(({ value }) => value === values.view) ? values.view : mobileProgressDefaultView(roleKey, access)
   const viewingList = view === 'orders' || view === 'production'
   const listActive = (active || searchSuspended) && viewingList
-  const deliveryWorkspace = useSalesDeliveryWorkspace(adminProfile, active && access.sales)
+  const deliveryWorkspace = useSalesDeliveryWorkspace(adminProfile, active && access.sales, { continuous: true })
   const scopedOrderID = active && selection?.view === 'orders' && access.scopedDelivery ? selection.id : null
   const { openProgress, close: closeDelivery } = deliveryWorkspace
   useEffect(() => {
@@ -133,11 +119,20 @@ export default function MobileProgressPanel({
   )
   const queryKey = JSON.stringify(query)
   const lines = query.display === 'lines'
-  const data =
-    result?.key === queryKey && result?.scope === scopeKey ? result.data : null
-  const hasMore = Boolean(data && !endReached && data.rows.length < data.total)
-  const resultRef = useRef(result)
-  resultRef.current = result
+  const { page, loading, appending: loadingMore, error, appendError: loadMoreError, loadMore, reload: refresh } = useAppendPages({
+    active: listActive && !coveredByDetail && !selection,
+    queryKey: JSON.stringify([scopeKey, queryKey]),
+    slot: view,
+    refreshKey: searchRefreshKey,
+    errorLabel: '查询进度失败，请重试',
+    loadPage: async ({ cursor = 0, signal }) => {
+      const response = await listBusinessProgress({ ...query, offset: cursor }, { signal })
+      const next = cursor + response.rows.length
+      return { ...response, items: response.rows, nextCursor: next < response.total ? next : null }
+    },
+  })
+  const data = useMemo(() => page && { ...page, rows: page.items }, [page])
+  const hasMore = page?.nextCursor != null
   const latest = useRef({ values, selection, statisticsParams })
   latest.current = { values, selection, statisticsParams }
 
@@ -202,6 +197,7 @@ export default function MobileProgressPanel({
     const current = latest.current.values
     queriesRef.current[current.view] = current
     const switching = changes.view && changes.view !== current.view
+    if (switching) viewScrolls.current[current.view] = scrollRef.current?.scrollTop || 0
     const next = normalizeMobileProgressQuery(
       switching ? queriesRef.current[changes.view] : withProgressFilters(current, changes),
       changes.view || mobileProgressDefaultView(roleKey, access)
@@ -209,151 +205,16 @@ export default function MobileProgressPanel({
     queriesRef.current[next.view] = next
     latest.current = { ...latest.current, values: next }
     setValues(next)
-    restoreScroll.current = 0
+    restoreScroll.current = switching ? viewScrolls.current[next.view] || 0 : 0
     scrollRef.current?.scrollTo({ top: 0 })
   }
-  const load = useCallback(
-    async ({ append = false, preserveLoaded = false } = {}) => {
-      const { current } = resultRef
-      const currentData =
-        current?.key === queryKey && current?.scope === scopeKey
-          ? current.data
-          : null
-      if (
-        append &&
-        (loadMorePending.current ||
-          !currentData ||
-          currentData.rows.length >= currentData.total)
-      ) {
-        return false
-      }
-      if (append) loadMorePending.current = true
-      else loadMorePending.current = false
-      const request = begin('mobile-progress')
-      if (!listActive) {
-        loadMorePending.current = false
-        setLoading(false)
-        setLoadingMore(false)
-        request.finish()
-        return false
-      }
-      if (append) setLoadingMore(true)
-      else {
-        setLoading(true)
-        setLoadingMore(false)
-        setError('')
-        setEndReached(false)
-      }
-      setLoadMoreError('')
-      try {
-        const rows = append ? [...currentData.rows] : []
-        const seen = new Set(rows.map((row) => row.id))
-        const target = preserveLoaded ? currentData?.rows.length ?? 0 : 0
-        let offset = rows.length
-        let response
-        let grew
-        do {
-          response = await listBusinessProgress({ ...query, offset }, { signal: request.signal })
-          if (!request.isCurrent()) return false
-          const previousCount = rows.length
-          for (const row of response.rows) {
-            if (seen.has(row.id)) continue
-            seen.add(row.id)
-            rows.push(row)
-          }
-          grew = rows.length > previousCount
-          offset += response.rows.length
-        } while (grew && rows.length < target && offset < response.total)
-        setEndReached(!grew || offset >= response.total)
-        setResult({ key: queryKey, scope: scopeKey, data: { ...response, rows } })
-        return true
-      } catch (failure) {
-        if (request.isCurrent()) {
-          const message = getActionErrorMessage(failure, '查询进度失败，请重试')
-          const accessLost =
-            isAuthFailureCode(failure?.code) ||
-            isAdminSessionUnavailableCode(failure?.code) ||
-            Number(failure?.code) === RpcErrorCode.PERMISSION_DENIED
-          if (append && !accessLost) setLoadMoreError(message)
-          else {
-            if (!currentData || accessLost) setResult(null)
-            setError(
-              currentData && !accessLost
-                ? `${message}，已保留上次数据`
-                : message
-            )
-          }
-        }
-        return false
-      } finally {
-        if (append) loadMorePending.current = false
-        if (request.isCurrent()) {
-          if (append) setLoadingMore(false)
-          else setLoading(false)
-          request.finish()
-        }
-      }
-    },
-    [listActive, begin, query, queryKey, scopeKey]
-  )
-  const refresh = useCallback(() => load(), [load])
   const loadFeedback = usePageLoadFeedback({
     error: error || loadMoreError,
-    retry: error ? refresh : () => load({ append: true }),
-    enabled: listActive && !selection,
+    retry: error ? refresh : loadMore,
+    enabled: listActive && !selection && !coveredByDetail,
   })
-  const loadMore = useCallback(() => {
-    if (!active || loading || loadingMore || error || loadMoreError || !hasMore) {
-      return Promise.resolve(false)
-    }
-    return load({ append: true })
-  }, [active, error, hasMore, load, loadMoreError, loading, loadingMore])
-  useEffect(() => {
-    if (listActive && appliedSearchRefresh.current !== searchRefreshKey) {
-      appliedSearchRefresh.current = searchRefreshKey
-      load({ preserveLoaded: true })
-    } else {
-      refresh()
-    }
-    return () => {
-      const request = begin('mobile-progress')
-      request.finish()
-    }
-  }, [refresh, load, begin, listActive, searchRefreshKey])
-  useEffect(() => {
-    const root = scrollRef.current
-    const target = loadMoreRef.current
-    if (
-      !active ||
-      selection ||
-      !hasMore ||
-      loading ||
-      loadingMore ||
-      loadMoreError ||
-      !root ||
-      !target
-    ) {
-      return undefined
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) loadMore()
-      },
-      { root, rootMargin: '0px 0px 240px' }
-    )
-    observer.observe(target)
-    return () => observer.disconnect()
-  }, [
-    active,
-    hasMore,
-    loadMore,
-    loadMoreError,
-    loading,
-    loadingMore,
-    selection,
-  ])
   useLayoutEffect(() => {
-    if (active && data && restoreScroll.current !== null && scrollRef.current) {
+    if (active && !coveredByDetail && !selection && data && restoreScroll.current !== null && scrollRef.current) {
       scrollRef.current.scrollTop = restoreScroll.current
       const maxScroll = Math.max(
         0,
@@ -363,7 +224,7 @@ export default function MobileProgressPanel({
         restoreScroll.current = null
       }
     }
-  }, [active, data, hasMore])
+  }, [active, coveredByDetail, data, hasMore, selection])
 
   const open = (row, section, sourceOrderNo) => {
     remember()
@@ -409,7 +270,14 @@ export default function MobileProgressPanel({
     canOpen: canReadStatisticsSource,
     allowDocumentNavigation: false,
     mobileScrollRef: scrollRef,
+    mobilePaused: coveredByDetail || Boolean(selection),
   })
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current
+    if (!active || coveredByDetail || selection || viewingList || !statistics.ready || !scroll || restoreScroll.current === null) return
+    scroll.scrollTop = restoreScroll.current
+    restoreScroll.current = null
+  }, [active, coveredByDetail, selection, statistics.ready, viewingList])
   const options = views.map((option) => ({
     ...option,
     disabled: option.value === 'orders' && data?.access.sales === false ||
@@ -709,54 +577,32 @@ export default function MobileProgressPanel({
               />
             )}
             </div>
-            {data &&
-            data.total > 0 &&
-            (hasMore ||
-              loadingMore ||
-              loadMoreError ||
-              data.rows.length > query.limit) && (
-              <div
-                className="mobile-progress-continuation"
-                ref={hasMore && !loadMoreError ? loadMoreRef : null}
-                role="status"
-                aria-live="polite"
-              >
-                {loadMoreError ? loadFeedback.visible && !error ? (
-                  <>
-                    <span>继续加载失败</span>
-                    <button
-                      type="button"
-                      className="erp-control-button"
-                      disabled={loadingMore || loadFeedback.retrying}
-                      onClick={loadFeedback.retry}
-                    >
-                      重试
-                    </button>
-                  </>
-                ) : null : loadingMore ? (
-                  <span>正在加载更多…</span>
-                ) : hasMore ? (
-                  <span>继续下滑加载</span>
-                ) : (
-                  <span>已显示全部 {data.rows.length} 条</span>
-                )}
-              </div>
+            {data && (
+              <MobileListContinuation
+                scrollRef={scrollRef}
+                active={active && !selection && !coveredByDetail && !error && (!loadMoreError || loadFeedback.visible)}
+                waiting={loading}
+                loading={loadingMore}
+                hasMore={hasMore}
+                loaded={data.rows.length}
+                total={data.total}
+                batchSize={query.limit}
+                unit={lines ? '条交付明细' : query.view === 'orders' ? '张订单' : '张生产单'}
+                error={loadMoreError && loadFeedback.visible ? loadMoreError : ''}
+                onMore={loadMore}
+                onRetry={loadFeedback.retry}
+              />
             )}
           </Spin>
-          {data ? (
-            <div className="mobile-progress-range" role="status">
-              已显示 {data.rows.length} / 共 {data.total}
-              {lines ? ' 条交付明细' : query.view === 'orders' ? ' 张订单' : ' 张生产单'}
-            </div>
-        ) : null}
           <MobileBackToTop enabled={active && !selection} />
         </>
         )}
       </div>
       <BusinessProgressDrawer
         mobile
+        covered={coveredByDetail}
         suppressOpenMotion={suppressDetailOpenMotion}
-        selection={active && !coveredByDetail && !scopedOrderID ? selection : null}
+        selection={active && !scopedOrderID ? selection : null}
         sourceOrderNo={selection?.sourceOrderNo}
         adminProfile={adminProfile}
         onClose={close}

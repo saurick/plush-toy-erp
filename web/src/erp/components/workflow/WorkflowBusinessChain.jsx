@@ -6,6 +6,7 @@ import {
   RightOutlined,
 } from '@ant-design/icons'
 import AppEmpty from '@/common/components/empty/AppEmpty.jsx'
+import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import Select from '@/common/components/select/AppSelect.jsx'
 import { getWorkflowTask } from '../../api/workflowApi.mjs'
 import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
@@ -60,7 +61,22 @@ function ProgressHeader({ locate, summary }) {
   )
 }
 
-function ScopeStatus({ scope, label }) {
+function ScopeStatus({ scope, label, mobile }) {
+  if (mobile && scope.truncated) {
+    return (
+      <section className="workflow-task-progress-tree__continuation" aria-label={`${label}续读`}>
+        <span>{label}</span>
+        <MobileListContinuation
+          loaded={scope.items.length}
+          hasMore
+          loading={scope.busy}
+          error={scope.error ? `已加载的${label}保留，请重试。` : ''}
+          onMore={scope.next}
+          showCount={false}
+        />
+      </section>
+    )
+  }
   if (scope.error) {
     return (
       <div className="workflow-task-progress-tree__notice" role="alert">
@@ -324,6 +340,7 @@ function Progress({
   returnTo,
   onProgressRestored,
   showGuidance,
+  mobile,
 }) {
   const readSequence = React.useRef(0)
   const [sourceChoice, setSourceChoice] = React.useState(
@@ -632,8 +649,8 @@ function Progress({
         />
       ) : null}
       <div className="workflow-task-progress-tree__loading">
-        <ScopeStatus scope={related} label="关联任务" />
-        <ScopeStatus scope={order} label="单据任务" />
+        <ScopeStatus scope={related} label="关联任务" mobile={mobile} />
+        <ScopeStatus scope={order} label="单据任务" mobile={mobile} />
         {order.error && sourceChoice && !order.sources.length ? (
           <Button size="small" onClick={() => chooseSource('')}>
             重新选择单据
@@ -656,6 +673,7 @@ export default function WorkflowBusinessChain({
   returnTo,
   onProgressRestored,
   showGuidance = true,
+  mobile = false,
 }) {
   const supported = supportsWorkflowBusinessChain(task)
   if (!supported) {
@@ -697,6 +715,7 @@ export default function WorkflowBusinessChain({
       returnTo={returnTo}
       onProgressRestored={onProgressRestored}
       showGuidance={showGuidance}
+      mobile={mobile}
     />
   )
 }

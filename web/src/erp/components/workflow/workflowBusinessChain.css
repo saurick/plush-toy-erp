@@ -28,6 +28,7 @@
 .workflow-task-progress-tree__scope, .workflow-task-progress-tree__loading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; font-size: var(--erp-font-small); color: var(--erp-text-muted); }
 .workflow-task-progress-tree__scope:empty, .workflow-task-progress-tree__loading:empty { display: none; }
 .workflow-task-progress-tree__scope .ant-select { width: min(100%, 320px); }
+.workflow-task-progress-tree__continuation { flex: 1 1 100%; min-inline-size: 0; }
 .workflow-task-progress-tree__group { border-block-start: 1px solid var(--erp-border); min-width: 0; }
 .workflow-task-progress-tree__group[data-exception] { border-block-start-style: dashed; }
 .workflow-task-progress-tree__group-heading, .workflow-task-progress-tree__disclosure { width: 100%; background: transparent; font: inherit; border: 0; text-align: start; cursor: pointer; }

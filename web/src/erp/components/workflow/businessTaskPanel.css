@@ -71,18 +71,8 @@
   gap: 8px;
 }
 
-.business-task-panel__mobile-task > small,
-.business-task-panel__more {
+.business-task-panel__mobile-task > small {
   color: var(--erp-text-muted, #64748b);
-}
-
-.business-task-panel__more {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 0;
-  text-align: center;
 }
 
 @media (max-width: 575px) {
