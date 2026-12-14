@@ -521,6 +521,8 @@ export const yoyoosunRoleFlowMatrix = Object.freeze({
         "payables",
         "finance-payments",
         "invoices",
+        "finance-month-end-check",
+        "production-monthly-cost",
         "accessories-purchase",
         "processing-contracts",
         "sales-orders",

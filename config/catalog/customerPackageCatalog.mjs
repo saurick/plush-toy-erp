@@ -201,6 +201,12 @@ export const customerPackageCatalog = Object.freeze({
       requiredCapabilityKeys: ["production.fact.read"],
     },
     {
+      key: "production-monthly-cost",
+      label: "月度成本",
+      requiredCapabilityKeys: ["finance.report.read"],
+      requiredAnyCapabilityKeys: ["pmc.plan.read", "production.wip.read"],
+    },
+    {
       key: "production-exceptions",
       label: "生产异常处置",
       requiredCapabilityKeys: [],
@@ -265,6 +271,11 @@ export const customerPackageCatalog = Object.freeze({
         "customer.read",
         "supplier.read",
       ],
+    },
+    {
+      key: "finance-month-end-check",
+      label: "月末检查",
+      requiredCapabilityKeys: ["finance.report.read"],
     },
     {
       key: "print-center",

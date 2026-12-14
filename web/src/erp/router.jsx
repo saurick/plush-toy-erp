@@ -87,6 +87,12 @@ const ShipmentsPage = lazyRoute(() => import('./pages/ShipmentsPage.jsx'))
 const FinancePaymentsPage = lazyRoute(
   () => import('./pages/FinancePaymentsPage.jsx')
 )
+const ProductionMonthlyCostPage = lazyRoute(
+  () => import('./pages/ProductionMonthlyCostPage.jsx')
+)
+const FinanceMonthEndCheckPage = lazyRoute(
+  () => import('./pages/FinanceMonthEndCheckPage.jsx')
+)
 const MobileAppLayout = lazyRoute(() => import('./mobile/MobileAppLayout'))
 const MobileRoleTasksPage = lazyRoute(
   () => import('./mobile/pages/MobileRoleTasksPage')
@@ -349,6 +355,7 @@ function businessTaskRoutes() {
         path="production/orders"
         element={<ProductionOrdersPage />}
       />
+      <Route path="production/monthly-cost" element={<ProductionMonthlyCostPage />} />
       <Route element={<ProductionRecordsLayout />}>
         <Route
           path="production/progress"
@@ -390,6 +397,7 @@ function businessTaskRoutes() {
         path="finance/invoices"
         element={<OperationalFactPage moduleKey="invoices" />}
       />
+      <Route path="finance/month-end-check" element={<FinanceMonthEndCheckPage />} />
       <Route path="print-center" element={<PrintCenterPage />} />
       <Route
         path="print-center/:templateKey"

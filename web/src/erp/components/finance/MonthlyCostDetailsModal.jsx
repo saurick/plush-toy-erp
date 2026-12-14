@@ -1,0 +1,90 @@
+import React, { useState } from 'react'
+import { Alert, Col, Form, Input, Row, Space, Typography } from 'antd'
+import AppSelect from '@/common/components/select/AppSelect.jsx'
+import BusinessFormModal from '../business-list/BusinessFormModal.jsx'
+import BusinessLink from '../business-list/BusinessLink.jsx'
+import { calculateMonthlyCost, formatTrialAmount, MONTHLY_COST_FIELDS, MONTHLY_COST_PROGRESS } from '../../utils/monthlyCostTrial.mjs'
+
+export default function MonthlyCostDetailsModal({ month, trial, sourceVisible, onApply, onClose }) {
+  const [input, setInput] = useState(trial)
+  const result = calculateMonthlyCost(input)
+  const amount = formatTrialAmount
+  const status = result.ready
+    ? `${amount(result.total)} = 在制 ${amount(result.ending)} + 完工 ${amount(result.finished)}`
+    : `待核 · ${Object.values(result.errors)[0]}`
+
+  function updateField(group, key, value) {
+    setInput((current) => ({ ...current, [group]: { ...current[group], [key]: value } }))
+  }
+
+  return (
+    <BusinessFormModal
+      open
+      width={760}
+      title={`成本明细 · ${trial.orderNo}`}
+      dirty={input !== trial}
+      onCancel={onClose}
+      onOk={() => onApply(input)}
+      okText="应用试算"
+      cancelText="返回列表"
+    >
+      <Space direction="vertical" style={{ width: '100%' }}>
+        <Space wrap>
+          <Typography.Text strong>{month}</Typography.Text>
+          {trial.product && <Typography.Text>{trial.product}</Typography.Text>}
+          <Typography.Text type="secondary">金额（CNY 元）</Typography.Text>
+          {sourceVisible && <BusinessLink to={`/erp/production/orders?production_order_id=${trial.id}`}>查看原工单</BusinessLink>}
+        </Space>
+        <Alert
+          type={result.ready ? 'success' : 'warning'}
+          showIcon
+          message={<span aria-live="polite">{status}</span>}
+          description="按所选月录入已核对金额和来源。无发生额请填 0，试算数据仅保留在本次登录期间打开的页面。"
+        />
+        <Form layout="vertical" component={false}>
+          <Form.Item label="期末完工进度" htmlFor="monthly-cost-progress">
+            <AppSelect
+              id="monthly-cost-progress"
+              aria-label="期末完工进度"
+              placeholder="请选择"
+              value={input.progress}
+              options={MONTHLY_COST_PROGRESS}
+              onChange={(progress) => setInput((current) => ({ ...current, progress }))}
+            />
+          </Form.Item>
+          {MONTHLY_COST_FIELDS.map(({ key, label, source }) => (
+            <Row gutter={12} key={key}>
+              <Col xs={24} sm={9}>
+                <Form.Item
+                  label={label}
+                  htmlFor={`monthly-cost-${key}`}
+                  validateStatus={result.errors[key] && input.amounts[key] ? 'error' : undefined}
+                  help={input.amounts[key] ? result.errors[key] : undefined}
+                >
+                  <Input
+                    id={`monthly-cost-${key}`}
+                    inputMode="decimal"
+                    maxLength={17}
+                    value={input.amounts[key] || ''}
+                    onChange={(event) => updateField('amounts', key, event.target.value)}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={15}>
+                <Form.Item label={`${label}来源`} htmlFor={`monthly-cost-${key}-source`}>
+                  <Input
+                    id={`monthly-cost-${key}-source`}
+                    maxLength={120}
+                    placeholder={source}
+                    value={input.references[key] || ''}
+                    onChange={(event) => updateField('references', key, event.target.value)}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
+          ))}
+        </Form>
+      </Space>
+    </BusinessFormModal>
+  )
+}

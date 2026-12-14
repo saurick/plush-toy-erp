@@ -526,7 +526,10 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	addMenu(PermissionFinanceReceivableConfirm, "receivables", "receivable-actions", "应收动作", "confirm-receivable", "生成、确认或取消应收", permissionControlButton, "显示并允许处理", permissionMethods("operational_fact", "create_receivable_from_shipment", "post_finance_fact", "cancel_finance_fact"), businessUsageConditions)
 	addMenu(PermissionFinanceReconciliationRead, "reconciliation", "reconciliation", "对账管理", "reconciliation-list", "对账列表和详情", permissionControlPage, "允许进入并查看", permissionMethods("operational_fact", "list_finance_facts", "get_finance_fact"), businessUsageConditions)
 	addMenu(PermissionFinanceReconciliationConfirm, "reconciliation", "reconciliation-actions", "对账动作", "confirm-reconciliation", "从已过账财务记录生成、确认、完成或取消单笔核对", permissionControlButton, "显示并允许处理", permissionMethods("operational_fact", "create_reconciliation_from_finance_fact", "post_finance_fact", "settle_finance_fact", "cancel_finance_fact"), businessUsageConditions)
-	addBackend(PermissionFinanceReportRead, nil, append(append([]string{}, businessUsageConditions...), "报表权限不直接开放应收、应付、发票或对账明细"))
+	add(PermissionFinanceReportRead,
+		menuPermissionSurface("production-monthly-cost", "production-monthly-cost", "月度成本", "monthly-cost-trial", "选择工单并试算月度成本", permissionControlPage, "允许进入并试算", nil, append(append([]string{}, businessUsageConditions...), "还须具备生产计划或在制读取权限")),
+		menuPermissionSurface("finance-month-end-check", "finance-month-end-check", "月末检查", "month-end-check", "查看月末检查和交接事项", permissionControlPage, "允许进入并查看", nil, append(append([]string{}, businessUsageConditions...), "关联单据和收付款沿用各自读取权限")),
+	)
 	financePaymentReadMethods := append(
 		permissionMethods("operational_fact", "list_finance_payments", "get_finance_payment", "get_finance_statement", "list_finance_source_adjustments", "list_finance_credit_notes", "get_finance_credit_note", "list_finance_payment_allocation_candidates"),
 		permissionMethods("customer_config", "start_finance_payment_approval_process", "get_finance_payment_approval_process", "execute_finance_payment_post")...,
@@ -566,6 +569,11 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 		menuPermissionSurface("production-orders", "production-wip", "工序办理", "view-production-wip", "查看生产订单、路线、在制批次和质量关口", permissionControlSection, "允许查看", productionWIPReadMethods, businessUsageConditions),
 		menuPermissionSurface("inbound", "warehouse-production-work", "工序回货", "warehouse-return-work", "按在制批次查询工序回货及检验去向", permissionControlSection, "允许查看", permissionMethods("production_wip", "list_warehouse_production_work"), businessUsageConditions),
 	)
+	for _, permission := range []string{PermissionPMCPlanRead, PermissionProductionWIPRead} {
+		usage := out[permission]
+		usage.Surfaces = append(usage.Surfaces, menuPermissionSurface("production-monthly-cost", "production-monthly-cost", "月度成本", "monthly-cost-order-source", "读取试算工单及其产品来源", permissionControlPage, "允许查询工单", permissionMethods("production_order", "get_production_order", "list_production_orders"), append(append([]string{}, businessUsageConditions...), "还须具备财务报表读取权限")))
+		out[permission] = usage
+	}
 	for _, permission := range []string{PermissionPMCPlanRead, PermissionProductionWIPRead, PermissionWarehouseInventoryRead} {
 		usage := out[permission]
 		usage.Surfaces = append(usage.Surfaces, menuPermissionSurface("production-orders", "production-order-actions", "物料需求与领料", "check-production-materials", "物料齐套", permissionControlButton, "读取订单用料；可领库存另受仓库权限约束", permissionMethods("production_order", "get_production_order_preparation"), businessUsageConditions))

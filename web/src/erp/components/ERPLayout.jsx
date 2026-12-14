@@ -42,6 +42,7 @@ import Drawer from '@/common/components/drawer/AppDrawer.jsx'
 import WorkflowTaskBusinessWorkspace from './workflow/WorkflowTaskBusinessWorkspace.jsx'
 import { RpcDomain } from '../../common/consts/rpcMethods.generated.mjs'
 import BusinessModuleTabs from './BusinessModuleTabs.jsx'
+import MonthlyCostTrialProvider from './finance/MonthlyCostTrialProvider.jsx'
 import BusinessSwitchContent from './BusinessSwitchContent.jsx'
 import useResponsiveSwitch from '@/common/components/navigation/useResponsiveSwitch.js'
 import {
@@ -1679,85 +1680,87 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
                 />
               ) : null}
 
-              <BusinessSplitWorkspace
-                ref={splitWorkspace}
-                open={splitOpen}
-                menuDragAvailable={showSplitMenuGrip}
-                onOpenChange={setSplitOpen}
-                activeSide={activeSplitSide}
-                onActiveSideChange={setActiveSplitSide}
-                location={location}
-                navigate={navigate}
-                outletContext={outletContext}
-                leftGuard={pageLeaveGuard}
-                leftRefresh={pageRefreshHandler}
-                renderPage={renderSplitPage}
-                sections={desktopEntrySections}
-                resolvePage={resolveSplitPage}
-                onRightLocationChange={setSplitRightLocation}
-                taskWorkspace={WorkflowTaskBusinessWorkspace}
-              >
-                {(!hidePageHead && !shouldGuardProductCoreBusinessData) || shouldBlockOutlet ? (
-                  <div className="erp-admin-page-head">
-                    <div className="erp-admin-page-head__main">
-                      <div className="erp-admin-page-head__title">
-                        <BusinessSplitPageTitle title={currentEntry?.label || DEFAULT_DESKTOP_ENTRY.label} />
-                      </div>
-                    </div>
-                    <ERPPageActions />
-                  </div>
-              ) : null}
-
-                <div
-                  className={`erp-admin-outlet${
-                  moduleWorkspace &&
-                  !shouldBlockOutlet &&
-                  !shouldGuardProductCoreBusinessData
-                    ? ' erp-admin-outlet--module'
-                    : ''
-                }`}
+              <MonthlyCostTrialProvider key={`${adminProfile?.id}:${businessPageGeneration}`}>
+                <BusinessSplitWorkspace
+                  ref={splitWorkspace}
+                  open={splitOpen}
+                  menuDragAvailable={showSplitMenuGrip}
+                  onOpenChange={setSplitOpen}
+                  activeSide={activeSplitSide}
+                  onActiveSideChange={setActiveSplitSide}
+                  location={location}
+                  navigate={navigate}
+                  outletContext={outletContext}
+                  leftGuard={pageLeaveGuard}
+                  leftRefresh={pageRefreshHandler}
+                  renderPage={renderSplitPage}
+                  sections={desktopEntrySections}
+                  resolvePage={resolveSplitPage}
+                  onRightLocationChange={setSplitRightLocation}
+                  taskWorkspace={WorkflowTaskBusinessWorkspace}
                 >
-                  {!shouldBlockOutlet && !shouldGuardProductCoreBusinessData && !taskNavigation ? (
-                    <BusinessModuleTabs
-                      workspace={pendingModuleWorkspace}
-                      cache={pageUIState.values}
-                      onNavigate={(path) => handleNavigate(path, undefined, true)}
-                      helpKey={currentEntry?.pageKey || currentEntry?.key}
-                    />
+                  {(!hidePageHead && !shouldGuardProductCoreBusinessData) || shouldBlockOutlet ? (
+                    <div className="erp-admin-page-head">
+                      <div className="erp-admin-page-head__main">
+                        <div className="erp-admin-page-head__title">
+                          <BusinessSplitPageTitle title={currentEntry?.label || DEFAULT_DESKTOP_ENTRY.label} />
+                        </div>
+                      </div>
+                      <ERPPageActions />
+                    </div>
                 ) : null}
-                  {shouldBlockOutlet ? (
-                    <Alert
-                      type="warning"
-                      showIcon
-                      message={
-                      noVisibleMenus ? '当前账号暂无可用页面' : '当前页面不可用'
-                    }
-                      description={
-                      noVisibleMenus
-                        ? '请确认当前账号已设置正确的岗位和可用页面。若刷新后仍无入口，请联系管理员。'
-                        : '正在返回当前账号可用的页面。'
-                    }
-                    />
-                ) : shouldGuardProductCoreBusinessData ? (
-                  <ProductCoreCapabilityReview currentEntry={currentEntry} />
-                ) : (
-                  <BusinessSwitchContent pending={routeSwitch.pending} scopeKey={`${location.pathname}${location.search}`}>
-                    <Suspense
-                      key={location.pathname}
-                      fallback={
-                        <Loading
-                          className="erp-route-loading"
-                          title={`正在加载${currentEntry?.label || '页面'}`}
-                          description={null}
-                        />
-                    }
-                    >
-                      <Outlet context={outletContext} key={businessPageGeneration} />
-                    </Suspense>
-                  </BusinessSwitchContent>
-                )}
-                </div>
-              </BusinessSplitWorkspace>
+
+                  <div
+                    className={`erp-admin-outlet${
+                    moduleWorkspace &&
+                    !shouldBlockOutlet &&
+                    !shouldGuardProductCoreBusinessData
+                      ? ' erp-admin-outlet--module'
+                      : ''
+                  }`}
+                  >
+                    {!shouldBlockOutlet && !shouldGuardProductCoreBusinessData && !taskNavigation ? (
+                      <BusinessModuleTabs
+                        workspace={pendingModuleWorkspace}
+                        cache={pageUIState.values}
+                        onNavigate={(path) => handleNavigate(path, undefined, true)}
+                        helpKey={currentEntry?.pageKey || currentEntry?.key}
+                      />
+                  ) : null}
+                    {shouldBlockOutlet ? (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        message={
+                        noVisibleMenus ? '当前账号暂无可用页面' : '当前页面不可用'
+                      }
+                        description={
+                        noVisibleMenus
+                          ? '请确认当前账号已设置正确的岗位和可用页面。若刷新后仍无入口，请联系管理员。'
+                          : '正在返回当前账号可用的页面。'
+                      }
+                      />
+                  ) : shouldGuardProductCoreBusinessData ? (
+                    <ProductCoreCapabilityReview currentEntry={currentEntry} />
+                  ) : (
+                    <BusinessSwitchContent pending={routeSwitch.pending} scopeKey={`${location.pathname}${location.search}`}>
+                      <Suspense
+                        key={location.pathname}
+                        fallback={
+                          <Loading
+                            className="erp-route-loading"
+                            title={`正在加载${currentEntry?.label || '页面'}`}
+                            description={null}
+                          />
+                      }
+                      >
+                        <Outlet context={outletContext} key={businessPageGeneration} />
+                      </Suspense>
+                    </BusinessSwitchContent>
+                  )}
+                  </div>
+                </BusinessSplitWorkspace>
+              </MonthlyCostTrialProvider>
             </Content>
           </Layout>
         </Layout>

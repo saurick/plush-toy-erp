@@ -482,6 +482,7 @@ test("customer-config-runtime-manifest: visible menu pages and module states com
     "finance-payments",
     "reconciliation",
     "invoices",
+    "finance-month-end-check",
   ]);
 
   for (const key of visibleMenuKeys) {
@@ -501,7 +502,14 @@ test("customer-config-runtime-manifest: visible menu pages and module states com
   assert.deepEqual(productionMenu?.items, [
     "production-orders",
     "production-progress",
+    "production-monthly-cost",
   ]);
+  for (const key of ["production-monthly-cost", "finance-month-end-check"]) {
+    const roles = Object.entries(manifest.compiled_snapshot.rolePageProjections)
+      .filter(([, pageKeys]) => pageKeys.includes(key))
+      .map(([roleKey]) => roleKey);
+    assert.deepEqual(roles, ["finance"], key);
+  }
   for (const key of [
     "business-dashboard",
     "task-board",

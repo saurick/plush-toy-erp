@@ -59,7 +59,7 @@ function routerLiteralPaths() {
   };
 }
 
-test("manual acceptance catalog covers all 50 formal read-only targets", () => {
+test("manual acceptance catalog covers the 50 fixed dataset targets", () => {
   const catalog = buildManualAcceptanceCatalog();
   const expectedDesktopItems = getNavigationSections({
     ...yoyoosunMenuConfig,
@@ -68,6 +68,10 @@ test("manual acceptance catalog covers all 50 formal read-only targets", () => {
       hiddenItemKeys: [],
     },
   }).flatMap((section) => section.items);
+  const sessionTrialPages = ["production-monthly-cost", "finance-month-end-check"];
+  for (const key of sessionTrialPages) {
+    assert(expectedDesktopItems.some((item) => item.key === key), key);
+  }
 
   assert.equal(catalog.summary.entryPages, 2);
   assert.equal(catalog.summary.desktopPages, 29);
@@ -77,7 +81,7 @@ test("manual acceptance catalog covers all 50 formal read-only targets", () => {
   assert.equal(catalog.summary.totalScenarios, 50);
   assert.deepEqual(
     catalog.technicalManifest.desktopPages.map((item) => item.key),
-    expectedDesktopItems.map((item) => item.key),
+    expectedDesktopItems.filter(({ key }) => !sessionTrialPages.includes(key)).map(({ key }) => key),
   );
   assert.deepEqual(
     new Set(catalog.technicalManifest.mobileRolePages.map((item) => item.key)),

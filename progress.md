@@ -15,4 +15,6 @@
 
 ## 查已有回执
 
+2026-12-13，共享开发库完成两条迁移和本机后端切换，`15200` 用两张模拟工单通过「月度成本」与「月末检查」实测。[迁移执行与实页验收回执](deployments/yoyoosun/evidence/migrations/2026-12-13-月度成本与月末检查开发验收.md)
+
 发布及恢复看[部署证据](deployments/yoyoosun/evidence/README.md#legacy-target-records)和[GitLab 维护回执](server/deploy/gitlab/README.md#gitlab-maintenance-receipts)。逐次开发记录可用 `git log -- progress.md` 查询。整理前的完整交接用 `git show ceda561cc4349208665c8fd07f646e7045bb1e64:progress.md` 读取，其中原执行端的日志路径须从该端单独核验。

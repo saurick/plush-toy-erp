@@ -12,6 +12,7 @@ const productionTabs = [
   { key: 'production-execution', label: '生产执行', path: '/erp/production/progress', search: '?display=process' },
   { key: 'production-progress', label: '生产记录', path: '/erp/production/progress' },
   { key: 'production-exceptions', label: '异常处理', path: '/erp/production/exceptions' },
+  { key: 'production-monthly-cost', label: '月度成本', path: '/erp/production/monthly-cost' },
 ]
 
 function moduleRouteKey(pathname, search = '') {

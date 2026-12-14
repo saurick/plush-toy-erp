@@ -818,6 +818,8 @@ export const businessPageFlowDefinitions = Object.freeze(
         ['production-progress', 'inventory', 'PRODUCTION_FACT'],
         ['processing-contracts', 'inventory', 'OUTSOURCING_FACT'],
         ['shipments', 'inventory', 'SHIPMENT'],
+        ['production-orders', 'production-monthly-cost', 'PRODUCTION_ORDER'],
+        ['production-monthly-cost', 'finance-month-end-check', 'PRODUCTION_ORDER'],
       ].map(([fromPageKey, toPageKey, sourceType]) =>
         businessFlow({
           flowType: BUSINESS_FLOW_TYPES.READ_PROJECTION,
@@ -1171,6 +1173,18 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     availabilityNote:
       '报废、超领和在制让步由正式处置申请生成老板审批任务；审批不代替库存或在制办理，批准后仍须由对应生产入口确认执行。返工来源提醒由任务管理和岗位任务端独立承接。',
   },
+  'production-monthly-cost': {
+    pageRole: BUSINESS_PAGE_ROLES.READ_MODEL,
+    upstreamPageKeys: ['production-orders'],
+    producerActions: [],
+    sourceTypes: [],
+    downstreamPageKeys: ['finance-month-end-check'],
+    taskGroups: [],
+    allowsGenericPageCreate: false,
+    availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
+    taskProducerStatus: WORKFLOW_TASK_PRODUCER_STATUS.NOT_APPLICABLE,
+    availabilityNote: '读取生产订单来源，按已核对的成本金额试算。试算结果仅保留在当前登录的页面会话。',
+  },
   outbound: {
     pageRole: BUSINESS_PAGE_ROLES.FACT_PROCESSING,
     upstreamPageKeys: ['sales-orders'],
@@ -1228,6 +1242,18 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     taskProducerStatus: WORKFLOW_TASK_PRODUCER_STATUS.NOT_APPLICABLE,
     availabilityNote:
       '收付款以真实往来方和币种核销；冲销和红冲保留原事实及反向审计，不替代总账或税控。',
+  },
+  'finance-month-end-check': {
+    pageRole: BUSINESS_PAGE_ROLES.READ_MODEL,
+    upstreamPageKeys: ['production-monthly-cost'],
+    producerActions: [],
+    sourceTypes: [],
+    downstreamPageKeys: [],
+    taskGroups: [],
+    allowsGenericPageCreate: false,
+    availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
+    taskProducerStatus: WORKFLOW_TASK_PRODUCER_STATUS.NOT_APPLICABLE,
+    availabilityNote: '列出岗位核对与交接事项，沿现有权限打开来源页面。正式关账、折旧及申报由现有系统办理。',
   },
   payables: {
     pageRole: BUSINESS_PAGE_ROLES.FACT_PROCESSING,

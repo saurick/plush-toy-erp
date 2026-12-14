@@ -88,6 +88,7 @@ test('menuPermissions: 权限分组顺序跟随当前桌面菜单顺序', () => 
       ['/erp/finance/payments', '收付款单'],
       ['/erp/finance/reconciliation', '对账管理'],
       ['/erp/finance/invoices', '发票管理'],
+      ['/erp/finance/month-end-check', '月末检查'],
     ]
   )
   assert.deepEqual(

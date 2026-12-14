@@ -226,7 +226,7 @@ test('business page lineage: exactly covers every formal business module once', 
     (definition) => definition.pageKey
   )
 
-  assert.equal(formalModuleKeys.length, 23)
+  assert.equal(formalModuleKeys.length, 25)
   assert.equal(new Set(lineageKeys).size, lineageKeys.length)
   assert.deepEqual([...lineageKeys].sort(), [...formalModuleKeys].sort())
   assert.equal(getBusinessPageLineage('inbound')?.pageRole, 'source_generated')

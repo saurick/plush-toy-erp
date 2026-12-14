@@ -133,6 +133,7 @@ test('businessModules: 业务页菜单按毛绒业务收口且不依赖前端文
   assert(navLabels.includes('排产确认'))
   assert(navLabels.includes('生产记录'))
   assert(navLabels.includes('异常处理'))
+  assert(navLabels.includes('月度成本'))
   assert(!navLabels.includes('出货放行'))
   assert(navLabels.includes('出库办理'))
   assert(navLabels.includes('出货单'))
@@ -149,6 +150,7 @@ test('businessModules: 业务页菜单按毛绒业务收口且不依赖前端文
       ['finance-payments', '收付款单'],
       ['reconciliation', '对账管理'],
       ['invoices', '发票管理'],
+      ['finance-month-end-check', '月末检查'],
     ]
   )
   assert.equal(

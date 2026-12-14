@@ -217,6 +217,25 @@ export const DateInput = React.forwardRef((props, ref) => (
   />
 ))
 
+const MONTH_INPUT_FORMAT = 'YYYY-MM'
+
+function parseMonthInputValue(value) {
+  return value ? parseDateInputValue(`${value}-01`) : null
+}
+
+export function MonthInput({ placeholder = '选择月份', ...props }) {
+  return (
+    <BusinessDatePicker
+      {...props}
+      picker="month"
+      displayFormat={MONTH_INPUT_FORMAT}
+      valueFormat={MONTH_INPUT_FORMAT}
+      parseValue={parseMonthInputValue}
+      placeholder={placeholder}
+    />
+  )
+}
+
 export const InheritedDateInput = React.forwardRef(
   ({ value, onChange, inheritedValue, label = '行交期', disabled, onOpenChange, ...props }, ref) => {
     const [editing, setEditing] = React.useState(false)

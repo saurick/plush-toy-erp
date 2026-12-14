@@ -22,6 +22,7 @@ const EXPECTED_DESKTOP_PAGE_COUNT = 29;
 const EXPECTED_MOBILE_PAGE_COUNT = 9;
 const EXPECTED_PRINT_TEMPLATE_COUNT = 5;
 const FORMAL_TRIAL_ACCOUNT_COUNT = 10;
+const SESSION_TRIAL_PAGE_KEYS = new Set(["production-monthly-cost", "finance-month-end-check"]);
 
 export const MANUAL_ACCEPTANCE_SHIPMENT_FACT_COUNT = 51;
 export const MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_COUNT = 1;
@@ -898,7 +899,9 @@ export function buildManualAcceptanceCatalog() {
   ];
   const formalSections = getNavigationSections(yoyoosunMenuConfig);
   const formalDesktopItems = formalSections.flatMap((section) =>
-    section.items.map((item) => ({ ...item, sectionTitle: section.title })),
+    section.items
+      .filter((item) => !SESSION_TRIAL_PAGE_KEYS.has(item.key))
+      .map((item) => ({ ...item, sectionTitle: section.title })),
   );
   const businessModuleKeys = new Set(
     businessModuleDefinitions.map((item) => item.key),
@@ -906,7 +909,7 @@ export function buildManualAcceptanceCatalog() {
 
   assertSource(
     formalDesktopItems.length === EXPECTED_DESKTOP_PAGE_COUNT,
-    `当前正式桌面路由应为 ${EXPECTED_DESKTOP_PAGE_COUNT} 个，实际为 ${formalDesktopItems.length} 个`,
+    `固定数据批次的桌面路由应为 ${EXPECTED_DESKTOP_PAGE_COUNT} 个，实际为 ${formalDesktopItems.length} 个`,
   );
   assertSource(
     roleWorkbenches.length === EXPECTED_MOBILE_PAGE_COUNT,

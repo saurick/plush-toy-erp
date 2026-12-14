@@ -1043,6 +1043,55 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       ),
     ],
   }),
+  'production-monthly-cost': guide({
+    completion: '已纳入工单的金额和来源均补齐，可核对归集金额、期末在制、完工成本及计划差额。',
+    handoff: '让成本会计和仓库从月末检查打开同月试算，继续核对本月应纳入的工单范围。',
+    requiredHelpTypes: [BUSINESS_HELP_TYPES.FORMULA, BUSINESS_HELP_TYPES.SOURCE],
+    flowSteps: [
+      '选核算月份，按生产订单号查找并添加已发布或已关闭的工单。',
+      '录入期末进度、已核对的费用和来源。无发生额明确填 0。',
+      '应用试算，查看合计及待核项，再进入同月的月末检查。',
+    ],
+    items: [
+      helpItem(
+        BUSINESS_HELP_TYPES.FORMULA,
+        'cost-calculation',
+        '怎样核对在制和完工成本',
+        '归集金额为期初在制加领料、委外、人工及制造费用，再扣除退料。完工成本为归集金额减去期末在制。',
+        {
+          source: '本月已核对的费用及期初、期末在制金额。',
+          example: '归集 1,200.00 元，期末在制 420.00 元，完工成本为 780.00 元。',
+        }
+      ),
+      helpItem(
+        BUSINESS_HELP_TYPES.SOURCE,
+        'cost-amount-sources',
+        '费用及来源怎么填',
+        '用已过账领退料的计价依据、委外验收与确认加工单价及财务认可的分配表。正金额须填写可追溯的单据或表号。',
+        {
+          effect: '试算资料只保留在当前登录的页面会话。刷新或退出前需另行保留正式来源资料。',
+        }
+      ),
+    ],
+  }),
+  'finance-month-end-check': guide({
+    completion: '能查看各岗位的核对事项、当月工单的试算就绪情况和正式办理去向。',
+    handoff: '往来会计和出纳继续用业务列表核对。总账、折旧和申报在现有财务或税务系统办理。',
+    requiredHelpTypes: [BUSINESS_HELP_TYPES.SOURCE],
+    flowSteps: [
+      '选检查月份，查看事项、责任岗位和当前状态。',
+      '打开待核事项，沿当前权限进入收付款、对账或月度成本。',
+      '核对来源后把需办理的事项交给总账、资产或税务岗位。',
+    ],
+    items: [
+      helpItem(
+        BUSINESS_HELP_TYPES.SOURCE,
+        'month-check-cost-source',
+        '试算就绪表示什么',
+        '当前会话在所选月份纳入的工单均已通过金额与来源完整性校验。是否已覆盖本月全部工单，由成本会计核对。'
+      ),
+    ],
+  }),
   'finance-payments': guide({
     completion:
       '收付款单号、方向、往来方、币种、金额、核销明细和状态都能查到；只有过账后才真正减少对应应收或应付的未核销金额。',

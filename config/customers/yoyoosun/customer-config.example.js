@@ -68,7 +68,7 @@ window.__PLUSH_ERP_CUSTOMER_CONFIG__ = Object.freeze({
       }),
       Object.freeze({
         title: "生产管理",
-        items: Object.freeze(["production-orders", "production-progress"]),
+        items: Object.freeze(["production-orders", "production-progress", "production-monthly-cost"]),
       }),
       Object.freeze({
         title: "仓储管理",
@@ -90,6 +90,7 @@ window.__PLUSH_ERP_CUSTOMER_CONFIG__ = Object.freeze({
           "finance-payments",
           "reconciliation",
           "invoices",
+          "finance-month-end-check",
         ]),
       }),
       Object.freeze({

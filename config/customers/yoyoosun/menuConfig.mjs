@@ -39,7 +39,7 @@ export const yoyoosunMenuConfig = Object.freeze({
       },
       {
         title: "生产管理",
-        items: ["production-orders", "production-progress"],
+        items: ["production-orders", "production-progress", "production-monthly-cost"],
       },
       {
         title: "仓储管理",
@@ -61,6 +61,7 @@ export const yoyoosunMenuConfig = Object.freeze({
           "finance-payments",
           "reconciliation",
           "invoices",
+          "finance-month-end-check",
         ],
       },
       {

@@ -477,6 +477,7 @@ func TestBuiltinAdminMenusAlignCurrentRuntimeNavigation(t *testing.T) {
 		"payables",
 		"finance-payments",
 		"invoices",
+		"finance-month-end-check",
 	}
 	if strings.Join(financeMenuKeys, "\x00") != strings.Join(expectedFinanceMenuKeys, "\x00") {
 		t.Fatalf("finance menu order = %#v, want %#v", financeMenuKeys, expectedFinanceMenuKeys)
@@ -526,6 +527,22 @@ func TestAdminMenuRequirementsDistinguishAnyAndAll(t *testing.T) {
 		}
 		if adminMenusContainKey(AdminVisibleMenus(&AdminUser{Permissions: []string{PermissionProductionFactRead}}), "production-orders") {
 			t.Fatal("production fact read alone must not expose production orders")
+		}
+	})
+
+	t.Run("monthly cost requires finance reports and production source read", func(t *testing.T) {
+		reportOnly := AdminVisibleMenus(&AdminUser{Permissions: []string{PermissionFinanceReportRead}})
+		if !adminMenusContainKey(reportOnly, "finance-month-end-check") || adminMenusContainKey(reportOnly, "production-monthly-cost") || adminMenusContainKey(reportOnly, "finance-payments") {
+			t.Fatal("report permission alone must expose the checklist without costs or payment records")
+		}
+		for _, sourcePermission := range []string{PermissionPMCPlanRead, PermissionProductionWIPRead} {
+			if adminMenusContainKey(AdminVisibleMenus(&AdminUser{Permissions: []string{sourcePermission}}), "production-monthly-cost") {
+				t.Fatalf("%s alone must not expose financial costs", sourcePermission)
+			}
+			menus := AdminVisibleMenus(&AdminUser{Permissions: []string{sourcePermission, PermissionFinanceReportRead}})
+			if !adminMenusContainKey(menus, "production-monthly-cost") {
+				t.Fatalf("%s with finance reports must expose monthly cost", sourcePermission)
+			}
 		}
 	})
 
