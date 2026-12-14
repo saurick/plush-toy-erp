@@ -1,0 +1,127 @@
+.workflow-material-check {
+  font-size: var(--erp-font-small);
+}
+
+.workflow-material-check__meta,
+.workflow-material-check__links,
+.workflow-material-check__actions,
+.workflow-material-check__actions > [role='group'] {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.workflow-material-check__meta {
+  font-size: var(--erp-font-caption);
+  color: var(--erp-text-muted);
+}
+
+.workflow-material-check__meta strong,
+.workflow-material-check__note,
+.workflow-material-check :where(tr[data-changed] td:last-child) {
+  color: var(--erp-warning-text);
+  font-weight: 600;
+}
+
+.workflow-material-check__note {
+  margin: 0;
+  padding: 4px;
+  font-size: var(--erp-font-caption);
+  background: color-mix(in srgb, var(--erp-warning-text) 7%, transparent);
+}
+
+.workflow-material-check .workflow-task-info-card__heading h3 {
+  flex: none;
+}
+
+.workflow-material-check__unit {
+  display: none;
+}
+
+.workflow-material-check__scroll {
+  max-width: 100%;
+}
+
+.workflow-material-check table {
+  table-layout: auto;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.workflow-material-check th,
+.workflow-material-check td {
+  height: 31px;
+  padding: 3px 4px;
+  line-height: 1.35;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  border-block-end: 1px solid var(--erp-border);
+  white-space: nowrap;
+}
+
+.workflow-material-check th {
+  background: var(--erp-surface-bg-soft);
+  color: var(--erp-text-muted);
+  font-weight: 500;
+}
+
+.workflow-material-check th:first-child,
+.workflow-material-check td:first-child {
+  min-width: 4.5em;
+  width: 36%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.workflow-material-check__actions {
+  justify-content: space-between;
+  padding-block-start: 3px;
+}
+
+.workflow-material-check__links .ant-btn-link,
+.workflow-material-check__meta .ant-btn-link {
+  padding-inline: 2px;
+  font-size: var(--erp-font-small);
+}
+
+@media (max-width: 767px) {
+  .workflow-material-check__unit {
+    display: inline;
+    font-size: var(--erp-font-caption);
+    color: var(--erp-text-muted);
+  }
+
+  .workflow-material-check__suffix {
+    display: none;
+  }
+
+  .workflow-material-check td,
+  .workflow-material-check th {
+    padding-inline: 2px;
+  }
+
+  .workflow-material-check__meta {
+    gap: 2px 5px;
+  }
+
+  .workflow-material-check__actions :where([role='group']) .ant-btn {
+    min-width: 52px;
+    height: 46px;
+    padding-inline: 10px;
+  }
+
+  .workflow-material-check__links .ant-btn {
+    min-height: 44px;
+  }
+
+  .workflow-material-check__links {
+    gap: 4px;
+  }
+}
+
+.workflow-material-check__actions .ant-btn {
+  min-height: var(--erp-touch-target, 32px);
+}

@@ -99,6 +99,7 @@ export const QUICK_REASONS = [
 ]
 
 export const MOBILE_MAIN_TAB_KEYS = Object.freeze({
+  WORKBENCH: 'workbench',
   PROGRESS: 'progress',
   DOCUMENTS: 'documents',
   TODO: 'todo',

@@ -101,6 +101,7 @@ export function createMobileRoleTaskSlot() {
     loaded: false,
     loading: false,
     error: '',
+    appendError: '',
   }
 }
 
@@ -284,6 +285,7 @@ export function reconcileMobileRoleTaskMutation(
           status_counts: null,
           loading: false,
           error: '',
+          appendError: '',
         },
       ]
     })
@@ -302,6 +304,7 @@ export function settleMobileRoleTaskRequest(
     response,
     append = false,
     errorMessage,
+    accessLost = false,
   } = {}
 ) {
   if (
@@ -317,11 +320,14 @@ export function settleMobileRoleTaskRequest(
   const nextSlot =
     errorMessage === undefined
       ? mergeMobileRoleTaskPage(currentSlot, response, { append, viewKey })
+      : accessLost
+        ? { ...createMobileRoleTaskSlot(), error: errorMessage }
       : {
           ...currentSlot,
           loaded: currentSlot.loaded || currentSlot.items.length > 0,
           loading: false,
-          error: errorMessage,
+          error: append ? '' : errorMessage,
+          appendError: append ? errorMessage : '',
         }
   return {
     ...state,
@@ -504,5 +510,6 @@ export function mergeMobileRoleTaskPage(
     loaded: true,
     loading: false,
     error: '',
+    appendError: '',
   }
 }

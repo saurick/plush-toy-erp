@@ -152,8 +152,9 @@ test('navigation requests authoritative unfiltered counts with one record, indep
     view_key: 'todo',
     limit: 1,
   })
-  h.calls[0].resolve({ counts })
+  h.calls[0].resolve({ counts, risk_scope: 'supervised' })
   result = await h.settle()
+  assert.equal(result.riskScope, 'supervised')
   assert.equal(result.counts.todo, 124)
   assert.equal(
     result.counts.risk,
@@ -215,10 +216,11 @@ test('role, account and permission revision changes immediately discard prior sc
   ]) {
     const h = harness()
     h.render()
-    h.calls[0].resolve({ counts })
+    h.calls[0].resolve({ counts, risk_scope: 'supervised' })
     await h.settle()
     const result = h.render(next)
     assert.equal(result.counts, null)
+    assert.equal(result.riskScope, null)
     assert.equal(h.calls.length, 2)
     h.calls[1].resolve({ counts: { todo: 1, risk: 0 } })
     assert.equal((await h.settle()).counts.todo, 1)

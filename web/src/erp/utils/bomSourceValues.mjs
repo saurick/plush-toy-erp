@@ -83,6 +83,21 @@ export function multiplyBOMNumbers(values) {
   return decimalText(parsed.reduce((product, number) => product * number.units, BigInt(1)), parsed.reduce((scale, number) => scale + number.scale, 0))
 }
 
+// 用料快照允许比持久化数量更高的精度。先对齐十进制位数再相减，百分比只在展示时舍入。
+export function compareBOMUsage(required, net) {
+  const input = parseBOMSourceNumber(required, { calculated: true })
+  const base = parseBOMSourceNumber(net, { calculated: true })
+  if (!input || !base || base.units === BigInt(0)) return null
+  const scale = Math.max(input.scale, base.scale)
+  const denominator = base.units * ten(scale - base.scale)
+  const difference = input.units * ten(scale - input.scale) - denominator
+  const sign = difference < BigInt(0) ? '−' : difference > BigInt(0) ? '+' : ''
+  const amount = difference < BigInt(0) ? -difference : difference
+  const tenths = (amount * BigInt(1000) + denominator / BigInt(2)) / denominator
+  const percent = sign && !tenths ? '<0.1%' : `${sign}${decimalText(tenths, 1)}%`
+  return { sign, amount: decimalText(amount, scale), percent }
+}
+
 export function bomNumbersDiffer(left, right, tolerance = '0.0005') {
   const parsed = [left, right, tolerance].map((value) => parseBOMSourceNumber(value))
   if (parsed.some((number) => !number)) return false

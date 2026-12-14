@@ -4,7 +4,7 @@ import {
   numeric20Scale6TextFromUnits,
   addNumeric20Scale6Units,
 } from './numeric20Scale6.mjs'
-import { normalizeBOMSourceNumber, formatBOMSourceNumber } from './bomSourceValues.mjs'
+import { compareBOMUsage, multiplyBOMNumbers, sumBOMSourceNumbers, normalizeBOMSourceNumber, formatBOMSourceNumber } from './bomSourceValues.mjs'
 
 export const materialRowKey = (item) => `${item.material_id}:${item.unit_id}`
 
@@ -85,4 +85,14 @@ export function materialStockQuantity(reference, item) {
 
 export function materialNoteFits(value) {
   return [...String(value || '').trim()].length <= BusinessTextPolicy.noteMaxCharacters
+}
+
+// 基准只用申请时同材料、同单位的 BOM 快照。库存和当前 BOM 不参与计算。
+export function materialReviewRows(request) {
+  return materialSummaryRows(request).map((item) => {
+    const usage = item.parts.map((part) => multiplyBOMNumbers([part.production_quantity, part.unit_usage]))
+    const complete = usage.length > 0 && usage.every((value) => value && value !== '0')
+    const net = complete ? sumBOMSourceNumbers(usage) : ''
+    return { ...item, net, difference: compareBOMUsage(item.required_quantity, net) }
+  })
 }

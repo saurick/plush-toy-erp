@@ -20,6 +20,7 @@ import { readWorkflowTaskReturn } from '../../utils/workflowTaskNavigation.mjs'
 import { readMobileTrackingSource } from '../utils/mobileWorkflowTracking.mjs'
 import { notifyWorkflowTasksChanged, WORKFLOW_TASKS_CHANGED } from '../../utils/workflowTaskChanges.mjs'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
+import { isReadAccessDenied } from '@/common/consts/errorCodes'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import useRuntimeBuildIdentity from '@/common/runtime/useRuntimeBuildIdentity'
@@ -350,6 +351,7 @@ export default function MobileRoleTasksPage() {
   taskScopeStateRef.current = visibleTaskScopeState
   const taskSlots = visibleTaskScopeState.slots
   const visibleActiveFilterKey =
+    activeMainTabKey === MOBILE_MAIN_TAB_KEYS.WORKBENCH ? MOBILE_TASK_FILTER_KEYS.ALL :
     activeFilterKey === MOBILE_TASK_FILTER_KEYS.APPROVAL &&
     !canViewApprovalInbox
       ? MOBILE_TASK_FILTER_KEYS.ALL
@@ -513,7 +515,9 @@ export default function MobileRoleTasksPage() {
           [viewKey]: {
             ...currentSlot,
             loading: true,
+            appending: append,
             error: '',
+            appendError: '',
           },
         },
       }
@@ -587,6 +591,8 @@ export default function MobileRoleTasksPage() {
             currentRequestSeq: taskLoadRequestSeqRef.current[viewKey],
             requestSeq,
             errorMessage,
+            accessLost: isReadAccessDenied(error),
+            append,
           }
         )
         if (settledState === taskScopeStateRef.current) return false
@@ -855,7 +861,7 @@ export default function MobileRoleTasksPage() {
     if (!listSearchOpen) return
     const refreshSearch = () => {
       setSearchRefreshKey((current) => current + 1)
-      if ([MOBILE_MAIN_TAB_KEYS.TODO, MOBILE_MAIN_TAB_KEYS.DONE, MOBILE_MAIN_TAB_KEYS.MESSAGES].includes(activeMainTabKey)) {
+      if ([MOBILE_MAIN_TAB_KEYS.WORKBENCH, MOBILE_MAIN_TAB_KEYS.TODO, MOBILE_MAIN_TAB_KEYS.DONE, MOBILE_MAIN_TAB_KEYS.MESSAGES].includes(activeMainTabKey)) {
         refreshTasksAfterMutation({ refreshList: true }).catch(() => {})
       }
     }
@@ -1834,6 +1840,7 @@ approvedQuantity: detailApprovedQuantityValue,
     ).find((card) => card.dataset.mobileTaskId === focusedTaskID)
     const focusTarget =
       taskCard?.querySelector('.erp-task-card__open') ||
+      scrollContainer.querySelector(`[data-mobile-workbench-task-return-id="${CSS.escape(focusedTaskID)}"]`) ||
       scrollContainer.querySelector('[data-testid="mobile-role-list-heading"]')
     // 条件重读只恢复列表位置，保留搜索框或筛选面板内的操作焦点。
     const searchHasFocus = document.activeElement?.closest('[role="search"], .erp-mobile-list-search-trigger')
@@ -1901,6 +1908,7 @@ approvedQuantity: detailApprovedQuantityValue,
   const progressEntry = window.history.state?.[MOBILE_TASK_HISTORY_PROGRESS_KEY]
   const fromTaskProgress = progressEntry?.scope === taskAccessScopeKey && progressEntry.taskID === selectedTaskID && progressEntry.fromProgress
   const taskDetailBackLabel = fromTaskProgress ? '返回原任务进度' : listSearchVisible ? '返回搜索结果' :
+    activeMainTabKey === MOBILE_MAIN_TAB_KEYS.WORKBENCH ? '返回工作台' :
     activeMainTabKey === MOBILE_MAIN_TAB_KEYS.DOCUMENTS ? '返回单据任务' : fromTracking
       ? '返回流程跟踪'
       : activeMainTabKey === MOBILE_MAIN_TAB_KEYS.PROGRESS
@@ -2185,6 +2193,12 @@ render,
     return null
   }
   const screen = renderCurrentTaskScreen()
+  const preserveList = [
+    MOBILE_MAIN_TAB_KEYS.WORKBENCH,
+    MOBILE_MAIN_TAB_KEYS.PROGRESS,
+    MOBILE_MAIN_TAB_KEYS.DOCUMENTS,
+    MOBILE_MAIN_TAB_KEYS.SOURCE_TRACKING,
+  ].includes(activeMainTabKey)
 
   return (
     <>
@@ -2198,7 +2212,7 @@ render,
         handleSelectTaskID(task.id, { linked: true })
       }}
       />}
-      {(!screen || listSearchOpen) && <MobileTaskListScreen
+      {(!screen || listSearchOpen || preserveList) && <MobileTaskListScreen
         calendarState={calendarState}
         key={taskAccessScopeKey}
         progressAccess={progressAccess}
@@ -2238,10 +2252,11 @@ render,
         handleSwitchEntry={() => navigate('/entry')}
         initialLoading={initialLoading}
         loadError={activeTaskSlot.error}
+        appendError={activeTaskSlot.appendError}
         loadTasks={loadTasks}
         loadMoreActiveView={loadMoreActiveTaskView}
         loading={loading}
-        loadingMore={loading && activeTaskSlot.items.length > 0}
+        loadingMore={loading && activeTaskSlot.appending === true}
         loggingOut={loggingOut}
         riskTasks={riskTasks}
         riskScope={riskScope}
@@ -2254,6 +2269,17 @@ render,
         setActiveFilterKey={changeTaskFilter}
         setActiveMainTabKey={changeListView}
         setActiveMessageTabKey={changeRiskFilter}
+        onOpenWorkbenchRisk={(overdue) => {
+          // 工作台的数字是完整授权范围，不能沿用上次查阅时的单据或状态筛选。
+          updateTaskQueryOptions(MOBILE_TASK_QUERY_PAGE_KEYS.RISKS, () => ({
+            ...DEFAULT_MOBILE_TASK_QUERY_OPTIONS,
+            due: overdue ? 'overdue' : '',
+          }))
+          setActiveMessageTabKey(overdue ? MOBILE_MESSAGE_TAB_KEYS.NOTICE : MOBILE_MESSAGE_TAB_KEYS.WARNING)
+          setSelectedTaskID(null)
+          setDetailAction(null)
+          setActiveMainTabKey(MOBILE_MAIN_TAB_KEYS.MESSAGES)
+        }}
         setDetailAction={setDetailAction}
         setSelectedTaskID={handleSelectTaskID}
         setVisibleListLimitsByKey={setVisibleListLimitsByKey}

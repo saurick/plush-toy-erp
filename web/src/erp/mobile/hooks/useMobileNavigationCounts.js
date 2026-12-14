@@ -28,6 +28,7 @@ export default function useMobileNavigationCounts({
     setState((previous) => ({
       scope,
       counts: previous?.scope === scope ? previous.counts : null,
+      riskScope: previous?.scope === scope ? previous.riskScope : null,
       error: previous?.scope === scope ? previous.error : false,
       loading: true,
     }))
@@ -41,7 +42,7 @@ export default function useMobileNavigationCounts({
       if (currentScope.current !== scope || sequence.current !== request) {
         return false
       }
-      setState({ scope, counts: response.counts, error: false, loading: false })
+      setState({ scope, counts: response.counts, riskScope: response.risk_scope, error: false, loading: false })
       return true
     } catch (error) {
       if (currentScope.current !== scope || sequence.current !== request) {
@@ -53,6 +54,7 @@ export default function useMobileNavigationCounts({
         Number(error?.code) === RpcErrorCode.PERMISSION_DENIED
       setState((previous) => ({
         scope,
+        riskScope: !accessLost && previous?.scope === scope ? previous.riskScope : null,
         counts:
           !accessLost && previous?.scope === scope ? previous.counts : null,
         error: true,
@@ -91,6 +93,7 @@ export default function useMobileNavigationCounts({
   const visible = enabled && state?.scope === scope ? state : null
   return {
     counts: visible?.counts || null,
+    riskScope: visible?.riskScope ?? null,
     error: visible?.error === true,
     loading: visible?.loading === true,
     refresh,

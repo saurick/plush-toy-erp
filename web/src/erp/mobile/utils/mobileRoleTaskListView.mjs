@@ -90,13 +90,8 @@ export function buildMobileRoleTaskListView({
         ]
       : []),
     {
-      key: MOBILE_TASK_FILTER_KEYS.RISK,
-      label: riskScope === 'supervised' ? '跨岗风险' : '风险',
-      count: authoritativeTaskCounts?.risk ?? null,
-    },
-    {
       key: MOBILE_TASK_FILTER_KEYS.OVERDUE,
-      label: '超时',
+      label: riskScope === 'supervised' ? '跨岗超时' : '超时',
       count: authoritativeTaskCounts?.overdue ?? null,
     },
   ]

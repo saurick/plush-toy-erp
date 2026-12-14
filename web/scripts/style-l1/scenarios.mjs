@@ -37,6 +37,7 @@ import { createMobileProgressScenarios } from './mobileProgressScenarios.mjs'
 import { createMobileScrollScenarios } from './mobileScrollScenarios.mjs'
 import { createFilterConflictScenarios } from './filterConflictScenarios.mjs'
 import { createMobileNavigationBadgeScenarios } from './mobileNavigationBadgeScenarios.mjs'
+import { createMobileWorkbenchScenarios } from './mobileWorkbenchScenarios.mjs'
 import { createLoadFeedbackScenarios } from './loadFeedbackScenarios.mjs'
 import { createPageLoadingScenarios } from './pageLoadingScenarios.mjs'
 import { createDesktopNavigationBadgeScenarios } from './desktopNavigationBadgeScenarios.mjs'
@@ -750,6 +751,7 @@ export function createStyleL1Scenarios(deps) {
       ...deps,
       customerRuntimeEffectiveSession,
     }),
+    ...createMobileWorkbenchScenarios({ ...deps, customerRuntimeEffectiveSession }),
     ...createLoadFeedbackScenarios({ ...deps, customerRuntimeEffectiveSession }),
     ...createPageLoadingScenarios({ ...deps, customerRuntimeEffectiveSession }),
     ...createDesktopNavigationBadgeScenarios({ ...deps, customerRuntimeEffectiveSession }),

@@ -326,6 +326,7 @@ test('mobileTaskQueries: 每个岗位视图持有独立初始分页槽', () => {
       loaded: false,
       loading: false,
       error: '',
+      appendError: '',
     })
   }
   assert.equal(
@@ -832,6 +833,35 @@ test('mobileTaskQueries: 同范围刷新失败保留任务、游标和服务端�
   assert.equal(failed.slots.todo.loading, false)
   assert.equal(failed.slots.todo.error, '刷新任务失败，已保留上次数据')
   assert.equal(failed.slots.todo.count_summary, null)
+  const appendFailed = settleMobileRoleTaskRequest(state, {
+    currentScopeKey: scopeKey,
+    requestScopeKey: scopeKey,
+    viewKey: 'todo',
+    currentRequestSeq: 7,
+    requestSeq: 7,
+    append: true,
+    errorMessage: '续载失败',
+  })
+  assert.deepEqual(appendFailed.slots.todo.items, state.slots.todo.items)
+  assert.equal(appendFailed.slots.todo.next_cursor, 'page-2')
+  assert.equal(appendFailed.slots.todo.error, '')
+  assert.equal(appendFailed.slots.todo.appendError, '续载失败')
+  const accessLost = settleMobileRoleTaskRequest(state, {
+    currentScopeKey: scopeKey,
+    requestScopeKey: scopeKey,
+    viewKey: 'todo',
+    currentRequestSeq: 7,
+    requestSeq: 7,
+    append: true,
+    accessLost: true,
+    errorMessage: '权限不足',
+  })
+  assert.deepEqual(accessLost.slots.todo.items, [])
+  assert.equal(accessLost.slots.todo.next_cursor, '')
+  assert.equal(accessLost.slots.todo.has_more, false)
+  assert.equal(accessLost.slots.todo.count_summary, null)
+  assert.equal(accessLost.slots.todo.error, '权限不足')
+  assert.equal(accessLost.slots.todo.appendError, '')
 })
 
 test('mobileTaskQueries: keyword stays bound to each pagination request', () => {

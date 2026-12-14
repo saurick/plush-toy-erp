@@ -4,6 +4,7 @@ import { BusinessTextPolicy } from '../../common/consts/policies.generated.mjs'
 import {
   formatMaterialQuantity,
   formatMaterialSourceQuantity,
+  materialReviewRows,
   materialSummaryProducts,
   materialSummaryRows,
   materialSummaryTotals,
@@ -113,4 +114,20 @@ test('Chinese and ASCII notes match the source storage boundary', () => {
   assert.equal(materialNoteFits('注'.repeat(BusinessTextPolicy.noteMaxCharacters + 1)), false)
   assert.equal(materialNoteFits('a'.repeat(BusinessTextPolicy.noteMaxCharacters)), true)
   assert.equal(materialNoteFits('a'.repeat(BusinessTextPolicy.noteMaxCharacters + 1)), false)
+})
+
+test('用料审核按提交时 BOM 净用量核对，跨部位精确合计并隔离不同单位', () => {
+  const part = { material_id: 1, unit_id: 2, production_quantity: '800', unit_usage: '0.1' }
+  const items = [{ ...part, required_quantity: '104' }, { ...part, unit_id: 3, required_quantity: '2' }]
+  const sources = [part, { ...part, unit_usage: '0.02' }, { ...part, unit_id: 3, production_quantity: '20' }]
+  const [fabric, other] = materialReviewRows({ items, sources })
+  assert.equal(fabric.net, '96')
+  assert.deepEqual(fabric.difference, { sign: '+', amount: '8', percent: '+8.3%' })
+  assert.equal(other.difference.sign, '')
+  const partial = materialReviewRows({ items, sources: [part, { ...part, unit_usage: '' }] })
+  assert.ok(partial.every((row) => row.difference === null))
+  const negative = materialReviewRows({ items: [{ ...part, required_quantity: '79.999999' }], sources: [part] })
+  assert.deepEqual(negative[0].difference, { sign: '−', amount: '0.000001', percent: '<0.1%' })
+  const precise = materialReviewRows({ items, sources: [{ ...part, unit_usage: '0.000001', production_quantity: '0.000001' }] })
+  assert.equal(precise[0].net, '0.000000000001')
 })

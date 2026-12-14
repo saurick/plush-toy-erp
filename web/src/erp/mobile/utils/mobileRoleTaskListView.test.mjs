@@ -68,10 +68,13 @@ test('filter counts retain authoritative totals rather than the currently loaded
   const result = buildView(input)
   assert.deepEqual(
     result.filterItems.map((item) => item.count),
-    [200, 60, 25, 7]
+    [200, 60, 7]
   )
   assert.equal(result.filterItems[1].ariaLabel, '待审批')
-  assert.equal(result.filterItems[2].label, '跨岗风险')
+  assert.equal(result.riskScope, 'supervised')
+  assert.equal(result.filterItems[2].label, '跨岗超时')
+  assert.equal(result.authoritativeTaskCounts.risk, 25)
+  assert.equal(result.filterItems.some((item) => item.key === 'risk'), false)
   assert.equal(result.activeTasks.length, 2)
 })
 
@@ -80,7 +83,7 @@ test('missing totals stay unknown and approval filters follow effective access',
   const result = buildView(input)
   assert.deepEqual(
     result.filterItems.map((item) => item.count),
-    [null, null, null]
+    [null, null]
   )
   assert.equal(
     result.filterItems.some((item) => item.key === 'approval'),

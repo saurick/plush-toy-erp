@@ -271,6 +271,15 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
             await frame.locator('html').evaluate(() => window.innerWidth),
             width
           )
+          await frame.getByTestId('mobile-role-nav-workbench').click()
+          const summaryView = frame.getByRole('radio', { name: '业务汇总', exact: true })
+          await frame.locator('label').filter({ has: summaryView }).click()
+          await frame.getByText('SO-STYLE-L1 · 暗色客户', { exact: true }).waitFor()
+          await tab(frame, '材料汇总').click()
+          await frame.getByRole('region', { name: '用料核对' }).getByText('示例短毛绒').waitFor()
+          await tab(frame, '收付款汇总').click()
+          await frame.getByText('CNY 1200.00', { exact: true }).waitFor()
+          await assertNoHorizontalOverflow(frame)
           await frame.getByTestId('mobile-role-nav-tasks').click()
           await frame
             .getByTestId('mobile-list-search-toggle')

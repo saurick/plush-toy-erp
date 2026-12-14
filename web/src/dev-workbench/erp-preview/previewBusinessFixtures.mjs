@@ -1,6 +1,8 @@
 import { RpcErrorCode } from '../../common/consts/errorCodes.generated.js'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
+import { FinancePaymentDirection, FinancePaymentStatus, MaterialRequestStatus } from '../../common/consts/statuses.generated.mjs'
 import { hasActionPermission } from '../../erp/utils/masterDataOrderView.mjs'
+import { currentBusinessDate } from '../../erp/utils/businessDate.mjs'
 import { lifecycleScopeIncludesStatus } from '../../erp/utils/lifecycleScope.mjs'
 import {
   compareNumeric20Scale6Values,
@@ -228,10 +230,36 @@ export async function installPreviewBusiness(page, state, tasks, actor) {
   const can = (permission) => hasActionPermission(actor, permission)
   const { order, items } = state
   const summaryCustomer = { id: 1, name: '暗色客户', code: 'CUS-STYLE-L1' }
+  const materialSummary = {
+    id: 51,
+    sales_order_id: 101,
+    order_no: 'SO-DEMO-MATERIAL-01',
+    order_status: 'active',
+    products: ['演示小熊'],
+    status: MaterialRequestStatus.APPROVED,
+    submitted_at: new Date().toISOString(),
+  }
   await mountRPC(
     page,
     'sales_order',
     ({ method, params, respond, fallback }) => {
+      if (method === 'list_engineering_material_requests') {
+        const matching = [materialSummary.order_no, ...materialSummary.products]
+          .some((value) => includes(value, params.keyword)) &&
+          (!params.status || params.status === materialSummary.status)
+        return respond(stylePaginatedRpcData(matching ? [materialSummary] : [], 'items', params))
+      }
+      if (method === 'get_engineering_material_request' &&
+        Number(params.request_id) === materialSummary.id &&
+        Number(params.sales_order_id) === materialSummary.sales_order_id) {
+        return respond({
+          ...materialSummary,
+          version: 1,
+          issues: [],
+          sources: [],
+          items: [{ material_id: 1, material_code: 'MAT-DEMO-01', material_name: '示例短毛绒', unit_id: 1, unit_name: '米', required_quantity: '6.4' }],
+        })
+      }
       if (method === 'list_sales_order_summary_filter_options') {
         return respond({
           customers: [summaryCustomer],
@@ -281,6 +309,28 @@ export async function installPreviewBusiness(page, state, tasks, actor) {
       )
     }
   )
+
+  await mountRPC(page, 'operational_fact', ({ method, params, respond, fallback }) => {
+    if (method !== 'list_finance_payments' || !params.include_totals || params.status !== FinancePaymentStatus.POSTED) return fallback()
+    const today = currentBusinessDate()
+    const inPeriod = (!params.date_from || params.date_from <= today) && (!params.date_to || today <= params.date_to)
+    const paidAt = now()
+    const posted = (inPeriod ? [
+      { id: 61, currency: 'CNY', direction: FinancePaymentDirection.RECEIPT, amount: '1200.00' },
+      { id: 62, currency: 'CNY', direction: FinancePaymentDirection.DISBURSEMENT, amount: '350.00' },
+    ] : []).filter(({ currency, direction }) => (!params.currency || params.currency === currency) && (!params.direction || params.direction === direction))
+    const payments = posted.map((row) => ({
+      ...row,
+      payment_no: `PAY-DEMO-${row.direction}`,
+      status: FinancePaymentStatus.POSTED,
+      occurred_at: paidAt,
+      posted_at: paidAt,
+    }))
+    return respond({
+      ...stylePaginatedRpcData(payments, 'payments', params),
+      totals: posted.map(({ currency, direction, amount }) => ({ currency, direction, amount, count: 1 })),
+    })
+  })
 
   await mountRPC(
     page,
