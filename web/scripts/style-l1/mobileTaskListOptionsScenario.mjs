@@ -1,3 +1,4 @@
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { cancelMobileListSearch, mobileSearchPage, openMobileListSearch, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { clickMobileThemeOption } from './mobileTaskThemeAssertions.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
@@ -266,18 +267,11 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
           geometry.query.height === 46 && geometry.filter.height === 46,
           `快捷项和统一筛选保持同一行：${JSON.stringify(geometry)}`
         )
-        if (width <= 350) {
-          assert(
-            geometry.search.top >= geometry.tabs.bottom - 1 && geometry.search.bottom <= geometry.query.top &&
-              geometry.search.right <= geometry.clientWidth && geometry.search.width >= 44,
-            `窄屏换行后搜索仍完整位于主视图与筛选之间：${JSON.stringify(geometry)}`
-          )
-        } else {
-          assert(
-            geometry.tabs.right <= geometry.search.x - 6 && Math.abs(geometry.tabs.y - geometry.search.y) <= 1,
-            `搜索入口与主视图同行并保留清晰间距：${JSON.stringify(geometry)}`
-          )
-        }
+        assert(
+          geometry.tabs.right <= geometry.search.x - 5.5 && Math.abs(geometry.tabs.y - geometry.search.y) <= 1 &&
+            geometry.search.right <= geometry.clientWidth && geometry.search.width >= 44 && geometry.search.bottom <= geometry.query.top,
+          `全部测试宽度的搜索入口与三个任务页签同行，保留点击空间：${JSON.stringify(geometry)}`
+        )
         assert(
           geometry.chips.bottom - geometry.query.top <= 110,
           `列表顶部控制区保持紧凑：${JSON.stringify(geometry)}`
@@ -484,7 +478,7 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
         '返回待办后恢复原筛选'
       )
 
-      await page.getByTestId('mobile-role-nav-messages').click()
+      await openMobileTaskView(page, '风险')
       await page.waitForFunction(
         () =>
           document
@@ -525,14 +519,14 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
             .querySelector('[data-testid="mobile-task-list-filter-trigger"]')
             ?.getAttribute('aria-label') === '筛选风险，已应用 1 项'
       )
-      await page.getByTestId('mobile-role-nav-tasks').click()
+      await openMobileTaskView(page, '待办')
       await page.waitForFunction(
         () =>
           document
             .querySelector('[data-testid="mobile-task-list-filter-trigger"]')
             ?.getAttribute('aria-label') === '筛选任务，已应用 2 项'
       )
-      await page.getByTestId('mobile-role-nav-messages').click()
+      await openMobileTaskView(page, '风险')
       await page.waitForFunction(
         () =>
           document
@@ -570,7 +564,7 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
       await page.reload()
       await page.getByRole('button', { name: '筛选风险', exact: true }).waitFor()
       assert.equal(await overdueRisk.getAttribute('aria-pressed'), 'true', '刷新后保留超时快捷条件')
-      await page.getByTestId('mobile-role-nav-tasks').click()
+      await openMobileTaskView(page, '待办')
       await page.waitForFunction(
         () =>
           document
@@ -649,7 +643,7 @@ export function mobileTaskListOptionsScenario({ assert, path, outputDir }) {
       })
       await tapCloseFilter(darkDropdown)
       await darkDropdown.waitFor({ state: 'hidden' })
-      await page.getByTestId('mobile-role-nav-messages').click()
+      await openMobileTaskView(page, '风险')
       await assertRiskFilters('dark')
     },
   }

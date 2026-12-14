@@ -1,3 +1,4 @@
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { cancelMobileListSearch, openMobileListSearch } from './mobileListSearchActions.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { clickERPThemeOption } from './themeAssertions.mjs'
@@ -712,15 +713,7 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
           emptyText: '暂无超时任务',
         },
       ]) {
-        await page
-          .getByTestId(`mobile-role-nav-${tab === 'done' ? 'tasks' : tab}`)
-          .tap()
-        if (tab === 'done') {
-          await page
-            .getByLabel('任务状态', { exact: true })
-            .getByText('已办', { exact: true })
-            .tap()
-        }
+        await openMobileTaskView(page, tab === 'messages' ? '风险' : tab === 'done' ? '已办' : '待办', 'tap')
         if (messageTab) {
           await page.getByTestId(`mobile-role-risk-filter-${messageTab}`).tap()
         }

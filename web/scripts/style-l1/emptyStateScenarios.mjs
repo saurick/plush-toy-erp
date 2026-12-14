@@ -1,3 +1,4 @@
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
@@ -71,7 +72,7 @@ export function createEmptyStateScenarios({
           .getByText('已办', { exact: true })
           .click()
         assert.deepEqual(await inspectEmpty(page, '暂无已办任务'), todo)
-        await page.getByTestId('mobile-role-nav-messages').click()
+        await openMobileTaskView(page, '风险')
         const risk = await inspectEmpty(page, '暂无风险任务')
         assert.equal(risk.color, todo.color)
         assert.equal(

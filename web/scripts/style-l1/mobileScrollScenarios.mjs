@@ -1,3 +1,4 @@
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { cancelMobileListSearch, openMobileListSearch } from './mobileListSearchActions.mjs'
 import { mobileTaskRefreshScenario } from './mobileTaskRefreshScenario.mjs'
 import { createMobileProgressScenarios } from './mobileProgressScenarios.mjs'
@@ -154,10 +155,10 @@ export function createMobileScrollScenarios(deps) {
         .first()
         .waitFor()
       await assertPinnedControls(page, assert, scroll, [tabs, toolbar], '已办')
-      await page.getByTestId('mobile-role-nav-messages').click()
+      await openMobileTaskView(page, '风险')
       await page.locator('.mobile-role-message-card').first().waitFor()
       await assertPinnedControls(page, assert, scroll, [toolbar], '风险')
-      await page.getByTestId('mobile-role-nav-tasks').click()
+      await openMobileTaskView(page, '待办')
       await tabs.getByText('待办', { exact: true }).click()
       await page.locator('.mobile-task-list-row').first().waitFor()
       await page.emulateMedia({ reducedMotion: 'reduce' })

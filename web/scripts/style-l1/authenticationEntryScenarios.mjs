@@ -1,3 +1,4 @@
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import {
   assertVisibleInputControlRadius,
   assertVisibleInputFocusRingNotClipped,
@@ -861,7 +862,7 @@ export function createAuthenticationEntryScenarios({
           await mobileNavigation.waitFor({ state: 'visible', timeout: 10_000 })
           await page.route('**/rpc/workflow', expireTaskRead)
           try {
-            await page.getByTestId('mobile-role-nav-messages').click()
+            await openMobileTaskView(page, '风险')
             await waitForPath(page, '/admin-login')
             await expectAdminLoginHeading(page)
             assert.equal(

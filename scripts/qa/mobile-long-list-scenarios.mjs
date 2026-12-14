@@ -12,6 +12,10 @@ const suites = [
     scenarios: ['mobile-task-overdue-server-pagination', 'mobile-task-history-filters'],
   },
   {
+    files: /^(MobileTaskListScreen|searchSubmissionScenarios)\./u,
+    scenarios: ['search-mobile-pagination-recovery'],
+  },
+  {
     files: /^(MobileProgressPanel|ProgressRelatedTasks|OrderProcessTracking|mobileProgress|mobileProgressScenarios|progressTrackingScenario)\./u,
     scenarios: ['mobile-progress-boss-continuation', 'mobile-progress-pmc-continuation', 'mobile-progress-top-search'],
   },

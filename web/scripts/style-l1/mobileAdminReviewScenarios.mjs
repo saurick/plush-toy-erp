@@ -1,3 +1,4 @@
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 
 async function assertMobileNavigationFitsViewport(page, assert) {
@@ -271,11 +272,10 @@ export function createMobileAdminReviewScenarios({
           .getByTestId('mobile-nav-todo-count')
           .getByText('99+', { exact: true })
           .waitFor()
-        await page
-          .getByTestId('mobile-nav-risk-count')
-          .getByText('99+', { exact: true })
-          .waitFor()
-        const labels = ['进度', '任务管理', '风险', '我的']
+        await openMobileTaskView(page, '待办')
+        assert.equal(await nav.locator('.mobile-navigation-badge').count(), 1)
+        await page.getByTestId('mobile-task-risk-count').getByText(/^\d{3,}$/u).waitFor()
+        const labels = ['进度', '工作台', '任务管理', '我的']
         assert.deepEqual(
           await nav.locator('.mobile-role-bottom-nav__label').allTextContents(),
           labels

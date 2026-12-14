@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { createBusinessStatusCountsScenarios } from './businessStatusCountsScenarios.mjs'
 import { createTaskTrackingFilterScenarios } from './taskTrackingFilterScenarios.mjs'
 import { mobileTaskListOptionsScenario } from './mobileTaskListOptionsScenario.mjs'
@@ -220,14 +221,17 @@ export function createSearchSubmissionScenarios(deps) {
           if (!cursor && rejected) restarted = true
           if (!cursor || restarted) return route.fallback()
           rejected = true
-          return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: {
-            code: RpcErrorCode.INVALID_PARAM,
-            message: '任务列表已更新，请重新加载',
-          } } })
+          return route.fulfill({
+            json: {
+              jsonrpc: '2.0',
+              id: body.id,
+              result: { code: RpcErrorCode.INVALID_PARAM, message: '任务列表已更新，请重新加载' },
+            },
+          })
         })
         const search = mobileSearchPage(page)
         const results = search.getByRole('region', { name: '搜索结果', exact: true })
-        const more = search.getByRole('button', { name: '加载更多', exact: true })
+        const more = search.getByRole('button', { name: /^再显示/u })
         await submitMobileListSearch(page, search.getByRole('searchbox'), keyword)
         await more.click()
         const retry = search.getByRole('button', { name: '重试', exact: true })
@@ -376,7 +380,7 @@ export function createSearchSubmissionScenarios(deps) {
         assert.equal(await page.getByTestId('mobile-role-filter-all').getAttribute('aria-pressed'), 'true')
         assert.equal(await scroller.evaluate((node) => node.scrollTop), beforeShortcutSearch)
         await page.screenshot({ path: path.join(outputDir, `search-mobile-${themeMode}-collapsed.png`) })
-        await page.getByTestId('mobile-role-nav-messages').click()
+        await openMobileTaskView(page, '风险')
         const risks = page.getByTestId('mobile-role-risk-filters')
         const overdue = page.getByTestId('mobile-role-risk-filter-notice')
         await overdue.click()
@@ -386,7 +390,9 @@ export function createSearchSubmissionScenarios(deps) {
           return node.scrollTop
         })
         const [riskBox, riskSearchBox] = await Promise.all([risks.boundingBox(), toggle.boundingBox()])
-        assert(Math.abs(riskBox.y - riskSearchBox.y) <= 1)
+        const riskTabs = await page.getByRole('tablist', { name: '任务状态' }).boundingBox()
+        assert(Math.abs(riskTabs.y - riskSearchBox.y) <= 1 && riskTabs.x + riskTabs.width <= riskSearchBox.x)
+        assert(riskSearchBox.height >= 44 && riskSearchBox.y + riskSearchBox.height <= riskBox.y + 1)
         const riskRequest = page.waitForRequest((request) => request.postDataJSON()?.params?.keyword === '排序模拟任务')
         await submitMobileListSearch(page, input, '排序模拟任务')
         const riskParams = (await riskRequest).postDataJSON().params
@@ -408,7 +414,7 @@ export function createSearchSubmissionScenarios(deps) {
         assert.equal(await overdue.getAttribute('aria-pressed'), 'true')
         assert.equal(await scroller.evaluate((node) => node.scrollTop), riskTop)
 
-        await page.getByTestId('mobile-role-nav-tasks').click()
+        await openMobileTaskView(page, '待办')
         await page.getByRole('tablist', { name: '任务状态' }).getByRole('tab', { name: /^已办/u }).click()
         await openMobileListSearch(page)
         await shortcuts.getByRole('button', { name: '近 7 天', exact: true }).click()
