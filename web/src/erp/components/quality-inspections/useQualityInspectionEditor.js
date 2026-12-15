@@ -4,12 +4,14 @@ import { initialQualityChecks } from '../../utils/qualityInspectionEvidence.mjs'
 import { buildSequentialDraftCode } from '../../utils/masterDataOrderView.mjs'
 import { currentBusinessDate } from '../../utils/businessDate.mjs'
 import { message } from '@/common/utils/antdApp'
+import { isIncomingReceiptDecision } from './incomingReceiptDecision.mjs'
 
 export default function useQualityInspectionEditor({
   rows,
   referenceDataState,
 }) {
   const [inspectionModal, setInspectionModal] = useState(null)
+  const [incomingDecisionDraft, setIncomingDecisionDraft] = useState(null)
   const [saving, setSaving] = useState(false)
   const [inspectionForm] = Form.useForm()
   const [decisionForm] = Form.useForm()
@@ -26,7 +28,8 @@ export default function useQualityInspectionEditor({
     })
   }, [inspectionForm, inspectionModal])
   useEffect(() => {
-    if (['pass', 'reject', 'cancel'].includes(inspectionModal?.mode)) {
+    if (['pass', 'reject', 'cancel'].includes(inspectionModal?.mode) &&
+      !isIncomingReceiptDecision(inspectionModal.mode, inspectionModal.inspection)) {
       decisionForm.resetFields()
       decisionForm.setFieldsValue({
         result: inspectionModal?.mode === 'pass' ? 'PASS' : undefined,
@@ -66,13 +69,20 @@ export default function useQualityInspectionEditor({
 
   const openDecision = useCallback((mode, inspection) => {
     inspectionAttachmentRef.current?.clearPendingAttachments()
-    setInspectionModal({ mode, inspection })
+    const decision = { mode, inspection }
+    if (isIncomingReceiptDecision(mode, inspection)) setIncomingDecisionDraft(decision)
+    setInspectionModal(decision)
   }, [])
 
   const closeModal = useCallback(() => {
     inspectionAttachmentRef.current?.clearPendingAttachments()
     setInspectionModal(null)
   }, [])
+
+  const closeSavedDecision = useCallback((inspectionID) => {
+    setIncomingDecisionDraft((draft) => draft?.inspection.id === inspectionID ? null : draft)
+    closeModal()
+  }, [closeModal])
 
   const handleReceiptChange = useCallback(() => {
     inspectionForm.setFieldsValue({
@@ -83,6 +93,7 @@ export default function useQualityInspectionEditor({
   return {
     referenceDataState,
     inspectionModal,
+    incomingDecisionDraft,
     saving,
     setSaving,
     inspectionForm,
@@ -91,6 +102,7 @@ export default function useQualityInspectionEditor({
     openCreate,
     openDecision,
     closeModal,
+    closeSavedDecision,
     handleReceiptChange,
   }
 }

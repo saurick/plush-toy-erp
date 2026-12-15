@@ -1105,6 +1105,8 @@ API 存在不代表正式 Web UI 可达。销售与采购正式页面分别只�
 
 `pass_quality_inspection / reject_quality_inspection` 不接收 `inspector_id`；由已认证管理员身份赋值。四类新判定均须有 `check_items`，检查要求与实际情况、检查范围等沿用统一校验；`REJECT / CONCESSION` 必须提供异常项及非空 `decision_note`。`finished_goods_quality.decide` 领域命令使用相同 `check_items` 合同并将规范化证据纳入幂等意图。历史已完成判定不会因新增必填项被改写。
 
+按收货行办理的采购来料质检，在新写入普通 `PASS` 前校验当前来源行。实点 `quantity` 与已登记的 `declared_quantity` 不同，返回参数无效并保留待判定状态。标示数量可以留空。异常判定按检查项及理由办理。
+
 生产 WIP 对已完成判定先在批次、检验行锁内比较原结果和证据，再处理当前关口状态；相同请求返回原事实，显式时间、操作者、比例、检查项或理由不匹配返回幂等冲突。重复请求不再次推进批次或创建后续关口。
 
 `list_production_stage_quality_inspections` 以 `production_wip_batch_id`、`gate_code`、状态、结果、关键字和日期范围读取生产分段质检，要求 `quality.inspection.read`，并要求 `production_orders` 与 `quality_inspections` 模块可读。

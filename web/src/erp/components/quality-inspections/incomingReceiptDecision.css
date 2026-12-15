@@ -1,0 +1,95 @@
+.erp-incoming-receipt-decision {
+  container-type: inline-size;
+}
+
+.erp-incoming-receipt-decision__form {
+  display: grid;
+  gap: 12px;
+}
+
+.erp-incoming-receipt-decision__source,
+.erp-incoming-receipt-decision__detail {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--erp-line-group-bg, var(--erp-surface-bg));
+}
+
+.erp-incoming-receipt-decision__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.erp-incoming-receipt-decision__identity {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.erp-incoming-receipt-decision__actions,
+.erp-incoming-receipt-decision__links,
+.erp-incoming-receipt-decision__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.erp-incoming-receipt-decision__footer {
+  justify-content: flex-end;
+}
+
+.erp-incoming-receipt-decision__check-header {
+  padding-block: 6px 8px;
+}
+
+.erp-incoming-receipt-decision__heading.ant-typography {
+  margin: 0;
+}
+
+.erp-incoming-receipt-decision__check {
+  display: grid;
+  gap: 10px;
+  padding-block: 10px;
+  border-top: 1px solid var(--erp-border);
+}
+
+.erp-incoming-receipt-decision__check:last-of-type {
+  border-bottom: 1px solid var(--erp-border);
+}
+
+.erp-incoming-receipt-decision__links {
+  padding-block: 6px 2px;
+}
+
+.erp-incoming-receipt-decision__basis,
+.erp-incoming-receipt-decision__measurements {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+.erp-incoming-receipt-decision__measurements {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 2fr);
+}
+
+.erp-incoming-receipt-decision__full-field {
+  grid-column: 1 / -1;
+}
+
+.erp-incoming-receipt-decision__form .ant-form-item {
+  margin-block-end: 0;
+}
+
+@container (max-width: 540px) {
+  .erp-incoming-receipt-decision__basis,
+  .erp-incoming-receipt-decision__measurements {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

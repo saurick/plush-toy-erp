@@ -303,7 +303,7 @@ export const BUSINESS_RULES = Object.freeze([
   ),
   rule(
     "purchase-quality-handoff", "逐行检验与待入库交接", "boundary", "fact-quality",
-    "到货逐行生成待检记录与零余额待检批次。品质按行保存判定，合格或符合条件的让步使该行待入库，待检和拒收行继续处理。品质判定只更改检验与批次状态。",
+    "到货逐行生成待检记录与零余额待检批次。品质按行保存判定。实点与已登记的送货标示有差异时，普通合格受阻。合格或符合条件的让步使该行待入库，待检和拒收行继续处理。品质判定只更改检验与批次状态。",
     [
       source("biz/incoming_acceptance_test.go", "TestIncomingAcceptanceExplicitQuantitiesAndIntent", "server"),
       source("data/purchase_receipt_order_quantity_test.go", "TestMaterialSupplyReceiptCreatesLineQualityGateBeforeInventoryPost", "server"),

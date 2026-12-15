@@ -40,6 +40,8 @@ import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { resolveBusinessStatusCounts } from '../utils/businessStatusCounts.mjs'
 import BusinessStatusFilter from '../components/business-list/BusinessStatusFilter.jsx'
 import { IncomingCheckItemsDetails } from '../components/quality-inspections/IncomingCheckItems.jsx'
+import IncomingReceiptDecisionModal from '../components/quality-inspections/IncomingReceiptDecisionModal.jsx'
+import { incomingReceiptItem, isIncomingReceiptDecision } from '../components/quality-inspections/incomingReceiptDecision.mjs'
 import { BUSINESS_SEARCH_SCOPES } from '../utils/businessSearchScopes.mjs'
 import ProductIdentity from '../components/master-data/ProductIdentity.jsx'
 import useQualityInspectionReferences from '../components/quality-inspections/useQualityInspectionReferences.js'
@@ -206,7 +208,7 @@ export default function QualityInspectionsPage() {
 
   const inspectionEditor = useQualityInspectionEditor({ rows, referenceDataState })
   const {
-    saving, inspectionModal, inspectionForm, decisionForm, inspectionAttachmentRef,
+    saving, inspectionModal, incomingDecisionDraft, inspectionForm, decisionForm, inspectionAttachmentRef,
     openCreate, openDecision, closeModal, handleReceiptChange,
   } = inspectionEditor
   useWorkflowTaskBusinessBusy(saving)
@@ -792,7 +794,7 @@ export default function QualityInspectionsPage() {
     setDetailInspection(null)
   }, [])
 
-  const { handleCreateInspection, runInspectionAction, handleDecision } =
+  const { handleCreateInspection, runInspectionAction, handleDecision, handleIncomingDecision } =
     useQualityInspectionActions({
       editor: inspectionEditor,
       sourceAccess: qualitySourceAccess,
@@ -875,6 +877,12 @@ export default function QualityInspectionsPage() {
   const decisionIsProductionStage = isProductionStageQualityInspection(
     inspectionModal?.inspection
   )
+  const incomingDecisionOpen = isIncomingReceiptDecision(inspectionModal?.mode, inspectionModal?.inspection)
+  const incomingDecisionInspection = incomingDecisionDraft?.inspection
+  const incomingDecisionReceipt = findByPositiveID(incomingDecisionInspection?.purchase_receipt_id, purchaseReceipts)
+  const incomingDecisionItem = incomingDecisionInspection
+    ? incomingReceiptItem(incomingDecisionInspection, incomingDecisionReceipt)
+    : null
 
   const modalDescription = {
     pass: decisionIsProductionStage
@@ -1000,7 +1008,7 @@ export default function QualityInspectionsPage() {
     clearRouteContext()
   }, [clearRouteContext, setKeyword, keyword, linkedKeyword, resolvedRouteKeyword])
 
-  const referenceInspections = [...rows, selectedRow, correctionInspection, purchaseReturnModal?.inspection].filter(Boolean)
+  const referenceInspections = [...rows, selectedRow, correctionInspection, purchaseReturnModal?.inspection, incomingDecisionInspection].filter(Boolean)
   const referenceReceiptItems = purchaseReceipts.flatMap((receipt) => receipt.items || [])
   useReferenceHydration({
     purchase_receipts: { ids: [...referenceInspections.map((row) => row.purchase_receipt_id), selectedPurchaseReceiptID, purchaseReceiptFilter], records: purchaseReceipts, onRecords: referenceRecords.purchase_receipts, enabled: canReadReference(adminProfile, 'purchase_receipts') },
@@ -1717,6 +1725,24 @@ export default function QualityInspectionsPage() {
         />
       </BusinessDetailsModal>
 
+      {incomingDecisionDraft && canUpdate ? (
+        <IncomingReceiptDecisionModal
+          key={incomingDecisionInspection.id}
+          open={incomingDecisionOpen}
+          mode={incomingDecisionDraft.mode}
+          inspection={incomingDecisionInspection}
+          receipt={incomingDecisionReceipt}
+          item={incomingDecisionItem}
+          material={findByPositiveID(incomingDecisionInspection.material_id, materials)}
+          lot={findByPositiveID(incomingDecisionInspection.inventory_lot_id, inventoryLots)}
+          warehouse={findByPositiveID(incomingDecisionInspection.warehouse_id, warehouses)}
+          saving={saving}
+          canUpload={!outletContext?.taskBusiness?.readOnly}
+          canWithdraw={!outletContext?.taskBusiness?.readOnly}
+          onCancel={closeModal}
+          onConfirm={handleIncomingDecision}
+        />
+      ) : null}
       <InspectionEditor
         taskInline={!isCreatingInspection}
         {...(isCreatingInspection
@@ -1728,7 +1754,7 @@ export default function QualityInspectionsPage() {
               description: modalDescription,
             })}
         title={modalTitle}
-        open={Boolean(inspectionModal)}
+        open={Boolean(inspectionModal) && !incomingDecisionOpen}
         onCancel={closeModal}
         onOk={
           inspectionModal?.mode === 'create'

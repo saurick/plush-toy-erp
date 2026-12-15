@@ -67,8 +67,27 @@ func runIncomingAcceptanceFlow(t *testing.T, data *Data, client *ent.Client) {
 		decision.CheckItems[0].Name = "自定义：克重与幅宽"
 		decision.CheckItems[0].Scope = "SAMPLE"
 		decision.CheckItems[0].Note = "首中尾各抽一段"
+		if qi.PurchaseReceiptItemID != nil && *qi.PurchaseReceiptItemID == receipt.Items[0].ID {
+			if _, err := uc.PassQualityInspection(ctx, decision); !errors.Is(err, biz.ErrBadParam) {
+				t.Fatalf("quantity mismatch passed with unrelated conforming evidence: %v", err)
+			}
+			pending, err := uc.GetQualityInspection(ctx, qi.ID)
+			if err != nil || pending.Status != biz.QualityInspectionStatusSubmitted || len(pending.CheckItems) != 0 {
+				t.Fatalf("blocked verdict must leave the inspection pending: %+v %v", pending, err)
+			}
+			assertLotStatus(t, ctx, uc, qi.InventoryLotID, biz.InventoryLotHold)
+			decision.Result = biz.QualityInspectionResultConcession
+			decision.DecisionNote = stringPtr("实点少一条，确认本次按实点接收")
+			decision.CheckItems[0].Name = "数量核对"
+			decision.CheckItems[0].Requirement = "核对送货标示与本次实点数量"
+			decision.CheckItems[0].Observation = "实点 4，送货标示 5"
+			decision.CheckItems[0].Result = "FAIL"
+			decision.CheckItems[0].Scope = "FULL"
+			decision.CheckItems[0].Note = ""
+		}
 		passed, err := uc.PassQualityInspection(ctx, decision)
-		if err != nil || len(passed.CheckItems) != 1 || passed.CheckItems[0].Name != decision.CheckItems[0].Name {
+		if err != nil || passed.Result == nil || *passed.Result != decision.Result ||
+			len(passed.CheckItems) != 1 || passed.CheckItems[0] != decision.CheckItems[0] {
 			t.Fatalf("persist checks: %+v %v", passed, err)
 		}
 		if err := client.QualityInspection.UpdateOneID(passed.ID).AppendCheckItems(decision.CheckItems).Exec(ctx); err == nil {

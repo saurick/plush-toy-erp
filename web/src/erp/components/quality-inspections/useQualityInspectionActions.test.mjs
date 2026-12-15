@@ -57,6 +57,9 @@ async function actionsHarness(t, handler, overrides = {}) {
     closeModal: () => {
       closed++
     },
+    closeSavedDecision: () => {
+      closed++
+    },
     setSaving: (value) => loading.push(value),
     ...overrides,
   }

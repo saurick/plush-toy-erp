@@ -1,6 +1,5 @@
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
-import { createLineItemUnitAssertions } from './lineItemUnitAssertions.mjs'
 import { assertCompactSettingsModal } from './compactSettingsAssertions.mjs'
 import { assertTaskCopy } from './taskCopyAssertions.mjs'
 import { getBusinessDocumentTitle } from '../../src/erp/config/businessModules.mjs'
@@ -145,21 +144,17 @@ effectiveSession: customerRuntimeEffectiveSession,
           await assertNoHorizontalOverflow(page, appearance.name)
           await selectRow(page, 'QI-RESULT-PENDING')
           await clickSelectionAction(page, '判定合格')
-          const modal = page.getByRole('dialog').filter({ has: page.getByText('判定合格', { exact: true }) })
-          const checks = modal.locator('tbody[aria-label^="检查项目"]')
-          for (const check of await checks.all()) {
-            await check.getByLabel('实际情况', { exact: true }).fill('已核对本项偏差及本批接收条件')
-            await check.locator('.ant-form-item').filter({ hasText: /^检查结果/u }).locator('.ant-select-selector').click()
-            await page.locator('.ant-select-dropdown:visible').getByText('异常', { exact: true }).click()
-            await check.locator('.ant-form-item').filter({ hasText: /^检查范围/u }).locator('.ant-select-selector').click()
-            await page.locator('.ant-select-dropdown:visible').getByText('全检', { exact: true }).click()
-          }
-          const judgement = modal.getByRole('group', { name: '判定结果', exact: true })
-          await judgement.getByRole('button', { name: '让步接收', exact: true }).click()
-          assert.equal(await judgement.getByRole('button', { name: '让步接收', exact: true }).getAttribute('aria-pressed'), 'true')
-          assert.equal(await modal.getByLabel('判定备注', { exact: true }).getAttribute('aria-required'), 'true')
+          const modal = page.getByRole('dialog', { name: /^来料质检/u })
+          const check = modal.locator('article[aria-label="物料与规格"]')
+          await check.getByRole('button', { name: '详细记录物料与规格' }).click()
+          await check.locator('.ant-select-selector').click()
+          await page.locator('.ant-select-dropdown:visible').getByText('异常', { exact: true }).click()
+          const judgement = modal.getByRole('radiogroup', { name: '判定结果', exact: true })
+          await judgement.getByText('让步接收', { exact: true }).click()
+          assert.equal(await judgement.getByRole('radio', { name: '让步接收' }).isChecked(), true)
+          assert.equal(await modal.getByLabel('让步接收理由', { exact: true }).getAttribute('aria-required'), 'true')
           assert.equal(await modal.getByRole('button', { name: '确认让步接收', exact: true }).isVisible(), true)
-          await modal.getByText(/说明已知偏差及本次同意接收的依据/u).waitFor()
+          await modal.getByText(/存在已知偏差/u).waitFor()
           await page.screenshot({ path: path.join(outputDir, `${appearance.name}.png`) })
         },
       }
@@ -868,14 +863,37 @@ viewport: { width: viewport.width, height: viewport.height },
       }
     })(),
     (() => {
-      let currentInspection = null
-      let rejectParams = []
+      const receipt = {
+        id: 601, receipt_no: 'PR-IQC-20260717-001', supplier_name: '模拟辅料供应商',
+        status: 'DRAFT',
+        items: [
+          { id: 602, receipt_id: 601, source_line_no: '第 1 行', quantity: '20', declared_quantity: '20', lot_id: 401, lot_no: 'IQC-A', material_id: 1, warehouse_id: 1, unit_id: 1 },
+          { id: 603, receipt_id: 601, source_line_no: '第 2 行', quantity: '19', declared_quantity: '20', lot_id: 402, lot_no: 'IQC-B', material_id: 1, warehouse_id: 1, unit_id: 1 },
+        ],
+      }
+      let inspections
+      let writes
+      let attachments
+      const reply = (route, id, data) => route.fulfill({
+        json: { jsonrpc: '2.0', id, result: styleRpcResult(data) },
+      })
+      const selectTrigger = (page, name) => page.locator('.ant-select').filter({
+        has: page.getByRole('combobox', { name, exact: true }),
+      }).locator('.ant-select-selector')
+      const selectOption = async (page, name, label) => {
+        await selectTrigger(page, name).click()
+        await page.locator('.ant-select-dropdown:visible').getByText(label, { exact: true }).click()
+      }
+      const optionLabels = (page) => page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').allTextContents()
+      const queuedFile = (name) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('测试质检附件', 'utf8') })
+
       return {
         name: 'quality-defect-rate-decision-dark-narrow',
         path: '/erp/production/quality-inspections',
         auth: 'admin',
         themeMode: 'dark',
-        viewport: { width: 1440, height: 900 },
+        viewport: { width: 1920, height: 1080 },
+        deviceScaleFactor: 2,
         adminProfile: {
           username: 'style-l1-quality-defect-rate',
           is_super_admin: true,
@@ -890,265 +908,223 @@ viewport: { width: viewport.width, height: viewport.height },
           ],
         },
         beforeNavigate: async (page) => {
-          rejectParams = []
-          currentInspection = {
-            id: 713,
-            inspection_no: 'QI-DEFECT-RATE-STYLE-L1',
-            purchase_receipt_id: 601,
-            purchase_receipt_item_id: 602,
-            inventory_lot_id: 401,
-            material_id: 1,
-            warehouse_id: 1,
-            source_type: 'PURCHASE_RECEIPT',
-            source_id: 601,
-            source_no: 'PR-IQC-20260717-001',
-            inspection_type: 'INCOMING',
-            subject_type: 'MATERIAL',
-            subject_id: 1,
-            status: 'SUBMITTED',
-            result: null,
-            defect_rate_operator: null,
-            defect_rate_percent: null,
-            decision_note: null,
-            created_at: 1_784_000_000,
-            updated_at: 1_784_000_000,
-          }
-
+          writes = []
+          attachments = []
+          inspections = receipt.items.map((item, index) => ({
+            id: 713 + index, inspection_no: 'QI-STYLE-L1-' + (index + 1),
+            purchase_receipt_id: receipt.id, purchase_receipt_item_id: item.id,
+            inventory_lot_id: item.lot_id, material_id: item.material_id, warehouse_id: item.warehouse_id,
+            source_type: 'PURCHASE_RECEIPT', source_id: receipt.id, source_no: receipt.receipt_no,
+            inspection_type: 'INCOMING', subject_type: 'MATERIAL', subject_id: item.material_id,
+            unit_name: '条', status: 'SUBMITTED', result: null, created_at: 1_784_000_000, updated_at: 1_784_000_000,
+          }))
+          await page.route('**/rpc/purchase', async (route) => {
+            const { id, method, params } = route.request().postDataJSON()
+            if (method !== 'list_purchase_receipts') return route.fallback()
+            return reply(route, id, stylePaginatedRpcData([receipt], 'purchase_receipts', params))
+          })
           await page.route('**/rpc/quality', async (route) => {
-            const body = route.request().postDataJSON() || {}
-            const { id = 'mock-id', method, params = {} } = body
+            const { id, method, params } = route.request().postDataJSON()
             if (method === 'list_quality_inspections') {
-              await route.fulfill({
-                status: 200,
-                contentType: 'application/json',
-                body: JSON.stringify({
-                  jsonrpc: '2.0',
-                  id,
-                  result: {
-                    code: 0,
-                    message: 'OK',
-                    data: {
-                      quality_inspections: [currentInspection],
-                      total: 1,
-                      limit: Number(params.limit || 20),
-                      offset: Number(params.offset || 0),
-                    },
-                  },
-                }),
-              })
-              return
+              return reply(route, id, stylePaginatedRpcData(inspections, 'quality_inspections', params))
             }
-            if (method !== 'reject_quality_inspection') {
-              await route.fallback()
-              return
-            }
-
-            rejectParams.push(params)
-            currentInspection = {
-              ...currentInspection,
-              status: 'REJECTED',
-              result: 'REJECT',
-              defect_rate_operator: params.defect_rate_operator,
-              defect_rate_percent: params.defect_rate_percent,
-              decision_note: params.decision_note || null,
+            const inspection = inspections.find((row) => row.id === params?.id)
+            if (!inspection) return route.fallback()
+            if (method === 'get_quality_inspection') return reply(route, id, { quality_inspection: inspection })
+            if (!['pass_quality_inspection', 'reject_quality_inspection'].includes(method)) return route.fallback()
+            writes.push({ method, params })
+            Object.assign(inspection, params, {
+              status: params.result === 'REJECT' ? 'REJECTED' : 'PASSED',
               inspected_at: 1_784_086_400,
-              updated_at: 1_784_086_400,
-            }
-            await route.fulfill({
-              status: 200,
-              contentType: 'application/json',
-              body: JSON.stringify({
-                jsonrpc: '2.0',
-                id,
-                result: {
-                  code: 0,
-                  message: 'OK',
-                  data: { quality_inspection: currentInspection },
-                },
-              }),
             })
+            return reply(route, id, { quality_inspection: inspection })
+          })
+          await page.route('**/rpc/attachment', async (route) => {
+            const { id, method, params } = route.request().postDataJSON()
+            if (params?.owner_type !== 'quality_inspection') return route.fallback()
+            if (method === 'list_attachments') {
+              return reply(route, id, { attachments: attachments.filter((row) => row.owner_id === params.owner_id) })
+            }
+            if (method !== 'upload_attachment') return route.fallback()
+            writes.push({ method, ownerType: params.owner_type, ownerID: params.owner_id, name: params.file_name })
+            const attachment = {
+              id: 8800 + attachments.length, owner_type: params.owner_type, owner_id: params.owner_id,
+              attachment_type: 'evidence', file_name: params.file_name, mime_type: params.mime_type, file_size: 18,
+            }
+            attachments.push(attachment)
+            return reply(route, id, { attachment })
           })
         },
         verify: async (page) => {
           await expectHeading(page, '质量检验')
-          await selectRow(page, 'QI-DEFECT-RATE-STYLE-L1')
-          await page.waitForTimeout(500)
-          await clickSelectionAction(page, '判定不合格')
-
-          const modal = page
-            .locator('.ant-modal:visible')
-            .filter({ hasText: '判定不合格' })
-            .last()
-          await modal.waitFor({ state: 'visible', timeout: 10_000 })
-          await modal.getByText('全检与抽检分别记录，未检不视为合格。', { exact: true }).waitFor()
-          await modal.screenshot({ path: path.resolve(outputDir, 'quality-incoming-checks-desktop.png') })
-          await createLineItemUnitAssertions({ assert }).assertLineItemFooterFollowsModalScroll(
-            modal,
-            { scenarioName: 'quality-checks-desktop-spacing', listSelector: '.erp-compact-field-table' }
-          )
-          const checkRows = modal.getByRole('table', { name: '质检检查项', exact: true }).locator('tbody')
-          assert.equal(await checkRows.count(), 3)
-          await modal.getByRole('button', { name: '添加检查项', exact: true }).click()
-          assert.equal(await checkRows.count(), 4)
-          await checkRows.last().getByText('未检', { exact: true }).waitFor()
-          await modal.getByRole('button', { name: '移除此检查项 4', exact: true }).click()
-          assert.equal(await checkRows.count(), 3)
-          await page.setViewportSize({ width: 390, height: 844 })
-          await page.waitForTimeout(300)
-          await createLineItemUnitAssertions({ assert }).assertLineItemFooterFollowsModalScroll(
-            modal,
-            { scenarioName: 'quality-checks-mobile-spacing', listSelector: '.erp-compact-field-table' }
-          )
-          const modalText = String((await modal.innerText()) || '').replace(
-            /\s+/gu,
-            ' '
-          )
-          for (const expected of [
-            '来源单据：PR-IQC-20260717-001',
-            '材料：',
-            '按当前来源单据估算，不需要逐件计数',
-            '大于 50%',
-            '自定义',
-          ]) {
-            assert(
-              modalText.includes(expected),
-              `来源单据不良率判定弹窗缺少 ${expected}: ${modalText}`
-            )
+          const open = async (number) => {
+            await selectRow(page, 'QI-STYLE-L1-' + number)
+            await clickSelectionAction(page, '判定合格')
+            return page.getByRole('dialog', { name: /^来料质检/u })
           }
-          assert.equal(
-            await modal.getByLabel('自定义不良比例').count(),
-            0,
-            '未选择自定义档位时不应提前显示自定义比例输入框'
-          )
-          await modal.screenshot({
-            path: path.resolve(
-              outputDir,
-              'quality-defect-rate-source-modal-dark-narrow.png'
-            ),
-          })
-
-          await modal
-            .getByRole('radio', { name: '自定义', exact: true })
-            .click()
-          const customInput = modal.getByLabel('自定义不良比例')
-          await customInput.waitFor({ state: 'visible', timeout: 10_000 })
-          await customInput.fill('37.5')
-          assert.equal(await customInput.inputValue(), '37.5')
-          const customLayoutMetrics = await modal.evaluate((node) => {
-            const selectors = [
-              '.ant-modal-content',
-              '.ant-modal-body',
-              '.erp-business-action-form',
-            ]
-            return selectors.map((selector) => {
-              const target = node.querySelector(selector)
+          const modal = await open(1)
+          const row = (name) => modal.locator('article').filter({ has: page.getByText(name, { exact: true }) })
+          const choice = (name) => selectTrigger(page, name)
+          const action = (name) => modal.getByRole('button', { name, exact: true })
+          const screenshot = (filename) => page.screenshot({ path: path.join(outputDir, filename), animations: 'disabled' })
+          const zero = action('0% 未发现不良，确认合格')
+          const panel = modal.locator('.business-attachment-panel--inline.business-attachment-panel--compact')
+          const chooseAttachment = panel.getByRole('button', { name: '选择附件' })
+          const assertAttachmentPlacement = async (noteLabel) => {
+            await chooseAttachment.waitFor()
+            await waitForFiniteAnimations(page)
+            const placement = await modal.evaluate((node, label) => {
+              const lastCheck = [...node.querySelectorAll('.erp-incoming-receipt-decision__check')].at(-1)
+              const attachment = node.querySelector('.business-attachment-panel')
+              const note = [...node.querySelectorAll('label')].find((field) => field.textContent.trim() === label)?.closest('.ant-form-item')
+              const footer = node.querySelector('.ant-modal-footer')
+              const precedes = (first, second) => Boolean(
+                first && second && (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+              )
               return {
-                selector,
-                found: Boolean(target),
-                clientWidth: target?.clientWidth || 0,
-                scrollWidth: target?.scrollWidth || 0,
+                afterChecks: precedes(lastCheck, attachment),
+                afterNote: !label || precedes(note, attachment),
+                beforeFooter: precedes(attachment, footer),
               }
-            })
-          })
-          for (const metric of customLayoutMetrics) {
-            assert(
-              metric.found && metric.scrollWidth <= metric.clientWidth + 1,
-              `自定义不良比例窄屏布局不应横向溢出: ${JSON.stringify(metric)}`
-            )
+            }, noteLabel)
+            assert.deepEqual(placement, { afterChecks: true, afterNote: true, beforeFooter: true })
+            const upload = await chooseAttachment.boundingBox()
+            const footer = await modal.locator('.ant-modal-footer').boundingBox()
+            assert.ok(upload && footer && upload.y + upload.height <= footer.y + 1, '选择附件须在固定确认栏上方可用')
           }
-          await customInput.scrollIntoViewIfNeeded()
-          await page.screenshot({
-            path: path.resolve(
-              outputDir,
-              'quality-defect-rate-custom-modal-dark-narrow.png'
-            ),
-          })
+          await chooseAttachment.waitFor()
+          await modal.getByText('仓库实点 20 条 · 送货标示 20 条', { exact: true }).waitFor()
+          await modal.getByText('3 项未检', { exact: true }).waitFor()
+          const rate = modal.getByRole('combobox', { name: '估算不良比例', exact: true })
+          assert.equal(await rate.count(), 0)
+          await assertAttachmentPlacement()
+          await screenshot('quality-incoming-01-entry.png')
+          await action('其他比例').click()
+          await rate.waitFor()
+          await action('用 0% 确认').click()
+          await zero.waitFor()
 
-          await modal
-            .getByRole('radio', { name: '大于 50%', exact: true })
-            .click()
-          assert.equal(
-            await modal.getByLabel('自定义不良比例').count(),
-            0,
-            '切回固定档位后应清除并收起自定义比例输入框'
-          )
-          const checkResultItem = modal
-            .locator('.ant-form-item')
-            .filter({ hasText: /^检查结果/ })
-            .first()
-          await checkResultItem.locator('.ant-select-selector').click()
-          await page
-            .locator('.ant-select-dropdown:visible')
-            .getByText('异常', { exact: true })
-            .click()
-          await modal
-            .getByLabel('实际情况')
-            .first()
-            .fill('发现明显色差')
-          const checkScopeItem = modal
-            .locator('.ant-form-item')
-            .filter({ hasText: /^检查范围/ })
-            .first()
-          await checkScopeItem.locator('.ant-select-selector').click()
-          await page
-            .locator('.ant-select-dropdown:visible')
-            .getByText('全检', { exact: true })
-            .click()
-          await modal.getByRole('button', { name: '确认不合格' }).click()
-          await modal.getByText('请填写异常或让步理由', { exact: true }).waitFor()
-          assert.equal(rejectParams.length, 0, '未填写不合格原因不得提交判定')
-          await modal.getByLabel('判定备注', { exact: true }).fill('明显色差，暂不接收')
-          await modal.getByRole('button', { name: '确认不合格' }).click()
-          await expectText(page, '质量检验已判定不合格')
-          await modal.waitFor({ state: 'hidden', timeout: 10_000 })
+          await action('添加判定备注').click()
+          await modal.getByLabel('判定备注', { exact: true }).fill('按样品确认后办理')
+          await chooseAttachment.scrollIntoViewIfNeeded()
+          await assertAttachmentPlacement('判定备注')
+          await screenshot('quality-incoming-attachment-desktop-note.png')
 
-          assert.equal(
-            rejectParams.length,
-            1,
-            `不良率判定应只提交一次: ${JSON.stringify(rejectParams)}`
-          )
-          const params = rejectParams[0]
-          assert.deepEqual(Object.keys(params).sort(), [
-            'check_items',
-            'decision_note',
-            'defect_rate_operator',
-            'defect_rate_percent',
-            'id',
-            'inspected_at',
-            'result',
+          const [picker] = await Promise.all([
+            page.waitForEvent('filechooser'),
+            chooseAttachment.click(),
           ])
-          assert.equal(params.id, 713)
-          assert.equal(params.result, 'REJECT')
-          assert.equal(params.decision_note, '明显色差，暂不接收')
-          assert.equal(params.defect_rate_operator, 'GT')
-          assert.equal(params.defect_rate_percent, '50')
-          assert.equal(params.check_items[0].result, 'FAIL')
-          assert.equal(params.check_items[0].observation, '发现明显色差')
-          assert.equal(params.check_items[0].scope, 'FULL')
-          assert.match(params.inspected_at, /^\d{4}-\d{2}-\d{2}$/u)
+          await picker.setFiles([queuedFile('质检说明.txt'), queuedFile('误选文件.txt')])
+          await panel.getByText('质检说明.txt', { exact: true }).waitFor()
+          await panel.locator('.business-attachment-panel__row').filter({ hasText: '误选文件.txt' })
+            .getByRole('button', { name: '移除待上传附件' }).click()
+          await panel.getByText('误选文件.txt', { exact: true }).waitFor({ state: 'hidden' })
+          assert.deepEqual(writes, [])
+          await action('返回列表').click()
+          await modal.waitFor({ state: 'hidden' })
+          await open(1)
+          await panel.getByText('质检说明.txt', { exact: true }).waitFor()
+          assert.equal(await modal.getByLabel('判定备注', { exact: true }).inputValue(), '按样品确认后办理')
 
-          const updatedRow = page
-            .getByRole('row')
-            .filter({
-              has: page.getByText('QI-DEFECT-RATE-STYLE-L1', { exact: true }),
-            })
-            .first()
-          await updatedRow.waitFor({ state: 'visible', timeout: 10_000 })
-          const updatedRate = updatedRow.getByText('大于 50%', {
-            exact: true,
-          })
-          await updatedRate.waitFor({ state: 'visible', timeout: 10_000 })
-          assert(
-            String((await updatedRow.innerText()) || '').includes(
-              'PR-IQC-20260717-001'
-            ),
-            '判定后列表应继续显示真实来源单号'
-          )
-          await updatedRate.scrollIntoViewIfNeeded()
-          await assertNoHorizontalOverflow(
-            page,
-            'quality-defect-rate-decision-dark-narrow'
-          )
+          await action('详细记录物料与规格').click()
+          const standardResult = choice('物料与规格 检查结果')
+          await standardResult.click()
+          const options = ['未检', '符合', '异常', '不适用']
+          assert.deepEqual(await optionLabels(page), options)
+          await screenshot('quality-incoming-02-preset-result.png')
+          await page.keyboard.press('Escape')
+          await action('物料与规格 全检符合').click()
+          await action('编辑物料与规格').click()
+          await action('调整项目与依据').click()
+          await modal.getByLabel('检查依据', { exact: true }).fill('按确认样核对规格，实测幅宽 146–150 cm')
+          await row('物料与规格').getByText('未检', { exact: true }).waitFor()
+          assert.equal(await modal.getByLabel('实际情况', { exact: true }).count(), 0)
+          await action('物料与规格 全检符合').click()
+          await modal.getByLabel('实际情况', { exact: true }).fill('实测幅宽 148 cm，与确认样一致')
+          await action('数量核对 确认数量一致').click()
+          await action('外观与包装 全检符合').click()
+
+          await action('添加检查项').click()
+          await modal.getByLabel('检查项目', { exact: true }).fill('幅宽复测')
+          await modal.getByLabel('检查依据', { exact: true }).fill('幅宽在 146–150 cm 之间')
+          await action('幅宽复测 全检符合').click()
+          assert.equal(await modal.getByLabel('实际情况', { exact: true }).inputValue(), '')
+          await zero.click()
+          await modal.getByText('已检查项目需要填写要求和实际情况', { exact: true }).waitFor()
+          assert.deepEqual(writes, [])
+          await modal.getByLabel('实际情况', { exact: true }).fill('实测 149 cm')
+          await choice('幅宽复测 检查结果').click()
+          assert.deepEqual(await optionLabels(page), options)
+          await screenshot('quality-incoming-03-added-result.png')
+          await page.keyboard.press('Escape')
+          await action('添加检查项').click()
+          await modal.getByLabel('检查项目', { exact: true }).fill('误加检查项')
+          await action('移除此检查项 误加检查项').click()
+          await modal.getByText('误加检查项', { exact: true }).waitFor({ state: 'hidden' })
+          await row('幅宽复测').getByText(/实测 149 cm/u).waitFor()
+          await panel.getByText('质检说明.txt', { exact: true }).waitFor()
+          await zero.click()
+          await modal.waitFor({ state: 'hidden' })
+          assert.deepEqual(writes.map(({ method }) => method), ['pass_quality_inspection', 'upload_attachment'])
+          assert.deepEqual(writes[1], { method: 'upload_attachment', ownerType: 'quality_inspection', ownerID: 713, name: '质检说明.txt' })
+          const pass = writes[0].params
+          assert.equal(pass.result, 'PASS')
+          assert.equal(pass.decision_note, '按样品确认后办理')
+          assert.equal(pass.defect_rate_operator, 'APPROX')
+          assert.equal(pass.defect_rate_percent, '0')
+          assert.equal(pass.check_items.length, 4)
+          assert.equal(pass.check_items[0].observation, '实测幅宽 148 cm，与确认样一致')
+          assert.match(pass.check_items[1].observation, /实点 20 条与送货标示 20 条一致/u)
+          assert.equal(pass.check_items[3].observation, '实测 149 cm')
+          assert.ok(pass.check_items.every((item) => !Object.hasOwn(item, 'presetIndex')))
+          assert.match(pass.inspected_at, /^\d{4}-\d{2}-\d{2}$/u)
+
+          await open(2)
+          await modal.getByText('仓库实点 19 条 · 送货标示 20 条 · 少 1 条', { exact: true }).waitFor()
+          assert.equal(await zero.count(), 0)
+          assert.equal(await action('数量核对 确认数量一致').count(), 0)
+          assert.equal(await modal.getByRole('radio', { name: '合格', exact: true }).count(), 0)
+          await action('详细记录数量核对').click()
+          assert.equal(await row('数量核对').getByRole('button', { name: /移除|调整项目/u }).count(), 0)
+          await choice('数量核对 检查结果').click()
+          const list = page.locator('.ant-select-dropdown:visible')
+          for (const label of ['符合', '不适用']) {
+            assert.equal(await list.locator('.ant-select-item-option-disabled').getByText(label, { exact: true }).count(), 1)
+          }
+          await list.getByText('异常', { exact: true }).click()
+          await selectOption(page, '检查范围', '全检')
+          await modal.getByLabel('实际情况', { exact: true }).fill('实点 19 条，送货标示 20 条')
+          await modal.getByRole('radiogroup', { name: '判定结果' }).getByText('不合格', { exact: true }).click()
+          await page.setViewportSize({ width: 360, height: 844 })
+          await selectOption(page, '估算不良比例', '自定义')
+          const custom = modal.getByRole('spinbutton', { name: '自定义不良比例', exact: true })
+          await custom.fill('37.5')
+          assert.equal(await custom.inputValue(), '37.5')
+          await custom.scrollIntoViewIfNeeded()
+          await screenshot('quality-incoming-04-custom-narrow.png')
+          await selectOption(page, '估算不良比例', '大于 50%')
+          await custom.waitFor({ state: 'hidden' })
+          await action('确认不合格').click()
+          await modal.getByText('请填写不合格原因', { exact: true }).waitFor()
+          assert.equal(writes.length, 2)
+          await modal.getByLabel('不合格原因', { exact: true }).fill('确认短缺，暂不接收')
+          await chooseAttachment.scrollIntoViewIfNeeded()
+          await assertAttachmentPlacement('不合格原因')
+          await screenshot('quality-incoming-attachment-narrow-reject.png')
+          assert.equal(await modal.locator('.ant-modal-body').evaluate((node) => node.scrollWidth <= node.clientWidth + 1), true)
+          await assertNoHorizontalOverflow(page, 'quality-defect-rate-decision-dark-narrow')
+          await action('确认不合格').click()
+          await modal.waitFor({ state: 'hidden' })
+          assert.equal(writes.length, 3)
+          const rejected = writes[2]
+          assert.equal(rejected.method, 'reject_quality_inspection')
+          assert.equal(rejected.params.id, 714)
+          assert.equal(rejected.params.result, 'REJECT')
+          assert.equal(rejected.params.defect_rate_operator, 'GT')
+          assert.equal(rejected.params.defect_rate_percent, '50')
+          assert.equal(rejected.params.check_items[1].observation, '实点 19 条，送货标示 20 条')
+          const rejectedRow = page.getByRole('row').filter({ has: page.getByText('QI-STYLE-L1-2', { exact: true }) }).first()
+          await rejectedRow.getByText('大于 50%', { exact: true }).waitFor()
         },
       }
     })(),

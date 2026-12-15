@@ -85,34 +85,56 @@ export function initialIncomingChecks() {
   }))
 }
 
-export function validateIncomingChecks(items, result) {
-  if (!Array.isArray(items) || !items.length || items.length > 50)
-    { return '请记录至少一个实际检查项目，最多 50 项' }
+export function isActualQualityCheck(item) {
+  return item.result === 'PASS' || item.result === 'FAIL'
+}
+
+export function qualityCheckItemIssue(item, result) {
+  const missing = (value) => !String(value ?? '').trim()
+  if (missing(item.name)) return { field: 'name', message: '请填写检查项目名称' }
+  if (isActualQualityCheck(item)) {
+    if (missing(item.requirement) || missing(item.observation)) {
+      return {
+        field: missing(item.requirement) ? 'requirement' : 'observation',
+        message: '已检查项目需要填写要求和实际情况',
+      }
+    }
+    if (!['FULL', 'SAMPLE'].includes(item.scope)) {
+      return { field: 'scope', message: '请选择全检或抽检' }
+    }
+    if (item.scope === 'SAMPLE' && missing(item.note)) {
+      return { field: 'note', message: '抽检项目请在说明中记录抽检范围或数量' }
+    }
+  } else if (item.result === 'NOT_APPLICABLE') {
+    if (missing(item.note)) return { field: 'note', message: '不适用项目请填写原因' }
+  } else if (item.result !== 'NOT_CHECKED' || result !== 'REJECT') {
+    return { field: 'result', message: '尚有未检项目，请完成检查或注明不适用原因' }
+  }
+  return null
+}
+
+export function incomingChecksIssue(items, result) {
+  if (!Array.isArray(items) || !items.length || items.length > 50) {
+    return { message: '请记录至少一个实际检查项目，最多 50 项' }
+  }
   let checked = 0
   let failed = 0
-  for (const item of items) {
-    if (!String(item.name || '').trim()) return '请填写检查项目名称'
-    if (item.result === 'PASS' || item.result === 'FAIL') {
-      checked += 1
-      if (item.result === 'FAIL') failed += 1
-      if (
-        !String(item.requirement || '').trim() ||
-        !String(item.observation || '').trim()
-      )
-        { return '已检查项目需要填写要求和实际情况' }
-      if (!['FULL', 'SAMPLE'].includes(item.scope)) return '请选择全检或抽检'
-      if (item.scope === 'SAMPLE' && !String(item.note || '').trim())
-        { return '抽检项目请在说明中记录抽检范围或数量' }
-    } else if (item.result === 'NOT_APPLICABLE') {
-      if (!String(item.note || '').trim()) return '不适用项目请填写原因'
-    } else if (item.result !== 'NOT_CHECKED' || result !== 'REJECT') {
-      return '尚有未检项目，请完成检查或注明不适用原因'
-    }
+  for (const [index, item] of items.entries()) {
+    const issue = qualityCheckItemIssue(item, result)
+    if (issue) return { ...issue, index }
+    if (isActualQualityCheck(item)) checked += 1
+    if (item.result === 'FAIL') failed += 1
   }
-  if (!checked) return '请至少记录一项实际检查结果'
-  if (result === 'PASS' && failed)
-    { return '存在异常项目，请选择让步接收或判定不合格' }
-  if (result !== 'PASS' && !failed)
-    { return '让步接收或不合格判定需要记录异常项目' }
-  return ''
+  if (!checked) return { index: 0, field: 'result', message: '请至少记录一项实际检查结果' }
+  if (result === 'PASS' && failed) {
+    return { message: '存在异常项目，请选择让步接收或判定不合格' }
+  }
+  if (result !== 'PASS' && !failed) {
+    return { message: '让步接收或不合格判定需要记录异常项目' }
+  }
+  return null
+}
+
+export function validateIncomingChecks(items, result) {
+  return incomingChecksIssue(items, result)?.message || ''
 }

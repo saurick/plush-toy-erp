@@ -940,6 +940,22 @@ func (r *inventoryRepo) decideSubmittedQualityInspection(
 	if err := biz.ValidateQualityInspectionDecisionEvidence(in); err != nil {
 		return nil, err
 	}
+	if in.Result == biz.QualityInspectionResultPass &&
+		optionalStringValueOrEmpty(row.SourceType) == biz.QualityInspectionSourcePurchaseReceipt &&
+		optionalStringValueOrEmpty(row.InspectionType) == biz.QualityInspectionTypeIncoming &&
+		row.PurchaseReceiptItemID != nil {
+		receiptItem, err := tx.client.PurchaseReceiptItem.Get(ctx, *row.PurchaseReceiptItemID)
+		if ent.IsNotFound(err) {
+			return nil, biz.ErrPurchaseReceiptItemNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		if receiptItem.ReceiptID != optionalIntValueOrZero(row.PurchaseReceiptID) ||
+			(receiptItem.DeclaredQuantity != nil && !receiptItem.Quantity.Equal(*receiptItem.DeclaredQuantity)) {
+			return nil, biz.ErrBadParam
+		}
+	}
 	defectRateOperator, defectRatePercent, err := biz.NormalizeQualityInspectionDefectRate(in.DefectRateOperator, in.DefectRatePercent, true)
 	if err != nil {
 		return nil, err

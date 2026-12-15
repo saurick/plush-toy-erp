@@ -33,6 +33,7 @@ export default function useQualityInspectionActions({
     inspectionModal,
     inspectionAttachmentRef,
     closeModal,
+    closeSavedDecision,
     setSaving,
   } = editor
   const mutationInFlight = useRef(false)
@@ -116,15 +117,11 @@ export default function useQualityInspectionActions({
     },
     [loadRows, reportBusinessResult, setSaving, setSelectedRow]
   )
-  const handleDecision = useCallback(async () => {
+  const saveDecision = useCallback(async (values, result, attachmentRef) => {
     const inspection = inspectionModal?.inspection
     if (!inspection?.id) return
-    const values = await decisionForm.validateFields()
-    if (
-      inspectionModal.mode !== 'cancel'
-    ) {
-      const result =
-        inspectionModal.mode === 'reject' ? 'REJECT' : values.result
+    const cancelling = inspectionModal.mode === 'cancel'
+    if (!cancelling) {
       const error = validateIncomingChecks(values.check_items, result)
       if (error) {
         message.warning(error)
@@ -143,22 +140,22 @@ export default function useQualityInspectionActions({
     setSaving(true)
     try {
       let action = passQualityInspection
-      let params = buildDecisionParams(inspection.id, values)
-      let successText = values.result === 'CONCESSION'
+      const params = cancelling
+        ? buildDecisionParams(inspection.id, { decision_note: values.decision_note })
+        : buildDecisionParams(inspection.id, values, result)
+      let successText = result === 'CONCESSION'
         ? '质量检验已记录为让步接收'
         : '质量检验已判定合格'
-      if (inspectionModal?.mode === 'reject') {
-        action = rejectQualityInspection
-        params = buildDecisionParams(inspection.id, values, 'REJECT')
-        successText = '质量检验已判定不合格'
-      } else if (inspectionModal?.mode === 'cancel') {
+      if (cancelling) {
         action = cancelQualityInspection
-        params = buildDecisionParams(inspection.id, values)
         successText = '质量检验已取消'
+      } else if (result === 'REJECT') {
+        action = rejectQualityInspection
+        successText = '质量检验已判定不合格'
       }
       const nextInspection = requireSourceActionRecord(await action(params), inspection.id)
       const attachmentSaved =
-        (await inspectionAttachmentRef.current?.flushPendingAttachments(
+        (await attachmentRef.current?.flushPendingAttachments(
           nextInspection?.id || inspection.id
         )) !== false
       setSelectedRow(nextInspection)
@@ -166,7 +163,7 @@ export default function useQualityInspectionActions({
       message.success(
         attachmentSaved ? successText : `${successText}，未上传的附件请重新选择`
       )
-      closeModal()
+      closeSavedDecision(inspection.id)
       await loadRows()
     } catch (error) {
       message.error(getActionErrorMessage(error, '处理质量检验'))
@@ -175,15 +172,23 @@ export default function useQualityInspectionActions({
       setSaving(false)
     }
   }, [
-    closeModal,
-    decisionForm,
+    closeSavedDecision,
     inspectionModal,
     loadRows,
     reportBusinessResult,
-    inspectionAttachmentRef,
     setSaving,
     setSelectedRow,
   ])
 
-  return { handleCreateInspection, runInspectionAction, handleDecision }
+  const handleDecision = useCallback(async () => {
+    if (!inspectionModal?.inspection?.id) return
+    const values = await decisionForm.validateFields()
+    const result = inspectionModal?.mode === 'reject' ? 'REJECT' : values.result
+    return saveDecision(values, result, inspectionAttachmentRef)
+  }, [decisionForm, inspectionModal, inspectionAttachmentRef, saveDecision])
+
+  const handleIncomingDecision = useCallback((values, attachmentRef) =>
+    saveDecision(values, values.result, attachmentRef), [saveDecision])
+
+  return { handleCreateInspection, runInspectionAction, handleDecision, handleIncomingDecision }
 }
