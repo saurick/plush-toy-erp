@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertNoHorizontalOverflow } from './pageAssertions.mjs'
 import { assertContentTabAffordance, assertSegmentAffordance } from './controlAffordanceAssertions.mjs'
 import {
@@ -185,6 +186,8 @@ export async function openERPAppearance(page) {
 export async function setERPFormDisplay(page, value) {
   await openERPAppearance(page)
   const dialog = page.getByRole('dialog', { name: '外观与密度', exact: true })
+  await dialog.waitFor()
+  await waitForFiniteAnimations(page, { selector: '.erp-appearance-dialog' })
   await dialog.locator('[aria-label="编辑页显示"]').getByRole('radio', {
     name: value === 'section' ? '页签' : '目录', exact: true,
   }).locator('..').click()

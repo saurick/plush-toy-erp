@@ -56,7 +56,6 @@
 
 .erp-business-form-section[data-current-form-section='true'] {
   border-color: color-mix(in srgb, var(--erp-primary) 48%, var(--erp-border));
-  background: color-mix(in srgb, var(--erp-primary) 5%, var(--erp-surface-bg));
 }
 
 .erp-business-form-section > .erp-business-form-heading,

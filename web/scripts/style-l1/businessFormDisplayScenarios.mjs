@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { openERPAppearance, setERPFormDisplay } from './themeAssertions.mjs'
+import { assertBusinessSectionTitleBands } from './businessFormSectionAssertions.mjs'
 import { closeBusinessFormPage } from './businessFormPageAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
@@ -42,7 +43,10 @@ export function createBusinessFormDisplayScenarios({ customerRuntimeEffectiveSes
         assert.equal(await editor.locator('[data-form-display]').getAttribute('data-form-display'), 'all')
         assert.equal(await editor.getAttribute('data-unsaved'), 'false')
         const note = editor.getByRole('textbox', { name: '备注', exact: true })
+        await note.click()
         await note.fill('切换区域与全屏后仍保留的草稿')
+        await waitForFiniteAnimations(page)
+        assert.equal(await editor.locator('[data-current-form-section="true"]').getAttribute('data-form-section'), '备注')
         const noteHandle = await note.elementHandle()
         await setERPFormDisplay(page, 'section')
         await waitForDisplay(page, 'section')
@@ -107,6 +111,10 @@ export function createBusinessFormDisplayScenarios({ customerRuntimeEffectiveSes
         assert.equal((await visibleSections(editor)).length, 1)
         const tabs = editor.getByRole('tablist', { name: '表单页签', exact: true })
         await tabs.waitFor()
+        if (key === 'bom') {
+          await assertBusinessSectionTitleBands(editor)
+          await page.screenshot({ path: `${outputDir}/bom-tabs-4k.png`, animations: 'disabled' })
+        }
         const firstTab = tabs.getByRole('tab').first()
         const lastTab = tabs.getByRole('tab').last()
         await firstTab.focus()
@@ -131,6 +139,9 @@ export function createBusinessFormDisplayScenarios({ customerRuntimeEffectiveSes
         assert.equal((await visibleSections(editor)).length, count)
         assert.equal(await editor.getAttribute('data-unsaved'), 'false')
         if (key === 'bom') {
+          await editor.getByLabel('订单数量', { exact: true }).focus()
+          await assertBusinessSectionTitleBands(editor)
+          await page.screenshot({ path: `${outputDir}/bom-directory-4k.png`, animations: 'disabled' })
           await setERPFormDisplay(page, 'section')
           await waitForDisplay(page, 'section')
           await chooseSection(page, editor, '订单与制表资料')

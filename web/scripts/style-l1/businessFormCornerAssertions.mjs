@@ -97,7 +97,7 @@ export async function assertBusinessFormCorners(page, editor) {
       assert.deepEqual(metrics.borders, ['1px', '1px', '1px', '1px'], `selected section keeps its complete border: ${detail}`)
       assert.ok(metrics.radii.every((value) => Number.parseFloat(value) >= 6), `all four section corners remain rounded: ${detail}`)
       assert.ok(metrics.borderColors.every((value) => parseRgb(value)?.[3] > 0), `all four border edges remain painted: ${detail}`)
-      assert.ok(parseRgb(metrics.background)?.[3] > 0, `the selected section retains its background: ${detail}`)
+      assert.equal(parseRgb(metrics.background)?.[3], 0, `the selected section stays transparent: ${detail}`)
       assert.ok(metrics.rect.left >= metrics.clip.left - 0.5 && metrics.rect.right <= metrics.clip.right + 0.5, `section sides are not clipped by their ancestors: ${detail}`)
       const borderY = edge === 'start' ? metrics.rect.top : metrics.rect.bottom
       assert.ok(borderY >= metrics.clip.top - 0.5 && borderY <= metrics.clip.bottom + 0.5, `the inspected border is reachable without clipping: ${detail}`)

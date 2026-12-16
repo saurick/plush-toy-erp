@@ -72,7 +72,7 @@ pnpm preview:yoyoosun
 
 `mobile-task-handling-*` 走“任务信息 → 任务办理 → 结果回执”，覆盖历史来源资料、事件回执、步骤往返、手机附件触区及零写入；`mobile-task-handling-sales-pending` 检查未办理时的回执锁定与手机办理限制。来源上下文与流程记录的模拟响应遵循当前接口合同；回执中的“来源业务当前资料”独立读取，与历史办理结论分开核对。实际提交、失败重试和回执恢复复用 `task-unified-onsite-*`、`task-unified-capture-*`，两端来源只读回归复用 `task-unified-history-*`。 `task-unified-authoring-*` 覆盖工程入口的按需打开与 BOM 保存；普通来源场景同时检查未打开工程编辑器时不查询空订单、办理页不存在读取失败占位。
 
-`business-form-corners-<module>-desktop|mobile|dark|mobile-dark` 沿用现有编辑或只读入口，逐个选择分区并检查四角、边框、标题内圆角与祖先裁切，同时保留背景、输入焦点和草稿状态。销售、采购、加工合同与出货另有 `business-form-corners-<module>-create-<appearance>`，覆盖新建空明细及目录 / 页签两种显示；普通标题带与明细编辑器标题均参与实际叠层检查，`display: contents` 因不生成布局盒不计作祖先裁切。桌面使用 1920×1080、DPR 2，手机使用 390×844、DPR 2；截图与分区几何证据保存到同一受管输出目录。完整模块和场景名以 `businessFormCornerScenarios.mjs` 与现有表单注册为准，平铺短表单不会为检查强行增加分区。
+`business-form-corners-<module>-desktop|mobile|dark|mobile-dark` 沿用现有编辑或只读入口，逐个选择分区并检查四角、边框、标题内圆角与祖先裁切，同时检查标题底色、正文透明、输入焦点和草稿状态。销售、采购、加工合同与出货另有 `business-form-corners-<module>-create-<appearance>`，覆盖新建空明细及目录 / 页签两种显示；普通标题带与明细编辑器标题均参与实际叠层检查，`display: contents` 因不生成布局盒不计作祖先裁切。桌面使用 1920×1080、DPR 2，手机使用 390×844、DPR 2；截图与分区几何证据保存到同一受管输出目录。完整模块和场景名以 `businessFormCornerScenarios.mjs` 与现有表单注册为准，平铺短表单不会为检查强行增加分区。
 
 默认读取 `config/dev-ports.env` 的专属 style 端口 `6175`；如需显式设置 `STYLE_L1_PORT=<port>`，只能使用该 style 端口或本项目 `15200-15299` 辅助区间，脚本会把实际端口同步给 Vite 和 HMR。
 

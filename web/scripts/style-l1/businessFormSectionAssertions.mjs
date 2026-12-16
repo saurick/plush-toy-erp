@@ -10,9 +10,11 @@ export async function assertBusinessSectionTitleBands(editor) {
   await waitForFiniteAnimations(editor.page())
   const coverage = await editor.evaluate((root) => [...root.querySelectorAll('[data-form-section]')].filter((section) => section.getClientRects().length).map((section) => ({
     title: section.dataset.formSection,
+    background: getComputedStyle(section).backgroundColor,
     headings: [...section.querySelectorAll('.erp-business-form-heading')].filter((heading) => heading.closest('[data-form-section]') === section).map((heading) => heading.querySelector('.erp-business-action-form__section-title-text, h2, strong[role="heading"]')?.textContent.trim()),
   })))
   for (const section of coverage) {
+    assert.equal(parseRgb(section.background)?.[3], 0, `分区正文背景透明：${section.title}`)
     assert.ok(section.headings.includes(section.title), `every visible section retains its shared title in this mode: ${JSON.stringify(section)}`)
   }
   const { headings, surfaces } = await editor.evaluate((root) => {
@@ -80,13 +82,15 @@ export async function assertCurrentBusinessSection(page, editor, title) {
     return {
     background: getComputedStyle(node).backgroundColor,
     border: getComputedStyle(node).borderTopWidth,
+    borderColor: getComputedStyle(node).borderTopColor,
     titleBand: node.querySelector('.erp-business-form-heading') ? getComputedStyle(node.querySelector('.erp-business-form-heading')).backgroundColor : null,
     otherBands: [...root.querySelectorAll('[data-form-section]:not([data-current-form-section="true"]) .erp-business-form-heading')].filter((heading) => heading.getClientRects().length).map((heading) => getComputedStyle(heading).backgroundColor),
     otherBackgrounds: [...root.querySelectorAll('[data-form-section]:not([data-current-form-section="true"])')].filter((section) => section.getClientRects().length).map((section) => ({ title: section.dataset.formSection, background: getComputedStyle(section).backgroundColor, border: getComputedStyle(section).borderTopColor })),
     }
   })
   assert.equal(metrics.border, '1px', JSON.stringify(metrics))
-  assert.ok(metrics.background && !['transparent', 'rgba(0, 0, 0, 0)'].includes(metrics.background), JSON.stringify(metrics))
+  assert.equal(parseRgb(metrics.background)?.[3], 0, JSON.stringify(metrics))
+  assert.ok(parseRgb(metrics.borderColor)?.[3] > 0, JSON.stringify(metrics))
   for (const otherBand of metrics.otherBands) {
     const current = parseRgb(metrics.titleBand)
     const other = parseRgb(otherBand)
