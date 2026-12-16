@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
-import { createBOMMaterialGroupsScenarios } from './bomMaterialGroupsScenarios.mjs'
+import { createBOMMaterialGroupsScenarios, installBOMDraftParts } from './bomMaterialGroupsScenarios.mjs'
 import { closeBusinessFormPage } from './businessFormPageAssertions.mjs'
 import { setERPFormDisplay } from './themeAssertions.mjs'
 import { assertTableStickyHeaderAlignment } from './tableStickyHeaderAssertions.mjs'
@@ -45,6 +45,7 @@ export function createLineItemStickyHeaderScenarios(deps) {
   ].map((options) => ({
     ...base,
     ...options,
+    beforeNavigate: (page) => installBOMDraftParts(page, 82),
     verify: async (page) => {
       if (options.sectionMode) await setERPFormDisplay(page, 'section')
       await page.getByText('BOM-STYLE-DRAFT', { exact: true }).dblclick()
@@ -53,11 +54,6 @@ export function createLineItemStickyHeaderScenarios(deps) {
         await editor.getByRole('tab', { name: '材料分析明细表', exact: true }).click()
       }
       await editor.getByLabel('部位 1', { exact: true }).waitFor()
-      await editor.getByLabel('部位 1', { exact: true }).evaluate((input) => {
-        const data = new DataTransfer()
-        data.setData('text/plain', Array.from({ length: 80 }, (_, index) => `部位${index + 1}\t1\t0.1\t5\t裁片\t激光\t备注`).join('\n'))
-        input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
-      })
       const region = editor.locator('.app-table-sticky-region')
       const input = editor.getByLabel('部位 25', { exact: true })
       const identity = await input.elementHandle()

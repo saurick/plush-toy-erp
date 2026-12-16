@@ -35,7 +35,6 @@ import {
   getBOMUsage,
   bomLossRateToPercent,
   bomPercentToLossRate,
-  parseBOMPartsPaste,
 } from '../../utils/bomMaterialGroups.mjs'
 import { referenceLabel } from '../../utils/referenceSelectOptions.mjs'
 import { getBOMImportLineIssues } from '../../utils/bomXlsxImport.mjs'
@@ -379,37 +378,6 @@ export default function BOMMaterialGroupsForm({
     relatedCreateRelease.current = release
   }
 
-  const pasteParts = (event, index, column, add) => {
-    const text = event.clipboardData.getData('text/plain')
-    if (!canEdit || (!text.includes('\t') && !text.includes('\n'))) return
-    // A multiline instruction pasted into one text field remains one value.
-    if (column >= 4 && !text.includes('\t')) return
-    event.preventDefault()
-    try {
-      const pasted = parseBOMPartsPaste(text, column)
-      const all = form.getFieldValue('items') || []
-      if (all.length + pasted.length - 1 > MAX_PARTS) {
-        throw new Error('Too many parts')
-      }
-      const group = groups.find((entry) => entry.indexes.includes(index))
-      const source = updateMaterialGroup(group.indexes)[index]
-      form.setFieldValue(['items', index], {
-        ...source,
-        ...pasted[0],
-        total_usage_snapshot: undefined,
-      })
-      pasted
-        .slice(1)
-        .forEach((part, offset) =>
-          add({ ...blankPart(source), ...part }, index + offset + 1)
-        )
-    } catch {
-      message.error(
-        '请按部位、片数、单位用量、损耗百分比、加工基础、加工方式、备注的列顺序粘贴；用量须为正数，最多 200 行。'
-      )
-    }
-  }
-
   return (
     <section className="erp-bom-material-groups" data-table-scroll-scope aria-label="材料分析明细表" ref={disclosure.rootRef}>
       <Form.List name="items">
@@ -471,7 +439,7 @@ export default function BOMMaterialGroupsForm({
             if (target?.type === 'material') removeSelected(target.group.indexes)
           }}
                 /> : null}
-                {actions || (canEdit ? <span className="erp-line-items-form__head-description">Tab 换格 · 支持粘贴部位数据</span> : null)}
+                {actions || (canEdit ? <span className="erp-line-items-form__head-description">Tab 换格</span> : null)}
               </BusinessLineItemsHeader>
               {fields.length === 0 ? (
                 <BusinessLineItemsEmpty>
@@ -759,14 +727,6 @@ export default function BOMMaterialGroupsForm({
                                             itemIndex + 1
                                           }`}
                                           inputMode="decimal"
-                                          onPaste={(event) =>
-                                            pasteParts(
-                                              event,
-                                              itemIndex,
-                                              column,
-                                              add
-                                            )
-                                          }
                                         />
                                       ) : key === 'quantity' ? (
                                         <BOMQuantityInput
@@ -774,7 +734,6 @@ export default function BOMMaterialGroupsForm({
                                           disabled={!canEdit}
                                           aria-label={`${PART_LABELS[column]} ${itemIndex + 1}`}
                                           inputMode="decimal"
-                                          onPaste={(event) => pasteParts(event, itemIndex, column, add)}
                                         />
                                       ) : key === 'position' || column >= 4 ? (
                                         <BusinessTextArea
@@ -782,14 +741,6 @@ export default function BOMMaterialGroupsForm({
                                           disabled={!canEdit}
                                           aria-label={`${PART_LABELS[column]} ${itemIndex + 1}`}
                                           maxLength={key === 'note' ? BusinessTextPolicy.noteMaxCharacters : 128}
-                                          onPaste={(event) =>
-                                            pasteParts(
-                                              event,
-                                              itemIndex,
-                                              column,
-                                              add
-                                            )
-                                          }
                                         />
                                       ) : (
                                         <Input
@@ -803,14 +754,6 @@ export default function BOMMaterialGroupsForm({
                                               : undefined
                                           }
                                           maxLength={128}
-                                          onPaste={(event) =>
-                                            pasteParts(
-                                              event,
-                                              itemIndex,
-                                              column,
-                                              add
-                                            )
-                                          }
                                         />
                                       )}
                                     </Form.Item>

@@ -7,7 +7,6 @@ import {
   getBOMUsage,
   bomLossRateToPercent,
   bomPercentToLossRate,
-  parseBOMPartsPaste,
 } from './bomMaterialGroups.mjs'
 
 test('usage input changes clear imported totals without discarding untouched source evidence', () => {
@@ -77,15 +76,4 @@ test('BOM totals include loss once; piece count does not multiply recorded unit 
   assert.equal(bomLossRateToPercent('0.1'), '10')
   assert.equal(bomPercentToLossRate('10'), '0.1')
   assert.equal(bomPercentToLossRate('1.00001'), '0.0100001')
-})
-test('Excel parts paste parses percent, preserves text and rejects missing or invalid numeric results', () => {
-  const rows = parseBOMPartsPaste(
-    '头\t2\t0.125\t10%\t裁片\t热裁\t注意毛向\n耳朵\t2\t0.025\t5\t裁片\t热裁\t'
-  )
-  assert.equal(rows[0].loss_rate, '0.1')
-  assert.equal(rows[1].loss_rate, '0.05')
-  assert.equal(rows[0].piece_count, '2')
-  assert.throws(() => parseBOMPartsPaste('头\t2\t=A1*B1\t10'))
-  assert.throws(() => parseBOMPartsPaste('0.1\t-1', 2))
-  assert.throws(() => parseBOMPartsPaste('头\t2\t0.1\t10\tA\tB\t备注\t多一列'))
 })

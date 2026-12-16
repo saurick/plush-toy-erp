@@ -38,6 +38,43 @@ async function waitForMaterialDropdown(page) {
   return dropdown
 }
 
+export async function installBOMDraftParts(page, count) {
+  const items = Array.from({ length: count }, (_, index) => ({
+    id: index + 1,
+    material_id: 1,
+    unit_id: 1,
+    position: `部位${index + 1}`,
+    quantity: '0.1',
+    loss_rate: '0.05',
+    piece_count: '1',
+    note: '样式验证',
+  }))
+  await page.route('**/rpc/bom', async (route) => {
+    const { id, method, params } = route.request().postDataJSON()
+    if (method !== 'get_bom_version' || params.id !== 2) return route.fallback()
+    const bom = {
+      id: 2,
+      product_id: 1,
+      version: 'BOM-STYLE-DRAFT',
+      status: 'DRAFT',
+      edit_version: 1,
+      quantity_text: '1012',
+      items,
+    }
+    return route.fulfill({
+      json: { jsonrpc: '2.0', id, result: styleRpcResult({ bom_version: bom, bom_items: items }) },
+    })
+  })
+}
+
+async function dispatchPartsPaste(input, text) {
+  return input.evaluate((node, text) => {
+    const clipboard = new DataTransfer()
+    clipboard.setData('text/plain', text)
+    return node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true, cancelable: true }))
+  }, text)
+}
+
 export async function verifyBOMMaterialGroups(
   page,
   { assert, expectHeading, expectText }
@@ -98,27 +135,14 @@ export async function verifyBOMMaterialGroups(
   await first.getByLabel('部位 2', { exact: true }).fill('耳朵')
   await first.getByLabel('单位用量 2', { exact: true }).fill('0.025')
   await first.getByLabel('损耗 % 2', { exact: true }).fill('5')
-  await first.getByLabel('部位 2', { exact: true }).evaluate((input) => {
-    const data = new DataTransfer()
-    data.setData(
-      'text/plain',
-      '耳朵\t2\t0.025\t5\t裁片\t车缝\n尾巴\t1\t0.015\t0'
-    )
-    input.dispatchEvent(
-      new ClipboardEvent('paste', {
-        clipboardData: data,
-        bubbles: true,
-        cancelable: true,
-      })
-    )
-  })
-  await first
-    .getByLabel('部位 3', { exact: true })
-    .waitFor({ state: 'visible' })
-  assert.equal(
-    await first.getByLabel('单位用量 3', { exact: true }).inputValue(),
-    '0.015'
-  )
+  const secondPart = first.getByLabel('部位 2', { exact: true })
+  assert.equal(await modal.getByRole('button', { name: '粘贴', exact: true }).count(), 0)
+  assert.equal(await dispatchPartsPaste(secondPart, '耳朵\t2\t0.025\t5\n尾巴\t1\t0.015\t0'), true)
+  assert.equal(await first.locator('tr[data-bom-part-index]').count(), 2, '剪贴板内容不会插入部位')
+  assert.equal(await secondPart.inputValue(), '耳朵')
+  await clickBOMMaterialAction(first, '添加部位')
+  await first.getByLabel('部位 3', { exact: true }).fill('尾巴')
+  await first.getByLabel('单位用量 3', { exact: true }).fill('0.015')
   const metrics = await modal.evaluate((node) => {
     const group = node.querySelector('.erp-bom-material-group')
     const scroller = group.closest('.erp-bom-parts-scroll')
@@ -298,23 +322,11 @@ export function createBOMMaterialGroupsScenarios(deps) {
           await first.getByLabel('部位 2', { exact: true }).inputValue(),
           '头部'
         )
-        await first.getByLabel('部位 1', { exact: true }).evaluate((input) => {
-          const data = new DataTransfer()
-          data.setData('text/plain', '头部\t2\t0.1\t0\n身体\t1\t0.2\t0')
-          input.dispatchEvent(
-            new ClipboardEvent('paste', {
-              clipboardData: data,
-              bubbles: true,
-              cancelable: true,
-            })
-          )
-        })
-        await first.getByLabel('部位 5', { exact: true }).waitFor()
-        assert.equal(
-          await groups.count(),
-          1,
-          '未选物料时复制和粘贴不能拆出新物料'
-        )
+        assert.equal(await dispatchPartsPaste(first.getByLabel('部位 1', { exact: true }), '身体\t1\t0.2\t0\n尾巴\t1\t0.1\t0'), true)
+        assert.equal(await parts.count(), 4)
+        await clickBOMMaterialAction(first, '添加部位')
+        await first.getByLabel('部位 2', { exact: true }).fill('身体')
+        assert.equal(await groups.count(), 1, '未选物料时添加和复制仍在同一组')
         assert.equal(await parts.count(), 5)
         assert.equal(
           await first.getByRole('combobox', { name: /^物料名称 / }).count(),
@@ -339,29 +351,10 @@ export function createBOMMaterialGroupsScenarios(deps) {
           2
         )
         await addMaterial.click()
-        await groups
-          .nth(2)
-          .getByLabel('部位 8', { exact: true })
-          .evaluate((input) => {
-            const data = new DataTransfer()
-            data.setData('text/plain', '尾巴\n耳朵')
-            input.dispatchEvent(
-              new ClipboardEvent('paste', {
-                clipboardData: data,
-                bubbles: true,
-                cancelable: true,
-              })
-            )
-          })
-        assert.equal(
-          await groups.count(),
-          3,
-          '空白物料直接粘贴多个部位也应保持分组'
-        )
-        assert.equal(
-          await groups.nth(2).locator('tr[data-bom-part-index]').count(),
-          2
-        )
+        const third = groups.nth(2)
+        assert.equal(await dispatchPartsPaste(third.getByLabel('部位 8', { exact: true }), '尾巴\n耳朵'), true)
+        assert.equal(await groups.count(), 3)
+        assert.equal(await third.locator('tr[data-bom-part-index]').count(), 1)
         await clickBOMMaterialAction(groups
           .nth(2), '移除物料')
         await editor
@@ -903,27 +896,10 @@ export function createBOMMaterialGroupsScenarios(deps) {
     {
       ...scenarios[0],
       name: 'bom-page-editing-responsiveness',
+      beforeNavigate: (page) => installBOMDraftParts(page, 200),
       verify: async (page) => {
         await page.getByText('BOM-STYLE-DRAFT', { exact: true }).dblclick()
         const editor = page.locator('.erp-business-form-page:not([hidden])')
-        await editor.getByLabel('部位 1', { exact: true }).evaluate((input) => {
-          const data = new DataTransfer()
-          data.setData(
-            'text/plain',
-            Array.from(
-              { length: 198 },
-              (_, i) => `部位${i + 1}\t1\t0.1\t5\t裁片\t激光\t备注`
-            ).join('\n')
-          )
-          input.dispatchEvent(
-            new ClipboardEvent('paste', {
-              clipboardData: data,
-              bubbles: true,
-              cancelable: true,
-            })
-          )
-        })
-        await editor.getByLabel('部位 200', { exact: true }).waitFor({ state: 'attached' })
         await editor.getByLabel('部位 200', { exact: true }).waitFor()
         await editor.evaluate((node) => {
           window.__BOM_INPUT_PERFORMANCE__ = { samples: [] }
@@ -1027,28 +1003,10 @@ export function createBOMMaterialGroupsScenarios(deps) {
     {
       ...scenarios[0],
       name: 'bom-page-many-parts-and-readonly',
+      beforeNavigate: (page) => installBOMDraftParts(page, 200),
       verify: async (page) => {
         await page.getByText('BOM-STYLE-DRAFT', { exact: true }).dblclick()
         const editor = page.locator('.erp-business-form-page:not([hidden])')
-        await editor.getByLabel('部位 1', { exact: true }).evaluate((input) => {
-          const data = new DataTransfer()
-          data.setData(
-            'text/plain',
-            Array.from(
-              { length: 198 },
-              (_, i) => `部位${i + 1}\t1\t0.1\t5\t裁片\t激光\t长备注边界`
-            ).join('\n')
-          )
-          input.dispatchEvent(
-            new ClipboardEvent('paste', {
-              clipboardData: data,
-              bubbles: true,
-              cancelable: true,
-            })
-          )
-        })
-        await editor.getByLabel('部位 200', { exact: true }).waitFor({ state: 'attached' })
-        deps.assert.equal(await editor.getByLabel('部位 200', { exact: true }).isVisible(), false, '收起组保留已挂载的第 200 个部位')
         await editor.getByLabel('部位 200', { exact: true }).waitFor()
         deps.assert.equal(
           await editor.locator('tr[data-bom-part-index]').count(),

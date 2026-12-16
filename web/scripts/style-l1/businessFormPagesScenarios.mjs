@@ -13,6 +13,7 @@ import { createBusinessFormCornerScenarios } from './businessFormCornerScenarios
 import { createBusinessFormFullscreenScenarios } from './businessFormFullscreenScenarios.mjs'
 import { createLineItemUnitAssertions } from './lineItemUnitAssertions.mjs'
 import { assertBusinessFormSections, assertCurrentBusinessSection, assertBusinessFormScrollTracking } from './businessFormSectionAssertions.mjs'
+import { installBOMDraftParts } from './bomMaterialGroupsScenarios.mjs'
 import { createEditorDensityScenarios } from './editorDensityScenarios.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.js'
@@ -324,21 +325,12 @@ export function createBusinessFormPagesScenarios(deps) {
       name: 'business-form-page-bom-scroll-tracking',
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
+      beforeNavigate: (page) => installBOMDraftParts(page, 34),
       verify: async (page) => {
-        await page.getByRole('button', { name: '新建 BOM' }).click()
+        await page.getByText('BOM-STYLE-DRAFT', { exact: true }).dblclick()
         const editor = page.locator('.erp-business-form-page:not([hidden])')
         const body = editor.locator('.erp-business-form-page__body')
-        await editor.getByRole('button', { name: '添加物料', exact: true }).click()
         const firstPart = editor.getByLabel('部位 1', { exact: true })
-        await firstPart.evaluate((input) => {
-          const data = new DataTransfer()
-          data.setData('text/plain', Array.from({ length: 34 }, (_, index) =>
-            `滚动验证部位${index + 1}\t1\t0.125\t10\t裁剪\t车缝\t模拟资料`
-          ).join('\n'))
-          input.dispatchEvent(new ClipboardEvent('paste', {
-            clipboardData: data, bubbles: true, cancelable: true,
-          }))
-        })
         await editor.getByLabel('部位 34', { exact: true }).waitFor()
         const titles = ['版本信息', '材料分析明细表', '订单与制表资料', '备注与附件']
         const scrollSections = (reverse) => body.evaluate(async (node, backwards) => {
@@ -371,9 +363,9 @@ export function createBusinessFormPagesScenarios(deps) {
           await assertCurrentBusinessSection(page, editor, title)
         }
         await editor.getByLabel('来源订单号', { exact: true }).focus()
-        await assertCurrentBusinessSection(page, editor, '订单与制表资料')
+        await assertCurrentBusinessSection(page, editor, '版本信息')
         deps.assert.deepEqual(await geometry(), before, 'highlight changes retain section geometry')
-        deps.assert.equal(await firstPart.inputValue(), '滚动验证部位1')
+        deps.assert.equal(await firstPart.inputValue(), '部位1')
         deps.assert.equal(await editor.locator('tr[data-bom-part-index]').count(), 34)
         await page.screenshot({ path: `${deps.outputDir}/business-form-bom-scroll-tracking.png`, fullPage: true })
         await closeBusinessFormPage(page, editor)

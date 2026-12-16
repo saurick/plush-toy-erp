@@ -26,7 +26,7 @@ export async function assertBOMEditorDensity(editor) {
       return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height }
     }
     const primary = root.querySelector('.erp-bom-header-primary')
-    const product = primary.querySelector('.erp-bom-header-product')
+    const product = primary.querySelector('input[id$="product_id"]').closest('.erp-product-field-control')
     const table = root.querySelector('.erp-bom-parts-table')
     const nav = root.querySelector('.erp-business-form-page__navigation')
     const body = root.querySelector('.erp-business-form-page__body')
