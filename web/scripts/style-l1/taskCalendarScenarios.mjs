@@ -580,7 +580,16 @@ revision,
         await calendar.getByText('下月跟进', { exact: true }).waitFor()
         await calendar.getByRole('button', { name: '今天', exact: true }).click()
         await calendar.locator(`button[data-date="${today}"]`).getByText('65 项', { exact: true }).waitFor()
-        const loadNext = () => calendar.getByRole('button', { name: mobile ? /^再显示/u : /^继续加载/u }).click()
+        const idleAgenda = calendar.locator('.workflow-task-calendar__agenda[aria-busy="false"]')
+        const loadNext = async () => {
+          await idleAgenda.waitFor()
+          const next = idleAgenda.getByRole('button', { name: mobile ? /^再显示/u : /^继续加载/u })
+          if (!mobile) {
+            const count = await idleAgenda.locator('.workflow-task-calendar__task').count()
+            assert.equal(await next.getAttribute('aria-label'), `继续加载 · 已显示 ${count} / 65 项`)
+          }
+          await next.click()
+        }
         duplicateNext = true
         await loadNext()
         await calendar.getByRole('alert').waitFor()
@@ -595,10 +604,16 @@ revision,
         tasks[0].task_status_key = 'ready'
         await calendar.getByRole('button', { name: '刷新待办日历', exact: true }).click()
         await calendar.locator(`button[data-date="${today}"]`).getByText('65 项', { exact: true }).waitFor()
-        while (await calendar.locator('.workflow-task-calendar__task').count() < 65) {
-          const before = await calendar.locator('.workflow-task-calendar__task').count()
+        // 同月数量可以先于日程列表更新。等当前日程完成每一页，再触发下一次续读。
+        const waitForPage = async (size) => {
+          const cards = idleAgenda.locator('.workflow-task-calendar__task')
+          await cards.nth(size - 1).waitFor({ state: 'attached' })
+          assert.equal(await cards.count(), size)
+        }
+        await waitForPage(30)
+        for (const size of [60, 65]) {
           await loadNext()
-          await page.waitForFunction((minimum) => document.querySelectorAll('.workflow-task-calendar__task').length > minimum, before)
+          await waitForPage(size)
         }
         assert.equal(new Set(await calendar.locator('.workflow-task-calendar__task').evaluateAll((nodes) => nodes.map((node) => node.dataset.taskId))).size, 65)
         if (mobile) {

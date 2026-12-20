@@ -54,6 +54,7 @@ export function WorkflowTaskCalendarContent({
       selection: defaultTaskCalendarDate(month, today),
     })
   }
+  const moreLabel = hasMore ? `继续加载 · 已显示 ${items.length} / ${calendar.total} 项` : ''
   const dayTitle =
     state.selection === 'overdue'
       ? '已逾期待办'
@@ -232,10 +233,12 @@ export function WorkflowTaskCalendarContent({
               <div className="workflow-task-calendar__tail">
                 <Button
                   onClick={() => load(true)}
+                  aria-label={moreLabel}
+                  aria-busy={appending}
                   loading={appending}
                   disabled={loading && !appending}
                 >
-                  继续加载 · 已显示 {items.length} / {calendar.total} 项
+                  {moreLabel}
                 </Button>
               </div>
             ) : null}
