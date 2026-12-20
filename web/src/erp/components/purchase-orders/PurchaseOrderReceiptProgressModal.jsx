@@ -45,7 +45,7 @@ export default function PurchaseOrderReceiptProgressModal({ order, onClose }) {
   const canRegister = progress?.lifecycle_status === PurchaseOrderStatus.APPROVED
   const columns = useMemo(() => [
     { title: '行号', dataIndex: 'line_no', width: 64 },
-    { title: '物料', dataIndex: 'material_name', width: 200, ellipsis: true },
+    { title: '物料', dataIndex: 'material_name', width: 200 },
     { title: '单位', dataIndex: 'unit_name', width: 68 },
     quantityColumn('订购', 'purchased_quantity'),
     quantityColumn('已登记到货', 'registered_quantity'),

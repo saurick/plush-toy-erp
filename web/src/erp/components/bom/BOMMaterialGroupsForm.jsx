@@ -7,8 +7,8 @@ import {
   MoreOutlined,
   PlusOutlined,
   RightOutlined,
-  SearchOutlined,
 } from '@ant-design/icons'
+import SearchInput, { SEARCH_ICON } from '@/common/components/SearchInput.jsx'
 import BusinessLineItemActionButton from '../business-list/BusinessLineItemActionButton.jsx'
 import useBusinessLineItemGroups from '../business-list/useBusinessLineItemGroups.js'
 import BusinessLineItemGroupControls from '../business-list/BusinessLineItemGroupControls.jsx'
@@ -228,7 +228,7 @@ function BOMSelectionActions({
           )
         }}
       </Form.Item>
-      <Button icon={<SearchOutlined aria-hidden="true" />} disabled={!target} onClick={onSelect}>
+      <Button icon={SEARCH_ICON} disabled={!target} onClick={onSelect}>
         选料
       </Button>
       <Button
@@ -286,33 +286,19 @@ function BOMSelectionActions({
 function BOMSearch({ find }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
-  const search = () => {
-    if (!query.trim()) return
-    setOpen(false)
-    find(query)
-  }
   const input = (
-    <Input
+    <SearchInput
       className="erp-bom-search"
-      disabled={false}
       allowClear
+      requireKeyword
       aria-label="查找料号、部位或备注"
       placeholder="料号/部位/备注"
       value={query}
-      onChange={(event) => setQuery(event.target.value)}
-      onPressEnter={(event) => {
-        event.preventDefault()
-        search()
+      onSearch={setQuery}
+      onSubmitted={(keyword) => {
+        setOpen(false)
+        find(keyword)
       }}
-      suffix={
-        <Button
-          type="text"
-          disabled={false}
-          aria-label="查找下一项"
-          icon={<SearchOutlined aria-hidden="true" />}
-          onClick={search}
-        />
-      }
     />
   )
   return (
@@ -323,7 +309,7 @@ function BOMSearch({ find }) {
           disabled={false}
           className="erp-bom-search-trigger"
           aria-label="查找物料和部位"
-          icon={<SearchOutlined />}
+          icon={SEARCH_ICON}
         />
       </Popover>
     </>

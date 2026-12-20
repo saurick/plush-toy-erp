@@ -9,6 +9,7 @@ import { Loading } from '@/common/components/loading'
 import { lazyWithDynamicImportRetry } from '@/common/utils/lazyImportRetry.mjs'
 import { useWorkspaceWidth, WorkspaceSplitter } from '@/common/components/layout/SplitDivider.jsx'
 import AppDrawer from '@/common/components/drawer/AppDrawer.jsx'
+import SearchInput from '@/common/components/SearchInput.jsx'
 import RecordDetailLayout, { useRecordDetailLayout } from '@/erp/components/business-list/RecordDetailLayout.jsx'
 import { ERP_MODAL_WIDTHS } from '@/erp/utils/modalSizes.mjs'
 import {
@@ -256,13 +257,13 @@ function ExamplePane({ title, rows }) {
   return (
     <section className="erp-feedback-workspace-pane" aria-label={title}>
       <strong>{title}</strong>
-      <Input
+      <SearchInput
         allowClear
         aria-label={`搜索${title}`}
         placeholder="搜索单号或材料"
         value={query}
-        onChange={(event) => {
-          setQuery(event.target.value)
+        onFilter={(value) => {
+          setQuery(value)
           setCurrent(null)
         }}
       />

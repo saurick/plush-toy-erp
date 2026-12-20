@@ -150,24 +150,28 @@ export default function FinanceMonthEndCheckPage() {
           onCancel={() => setOpenKey('')}
           footer={<Button onClick={() => setOpenKey('')}>返回检查清单</Button>}
         >
-          <Descriptions size="small" column={1}>
-            <Descriptions.Item label="检查月份">{month}</Descriptions.Item>
-            <Descriptions.Item label="责任岗位">{selected.role}</Descriptions.Item>
-            <Descriptions.Item label="状态"><CheckStatus status={selected.status} /></Descriptions.Item>
-            <Descriptions.Item label="核对与交接">{selected.instruction}</Descriptions.Item>
-            {selected.key === 'cost' && (
-              <Descriptions.Item label="本月试算">
-                {cost.ready
+          <Descriptions
+            size="small"
+            column={1}
+            items={[
+              { key: 'month', label: '检查月份', children: month },
+              { key: 'role', label: '责任岗位', children: selected.role },
+              { key: 'status', label: '状态', children: <CheckStatus status={selected.status} /> },
+              { key: 'instruction', label: '核对与交接', children: selected.instruction },
+              ...(selected.key === 'cost' ? [{
+                key: 'cost',
+                label: '本月试算',
+                children: cost.ready
                   ? `${cost.count} 张已纳入工单 · 在制 ${formatTrialAmount(cost.ending)} / 完工 ${formatTrialAmount(cost.finished)} CNY 元`
-                  : cost.count ? `${cost.pending} 张工单待核 · 共纳入 ${cost.count} 张` : '本月暂无可查看的试算结果'}
-              </Descriptions.Item>
-            )}
-            {selected.destinations.length > 0 && (
-              <Descriptions.Item label="相关页面">
-                <Space wrap>{selected.destinations.map(destinationLink)}</Space>
-              </Descriptions.Item>
-            )}
-          </Descriptions>
+                  : cost.count ? `${cost.pending} 张工单待核 · 共纳入 ${cost.count} 张` : '本月暂无可查看的试算结果',
+              }] : []),
+              ...(selected.destinations.length > 0 ? [{
+                key: 'destinations',
+                label: '相关页面',
+                children: <Space wrap>{selected.destinations.map(destinationLink)}</Space>,
+              }] : []),
+            ]}
+          />
         </BusinessModal>
       )}
     </BusinessPageLayout>

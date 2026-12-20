@@ -3,6 +3,7 @@ import test from 'node:test'
 import { Linter } from 'eslint'
 import { readContractSource } from '../../../scripts/test/publicContractSource.mjs'
 import { QUALITY_STATUS_OPTIONS } from './qualityInspectionLabels.mjs'
+import * as orders from './masterDataOrderView.mjs'
 import * as contracts from '../../common/consts/statuses.generated.mjs'
 
 function presentationKeys(relative, name) {
@@ -57,7 +58,9 @@ for (const [file, name, ...domains] of [
   ['./qualityInspectionLabels.mjs', 'QUALITY_STATUS_LABELS', 'QualityInspectionStatus'],
   ['../components/operational-facts/operationalFactPageConfig.mjs', 'STATUS_OPTIONS', 'OperationalFactStatus', 'ShipmentStatus', 'StockReservationStatus'],
 ]) { test(`business status coverage: ${file} ${name} follows ${domains.join(', ')}`, () => {
-  const actual = presentationKeys(file, name)
+  const actual = file === './masterDataOrderView.mjs' && name.endsWith('_STATUS_COLORS')
+    ? Object.keys(orders[name])
+    : presentationKeys(file, name)
   assert.equal(new Set(actual).size, actual.length, `${name}: duplicate public values`)
   const expected = [...new Set(domains.flatMap((domain) => Object.values(contracts[domain])))].sort()
   assert.deepEqual(actual.sort(), expected, `${name}: update presentation when the domain changes`)

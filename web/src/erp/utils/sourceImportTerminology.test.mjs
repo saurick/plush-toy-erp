@@ -89,6 +89,8 @@ test('候选选择和 Excel 文件导入的真实消费者均在统一核对范�
   ], message)
   assert.deepEqual(consumers(/type="file"/u).filter((path) => /accept=["'][^"']*\.(?:xlsx|xls|csv|tsv)/u.test(components.get(path))), [
     'erp/components/bom/BOMEditor.jsx',
+    'erp/components/business-list/TemplateDraftImport.jsx',
+    'erp/components/master-data/MasterDataExcelImport.jsx',
     'erp/components/sales-orders/SalesOrderExcelImport.jsx',
     'erp/pages/BOMVersionsPage.jsx',
   ], message)

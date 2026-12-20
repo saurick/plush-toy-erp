@@ -7,6 +7,7 @@ import {
   isActualQualityCheck,
   qualityCheckItemIssue,
 } from '../../utils/incomingAcceptance.mjs'
+import BusinessTextArea from '../business-list/BusinessTextArea.jsx'
 import BusinessLineItemActionButton from '../business-list/BusinessLineItemActionButton.jsx'
 import { QUANTITY_CHECK_PRESET } from './incomingReceiptDecision.mjs'
 
@@ -130,7 +131,7 @@ export default function IncomingReceiptCheckRow({
                 required={sampling || notApplicable}
                 {...rowError('note')}
               >
-                <Input
+                <BusinessTextArea
                   maxLength={BusinessTextPolicy.noteMaxCharacters}
                   placeholder={sampling ? '如从同批随机抽查 5 条' : undefined}
                   onChange={(event) => onChange('note', event.target.value)}

@@ -398,7 +398,7 @@ test('scale comparisons require the same candidate, load, working pool and measu
     (f) => f.engineering.levels[1].pacingMs++,
   ]) {
     const mismatch = scaleFixture('growth'); mutate(mismatch)
-    assert.match(comparePressureScale(projectScale(mismatch), baseline).reason, /源码、负载或运行环境不同/u)
+    assert.match(comparePressureScale(projectScale(mismatch), baseline).reason, /受测版本、负载或运行环境不同/u)
   }
   const missing = scaleFixture('growth'); delete missing.lifecycle.environment.hostFingerprint
   assert.equal(projectScale(missing).comparisonKey, null)

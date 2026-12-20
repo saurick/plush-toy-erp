@@ -66,6 +66,7 @@ const cases = [
   },
   {
     name: 'delivery',
+    deniedStatus: 405,
     make: createDevDeliveryMiddleware,
     base: '/__dev/api/delivery',
     read: '/summary',
@@ -80,6 +81,7 @@ const cases = [
   },
   {
     name: 'migration',
+    deniedStatus: 403,
     make: createDevDatabaseMigrationMiddleware,
     base: '/__dev/api/database-migration',
     read: '/summary',
@@ -191,8 +193,14 @@ for (const transport of [
       assert.equal(summary.statusCode, 200)
       assert.equal(summary.headers['cache-control'], 'no-store')
       const session = await invoke(middleware, `${item.base}/session`)
-      assert.equal(session.statusCode, 200)
-      assert.equal(session.body.csrfToken, TOKEN)
+      if (item.deniedStatus) {
+        assert.equal(session.statusCode, item.deniedStatus)
+        assert.equal(Object.hasOwn(session.body, 'csrfToken'), false)
+        if (item.name === 'migration') assert.equal(summary.body.readOnly, true)
+      } else {
+        assert.equal(session.statusCode, 200)
+        assert.equal(session.body.csrfToken, TOKEN)
+      }
       const writePath = item.write || `${item.base}/actions`
       const headers = {
         origin: transport.origin,
@@ -212,7 +220,8 @@ for (const transport of [
           headers: { ...headers, ...changed },
           body: item.action,
         })
-        assert.equal(denied.statusCode, 403, JSON.stringify(changed))
+        const crossOrigin = changed.origin || changed.referer || changed['sec-fetch-site']
+        assert.equal(denied.statusCode, crossOrigin ? 403 : item.deniedStatus ?? 403, JSON.stringify(changed))
       }
       assert.equal(writes.length, 0)
       // HTTP LAN browsers can omit Fetch Metadata; exact Origin and CSRF remain required.
@@ -221,8 +230,13 @@ for (const transport of [
         headers,
         body: item.action,
       })
-      assert.ok([200, 202].includes(accepted.statusCode))
-      assert.equal(writes.length, 1)
+      if (item.deniedStatus) {
+        assert.equal(accepted.statusCode, item.deniedStatus)
+        assert.equal(writes.length, 0)
+      } else {
+        assert.ok([200, 202].includes(accepted.statusCode))
+        assert.equal(writes.length, 1)
+      }
       for (const changed of [
         { headers: { host: 'evil.example:15200' } },
         { headers: { host: '192.168.0.133:15201' } },

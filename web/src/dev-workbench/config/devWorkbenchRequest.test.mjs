@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createDevDatabaseMigrationClient } from './devDatabaseMigration.mjs'
 import { createDevDeliveryClient } from './devDelivery.mjs'
 import { requestWorkbenchJson } from './devWorkbenchRequest.mjs'
 import {
@@ -38,26 +39,31 @@ test('summary and session requests have deadlines; a timed-out session never sen
     },
   })
   await assert.rejects(client.summary(), { name: 'TimeoutError' })
-  await assert.rejects(client.action('dispatch-release', {}), {
-    name: 'TimeoutError',
+  assert.equal('action' in client, false)
+  const migration = createDevDatabaseMigrationClient({
+    timeoutMs: 5,
+    fetchImpl: async (url, options) => {
+      requests.push([url, options.method ?? 'GET'])
+      return waitForAbort(options.signal)
+    },
   })
+  await assert.rejects(migration.act({ action: 'prepare' }), /响应超时/u)
   assert.equal(requests.length, 2)
   assert(requests.every(([, method]) => method === 'GET'))
 })
 
 test('a write response timeout is uncertain and never retries the POST', async () => {
   let writes = 0
-  const client = createDevDeliveryClient({
-    actionTimeoutMs: 5,
+  const client = createDevDatabaseMigrationClient({
+    timeoutMs: 5,
     fetchImpl: async (url, { signal, method }) => {
-      if (method === 'GET') {
+      if (method === undefined || method === 'GET') {
         return {
           ok: true,
           json: async () => ({
-            kind: 'plush.dev-delivery-session',
+            kind: 'plush.dev-database-migration-session',
             csrfToken: 'a'.repeat(32),
-            target: 'demo-133',
-            targets: ['demo-133', 'customer-test-133', 'production-133'],
+            target: 'shared-dev',
           }),
         }
       }
@@ -66,8 +72,8 @@ test('a write response timeout is uncertain and never retries the POST', async (
     },
   })
   await assert.rejects(
-    client.action('dispatch-release', {}),
-    /请先刷新操作记录核对结果/u
+    client.act({ action: 'prepare' }),
+    /请刷新状态核对结果，系统没有自动重试/u
   )
   assert.equal(writes, 1)
 })

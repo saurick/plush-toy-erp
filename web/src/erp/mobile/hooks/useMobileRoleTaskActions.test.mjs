@@ -92,7 +92,7 @@ test('mobile task page keeps load failures explicit and invalidates inactive vie
   assert.match(listSource, /authoritativeTaskCounts\?\.risk \?\? '—'/u)
   assert.match(listSource, /authoritativeTaskCounts\?\.overdue \?\? '—'/u)
   assert.match(listSource, /label: '超时'/u)
-  assert.match(listSource, /条超时/u)
+  assert.match(listSource, /overdueCount > 0 && \([\s\S]*?openBucket\(MOBILE_TASK_FILTER_KEYS\.OVERDUE\)[\s\S]*?<span>含超时<\/span>\s*<strong>\{overdueCount\}<\/strong>/u)
 })
 
 function createDeferred() {

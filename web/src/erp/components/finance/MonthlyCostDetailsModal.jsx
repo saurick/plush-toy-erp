@@ -1,11 +1,13 @@
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 import { Alert, Col, Form, Input, Row, Space, Typography } from 'antd'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
+import BusinessForm from '../business-list/BusinessForm.jsx'
 import BusinessFormModal from '../business-list/BusinessFormModal.jsx'
 import BusinessLink from '../business-list/BusinessLink.jsx'
 import { calculateMonthlyCost, formatTrialAmount, MONTHLY_COST_FIELDS, MONTHLY_COST_PROGRESS } from '../../utils/monthlyCostTrial.mjs'
 
 export default function MonthlyCostDetailsModal({ month, trial, sourceVisible, onApply, onClose }) {
+  const controlId = useId()
   const [input, setInput] = useState(trial)
   const result = calculateMonthlyCost(input)
   const amount = formatTrialAmount
@@ -41,10 +43,10 @@ export default function MonthlyCostDetailsModal({ month, trial, sourceVisible, o
           message={<span aria-live="polite">{status}</span>}
           description="按所选月录入已核对金额和来源。无发生额请填 0，试算数据仅保留在本次登录期间打开的页面。"
         />
-        <Form layout="vertical" component={false}>
-          <Form.Item label="期末完工进度" htmlFor="monthly-cost-progress">
+        <BusinessForm layout="vertical" component={false}>
+          <Form.Item label="期末完工进度" htmlFor={`${controlId}-progress`}>
             <AppSelect
-              id="monthly-cost-progress"
+              id={`${controlId}-progress`}
               aria-label="期末完工进度"
               placeholder="请选择"
               value={input.progress}
@@ -57,12 +59,12 @@ export default function MonthlyCostDetailsModal({ month, trial, sourceVisible, o
               <Col xs={24} sm={9}>
                 <Form.Item
                   label={label}
-                  htmlFor={`monthly-cost-${key}`}
+                  htmlFor={`${controlId}-${key}`}
                   validateStatus={result.errors[key] && input.amounts[key] ? 'error' : undefined}
                   help={input.amounts[key] ? result.errors[key] : undefined}
                 >
                   <Input
-                    id={`monthly-cost-${key}`}
+                    id={`${controlId}-${key}`}
                     inputMode="decimal"
                     maxLength={17}
                     value={input.amounts[key] || ''}
@@ -71,9 +73,9 @@ export default function MonthlyCostDetailsModal({ month, trial, sourceVisible, o
                 </Form.Item>
               </Col>
               <Col xs={24} sm={15}>
-                <Form.Item label={`${label}来源`} htmlFor={`monthly-cost-${key}-source`}>
+                <Form.Item label={`${label}来源`} htmlFor={`${controlId}-${key}-source`}>
                   <Input
-                    id={`monthly-cost-${key}-source`}
+                    id={`${controlId}-${key}-source`}
                     maxLength={120}
                     placeholder={source}
                     value={input.references[key] || ''}
@@ -83,7 +85,7 @@ export default function MonthlyCostDetailsModal({ month, trial, sourceVisible, o
               </Col>
             </Row>
           ))}
-        </Form>
+        </BusinessForm>
       </Space>
     </BusinessFormModal>
   )

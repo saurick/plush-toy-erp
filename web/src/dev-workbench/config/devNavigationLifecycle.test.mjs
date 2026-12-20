@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import * as routes from './devRoutes.mjs'
 import { DEV_PAGE_TITLE_BY_ROUTE } from './devRoutes.mjs'
 import { createDevLazyRoute, loadDevRouteModule } from './devRouteModules.mjs'
 
@@ -30,9 +31,10 @@ test('dev route module registry covers every titled workbench route', () => {
   const [, alias] = devRoutesSource.match(/createDevLazyRoute\(\s*DEV_TESTING_ROUTE,\s*\(\) => import\('\.\/pages\/DevTestingPage\.jsx'\),\s*(DEV_QUALITY_ROUTE)\s*\)/u)
   lazyRouteRegistrations.push(alias)
 
-  assert.equal(
-    lazyRouteRegistrations.length,
-    Object.keys(DEV_PAGE_TITLE_BY_ROUTE).length
+  assert.match(devRoutesSource, /<Route index element=\{<Navigate to=\{DEV_PRODUCT_ENGINEERING_ROUTE\} replace \/>\} \/>/u)
+  assert.deepEqual(
+    [routes.DEV_HUB_ROUTE, ...lazyRouteRegistrations.map((key) => routes[key])].sort(),
+    Object.keys(DEV_PAGE_TITLE_BY_ROUTE).sort()
   )
   assert.equal(
     new Set(lazyRouteRegistrations).size,
