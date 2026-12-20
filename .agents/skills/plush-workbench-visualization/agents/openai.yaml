@@ -1,0 +1,4 @@
+interface:
+  display_name: "Plush Workbench Visualization"
+  short_description: "效能工作台的极致可视化，核对关系、证据、同类入口与真实读图效果"
+  default_prompt: "使用 $plush-workbench-visualization 直接画出工作台的关键关系、流程、依赖和状态转换，核对同类入口、分支条件、失败恢复与浏览器证据。"

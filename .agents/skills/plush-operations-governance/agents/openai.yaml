@@ -1,4 +1,4 @@
 interface:
   display_name: "Plush Operations Governance"
-  short_description: "运行诊断、可观测、安全与发布 Operations"
-  default_prompt: "Use $plush-operations-governance 路由 plush 的诊断、错误/可观测、安全隐私、发布迁移或回滚恢复任务，先固定目标与写入权限，再给出分层证据和停止条件。"
+  short_description: "按故障路径定位首个异常，对照目标、发布、迁移与恢复的实际证据"
+  default_prompt: "使用 $plush-operations-governance 固定目标、权限与恢复点。诊断标出首个异常，发布并排核对计划、实际与回执，未知结果先读回。"

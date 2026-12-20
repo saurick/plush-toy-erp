@@ -7,7 +7,7 @@ description: 验收编排与证据（plush-toy-erp），目标环境操作使用
 
 # 人工验收治理 / Plush Manual Acceptance Governance
 
-本 skill 编排 plush 的人工验收工具链。它负责选择档位、标注写入边界、绑定同一数据批次、收集证据并安全退出；不把模拟数据、浏览器可打开、本地报告或目标试用自动写成正式发布与客户签收。
+**一项验收绑定一批数据。** 先选本次允许的动作，只核对相应证据。
 
 <a id="acceptance-profiles"></a>
 
@@ -15,62 +15,51 @@ description: 验收编排与证据（plush-toy-erp），目标环境操作使用
 
 <!-- dev-docs:overview -->
 
-| 档位 | 允许动作 | 证据边界 |
+| 档位 | 可做 | 不能据此判定 |
 | --- | --- | --- |
-| Local plan | catalog、dataset plan、dry-run、静态边界检查 | 不连接服务、不证明数据已准备 |
-| Local simulated apply | 经精确确认词向已核本地环境写模拟数据，并读回 | 只证明指定本地批次，不是客户真实数据 |
-| Local browser/PDF | 登录正式试用账号，按脚本合同做只读页面与 PDF 检查 | 登录/审计可能写痕迹；不证明目标发布 |
-| Target trial/UAT | 经 target attestation、隧道和独立凭据执行允许的目标试用动作 | 与正式 release evidence、生产写入分开 |
-| Release/customer acceptance | 读取正式发布、恢复与签收证据 | 自动化不能代替业务负责人签收 |
+| Local plan | 目录、数据计划、演练与静态检查。不连服务、不取凭据 | 数据已就绪 |
+| Local simulated apply | 核实本地环境与确认词，写模拟数据并读回 | 真实导入 |
+| Local browser/PDF | 用正式试用账号只读检查。登录和审计可能留痕 | 目标已发布 |
+| Target trial/UAT | 核对目标证明、隧道和独立凭据，按授权试用 | 生产写入或正式发布 |
+| Release/customer acceptance | 读取发布、恢复和业务负责人签收凭证 | 业务负责人已签收 |
 
-每一步必须标注 `no-write`、`simulated-write`、`target-write` 或 `human-only`。不清楚时按高风险档位处理。下方流程只执行当前 profile 所需步骤：Local plan 不读取运行凭据或连接服务，已有批次的只读检查不重新准备数据；apply、目标访问、签收和 cleanup 各自核对需要与授权。
-
-整批模拟数据验收按完整覆盖要求核对图片、异常恢复和纠正证据；单页或局部验收只检查清单命中的项目。
+逐步标明 `no-write`、`simulated-write`、`target-write` 或 `human-only`。不清楚按高风险处理。apply、目标访问、人工签收和退出分别核授权。
 
 ## Truth Routing / 真源路由
 
-- 范围、客户或验收入口不清时，才用 `README.md` 与 `docs/当前真源与交接顺序.md` 定位。
-- 生成或执行验收计划时读 `scripts/qa/README.md` 和当前 `scripts/qa/manual-acceptance-*.mjs` 的 `--help` / tests；脚本合同优先于本 skill 中的示例。
-- 客户验收任务读取 `docs/customers/<customer-key>/试用人员全页面手工验收清单.md`、`客户交付矩阵.md` 和 `客户闭环交付验收清单.md`。
-- 目标环境、客户配置或发布任务再读 `server/deploy/README.md`、`scripts/deploy/README.md` 与正式 release evidence。
-
-验收项数量、账号数、模板数和数据版本会变化。每次从 `manual-acceptance-catalog.mjs --format json` 与当前脚本合同读取，不在 skill 中写死。
+查 `scripts/qa/README.md`、`manual-acceptance-*.mjs` 的帮助与测试。以当前 `manual-acceptance-catalog.mjs --format json` 读取数量和版本。客户验收查 `docs/customers/<customer-key>/` 下的 `试用人员全页面手工验收清单.md`、`客户交付矩阵.md` 与 `客户闭环交付验收清单.md`。目标与发布另查 server、scripts 的 deploy README 和正式回执。
 
 <a id="acceptance-workflow"></a>
 
 ## Workflow / 工作流
 
-1. 冻结 scope：customer、target、profile、dataset key/data version/run id、允许写入、禁止路径、验收与停止条件。先运行 `GIT_OPTIONAL_LOCKS=0 git status --short`，保留其他会话改动。
-2. 生成当前目录与数据计划。按当前脚本说明运行 catalog 的 JSON 模式；不要复制旧清单数量或依赖历史报告。
-3. 本轮仅为 Local plan 时在计划交付处结束。需要浏览器、模拟写入或目标试用时才检查运行环境门禁：URL/host、DB、migration、active customer config revision、账号/RBAC、凭据分离、报告目录和精确确认词。凭据只经环境变量传入，不写入命令记录、报告或仓库。
-4. 已有批次的只读检查进入同批读回与 readiness。确需准备数据且已有相应授权时，按当前脚本能力准备 source data、账号、任务、附件和 source-driven Fact。计划入口与 apply 入口分开；脚本声明 plan-only、retired 或 unsupported 的阶段立即停止，不用旧报告、generic RPC、直接 SQL 或局部事实代替。
-5. 每次写入后以同一 dataset/version/run id 做 readback。校验数量、状态、权限、幂等与报告绑定；单个子链绿色不能扩写为完整验收就绪。
-6. 运行 readiness，再按清单做浏览器/PDF 与人工判断。按[完整模拟数据覆盖](../plush-seed-import-governance/references/full-dataset-coverage.md#coverage-contract)核对默认页实际取图，以及异常恢复和纠正的前后证据。分别记录页面可达、数据满足、交互正确、PDF 合同和人工结果；未执行的动作标为未验证。
-7. 目标试用与正式发布分开归档：目标报告绑定 target attestation；正式 release 仍需 commit/image、migration、health/ready、smoke、backup/restore 和 rollback evidence。
-8. 本轮需要退出且授权覆盖 retire/cleanup 时，先 dry-run 核对方案，再执行适用的清理。只取消、归档或停用允许的模拟源数据；已过账事实和审计记录不物理删除。报告保留路径、未清对象与后续 owner。
+<!-- dev-docs:steps -->
+
+1. **定范围** 用 `GIT_OPTIONAL_LOCKS=0 git status --short` 保留外部改动，固定客户、目标、档位、dataset、版本、run id、允许写入与停止条件。仅计划到此交付目录和计划。
+2. **核环境** 实际执行才查 URL、主机、库、迁移、有效配置、账号、RBAC、报告目录和确认词。凭据分离，仅经环境变量传入。
+3. **同批读回** 只读复用已有批次。获准准备才按脚本生成来源、账号、任务、附件和来源驱动的事实。写后查数量、状态、权限、幂等与报告身份。
+4. **走任务** 先查 readiness。局部只测命中项，整批按[完整覆盖](../plush-seed-import-governance/references/full-dataset-coverage.md#coverage-contract)核图片、恢复与纠正前后。目标试用绑定 attestation，发布另核版本、迁移、健康与就绪、冒烟、备份恢复和回滚。
+5. **退出** 有授权先 dry-run，再取消、归档或停用允许的模拟源数据。保留已过账事实和审计。列出未清对象、路径与负责人。
 
 <a id="acceptance-stop"></a>
 
 ## Stop Conditions / 停止条件
 
-- target、DB、active revision、数据版本或 run id 对不上；确认词、独立凭据或 attestation 缺失。
-- 脚本/README 标明 plan-only、unsupported、retired，或报告合同版本不匹配。
-- 需要直接改生产数据库、绕过 RBAC/usecase、上传真实客户原件、执行 migration/release 或删除已过账事实。
-- readiness 有 blocker、浏览器/PDF 产生 4xx/5xx、关键 readback 不一致，或人工验收项尚未确认。
+任一项命中，停止对应写入并留证。禁止跳步、旧报告替代、伪造空结果或通用 RPC 补写。
 
-遇到这些条件要停止对应写入并报告证据，不通过放宽识别、复用旧 report、跳过阶段或伪造空报告继续。
+- 目标、库、有效配置、批次或报告版本不符，缺确认词、独立凭据或目标证明。
+- 入口仅计划、已停用或不支持。需要直改生产库、绕权限和用例、上传真实原件、迁移发布或删除已过账事实。
+- readiness 阻断、浏览器或 PDF 返回 4xx/5xx、关键读回不一致、人工项未确认。
 
 ## Validation / 验证要求
 
-- 变更人工验收脚本时运行对应 `node --check`、定向 `node --test`，再由 `$plush-test-governance` 选择 affected/full 范围。
-- 验收执行至少保存 catalog、plan/apply/readback、readiness、browser/PDF、retire 的适用报告，并核对它们绑定同一批次。
-- 报告默认写入 ignored `output/**` 或正式指定 evidence 目录；不得包含密码、token、完整 DSN、真实客户原件或未脱敏 PII。
+脚本变更先 `node --check` 再走[定向门禁](../plush-test-governance/SKILL.md#test-node-gate)。适用的目录、计划、写入、读回、就绪、浏览器、PDF 与退出报告绑定同批，保存到忽略的 `output/**` 或指定目录。排除凭据、完整 DSN、客户原件与未脱敏个人信息。
 
 <a id="acceptance-output"></a>
 
 ## Output / 输出合同
 
-汇报本次 profile 实际涉及的 target、批次、写入分类、执行结果、readback、浏览器/PDF 或人工结果、报告与 cleanup。只列适用 verdict；涉及交付时再分开本地准备、目标试用、正式发布、恢复证据和客户签收，未触达层级不机械枚举。
+以岗位和任务为行，按需对照数据、交互、PDF、人工结论与回执。区分可达、通过、失败与未验。标明档位、目标、批次、写入和清理。交付时分列试用、发布、恢复与签收。
 
 ## 执行流程 / Execution Guide
 
@@ -80,12 +69,13 @@ description: 验收编排与证据（plush-toy-erp），目标环境操作使用
 
 ```mermaid
 flowchart LR
-  scope["固定验收<br/>范围"]
-  catalog["生成当前<br/>目录"]
-  gate{"环境门禁<br/>满足？"}
-  ready["进入对应<br/>验收专题"]
-  planout["交付计划<br/>结果"]
-  blocked(["记录阻断<br/>与缺口"])
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  scope["验收<br/>范围"]
+  catalog["生成<br/>目录"]
+  gate{"环境<br/>就绪？"}
+  ready["进入<br/>验收"]
+  planout["交付<br/>计划"]
+  blocked(["记录<br/>阻断"])
 
   scope --> catalog
   catalog -->|Local plan| planout
@@ -133,11 +123,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  dataset{"选择批次<br/>处理"}
-  apply["准备授权<br/>模拟数据"]
-  readback["核对同批<br/>读回"]
-  checks["执行页面<br/>与纸面检查"]
-  report["形成验收<br/>结果"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  dataset{"选择<br/>批次"}
+  apply["准备<br/>数据"]
+  readback["同批<br/>读回"]
+  checks["页面与<br/>纸面"]
+  report["验收<br/>结果"]
 
   dataset -->|复用已有批次| readback
   dataset -->|确需且已授权准备| apply
@@ -185,23 +176,25 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  route["选择验收<br/>动作"]
-  target["核对目标<br/>试用准入"]
-  evidence["区分交付<br/>证据"]
-  plan["审查退出<br/>计划"]
-  report["交付结果"]
-  close["退出并记<br/>录结果"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 50, "padding": 6}}}%%
+  route["选择<br/>动作"]
+  target["试用<br/>准入"]
+  evidence["核对<br/>证据"]
+  plan["退出<br/>计划"]
+  report["交付<br/>结果"]
+  close["退出<br/>留证"]
 
   route -->|目标试用| target
-  route -->|只读已有证据| evidence
+  route -->|只读核验| evidence
   route -->|仅退出清理| plan
-  target -->|目标准入条件满足| evidence
-  target -->|目标准入条件缺失| report
-  evidence -->|本次需要清理| plan
-  evidence -->|只核验证据或验收| report
+  target -->|准入通过| evidence
+  target -->|缺准入条件| report
+  evidence -->|需要清理| plan
+  evidence -->|仅核验或验收| report
   plan -->|计划通过且已授权| close
   plan -->|仅计划或条件缺失| report
-  close -->|退出结果已读回| report
+  close -->|退出已读回| report
+  close -->|部分完成或待核| report
 ```
 
 - `route` [选择验收动作](#acceptance-profiles)
@@ -232,6 +225,6 @@ flowchart LR
 
 - `report` [交付所选验收结果](#acceptance-output)
   - 前置条件：已取得适用证据，或明确了未执行与阻断状态。
-  - 具体操作：按范围报告试用、发布、恢复、人工确认或清理结果及原始回执。
+  - 具体操作：按岗位、任务和同批证据列出试用、发布、恢复、人工确认或清理结果。缺口留在对应项旁。
   - 完成标准：证据对应目标与批次，交付结论与实际签收范围一致。
   - 失败处理：欠缺目标或真实人工证据时保留对应未确认状态。

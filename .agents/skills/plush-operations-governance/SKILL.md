@@ -7,7 +7,7 @@ description: 实时环境与运行操作（plush-toy-erp），不用于仅核对
 
 # Plush 运行与发布治理 / Operations Governance
 
-只读回答“现在做到哪里、已有证据能证明什么”时切 `$plush-capability-evidence-audit`；本 skill 从实时运行态核验、敏感访问或任何配置、数据、migration、发布、回滚动作开始负责。
+**先定目标、允许动作和恢复点。** 诊断默认只读。只核已有材料时，直接查[产品能力证据表](../../../docs/product/产品能力进度台账.md#capability-evidence)。
 
 <a id="operations-routing"></a>
 
@@ -15,62 +15,63 @@ description: 实时环境与运行操作（plush-toy-erp），不用于仅核对
 
 <!-- dev-docs:overview -->
 
-| 分支 | 先回答 | 配套全局 skill | 最低证据 |
-| --- | --- | --- | --- |
-| Diagnose | 失败在 browser、API/RPC、usecase、DB/migration、RBAC 还是 config/deploy？ | `$runtime-diagnostics` | 可复现请求、时间窗口、request id、日志/Network、只读状态 |
-| Observe / Error | 内外错误语义、日志字段、trace、脱敏和告警是否一致？ | `$observability-error-governance` | 成功/业务失败/系统失败、错误码同步、用户提示与内部诊断 |
-| Secure / Privacy | 资产、权限、secret、客户资料和审计边界是什么？ | `$security-privacy-governance` | RBAC、secret scan、最小权限、脱敏、访问与回收记录 |
-| Release / Migration | 哪个不可变制品进入哪个 target，DB/config 如何推进？ | `$release-governance` | preflight、commit/image、migration lock、health/ready、smoke |
-| Rollback / Recovery | 回退代码、配置或 migration 的安全点是什么，数据如何恢复？ | `$release-governance` | rollback point、备份、restore drill、对账、恢复后 smoke |
-
-先由本 Skill 固定 plush 真源与 target；表中配套 Skill 仅在当前分支需要其专项步骤时加载，已有充分规则和证据时直接完成。真实跨分支才组合。
+| 目标 | 优先展示 | 专项细节按需查 |
+| --- | --- | --- |
+| 定位故障 | 一次请求的时间线，标出首个异常与影响 | `$runtime-diagnostics` |
+| 日志和错误 | 成功、业务拒绝、系统失败对应的提示、错误码与诊断 | `$observability-error-governance` |
+| 访问与隐私 | 资产、角色、允许与拒绝、审计和回收结果 | `$security-privacy-governance` |
+| 迁移、发布与配置 | 候选、确认计划、目标读回同列比较 | `$release-governance` |
+| 回滚与恢复 | 恢复点、演练、实际恢复、对账和冒烟 | `$release-governance` |
 
 ## Truth Routing / 真源路由
 
-- target、模块责任或运行入口不清时，才用 `README.md` 与 `docs/当前真源与交接顺序.md` 定位。
-- 诊断或错误治理按需读相关服务 README、错误码真源、日志、代码和测试；发布、迁移或回滚才读取部署约定、发布门禁、deploy README 和当前 Compose/config。
-- 发版前按[发布令牌复用与轮换](../../../scripts/deploy/README.md#release-credential-lifecycle)核对现有 GitLab 发布凭据，并按该合同处理换发和同用途凭据清理。
-- 诊断先确认 environment 和最小请求/错误证据，再按失败层补查版本、config、DB/migration 或日志；发布/回滚结论须完整绑定制品、配置、迁移和目标运行证据。
-- 本地启动或共享开发库迁移按[项目部署与迁移规则](../../../AGENTS.md#部署迁移与收口)及[迁移入口](../../../scripts/README.md#推荐顺序)执行。启动预检失败或超时时保留恢复页，不自动迁移；登记共享库使用同一次 ready 计划，经确认后才执行。隔离库和正式目标走各自登记入口。
+诊断先核环境、请求窗口、Network 和只读状态。沿浏览器、API/RPC、用例、库与迁移找首个偏差，按需查 RBAC、配置、版本、日志与测试。
+
+部署查正式约定、门禁、deploy README 和当前 Compose/config。按[凭据生命周期](../../../scripts/deploy/README.md#release-credential-lifecycle)核对 GitLab 令牌复用、换发和同用途清理。下载停滞按[来源与代理选择](../../../docs/engineering/部署约定.md#下载缓慢时的来源与代理选择--download-routing)比较授权路径的吞吐、稳定性和校验。
 
 <a id="operations-rules"></a>
 
 ## Project Rules / 项目边界
 
-- 先定位 browser、API/RPC、usecase、DB/migration、RBAC、config/deploy 中的失败层，再决定改代码、数据或部署。
-- 后端 RBAC 是安全边界；secrets、客户资料、生产 env、导出和日志截图按敏感信息处理。
-- 关键链路保留可检索的 `request_id / trace_id / task_id / domain id`；用户提示使用场景化中文，不透传原始异常。
-- 发布绑定 commit、image、migration、目标环境、health/ready、业务 smoke 和 rollback point。
-- 低配目标机只加载本地或 CI 构建产物，不执行重构建；Atlas 及发布流程遵循项目正式部署文档。
-- 下载资源缓慢或停滞时，先按[来源与代理选择](../../../docs/engineering/部署约定.md#下载缓慢时的来源与代理选择--download-routing)比较可信来源、直连与已授权代理的实际吞吐，选择最快且稳定、校验通过的组合，再继续发布。
-- `full/strict`、本地 hook、仓库 workflow、历史 release note 都不是当前目标运行态；backup 存在也不等于 restore 已演练。
-- 客户配置运行态必须走 validate / publish / transition check / activate / effective-session readback 的正式链路；不直接改数据库或只改 live config。
+- 后端执行 RBAC。诊断用 `request_id / trace_id / task_id / domain id` 关联。岗位提示用中文，原始异常留内部。密钥、客户资料、生产配置、导出和截图按敏感信息处理，隐藏完整令牌、DSN 和无关个人信息。
+- 低配目标只加载受控构建产物。Atlas 按正式入口执行。预检或编译失败保留原进程与恢复页，不自动迁移、重试或跳检。
+- 配置沿校验、发布、过渡检查、激活、有效会话读回逐项查证。保留候选和生效版本，禁止直改库或只改现场配置。
 
 <a id="operations-workflow"></a>
 
 ## Shared Workflow / 共用工作流
 
-1. 明确分支、target/environment、允许写入、验收和停止条件。诊断默认只读；发布、migration apply、secret 变更、恢复和清理必须有明确授权。
-2. 按当前分支取证，不同时加载无关分支；只记录支撑本次判断需要的 revision、请求窗口、配置/迁移与凭据来源，不输出 secret、完整 token/DSN 或不必要 PII。
-3. 写动作前运行对应 preflight 并保留 before evidence；target、数据归属或 migration 状态不清时停止对应动作，不顺手修数据。
-   普通升级先核对所用发布入口能否将基础服务差异绑定到确认计划并在执行前复核。入口尚未支持时报告该次升级受阻，不在同一入口反复准备。入口支持时，按[晋级执行合同](../../../scripts/deploy/README.md#promotion-与传输)绑定镜像、资源及配置差异；执行前发现差异缺失、无法核实或发生变化，停止目标写入，待范围可核实时重新准备并确认。
-4. 从目标环境采集 after evidence；本地 QA、制品、migration/config、target runtime、recovery 和客户验收分开判定。
-5. 只按正式保留策略清理明确制品；不无条件 prune，不碰 volume、数据库、`/data`、env、证书或运行依赖。正式真源变化时同步相关文档与 `progress.md`。
+发布、迁移执行、密钥变更、恢复和清理分别核授权。写前取证与预检，写后从同一目标读回。不确定执行结果先只读核对。
+
+| 对象 | 写入前 | 停止或恢复 |
+| --- | --- | --- |
+| 正式升级 | 按[晋级合同](../../../scripts/deploy/README.md#promotion-与传输)把基础服务的镜像、资源、配置差异绑定确认计划，执行前复核 | 入口不支持即停，勿反复准备。差异缺失、不明或变化时停止目标写入，待可核实后重新准备并确认 |
+| 登记共享开发库 | 按[部署规则](../../../AGENTS.md#部署迁移与收口)与[迁移入口](../../../scripts/README.md#推荐顺序)走迁移页或 `server/` 的 `make migrate`。`make migrate_status` 只读 | 隔离库走生命周期。测试、生产或归属不清先按正式目标核验 |
+| 制品清理 | 先盘点磁盘、Docker、容器、当前和回滚制品。仅按正式脚本及保留策略执行 | 禁止无条件 prune。保护 volume、数据库、`/data`、env、上传、证书与运行依赖，清理后复查 |
+
+**共享开发库非交互迁移** 在 `server/` 操作。
+
+<!-- dev-docs:steps -->
+
+1. **准备** `make migrate_prepare` 取得当次 `ready`。说明范围、恢复演练与服务影响。
+2. **当次确认** 请用户针对这份计划确认一次。交付请求、准备授权和旧计划确认均不能替代。
+3. **执行与读回** 重核操作身份、目标、候选、有效期。仅用同次输出运行 `make migrate_execute`。失效或漂移重新准备并确认。
 
 <a id="operations-stop"></a>
 
 ## Stop Conditions / 停止条件
 
-- 拟执行的写入/发布/恢复所需 target、commit/image、config revision、DB 或 migration 序列无法唯一确认；只阻断依赖该身份的动作。
-- 生产/共享数据需要修复、破坏性 migration、历史改写、强推或不可逆 secret 轮换，且未获得明确授权和恢复方案。
-- preflight、migration status、health/ready、业务 smoke、readback 或数据对账失败；不得跳过失败继续宣称发布完成。
-- 只有本地 QA、历史报告或仓库配置，没有当前目标环境证据。此时最多报告本地/定义层完成。
+仅停依赖动作，保留现场和失败回执。
+
+- 目标、数据归属、提交、镜像、配置版本、库或迁移序列无法唯一确认。
+- 生产或共享数据修复、破坏性迁移、改写历史、强推、不可逆密钥轮换缺授权或恢复方案。
+- 预检、迁移状态、健康与就绪、业务冒烟、读回或对账失败。只有本地或历史证据就只报对应范围。
 
 <a id="operations-output"></a>
 
 ## Output / 输出要求
 
-先给分支结论和证据链，再说明实际动作、验证、目标环境、敏感信息处理、回滚/恢复点及剩余盲区。发布结论必须分开 `local QA`、`artifact`、`migration/config`、`target runtime`、`recovery` 与 `customer acceptance`。
+先给首个失败点或目标结论。发布按“本地 QA、制品、迁移与配置、目标运行、恢复、客户验收”对照实际动作、证据和缺口。绑定提交、镜像、目标、健康与就绪、冒烟及回滚点。备份与恢复演练分别证明。补脱敏与恢复边界，同步必要文档，按项目条件更新进展。
 
 ## 执行流程 / Execution Guide
 
@@ -80,18 +81,23 @@ description: 实时环境与运行操作（plush-toy-erp），不用于仅核对
 
 ```mermaid
 flowchart LR
-  scope["固定目标<br/>与分支"]
-  reproduce["采集最小<br/>复现"]
-  cause["核对失败<br/>真源"]
-  repair["执行授权<br/>修复"]
-  verify["复验现场<br/>结果"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  scope["固定<br/>目标"]
+  reproduce["最小<br/>复现"]
+  cause["定位<br/>故障"]
+  repair["授权内<br/>修复"]
+  verify["现场<br/>复验"]
+  report["交付<br/>诊断"]
+  blocked(["记录<br/>受阻"])
 
   scope --> reproduce
   reproduce --> cause
   cause -->|需要且已授权| repair
   cause -->|只读核验完成| verify
   repair --> verify
-  verify -->|仍失败| cause
+  verify -->|只读结论已核实或修复通过| report
+  verify -->|仍失败且可继续定位| cause
+  verify -->|缺少必要证据或条件| blocked
 ```
 
 - `scope` [固定目标与分支](#operations-scope)
@@ -120,21 +126,36 @@ flowchart LR
   - 完成标准：当前结果与修复目标一致，代码启动、数据库状态和业务恢复分别有证据。
   - 失败处理：仍失败时回到失败层补证；无法核验的目标保持未验证，不把编译或本地 QA 当恢复完成。
 
+- `report` [交付诊断与证据](#operations-output)
+  - 前置条件：只读诊断已有结论或已复验修复。
+  - 具体操作：单点直答，跨层画一次请求的时间线，标出首个异常、影响、已做操作与依据。
+  - 完成标准：只读查明问题与已恢复服务分别表述。
+  - 失败处理：范围外问题单列，不顺带修改其他目标。
+- `blocked` [记录核验受阻](#operations-stop)
+  - 前置条件：当前无法完成必要核验。
+  - 具体操作：保存最近可核对的状态，说明缺项与恢复入口。
+  - 完成标准：受影响目标保持未验证，独立工作可继续。
+  - 失败处理：没有新依据时不反复重启或重放请求。
+
 ### 日志与错误治理 / observe
 
 只为受影响链路补充必要观测，用户提示、内部诊断与业务审计各守边界。
 
 ```mermaid
 flowchart LR
-  trace["定位链路<br/>与责任"]
-  contract["区分提示<br/>与诊断"]
-  implement["完善受影<br/>响观测"]
-  verify["验证关联<br/>与恢复"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  trace["追踪<br/>链路"]
+  contract["提示与<br/>诊断"]
+  implement["完善<br/>观测"]
+  verify["验证<br/>恢复"]
+  report["交付<br/>结果"]
 
   trace --> contract
-  contract --> implement
+  contract -->|需要修改且已获授权| implement
+  contract -->|仅核对或已有覆盖| verify
   implement --> verify
-  verify -->|合同不符| contract
+  verify -->|合同不符且有条件修正| contract
+  verify -->|核对完成或缺口已明确| report
 ```
 
 - `trace` [定位链路与责任](#operations-routing)
@@ -153,10 +174,16 @@ flowchart LR
   - 完成标准：失败可检索、可分类并能指导恢复，没有无必要敏感数据或重型后台设施。
   - 失败处理：发现泄漏或重试副作用时停止相关输出或动作，修主路径并按真实边界恢复。
 - `verify` [验证关联与恢复](#operations-output)
-  - 前置条件：观测或错误处理改动已完成。
+  - 前置条件：已有实际观测证据或已完成授权改动。
   - 具体操作：覆盖成功、业务拒绝、系统失败、超时和恢复，核对端到端关联、结果分类、提示与脱敏；业务审计单独核验。
   - 完成标准：技术观测与业务结果一致，日志可支持复现和故障定位。
   - 失败处理：关联丢失、重复写入或脱敏失败时修复后定向复验，不用日志存在代替审计完成。
+
+- `report` [交付观测核对结果](#operations-output)
+  - 前置条件：目标链路已核对或缺项已定位。
+  - 具体操作：对照用户提示、错误分类与脱敏诊断，标出仍待验证的边界。
+  - 完成标准：技术观测和业务审计分别有结论。
+  - 失败处理：缺证据时保留缺口，不补造链路或审计记录。
 
 ### 权限与隐私操作 / security
 
@@ -164,16 +191,21 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  assets["核对资产<br/>与授权"]
-  boundary["核对权限<br/>主路径"]
-  change["实施允许<br/>的变更"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  assets["核查<br/>授权"]
+  boundary["核对<br/>权限"]
+  change["授权内<br/>变更"]
   readback["验证<br/>并回收"]
+  report["报告<br/>回收"]
+  blocked(["暂停<br/>变更"])
 
   assets --> boundary
   boundary -->|需要且已授权| change
   boundary -->|仅核验| readback
   change --> readback
-  readback -->|权限不符| boundary
+  readback -->|权限与回收已核实| report
+  readback -->|权限不符且可继续核对| boundary
+  readback -->|无法核实或超出授权| blocked
 ```
 
 - `assets` [核对资产与授权](#operations-routing)
@@ -185,7 +217,7 @@ flowchart LR
   - 前置条件：资产与目标可确认。
   - 具体操作：核对后端 RBAC、角色、owner/assignee 和敏感动作；客户端隐藏不是安全边界，日志与导出只保留必要信息。
   - 完成标准：允许与拒绝路径、审计和隐私边界可验证。
-  - 失败处理：发现授权或泄漏缺口时固定证据并修所属边界，不用前端开关代替后端校验。
+  - 失败处理：发现授权或泄漏缺口时固定脱敏证据，获准后修所属边界，不用前端开关代替后端校验。
 - `change` [实施允许的变更](#operations-workflow)
   - 前置条件：动作已有明确授权，必要 preflight 与恢复方案就绪。
   - 具体操作：通过正式配置、凭据或权限入口执行最小变更，保留脱敏 before evidence，不在仓库或报告记录完整密钥。
@@ -197,30 +229,53 @@ flowchart LR
   - 完成标准：有效权限与预期一致，敏感输出和临时能力已核对。
   - 失败处理：读回不符时保留证据并按正式恢复路径处理，不能以 UI 显示正常宣称权限闭环。
 
+- `report` [报告权限与回收](#operations-output)
+  - 前置条件：已有授权范围内的读回证据。
+  - 具体操作：按角色对照允许与拒绝的结果、审计记录和临时访问回收状态。
+  - 完成标准：结果可追溯，凭据及多余个人信息未披露。
+  - 失败处理：回收仍有缺口时明确残留及后续责任。
+- `blocked` [暂停依赖权限的变更](#operations-stop)
+  - 前置条件：权限状态或后续授权不明。
+  - 具体操作：保留脱敏证据，停止依赖动作，报告所缺条件。
+  - 完成标准：已执行和不能确认的动作明确。
+  - 失败处理：不探查其他账户，不扩大权限重试。
+
 ### 迁移与发布 / release
 
 固定候选、目标与恢复点，按正式计划执行；低配目标只加载制品，不在目标机临时构建。
 
 ```mermaid
 flowchart LR
-  candidate["固定发布<br/>身份"]
-  prepare["生成可审<br/>计划"]
-  confirm{"复核执行<br/>前条件"}
-  execute["通过正式<br/>入口执行"]
-  smoke["核对目标<br/>结果"]
-  planout["交付可审<br/>计划"]
-  stop(["记录阻断"])
-  readback(["只读核对<br/>实际状态"])
+  %%{init: {"flowchart": {"rankSpacing": 46, "nodeSpacing": 120, "padding": 6}}}%%
+  candidate["发布<br/>身份"]
+  prepare["准备<br/>计划"]
+  formal["正式<br/>目标差异"]
+  ready{"共享库<br/>确认"}
+  confirm{"执行前<br/>复核"}
+  execute["正式<br/>执行"]
+  smoke["目标<br/>读回"]
+  receipt["目标<br/>回执"]
+  planout["交付<br/>计划"]
+  stop(["记录<br/>阻断"])
+  readback(["只读<br/>核实"])
 
   candidate --> prepare
-  prepare -->|预检通过且本轮包含实际执行| confirm
+  prepare -->|正式目标预检通过且需执行| formal
+  prepare -->|共享开发库已就绪且需执行| ready
   prepare -->|仅准备计划且预检通过| planout
   prepare -->|预检阻断| stop
+  formal -->|目标和差异均可核实| confirm
+  formal -->|差异缺失或不符| stop
+  ready -->|已确认同次有效计划| confirm
+  ready -->|尚未确认或用户暂缓| stop
+  ready -->|计划失效可重做| prepare
   confirm -->|计划有效且已授权| execute
   confirm -->|计划漂移且可重新准备| prepare
   confirm -->|授权、身份或恢复条件未满足| stop
   execute -->|执行成功| smoke
   execute -->|失败或结果未知| readback
+  smoke -->|健康、业务和对账均通过| receipt
+  smoke -->|核验失败或证据不足| stop
 ```
 
 - `candidate` [固定发布身份](#operations-workflow)
@@ -233,9 +288,19 @@ flowchart LR
   - 具体操作：运行对应 preflight；共享开发库非交互路径先 `make migrate_prepare`，沿同次 ready 输出准备执行；发布计划绑定镜像、基础服务资源和配置差异。
   - 完成标准：计划完整且检查通过，可核对允许写入的实际内容。
   - 失败处理：入口不支持差异绑定、预检失败或状态未知时停止相关执行，不反复准备或跳过检查。
+- `formal` [核对正式目标差异](#operations-workflow)
+  - 前置条件：正式目标预检通过，任务包含实际执行。
+  - 具体操作：核对目标、制品、迁移及适用的基础服务配置和资源差异是否绑定本次计划。
+  - 完成标准：差异与候选可逐项核实，未混用共享开发库计划。
+  - 失败处理：证据缺失或不符时停止写入，查明差异再准备。
+- `ready` [核对共享开发库当次确认](#operations-workflow)
+  - 前置条件：已取得登记共享开发库的 ready 回执，任务需要执行迁移。
+  - 具体操作：说明当次迁移范围、恢复演练和服务影响，取得针对该计划的用户确认。
+  - 完成标准：确认发生在就绪之后，能对应同一次有效操作。
+  - 失败处理：未确认停在计划；已失效则重新准备和确认，不沿用旧授权执行新计划。
 - `confirm` [复核执行前条件](#operations-stop)
   - 前置条件：已有具体计划，当前目标确需执行。
-  - 具体操作：执行前再核对目标、候选、配置/基础服务差异和授权；同次 ready 或确认计划必须仍有效，已有未变授权不重复索取。
+  - 具体操作：执行前复核目标、候选、适用的配置和基础服务差异及授权。共享开发库只复用同次有效 ready 之后取得的确认。
   - 完成标准：身份与计划未漂移，实际动作仍在明确授权内。
   - 失败处理：差异缺失、无法核实或已变化时暂停写入，重新准备具体候选后按风险确认。
 - `execute` [通过正式入口执行](#operations-workflow)
@@ -248,6 +313,11 @@ flowchart LR
   - 具体操作：从目标读取 migration/config、health/ready、业务 smoke 与日志，按版本和环境保存回执，必要恢复走对应专题。
   - 完成标准：当前目标真实运行结果可回查，发布与客户验收没有混为一谈。
   - 失败处理：健康、smoke 或对账失败时不得宣布发布完成，保留失败证据和已授权恢复入口。
+- `receipt` [交付目标运行回执](#operations-output)
+  - 前置条件：已核实目标版本、健康、业务冒烟和必要对账。
+  - 具体操作：并排核对候选、实际执行与目标读回，附恢复点和待确认项。
+  - 完成标准：回执绑定同一版本与环境，客户签收单独判定。
+  - 失败处理：回执与目标不符时撤回完成判断，重新核对证据。
 
 - `planout` [交付可审计划](#operations-output)
   - 前置条件：本轮只准备计划，预检通过。
@@ -255,8 +325,8 @@ flowchart LR
   - 完成标准：计划可审查，目标执行仍待本轮之后的实际授权和复核。
   - 失败处理：计划不再适用时保留原因，需执行时按当前目标重新准备。
 - `stop` [记录阻断](#operations-stop)
-  - 前置条件：预检受阻，或执行前的授权、身份或恢复条件未满足。
-  - 具体操作：保存当前计划、已核对的证据和阻断原因，暂停依赖动作。
+  - 前置条件：预检、目标差异、授权、当次确认、恢复条件或执行后核验未通过。
+  - 具体操作：保留计划、实际执行状态和阻断证据，暂停依赖动作；执行后核验失败时评估已授权的恢复入口。
   - 完成标准：缺少的条件明确，已完成和未执行的动作均可核对。
   - 失败处理：入口仍不支持或条件仍缺失时保留现场，取得必要证据后再判断。
 - `readback` [只读核对实际状态](#operations-stop)
@@ -271,11 +341,12 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  validate["校验候选<br/>配置"]
-  publish["发布配置<br/>候选"]
-  transition["核对激活<br/>过渡"]
-  activate["激活并核<br/>对会话"]
-  state["报告配置<br/>当前状态"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  validate["校验<br/>候选"]
+  publish["发布<br/>配置"]
+  transition["过渡<br/>检查"]
+  activate["激活与<br/>读回"]
+  state["报告<br/>状态"]
 
   validate -->|校验通过且已授权发布| publish
   validate -->|仅校验或校验受阻| state
@@ -318,15 +389,21 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  scope["界定恢复<br/>层次"]
-  prepare["核对可恢<br/>复副本"]
-  restore["执行正式<br/>恢复"]
-  verify["验证恢复<br/>结果"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  scope["恢复<br/>范围"]
+  prepare["核对<br/>副本"]
+  restore["执行<br/>恢复"]
+  verify["恢复<br/>验证"]
+  receipt["恢复<br/>回执"]
+  blocked(["暂停<br/>执行"])
 
   scope --> prepare
   prepare --> restore
-  restore --> verify
-  verify -->|恢复不符| scope
+  restore -->|执行结果明确| verify
+  restore -->|部分完成或结果未知| blocked
+  verify -->|恢复与对账通过| receipt
+  verify -->|恢复不符且可重新评估| scope
+  verify -->|缺少核验或继续处置条件| blocked
 ```
 
 - `scope` [界定恢复层次](#operations-stop)
@@ -350,16 +427,28 @@ flowchart LR
   - 完成标准：目标恢复到预期安全点，数据与业务结果一致。
   - 失败处理：任一关键检查失败都保留恢复未完成，回查对应层而非仅重启服务。
 
+- `receipt` [交付恢复回执](#operations-output)
+  - 前置条件：目标版本、数据和业务检查通过。
+  - 具体操作：按恢复点对照恢复前后范围、业务账和运行证据。
+  - 完成标准：能核对恢复层次、对象和结果。
+  - 失败处理：缺少关键回执时保留未完成状态。
+- `blocked` [暂停依赖恢复结果的动作](#operations-stop)
+  - 前置条件：部分恢复、结果未知或缺继续处置条件。
+  - 具体操作：先只读核对实际目标与可用副本，报告未恢复范围。
+  - 完成标准：现场与恢复入口保留，已执行项可追溯。
+  - 失败处理：状态仍不明时不重放恢复，不清理副本。
+
 ### 制品清理 / cleanup
 
 仅在本次明确需要清理制品时执行；普通清理不要求先做回滚或数据恢复。
 
 ```mermaid
 flowchart LR
-  inventory["核对保留<br/>范围"]
-  plan["审查清理<br/>对象"]
-  execute["执行受控<br/>清理"]
-  verify["核对运行<br/>状态"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  inventory["盘点<br/>保留项"]
+  plan["审查<br/>对象"]
+  execute["受控<br/>清理"]
+  verify["运行<br/>核对"]
 
   inventory --> plan
   plan -->|范围清楚且已授权| execute

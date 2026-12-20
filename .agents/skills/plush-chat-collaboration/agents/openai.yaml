@@ -1,4 +1,4 @@
 interface:
   display_name: "Plush Chat Collaboration"
-  short_description: "前后端实施和验收默认本地，按请求用网页普通 Chat 讨论、评审、出稿或验收"
-  default_prompt: "使用 $plush-chat-collaboration 按本轮任务分流。按请求送网页 Chat 讨论、评审或出稿。实施、修复、测试和验收默认本地。明确交办网页验收时，必要本地验证通过后集中送验。网页协作使用「plush-toy-erp｜Codex 协作」，按授权从「plush-toy-erp｜个人讨论」取背景。"
+  short_description: "按读者判断选图，双端核对实证与反例，回修后按原标准复验"
+  default_prompt: "使用 $plush-chat-collaboration 先核本轮限制和项目预授权。重要取舍主动讨论，新模块和复杂闭环主动评审，本地通过后送验。Codex 主导现有 ERP 页面和实测，升档提醒用户手动切换。网页先核左上角 ChatGPT 模式，再核项目和材料，按场景选档，全文一次送达。发送前后复核模式，另记 isWork。主动选图，独立查证源码、实页与反例，区分通过、不通过和证据不足，按原标准复验。"

@@ -1,4 +1,4 @@
 interface:
   display_name: "Plush Domain Boundary Governance"
-  short_description: "业务边界与字段真源 Domain：工程质量和复杂度门禁"
-  default_prompt: "Use $plush-domain-boundary-governance 设计或实现 Workflow/Fact、schema/migration、API/RBAC、字段真源与客户差异；运行态 apply/release 转交 operations。"
+  short_description: "用职责图和字段对照核对业务真源、事实边界、接口与迁移验证"
+  default_prompt: "使用 $plush-domain-boundary-governance 先定位唯一写入口。跨层画出决策和事实归属，字段变化并排核对来源、清空、快照与输出，明确迁移验证边界。"

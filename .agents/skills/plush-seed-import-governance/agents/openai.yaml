@@ -1,4 +1,4 @@
 interface:
   display_name: "Plush Seed Import Governance"
-  short_description: "模块化 Seed / 模拟场景 / 增量复用 / 导入与清理边界"
-  default_prompt: "Use $plush-seed-import-governance 按数据范围复用所属 fixture/helper 或登记批次 runner，整批模拟数据才按阶段指纹判断复用、重验或重造；甲方资料映射成脱敏场景，跨页面验收与签收编排转交人工验收治理。"
+  short_description: "对照批次判断复用、重验或刷新，追溯模拟数据与导入清理结果"
+  default_prompt: "使用 $plush-seed-import-governance 按变化对照复用、重验与刷新。标出直接变化和受影响依赖，绑定同批读回与退出。客户资料只用脱敏场景，验收编排另走专项。"

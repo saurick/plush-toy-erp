@@ -1,4 +1,4 @@
 interface:
   display_name: "Plush Docs Governance"
-  short_description: "文档治理 Docs：真源、索引、读者路径与质量门禁检查"
-  default_prompt: "Use $plush-docs-governance 核对当前真源、文档清单、中文路径、读者入口和 progress 边界。"
+  short_description: "按读者问题组织图表与步骤，精简项目文档并核对真源、入口和展示"
+  default_prompt: "使用 $plush-docs-governance 把需要读者推演的内容直接画清或并排比较，删掉重复文字，保留条件、例外与来源，验证实际阅读入口。"

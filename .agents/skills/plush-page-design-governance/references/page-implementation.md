@@ -12,6 +12,8 @@
 
 DEV 工作台沿用 `docs/engineering/testing/自动化测试策略.md` 的浅色桌面 smoke：核对受影响页面的渲染、关键交互和页面级横向溢出；不增加暗色、移动端、通用键盘流程或每次成功截图门禁。业务岗位移动端的既有合同保持有效。
 
+双栏先按[分栏接入规则](../../../../docs/engineering/前端实现与交互约定.md#split-divider)核对任务和已有消费者。目录、详情与双工作区优先复用相应组件，普通双栏用 `SplitLayout`。确需分配阅读空间才启用拖动。[画布图例](../../../../docs/design/可视化表达规范.md#inline-connection-legend)复用图形查看器内的分栏，核对拖动、图例收起与高亮保留。另查 `DiagramViewer` 外的目录、节点说明和步骤详情，按各自阅读任务接入分栏。逐一拖动，确认各自复位、窄屏恢复且保留选中项和缩放。字段和卡片内排版不加手柄。实测拖动中内容跟随、取消与复位、窄栏恢复及切换后选择保留。同步[组件样例](/__dev/ui-design?page=controls&control=split-divider)。
+
 <a id="workbench-patterns"></a>
 
 ## 工作台页面组合 / Workbench Patterns

@@ -7,7 +7,7 @@ description: 项目打印模板源治理（plush-toy-erp）。Use to interpret c
 
 # 打印模板真源治理 / Plush Print Template Source Governance
 
-从当前任务的 checkout / Worktree 内用 `git rev-parse --show-toplevel` 核对仓库根；下文命令以该根目录为工作目录，仓库内引用也相对它解析。
+**按同一源版本、纸张和比例，看差异落在哪一格、哪一页。** 只读业务快照和窗口草稿，禁止反写业务或过账。
 
 <a id="print-routing"></a>
 
@@ -15,52 +15,43 @@ description: 项目打印模板源治理（plush-toy-erp）。Use to interpret c
 
 <!-- dev-docs:overview -->
 
-| 当前任务 | 必要读取 |
-| --- | --- |
-| 引入、替换源文件，判断版本、重复区域、噪点或图片锚点 | [Source Analysis](references/source-analysis.md) |
-| 修改模板字段、布局、编辑、图片、分页或 PDF，或执行打印窗口交互验收 | [Template Runtime](references/template-runtime.md) |
-| 只改说明或技能本身 | [项目 validator 与维护检查](../README.md#skill-validation)及本次触达的文档检查 |
+| 要判断什么 | 优先看什么 | 细节 |
+| --- | --- | --- |
+| 源版本、重复区域、噪点、图片锚点 | 源文件清单与对应区域 | [源文件识别](references/source-analysis.md) |
+| 字段、编辑与图片 | 当前打印窗口右侧纸面 DOM 与编辑前后值 | [模板实现](references/template-runtime.md) |
+| 分页、页尾、缺字 | 同页同尺度的纸面与实际 PDF 或打印件 | [输出验证](references/template-runtime.md) |
+| 仅改说明或 Skill | 相关引用和真实读取方 | [维护检查](../README.md#skill-validation) |
 
-仅加载命中的分支。局部模板修订可复用未变化的源版本证据；源基准或字段 / 版式解释受影响时才重新解析客户原件。模板内编辑属于当前技能；触达共享页面壳或普通业务页面时才补 `$plush-page-design-governance`，字段真源、API、RBAC 或业务事实变化使用 `$plush-domain-boundary-governance`。按 `$plush-test-governance` 选择验证及高成本授权。
-
-本技能负责本项目的源文件识别、纸面编辑和 PDF / print 保真。直接使用本项目规则，不预先加载内容等价的通用打印技能。
+源版本和解释未变可复用证据。模板内编辑走本专项。共享页面壳用 `$plush-page-design-governance`，字段真源、API、RBAC 与事实用 `$plush-domain-boundary-governance`。按 `$plush-test-governance` 选测。
 
 ## Truth Routing / 真源路由
 
-按任务范围读取，不机械全量展开：
-
-- 范围、模板职责或入口不清时，用 `README.md` 与 `docs/当前真源与交接顺序.md` 定位。
-- 修改模板 runtime 时读 `web/README.md`、打印模板字段与编辑行为清单、打印模板实现原理以及相关代码和测试。
-- `docs/design/ui-design/README.md`；涉及 UI 交互时再读交互设计说明中的打印合同
-- `scripts/import/README.md` 和 `scripts/import/customerSourceManifestCheck.mjs`；涉及客户原件时，由客户 Private 仓库显式传入 `<private-root>/manifests/source-manifest.json` 与 `<private-root>/sources`，不在 Product Core 猜测路径
-- `config/customers/<customer-key>/README.md`；涉及 runtime samples、extracted image assets 或 `printTemplateDefaults` 时必读
+- **模板** 查 web README、[字段与编辑清单](../../../docs/design/打印模板字段与编辑行为清单.md)、[实现原理](../../../docs/design/打印模板实现原理.md)、代码与测试。交互另查 UI 设计说明的打印合同。
+- **原件** 查 `scripts/import/README.md` 与 `customerSourceManifestCheck.mjs`。由 `plush-toy-erp-customer-yoyoosun-private` 显式传 `--manifest` 指向 `manifests/source-manifest.json`、`--raw-dir` 指向 `sources`。不猜路径、不遍历原件、不以截图代源。
+- **默认样本与资产** 查 `config/customers/<customer-key>/README.md`，含 `printTemplateDefaults`。客户原件、身份、图片、原始路径与私密清单留 Private，只有审过的脱敏配置、模板和公开资产进对应客户目录。
 
 <a id="print-boundaries"></a>
 
 ## Project Rules / 项目边界
 
-- 当前正式模板包括 `采购合同`、`加工合同`、`物料分析明细表`、`色卡`、`作业指导书`。新增或改变正式模板时，必须同步检查 `fieldRequirements`、`moduleKeys`、`factBoundary: read_snapshot_only` 和服务端 PDF 模块门禁。
-- yoyoosun raw sources 的当前真源在兄弟 Private 仓库 `plush-toy-erp-customer-yoyoosun-private`。必须先按其 `manifests/source-manifest.json` 核对 path、sha256、size、media type、source kind、structuredExtract policy 和 duplicate group，并向 Product Core 工具显式传 `--manifest`、`--raw-dir`；不要 glob 私有 sources，也不要把截图当正式 source chain。
-- 打印输出真源是当前独立打印窗口里的右侧纸面 DOM；左侧字段面板、附件上传条和工具栏只是编辑入口，不是第二套模板。
-- 打印模板只读业务快照和当前窗口草稿，不创建、确认、过账或反写采购、委外、生产、库存、质检、出货或财务事实。
-- 客户源文件、私密 manifest、客户公司名、真实联系人、真实电话、真实签字人、客户图片和原始资料路径不能自动进入 Product Core 默认样例。真实原件及未脱敏提取物留在客户 Private 仓库；仅经评审的脱敏配置、模板与 public assets 才进入 Product Core 对应客户配置边界。
-- 不要为了当前截图补页面私有真源、额外草稿 key、第二套 PDF HTML 或客户硬编码。
-- 模板质量同样是交付边界：不要为某个截图堆一批一次性 CSS/JS 补丁、无限 base64 图片快照、整页截图型模板、重复测高循环或第二套隐藏 PDF DOM；优先复用 `printWorkspace.js`、`PrintWorkspaceShell`、工程模板 normalizer、共享图片槽和 scoped CSS。
-- 正式模板变化时维护本项目覆盖矩阵：template key、source version、field requirements、mapper、renderer、PDF module gate、图片槽、browser / PDF checks 和盲区；以当前代码、正式 docs 和测试核对。
-- Runtime limits 是正确性的一部分。复用现有 engineering row / image limits 和 server PDF payload / concurrency / timeout；如果新增 row / image / vector 路径，要补上对应 bound 或说明为什么现有 bound 足够。
-- 职业任务文案是打印模板交付的一部分：模板标题、按钮、导出/PDF、帮助提示和正式打印件要使用岗位能理解的任务、影响和下一步；不要把 `mapper`、`snapshot`、`DOM`、`payload`、`source noise` 等开发术语直接暴露给业务用户。
+<!-- dev-docs:checks -->
+
+- **身份** 核路径、SHA-256、大小、媒体类型、来源、结构提取策略和重复组。
+- **唯一纸面** 左侧字段、上传条与工具栏只编辑。复用 `printWorkspace.js`、`PrintWorkspaceShell`、模板规范化、共享图片槽和局部样式。禁止第二套 PDF DOM、额外草稿键、客户硬编码、整页截图模板和反复测高。
+- **容量** 守住行数、图片、矢量、PDF 请求体、并发与超时上限。新增路径验证边界，禁止无限图片快照。
+- **覆盖** 采购合同、加工合同、物料分析明细表、色卡、作业指导书及新模板，按影响核对 `fieldRequirements`、`moduleKeys`、`factBoundary: read_snapshot_only` 与服务端 PDF 门禁。
 
 <a id="print-workflow"></a>
 
 ## Workflow
 
-1. 用 `GIT_OPTIONAL_LOCKS=0 git status --short` 核对当前任务现场，明确目标模板、源版本、现有运行路径和本次影响面。
-2. 按上表读取来源或实现分支，复用当前真源和已有工具完成已授权改动。
-3. 按影响面选择来源、字段、真实浏览器、DOM / box metrics 和 PDF / print 验证；新增正式模板或改变实现路径时同步本项目覆盖记录、文档与测试。
+1. 在仓库根只读核对 status、模板、源版本和受影响路径。
+2. 对照字段来源、映射、图片槽、渲染和编辑恢复。页面与纸面用岗位语言。
+3. 从实际窗口量 DOM 与盒模型，核对受影响 PDF 或打印件。正式路径变化同步覆盖矩阵、模块门禁、文档和测试。
 
 ## Output
 
-报告完成内容、实际验证及剩余盲区；仅展开本次相关的来源版本、字段映射、编辑恢复、图片或性能证据。客户资料保持受控，不能以本地绿色替代实际打印或客户验收。
+同尺度并排看受影响区域，标出行列、页码和差异。标注仅用于讲解。附适用的源版本、实测结果和盲区。浏览器、PDF、实物打印和客户验收分别取证。
 
 ## 执行流程 / Execution Guide
 
@@ -70,14 +61,15 @@ description: 项目打印模板源治理（plush-toy-erp）。Use to interpret c
 
 ```mermaid
 flowchart LR
-  identity["核对来源<br/>身份"]
-  structure["解析结构<br/>与图位"]
-  map["定义字段<br/>映射"]
-  baseline["形成实现<br/>基线"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  identity["核对<br/>来源"]
+  structure["结构与<br/>图位"]
+  map["字段<br/>映射"]
+  baseline["确认<br/>基线"]
 
   identity --> structure
   structure --> map
-  map --> baseline
+  map -->|字段与来源已核清| baseline
   map -->|来源歧义| structure
 ```
 
@@ -108,16 +100,19 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  reuse["复用正式<br/>打印路径"]
-  edit["实现字段<br/>与行操作"]
-  images["核对图片<br/>与分页"]
-  draft["验证草稿<br/>恢复"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  reuse["复用<br/>模板"]
+  edit["字段与<br/>行操作"]
+  images["图片与<br/>分页"]
+  draft["草稿<br/>恢复"]
+  inspect["纸面<br/>验收"]
 
   reuse --> edit
   edit -->|图片、重复行或分页受影响| images
   edit -->|仅编辑行为受影响| draft
   images --> draft
   draft -->|发现交互缺陷| edit
+  draft -->|编辑与草稿恢复已核对| inspect
 ```
 
 - `reuse` [复用正式打印路径](#print-boundaries)
@@ -141,16 +136,23 @@ flowchart LR
   - 完成标准：草稿修改不丢失，不串对象，不反写采购、库存、出货或财务事实。
   - 失败处理：存储不可读、损坏或写入失败时保留现有草稿并明确提示，不覆盖未知内容或假报保存成功。
 
+- `inspect` [转入浏览器与纸面验收](#print-workflow)
+  - 前置条件：已核对编辑行为、草稿和存储异常。
+  - 具体操作：按改动选择下一专题的打印窗口、纸面或 PDF 检查。
+  - 完成标准：待验模板、样例和受影响输出明确。
+  - 失败处理：缺少输出环境时指明未验项，不以预览代替实打。
+
 ### 浏览器与纸面验收 / verify
 
 按本次改动核对源、运行页面与必要的 PDF/打印；临时窗口按真实归属清理。
 
 ```mermaid
 flowchart LR
-  windows["记录验收<br/>窗口"]
-  browser["验证纸面<br/>交互"]
-  output["核对实际<br/>输出"]
-  close["清理并交<br/>付证据"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  windows["记录<br/>窗口"]
+  browser["纸面<br/>交互"]
+  output["核对<br/>输出"]
+  close["清理与<br/>交付"]
 
   windows --> browser
   browser -->|涉及 PDF 或实际纸面输出| output
@@ -171,7 +173,7 @@ flowchart LR
   - 失败处理：真实遮挡、缺字或错图需修并复验；抗锯齿、压缩与微小 subpixel 噪点不升级为业务规则。
 - `output` [核对实际输出](#print-boundaries)
   - 前置条件：本次影响 PDF、打印、正式模板覆盖或用户明确要求实际输出验收。
-  - 具体操作：核对实际 PDF/print 的分页、图片、字段、页尾与岗位文案，并同步模板覆盖矩阵、模块门禁、文档和测试。
+  - 具体操作：同尺度对照纸面与实际 PDF 或打印件，标出字段、分页、图片和页尾差异。同步覆盖矩阵、门禁、文档和测试。
   - 完成标准：纸面结果与当前草稿及源基线一致，浏览器通过没有替代实际输出证据。
   - 失败处理：输出失败或未检查时保留明确盲区；不以截图数量或本地单测代替打印验收。
 - `close` [清理并交付证据](#print-workflow)

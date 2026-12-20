@@ -1,4 +1,4 @@
 interface:
   display_name: "Plush Print Template Source Governance"
-  short_description: "plush 打印源文件、纸面编辑与 PDF 验证按任务选择流程"
-  default_prompt: "Use $plush-print-template-source-governance 在当前任务仓库按需核对源文件或模板运行路径，完成改动并验证受影响的字段、编辑和 PDF 输出。"
+  short_description: "以同尺度纸面对照验收模板，核对字段、图片、分页与 PDF 输出"
+  default_prompt: "使用 $plush-print-template-source-governance 从源版本核到纸面与 PDF，用同尺度局部对照标出字段、图片或分页差异，保留快照和客户隐私边界。"

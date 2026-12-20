@@ -5,84 +5,80 @@ description: 领域设计与生成（plush-toy-erp），不执行目标库迁移
 
 # Plush 业务边界治理 Domain Boundary Governance
 
-用这个 skill 在实现 `plush-toy-erp` 功能前收敛 domain ownership、source of truth、API/RBAC、frontend/backend responsibility 和 customer/template-specific boundary。
+**从一个业务结果反查谁能写、谁只读。** 后端模块变更从这里进入，跨层问题直接画清交接条件与结果。
 
 <!-- dev-docs:overview -->
 
-1. 找真实对象、正式字段和已存在的写入用例，确认职责归属。
-2. 将变化落在拥有规则的一层，核对权限、状态、事务与幂等。
-3. 同轮复核调用方、生成物与验证。实际迁移和发布走已有授权流程。
-
-后端边界：这是 plush 后端业务实现前的主治理入口，覆盖 schema / migration / repo / usecase / JSON-RPC / API / RBAC / transaction / idempotency / error code / Workflow-Fact boundary。页面治理 skill 只核对可见能力是否有真实后端支撑；一旦需要新增或修改这些后端能力，应切换到本 skill。
+| 要判断什么 | 负责层 | 最易混淆的边界 |
+| --- | --- | --- |
+| 基础资料从哪来 | MasterData | 当前默认与历史快照 |
+| 谁办理、谁能办 | Workflow、RBAC | 任务责任与实际授权 |
+| 哪笔已入账 | Fact | 任务完成与事实过账 |
+| 页面显示什么 | API、UI | 查询投影与正式写入 |
+| 客户有什么差异 | 配置、模板、适配 | 客户特例与 Product Core |
 
 ## Truth Routing / 真源路由
 
-- 范围、模块责任或入口不清时，才用 `README.md` 与 `docs/当前真源与交接顺序.md` 定位；否则直接读取相关 module docs、代码、schema/migration 和测试。
-- 代码、schema/migrations、tests、formal docs 强于聊天规划或旧 reference notes。
+以模块文档、当前代码、schema、迁移与测试为准。入口不明查 README 和 `docs/当前真源与交接顺序.md`。
 
 ## 项目规则 Project Rules
 
-- 先按 `MasterData / Workflow / Fact / RBAC / API-UI / Productization` 分层定位责任。
-- `Workflow task done` 不等于 `Fact posted`；`WorkflowUsecase` 不直接写库存、出货、财务事实。
-- 单客户私有化边界遵循项目 AGENTS；SaaS 多租户、license 等只有用户明确提出并完成专项评审才可扩展，客户字段不硬编码进 Product Core。
-- 后端实现先确认 schema/migration、repo、usecase、JSON-RPC/API、RBAC、transaction、idempotency、error code 和测试责任，不让前端或临时脚本承接业务事实一致性。
+按[编排与交接](../../../docs/architecture/业务节点驱动规范.md#map-composition)标注对象、动作、条件、结果和重复引用。用[只读编排检查](../../../scripts/qa/README.md#business-map-check)查登记，再核实领域读回。`WorkflowUsecase` 不写库存、出货或财务事实。单客户私有化，SaaS、多租户与许可须用户明确提出并专项评审。
 
 <a id="domain-boundaries"></a>
 
 ## 项目边界门禁 Project Boundary Gates
 
-- 新增 schema、migration、repo、usecase、API、RBAC 权限、状态、字段或配置前，先证明现有真源不能承接，并说明新增复杂度的收益和退出边界。
-- 优先主路径修复：不要用页面私有逻辑、脚本补写、兼容 fallback、重复派生字段或宽松校验掩盖 usecase / repo / API 合同缺口。
-- Workflow / Fact、客户差异、字段残值 / 缺值、幂等和事务边界必须可测试、可解释、可回滚；不能只让当前 happy path 通过。
-- 当前目标所需的 schema、API、UI、文档和测试按同一闭环连续完成；只排除任务外扩展，发布仍核对独立授权。
+新增表、字段、配置、权限或接口前，查已有表、repo、usecase、API 和 helper。说明复用缺口、收益和退出条件。修正式主路径，禁止前端补事实、临时脚本写入、重复派生或放宽校验掩盖合同缺陷。
 
 <a id="domain-workflow"></a>
 
 ## 工作流 Workflow
 
-1. 写出 single domain outcome 和 owning layer。
-2. 找到 source-of-truth fields、states、identifiers、permissions、derived values。
-3. 检查现有 table/usecase/API/helper 是否已经拥有该行为。
-   查询、统计、导出、批处理或热点并发受规模影响时，按[数据规模与并发](#data-scale-and-concurrency)评估；未触及规模敏感路径的字段与文案调整不单独触发容量分析。
-   涉及版本字段或模块版号时，按[版本边界](../../../docs/engineering/跨层公共契约与生成规范.md#版本边界--version-boundaries)核对独立读写需求及存量消费者，再决定删除、复用现有身份或保留必要格式版本。
-   配置启动失败时先区分运行边界错误与人工版号漂移，不用递增包名或维护“当前 / 上一版”白名单解堵。配置内容身份复用现有内容 revision 生成器；同次构建的临时响应同步生产者、消费者和结构校验。新增或保留格式版本须说明真实跨发布读写者及不兼容差异；已有持久化字段不自动产生保留理由。
-4. 按字段影响检查 defaults、edits、source switch/clear 和相关 list/detail/print/export/search；旧实验不构成兼容对象，已落库残留按正式 migration 清理。
-5. UI 不补造 backend facts；客户/模板特例不污染 generic core。
-6. 按影响面选择 unit、integration、contract、browser、migration validation。
-   数据库改动按[项目部署与迁移规则](../../../AGENTS.md#部署迁移与收口)完成适用的生成、工作区迁移合同检查、登记开发库只读审计、seed / fixture 核对和隔离升级验证；生成或验证通过不表示已迁移。需要执行目标库迁移时转运行治理。
-   版本治理至少运行现有命名门禁及相关回归：内容变化 / 不变、跨配置启动、冻结身份的回滚 / 完成检查 / 密码轮换、错误环境和标记拒绝。沿生产者、消费者及回执链复查，区分落盘原件与同次构建的展示投影；新写入校验不能误用于历史读取。涉及冻结快照、哈希、回执或 Schema 的删除时，补齐存量转换与回放证据，不用放宽测试代替治理。
+<!-- dev-docs:steps -->
+
+1. **定位** 固定对象、字段真源、标识、状态、权限及派生值。按影响查[规模与并发](#data-scale-and-concurrency)。
+2. **实现** 规则、事务、幂等和异常恢复归唯一写入口。同步 API、UI、文档和测试。旧实验无兼容义务，已落库残留走正式迁移。
+3. **验证** 按影响查单元、集成、契约、浏览器和迁移。覆盖越权、非法状态、重放与回滚。
+
+| 触达面 | 需要对照的证据 |
+| --- | --- |
+| 字段链路 | 新建默认、编辑覆盖、切换和清空来源、历史缺值与快照。对账列表、详情、搜索、打印和导出 |
+| [版本身份](../../../docs/engineering/跨层公共契约与生成规范.md#版本边界--version-boundaries) | 区分落盘原件与同次构建投影。仅独立跨发布读写且格式不兼容时保留格式版本。配置复用内容 revision，查启动边界，禁递增包名或版本白名单解堵 |
+| 版本回归 | 跑命名门禁。查内容变与不变、跨配置启动、冻结身份回滚、完成检查、密码轮换及错误环境与标记拒绝。新写校验不套历史读取，删除快照、哈希、回执或结构前验证转换与回放 |
+| [数据库](../../../AGENTS.md#部署迁移与收口) | 生成与零漂移、离线合同、登记库只读审计、seed / fixture、现库备份隔离升级分别取证，标明实际 apply 状态 |
 
 <a id="domain-runtime-boundary"></a>
 
 ### 目标环境执行 / Target Runtime
 
-客户配置任务若进入 validate / publish / transition check / activate / readback、目标环境 migration 或 rollback，由本 skill 先确认 Product Core 与字段真源，再切 `$plush-operations-governance` 执行运行态步骤；不要另造页面私有配置真源或直接改库。
+配置校验、发布、过渡检查、激活与读回，目标库迁移或回滚转 `$plush-operations-governance`。先核字段与配置身份，再按目标核授权和恢复，不直接改库。
 
 <a id="data-scale-and-concurrency"></a>
 
 ## 数据规模与并发 / Data Scale and Concurrency
 
-先区分数据总量、单次扫描与返回范围、批次大小、读写比例、并发和热点；结合部署资源与响应目标说明当前规模和有依据的增长假设。规模未知时记录缺口，不把“亿级”等数量直接作为分库、缓存或队列的选型依据。
+仅对规模敏感路径查总量、扫描与返回范围、批次、读写比例、并发和热点。沿 repo、usecase 与 API 核对索引、过滤、分页排序、逐项查询、汇总导出与内存。并发写守住事务、权限、幂等、冻结快照与恢复。
 
-沿真实 repo/usecase/API 检查分页与排序、索引与过滤、汇总和导出、逐项查询与内存占用；批处理与并发写入同时守住事务、幂等、权限、冻结快照和失败恢复。前端分页或压测成功不能替代数据库查询成本及事实一致性核对。
-
-优先调整受影响主路径；引入缓存、异步任务或分区等能力前，说明已有方案的瓶颈依据、新增一致性与运维成本，以及何时需要升级。容量假设、设计取舍和升级条件归所属模块正式设计；按 `$plush-test-governance` 选择验证，未实测的规模保持未验证；新增架构仍按当前目标与授权边界判断。
+结合资源和响应目标，先修有实证的瓶颈。新增缓存、队列或分区须说明一致性代价、运维成本与升级条件。假设写入模块设计，按 `$plush-test-governance` 实测。未知容量不得外推。
 
 <a id="domain-api"></a>
 
 ## API 合同与工作台同步 / API Contract Sync
 
-新增、删除、改名接口，或变更请求 / 返回、权限、状态条件、幂等及错误行为时，按[公共契约维护步骤](../../../docs/engineering/跨层公共契约与生成规范.md#修改步骤--maintenance)完成同轮同步；纯实现调整且调用合同未变时核对生成零漂移。
+按[公共契约](../../../docs/engineering/跨层公共契约与生成规范.md#修改步骤--maintenance)核对分发、参数、返回和用例。合同变化含权限、状态、幂等和错误。
 
-- 从实际分发、参数解析、返回映射及所属 usecase 核对合同；维护 `server/docs/api.md` 的中文名称、用途与业务约束，以及 `server/cmd/public-contracts/testdata/rpc_examples.json` 的模拟值和来源。提取不支持实际结构时扩展生成器并验证，不手改生成物或在文档中补造后端行为。
-- 运行现有生成与只读检查，使正式 API 文档、公共 RPC 标识、DEV 源码索引和“接口与集成”保持同源；删除或改名时清理旧合同、样例、调用方及失效来源关联，不留平行目录。
-- 同步实际权限登记与相关回归来源，按行为影响验证；来源关联、模拟样例和生成一致不等于已执行通过。涉及工作台解析、展示或交互时验证对应消费者及浏览器行为，普通接口变更不扩成全工作台回归。
+<!-- dev-docs:checks -->
+
+- **来源** 更新 `server/docs/api.md` 的中文用途与约束、`server/cmd/public-contracts/testdata/rpc_examples.json` 的模拟值与来源。提取不足修生成器。
+- **消费者** 同步权限、公共 RPC、DEV 源码索引和接口工作台。删除或改名清理旧样例、调用与关联。纯实现改动查生成零漂移。
+- **实测** 核对权限和相关回归。影响工作台才查对应解析与浏览器。样例、来源和生成检查不能代替行为验证。
 
 <a id="domain-output"></a>
 
 ## 输出 Output
 
-汇报 ownership decisions、source truth、changed layers、intentionally untouched layers、stale/missing paths、validation 和 residual risks。
+跨层交接画职责与事实写点。字段变化并排看“来源、切换或清空、读回、缺口”。补必要的实测与未决项。只评估时交付依据和验证建议。
 
 ## 执行流程 / Execution Guide
 
@@ -92,15 +88,19 @@ description: 领域设计与生成（plush-toy-erp），不执行目标库迁移
 
 ```mermaid
 flowchart LR
-  outcome["确定业务<br/>结果"]
-  truth["复查既有<br/>真源"]
-  implement["完成受影<br/>响实现"]
-  verify["核对行为<br/>边界"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  outcome["业务<br/>目标"]
+  truth["核对<br/>真源"]
+  implement["领域<br/>实现"]
+  verify["验证<br/>边界"]
+  report["交付<br/>结论"]
 
   outcome --> truth
-  truth --> implement
+  truth -->|仅评估或设计| report
+  truth -->|已授权实施| implement
   implement --> verify
-  verify -->|主路径缺陷| implement
+  verify -->|可修复的缺陷| implement
+  verify -->|已通过或受阻| report
 ```
 
 - `outcome` [确定业务结果](#domain-boundaries)
@@ -112,7 +112,7 @@ flowchart LR
   - 前置条件：已识别本轮字段、状态、权限和标识。
   - 具体操作：沿 table、repo、usecase、API、helper 及真实消费者核对复用机会；涉及规模时检查分页、排序、汇总、导出与并发成本。
   - 完成标准：确定要复用、修正或新增的唯一位置，新增复杂度有现实收益。
-  - 失败处理：发现别名、重复派生或未采用实验路径时核对公开合同和落库情况后清理，不增加双轨兼容。
+  - 失败处理：发现重复路径时先查公开合同和落库情况；只读时报告，取得实施授权才清理。
 - `implement` [完成受影响实现](#domain-workflow)
   - 前置条件：领域归属、数据合同与事务边界明确。
   - 具体操作：在正式 repo/usecase/API 完成校验与编排，同步权限、错误码、页面和输出；覆盖默认、编辑、来源切换、清空与历史缺值。
@@ -124,28 +124,36 @@ flowchart LR
   - 完成标准：本轮业务结果与不可发生的事实均有证据，未测容量和目标状态保持未验证。
   - 失败处理：检查失败时按责任层修复并复验；未完成生成、审计或存量升级时报告 incomplete。
 
+- `report` [交付领域结论](#domain-output)
+  - 前置条件：已完成评估或已取得实施与验证结果。
+  - 具体操作：跨层画出谁决定、谁写入、谁读取。字段变化对照切换与清空前后的实际值，指出缺失证据。
+  - 完成标准：建议、实现与真实迁移各有明确状态。
+  - 失败处理：证据不足时只报告已核实范围，不推定目标已生效。
+
 ### 数据库与迁移 / database
 
-本专题负责工作区生成和升级验证；目标库 apply 继续走运行治理及正式授权。
+离线合同和存量审计均通过后，涉及存量转换还要验证隔离升级。实际迁移另走运行治理及授权。
 
 ```mermaid
 flowchart LR
-  baseline["核对存量<br/>与影响"]
-  generate["生成正式<br/>迁移"]
-  audit["检查合同<br/>与存量"]
-  upgrade["验证隔离<br/>升级"]
-  boundary["报告迁移<br/>边界"]
-  incomplete(["记录未完成"])
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 50, "padding": 6}}}%%
+  baseline["核对<br/>存量"]
+  generate["生成<br/>迁移"]
+  audit["合同与<br/>审计"]
+  upgrade["隔离<br/>升级"]
+  boundary["报告<br/>边界"]
+  incomplete(["记录<br/>缺口"])
 
-  baseline -->|schema 改动| generate
-  baseline -->|仅规则或转换核对| audit
-  generate --> audit
-  audit -->|合同与存量检查通过且涉及转换| upgrade
-  audit -->|合同与存量检查通过且无需转换| boundary
-  upgrade -->|隔离升级和对账通过| boundary
+  baseline -->|结构变更| generate
+  baseline -->|仅核规则或转换| audit
+  generate -->|生成与守卫通过| audit
+  generate -->|受阻或未证零漂移| incomplete
+  audit -->|均通过，需转换| upgrade
+  audit -->|均通过，免转换| boundary
+  upgrade -->|升级对账通过| boundary
   audit -->|结构候选有误| generate
-  audit -->|审计受阻或转换检查失败| incomplete
-  upgrade -->|升级证据仍不齐| incomplete
+  audit -->|审计或转换检查受阻| incomplete
+  upgrade -->|缺升级证据| incomplete
 ```
 
 - `baseline` [核对存量与影响](#domain-workflow)
@@ -155,12 +163,12 @@ flowchart LR
   - 失败处理：来源或迁移状态未知时保留现场，暂停依赖判断，不以空库测试代替存量调查。
 - `generate` [生成正式迁移](#domain-workflow)
   - 前置条件：已授权修改 schema，目标结构设计明确。
-  - 具体操作：修改 schema 后在 `server/` 执行 `make data`，审查 Ent、Atlas migration 和 atlas.sum，再运行 `bash scripts/qa/db-guard.sh`。
+  - 具体操作：在仓库根执行 `make -C server data`，审查 Ent、Atlas migration 和 atlas.sum，再从仓库根运行 `bash scripts/qa/db-guard.sh`。hook 只检查。
   - 完成标准：生成物与源一致，有正式迁移或生成零漂移证据。
   - 失败处理：生成失败、缺迁移或出现无关变更时先修原因并核对范围，不手改生成物或宣称完成。
 - `audit` [检查合同与存量](#domain-workflow)
   - 前置条件：工作区迁移候选已确定。
-  - 具体操作：在 `server/` 执行 `make migrate_check` 检查工作区合同，再用 `make migrate_audit` 只读核对登记开发库；检查 seed 是否仍生成违规数据。
+  - 具体操作：从仓库根运行 `make -C server migrate_check` 检查工作区合同（不连库），再用 `make -C server migrate_audit` 只读核对登记开发库存量；检查 seed / fixture 是否仍生成违规数据。
   - 完成标准：迁移合同与当前存量审计通过，seed 约束一致。
   - 失败处理：审计失败时修数据转换或构造逻辑；未取得完整证据时标 incomplete，不留给下次启动才发现。
 - `upgrade` [验证隔离升级](#domain-workflow)
@@ -186,16 +194,17 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  contract["核对接口<br/>合同"]
-  generate["同步生成<br/>与调用"]
-  verify["验证合同<br/>结果"]
-  runtime["交接目标<br/>执行"]
-  close["交付本地<br/>验证结果"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  contract["核对<br/>合同"]
+  generate["生成与<br/>同步"]
+  verify["验证<br/>合同"]
+  runtime["交接<br/>执行"]
+  close["本地<br/>结果"]
 
   contract --> generate
   generate --> verify
   verify -->|明确需要目标操作| runtime
-  verify -->|当前范围到实现或本地验证| close
+  verify -->|仅实现或本地验证| close
   verify -->|合同缺陷| contract
 ```
 

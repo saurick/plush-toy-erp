@@ -5,51 +5,51 @@ description: 数据准备、模拟场景与导入（plush-toy-erp）；验收目
 
 # Plush Seed / 导入治理 Seed Import Governance
 
-用这个 skill 处理 `plush-toy-erp` seed data、fixtures、demo data、import dry-runs、manual-test data 和 cleanup，保证数据可查、可回收、可增量复用且不冒充产品真源。
+**先找能复用的数据，再决定重验或重造。** 单模块直接用所属 fixture、helper 或 runner。整批才按下表判断。
 
 <!-- dev-docs:overview -->
 
-| 准备什么 | 得到什么 |
-| --- | --- |
-| 单模块样例或 fixture | 调用现有领域入口生成可重建数据和可查结果 |
-| 岗位或整链验收数据 | 复用登记的模拟数据目录、批次身份及退出方式 |
-| 客户资料导入准备 | 保留来源和匹配候选，按获准范围 dry-run 并读回复核 |
+| 整批变化 | 动作 | 核对结果 |
+| --- | --- | --- |
+| 仅 UI、文案、性能或发布 SHA 改变 | 复用 `reuse` | 实时查 target、core 和 readiness |
+| 仅验证合同改变 | 同批重验 `reverify` | 相关合同、就绪和浏览器结果 |
+| 数据合同或造数逻辑改变 | 定向刷新 `reseed` | 直接变化模块与登记依赖。局部范围无法证明时扩大到完整业务阶段 |
 
 <a id="seed-sources"></a>
 
 ## Truth Routing / 真源路由
 
-- 范围、数据入口或模块责任不清时，才用 `README.md` 与 `docs/当前真源与交接顺序.md` 定位；否则直接读取相关 module docs、代码和测试。
-- 写数据前确认 target DB/env、schema/migration state、run id/prefix 和 cleanup path。
-- 登记整批模拟数据时，按 [Full Dataset Coverage](references/full-dataset-coverage.md) 核对图片入口、正常流程、异常恢复、纠正和复用范围；普通单测 fixture 或单模块 seed 直接使用对应测试、helper 或 runner，不加载整批验收合同。从甲方资料提取业务特征并生成脱敏模拟场景时读 [Customer Source to Synthetic](references/customer-source-to-synthetic.md)。
-- 当前阶段、依赖、业务链、场景、页面和数量必须从 runner、合同与测试读取；Skill 只保存判断方法，不复制会漂移的当前统计。
+<!-- dev-docs:paths -->
+
+- **独立样例** 查模块文档、构造入口和测试。纯内存不读凭据，不造批次版本或回执。
+- **登记整批** 按[完整覆盖](references/full-dataset-coverage.md)读取业务链与验证摘要、阶段登记、指纹、依赖和上一批回执。当前数量以 runner 与合同为准。
+- **客户来源** 按[脱敏模拟](references/customer-source-to-synthetic.md)区分原始观察、推测、设计与确认。原件在受控存储。
 
 <a id="seed-rules"></a>
 
 ## 项目规则 Project Rules
 
-- 试用模拟只使用 seed、fixture 或手工构造数据；当前没有可直接导入的 yoyoosun 真实客户数据。
-- 模拟数据不得写成真实导入、客户字段确认、出货、库存或财务事实。
-- seed/import 要可定位、可回收、可复跑；不要污染 Product Core、RBAC 或长期 schema。
-- 正式业务数据只能通过现有 Go repository/usecase/API 或登记 runner 构造；不得用临时 SQL、浏览器脚本或直接复制表行补齐场景。
-- 登记整批 runner 的造数逻辑按现有阶段模块维护。新增或修改其中的阶段入口、helper、常量或合同文件时，把影响文件登记进阶段逻辑指纹，并维护依赖图与回归测试；普通 fixture 沿用所属测试的构造和隔离机制。
-- 纯 UI、样式、文案、性能或 release SHA 变化不触发业务重造。验证合同变化只重验；数据合同或阶段逻辑变化只刷新直接变化模块及登记依赖闭包；无法证明局部影响时再扩大到完整业务阶段。
-- 需要编排跨页面人工验收目录、岗位账号/任务、附件、source-driven Fact、readiness、浏览器/PDF、目标试用或退出清理时，使用 `$plush-manual-acceptance-governance`；本 skill 负责数据来源、批次和写入/回收边界。
+试用只用 seed、fixture 或手工模拟。当前无可执行的 yoyoosun 真实导入。模拟不能证明客户确认、真实导入、出货、库存或财务事实。
+
+仅通过受控 Go repository、usecase、API 或登记 runner 写入。禁止 SQL、浏览器脚本和复制数据行补场景。不得污染核心、权限或长期结构。
+
+整批入口、helper、常量或合同变化同步阶段逻辑指纹、依赖图和回归。独立 fixture 仅在共享构造被整批消费时追查阶段影响。跨页账号、任务、附件、来源驱动事实、就绪、浏览器与签收编排用 `$plush-manual-acceptance-governance`。
 
 <a id="seed-workflow"></a>
 
 ## 工作流 Workflow
 
-1. 定义用途和数据范围：单测 fixture、单模块 seed、登记整批模拟数据、导入演练、初始化或清理；人工验收编排切到 `$plush-manual-acceptance-governance`。
-2. 确认来源、允许写入和隔离/恢复边界。实际访问数据库或服务时再核对 target environment、migration 与所用批次身份；纯内存 fixture 不要求运行环境凭据。
-3. 普通 fixture 或单模块 seed：复用所属测试/helper/runner，按本模块适用范围核对图片关联、正常状态、异常恢复、纠正及清理。只有被登记整批 runner 消费的共享构造逻辑变化，才补查对应阶段影响；不为独立 fixture 新建 profile、dataVersion 或阶段回执。
-4. 登记整批模拟数据：读取当前业务链摘要、验证摘要、阶段 registry / fingerprint / dependency 和上一批回执，形成 `reuse / reverify / reseed` 判断。`reseed` 按直接变化模块和登记依赖闭包刷新；`reverify` 保留同批数据并重跑相关合同、readiness 与浏览器验证；`reuse` 仍实时核对 target、core 与 readiness。
-5. 复用现有 seed/import runner 和适用的 stable prefixes/run ids；import、清理或共享环境写入前先 dry-run / plan，不另建平行造数体系。
-6. 实际写入后用 API/page/query/test 读回业务关系、状态、数量、权限与隔离，并给出 cleanup/rollback。登记整批 runner 的回执额外保留 reuse 判断以及 `reusedStages`、`logicChangedStages`、`dependencyRefreshedStages` 和 `refreshedStages`。
+<!-- dev-docs:steps -->
+
+1. **确认范围** 定用途、来源、可写对象和恢复边界。访问环境前核对目标库、迁移、批次标识与清理路径。
+2. **预演** 复用正式 runner 和稳定前缀。导入、清理及共享写入先 dry-run 或 plan。按上表区分直接变化和受影响依赖。
+3. **同批读回** 经授权写入后，从 API、页面、查询或测试核对关系、数量、状态、权限、图片和隔离。查异常恢复、纠正与清理。
+
+整批回执保留复用判断、`reusedStages`、`logicChangedStages`、`dependencyRefreshedStages` 与 `refreshedStages`。
 
 ## 输出 Output
 
-普通 fixture 汇报构造变化、实际测试、隔离/清理与盲区。接触环境或登记批次时，再按本次适用范围补充 target、来源、profile/dataVersion/run id、复用或刷新判断、dry-run/write/readback、影响记录及恢复路径，不填报无关批次字段。
+小样例只报构造、验证、清理和盲区。整批按模块列“变化、动作、读回、退出”。跨模块画依赖传播，区分直接刷新和连带刷新。附适用的目标、来源、profile、dataVersion、run id、写入影响及恢复路径。
 
 ## 执行流程 / Execution Guide
 
@@ -59,14 +59,15 @@ description: 数据准备、模拟场景与导入（plush-toy-erp）；验收目
 
 ```mermaid
 flowchart LR
-  scope["定义数据<br/>用途"]
-  reuse["定位既有<br/>构造入口"]
-  build["构造并测<br/>试场景"]
-  cleanup["核对隔离<br/>与清理"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  scope["明确<br/>用途"]
+  reuse["选择<br/>入口"]
+  build["构造与<br/>验证"]
+  cleanup["隔离与<br/>清理"]
 
   scope --> reuse
   reuse --> build
-  build --> cleanup
+  build -->|场景验证完成或需退出| cleanup
   build -->|构造缺陷| reuse
 ```
 
@@ -97,14 +98,16 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  identity["核对批次<br/>身份"]
-  decision{"判断变化<br/>范围"}
-  reuse["核对可<br/>复用批次"]
-  reverify["同批数据<br/>重验"]
-  plan["审查刷新<br/>计划"]
-  run["刷新变化<br/>与依赖"]
-  blocked(["保存计划<br/>或阻断"])
-  receipt["核对结果<br/>与回收"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  identity["批次<br/>身份"]
+  decision{"变更<br/>范围"}
+  reuse["复用<br/>批次"]
+  reverify["同批<br/>重验"]
+  plan["审查<br/>计划"]
+  run["定向<br/>刷新"]
+  planout["交付<br/>计划"]
+  blocked(["记录<br/>阻断"])
+  receipt["核对<br/>回收"]
 
   identity --> decision
   decision -->|数据和验证合同均未变化| reuse
@@ -114,7 +117,8 @@ flowchart LR
   reuse --> receipt
   reverify --> receipt
   plan -->|范围明确且写入已授权| run
-  plan -->|仅计划或缺执行条件| blocked
+  plan -->|只需计划且范围已核清| planout
+  plan -->|需要刷新但缺执行条件| blocked
   run -->|结果已读回| receipt
   run -->|未完成且结果待核| blocked
 ```
@@ -156,8 +160,13 @@ flowchart LR
   - 完成标准：同一批次证据完整，模拟 Fact 不被描述为客户真实业务。
   - 失败处理：缺少前后对账或退出证据时报告缺口，不以一个子链绿色宣称整批就绪。
 
-- `blocked` [保存刷新计划或阻断](#seed-workflow)
-  - 前置条件：只做计划、条件不齐，或执行后尚无法判定哪些阶段已写入。
+- `planout` [交付刷新计划](#seed-workflow)
+  - 前置条件：本次只需计划，可核实变化模块和影响范围。
+  - 具体操作：按模块列复用、重验、刷新与退出条件。标出直接变化和依赖传播，不执行造数。
+  - 完成标准：计划可审，尚未写入，不宣称批次已刷新。
+  - 失败处理：范围仍不明时记录缺口，不升级为整批执行。
+- `blocked` [记录刷新阻断](#seed-workflow)
+  - 前置条件：必要条件不齐，或执行后尚无法判定哪些阶段已写入。
   - 具体操作：保留计划、实际批次和待核查项。写入结果未知时先读回已完成与未完成的阶段。
   - 完成标准：现有数据受到保护，下一步对应具体证据或授权。
   - 失败处理：证据仍不足时保留本批现场，暂停依赖的重跑或清理。
@@ -168,15 +177,18 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  source["冻结来源<br/>身份"]
-  classify["区分观察<br/>与推测"]
-  recipe["形成脱敏<br/>配方"]
-  verify["隔离验证<br/>并读回"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  source["锁定<br/>来源"]
+  classify["观察与<br/>推测"]
+  recipe["脱敏<br/>配方"]
+  verify["隔离<br/>验证"]
+  result["模拟<br/>场景"]
 
   source --> classify
   classify --> recipe
   recipe --> verify
   verify -->|配方有误| recipe
+  verify -->|已读回或缺口已明确| result
 ```
 
 - `source` [冻结来源身份](#seed-sources)
@@ -200,23 +212,35 @@ flowchart LR
   - 完成标准：模拟场景与现有能力一致，是否进入长期批次有依据。
   - 失败处理：验证失败时修配方或报告能力缺口；不把模拟结果写成真实导入或客户确认。
 
+- `result` [交付模拟场景](#seed-rules)
+  - 前置条件：已验证配方或定位无法验证的部分。
+  - 具体操作：对照脱敏来源特征、模拟场景、读回与隔离清理结果。
+  - 完成标准：可区分样本特征、推断和已验证行为。
+  - 失败处理：未核实的映射保留待核，不写成甲方确认。
+
 ### 导入演练与退出 / retire
 
 导入、初始化、共享写入和清理都先审查计划，回收必须绑定明确批次与生命周期。
 
 ```mermaid
 flowchart LR
-  boundary["核对目标<br/>与边界"]
-  dryrun{"计划检查<br/>结果"}
-  planonly(["交付计划<br/>或阻断"])
-  execute["执行授权<br/>动作"]
+  %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
+  boundary["核对<br/>目标"]
+  dryrun{"计划<br/>检查"}
+  planonly["演练<br/>计划"]
+  execute["授权内<br/>执行"]
   readback["读回<br/>并交接"]
+  done["报告<br/>结果"]
+  blocked(["保留<br/>现场"])
 
   boundary --> dryrun
-  dryrun -->|计划支持且已授权| execute
-  dryrun -->|仅演练、入口不支持或未授权| planonly
+  dryrun -->|计划支持且已授权执行| execute
+  dryrun -->|只要求演练且计划可审| planonly
+  dryrun -->|入口不支持或执行条件不足| blocked
   execute --> readback
   readback -->|证实未执行且需要改计划| dryrun
+  readback -->|实际结果已核清| done
+  readback -->|仍有未知结果| blocked
 ```
 
 - `boundary` [核对目标与边界](#seed-workflow)
@@ -230,8 +254,8 @@ flowchart LR
   - 完成标准：计划具体可审，未包含其他批次、已过账事实物理删除或长期运行依赖。
   - 失败处理：计划越界或脚本仅支持计划时保留结果，不转用直接 SQL 或通用 RPC 绕过。
 
-- `planonly` [交付演练计划或阻断](#seed-workflow)
-  - 前置条件：本次只要求 dry-run，或正式入口、范围及授权未满足写入条件。
+- `planonly` [交付演练计划](#seed-workflow)
+  - 前置条件：本次只要求 dry-run 且已有可审计划。
   - 具体操作：交付拟处理对象、引用关系、拒绝项和必要授权的范围。
   - 完成标准：受影响批次与风险可核对，计划与实际写入回执分开。
   - 失败处理：无法定位对象或计划不完整时报告对应缺口。
@@ -245,3 +269,13 @@ flowchart LR
   - 具体操作：核对 API/page/query/test 的关系、状态、数量与隔离，说明实际写入、未清对象和 cleanup/rollback。
   - 完成标准：结果与退出范围清楚，审计和已过账事实保留。
   - 失败处理：无法证明清理完成时记录缺口和负责人，不宣称已清空或继续扩大删除。
+- `done` [报告执行结果](#seed-workflow)
+  - 前置条件：已读回本次批次的实际变化。
+  - 具体操作：交付执行与退出回执，注明部分完成、未清对象和负责人。
+  - 完成标准：可按批次追溯，不把部分成功写成全部完成。
+  - 失败处理：回执不符时保留差异，暂停依赖写入。
+- `blocked` [保留现场](#seed-workflow)
+  - 前置条件：缺少执行条件或无法核实结果。
+  - 具体操作：保留计划、批次与可查证据，报告阻断原因。
+  - 完成标准：能区分未执行与已发出但结果未知。
+  - 失败处理：未取得新证据前不重放写入。

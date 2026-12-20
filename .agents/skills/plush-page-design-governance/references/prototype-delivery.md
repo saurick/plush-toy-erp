@@ -1,0 +1,90 @@
+# 高保真原型交付 / Prototype Delivery
+
+在仓库根使用[交付入口](../scripts/deliver.mjs)。适用于现有产品的交互原型。规则、页面实现和正式 CI 各有自己的验收范围。读不到实页、缺依赖或仅有静态示意时，说明缺口并标为草稿。不要复用别的版本的回执。
+
+<!-- dev-docs:overview -->
+
+| 入口 | 交付前核对 |
+| --- | --- |
+| `--plan` | 确认基准页面、分层选型和可验证动作。 |
+| 方案文件与新目录 | 生成双入口、同宽截图与回执。任一项失败则保留旧版。 |
+| `--verify` | 复核版本与证据，逐项解释差异和遗漏。 |
+
+## 制作与交付 / Workflow
+
+1. **先核现状。** 读同一案例的正式页面与组件源码。确认页面、行业务状态、视口和变更目的。列出关键层，尤其区分查看器、画布、图内业务内容。每层选择真实复用或独立实现，说明独立设计的理由和对应条款。用 `--plan` 预检选型。
+2. **同源制作。** 使用当前会话的原型目录，方案和业务样例不入仓。仅用自己审查过的本机入口、脱敏样例与合成数据。聊天与网页共用入口、组件和交互。按[组件适用性](../../../../docs/engineering/前端实现与交互约定.md#prototype-to-implementation)指出组件、规范或宿主限制，修正不符合合同的偏差。
+3. **生成并核验。** 用新目录生成，检查通过才落下成品。对照回执中的各宽度截图，核实布局、内容、连线和组件是否真的相同。清点每项变化并说明原因。初始样式相符仍需走键盘、悬停、失败、恢复与同级入口。不得用占位点击、无关选择器或隐藏组件作为证据。
+4. **发出前复查。** 用 `--verify` 核对聊天片段、网页和截图。仅将 `site/` 用作本机静态服务根，核对网页链接读回的内容与 `site/index.html` 一致。聊天引用同版 `prototype.html`。按用户级页面设计规则核对实际宿主，说明已复用、独立实现、模拟内容、组件或规范问题、未验证项。未检查宿主不能声称完成宿主点验。
+
+```sh
+gate=.agents/skills/plush-page-design-governance/scripts/deliver.mjs
+# draft 指向本次任务目录，已有 plan.json 和本轮入口
+node "$gate" --plan "$draft/plan.json"
+node "$gate" "$draft/plan.json" "$draft/r1"
+node "$gate" --verify "$draft/r1"
+```
+
+`--plan` 检查选型与字段，生成时重查。依赖工作区 Web 的 Node、Vite 所用的 esbuild、Playwright Chromium 和用户级 `page-design-governance/scripts/check-prototype.mjs`。只用本地开发环境，基准打开无登录态的新浏览器上下文，只放行指定源的 GET/HEAD。不要输入凭据、生产地址或有写入效果的链接。原型离线运行，脚本会读取截图，确认允许的内容范围后再执行。
+
+## 采购入库示例 / Example
+
+以下例子核对真实采购入库图。入口从对应正式文档读取图源，用 `DiagramViewer` 注入工具，`WorkbenchDiagramCanvas` 提供画布，`DevDocsDiagram` 画出节点。说明开关由当前原型提供。使用时按实际页面与动作替换。
+
+```json
+{
+  "title": "采购入库交接",
+  "entry": "sample.jsx",
+  "intent": "核对采购入库节点图和详情开关",
+  "reference": {
+    "url": "http://127.0.0.1:15202/__dev/visualization?figure=purchase-inbound",
+    "selector": "[data-doc-diagram=\"node\"]"
+  },
+  "viewer": "project",
+  "nativeCanvas": true,
+  "layers": [
+    {
+      "name": "viewer",
+      "mode": "reuse",
+      "source": "src/common/components/diagram/DiagramViewer.jsx",
+      "selector": ".erp-diagram-view-controls"
+    },
+    {
+      "name": "canvas",
+      "mode": "reuse",
+      "source": "src/dev-workbench/components/WorkbenchDiagramCanvas.jsx",
+      "selector": ".erp-dev-visualization__figure-viewport"
+    },
+    {
+      "name": "content",
+      "mode": "reuse",
+      "source": "src/dev-workbench/components/DevDocsDiagram.jsx",
+      "selector": "[data-doc-diagram=\"node\"]"
+    }
+  ],
+  "steps": [
+    {
+      "click": "#inspect",
+      "expect": "#explanation",
+      "text": "仓库"
+    },
+    {
+      "click": "#inspect",
+      "expect": "#inspect[aria-expanded=\"false\"]"
+    }
+  ],
+  "mocked": [
+    "说明开关"
+  ],
+  "issues": [],
+  "unverified": [
+    "全屏和导出"
+  ]
+}
+```
+
+- `entry` 相对方案文件。JSX 在 `#prototype-root` 挂载，`@/` 指向 `web/src/`，可导入项目 CSS、JSON、Markdown 文本。按正式入口引入 `antd/dist/reset.css`、`@/tailwind.css`、设计变量和对应模块样式，核对正文、列表标记和焦点。只用原生画布且不会调用 Mermaid 时才设 `nativeCanvas: true`。完全独立实现也可传自包含 HTML 片段。片段须小于 1 MB。多方案按 `.viz-carousel > [data-variant]` 组织，每种方案独立点验同一组动作。
+- `viewer` 选 `project`、`independent` 或 `none`。前两种都要声明 `viewer`、`canvas`、`content` 三层。普通页面按实际任务选层。独立层用 `mode: "independent"`，给出 `reason` 和 `standard`，无需伪造组件导入。单层可指定 `reference` 选择器对应实页，默认沿用 `selector`。有意独立绘制的内容须说明变化。
+- `widths` 默认 1440、1024，包含 1024 并按需要补充实页宽度和手机宽度。项目查看器沿用[全图测量](../../../../web/scripts/style-l1/diagramFitMeasurements.mjs)。独立查看器按用户级检查器标记工具、视口和内容边界。按默认取景核对各步，手动缩放的中间状态单独点验。每步 `click` 须使原先不可见的 `expect` 可见，可加 `text` 区分结果。
+- 回执 `receipt.json` 记录选型、模拟与缺口、双入口检查、同宽差异、截图和摘要。复用层检查模块实际进入产物、可见元素、标签、文字样式、底色、圆角和焦点属性。宽高变化留给评审。依赖与 DOM 都有证据也不能证明每一个像素的来源。对照截图与真实调用是必需的人工复核。
+- `automated-checks-passed` 只证明该版在本机自动检查通过。聊天使用受限沙箱模拟，不能证明最终宿主展开、原生标注、用户认可、正式实现或线上状态。工作区 CI 的[入口回归](../../../../web/scripts/prototypeDelivery.test.mjs)只验工具合同，不读取私人原型。

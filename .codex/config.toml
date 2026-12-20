@@ -1,0 +1,3 @@
+# ERP 的协作入口由项目 Skill plush-chat-collaboration 提供。
+[plugins."codex-collaboration@collaboration-tools"]
+enabled = false
