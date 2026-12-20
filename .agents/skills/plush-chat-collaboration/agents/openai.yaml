@@ -1,4 +1,4 @@
 interface:
   display_name: "Plush Chat Collaboration"
   short_description: "按读者判断选图，双端核对实证与反例，回修后按原标准复验"
-  default_prompt: "使用 $plush-chat-collaboration 先核本轮限制和项目预授权。重要取舍主动讨论，新模块和复杂闭环主动评审，本地通过后送验。Codex 主导现有 ERP 页面和实测，升档提醒用户手动切换。网页先核左上角 ChatGPT 模式，再核项目和材料，按场景选档，全文一次送达。发送前后复核模式，另记 isWork。主动选图，独立查证源码、实页与反例，区分通过、不通过和证据不足，按原标准复验。"
+  default_prompt: "使用 $plush-chat-collaboration 先核本轮限制和项目预授权。重要取舍主动讨论，新模块和复杂闭环主动评审，本地通过后送验。Codex 主导现有 ERP 页面和实测，升档提醒用户手动切换。网页先核左上角 ChatGPT 模式，再核项目和材料，按场景选档，全文一次送达。发送前后复核模式，另记 isWork。先查送达，生成失败限次重试，聊天满时按授权续接。主动选图，独立查证源码、实页与反例，区分通过、不通过和证据不足，按原标准复验。"

@@ -26,7 +26,7 @@ ERP 继续使用 `plush-erp` 服务、原有启动参数和本机私有状态目
 
 基础查询和评审对账默认各有 4 个和 3 个工具。配置历史读取后增加 3 个，活动模式配置 GitLab 后再增加 4 个。ERP 为公共核心提供专用读取策略，保留现有清单、启用指针和固定列表。通用 CLI 的快照绑定独立仓库和授权路径，不能拿来替换 ERP 的快照或启用指针。
 
-[通用接入图解](https://github.com/saurick/codex-collaboration-mcp#readme)供其他项目或无项目协作使用。本仓不需重复安装全局插件。安装依赖后可离线打开 `node_modules/codex-collaboration-mcp/docs/guide.html`。
+[通用接入图解](https://github.com/saurick/codex-collaboration-mcp#readme)供其他项目或无项目协作使用。本仓不需重复安装全局插件。安装依赖后可离线查阅 `node_modules/codex-collaboration-mcp/README.md`。
 
 ```mermaid
 flowchart LR
@@ -34,10 +34,16 @@ flowchart LR
     B --> C{"同任务已有链接？"}
     C -->|有| D["核验上次送达位置"]
     C -->|无| E["核实协作组与空白 Chat"]
-    D --> F["一次发送正式问题"]
+    D -->|可发送新问题| F["一次发送正式问题"]
+    D -->|上次结果待核| G
     E --> F
-    F --> G["读回链接、标题与证据"]
+    F --> G{"查原消息与答复"}
+    G -->|完整答复| H["核对链接、标题与证据"]
+    G -->|失败或聊天已满| I["按协作规则判断恢复条件"]
+    G -->|结果未知| J["保留现场，不重复发送"]
 ```
+
+发送、重试和聊天分支由 Codex 按[异常恢复](../../.agents/skills/plush-chat-collaboration/SKILL.md#chat-exception)处理。只读 MCP 仅提供证据，续接时核实快照与基线。
 
 需要核对隧道时运行 `node macos/install-login-agent.mjs --check`。通过应用调用 `repo_snapshot` 核对 ID 和基线。新建页无法预设标题时在首问后命名，须预先核验链接的材料依[目标会话例外](../../.agents/skills/plush-chat-collaboration/SKILL.md#chat-target)办理。身份不明先停发。
 

@@ -351,9 +351,20 @@ test('the Chat guide keeps read-only lookup local and stops before an unverified
   const pending = ['target:send', 'send:delivery']
   assert.equal(resolveProjectSkillRoute(web, pending).outcome, 'condition')
   assert.equal(resolveProjectSkillRoute(web, pending).path.at(-1), 'delivery')
-  assert.deepEqual(resolveProjectSkillRoute(web, pending).decisions.at(-1).options.map(({ to }) => to), ['sources', 'blocked'])
+  assert.deepEqual(resolveProjectSkillRoute(web, pending).decisions.at(-1).options.map(({ to }) => to), ['sources', 'blocked', 'recovery'])
   assert.equal(resolveProjectSkillRoute(web, [...pending, 'delivery:blocked']).outcome, 'stop')
   assert.equal(resolveProjectSkillRoute(web, [...pending, 'delivery:sources']).path.at(-1), 'readback')
+
+  for (const route of [
+    ['target:send', 'send:recovery'],
+    [...pending, 'delivery:recovery'],
+    ['target:send', 'send:sources', 'readback:recovery'],
+  ]) {
+    const result = resolveProjectSkillRoute(web, route)
+    assert.equal(result.outcome, 'end')
+    assert.equal(result.path.at(-1), 'recovery')
+    assert.equal(result.path.includes('finish'), false)
+  }
 
   const review = ['target:send', 'send:sources', 'readback:verify']
   assert.equal(resolveProjectSkillRoute(web, [...review, 'verify:blocked']).outcome, 'stop')
@@ -369,6 +380,41 @@ test('the Chat guide keeps read-only lookup local and stops before an unverified
   }
   assert.equal(options.find(({ to }) => to === 'finish').condition, '意见已核或验收通过')
   assert.equal(resolveProjectSkillRoute(web, [...review, 'verify:finish']).outcome, 'end')
+})
+
+test('Chat recovery separates missing messages, failed answers and full chats without blind retries', () => {
+  const source = readFileSync(new URL('../../../../.agents/skills/plush-chat-collaboration/SKILL.md', import.meta.url), 'utf8')
+  const { topics } = inspectProjectSkillExecutionGuides(source)
+  const recovery = topics.find(({ id }) => id === 'chat-recovery')
+  const route = (...choices) => resolveProjectSkillRoute(recovery, choices)
+  const branch = ['state:full', 'full:branch']
+  for (const choices of [
+    ['state:stop'], ['state:full', 'full:stop'], [...branch, 'branch:stop'], ['state:retry', 'check:stop'],
+  ]) {
+    const stopped = route(...choices, 'check:resume')
+    assert.equal(stopped.outcome, 'stop')
+    assert.equal(stopped.path.includes('resume'), false)
+    assert.equal(stopped.path.includes('fresh'), false)
+  }
+  for (const action of ['retry', 'resend']) {
+    assert.deepEqual(route(`state:${action}`, 'check:resume').path, ['state', action, 'check', 'resume'])
+  }
+  const retry = route('state:retry', 'check:state')
+  assert.equal(retry.outcome, 'return')
+  assert.deepEqual(retry.path, ['state', 'retry', 'check', 'state'])
+  for (const [choices, steps] of [
+    [[...branch, 'branch:handoff'], ['branch']],
+    [[...branch, 'branch:fresh'], ['branch', 'fresh']],
+    [['state:full', 'full:fresh'], ['fresh']],
+  ]) {
+    assert.deepEqual(route(...choices, 'check:resume').path, ['state', 'full', ...steps, 'handoff', 'check', 'resume'])
+  }
+  assert.match(source, /回执且原会话核实缺失.*最多一次/u)
+  assert.match(source, /重复执行风险.*最多两次.*不新增用户消息/u)
+  assert.match(source, /跨聊天、跨回合不重置，回修另计/u)
+  assert.match(source, /指定原会话、禁止新建.*不自动「添加到项目来源」/u)
+  assert.match(source, /分支再次满时.*新建一次.*新聊天仍满即停/u)
+  assert.match(source, /snapshotId.*expectedHead.*漂移先对齐/u)
 })
 
 test('existing document catalog and relative-link navigation support Skill sources and reference headings', () => {

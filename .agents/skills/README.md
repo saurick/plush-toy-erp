@@ -16,7 +16,7 @@
 | `$plush-manual-acceptance-governance` | 试用目录、账号、浏览器、PDF 与签收 | 岗位、任务和同批验收证据 |
 | `$plush-operations-governance` | 实时诊断、日志、隐私、发布、迁移与恢复 | 首个异常或计划与目标读回的差异 |
 | `$plush-git-conflict-coordination` | 已授权提交遇混合改动、依赖或冲突 | 分片归属、可独立候选与保留项 |
-| `$plush-chat-collaboration` | Codex 与网页版 ChatGPT 按授权协作，本地实施和验收 | 同例对照与反例、送达及图示读回、同版实证与复验 |
+| `$plush-chat-collaboration` | Codex 与网页版 ChatGPT 按授权协作，本地实施和验收 | 同例对照与反例、送达及图示读回、[重试与续接](plush-chat-collaboration/SKILL.md#chat-exception)、同版实证与复验 |
 
 <a id="visual-delivery"></a>
 
