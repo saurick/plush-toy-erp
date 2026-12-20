@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Button } from 'antd'
 import {
   CheckCircleOutlined,
-  QuestionCircleOutlined,
+  ExclamationCircleOutlined,
   StopOutlined,
 } from '@ant-design/icons'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
@@ -21,7 +21,7 @@ function Connector({ edge, choose, current }) {
     ? CheckCircleOutlined
     : edge.kind === 'blocked'
       ? StopOutlined
-      : QuestionCircleOutlined
+      : ExclamationCircleOutlined
   return (
     <button
       className="erp-path-check__link"

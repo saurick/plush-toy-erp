@@ -6,9 +6,10 @@ import test from 'node:test'
 
 const sourceRoot = fileURLToPath(new URL('../../../', import.meta.url))
 const questionIcon = /QuestionCircle(?:Outlined|Filled|TwoTone)|QuestionOutlined|HelpCircle|CircleHelp|QuestionMarkCircle/u
-// ERP 页面和字段共用信息图标。独立的工作台运行说明保留原入口。
+// ERP 页面和字段共用信息图标。工作台的完整读图指南和运行说明保留独立入口。
 const fullHelpEntries = new Map([
-  ['dev-workbench/components/quality-gates/QualityGateRunView.jsx', /onClick=\{\(\) => setHelpOpen\(true\)\}/u],
+  ['dev-workbench/components/flow-state/BusinessFlowProposal.jsx', /onClick=\{\(\) => setVisible\(true\)\}[\s\S]+<AppDrawer\s+title="如何读懂业务地图"\s+open=\{visible\}/u],
+  ['dev-workbench/components/quality-gates/QualityGateRunView.jsx', /onClick=\{\(event\) => \{ helpFocus\.remember\(event\.currentTarget\); setHelpOpen\(true\) \}\}[\s\S]+<Drawer\s+title="诊断说明"/u],
 ])
 
 test('ERP 页面用途和字段说明都从公共补充说明进入，完整指南仍可打开', async () => {

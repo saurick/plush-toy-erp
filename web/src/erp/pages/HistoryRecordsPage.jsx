@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircleOutlined, CloseCircleOutlined, FileDoneOutlined, InboxOutlined, QuestionCircleOutlined, StopOutlined } from '@ant-design/icons'
+import { CheckCircleOutlined, CloseCircleOutlined, FileDoneOutlined, InboxOutlined, InfoCircleOutlined, StopOutlined } from '@ant-design/icons'
 import { Alert, Button } from 'antd'
 import {
   useNavigate,
@@ -90,7 +90,7 @@ const statusIcons = {
   closed: FileDoneOutlined,
   danger: CloseCircleOutlined,
   success: CheckCircleOutlined,
-  neutral: QuestionCircleOutlined,
+  neutral: InfoCircleOutlined,
 }
 
 function renderHistoryStatus(label, record) {

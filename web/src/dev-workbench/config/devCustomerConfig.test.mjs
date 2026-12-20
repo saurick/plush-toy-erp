@@ -71,9 +71,17 @@ test('devCustomerConfig: 汇总已接前端运行时的 yoyoosun 菜单配置', 
   assert.equal(summary.sourceLabel, '客户菜单配置')
   assert.equal(summary.runtimeStatus, 'runtime_frontend_only')
   assert.equal(summary.sectionCount, 13)
-  assert.equal(summary.itemCount, 27)
+  assert.equal(summary.itemCount, 29)
   assert.equal(summary.routeOnlyItemCount, 2)
-  assert.equal(summary.formalPageCount, 29)
+  assert.equal(summary.formalPageCount, 31)
+  assert.deepEqual(
+    summary.sections.find(({ title }) => title === '生产管理')?.items,
+    ['production-orders', 'production-progress', 'production-monthly-cost']
+  )
+  assert.deepEqual(
+    summary.sections.find(({ title }) => title === '财务管理')?.items,
+    ['receivables', 'payables', 'finance-payments', 'reconciliation', 'invoices', 'finance-month-end-check']
+  )
   assert.deepEqual(summary.routeOnlyItemKeys, [
     'production-scheduling',
     'production-exceptions',

@@ -31,6 +31,18 @@ const ruleDocuments = new Map([
   ['components/quality-gates/QualityGateRulesView.jsx', ['flow.document', 'scripts/README.md']],
 ])
 const contextualTargets = new Map([
+  ['components/DevBusinessHandoffs.jsx', ['devFlowExplorerChainURL(key, node)', 'devFlowExplorerChainURL(chain.key)', /^`\?\$\{peer\}`$/u]],
+  ['components/DevCheckOverview.jsx', ['item.to', 'item.related.to']],
+  ['components/DevQualityCoverageMap.jsx', [
+    'chainStepAuditURL(chain.key, step.key, audit.batch)',
+    "entry.recorded ? chainStepAuditURL(entry.key, '', audit.batch) : devFlowExplorerChainURL(entry.key)",
+    /^`\$\{gapURL\}#quality-risk-\$\{risk\.key\}`$/u,
+  ]],
+  ['components/DevUIPaginationExample.jsx', ['/__dev/ui-design?page=controls&control=mobile-list-continuation']],
+  ['components/DevVerificationEvidence.jsx', ['DEV_INFRASTRUCTURE_ROUTE']],
+  ['components/flow-state/ProductionMaterialReadback.jsx', ['getLoginPath()']],
+  ['pages/DevDocsPage.jsx', ['buildDevDocsLocation({ path: DEV_DOCS_HOME_PATH })']],
+  ['pages/DevInfrastructurePage.jsx', [/^`\$\{DEV_DRILL_RECOVERY_ROUTE\}\?view=backups`$/u, /^`\$\{DEV_TESTING_ROUTE\}\?view=server&section=targets`$/u]],
   ['components/DevWorkspaceSearchResults.jsx', [
     'to', 'DEV_VISUALIZATION_ROUTE',
   ]],
@@ -42,7 +54,7 @@ const contextualTargets = new Map([
     /^`\$\{path\}&controlSection=usage&example=\$\{value\}`$/u,
   ]],
   ['components/DevTestingOverview.jsx', ['to', 'cases.route + cases.search', '/__dev/testing?view=coverage&coverage=acceptance', "latestResultLinks['data-records'].to"]],
-  ['components/DevTestingStrategyGuide.jsx', ['buildDevDocsLocation({ path: DEV_TESTING_STRATEGY_SOURCE_PATH, headingId: selected.anchor })']],
+  ['components/DevTestingStrategyGuide.jsx', ['buildDevDocsLocation({ path: DEV_TESTING_STRATEGY_SOURCE_PATH, headingId: anchor })']],
   ['components/DevUIDesignChapter.jsx', ['counterpart.to', 'sourceLocation(questionRule)', 'sourceLocation(chapter)']],
   ['components/DevUIDesignDocument.jsx', ['sourceLocation(rule, hash)']],
   ['components/flow-state/PurchaseChainReceiptReadback.jsx', ['to']],
@@ -69,7 +81,7 @@ const contextualTargets = new Map([
     'scoped(DEV_VERSION_CENTER_ROUTE)',
     /^scoped\(`\$\{DEV_VERSION_CENTER_ROUTE\}\?view=overview`\)$/u,
     'DEV_DATABASE_MIGRATION_ROUTE',
-    /^`\$\{DEV_TESTING_ROUTE\}\?view=server&section=targets`$/u,
+    /^scoped\(`\$\{DEV_TESTING_ROUTE\}\?view=server&section=targets`\)$/u,
     'scoped(DEV_DRILL_RECOVERY_ROUTE)',
   ]],
   ['pages/customer-config/CustomerConfigImpact.jsx', [/^`\$\{DEV_TESTING_ROUTE\}\?view=coverage&coverage=business`$/u]],

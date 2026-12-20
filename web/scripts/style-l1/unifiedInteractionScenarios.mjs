@@ -147,7 +147,7 @@ export function createUnifiedInteractionScenarios({
       name: 'unified-inventory-distribution-details',
       path: '/erp/warehouse/inventory?view=balances',
       verify: async (page) => {
-        await expectHeading(page, '库存台账')
+        await expectHeading(page, '库存查询')
         await assertBusinessViewMotion(
           page,
           'inventory-distribution',

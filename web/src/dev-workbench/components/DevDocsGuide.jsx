@@ -1,5 +1,5 @@
 import React, { Children, isValidElement, useState } from 'react'
-import { ArrowRightOutlined, BranchesOutlined, CheckSquareOutlined, DownOutlined, QuestionCircleOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, BranchesOutlined, CheckSquareOutlined, DownOutlined, InfoCircleOutlined } from '@ant-design/icons'
 import { Button, Checkbox, Progress } from 'antd'
 import SearchInput from '@/common/components/SearchInput'
 
@@ -60,7 +60,7 @@ function GuideQuestions({ rows }) {
   return (
     <div className="erp-doc-guide" data-guide="questions">
       <div className="erp-doc-guide__bar">
-        <strong><QuestionCircleOutlined /> 常见问题</strong>
+        <strong><InfoCircleOutlined /> 常见问题</strong>
         <SearchInput
           aria-label="搜索本组问题和答案"
           placeholder="搜索问题或关键词"
