@@ -31,7 +31,7 @@ import { bindMermaidNodeActions } from './mermaidNodeActions.mjs'
 import { getMermaidTheme, usesDetailedMermaidStyle } from './mermaidTheme.mjs'
 import { prepareMermaidSource } from './mermaidSemantics.mjs'
 import { downloadMermaidSvg, parseMermaidSvg } from './mermaidSvg.mjs'
-import { centerDiagramSvg } from './diagramBounds.mjs'
+import { centerDiagramSvg, centerSvgCaption } from './diagramBounds.mjs'
 import { layoutMermaidFlow } from './mermaidFlowLayout.mjs'
 
 let mermaidRenderSequence = 0
@@ -573,14 +573,23 @@ export function MermaidRenderer({
           const messages = svgElement?.querySelectorAll('.messageText')
           const lines = svgElement?.querySelectorAll('[data-et="message"]')
           const sequence = messages?.length && lines.length === messages.length
-          if (sequence) {
+          if (sequence && printSize) {
             lines.forEach((line, i) => {
               if (line.localName !== 'line') return
-              const middle = (Number(line.getAttribute('x1')) + Number(line.getAttribute('x2'))) / 2
-              messages[i].setAttribute('x', String(middle))
+              messages[i].setAttribute('x', String((line.x1.baseVal.value + line.x2.baseVal.value) / 2))
             })
           }
-          if (svgElement && !printSize) centerDiagramSvg(svgElement, { padding: reserveInteractionSpace ? 30 : 16 })
+          if (svgElement && !printSize) {
+            centerDiagramSvg(svgElement, {
+              padding: reserveInteractionSpace ? 30 : 16,
+              beforeMeasure: sequence ? () => {
+                lines.forEach((line, i) => {
+                  if (line.localName !== 'line') return
+                  centerSvgCaption(messages[i], (line.x1.baseVal.value + line.x2.baseVal.value) / 2)
+                })
+              } : undefined,
+            })
+          }
           const viewBox = svgElement
             ?.getAttribute('viewBox')
             ?.trim()

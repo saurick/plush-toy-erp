@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { inspectDrawing } from './diagramGeometryChecks.mjs'
+import { centerSvgCaption } from '../../src/common/components/diagram/diagramBounds.mjs'
 import { positionWireLabels } from '../../src/common/components/diagram/diagramRouting.mjs'
 
 const sample = { id: 'edge', d: 'M0 20 H100', marker: [0, 8] }
@@ -28,6 +29,26 @@ test('微折、圆角微折和原路回折会阻断，跨越障碍必须保留�
   ]) assert.deepEqual(check({ d }), ['dogleg'], d)
   assert.deepEqual(check({ d: 'M0 20H30V40H100' }), [])
   assert.deepEqual(check({ d: 'M0 20H30V24H100' }, [[48, 12, 55, 23]]), [])
+})
+
+test('连线标签按实际字框居中，换字体后不累积偏移，时序说明保留高度', () => {
+  const position = { x: 46, y: 20 }
+  let bearing = -0.5
+  const text = {
+    getAttribute: (name) => String(position[name]),
+    setAttribute: (name, value) => { position[name] = Number(value) },
+    getBBox: () => ({ x: position.x - 20 + bearing, y: position.y - 9, width: 40, height: 20 }),
+  }
+  centerSvgCaption(text, 46, 20)
+  assert.deepEqual(position, { x: 46.5, y: 19 })
+  centerSvgCaption(text, 46, 20)
+  assert.deepEqual(position, { x: 46.5, y: 19 })
+  bearing = 0.75
+  centerSvgCaption(text, 46, 20)
+  assert.deepEqual(position, { x: 45.25, y: 19 })
+  position.y = 6
+  centerSvgCaption(text, 50)
+  assert.deepEqual(position, { x: 49.25, y: 6 })
 })
 
 test('箭头扣除后两侧等距，拒绝偏离、短间距、遗漏与遮挡', () => {

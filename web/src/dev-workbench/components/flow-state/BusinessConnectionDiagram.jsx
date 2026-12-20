@@ -1,4 +1,5 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef } from 'react'
+import DiagramCaption from '../../../common/components/diagram/DiagramCaption.jsx'
 import { CONNECTIONS, connectionStyle } from '../../../common/components/diagram/diagramConnections.mjs'
 import { straightRuns, visibleRun } from '../../../common/components/diagram/diagramRouting.mjs'
 
@@ -61,7 +62,7 @@ function Wire({ path, route, y, tone, showLabel = true }) {
       </defs>
       <path d={route} strokeDasharray={strokeDasharray} markerEnd={`url(#${id})`} />
       {onPath && <path className="erp-rule-example__hit" d={route} />}
-      {showLabel && <text x={x} y={y}>{path.label}</text>}
+      {showLabel && <DiagramCaption x={x} y={y}>{path.label}</DiagramCaption>}
     </g>
   )
 }
@@ -93,7 +94,7 @@ function Split({ rule }) {
         tone={parallel ? 'main' : exception ? 'exception' : 'condition'}
         showLabel={!parallel}
       />
-      {parallel && <text x="157.2" y="50">{first.label}</text>}
+      {parallel && <DiagramCaption x={157.2} y={50}>{first.label}</DiagramCaption>}
       <Endpoint x={250} y={24} label={first.to} />
       <Endpoint x={250} y={76} label={second.to} terminal={exception} />
     </>
@@ -109,7 +110,7 @@ function Join({ paths: [first, second] }) {
       <Wire path={second} route="M98 76 H118" tone="main" showLabel={false} />
       <rect className="erp-rule-example__bar" x="118" y="20" width="4" height="60" />
       <path className="erp-rule-example__stem" style={connectionStyle('handoff')} d="M122 50 H201 M194 46 L201 50 L194 54" />
-      <text x="158" y="36">{first.label}</text>
+      <DiagramCaption x={158} y={36}>{first.label}</DiagramCaption>
       <Endpoint x={250} y={50} label={second.to} />
     </>
   )

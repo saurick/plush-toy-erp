@@ -27,6 +27,7 @@ export function getMermaidTheme({ mode, detailed = false, workbenchFlow = false 
     // Mermaid measures these labels before layout and embeds the styles in the SVG.
     themeCSS: `
       .edgeLabel rect.background { fill: ${palette.surface}; fill-opacity: 1; opacity: 1; }
+      .edgeLabel text, .messageText { text-rendering: geometricPrecision; }
       .edgeLabel text { fill: ${palette.text}; }
       ${detailed || workbenchFlow ? `
         .nodeLabel p, .nodes .node .label .text-inner-tspan { font-weight: 600; }

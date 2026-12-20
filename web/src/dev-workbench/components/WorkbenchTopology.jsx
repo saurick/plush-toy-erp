@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import DiagramCaption from '@/common/components/diagram/DiagramCaption.jsx'
 import { visibleRun } from '@/common/components/diagram/diagramRouting.mjs'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { WorkbenchDiagramCanvas } from './WorkbenchDiagramCanvas.jsx'
@@ -67,9 +68,7 @@ function Connections({ edges, vertical }) {
               transform={`translate(${endX} ${endY}) rotate(${sidePort ? (dx < 0 ? 180 : 0) : dy * 90})`}
               fill="currentColor"
             />
-            <text x={caption.x} y={caption.y} textAnchor="middle" dominantBaseline="central" fill="currentColor">
-              {label}
-            </text>
+            <DiagramCaption x={caption.x} y={caption.y} fill="currentColor">{label}</DiagramCaption>
           </g>
         )
       })}
