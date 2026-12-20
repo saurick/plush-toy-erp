@@ -167,6 +167,8 @@ const expectedRoleMenuSurfaces = Object.freeze({
     "payables",
     "finance-payments",
     "invoices",
+    "finance-month-end-check",
+    "production-monthly-cost",
     "accessories-purchase",
     "processing-contracts",
     "sales-orders",
@@ -1901,12 +1903,23 @@ test("yoyoosun contract print source pages expose every business-owned print fie
     ],
     "purchase order form",
   );
-  assert.match(
-    purchaseForm,
-    /<Input\s+aria-label="金额"\s+disabled\s+readOnly[\s\S]*?value=\{derivePurchaseOrderItemAmount\(/u,
-    "purchase amount is derived and read only",
-  );
-  assert.doesNotMatch(purchaseForm, /name=\{\[field\.name, 'amount'\]\}/u);
+  const resultComponent = readFileSync(
+    "web/src/erp/components/business-list/BusinessLineItemsTable.jsx",
+    "utf8",
+  ).split("export function BusinessLineResult(")[1].split("\n}")[0];
+  assert.match(resultComponent, /<output\s+aria-label=\{label\}[\s\S]*?\{empty \? emptyLabel : value\}\s*<\/output>/u);
+  assert.doesNotMatch(resultComponent, /<(?:Input|input|textarea)\b|contentEditable/u);
+  for (const [form, label, derive] of [
+    [purchaseForm, "金额", "derivePurchaseOrderItemAmount"],
+    [outsourcingForm, "加工金额", "deriveOutsourcingOrderItemAmount"],
+  ]) {
+    assert.match(form, /import \{ BusinessLineItemRow, BusinessLineResult \} from '\.\.\/business-list\/BusinessLineItemsTable\.jsx'/u);
+    const result = form.match(/<BusinessLineResult\s+[^>]*\/>/u)?.[0];
+    assert.ok(result?.includes("行" + label), label);
+    assert.ok(result.includes("value={" + derive + "(getFieldValue(['items', field.name]) || {})}"), label);
+    assert.ok(result.includes('emptyLabel="待补齐"'), label);
+    assert.doesNotMatch(form, /name=\{\[field\.name, 'amount'\]\}/u);
+  }
   assertSourceContainsAll(
     purchaseMaterialSnapshots,
     [
@@ -1951,12 +1964,6 @@ test("yoyoosun contract print source pages expose every business-owned print fie
       "name={[field.name, 'note']}",
     ],
     "outsourcing order form",
-  );
-  assert.ok(
-    outsourcingForm.includes("<Input") &&
-      outsourcingForm.includes("readOnly") &&
-      !outsourcingForm.includes("name={[field.name, 'amount']}"),
-    "outsourcing amount must remain a read-only preview while backend derives the saved amount",
   );
   assert.ok(
     outsourcingPage.includes("加工合同打印") &&

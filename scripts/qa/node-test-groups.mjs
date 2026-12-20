@@ -39,6 +39,7 @@ export const NODE_TEST_GROUPS = Object.freeze({
     "scripts/qa/agents-size.test.mjs",
     "scripts/qa/business-chain-rule-check.test.mjs",
     "scripts/qa/business-data-consistency.test.mjs",
+    "scripts/qa/business-map.test.mjs",
     "scripts/qa/business-rule-catalog.test.mjs",
     "scripts/qa/candidate-sha-freeze.test.mjs",
     "scripts/qa/canonical-runtime-audit-contract.test.mjs",
