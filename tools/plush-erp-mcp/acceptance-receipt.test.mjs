@@ -203,3 +203,52 @@ test("changing the candidate during testing keeps logs but never produces a read
     await assert.rejects(verifyAcceptanceReceipt(lab.repo, lab.plan, lab.output), /按影响范围复验/u);
   } finally { unseal(); }
 });
+
+test("a mode-only change invalidates reuse and makes an in-flight check stale", async (t) => {
+  const lab = fixture(t);
+  const file = "scripts/probe.sh";
+  const target = path.join(lab.repo, file);
+  writeFileSync(target, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const options = { kind: "check", evidence: [{ path: file }] };
+  lab.writePlan(["/bin/test", "-x", file], options);
+  const receipt = await recordAcceptanceReceipt(lab.repo, lab.plan, lab.output);
+  assert.equal(receipt.status, "ready");
+  assert.deepEqual(await verifyAcceptanceReceipt(lab.repo, lab.plan, lab.output), receipt);
+  chmodSync(target, 0o644);
+  await assert.rejects(verifyAcceptanceReceipt(lab.repo, lab.plan, lab.output), /受测工作区或快照已变化/u);
+  lab.writePlan(["/bin/chmod", "755", file], options);
+  const stale = await recordAcceptanceReceipt(lab.repo, lab.plan, path.join(lab.root, "during"));
+  assert.equal(stale.status, "stale");
+});
+
+test("Go receipts replay the exact full gate output with its skip policy", async (t) => {
+  const lab = fixture(t);
+  const go = path.join(lab.root, "go");
+  const gate = realpathSync(path.resolve(import.meta.dirname, "../../scripts/qa/run-test-gate.mjs"));
+  const sample = [["run", "TestOne"], ["pass", "TestOne"], ["run", "TestExcluded"], ["skip", "TestExcluded"]]
+    .map(([Action, Test]) => JSON.stringify({ Action, Test, Package: "sample" })).join("\n");
+  const writeGo = (body) => writeFileSync(go, [
+    "#!/bin/sh", 'case "$1" in',
+    'version) echo "go version go1.26.4 darwin/arm64";;',
+    "env) echo '{\"GOENV\":\"off\"}';;",
+    "*) cat <<'DATA'", body, "DATA", ";;", "esac",
+  ].join("\n"), { mode: 0o700 });
+  const wrapped = [process.execPath, gate, "--kind", "go", "--label", "receipt", "--exclude-skip-pattern", "^TestExcluded$", "--", go, "test", "-json"];
+  writeGo(sample);
+  lab.writePlan(wrapped, { kind: "go" });
+  const result = await recordAcceptanceReceipt(lab.repo, lab.plan, lab.output);
+  assert.equal(result.status, "ready");
+  assert.equal(result.checks[0].counts.passed, 1);
+  assert.equal(result.checks[0].counts.excluded, 1);
+  assert.match(readFileSync(path.join(lab.output, "candidate.stdout.log"), "utf8"), /status=complete.*excluded=1/u);
+  assert.deepEqual(await verifyAcceptanceReceipt(lab.repo, lab.plan, lab.output), result);
+  for (const [label, content] of [["bad", sample + "\nunknown output"], ["empty", ""], ["skip", sample.replaceAll("TestExcluded", "TestUnplanned")]]) {
+    writeGo(content);
+    await assert.rejects(verifyAcceptanceReceipt(lab.repo, lab.plan, lab.output), /环境不一致/u);
+    const failed = await recordAcceptanceReceipt(lab.repo, lab.plan, path.join(lab.root, label));
+    assert.equal(failed.status, "incomplete");
+  }
+  writeGo(sample + "\n[qa:test-gate] label=receipt status=complete run=1 pass=1 fail=0 skip=0 excluded=1");
+  lab.writePlan([go, "test", "-json"], { kind: "go" });
+  assert.equal((await recordAcceptanceReceipt(lab.repo, lab.plan, path.join(lab.root, "invalid"))).status, "incomplete");
+});

@@ -1,6 +1,6 @@
-import { reviewChangeIndex } from "../change-review.mjs";
+import { reviewOverview } from "codex-collaboration-mcp/review";
 import { snapshotSelector } from "../snapshot-selection.mjs";
-import { writeSnapshotView } from "./snapshot-view.mjs";
+import { writeSnapshotView } from "codex-collaboration-mcp/viewer";
 
 const usage = "Usage: npm run visualize -- <snapshot-directory> <output.html>\n"
   + "   or: npm run visualize -- --active <active-pointer> <output.html>\n";
@@ -15,11 +15,7 @@ if (!output || !(selectsSnapshot || selectsActive)) {
 } else {
   try {
     const snapshot = snapshotSelector(inputs)();
-    const { totals, pageCount, groups, groupsTruncated } = reviewChangeIndex(snapshot, {});
-    const review = {
-      totals, pageCount, groupsTruncated,
-      groups: groups.map(({ directory, files, patches, hunks, newFiles }) => ({ directory, files, patches, hunks, newFiles })),
-    };
+    const review = reviewOverview(snapshot);
     writeSnapshotView(snapshot, output, { title: "Plush ERP MCP", review });
   } catch (error) {
     process.stderr.write("Snapshot viewer failed. " + (error.code || error.message) + "\n");

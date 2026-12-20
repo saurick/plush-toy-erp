@@ -5,7 +5,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { z } from "zod";
-import { registerGitLab } from "./gitlab.mjs";
+import { registerGitLab } from "codex-collaboration-mcp/gitlab";
+import { approvedPath } from "./policy.mjs";
 
 const config = {
   origin: "https://gitlab.example.invalid", projectId: 1, projectPath: "example/plush-toy-erp",
@@ -17,11 +18,13 @@ const printedSecret = "glpat-" + "A1b2C3d4E5f6G7h8I9j0";
 const sha = "ac".repeat(20);
 const snapshotId = "f".repeat(64);
 
-async function setup(context, routes, configOverrides = {}, getToken = async () => token) {
+const fixtureSnapshot = () => ({ snapshotId, byPath: new Map([["web/src/test.ts", {}]]) });
+
+async function setup(context, routes, configOverrides = {}, getToken = async () => token, active = fixtureSnapshot) {
   const server = new McpServer({ name: "gitlab-test", version: "1.0.0" });
   const calls = [];
   registerGitLab(server, { ...config, ...configOverrides }, {
-    active: () => ({ snapshotId, byPath: new Map([["web/src/test.ts", {}]]) }),
+    active, approvedPath,
     range: { startLine: z.number().optional(), startColumn: z.number().optional(), endLine: z.number().optional() },
     lineSlice: (text, input) => ({ text, startLine: input.startLine ?? 1 }),
     reply: (data, isError) => ({ content: [{ type: "text", text: JSON.stringify(data) }], isError }),
@@ -36,7 +39,7 @@ async function setup(context, routes, configOverrides = {}, getToken = async () 
       assert.equal(url.pathname, "/api/v4/projects/1" + path);
       calls.push({ path, query: Object.fromEntries(url.searchParams) });
       assert.ok(Object.hasOwn(routes, path));
-      return routes[path];
+      return typeof routes[path] === "function" ? routes[path]() : routes[path];
     },
   });
   const [local, remote] = InMemoryTransport.createLinkedPair();
@@ -79,20 +82,30 @@ test("GitLab MR and CI queries only use fixed project GET routes", async (contex
   assert.equal(bad.isError, true);
 });
 
+const mrVersion = { id: 23, merge_request_id: 301, state: "collected", head_commit_sha: sha,
+  start_commit_sha: "b".repeat(40), base_commit_sha: "d".repeat(40), real_size: "9" };
+const mrEndpoint = "/merge_requests/14/versions";
+const shared = { old_path: "web/src/test.ts", new_path: "web/src/test.ts", diff: "+sample" };
+const hidden = { old_path: "docs/customers/private.md", new_path: "web/src/test.ts", diff: "+private" };
+
 test("MR diff shares only paths covered by the approved snapshot", async (context) => {
   const { call, calls } = await setup(context, {
-    "/merge_requests/14/diffs": Response.json([
+    [mrEndpoint]: Response.json([mrVersion]),
+    [mrEndpoint + "/23"]: Response.json({ ...mrVersion, diffs: [
       { old_path: "web/src/test.ts", new_path: "web/src/test.ts", diff: "+test change" },
       { old_path: "docs/customers/private.md", new_path: "web/src/test.ts", diff: "+private details" },
       { old_path: "web/src/not-approved.ts", new_path: "web/src/not-approved.ts", diff: "+unapproved details" },
-    ], { headers: { "x-next-page": "2" } }),
+      ...Array(5).fill(hidden), shared,
+    ] }),
   });
   const stale = await call("gitlab_merge_request_diff", { iid: 14, snapshotId: "d".repeat(64) });
   assert.equal(stale.data.error, "GITLAB_SNAPSHOT_MISMATCH");
   assert.equal(calls.length, 0);
   const { data } = await call("gitlab_merge_request_diff", { iid: 14, snapshotId });
   assert.deepEqual(data.files.map(({ path }) => path), ["web/src/test.ts"]);
-  assert.equal(data.restrictedFileCount, 2);
+  assert.equal(data.restrictedFileCount, 7);
+  assert.equal(data.diffVersionId, 23);
+  assert.equal(data.headSha, sha);
   assert.equal(data.nextPage, 2);
 });
 
@@ -127,4 +140,72 @@ test("upstream errors and unavailable secret scanning fail closed", async (conte
   assert.equal(isError, true);
   assert.equal(data.error, "GITLAB_SCAN_UNAVAILABLE");
   assert.equal(data.text, undefined);
+});
+
+test("MR pages and slices require both identities and reject a new version with the same HEAD", async (t) => {
+  let latest = mrVersion;
+  let body = { ...mrVersion, diffs: [...Array(8).fill(hidden), shared] };
+  const { call, calls } = await setup(t, {
+    [mrEndpoint]: () => Response.json([latest]),
+    [mrEndpoint + "/23"]: () => Response.json(body),
+  });
+  const read = async (args) => (await call("gitlab_merge_request_diff", { iid: 14, ...args })).data;
+  assert.equal((await read({ page: 2 })).error, "GITLAB_MR_VERSION_REQUIRED");
+  assert.equal((await read({ snapshotId, path: shared.new_path })).error, "GITLAB_MR_VERSION_REQUIRED");
+  assert.equal(calls.length, 0);
+  const first = await read({});
+  assert.equal(first.nextPage, 2);
+  assert.deepEqual(first.files, []);
+  const args = { page: first.nextPage, snapshotId: first.snapshotId, diffVersionId: first.diffVersionId };
+  const last = await read(args);
+  assert.equal(last.nextPage, undefined);
+  assert.equal(last.files[0].path, shared.new_path);
+  const part = { ...args, path: shared.new_path, startLine: 1 };
+  const text = await read(part);
+  assert.equal(text.text, "+sample");
+  assert.match(text.sha256, /^[a-f0-9]{64}$/u);
+  assert.equal(text.diffVersionId, first.diffVersionId);
+  latest = { ...latest, id: 24 };
+  for (const input of [args, part]) assert.equal((await read(input)).error, "GITLAB_MR_VERSION_CHANGED");
+  latest = mrVersion;
+  body = { ...body, base_commit_sha: "7".repeat(40) };
+  assert.equal((await read(part)).error, "GITLAB_MR_VERSION_CHANGED");
+  body = { ...mrVersion, diffs: [shared] };
+  assert.equal((await read({})).error, "GITLAB_MR_INCOMPLETE");
+  latest = { ...mrVersion, state: "overflow" };
+  assert.equal((await read({})).error, "GITLAB_MR_INCOMPLETE");
+});
+
+test("GitLab reports paging gaps and limits separately from the final page", async (t) => {
+  let next = "500";
+  const { call } = await setup(t, {
+    "/pipelines": () => Response.json([], { headers: { "x-next-page": next } }),
+  });
+  const read = async (page) => (await call("gitlab_ci", { page })).data;
+  assert.equal((await read(499)).nextPage, 500);
+  next = "501";
+  assert.equal((await read(500)).error, "GITLAB_PAGE_LIMIT");
+  for (next of ["oops", "1", "3", "0"]) assert.equal((await read(1)).error, "GITLAB_PAGE_INVALID");
+  next = "";
+  assert.deepEqual((await read(500)).pipelines, []);
+});
+
+test("the final snapshot check reports local changes without returning a remote patch", async (t) => {
+  for (const expected of ["GITLAB_SNAPSHOT_UNAVAILABLE", "GITLAB_SNAPSHOT_MISMATCH"]) {
+    let reads = 0;
+    const { call } = await setup(t, {
+      [mrEndpoint]: Response.json([mrVersion]),
+      [mrEndpoint + "/23"]: Response.json({ ...mrVersion, diffs: [shared, ...Array(8).fill(hidden)] }),
+    }, {}, undefined, () => {
+      if (reads++ === 0) return fixtureSnapshot();
+      if (expected === "GITLAB_SNAPSHOT_UNAVAILABLE") throw new Error("private path");
+      return { ...fixtureSnapshot(), snapshotId: "a".repeat(64) };
+    });
+    const { data, isError } = await call("gitlab_merge_request_diff", {
+      iid: 14, snapshotId, diffVersionId: mrVersion.id, path: shared.new_path,
+    });
+    assert.equal(isError, true);
+    assert.equal(data.error, expected);
+    assert.doesNotMatch(JSON.stringify(data), /private path|sample/u);
+  }
 });

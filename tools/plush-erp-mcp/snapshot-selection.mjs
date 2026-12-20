@@ -1,6 +1,6 @@
 import path from "node:path";
-import { directory, loadSnapshot } from "./policy.mjs";
-import { readActive, readReviewIds } from "./snapshot-pointers.mjs";
+import { loadSnapshot } from "./policy.mjs";
+import { activeSelector } from "codex-collaboration-mcp/lifecycle";
 
 export function snapshotSelector(args) {
   if (args.length === 1) {
@@ -11,22 +11,5 @@ export function snapshotSelector(args) {
   const pointer = path.resolve(args[1]);
   const state = path.dirname(pointer);
   if (path.basename(pointer) !== "active") throw new Error("Invalid active pointer.");
-  directory(state);
-  const snapshots = path.join(state, "snapshots");
-  const load = (snapshotId) => {
-    directory(snapshots);
-    return loadSnapshot(path.join(snapshots, snapshotId));
-  };
-  let current;
-  let review;
-  return (requestedId) => {
-    const activeId = readActive(state)?.snapshotId;
-    if (!activeId) throw new Error("Active snapshot unavailable.");
-    if (requestedId && requestedId !== activeId && readReviewIds(state, activeId).has(requestedId)) {
-      if (review?.snapshotId !== requestedId) review = load(requestedId);
-      return review;
-    }
-    if (current?.snapshotId !== activeId) current = load(activeId);
-    return current;
-  };
+  return activeSelector(state, loadSnapshot);
 }

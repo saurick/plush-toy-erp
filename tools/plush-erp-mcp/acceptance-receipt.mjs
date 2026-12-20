@@ -1,18 +1,17 @@
 import { spawnSync } from "node:child_process";
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { readRepositoryIdentity } from "../../scripts/qa/lib/repository-identity.mjs";
-import { evaluateTestGate } from "../../scripts/qa/run-test-gate.mjs";
-import { git } from "./git-objects.mjs";
-import { directory, fileStat, loadSnapshot, MAX_FILE_BYTES, pathWithin, readFrozen, readRegular, relativePath, sha256, textFile } from "./policy.mjs";
+import { evaluateTestGate, formatGoGateSuccess, parseArgs as parseGateArgs } from "../../scripts/qa/run-test-gate.mjs";
+import { git } from "codex-collaboration-mcp/git";
+import { createReceiptRecorder } from "codex-collaboration-mcp/receipts";
+import { fileStat, loadSnapshot, MAX_FILE_BYTES, pathWithin, readFrozen, readRegular, relativePath, sha256, textFile } from "./policy.mjs";
 
 const schema = "plush-chat-acceptance-receipt/v1";
-const logLimit = 32 * 1024 * 1024;
-const logStreams = ["stdout", "stderr"];
 const label = z.string().trim().min(1);
 const commandArgs = z.tuple([label], z.string());
 const toolEnvironmentKeys = ["PATH", "CI", "TZ", "LANG", "LC_ALL", "NODE_OPTIONS", "NODE_ENV", "GOENV", "GOTOOLCHAIN",
@@ -89,9 +88,9 @@ function goConfigFingerprint(repo, command, settings) {
 function observedEnvironment(repo, plan, env) {
   const keys = [...new Set([...toolEnvironmentKeys, ...plan.environmentKeys])].sort();
   const variables = keys.map((key) => [key, env[key] ?? null]);
-  const commands = [...new Set(plan.checks.map(({ command }) => command[0]))];
-  const executables = commands.map((command) => executableStamp(repo, command, env));
   const goCommands = plan.checks.filter(({ kind }) => kind === "go").map(({ command }) => goVersionCommand(command));
+  const commands = new Set([...plan.checks.map(({ command }) => command[0]), ...goCommands.map(([go]) => go)]);
+  const executables = [...commands].map((command) => executableStamp(repo, command, env));
   const goProbes = new Map(goCommands.map((command) => [JSON.stringify(command), command]));
   const offlineGo = { ...env, GOPROXY: "off", GOSUMDB: "off" };
   const goVersions = [];
@@ -181,12 +180,34 @@ function assertSnapshotMatchesCheckout(repo, snapshot, candidate, env) {
   }
 }
 
-function outcomeOf(kind, { exitCode, signal, errorCode }, stdout, stderr) {
+function evaluateRecordedTest(repo, { kind, command }, status, stdout, stderr) {
+  const input = { kind, status, stdout: stdout.toString("utf8"), stderr: stderr.toString("utf8") };
+  if (kind !== "go" || !command[1] || path.basename(command[1]) !== "run-test-gate.mjs") return evaluateTestGate(input);
+  const gate = fileURLToPath(import.meta.resolve("../../scripts/qa/run-test-gate.mjs"));
+  if (realpathSync(path.resolve(repo, command[1])) !== gate) return evaluateTestGate(input);
+
+  const options = parseGateArgs(command.slice(2));
+  if (options.kind !== kind || options.outputMode !== "full") throw new Error("送验需要 Go 门禁完整原证。");
+  input.excludedSkipPattern = options.excludedSkipPattern;
+  input.businessRules = options.businessRules;
+  if (status !== 0) return evaluateTestGate(input);
+  // Keep the raw log intact. Only strip the one exact success line produced by this gate.
+  const boundary = input.stdout.lastIndexOf("[qa:test-gate] label=");
+  if (boundary < 0) throw new Error("Go 门禁缺少成功摘要。");
+  const result = evaluateTestGate({ ...input, stdout: input.stdout.slice(0, boundary) });
+  if (!result.ok || input.stdout.slice(boundary) !== formatGoGateSuccess(options.label, result.result) + "\n") {
+    throw new Error("Go 门禁摘要与原证不一致。");
+  }
+  return result;
+}
+
+function outcomeOf(repo, check, { exitCode, signal, errorCode }, stdout, stderr) {
+  const { kind } = check;
   if (signal || errorCode) return { state: "incomplete", reason: errorCode ?? signal, counts: null };
   if (kind === "check") return { state: exitCode === 0 ? "passed" : "incomplete", reason: exitCode === 0 ? null : "child-exit", counts: null };
   let result;
   try {
-    result = evaluateTestGate({ kind, status: exitCode, stdout: stdout.toString("utf8"), stderr: stderr.toString("utf8") });
+    result = evaluateRecordedTest(repo, check, exitCode, stdout, stderr);
   } catch {
     return { state: "incomplete", reason: "unreadable-summary", counts: null };
   }
@@ -196,85 +217,18 @@ function outcomeOf(kind, { exitCode, signal, errorCode }, stdout, stderr) {
     passed: summary.pass,
     failed: summary.fail,
     skipped: kind === "node" ? summary.skipped : summary.skip,
-    ...(kind === "node" ? { cancelled: summary.cancelled, todo: summary.todo } : { unresolved: summary.unresolvedTests.length }),
+    ...(kind === "node" ? { cancelled: summary.cancelled, todo: summary.todo } : { unresolved: summary.unresolvedTests.length, excluded: summary.excluded }),
   };
   const validCounts = counts && Object.values(counts).every((count) => Number.isSafeInteger(count) && count >= 0);
   if (!validCounts) return { state: "incomplete", reason: "invalid-summary", counts: null };
   return { state: result.ok ? "passed" : "incomplete", reason: result.ok ? null : result.reason, counts };
 }
 
-function logEntry(dir, id, stream, bytes, write = false) {
-  const file = `${id}.${stream}.log`;
-  if (write) writeFileSync(path.join(dir, file), bytes, { flag: "wx", mode: 0o600 });
-  return { file, bytes: bytes.length, sha256: sha256(bytes) };
-}
-
-function readPrivate(dir, name, cap) {
-  const file = fileStat(dir, name);
-  if (!file || file.stat.uid !== BigInt(process.getuid()) || (file.stat.mode & 0o077n) !== 0n) {
-    throw new Error(`回执文件权限或类型不符：${name}`);
-  }
-  return readRegular(file, cap);
-}
-
-function recordCheck(repo, target, check, evidence, env) {
-  const [command, ...args] = check.command;
-  const run = spawnSync(command, args, { cwd: repo, env, maxBuffer: logLimit });
-  const processResult = { exitCode: run.status ?? null, signal: run.signal ?? null, errorCode: run.error?.code ?? null };
-  const [stdout, stderr] = logStreams.map((stream) => run[stream] ?? Buffer.alloc(0));
-  return {
-    id: check.id, kind: check.kind, ...processResult, ...outcomeOf(check.kind, processResult, stdout, stderr),
-    evidence, logs: [logEntry(target, check.id, "stdout", stdout, true), logEntry(target, check.id, "stderr", stderr, true)],
-  };
-}
-
-function receiptState(checks, pending) {
-  return checks.every(({ state }) => state === "passed") && pending.length === 0 ? "ready" : "incomplete";
-}
-
-export async function recordAcceptanceReceipt(repo, planFile, output) {
-  const { plan, target, environment, planSha256, env } = setScope(repo, planFile, output);
-  const before = await currentInput(repo, plan);
-  if (plan.snapshot) assertSnapshotMatchesCheckout(repo, loadSnapshot(realpathSync(plan.snapshot)), before.candidate, env);
-  mkdirSync(target, { mode: 0o700 });
-  const checks = plan.checks.map((check, index) => recordCheck(repo, target, check, before.evidence[index], env));
-  const steady = await currentInput(repo, plan)
-    .then((after) => isDeepStrictEqual(before, after) && isDeepStrictEqual(environment, observedEnvironment(repo, plan, env)))
-    .catch(() => false);
-  const status = steady ? receiptState(checks, plan.pending) : "stale";
-  const receipt = {
-    schema, status, ...(status === "stale" ? { reason: "candidate-or-environment-changed" } : {}),
-    planSha256, candidate: before.candidate, environment, checks, pending: plan.pending,
-  };
-  writeFileSync(path.join(target, "receipt.json"), `${JSON.stringify(receipt, null, 2)}\n`, { flag: "wx", mode: 0o600 });
-  return receipt;
-}
-
-export async function verifyAcceptanceReceipt(repo, planFile, output) {
-  const { plan, target, environment, planSha256 } = setScope(repo, planFile, output);
-  if (!plan.reuse) throw new Error("本计划的环境无法稳定核对，请重新验证。");
-  directory(target);
-  const receipt = JSON.parse(readPrivate(target, "receipt.json", MAX_FILE_BYTES));
-  if (receipt.schema !== schema || receipt.status === "stale" || receipt.planSha256 !== planSha256
-    || !isDeepStrictEqual(receipt.environment, environment) || !isDeepStrictEqual(receipt.pending, plan.pending)
-    || !Array.isArray(receipt.checks) || receipt.checks.length !== plan.checks.length) {
-    throw new Error("回执、验收计划或受测环境不一致，请按影响范围复验。");
-  }
-  const current = await currentInput(repo, plan);
-  if (!isDeepStrictEqual(receipt.candidate, current.candidate)) throw new Error("受测工作区或快照已变化，请按影响范围复验。");
-  for (const [index, check] of plan.checks.entries()) {
-    const saved = receipt.checks[index];
-    const [stdout, stderr] = logStreams.map((stream) => readPrivate(target, `${check.id}.${stream}.log`, logLimit));
-    const processResult = { exitCode: saved.exitCode, signal: saved.signal, errorCode: saved.errorCode };
-    const expected = {
-      id: check.id, kind: check.kind, ...processResult, ...outcomeOf(check.kind, processResult, stdout, stderr),
-      evidence: current.evidence[index], logs: [logEntry(target, check.id, "stdout", stdout), logEntry(target, check.id, "stderr", stderr)],
-    };
-    if (!isDeepStrictEqual(saved, expected)) throw new Error(`日志或证据已变化：${check.id}`);
-  }
-  if (receipt.status !== receiptState(receipt.checks, plan.pending)) throw new Error("回执状态与验证结果不一致。");
-  return receipt;
-}
+export const { recordAcceptanceReceipt, verifyAcceptanceReceipt } = createReceiptRecorder({
+  schema, setScope, currentInput, observedEnvironment, outcomeOf,
+  validateSnapshot: (repo, plan, candidate, env) =>
+    assertSnapshotMatchesCheckout(repo, loadSnapshot(realpathSync(plan.snapshot)), candidate, env),
+});
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
