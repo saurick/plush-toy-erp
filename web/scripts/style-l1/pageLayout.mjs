@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { DIAGNOSTIC_ROUTE, LAYOUT_SAMPLES, LAYOUT_SCENARIO, LAYOUT_WIDTHS, validDensityEvidence } from '../../../scripts/qa/lib/page-layout-plan.mjs'
 import { PRODUCT_CHANGE_API } from '../../src/dev-workbench/config/devProductCoreChangeRecords.mjs'
+import { installMissingCoverage } from './devTestingOverviewAssertions.mjs'
 import { installDiagnosticPlan } from './devQualityGateLayoutScenarios.mjs'
 import { createQualityGateStyleSummary } from './devQualityGateScenarios.mjs'
 import { erpPreviewExpectedConsoleErrors } from './devERPDesignPreviewScenarios.mjs'
@@ -109,8 +110,9 @@ export function pageLayoutScenario({ assert, customerRuntimeEffectiveSession, ou
     viewport: { width: 1440, height: 900 },
     beforeNavigate: async (page) => {
       await page.route(`**${PRODUCT_CHANGE_API}`, (route) => route.fulfill({ json: { records: [] } }))
-      // 只命中一个工作台入口时，菜单巡检仍会访问诊断。
+      // 菜单巡检还会打开测试和诊断页，布局不能依赖本机生成的覆盖率报告。
       if (workbench) {
+        await installMissingCoverage(page)
         await installDiagnosticPlan(page, { localGate: 'focused', writes: 0 })
         const summary = createQualityGateStyleSummary('history')
         await page.route('**/__dev/api/qa/quality-gates', (route) => route.fulfill({ json: summary }))
