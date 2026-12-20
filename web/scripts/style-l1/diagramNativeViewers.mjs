@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
+import SplitLayout from '../../src/common/components/layout/SplitLayout.jsx'
 import { DiagramViewer } from '../../src/common/components/diagram/DiagramViewer.jsx'
 import DevRelationshipCanvas from '../../src/dev-workbench/components/DevRelationshipCanvas.jsx'
 import BusinessChainDesignCanvas from '../../src/dev-workbench/components/flow-state/BusinessChainDesignCanvas.jsx'
@@ -26,7 +27,8 @@ function Chain({ chainKey, mode, layout, direction, layers }) {
   const map = businessChainMapState(draft, library)
   const projected = projectBusinessChainMap(draft, library, mode, { automaticLayout: true })
   const handoffView = businessChainHandoffView(catalog, library, map, mode, layers)
-  return React.createElement('div', {
+  return React.createElement(SplitLayout, {
+    resizable: true, resizeRight: true, active: false,
     className: 'erp-chain-design__workspace', 'data-library-visible': 'false', style: { height: 720 },
   }, React.createElement(DiagramViewer, {
     renderer: BusinessChainDesignCanvas,
@@ -121,8 +123,11 @@ export async function measureNativeBatch(batch) {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     return [...host.children].map((item, index) => {
       const { scopeEmpty, key } = batch[index]
+      const viewport = item.querySelector('.erp-chain-design__viewport')
+      if (!batch[index].canvas.graph && (!viewport?.clientWidth || !viewport.clientHeight)) {
+        throw new Error(`${key} 链路画布未获得可用宽高`)
+      }
       if (scopeEmpty) {
-        const viewport = item.querySelector('.erp-chain-design__viewport')
         if (!viewport || viewport.querySelector('[data-design-node], [data-design-edge], [data-readable-label]')) {
           throw new Error(`${key} 主线空视图与实际画布不符`)
         }
